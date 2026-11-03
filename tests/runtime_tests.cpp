@@ -392,6 +392,19 @@ int main(int argc, char **argv) {
             badLabel = true;
         }
         check(badLabel, "Malformed frame-label demo was accepted");
+        s.open(dir + "/sprite-label-demo.swf");
+        check(s.playable && s.movie->sprites.contains(50) &&
+                  s.movie->sprites[50].labels.value(0) == "child-start" &&
+                  s.movie->sprites[50].labels.value(1) == "child-end" &&
+                  s.movie->sprites[50].anchors.contains(1),
+              "Nested sprite frame labels were not preserved");
+        bool badSpriteLabel = false;
+        try {
+            s.open(dir + "/bad-sprite-label-demo.swf");
+        } catch (...) {
+            badSpriteLabel = true;
+        }
+        check(badSpriteLabel, "Malformed nested sprite frame label was accepted");
         bool badSymbolClass = false;
         try {
             s.open(dir + "/bad-symbolclass-demo.swf");

@@ -342,10 +342,15 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
         }
         if (code == 43) { // FrameLabel
             const auto label = t.cstring();
-            if (!recursion && !label.isEmpty()) {
-                frameLabels.insert(uint64_t(timeline.frames.size()), label);
-                if (t.remaining() && t.u8())
-                    frameAnchors.insert(uint64_t(timeline.frames.size()));
+            if (!label.isEmpty()) {
+                timeline.labels.insert(uint64_t(timeline.frames.size()), label);
+                if (!recursion)
+                    frameLabels.insert(uint64_t(timeline.frames.size()), label);
+                if (t.remaining() && t.u8()) {
+                    timeline.anchors.insert(uint64_t(timeline.frames.size()));
+                    if (!recursion)
+                        frameAnchors.insert(uint64_t(timeline.frames.size()));
+                }
             }
             continue;
         }

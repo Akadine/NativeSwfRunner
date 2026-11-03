@@ -34,6 +34,8 @@ struct Placement {
 using Frame = QMap<uint16_t, Placement>;
 struct Timeline {
     std::vector<Frame> frames;
+    QMap<uint64_t, QString> labels;
+    QSet<uint64_t> anchors;
 };
 struct Sound {
     QByteArray data;

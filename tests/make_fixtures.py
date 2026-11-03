@@ -172,6 +172,15 @@ labels = (tag(9, bytes([24, 34, 52])) + tag(43, b'intro\0') + tag(1) +
 (out/'frame-label-demo.swf').write_bytes(swf(movie(labels, 2)))
 bad_label = tag(9, bytes([24, 34, 52])) + tag(43, b'unterminated') + tag(1)
 (out/'bad-frame-label-demo.swf').write_bytes(swf(movie(bad_label)))
+sprite_labels = (tag(39, u16(50) + u16(2) + tag(43, b'child-start\0') + tag(1) +
+                     tag(43, b'child-end\0' + bytes([1])) + tag(1) + tag(0)))
+(out/'sprite-label-demo.swf').write_bytes(
+    swf(movie(tag(9, bytes([24, 34, 52])) + sprite_labels +
+              tag(26, bytes([6]) + u16(1) + u16(50) + matrix(2000, 2000)) + tag(1))))
+bad_sprite_label = tag(39, u16(51) + u16(1) + tag(43, b'unterminated') + tag(1) + tag(0))
+(out/'bad-sprite-label-demo.swf').write_bytes(
+    swf(movie(tag(9, bytes([24, 34, 52])) + bad_sprite_label +
+              tag(26, bytes([6]) + u16(1) + u16(51) + matrix(2000, 2000)) + tag(1))))
 # A one-frame parent must not freeze an animated child.
 child=tag(26,bytes([6])+u16(1)+u16(1)+matrix(0,0))+tag(1)+tag(26,bytes([5])+u16(1)+matrix(2000,0))+tag(1)+tag(0)
 sprite=tag(39,u16(2)+u16(2)+child)
