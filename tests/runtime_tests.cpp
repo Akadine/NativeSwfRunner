@@ -286,6 +286,17 @@ int main(int argc, char **argv) {
                       nsr::avmNumber(movieClip->get("currentFrame")) == 4. &&
                       displayInterpreter.takeFrameRequest() == 3,
                   "MovieClip gotoAndStop behavior failed");
+            movieClip->set("totalFrames", 5.);
+            nsr::avmCall(movieClip->get("gotoAndPlay"), {2.});
+            check(nsr::avmTruthy(movieClip->get("playing")) &&
+                      nsr::avmNumber(movieClip->get("currentFrame")) == 2. &&
+                      displayInterpreter.takeFrameRequest() == 1,
+                  "MovieClip gotoAndPlay behavior failed");
+            nsr::avmCall(movieClip->get("nextFrame"), {});
+            nsr::avmCall(movieClip->get("nextFrame"), {});
+            nsr::avmCall(movieClip->get("prevFrame"), {});
+            check(nsr::avmNumber(movieClip->get("currentFrame")) == 3.,
+                  "MovieClip nextFrame or prevFrame behavior failed");
             nsr::Body stageBody = spriteBody;
             stageBody.code = QByteArray::fromHex("60034a010048");
             auto stage = std::get<nsr::AvmObjectPtr>(displayInterpreter.run(stageBody));
