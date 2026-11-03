@@ -25,6 +25,7 @@ class Session {
     void open(const QString &path);
     void close();
     void advance(double seconds);
+    bool gotoLabel(const QString &label, bool play = false);
     void enqueueInput(InputEvent event) {
         if (input.size() >= 1024)
             input.pop_front();

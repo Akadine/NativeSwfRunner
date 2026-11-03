@@ -171,6 +171,20 @@ void Session::advance(double seconds) {
             runtime->dispatchGlobalEvent("enterFrame", {double(tick)});
     }
 }
+bool Session::gotoLabel(const QString &label, bool play) {
+    if (!movie)
+        return false;
+    const auto frame = movie->frameForLabel(label);
+    if (!frame)
+        return false;
+    tick = *frame;
+    fractional = 0;
+    paused = !play;
+    pauseReason = PauseReason::Runner;
+    Logger::global().scoped("session.timeline").debug(
+        "navigated to label " + label.toStdString() + " frame " + std::to_string(tick + 1));
+    return true;
+}
 void Session::save(const QString &path) const {
     if (!movie || !paused)
         fail("Save states require a loaded movie that is currently paused.");

@@ -97,6 +97,14 @@ int runWorker(int argc, char **argv) {
                 reply(out, {{"type", "running"}});
                 continue;
             }
+            if (name == "goto") {
+                if (!session.gotoLabel(command["label"].toString(), command["play"].toBool()))
+                    reply(out, {{"type", "error"}, {"message", "unknown frame label"}});
+                else
+                    reply(out, {{"type", "navigated"}, {"tick", QString::number(session.tick)},
+                                {"paused", session.paused}});
+                continue;
+            }
             if (name == "input") {
                 session.enqueueInput({command["event"].toString(), command["x"].toInt(),
                                       command["y"].toInt(), command["pressed"].toBool()});

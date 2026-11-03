@@ -588,6 +588,11 @@ int main(int argc, char **argv) {
               "Frame-label lookup behavior was incorrect");
         check(!s.movie->frameAnchors.contains(0) && s.movie->frameAnchors.contains(1),
               "Frame-label anchor flag was not preserved");
+        check(s.gotoLabel("play") && s.tick == 1 && s.paused,
+              "Session labeled stop navigation failed");
+        check(s.gotoLabel("intro", true) && s.tick == 0 && !s.paused,
+              "Session labeled play navigation failed");
+        check(!s.gotoLabel("missing"), "Unknown frame label was accepted");
         bool badLabel = false;
         try {
             s.open(dir + "/bad-frame-label-demo.swf");
