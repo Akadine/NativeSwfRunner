@@ -342,8 +342,11 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
         }
         if (code == 43) { // FrameLabel
             const auto label = t.cstring();
-            if (!recursion && !label.isEmpty())
+            if (!recursion && !label.isEmpty()) {
                 frameLabels.insert(uint64_t(timeline.frames.size()), label);
+                if (t.remaining() && t.u8())
+                    frameAnchors.insert(uint64_t(timeline.frames.size()));
+            }
             continue;
         }
         if (code == 69) {

@@ -383,6 +383,8 @@ int main(int argc, char **argv) {
         check(s.movie->frameForLabel("intro") == 0 && s.movie->frameForLabel("play") == 1 &&
                   !s.movie->frameForLabel("missing"),
               "Frame-label lookup behavior was incorrect");
+        check(!s.movie->frameAnchors.contains(0) && s.movie->frameAnchors.contains(1),
+              "Frame-label anchor flag was not preserved");
         bool badLabel = false;
         try {
             s.open(dir + "/bad-frame-label-demo.swf");

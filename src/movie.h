@@ -57,6 +57,7 @@ struct Movie {
     QSet<uint16_t> placeholders;
     Timeline timeline;
     QMap<uint64_t, QString> frameLabels;
+    QSet<uint64_t> frameAnchors;
     std::vector<Abc> abc;
     std::vector<Asset> assets;
     QStringList warnings;

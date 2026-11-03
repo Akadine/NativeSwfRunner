@@ -168,7 +168,7 @@ background_change = (tag(9, bytes([24, 34, 52])) + tag(1) +
                      tag(9, bytes([90, 40, 120])) + tag(1))
 (out/'background-change-demo.swf').write_bytes(swf(movie(background_change, 2)))
 labels = (tag(9, bytes([24, 34, 52])) + tag(43, b'intro\0') + tag(1) +
-          tag(43, b'play\0') + tag(1))
+          tag(43, b'play\0' + bytes([1])) + tag(1))
 (out/'frame-label-demo.swf').write_bytes(swf(movie(labels, 2)))
 bad_label = tag(9, bytes([24, 34, 52])) + tag(43, b'unterminated') + tag(1)
 (out/'bad-frame-label-demo.swf').write_bytes(swf(movie(bad_label)))
