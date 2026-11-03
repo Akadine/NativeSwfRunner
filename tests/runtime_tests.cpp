@@ -309,6 +309,9 @@ int main(int argc, char **argv) {
         check(s.playable && !s.movie->timeline.frames.empty(), "Alpha transform demo not playable");
         check(std::abs(s.movie->timeline.frames.front().value(1).alpha - .5) < .01,
               "Alpha transform demo opacity was not decoded");
+        s.open(dir + "/bad-abc-demo.swf");
+        check(!s.playable && s.paused && !s.movie->warnings.isEmpty(),
+              "Malformed ABC demo was accepted as playable");
         bool badSymbolClass = false;
         try {
             s.open(dir + "/bad-symbolclass-demo.swf");
