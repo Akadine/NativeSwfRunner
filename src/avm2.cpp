@@ -1240,9 +1240,37 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     result = (*object)->contains(avmString(args[0]));
                 } else if (property == "propertyIsEnumerable" && !args.empty()) {
                     result = (*object)->contains(avmString(args[0]));
-                } else if (property == "toString") {
-                    result = QString("[object Object]");
-                } else if (property == "push") {
+            } else if (property == "toString") {
+                result = QString("[object Object]");
+            } else if (property == "containsPoint" && args.size() >= 2 &&
+                       (*object)->contains("width") && (*object)->contains("height")) {
+                const auto x = avmNumber((*object)->get("x"));
+                const auto y = avmNumber((*object)->get("y"));
+                const auto w = avmNumber((*object)->get("width"));
+                const auto h = avmNumber((*object)->get("height"));
+                result = avmNumber(args[0]) >= x && avmNumber(args[0]) <= x + w &&
+                         avmNumber(args[1]) >= y && avmNumber(args[1]) <= y + h;
+            } else if (property == "contains" && args.size() >= 2 &&
+                       (*object)->contains("width") && (*object)->contains("height")) {
+                const auto x = avmNumber((*object)->get("x"));
+                const auto y = avmNumber((*object)->get("y"));
+                const auto w = avmNumber((*object)->get("width"));
+                const auto h = avmNumber((*object)->get("height"));
+                result = avmNumber(args[0]) >= x && avmNumber(args[0]) <= x + w &&
+                         avmNumber(args[1]) >= y && avmNumber(args[1]) <= y + h;
+            } else if (property == "offset" && args.size() >= 2 && (*object)->contains("x")) {
+                (*object)->set("x", avmNumber((*object)->get("x")) + avmNumber(args[0]));
+                (*object)->set("y", avmNumber((*object)->get("y")) + avmNumber(args[1]));
+            } else if (property == "setTo" && args.size() >= 2 && (*object)->contains("x")) {
+                (*object)->set("x", args[0]);
+                (*object)->set("y", args[1]);
+            } else if (property == "clone" && (*object)->contains("x")) {
+                auto clone = std::make_shared<AvmObject>();
+                for (const auto &key : {QString("x"), QString("y"), QString("width"), QString("height")})
+                    if ((*object)->contains(key))
+                        clone->set(key, (*object)->get(key));
+                result = std::move(clone);
+            } else if (property == "push") {
                     auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
                     for (const auto &argument : args)
                         (*object)->set(QString::number(length++), argument);
@@ -1446,7 +1474,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     fail("AVM2 value is not a constructible class");
                 auto instance = (*constructor)();
                 const auto property = abc.names[index].mid(abc.names[index].lastIndexOf("::") + 2);
-                if ((property == "Array" || property.startsWith("Vector")) && instance) {
+            if ((property == "Array" || property.startsWith("Vector")) && instance) {
                     if (constructorArgs.size() == 1 &&
                         !std::holds_alternative<AvmObjectPtr>(constructorArgs.front()))
                         instance->set("length", std::max(0., avmNumber(constructorArgs.front())));
@@ -1457,8 +1485,23 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         instance->set("fixed", false);
                         for (size_t i = 0; i < constructorArgs.size(); ++i)
                             instance->set(QString::number(i), constructorArgs[i]);
-                    }
                 }
+            } else if (property == "Point" && instance) {
+                instance->set("x", constructorArgs.size() > 0 ? constructorArgs[0] : AvmValue(0.));
+                instance->set("y", constructorArgs.size() > 1 ? constructorArgs[1] : AvmValue(0.));
+            } else if (property == "Rectangle" && instance) {
+                instance->set("x", constructorArgs.size() > 0 ? constructorArgs[0] : AvmValue(0.));
+                instance->set("y", constructorArgs.size() > 1 ? constructorArgs[1] : AvmValue(0.));
+                instance->set("width", constructorArgs.size() > 2 ? constructorArgs[2] : AvmValue(0.));
+                instance->set("height", constructorArgs.size() > 3 ? constructorArgs[3] : AvmValue(0.));
+            } else if (property == "Matrix" && instance) {
+                instance->set("a", constructorArgs.size() > 0 ? constructorArgs[0] : AvmValue(1.));
+                instance->set("b", constructorArgs.size() > 1 ? constructorArgs[1] : AvmValue(0.));
+                instance->set("c", constructorArgs.size() > 2 ? constructorArgs[2] : AvmValue(0.));
+                instance->set("d", constructorArgs.size() > 3 ? constructorArgs[3] : AvmValue(1.));
+                instance->set("tx", constructorArgs.size() > 4 ? constructorArgs[4] : AvmValue(0.));
+                instance->set("ty", constructorArgs.size() > 5 ? constructorArgs[5] : AvmValue(0.));
+            }
                 stack.emplace_back(std::move(instance));
                 break;
             }
