@@ -354,6 +354,10 @@ int main(int argc, char **argv) {
             deepNesting = true;
         }
         check(deepNesting, "Deep nesting demo exceeded parser limits without rejection");
+        s.open(dir + "/nested-depth-demo.swf");
+        check(s.playable && !s.movie->sprites.isEmpty(), "Nested-depth demo was not playable");
+        check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235),
+              "Supported nested sprites did not render through all levels");
         bool badSymbolClass = false;
         try {
             s.open(dir + "/bad-symbolclass-demo.swf");

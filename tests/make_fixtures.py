@@ -148,6 +148,14 @@ for next_id in range(101, 167):
     deep_id = next_id
 deep_tags = tag(9, bytes([24, 34, 52])) + deep_child + tag(26, bytes([6]) + u16(1) + u16(deep_id) + matrix(0, 0)) + tag(1)
 (out/'deep-nesting-demo.swf').write_bytes(swf(movie(deep_tags)))
+valid_nested = tag(32, square()) + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) + tag(0)
+valid_id = 200
+for next_id in range(201, 205):
+    valid_nested = tag(39, u16(next_id) + u16(1) + valid_nested +
+                       tag(26, bytes([6]) + u16(1) + u16(valid_id) + matrix(0, 0)) + tag(1) + tag(0))
+    valid_id = next_id
+valid_nested_tags = tag(9, bytes([24, 34, 52])) + valid_nested + tag(26, bytes([6]) + u16(1) + u16(valid_id) + matrix(2000, 2000)) + tag(1)
+(out/'nested-depth-demo.swf').write_bytes(swf(movie(valid_nested_tags)))
 # A one-frame parent must not freeze an animated child.
 child=tag(26,bytes([6])+u16(1)+u16(1)+matrix(0,0))+tag(1)+tag(26,bytes([5])+u16(1)+matrix(2000,0))+tag(1)+tag(0)
 sprite=tag(39,u16(2)+u16(2)+child)
