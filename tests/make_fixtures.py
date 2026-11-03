@@ -139,6 +139,15 @@ badpalette=u16(3)+bytes([3])+u16(1)+u16(1)+bytes([0])+zlib.compress(bytes([55,20
 (out/'badpalette.bin').write_bytes(badpalette)
 (out/'bad-bitmap-demo.swf').write_bytes(
     swf(movie(tag(20, badpalette) + tag(1))))
+# More nested sprites than the parser safety limit permits.
+deep_child = tag(32, square()) + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) + tag(0)
+deep_id = 100
+for next_id in range(101, 167):
+    deep_child = (tag(39, u16(next_id) + u16(1) + deep_child +
+                       tag(26, bytes([6]) + u16(1) + u16(deep_id) + matrix(0, 0)) + tag(1) + tag(0)))
+    deep_id = next_id
+deep_tags = tag(9, bytes([24, 34, 52])) + deep_child + tag(26, bytes([6]) + u16(1) + u16(deep_id) + matrix(0, 0)) + tag(1)
+(out/'deep-nesting-demo.swf').write_bytes(swf(movie(deep_tags)))
 # A one-frame parent must not freeze an animated child.
 child=tag(26,bytes([6])+u16(1)+u16(1)+matrix(0,0))+tag(1)+tag(26,bytes([5])+u16(1)+matrix(2000,0))+tag(1)+tag(0)
 sprite=tag(39,u16(2)+u16(2)+child)

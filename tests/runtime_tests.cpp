@@ -347,6 +347,13 @@ int main(int argc, char **argv) {
             badBitmap = true;
         }
         check(badBitmap, "Malformed bitmap demo was accepted");
+        bool deepNesting = false;
+        try {
+            s.open(dir + "/deep-nesting-demo.swf");
+        } catch (...) {
+            deepNesting = true;
+        }
+        check(deepNesting, "Deep nesting demo exceeded parser limits without rejection");
         bool badSymbolClass = false;
         try {
             s.open(dir + "/bad-symbolclass-demo.swf");

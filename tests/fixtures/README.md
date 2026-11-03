@@ -20,5 +20,6 @@ tests/make_fixtures.py` to regenerate them.
 - `interactive-placeholder-demo.swf` checks Button and EditText compatibility warnings.
 - `text-placeholder-demo.swf` checks static text compatibility warnings.
 - `bad-bitmap-demo.swf` checks rejection of corrupted lossless bitmap data.
+- `deep-nesting-demo.swf` checks the sprite nesting safety limit.
 - `bad-symbolclass-demo.swf` checks rejection of unterminated linkage metadata.
 - The remaining fixtures cover nested sprites, malformed references, compressed files, lossless bitmaps, and unsupported tags.
