@@ -170,6 +170,8 @@ background_change = (tag(9, bytes([24, 34, 52])) + tag(1) +
 labels = (tag(9, bytes([24, 34, 52])) + tag(43, b'intro\0') + tag(1) +
           tag(43, b'play\0') + tag(1))
 (out/'frame-label-demo.swf').write_bytes(swf(movie(labels, 2)))
+bad_label = tag(9, bytes([24, 34, 52])) + tag(43, b'unterminated') + tag(1)
+(out/'bad-frame-label-demo.swf').write_bytes(swf(movie(bad_label)))
 # A one-frame parent must not freeze an animated child.
 child=tag(26,bytes([6])+u16(1)+u16(1)+matrix(0,0))+tag(1)+tag(26,bytes([5])+u16(1)+matrix(2000,0))+tag(1)+tag(0)
 sprite=tag(39,u16(2)+u16(2)+child)

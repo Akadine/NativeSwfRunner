@@ -380,6 +380,13 @@ int main(int argc, char **argv) {
         check(s.playable && s.movie->frameLabels.value(0) == "intro" &&
                   s.movie->frameLabels.value(1) == "play",
               "Frame-label demo labels were not parsed");
+        bool badLabel = false;
+        try {
+            s.open(dir + "/bad-frame-label-demo.swf");
+        } catch (...) {
+            badLabel = true;
+        }
+        check(badLabel, "Malformed frame-label demo was accepted");
         bool badSymbolClass = false;
         try {
             s.open(dir + "/bad-symbolclass-demo.swf");
