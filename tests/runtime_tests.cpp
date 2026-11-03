@@ -312,6 +312,10 @@ int main(int argc, char **argv) {
         s.open(dir + "/bad-abc-demo.swf");
         check(!s.playable && s.paused && !s.movie->warnings.isEmpty(),
               "Malformed ABC demo was accepted as playable");
+        s.open(dir + "/avm1-demo.swf");
+        check(!s.playable && s.paused &&
+                  s.movie->warnings.join(" ").contains("ActionScript 1/2"),
+              "AVM1 demo was not rejected explicitly");
         bool badSymbolClass = false;
         try {
             s.open(dir + "/bad-symbolclass-demo.swf");
