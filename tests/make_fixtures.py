@@ -64,6 +64,11 @@ avm2_tags+=tag(26,bytes([5])+u16(1)+matrix(4000,2000))+tag(1)
 (out/'avm2-demo.swf').write_bytes(swf(movie(avm2_tags,2),b'C'))
 (out/'avm2-demo-fws.swf').write_bytes(swf(movie(avm2_tags,2),b'F'))
 (out/'avm2-demo-zws.swf').write_bytes(swf(movie(avm2_tags,2),b'Z'))
+# Metadata and asset fixtures exercise loader behavior without ActionScript.
+symbol_class = tag(76, u16(1) + u16(0) + b'DemoRoot\0') + base
+(out/'symbolclass-demo.swf').write_bytes(swf(movie(symbol_class + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))
+sound = tag(14, u16(7) + bytes([0x30]) + u32(4) + bytes([0, 64, 128, 255]))
+(out/'sound-demo.swf').write_bytes(swf(movie(sound + base + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))
 # Nested timeline, transparency, unknown tags, and malformed inputs.
 sprite=tag(39,u16(2)+u16(1)+tag(26,bytes([6])+u16(1)+u16(1)+matrix(0,0))+tag(1)+tag(0))
 (out/'nested.swf').write_bytes(swf(movie(base+sprite+tag(26,bytes([6])+u16(1)+u16(2)+matrix(2000,2000))+tag(1))))

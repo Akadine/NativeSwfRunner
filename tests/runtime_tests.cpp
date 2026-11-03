@@ -268,6 +268,12 @@ int main(int argc, char **argv) {
             s.advance(0.1);
             check(s.tick == 6, "Compressed AVM2 demo timeline did not advance");
         }
+        s.open(dir + "/symbolclass-demo.swf");
+        check(s.playable && s.movie->documentClass == "DemoRoot",
+              "SymbolClass demo metadata was not preserved");
+        s.open(dir + "/sound-demo.swf");
+        check(s.playable && s.movie->sounds.contains(7) && s.movie->sounds[7].samples == 4,
+              "Sound demo asset was not decoded");
         auto doc = QJsonDocument::fromJson(data);
         auto object = doc.object();
         object["sha256"] = "wrong";
