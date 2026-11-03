@@ -14,5 +14,6 @@ tests/make_fixtures.py` to regenerate them.
 - `alpha-transform-demo.swf` checks PlaceObject2 alpha color transforms.
 - `bad-abc-demo.swf` checks graceful rejection of malformed AVM2 bytecode.
 - `avm1-demo.swf` checks explicit handling of legacy DoAction bytecode.
+- `empty-timeline-demo.swf` checks valid background-only movies.
 - `bad-symbolclass-demo.swf` checks rejection of unterminated linkage metadata.
 - The remaining fixtures cover nested sprites, malformed references, compressed files, lossless bitmaps, and unsupported tags.

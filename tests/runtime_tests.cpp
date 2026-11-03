@@ -316,6 +316,10 @@ int main(int argc, char **argv) {
         check(!s.playable && s.paused &&
                   s.movie->warnings.join(" ").contains("ActionScript 1/2"),
               "AVM1 demo was not rejected explicitly");
+        s.open(dir + "/empty-timeline-demo.swf");
+        check(s.playable && s.movie->shapes.empty(), "Empty timeline demo was not playable");
+        check(s.movie->render(0, {650, 550}).pixelColor(10, 10) == QColor(12, 34, 56),
+              "Empty timeline background was not rendered");
         bool badSymbolClass = false;
         try {
             s.open(dir + "/bad-symbolclass-demo.swf");
