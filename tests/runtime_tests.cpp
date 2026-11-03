@@ -244,6 +244,23 @@ int main(int argc, char **argv) {
               "State did not round-trip");
         check(restored.compilation.compiled == 2 && restored.compiler->invoke(0, 1, {18.5}) == 42,
               "State restore did not rebuild native code");
+        const auto nativeRestoredTick = restored.tick;
+        // The compact AVM2 demo is a checked-in, generated SWF fixture. Keep
+        // this test independent from Bubble Tanks while exercising script
+        // startup, frame advancement, rendering, and state serialization.
+        s.open(dir + "/avm2-demo.swf");
+        check(s.playable && s.movie->swf.frames == 2, "AVM2 demo SWF not playable");
+        s.advance(0.1);
+        if (s.tick != 6)
+            throw std::runtime_error("AVM2 demo timeline did not advance: " +
+                                     std::to_string(s.tick));
+        s.paused = true;
+        auto avm2State = tmp.path() + "/avm2-demo.nsstate";
+        s.save(avm2State);
+        nsr::Session avm2Restored;
+        avm2Restored.restore(avm2State);
+        check(avm2Restored.tick == 6 && avm2Restored.playable,
+              "AVM2 demo state did not round-trip");
         auto doc = QJsonDocument::fromJson(data);
         auto object = doc.object();
         object["sha256"] = "wrong";
@@ -257,7 +274,7 @@ int main(int argc, char **argv) {
         } catch (...) {
             rejected = true;
         }
-        check(rejected && restored.tick == s.tick,
+        check(rejected && restored.tick == nativeRestoredTick,
               "Invalid state was accepted or damaged current session");
         for (auto name : {"missing-character.swf", "cyclic-sprite.swf"}) {
             s.open(dir + "/" + name);
