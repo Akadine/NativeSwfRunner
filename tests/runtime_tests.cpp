@@ -76,6 +76,21 @@ int main(int argc, char **argv) {
             nsr::Avm2Interpreter interpreter(abc);
             check(nsr::avmNumber(interpreter.run(body, {18.5})) == 42.,
                   "AVM2 basic interpreter failed");
+            nsr::Body handled;
+            handled.locals = 1;
+            handled.code = QByteArray::fromHex("a0242a48");
+            handled.handlers.push_back({0, 1, 1, 0, 0});
+            check(nsr::avmNumber(interpreter.run(handled)) == 42.,
+                  "AVM2 exception handler did not recover from a runtime error");
+            nsr::Body unhandled = handled;
+            unhandled.handlers.clear();
+            bool uncaught = false;
+            try {
+                interpreter.run(unhandled);
+            } catch (...) {
+                uncaught = true;
+            }
+            check(uncaught, "AVM2 uncaught runtime error was swallowed");
             auto object = std::make_shared<nsr::AvmObject>();
             object->set("score", 42.);
             check(object->contains("score") && nsr::avmNumber(object->get("score")) == 42.,
