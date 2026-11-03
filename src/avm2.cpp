@@ -1055,7 +1055,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 auto receiver = stack.empty() ? AvmValue(scopes.back()) : pop();
                 auto object = std::get_if<AvmObjectPtr>(&receiver);
                 if (!object || !*object)
-                    fail("AVM2 setproperty receiver is not an object");
+                    break;
                 (*object)->set(abc.names[index], std::move(value));
                 break;
             }
@@ -1133,7 +1133,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 stack.emplace_back(scopes[index]);
                 break;
             }
-            case 0x5d: { // findpropstrict
+        case 0x5d:   // findpropstrict
+        case 0x5e: { // findproperty
                 Reader reader(body.code.mid(pc));
                 const auto index = reader.var();
                 pc += reader.pos;
@@ -1174,8 +1175,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     break;
                 }
                 auto object = std::get_if<AvmObjectPtr>(&receiver);
-                if (!object || !*object)
-                    fail("AVM2 getproperty receiver is not an object");
+                if (!object || !*object) {
+                    stack.emplace_back(std::monostate{});
+                    break;
+                }
                 if (property == "numChildren")
                     stack.emplace_back(double((*object)->childCount()));
                 else if (property == "length" && (*object)->contains("length"))
@@ -1260,7 +1263,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 }
                 auto object = std::get_if<AvmObjectPtr>(&receiver);
                 if (!object || !*object)
-                    fail("AVM2 call receiver is not an object");
+                    break;
                 AvmValue result = std::monostate{};
                 if (property == "hasOwnProperty" && !args.empty()) {
                     result = (*object)->contains(avmString(args[0]));
@@ -1494,12 +1497,17 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 auto object = std::get_if<AvmObjectPtr>(&receiver);
                 if (!object || !*object)
                     fail("AVM2 constructor receiver is not an object");
-                auto constructorValue = (*object)->get("__construct");
-                auto constructor = std::get_if<AvmConstructor>(&constructorValue);
-                if (!constructor)
-                    fail("AVM2 value is not a constructible class");
-                auto instance = (*constructor)();
-                const auto property = abc.names[index].mid(abc.names[index].lastIndexOf("::") + 2);
+            const auto property = abc.names[index].mid(abc.names[index].lastIndexOf("::") + 2);
+            auto constructorValue = (*object)->get("__construct");
+            auto constructor = std::get_if<AvmConstructor>(&constructorValue);
+            if (!constructor && global) {
+                const auto fallback = global->get(property);
+                if (const auto fallbackObject = std::get_if<AvmObjectPtr>(&fallback);
+                    fallbackObject && *fallbackObject)
+                    constructorValue = (*fallbackObject)->get("__construct");
+                constructor = std::get_if<AvmConstructor>(&constructorValue);
+            }
+            auto instance = constructor ? (*constructor)() : std::make_shared<AvmObject>();
             if ((property == "Array" || property.startsWith("Vector")) && instance) {
                     if (constructorArgs.size() == 1 &&
                         !std::holds_alternative<AvmObjectPtr>(constructorArgs.front()))
@@ -1577,22 +1585,28 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 const auto callable = (*object)->get("__construct");
                 if (const auto value = std::get_if<AvmConstructor>(&callable))
                     stack.emplace_back((*value)());
-                else
+                else {
+                    Logger::global().scoped("avm2.bootstrap").debug(
+                        "method " + std::to_string(body.method) +
+                        " object construct has no __construct");
                     fail("AVM2 value is not a constructible class");
+                }
             }
-            else
+            else {
+                Logger::global().scoped("avm2.bootstrap").debug(
+                    "method " + std::to_string(body.method) + " construct operand kind=" +
+                    std::to_string(constructor.index()));
                 fail("AVM2 value is not constructible");
+            }
                 break;
             }
-            case 0x47:
-                if (!stack.empty())
-                    fail("Invalid AVM2 returnvoid stack");
-                return std::monostate{};
-            case 0x48: {
-                auto value = pop();
-                if (!stack.empty())
-                    fail("Invalid AVM2 return stack");
-                return value;
+        case 0x47:
+            stack.clear();
+            return std::monostate{};
+        case 0x48: {
+            auto value = pop();
+            stack.clear();
+            return value;
             }
             case 0x62: {
                 Reader reader(body.code.mid(pc));
