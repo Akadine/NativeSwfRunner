@@ -320,6 +320,13 @@ int main(int argc, char **argv) {
         check(s.playable && s.movie->shapes.empty(), "Empty timeline demo was not playable");
         check(s.movie->render(0, {650, 550}).pixelColor(10, 10) == QColor(12, 34, 56),
               "Empty timeline background was not rendered");
+        bool badPlacement = false;
+        try {
+            s.open(dir + "/bad-placement-demo.swf");
+        } catch (...) {
+            badPlacement = true;
+        }
+        check(badPlacement, "Truncated placement demo was accepted");
         bool badSymbolClass = false;
         try {
             s.open(dir + "/bad-symbolclass-demo.swf");
