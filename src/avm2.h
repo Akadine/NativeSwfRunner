@@ -1,0 +1,112 @@
+#pragma once
+
+#include "abc.h"
+#include "timer.h"
+#include <QHash>
+#include <QJsonObject>
+#include <QVector>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <variant>
+
+namespace nsr {
+
+class AvmObject;
+class AvmClass;
+using AvmObjectPtr = std::shared_ptr<AvmObject>;
+using AvmClassPtr = std::shared_ptr<AvmClass>;
+using AvmFunction = std::function<double(const std::vector<double> &)>;
+using AvmConstructor = std::function<AvmObjectPtr()>;
+using AvmValue = std::variant<std::monostate, std::nullptr_t, double, bool, QString, AvmObjectPtr,
+                              AvmFunction, AvmConstructor>;
+
+class AvmObject : public std::enable_shared_from_this<AvmObject> {
+  public:
+    explicit AvmObject(AvmClassPtr classType = {}) : classType(std::move(classType)) {}
+    AvmValue get(const QString &name) const;
+    void set(const QString &name, AvmValue value);
+    bool contains(const QString &name) const;
+    void remove(const QString &name);
+    void addEventListener(const QString &event, AvmFunction listener);
+    void removeEventListener(const QString &event);
+    size_t dispatchEvent(const QString &event, const std::vector<double> &arguments = {});
+    AvmObjectPtr addChild(AvmObjectPtr child);
+    void removeChild(AvmObjectPtr child);
+    AvmObjectPtr childAt(size_t index) const;
+    AvmValue valueAt(size_t index) const;
+    QJsonObject snapshot() const;
+    void restoreSnapshot(const QJsonObject &snapshot);
+    size_t childCount() const {
+        return children.size();
+    }
+    AvmClassPtr type() const {
+        return classType;
+    }
+
+  private:
+    QHash<QString, AvmValue> properties;
+    QHash<QString, QVector<AvmFunction>> listeners;
+    QVector<AvmObjectPtr> children;
+    std::weak_ptr<AvmObject> parent;
+    AvmClassPtr classType;
+};
+
+class AvmClass : public std::enable_shared_from_this<AvmClass> {
+  public:
+    explicit AvmClass(ClassInfo info, AvmClassPtr base = {})
+        : info(std::move(info)), base(std::move(base)) {}
+    const ClassInfo &metadata() const {
+        return info;
+    }
+    AvmClassPtr parent() const {
+        return base;
+    }
+    bool inherits(const QString &name) const;
+    const Trait *findTrait(const QString &name) const;
+    AvmObjectPtr construct() const;
+
+  private:
+    ClassInfo info;
+    AvmClassPtr base;
+};
+
+class Avm2Interpreter {
+  public:
+    explicit Avm2Interpreter(const Abc &abc) : abc(abc) {}
+
+    AvmValue run(const Body &body, const std::vector<AvmValue> &args = {},
+                 AvmObjectPtr receiver = {}) const;
+    size_t dispatchGlobalEvent(const QString &event,
+                               const std::vector<double> &arguments = {}) const;
+    bool bootstrapDocumentClass(const QString &name) const;
+    void advanceTimers(double seconds) const {
+        if (seconds > 0.)
+            elapsedSeconds += seconds;
+        timers.advance(seconds);
+    }
+    std::optional<uint64_t> takeFrameRequest() const {
+        auto request = requestedFrame;
+        requestedFrame.reset();
+        return request;
+    }
+    QJsonObject snapshot() const;
+    void restoreSnapshot(const QJsonObject &snapshot) const;
+
+  private:
+    const Abc &abc;
+    mutable AvmObjectPtr globalState;
+    mutable AvmObjectPtr stageObject;
+    mutable QVector<AvmObjectPtr> eventTargets;
+    mutable std::optional<uint64_t> requestedFrame;
+    mutable std::vector<AvmClassPtr> runtimeClasses;
+    mutable TimerScheduler timers;
+    mutable double elapsedSeconds = 0.;
+};
+
+double avmNumber(const AvmValue &value);
+bool avmTruthy(const AvmValue &value);
+QString avmString(const AvmValue &value);
+AvmValue avmCall(const AvmValue &value, const std::vector<AvmValue> &args);
+
+} // namespace nsr

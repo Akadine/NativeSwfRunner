@@ -1,0 +1,12 @@
+Native SWF Runner roadmap
+=========================
+
+[x] Parse SWF SymbolClass metadata and expose the document class to the AVM2 launcher.
+[x] Add a bounded AVM2 instruction budget so malformed or looping startup code cannot hang the runner.
+[x] Add common display class aliases and Vector insertAt/removeAt compatibility methods.
+[ ] Expand AVM2 vectors, namespaces, and exceptions.
+[ ] Implement remaining common Flash built-ins used by Bubble Tanks.
+[ ] Add sound playback and sound completion callbacks.
+[ ] Serialize AVM2 heap, display tree, timers, and event queues in save states.
+[ ] Replace cached executable copy with generated per-game native payload.
+[ ] Verify Bubble Tanks interactive title screen, input, gameplay, and stage restart.

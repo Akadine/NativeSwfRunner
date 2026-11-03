@@ -1,0 +1,295 @@
+#include "avm2.h"
+#include "library.h"
+#include "logger.h"
+#include "session.h"
+#include "timer.h"
+#include <QApplication>
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
+#include <cmath>
+#include <iostream>
+static void check(bool v, const char *s) {
+    if (!v)
+        throw std::runtime_error(s);
+}
+static QByteArray bytes(const QString &p) {
+    QFile f(p);
+    if (!f.open(QIODevice::ReadOnly))
+        throw std::runtime_error("Cannot open fixture");
+    return f.readAll();
+}
+int main(int argc, char **argv) {
+    QApplication app(argc, argv);
+    try {
+        if (argc != 2)
+            return 2;
+        QString dir = QString::fromLocal8Bit(argv[1]);
+        QTemporaryDir libraryRoot;
+        check(libraryRoot.isValid(), "Temporary SWF library unavailable");
+        QDir(libraryRoot.path()).mkpath("SWFs/nested");
+        for (const auto &path : {libraryRoot.path() + "/SWFs/zeta.swf",
+                                 libraryRoot.path() + "/SWFs/nested/Alpha.SWF"}) {
+            QFile file(path);
+            check(file.open(QIODevice::WriteOnly), "Cannot create library fixture");
+        }
+        nsr::SwfLibrary library(libraryRoot.path(), libraryRoot.path() + "/missing");
+        const auto libraryFiles = library.files();
+        check(libraryFiles.size() == 2 && libraryFiles[0].endsWith("Alpha.SWF") &&
+                  libraryFiles[1].endsWith("zeta.swf"),
+              "SWF library discovery mismatch");
+        {
+            nsr::TimerScheduler timers;
+            int oneShot = 0, repeating = 0;
+            timers.schedule(.1, false, [&] { ++oneShot; });
+            auto id = timers.schedule(.05, true, [&] { ++repeating; });
+            timers.advance(.2);
+            check(oneShot == 1 && repeating == 4, "Timer scheduler dispatch failed");
+            timers.cancel(id);
+            timers.advance(.2);
+            check(repeating == 4, "Timer cancellation failed");
+        }
+        {
+            QStringList records;
+            auto logger = nsr::Logger::global();
+            logger.setMinimum(nsr::LogLevel::Debug);
+            logger.setSink([&records](const nsr::LogRecord &record) {
+                records << QString::fromStdString(record.scope + ":" + record.message);
+            });
+            logger.scoped("test").debug("scoped message");
+            check(records.size() == 1 && records[0] == "test:scoped message",
+                  "Scoped logger sink failed");
+            auto logPath = libraryRoot.path() + "/runner.log";
+            check(logger.setFile(logPath.toStdString()), "Logger file sink unavailable");
+            logger.scoped("test").warn("file message");
+            logger.closeFile();
+            check(bytes(logPath).contains("file message"), "Logger file sink failed");
+            logger.setSink({});
+        }
+        auto abc = nsr::Abc::parse(bytes(dir + "/numeric.abc"), "test");
+        check(abc.methods.size() == 2 && abc.bodies.size() == 2, "ABC method count");
+        {
+            auto body = abc.bodies[1];
+            body.code = QByteArray::fromHex("242a48");
+            nsr::Avm2Interpreter interpreter(abc);
+            check(nsr::avmNumber(interpreter.run(body, {18.5})) == 42.,
+                  "AVM2 basic interpreter failed");
+            auto object = std::make_shared<nsr::AvmObject>();
+            object->set("score", 42.);
+            check(object->contains("score") && nsr::avmNumber(object->get("score")) == 42.,
+                  "AVM2 object property storage failed");
+            int eventCount = 0;
+            object->addEventListener("mouseDown", [&eventCount](const std::vector<double> &values) {
+                if (values.size() == 3 && values[0] == 12. && values[1] == 7. && values[2] == 1.)
+                    ++eventCount;
+                return 0.;
+            });
+            check(object->dispatchEvent("mouseDown", {12., 7., 1.}) == 1 && eventCount == 1,
+                  "AVM2 event listener dispatch failed");
+            object->set("add", nsr::AvmFunction([](const std::vector<double> &values) {
+                            return values.size() == 2 ? values[0] + values[1] : -1.;
+                        }));
+            check(nsr::avmNumber(nsr::avmCall(object->get("add"), {2., 3.})) == 5.,
+                  "AVM2 function property dispatch failed");
+            auto dispatchAbc = abc;
+            auto dispatch = dispatchAbc.bodies[1];
+            dispatch.locals = 2;
+            dispatch.code = QByteArray::fromHex("d12402240346010248");
+            dispatchAbc.names.resize(2);
+            dispatchAbc.names[1] = "add";
+            nsr::Avm2Interpreter dispatcher(dispatchAbc);
+            check(nsr::avmNumber(dispatcher.run(dispatch, {object})) == 5.,
+                  "AVM2 callproperty opcode failed");
+            auto mathAbc = abc;
+            mathAbc.names.resize(3);
+            mathAbc.names[1] = "Math";
+            mathAbc.names[2] = "sqrt";
+            auto mathBody = mathAbc.bodies[1];
+            mathBody.locals = 1;
+            mathBody.code = QByteArray::fromHex("6001240946020148");
+            nsr::Avm2Interpreter mathInterpreter(mathAbc);
+            check(nsr::avmNumber(mathInterpreter.run(mathBody)) == 3.,
+                  "AVM2 Math builtin dispatch failed");
+            nsr::ClassInfo baseInfo;
+            baseInfo.name = "Base";
+            nsr::ClassInfo childInfo;
+            childInfo.name = "Child";
+            auto base = std::make_shared<nsr::AvmClass>(baseInfo);
+            auto child = std::make_shared<nsr::AvmClass>(childInfo, base);
+            auto instance = child->construct();
+            check(child->inherits("Child") && child->inherits("Base") && instance->type() == child,
+                  "AVM2 class inheritance model failed");
+            auto classAbc = abc;
+            classAbc.names.resize(2);
+            classAbc.names[1] = "Thing";
+            nsr::ClassInfo thingInfo;
+            thingInfo.name = "Thing";
+            thingInfo.instanceInitializer = 1;
+            classAbc.classInfo = {thingInfo};
+            auto classBody = classAbc.bodies[1];
+            classBody.locals = 1;
+            classBody.code = QByteArray::fromHex("60014a010048");
+            classAbc.bodies[1].locals = 1;
+            classAbc.bodies[1].code = QByteArray::fromHex("d0242a610147");
+            nsr::Avm2Interpreter classInterpreter(classAbc);
+            auto instanceValue = classInterpreter.run(classBody);
+            auto constructed = std::get<nsr::AvmObjectPtr>(instanceValue);
+            check(constructed != nullptr && nsr::avmNumber(constructed->get("Thing")) == 42.,
+                  "AVM2 constructprop failed");
+        }
+        for (int run = 0; run < 3; ++run) {
+            nsr::NativeCompiler jit;
+            auto result = jit.compile({abc});
+            check(result.compiled == 2 && result.rejected == 0, "Expected native compilation");
+            check(jit.invoke(0, 1, {18.5}) == 42., "Native result mismatch");
+            check(jit.invoke(0, 1, {-4}) == -3., "Native negative result mismatch");
+            bool bad = false;
+            try {
+                jit.invoke(0, 1, {});
+            } catch (...) {
+                bad = true;
+            }
+            check(bad, "Invalid native invocation accepted");
+        }
+        auto comparisons = abc;
+        comparisons.bodies[1].code = QByteArray::fromHex("d12405a42402ab48");
+        {
+            nsr::NativeCompiler jit;
+            auto result = jit.compile({comparisons});
+            check(result.compiled == 2 && jit.invoke(0, 1, {18.5}) == 0.,
+                  "Numeric modulo/comparison lowering failed");
+        }
+        auto branched = abc;
+        branched.bodies[1].code = QByteArray::fromHex("242a1000000048");
+        {
+            nsr::NativeCompiler jit;
+            auto result = jit.compile({branched});
+            check(result.interpreted == 1 && jit.invoke(0, 1, {18.5}) == 42.,
+                  "Numeric branch interpreter failed");
+        }
+        auto scoped = abc;
+        scoped.bodies[1].code.prepend(QByteArray::fromHex("d030"));
+        scoped.bodies[1].maxScope = 1;
+        {
+            nsr::NativeCompiler jit;
+            auto result = jit.compile({scoped});
+            check(result.compiled == 2 && jit.invoke(0, 1, {18.5}) == 42.,
+                  "Receiver scope numeric method failed");
+        }
+        auto unsupported = abc;
+        unsupported.bodies[1].code = QByteArray::fromHex("ff48");
+        {
+            nsr::NativeCompiler jit;
+            auto result = jit.compile({unsupported});
+            check(result.rejected == 1 && !jit.contains(0, 1), "Unsupported opcode was compiled");
+        }
+        auto underflow = abc;
+        underflow.bodies[1].code = QByteArray::fromHex("a048");
+        {
+            nsr::NativeCompiler jit;
+            auto result = jit.compile({underflow});
+            check(result.rejected == 1, "Stack underflow was compiled");
+        }
+        for (int n = 0; n < bytes(dir + "/numeric.abc").size(); ++n) {
+            bool bad = false;
+            try {
+                nsr::Abc::parse(bytes(dir + "/numeric.abc").left(n), "bad");
+            } catch (...) {
+                bad = true;
+            }
+            check(bad, "Truncated ABC accepted");
+        }
+        nsr::Session s;
+        s.open(dir + "/square-C.swf");
+        check(s.playable, "Simple movie not playable");
+        auto image = s.movie->render(0, {650, 550});
+        check(image.pixelColor(110, 110) == QColor(55, 201, 235), "Shape fill incorrect");
+        check(image.pixelColor(10, 10) == QColor(24, 34, 52), "Background incorrect");
+        s.open(dir + "/as3-timeline.swf");
+        check(s.playable, "AS3 flag alone incorrectly requires scripts");
+        s.open(dir + "/nested.swf");
+        check(s.playable, "Nested sprite not supported");
+        check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235),
+              "Nested sprite render incorrect");
+        s.open(dir + "/animated-child.swf");
+        check(s.playable, "Animated child rejected");
+        check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235),
+              "Child frame 0 mismatch");
+        check(s.movie->render(1, {650, 550}).pixelColor(210, 110) == QColor(55, 201, 235),
+              "Single-frame parent froze child timeline");
+        s.open(dir + "/native-demo.swf");
+        check(s.playable && s.compilation.compiled == 2, "Native demo not playable");
+        s.speed = 2;
+        s.advance(.2);
+        check(s.tick == 12, "Speed control does not affect timeline");
+        s.paused = true;
+        s.advance(.1);
+        check(s.tick == 12, "Paused movie advanced");
+        s.resolution = {1300, 1100};
+        check(s.movie->render(s.tick, s.resolution).size() == QSize(1300, 1100),
+              "Resolution mismatch");
+        QTemporaryDir tmp;
+        check(tmp.isValid(), "Temporary directory failure");
+        auto state = tmp.path() + "/test.nsstate";
+        s.save(state);
+        auto data = bytes(state);
+        check(!data.contains("bytecode") && !data.contains("compiled"),
+              "Save contains compiled data");
+        nsr::Session restored;
+        restored.restore(state);
+        check(restored.tick == s.tick && restored.speed == s.speed &&
+                  restored.resolution == s.resolution && restored.paused,
+              "State did not round-trip");
+        check(restored.compilation.compiled == 2 && restored.compiler->invoke(0, 1, {18.5}) == 42,
+              "State restore did not rebuild native code");
+        auto doc = QJsonDocument::fromJson(data);
+        auto object = doc.object();
+        object["sha256"] = "wrong";
+        QFile corrupt(tmp.path() + "/bad.nsstate");
+        check(corrupt.open(QIODevice::WriteOnly), "Cannot write corrupt test");
+        corrupt.write(QJsonDocument(object).toJson());
+        corrupt.close();
+        bool rejected = false;
+        try {
+            restored.restore(corrupt.fileName());
+        } catch (...) {
+            rejected = true;
+        }
+        check(rejected && restored.tick == s.tick,
+              "Invalid state was accepted or damaged current session");
+        for (auto name : {"missing-character.swf", "cyclic-sprite.swf"}) {
+            s.open(dir + "/" + name);
+            check(!s.playable, "Invalid character graph accepted");
+            check(!s.movie->render(0, {650, 550}).isNull(), "Diagnostic render failed");
+        }
+        bool duplicate = false;
+        try {
+            s.open(dir + "/duplicate-character.swf");
+        } catch (...) {
+            duplicate = true;
+        }
+        check(duplicate, "Duplicate character accepted");
+        s.open(dir + "/unsupported.swf");
+        check(!s.playable && s.paused, "Unsupported tag allowed normal playback");
+        s.save(state);
+        auto timelineState = QJsonDocument::fromJson(bytes(state)).object();
+        check(timelineState["runtimeState"] == "timeline" &&
+                  timelineState["pauseReason"] == "unsupported",
+              "Paused unsupported movie did not save a timeline state");
+        nsr::Session timelineRestored;
+        timelineRestored.restore(state);
+        check(!timelineRestored.playable && timelineRestored.paused,
+              "Timeline state did not restore for an unsupported movie");
+        s.close();
+        check(!s.compiler && !s.movie, "Close did not discard native code and assets");
+        std::cout
+            << "PASS: ABC parsing, native execution, invalid bytecode, shapes, sprites, speed, "
+               "pause, resolution, state restore/recompile, hash rejection, unsupported playback\n";
+        return 0;
+    } catch (const std::exception &e) {
+        std::cerr << e.what() << '\n';
+        return 1;
+    }
+}

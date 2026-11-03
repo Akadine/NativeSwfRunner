@@ -1,0 +1,87 @@
+# Native SWF Runner
+
+A C++ desktop runner and an incremental, Lightspark-derived SWF library called **FlashLite**. This is an early development build, not a general-purpose Flash replacement. **Bubble Tanks loads for inspection but is not playable yet.** Most interactive Flash games still need runtime features that are not implemented.
+
+## Run on this machine
+
+```bash
+cd ~/GithubProjects/NativeSwfRunner
+./run.sh
+# Or start the original demonstration movie:
+./run.sh tests/fixtures/native-demo.swf
+```
+
+`run.sh` uses the existing `fedora` Distrobox container, where the dependencies are installed. Paths supplied to the runner may be absolute. The game files under `/run/media/Spidey1980/Data/Games` are read without modification.
+
+Use **File → Open SWF**, or drag a local SWF onto the window. Supported movies start automatically. Space pauses/resumes; N steps a frame; Ctrl+R restarts. Double-click an asset to inspect a shape/bitmap/sprite or preview an MP3 sound. Unsupported games remain paused; **Run → Preview timeline without scripts** is explicitly a preview, not gameplay.
+
+**Options → Render resolution** sets the internal render image independently of the window size. **Options → Speed** controls timeline advancement. **Help** contains a tutorial and About information.
+
+## Compilation and save states
+
+Every open, restart, and state restore creates a new LLVM JIT and compiles supported ActionScript methods directly into memory. No compiled SWF code, generated C++, object files, or compilation cache is written to disk. Closing releases both native code and decoded assets. The application's ordinary CMake build files are separate from runtime SWF compilation.
+
+F5 saves state and F8 restores it while the movie is paused. Current states cover deterministic timeline/session data: source path and SHA-256, timeline tick, fractional frame time, speed, resolution, pause state, and pause reason. Unsupported movies can save a `timeline` state while paused; it restores the frame and runner settings, but cannot restore ActionScript objects or gameplay progress yet. A future runtime can call `Session::pause(PauseReason::Game)` and attach a native runtime snapshot at the same save point. States do not contain compiled code.
+
+Interactive game states (script objects, event queues, timers, active sounds) require the full runtime and are **not** implemented. Preview mode still cannot save because it is an asset/timeline inspection mode rather than a game session.
+
+## Implemented
+
+- Standalone `libflashlite.so`: FWS, CWS, and ZWS decompression, bounded SWF container/tag parsing, and lossless palette/RGB15/ARGB bitmap decoding. Its only direct external dependencies are zlib and liblzma; it does not depend on Qt, LLVM, or Lightspark's engine.
+- Qt desktop shell with File, Run, States, Options, Help, diagnostics, and an asset browser. The
+  shell presents frames through `DisplaySurface` (`src/display.h` / `src/display.cpp`); a future
+  nested canvas or terminal backend can replace the Qt surface without changing SWF loading,
+  compilation, or session state.
+- SWF folder discovery is isolated in the reusable `SwfLibrary` class (`src/library.h` /
+  `src/library.cpp`) so other front ends can reuse the same local library behavior.
+- The AVM2 foundation is split into reusable `AvmValue`, `AvmObject`, and `Avm2Interpreter`
+  types (`src/avm2.h` / `src/avm2.cpp`). Numeric methods may still use the LLVM or numeric
+  fallback paths while general ActionScript support is expanded through this interpreter.
+- ABC parsing preserves optional defaults, parameter names, class inheritance, instance/class
+  initializers, and separate trait tables so obfuscated and metadata-heavy SWFs retain the
+  information needed by the runtime.
+- Runtime components use the portable scoped logger (`src/logger.h` / `src/logger.cpp`). The Qt
+  shell routes records to the diagnostics dock and status bar; **Options → Write log file…**
+  enables an optional file sink. The FlashLite library remains independent of this logger.
+- Vector shape definitions 1–4, solid/gradient fills, basic strokes, JPEG/PNG/GIF bitmap tags, JPEG alpha, lossless bitmap tags, nested sprites, basic placement/removal, and alpha transforms.
+- Sound definition extraction and in-memory MP3 preview. Gameplay sound scheduling is not implemented.
+- ABC structural parsing and a small native compiler for straight-line numeric methods, stack/local operations, constants, and arithmetic. Unsupported bytecode is rejected explicitly; it is never silently treated as a no-op or run through another player's interpreter.
+- Bounds/resource checks, unsupported-feature reporting, and regression tests.
+
+## Remaining compatibility work
+
+The current FlashLite extraction is a starting point. Broad game compatibility requires ActionScript object/class semantics, full bytecode verification, branches and calls, built-in Flash classes, text/font rendering, buttons and input events, masks, filters, morphing, audio scheduling, and script-aware save states. Timeline loop and replacement semantics also need a larger compatibility corpus. There is no demonstrated speed advantage over Ruffle yet.
+
+Bubble Tanks inspection: SWF 10, 650×550, 50 FPS, 883 decoded shapes, 34 bitmaps, 622 sprite definitions, 22 sounds, and 4,416 ABC methods. The current compiler accepts 26 of those methods and rejects 4,390. Loading assets is not equivalent to running these methods or playing the game.
+
+## Build and test
+
+On a system with C++20, CMake, Ninja, Qt6 Widgets/Multimedia, LLVM (tested with 22), zlib, and liblzma development packages:
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j4
+ctest --test-dir build --output-on-failure
+```
+
+On this machine prefix those commands with `distrobox enter fedora --`.
+
+For just the lightweight library, without Qt or LLVM:
+
+```bash
+cmake -S . -B build-format -G Ninja -DNSR_BUILD_RUNNER=OFF -DCMAKE_BUILD_TYPE=Release
+cmake --build build-format
+ctest --test-dir build-format --output-on-failure
+```
+
+To use it in another CMake project, add `lib/flashlite` with `add_subdirectory` after finding ZLIB and LibLZMA, then link `flashlite` and include `<flashlite/swf.h>`.
+
+Headless inspection:
+
+```bash
+QT_QPA_PLATFORM=offscreen ./build/native-swf-runner --inspect /path/to/game.swf
+```
+
+Regenerate the original SWF fixtures using `python3 tests/make_fixtures.py`. Tests include truncated input at every byte boundary, compression equivalence, bitmap row alignment/alpha, malformed palettes, native execution/rejection, static and nested rendering, independent child animation, speed/pause, state round trips, fresh compilation on restore, and hash mismatch rejection.
+
+See [source provenance](docs/PROVENANCE.md) and [compatibility plan](docs/COMPATIBILITY.md).

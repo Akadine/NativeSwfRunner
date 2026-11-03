@@ -1,0 +1,267 @@
+#include "session.h"
+#include "artifact.h"
+#include "avm2.h"
+#include "logger.h"
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QSaveFile>
+#include <cmath>
+namespace nsr {
+void Session::open(const QString &path) {
+    auto logger = Logger::global().scoped("session");
+    logger.info("opening " + path.toStdString());
+    const auto artifact = GameArtifactManager().inspect(path);
+    logger.info(std::string("game artifact: ") +
+                (artifact.current && artifact.exists ? "current" : "missing or stale") +
+                " (launcher fallback active)");
+    auto next = Movie::load(path);
+    auto jit = std::make_unique<NativeCompiler>();
+    auto result = jit->compile(next->abc);
+    bool allowed = next->complete;
+    bool avm2StartupReady = true;
+    size_t avm2Probed = 0;
+    std::vector<std::unique_ptr<Avm2Interpreter>> nextAvm2Runtimes;
+    nextAvm2Runtimes.reserve(next->abc.size());
+    for (const auto &abc : next->abc)
+        nextAvm2Runtimes.push_back(std::make_unique<Avm2Interpreter>(abc));
+    if (next->scripts) {
+        if (next->abc.empty())
+            allowed = false;
+        for (size_t i = 0; i < next->abc.size(); ++i) {
+            auto &abc = next->abc[i];
+            if (abc.classes || abc.hasTraits || result.rejected) {
+                // Class-heavy SWFs use AVM2. Probe every script initializer through the
+                // generic runtime before allowing the movie into the live window.
+                for (auto method : abc.scripts) {
+                    auto body = std::find_if(
+                        abc.bodies.begin(), abc.bodies.end(),
+                        [method](const Body &candidate) { return candidate.method == method; });
+                    if (body == abc.bodies.end()) {
+                        avm2StartupReady = false;
+                        continue;
+                    }
+                    try {
+                        nextAvm2Runtimes[i]->run(*body);
+                        ++avm2Probed;
+                    } catch (const std::exception &error) {
+                        avm2StartupReady = false;
+                        Logger::global().scoped("avm2").debug("startup method " +
+                                                              std::to_string(method) +
+                                                              " rejected: " + error.what());
+                    }
+                }
+            }
+            if (!abc.classes && !abc.hasTraits) {
+                if (result.rejected)
+                    allowed = false;
+                for (auto init : abc.scripts)
+                    if (!jit->contains(i, init) || !abc.methods[init].params.empty())
+                        allowed = false;
+            }
+        }
+    }
+    if (allowed && avm2Probed == 0)
+        for (size_t i = 0; i < next->abc.size(); ++i)
+            for (auto init : next->abc[i].scripts)
+                jit->invoke(i, init);
+    if (next->scripts && avm2StartupReady && avm2Probed)
+        allowed = true;
+    if (allowed && !next->documentClass.isEmpty() && !nextAvm2Runtimes.empty()) {
+        try {
+            nextAvm2Runtimes.front()->bootstrapDocumentClass(next->documentClass);
+        } catch (const std::exception &error) {
+            logger.debug("document class bootstrap failed: " + std::string(error.what()));
+        }
+    }
+    // Commit only after parsing and compilation succeed. Old native code is then released.
+    movie = std::move(next);
+    avm2Runtimes = std::move(nextAvm2Runtimes);
+    timers.clear();
+    compiler = std::move(jit);
+    compilation = std::move(result);
+    tick = 0;
+    fractional = 0;
+    playable = allowed;
+    paused = !allowed;
+    pauseReason = allowed ? PauseReason::Runner : PauseReason::Unsupported;
+    logger.info("compiled native=" + std::to_string(compilation.compiled) +
+                " interpreted=" + std::to_string(compilation.interpreted) +
+                " rejected=" + std::to_string(compilation.rejected) +
+                " avm2-startup=" + std::to_string(avm2Probed));
+}
+void Session::close() {
+    Logger::global().scoped("session").debug("closing session");
+    compiler.reset();
+    avm2Runtimes.clear();
+    timers.clear();
+    movie.reset();
+    compilation = {};
+    tick = 0;
+    fractional = 0;
+    paused = true;
+    pauseReason = PauseReason::Startup;
+    playable = false;
+}
+void Session::advance(double seconds) {
+    if (!movie || paused)
+        return;
+    if (!std::isfinite(seconds) || seconds < 0)
+        return;
+    // Keep input frame-scoped. The AVM2 event dispatcher will consume this
+    // batch; clearing it here prevents stale clicks and unbounded growth while
+    // a movie is paused or waiting for unsupported APIs.
+    auto frameInput = takeInput();
+    if (!frameInput.empty()) {
+        Logger::global()
+            .scoped("session.input")
+            .debug("dispatching " + std::to_string(frameInput.size()) + " input events");
+        for (const auto &event : frameInput) {
+            QString name;
+            QString secondary;
+            if (event.type == "mouse") {
+                name = event.pressed ? "mouseDown" : "mouseUp";
+                // Flash dispatches CLICK after a matching release. The
+                // runner has no hit-test tree yet, so deliver the semantic
+                // event to the same stage/object listener fan-out.
+                if (!event.pressed)
+                    secondary = "click";
+            } else if (event.type == "mousemove") {
+                name = "mouseMove";
+            } else if (event.type.startsWith("key:")) {
+                name = event.pressed ? "keyDown" : "keyUp";
+                secondary = event.pressed ? "KeyboardEvent.KEY_DOWN" : "KeyboardEvent.KEY_UP";
+            } else {
+                name = event.type;
+            }
+            size_t delivered = 0;
+            for (const auto &runtime : avm2Runtimes)
+                delivered += runtime->dispatchGlobalEvent(
+                    name, {double(event.x), double(event.y), event.pressed ? 1. : 0.});
+            if (!secondary.isEmpty())
+                for (const auto &runtime : avm2Runtimes)
+                    delivered += runtime->dispatchGlobalEvent(
+                        secondary, {double(event.x), double(event.y), event.pressed ? 1. : 0.});
+            if (delivered)
+                Logger::global()
+                    .scoped("session.input")
+                    .debug("delivered " + std::to_string(delivered) + " " + name.toStdString() +
+                           " listeners");
+        }
+    }
+    for (const auto &runtime : avm2Runtimes)
+        if (const auto requested = runtime->takeFrameRequest()) {
+            tick = *requested;
+            fractional = 0;
+            Logger::global()
+                .scoped("session.timeline")
+                .debug("script requested frame " + std::to_string(tick + 1));
+        }
+    timers.advance(seconds);
+    for (const auto &runtime : avm2Runtimes)
+        runtime->advanceTimers(seconds);
+    fractional += std::min(seconds, .25) * movie->swf.fps * speed;
+    auto frames = uint64_t(fractional);
+    fractional -= frames;
+    for (uint64_t frame = 0; frame < frames; ++frame) {
+        ++tick;
+        for (const auto &runtime : avm2Runtimes)
+            runtime->dispatchGlobalEvent("enterFrame", {double(tick)});
+    }
+}
+void Session::save(const QString &path) const {
+    if (!movie || !paused)
+        fail("Save states require a loaded movie that is currently paused.");
+    const auto pauseReasonName = [this] {
+        switch (pauseReason) {
+        case PauseReason::Game:
+            return "game";
+        case PauseReason::Unsupported:
+            return "unsupported";
+        case PauseReason::Startup:
+            return "startup";
+        case PauseReason::Runner:
+        default:
+            return "runner";
+        }
+    }();
+    QJsonObject state{{"format", "NativeSwfRunner.timeline-state"},
+                      {"version", 1},
+                      {"runtimeState", playable ? "native" : "timeline"},
+                      {"pauseReason", pauseReasonName},
+                      {"swf", movie->path},
+                      {"sha256", QString::fromLatin1(movie->hash)},
+                      {"tick", QString::number(tick)},
+                      {"fractional", fractional},
+                      {"speed", speed},
+                      {"width", resolution.width()},
+                      {"height", resolution.height()},
+                      {"paused", paused}};
+    QJsonArray avm2State;
+    for (const auto &runtime : avm2Runtimes)
+        avm2State.append(runtime->snapshot());
+    state.insert("avm2", avm2State);
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
+        fail(file.errorString());
+    auto data = QJsonDocument(state).toJson();
+    if (file.write(data) != data.size() || !file.commit())
+        fail("Cannot write save state");
+}
+void Session::restore(const QString &path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        fail(file.errorString());
+    if (file.size() > 4 * 1024 * 1024)
+        fail("Save state is too large");
+    QJsonParseError error;
+    auto doc = QJsonDocument::fromJson(file.readAll(), &error);
+    if (error.error != QJsonParseError::NoError || !doc.isObject())
+        fail("Invalid save state JSON");
+    auto o = doc.object();
+    if (o["format"] != "NativeSwfRunner.timeline-state" || o["version"].toInt() != 1)
+        fail("Unsupported save-state format");
+    const auto runtimeState = o["runtimeState"].toString("native");
+    if (runtimeState != "native" && runtimeState != "timeline")
+        fail("Unsupported runtime save-state kind");
+    bool ok = false;
+    auto frame = o["tick"].toString().toULongLong(&ok);
+    double fraction = o["fractional"].toDouble(-1), rate = o["speed"].toDouble(-1);
+    auto width = o["width"].toInt(), height = o["height"].toInt();
+    if (!ok || frame > 1000000000000ULL || fraction < 0 || fraction >= 1 ||
+        !std::isfinite(fraction) || rate < .1 || rate > 8 || !std::isfinite(rate) || width < 64 ||
+        height < 64 || width > 4096 || height > 4096 || !o["paused"].isBool() ||
+        o["swf"].toString().isEmpty())
+        fail("Invalid save-state fields");
+    auto swfPath = o["swf"].toString();
+    if (!QFileInfo::exists(swfPath)) {
+        const auto besideState = QFileInfo(path).dir().filePath(QFileInfo(swfPath).fileName());
+        if (QFileInfo::exists(besideState))
+            swfPath = besideState;
+    }
+    if (!QFileInfo::exists(swfPath))
+        fail("The original SWF is missing; place it beside the saved runnable/state.");
+    Session restored;
+    restored.open(swfPath);
+    if (QString::fromLatin1(restored.movie->hash) != o["sha256"].toString())
+        fail("The SWF has changed; this state belongs to a different file.");
+    if (!restored.playable && runtimeState != "timeline")
+        fail("This state requires a runtime snapshot that this build cannot restore.");
+    restored.tick = frame;
+    restored.fractional = fraction;
+    restored.speed = rate;
+    restored.resolution = {width, height};
+    restored.paused = o["paused"].toBool();
+    const auto avm2State = o.value("avm2").toArray();
+    for (int i = 0; i < avm2State.size() && i < int(restored.avm2Runtimes.size()); ++i)
+        restored.avm2Runtimes[size_t(i)]->restoreSnapshot(avm2State[i].toObject());
+    const auto reason = o["pauseReason"].toString("runner");
+    restored.pauseReason = reason == "game"          ? PauseReason::Game
+                           : reason == "unsupported" ? PauseReason::Unsupported
+                           : reason == "startup"     ? PauseReason::Startup
+                                                     : PauseReason::Runner;
+    *this = std::move(restored);
+}
+} // namespace nsr

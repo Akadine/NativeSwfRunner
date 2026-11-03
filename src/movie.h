@@ -1,0 +1,89 @@
+#pragma once
+#include "abc.h"
+#include <QBrush>
+#include <QImage>
+#include <QMap>
+#include <QPainter>
+#include <QPainterPath>
+#include <QPen>
+#include <QSet>
+#include <flashlite/swf.h>
+namespace nsr {
+struct Fill {
+    QBrush brush;
+    uint16_t bitmap = 0;
+    QTransform transform;
+};
+struct Layer {
+    QPainterPath path;
+    Fill fill;
+    QPen pen = Qt::NoPen;
+    bool stroke = false;
+};
+struct Shape {
+    QRectF bounds;
+    std::vector<Layer> layers;
+};
+struct Placement {
+    uint16_t id = 0;
+    QTransform matrix;
+    double alpha = 1;
+    uint64_t birth = 0;
+};
+using Frame = QMap<uint16_t, Placement>;
+struct Timeline {
+    std::vector<Frame> frames;
+};
+struct Sound {
+    QByteArray data;
+    QString format;
+    uint32_t samples = 0;
+    double rate = 0;
+};
+struct Asset {
+    uint16_t id;
+    QString kind;
+    QString detail;
+};
+struct Movie {
+    QString path;
+    QByteArray hash;
+    flashlite::Swf swf;
+    QMap<uint16_t, Shape> shapes;
+    QMap<uint16_t, QImage> images;
+    QMap<uint16_t, Timeline> sprites;
+    QMap<uint16_t, Sound> sounds;
+    QSet<uint16_t> placeholders;
+    Timeline timeline;
+    std::vector<Abc> abc;
+    std::vector<Asset> assets;
+    QStringList warnings;
+    QString documentClass;
+    QColor background = Qt::white;
+    bool scripts = false, complete = true;
+    size_t decodedBytes = 0, placements = 0, geometryRecords = 0;
+    static std::unique_ptr<Movie> load(const QString &path);
+    QImage render(uint64_t tick, QSize size, int asset = -1) const;
+    void drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recursion = 0) const;
+    void drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned recursion = 0) const;
+    QString summary() const;
+
+  private:
+    QSet<uint16_t> defined;
+    mutable unsigned renderBudget = 0;
+    void claim(uint16_t id) {
+        if (!id || defined.contains(id))
+            fail("Duplicate or zero character ID");
+        defined.insert(id);
+    }
+    void validateReferences();
+    Timeline parseTags(Reader &r, unsigned recursion);
+    void warning(const QString &s) {
+        complete = false;
+        if (!warnings.contains(s) && warnings.size() < 150)
+            warnings << s;
+    }
+    Shape parseShape(Reader &r, int version);
+    Fill parseFill(Reader &r, int version);
+};
+} // namespace nsr

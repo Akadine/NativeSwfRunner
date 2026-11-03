@@ -1,0 +1,1723 @@
+#include "avm2.h"
+#include "logger.h"
+
+#include <QJsonArray>
+#include <QRandomGenerator>
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+namespace nsr {
+
+AvmValue AvmObject::get(const QString &name) const {
+    auto it = properties.find(name);
+    return it == properties.end() ? AvmValue(std::monostate{}) : it.value();
+}
+
+void AvmObject::set(const QString &name, AvmValue value) {
+    properties.insert(name, std::move(value));
+}
+
+bool AvmObject::contains(const QString &name) const {
+    return properties.contains(name);
+}
+
+void AvmObject::remove(const QString &name) {
+    properties.remove(name);
+}
+
+QJsonObject AvmObject::snapshot() const {
+    QJsonObject result;
+    QJsonObject values;
+    for (auto it = properties.cbegin(); it != properties.cend(); ++it) {
+        const auto &value = it.value();
+        if (const auto number = std::get_if<double>(&value))
+            values.insert(it.key(), *number);
+        else if (const auto boolean = std::get_if<bool>(&value))
+            values.insert(it.key(), *boolean);
+        else if (const auto string = std::get_if<QString>(&value))
+            values.insert(it.key(), *string);
+        else if (std::holds_alternative<std::nullptr_t>(value))
+            values.insert(it.key(), QJsonValue::Null);
+    }
+    result.insert("properties", values);
+    QJsonArray childValues;
+    for (const auto &child : children)
+        if (child)
+            childValues.append(child->snapshot());
+    result.insert("children", childValues);
+    return result;
+}
+
+void AvmObject::restoreSnapshot(const QJsonObject &snapshot) {
+    const auto values = snapshot.value("properties").toObject();
+    for (auto it = values.begin(); it != values.end(); ++it) {
+        if (it->isBool())
+            set(it.key(), it->toBool());
+        else if (it->isDouble())
+            set(it.key(), it->toDouble());
+        else if (it->isString())
+            set(it.key(), it->toString());
+        else if (it->isNull())
+            set(it.key(), nullptr);
+    }
+    const auto childValues = snapshot.value("children").toArray();
+    for (int i = 0; i < childValues.size() && i < children.size(); ++i)
+        if (children[i])
+            children[i]->restoreSnapshot(childValues[i].toObject());
+}
+
+void AvmObject::addEventListener(const QString &event, AvmFunction listener) {
+    if (event.isEmpty() || !listener)
+        return;
+    listeners[event].push_back(std::move(listener));
+}
+
+void AvmObject::removeEventListener(const QString &event) {
+    listeners.remove(event);
+}
+
+size_t AvmObject::dispatchEvent(const QString &event, const std::vector<double> &arguments) {
+    const auto callbacks = listeners.value(event);
+    size_t delivered = 0;
+    for (const auto &callback : callbacks) {
+        try {
+            callback(arguments);
+            ++delivered;
+        } catch (const std::exception &error) {
+            Logger::global()
+                .scoped("avm2.event")
+                .debug(event.toStdString() + " listener rejected: " + error.what());
+        }
+    }
+    return delivered;
+}
+
+AvmObjectPtr AvmObject::addChild(AvmObjectPtr child) {
+    if (!child)
+        return {};
+    child->parent = shared_from_this();
+    child->set("parent", shared_from_this());
+    children.push_back(child);
+    return child;
+}
+
+void AvmObject::removeChild(AvmObjectPtr child) {
+    children.removeAll(child);
+    if (child && child->parent.lock().get() == this)
+        child->parent.reset();
+    if (child)
+        child->set("parent", std::monostate{});
+}
+
+AvmObjectPtr AvmObject::childAt(size_t index) const {
+    return index < size_t(children.size()) ? children[int(index)] : AvmObjectPtr{};
+}
+
+AvmValue AvmObject::valueAt(size_t index) const {
+    return get(QString::number(index));
+}
+
+bool AvmClass::inherits(const QString &name) const {
+    for (auto current = this; current; current = current->base.get())
+        if (current->info.name == name)
+            return true;
+    return false;
+}
+
+const Trait *AvmClass::findTrait(const QString &name) const {
+    for (const auto &trait : info.instanceTraits)
+        if (trait.name == name)
+            return &trait;
+    return base ? base->findTrait(name) : nullptr;
+}
+
+AvmObjectPtr AvmClass::construct() const {
+    auto instance = std::make_shared<AvmObject>(const_cast<AvmClass *>(this)->shared_from_this());
+    for (auto current = this; current; current = current->base.get()) {
+        for (const auto &trait : current->info.instanceTraits) {
+            if ((trait.kind == 0 || trait.kind == 6) && !trait.name.isEmpty() &&
+                !instance->contains(trait.name))
+                instance->set(trait.name, std::monostate{});
+        }
+    }
+    return instance;
+}
+
+double avmNumber(const AvmValue &value) {
+    if (auto number = std::get_if<double>(&value))
+        return *number;
+    if (auto boolean = std::get_if<bool>(&value))
+        return *boolean ? 1. : 0.;
+    if (auto string = std::get_if<QString>(&value)) {
+        bool ok = false;
+        auto result = string->toDouble(&ok);
+        return ok ? result : std::numeric_limits<double>::quiet_NaN();
+    }
+    if (std::holds_alternative<std::nullptr_t>(value))
+        return 0.;
+    return std::numeric_limits<double>::quiet_NaN();
+}
+
+bool avmTruthy(const AvmValue &value) {
+    if (std::holds_alternative<std::monostate>(value) ||
+        std::holds_alternative<std::nullptr_t>(value))
+        return false;
+    if (auto boolean = std::get_if<bool>(&value))
+        return *boolean;
+    if (auto number = std::get_if<double>(&value))
+        return *number != 0 && !std::isnan(*number);
+    if (auto string = std::get_if<QString>(&value))
+        return !string->isEmpty();
+    return true;
+}
+
+QString avmString(const AvmValue &value) {
+    if (std::holds_alternative<std::monostate>(value))
+        return "undefined";
+    if (std::holds_alternative<std::nullptr_t>(value))
+        return "null";
+    if (auto number = std::get_if<double>(&value))
+        return QString::number(*number, 'g', 15);
+    if (auto boolean = std::get_if<bool>(&value))
+        return *boolean ? "true" : "false";
+    if (auto string = std::get_if<QString>(&value))
+        return *string;
+    return "[object Object]";
+}
+
+AvmValue avmCall(const AvmValue &value, const std::vector<AvmValue> &args) {
+    auto function = std::get_if<AvmFunction>(&value);
+    if (!function)
+        fail("AVM2 value is not callable");
+    std::vector<double> numeric;
+    numeric.reserve(args.size());
+    for (const auto &argument : args)
+        numeric.push_back(avmNumber(argument));
+    return (*function)(numeric);
+}
+
+static int32_t branchOffset(const QByteArray &code, qsizetype &pc) {
+    if (pc < 0 || pc + 3 > code.size())
+        fail("Truncated AVM2 branch");
+    const auto b0 = uint8_t(code[pc++]);
+    const auto b1 = uint8_t(code[pc++]);
+    const auto b2 = uint8_t(code[pc++]);
+    uint32_t value = b0 | (uint32_t(b1) << 8) | (uint32_t(b2) << 16);
+    if (value & 0x800000)
+        value |= 0xff000000;
+    return int32_t(value);
+}
+
+AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &args,
+                              AvmObjectPtr receiver) const {
+    // The parser records the number of exception entries, but the compact
+    // runtime does not yet expose their handler ranges. Execute the normal
+    // path instead of rejecting the whole method up front; this is valid for
+    // handlers that do not throw and lets event callbacks in older games run.
+    if (args.size() > body.locals)
+        fail("Too many AVM2 arguments");
+    auto global = globalState;
+    const auto initializeRuntime = !global;
+    if (initializeRuntime)
+        global = std::make_shared<AvmObject>();
+    std::vector<AvmValue> locals(body.locals);
+    if (!locals.empty())
+        locals[0] = receiver ? AvmValue(receiver) : AvmValue(global);
+    else if (receiver)
+        fail("AVM2 receiver has no local register");
+    for (size_t i = 0; i < args.size(); ++i)
+        locals[i + 1] = args[i];
+    std::vector<AvmValue> stack;
+    std::vector<AvmObjectPtr> scopes{global};
+    auto &classes = runtimeClasses;
+    if (initializeRuntime)
+        classes.reserve(abc.classInfo.size());
+    if (initializeRuntime)
+        for (const auto &metadata : abc.classInfo) {
+            AvmClassPtr base;
+            for (const auto &candidate : classes)
+                if (candidate->metadata().name == metadata.base) {
+                    base = candidate;
+                    break;
+                }
+            classes.push_back(std::make_shared<AvmClass>(metadata, std::move(base)));
+        }
+    if (initializeRuntime)
+        for (const auto &klass : classes) {
+            auto classObject = std::make_shared<AvmObject>();
+            auto classCopy = klass;
+            classObject->set(
+                "__construct", AvmConstructor([this, classCopy] {
+                    auto instance = classCopy->construct();
+                    eventTargets.push_back(instance);
+                    const auto baseName = classCopy->metadata().base;
+                    if (classCopy->inherits("MovieClip") ||
+                        classCopy->inherits("flash.display::MovieClip") ||
+                        baseName.endsWith("MovieClip")) {
+                        instance->set("currentFrame", 1.);
+                        instance->set("playing", true);
+                        instance->set("gotoAndStop",
+                                      AvmFunction([this, instance](const std::vector<double> &v) {
+                                          if (v.empty())
+                                              return 0.;
+                                          instance->set("currentFrame", std::max(1., v[0]));
+                                          instance->set("playing", false);
+                                          requestedFrame = uint64_t(std::max(1., v[0])) - 1;
+                                          return 0.;
+                                      }));
+                        instance->set("gotoAndPlay",
+                                      AvmFunction([this, instance](const std::vector<double> &v) {
+                                          if (v.empty())
+                                              return 0.;
+                                          instance->set("currentFrame", std::max(1., v[0]));
+                                          instance->set("playing", true);
+                                          requestedFrame = uint64_t(std::max(1., v[0])) - 1;
+                                          return 0.;
+                                      }));
+                    }
+                    for (auto current = classCopy; current; current = current->parent()) {
+                        for (const auto &trait : current->metadata().instanceTraits) {
+                            if ((trait.kind != 1 && trait.kind != 2 && trait.kind != 3) ||
+                                trait.name.isEmpty())
+                                continue;
+                            auto method = std::find_if(abc.bodies.begin(), abc.bodies.end(),
+                                                       [id = trait.value](const Body &candidate) {
+                                                           return candidate.method == id;
+                                                       });
+                            if (method == abc.bodies.end())
+                                continue;
+                            const auto *body = &*method;
+                            instance->set(trait.name,
+                                          AvmFunction([this, body, instance](
+                                                          const std::vector<double> &values) {
+                                              std::vector<AvmValue> arguments;
+                                              arguments.reserve(values.size());
+                                              for (const auto value : values)
+                                                  arguments.emplace_back(value);
+                                              return avmNumber(run(*body, arguments, instance));
+                                          }));
+                        }
+                    }
+                    const auto initializer = classCopy->metadata().instanceInitializer;
+                    auto body = std::find_if(abc.bodies.begin(), abc.bodies.end(),
+                                             [initializer](const Body &candidate) {
+                                                 return candidate.method == initializer;
+                                             });
+                    if (body != abc.bodies.end())
+                        run(*body, {}, instance);
+                    return instance;
+                }));
+            const auto qualifiedName = klass->metadata().name;
+            global->set(qualifiedName, classObject);
+            // ABC multinames retain their namespace (for example
+            // flash.display::MovieClip), while many old SWFs refer to the
+            // same class through its unqualified name. Keep both spellings
+            // pointing at the same object so lookup remains deterministic.
+            const auto separator = qualifiedName.lastIndexOf("::");
+            if (separator >= 0 && separator + 2 < qualifiedName.size())
+                global->set(qualifiedName.mid(separator + 2), std::move(classObject));
+        }
+    auto installBuiltin = [&global](const QString &name) {
+        auto object = std::make_shared<AvmObject>();
+        object->set("__construct", AvmConstructor([] { return std::make_shared<AvmObject>(); }));
+        global->set(name, std::move(object));
+    };
+    for (const auto &name : {QString("Object"), QString("Class"), QString("Function"),
+                             QString("Array"), QString("String"), QString("Number"), QString("int"),
+                             QString("uint"), QString("Boolean"), QString("Vector")})
+        if (!global->contains(name)) {
+            installBuiltin(name);
+            if (name == "Vector")
+                for (const auto &suffix :
+                     {QString("int"), QString("uint"), QString("double"), QString("Object")})
+                    global->set("__AS3__.vec::Vector.<" + suffix + ">", global->get(name));
+        }
+
+    // Small, side-effect-free compatibility classes used by older Flash
+    // games. Their instances are ordinary AVM objects, so scripts can store
+    // fields and attach listeners even though networking and native device
+    // integration remain outside the portable runtime.
+    const auto installQualifiedBuiltin = [&global, &installBuiltin](const QString &qualified) {
+        const auto shortName = qualified.mid(qualified.lastIndexOf("::") + 2);
+        if (!global->contains(shortName))
+            installBuiltin(shortName);
+        global->set(qualified, global->get(shortName));
+    };
+    for (const auto &name : {QString("flash.events::Event"),
+                             QString("flash.events::EventDispatcher"),
+                             QString("flash.events::MouseEvent"),
+                             QString("flash.events::KeyboardEvent"),
+                             QString("flash.events::TimerEvent"),
+                             QString("flash.ui::Keyboard"),
+                             QString("flash.ui::Mouse"),
+                             QString("flash.display::DisplayObject"),
+                             QString("flash.display::InteractiveObject"),
+                             QString("flash.display::DisplayObjectContainer"),
+                             QString("flash.display::Sprite"),
+                             QString("flash.display::MovieClip"),
+                             QString("flash.display::Shape"),
+                             QString("flash.display::Bitmap"),
+                             QString("flash.display::SimpleButton"),
+                             QString("flash.display::Stage"),
+                             QString("flash.media::Sound"),
+                             QString("flash.media::SoundChannel"),
+                             QString("flash.media::SoundTransform"),
+                             QString("flash.net::URLRequest"),
+                             QString("flash.net::URLLoader"),
+                             QString("flash.net::URLVariables"),
+                             QString("flash.net::SharedObject"),
+                             QString("flash.net::LocalConnection"),
+                             QString("flash.system::Capabilities"),
+                             QString("flash.system::Security"),
+                             QString("flash.display::LoaderContext"),
+                             QString("flash.display::StageScaleMode"),
+                             QString("flash.display::StageAlign"),
+                             QString("flash.geom::Point"),
+                             QString("flash.geom::Rectangle"),
+                             QString("flash.geom::Matrix"),
+                             QString("flash.geom::ColorTransform"),
+                             QString("flash.display::Loader"),
+                             QString("flash.display::BitmapData"),
+                             QString("flash.utils::Timer"),
+                             QString("flash.utils::ByteArray"),
+                             QString("flash.utils::Dictionary")})
+        installQualifiedBuiltin(name);
+    const auto timerClassValue = global->get("Timer");
+    if (const auto timerClass = std::get_if<AvmObjectPtr>(&timerClassValue);
+        timerClass && *timerClass) {
+        (*timerClass)
+            ->set("__construct", AvmConstructor([this] {
+                      auto timer = std::make_shared<AvmObject>();
+                      timer->set("delay", 0.);
+                      timer->set("repeatCount", 0.);
+                      timer->set("currentCount", 0.);
+                      timer->set("running", false);
+                      timer->set("start", AvmFunction([this, timer](const std::vector<double> &) {
+                                     const auto delay =
+                                         std::max(0., avmNumber(timer->get("delay"))) / 1000.;
+                                     const auto repeat =
+                                         std::max(0., avmNumber(timer->get("repeatCount")));
+                                     const auto id =
+                                         timers.schedule(delay, repeat == 0., [timer, repeat] {
+                                             const auto count =
+                                                 avmNumber(timer->get("currentCount")) + 1.;
+                                             timer->set("currentCount", count);
+                                             timer->dispatchEvent("timer");
+                                             if (repeat > 0. && count >= repeat)
+                                                 timer->set("running", false);
+                                         });
+                                     timer->set("timerId", double(id));
+                                     timer->set("running", true);
+                                     return 0.;
+                                 }));
+                      timer->set("stop", AvmFunction([this, timer](const std::vector<double> &) {
+                                     const auto id = avmNumber(timer->get("timerId"));
+                                     if (id > 0)
+                                         timers.cancel(TimerScheduler::Id(id));
+                                     timer->set("running", false);
+                                     return 0.;
+                                 }));
+                      timer->set("reset", AvmFunction([this, timer](const std::vector<double> &) {
+                                     const auto id = avmNumber(timer->get("timerId"));
+                                     if (id > 0)
+                                         timers.cancel(TimerScheduler::Id(id));
+                                     timer->set("currentCount", 0.);
+                                     timer->set("running", false);
+                                     return 0.;
+                                 }));
+                      eventTargets.push_back(timer);
+                      return timer;
+                  }));
+    }
+    const auto soundClassValue = global->get("Sound");
+    if (const auto soundClass = std::get_if<AvmObjectPtr>(&soundClassValue);
+        soundClass && *soundClass) {
+        (*soundClass)->set("__construct", AvmConstructor([this] {
+                               auto sound = std::make_shared<AvmObject>();
+                               sound->set("length", 0.);
+                               sound->set(
+                                   "play", AvmFunction([this, sound](const std::vector<double> &) {
+                                       const auto channel = std::make_shared<AvmObject>();
+                                       channel->set("position", 0.);
+                                       channel->set("stopped", false);
+                                       channel->set(
+                                           "stop",
+                                           AvmFunction([channel](const std::vector<double> &) {
+                                               channel->set("stopped", true);
+                                               return 0.;
+                                           }));
+                                       eventTargets.push_back(channel);
+                                       sound->set("channel", channel);
+                                       timers.schedule(0.05, false, [sound, channel] {
+                                           if (!avmTruthy(channel->get("stopped"))) {
+                                               channel->dispatchEvent("soundComplete");
+                                               sound->dispatchEvent("soundComplete");
+                                           }
+                                       });
+                                       return 0.;
+                                   }));
+                               sound->set("stop", AvmFunction([](const std::vector<double> &) {
+                                              return 0.;
+                                          }));
+                               return sound;
+                           }));
+    }
+    if (!global->contains("flash.events::Event"))
+        global->set("flash.events::Event", global->get("Event"));
+    auto event = std::get<AvmObjectPtr>(global->get("Event"));
+    const auto setConstants = [&global](const QString &name,
+                                        std::initializer_list<std::pair<QString, QString>> values) {
+        const auto value = global->get(name);
+        if (const auto object = std::get_if<AvmObjectPtr>(&value); object && *object)
+            for (const auto &[constant, eventName] : values)
+                (*object)->set(constant, eventName);
+    };
+    setConstants("Event", {{"ENTER_FRAME", "enterFrame"},
+                           {"COMPLETE", "complete"},
+                           {"CHANGE", "change"},
+                           {"ADDED_TO_STAGE", "addedToStage"}});
+    setConstants("MouseEvent", {{"CLICK", "click"},
+                                {"MOUSE_DOWN", "mouseDown"},
+                                {"MOUSE_UP", "mouseUp"},
+                                {"MOUSE_MOVE", "mouseMove"},
+                                {"ROLL_OVER", "rollOver"},
+                                {"ROLL_OUT", "rollOut"}});
+    setConstants("KeyboardEvent", {{"KEY_DOWN", "keyDown"}, {"KEY_UP", "keyUp"}});
+    setConstants("TimerEvent", {{"TIMER", "timer"}, {"TIMER_COMPLETE", "timerComplete"}});
+    const auto keyboardValue = global->get("Keyboard");
+    if (const auto keyboard = std::get_if<AvmObjectPtr>(&keyboardValue); keyboard && *keyboard) {
+        (*keyboard)->set("LEFT", 37.);
+        (*keyboard)->set("UP", 38.);
+        (*keyboard)->set("RIGHT", 39.);
+        (*keyboard)->set("DOWN", 40.);
+        (*keyboard)->set("SPACE", 32.);
+        (*keyboard)->set("ENTER", 13.);
+        (*keyboard)->set("ESCAPE", 27.);
+    }
+    const auto mouseValue = global->get("Mouse");
+    if (const auto mouse = std::get_if<AvmObjectPtr>(&mouseValue); mouse && *mouse) {
+        (*mouse)->set("hide", AvmFunction([](const std::vector<double> &) { return 0.; }));
+        (*mouse)->set("show", AvmFunction([](const std::vector<double> &) { return 0.; }));
+    }
+    installQualifiedBuiltin("flash.events::EventDispatcher");
+    auto installDisplayBuiltin = [this, &global](const QString &name, bool movieClip) {
+        auto klass = std::make_shared<AvmObject>();
+        klass->set(
+            "__construct", AvmConstructor([this, movieClip] {
+                auto object = std::make_shared<AvmObject>();
+                object->set("x", 0.);
+                object->set("y", 0.);
+                object->set("name", QString());
+                object->set("scaleX", 1.);
+                object->set("scaleY", 1.);
+                object->set("rotation", 0.);
+                object->set("alpha", 1.);
+                object->set("visible", true);
+                object->set("mouseEnabled", true);
+                object->set("width", 0.);
+                object->set("height", 0.);
+                object->set("hitTestPoint", AvmFunction([object](const std::vector<double> &v) {
+                                if (v.size() < 2 || !avmTruthy(object->get("visible")))
+                                    return 0.;
+                                const auto x = avmNumber(object->get("x"));
+                                const auto y = avmNumber(object->get("y"));
+                                const auto w = std::abs(avmNumber(object->get("width")));
+                                const auto h = std::abs(avmNumber(object->get("height")));
+                                return (v[0] >= x && v[0] <= x + w && v[1] >= y && v[1] <= y + h)
+                                           ? 1.
+                                           : 0.;
+                            }));
+                object->set("mouseChildren", true);
+                object->set("buttonMode", false);
+                object->set("tabEnabled", false);
+                auto graphics = std::make_shared<AvmObject>();
+                for (const auto &method :
+                     {QString("beginFill"), QString("beginBitmapFill"), QString("endFill"),
+                      QString("clear"), QString("lineStyle"), QString("moveTo"), QString("lineTo"),
+                      QString("drawRect"), QString("drawCircle"), QString("drawRoundRect")})
+                    graphics->set(method,
+                                  AvmFunction([](const std::vector<double> &) { return 0.; }));
+                object->set("graphics", std::move(graphics));
+                object->set("parent", std::monostate{});
+                if (stageObject)
+                    object->set("stage", stageObject);
+                object->set("currentFrame", movieClip ? 1. : 0.);
+                object->set("totalFrames", movieClip ? 1. : 0.);
+                object->set("playing", movieClip);
+                object->set("stop", AvmFunction([object](const std::vector<double> &) {
+                                object->set("playing", false);
+                                return 0.;
+                            }));
+                object->set("play", AvmFunction([object](const std::vector<double> &) {
+                                object->set("playing", true);
+                                return 0.;
+                            }));
+                object->set("gotoAndStop",
+                            AvmFunction([this, object](const std::vector<double> &v) {
+                                if (!v.empty())
+                                    object->set("currentFrame", std::max(1., v[0]));
+                                if (!v.empty())
+                                    requestedFrame = uint64_t(std::max(1., v[0])) - 1;
+                                object->set("playing", false);
+                                return 0.;
+                            }));
+                object->set("gotoAndPlay",
+                            AvmFunction([this, object](const std::vector<double> &v) {
+                                if (!v.empty())
+                                    object->set("currentFrame", std::max(1., v[0]));
+                                if (!v.empty())
+                                    requestedFrame = uint64_t(std::max(1., v[0])) - 1;
+                                object->set("playing", true);
+                                return 0.;
+                            }));
+                object->set("nextFrame", AvmFunction([object](const std::vector<double> &) {
+                                const auto frame = avmNumber(object->get("currentFrame"));
+                                const auto total =
+                                    std::max(1., avmNumber(object->get("totalFrames")));
+                                object->set("currentFrame", std::min(total, frame + 1.));
+                                return 0.;
+                            }));
+                object->set("prevFrame", AvmFunction([object](const std::vector<double> &) {
+                                const auto frame = avmNumber(object->get("currentFrame"));
+                                object->set("currentFrame", std::max(1., frame - 1.));
+                                return 0.;
+                            }));
+                return object;
+            }));
+        global->set(name, std::move(klass));
+    };
+    for (const auto &name :
+         {QString("DisplayObject"), QString("InteractiveObject"), QString("DisplayObjectContainer"),
+          QString("Sprite"), QString("Shape"), QString("Bitmap"), QString("Stage")})
+        if (!global->contains(name)) {
+            installDisplayBuiltin(name, false);
+            global->set("flash.display::" + name, global->get(name));
+        }
+    if (!global->contains("MovieClip"))
+        installDisplayBuiltin("MovieClip", true);
+    if (!global->contains("flash.display::MovieClip"))
+        global->set("flash.display::MovieClip", global->get("MovieClip"));
+    if (!global->contains("stage")) {
+        auto stage = std::make_shared<AvmObject>();
+        stage->set("stageWidth", 650.);
+        stage->set("stageHeight", 550.);
+        stage->set("frameRate", 50.);
+        stage->set("scaleMode", QString("showAll"));
+        stage->set("align", QString());
+        global->set("stage", std::move(stage));
+    }
+    if (const auto value = global->get("stage"); std::holds_alternative<AvmObjectPtr>(value))
+        stageObject = std::get<AvmObjectPtr>(value);
+    if (!global->contains("ExternalInterface")) {
+        auto external = std::make_shared<AvmObject>();
+        external->set("available", false);
+        external->set("call", AvmFunction([](const std::vector<double> &) { return 0.; }));
+        global->set("ExternalInterface", std::move(external));
+    }
+    if (!global->contains("Capabilities")) {
+        auto capabilities = std::make_shared<AvmObject>();
+        capabilities->set("playerType", QString("NativeSwfRunner"));
+        capabilities->set("version", QString("10,0,0,0"));
+        global->set("Capabilities", std::move(capabilities));
+    }
+    if (!global->contains("navigateToURL"))
+        global->set("navigateToURL", AvmFunction([](const std::vector<double> &) { return 0.; }));
+    if (!global->contains("sendToURL"))
+        global->set("sendToURL", AvmFunction([](const std::vector<double> &) { return 0.; }));
+    if (!global->contains("Playtomic")) {
+        auto playtomic = std::make_shared<AvmObject>();
+        const auto installNoOp = [](const AvmObjectPtr &object, const QString &name) {
+            object->set(name, AvmFunction([](const std::vector<double> &) { return 0.; }));
+        };
+        auto log = std::make_shared<AvmObject>();
+        for (const auto &name : {QString("View"), QString("Play"), QString("LevelStart"),
+                                 QString("LevelEnd"), QString("CustomMetric"), QString("Error")})
+            installNoOp(log, name);
+        playtomic->set("Log", std::move(log));
+        auto scores = std::make_shared<AvmObject>();
+        for (const auto &name : {QString("Save"), QString("List"), QString("Submit")})
+            installNoOp(scores, name);
+        playtomic->set("Scores", std::move(scores));
+        auto leaderboard = std::make_shared<AvmObject>();
+        installNoOp(leaderboard, "Show");
+        installNoOp(leaderboard, "Submit");
+        playtomic->set("Leaderboard", std::move(leaderboard));
+        global->set("Playtomic::Log", playtomic->get("Log"));
+        global->set("Playtomic::Scores", playtomic->get("Scores"));
+        global->set("Playtomic::Leaderboard", playtomic->get("Leaderboard"));
+        global->set("Playtomic", std::move(playtomic));
+    }
+    auto math = std::make_shared<AvmObject>();
+    math->set("abs", AvmFunction([](const std::vector<double> &v) {
+                  return v.empty() ? std::numeric_limits<double>::quiet_NaN() : std::fabs(v[0]);
+              }));
+    math->set("floor", AvmFunction([](const std::vector<double> &v) {
+                  return v.empty() ? std::numeric_limits<double>::quiet_NaN() : std::floor(v[0]);
+              }));
+    math->set("ceil", AvmFunction([](const std::vector<double> &v) {
+                  return v.empty() ? std::numeric_limits<double>::quiet_NaN() : std::ceil(v[0]);
+              }));
+    math->set("round", AvmFunction([](const std::vector<double> &v) {
+                  return v.empty() ? std::numeric_limits<double>::quiet_NaN() : std::round(v[0]);
+              }));
+    math->set("sqrt", AvmFunction([](const std::vector<double> &v) {
+                  return v.empty() ? std::numeric_limits<double>::quiet_NaN() : std::sqrt(v[0]);
+              }));
+    math->set("sin", AvmFunction([](const std::vector<double> &v) {
+                  return v.empty() ? std::numeric_limits<double>::quiet_NaN() : std::sin(v[0]);
+              }));
+    math->set("cos", AvmFunction([](const std::vector<double> &v) {
+                  return v.empty() ? std::numeric_limits<double>::quiet_NaN() : std::cos(v[0]);
+              }));
+    math->set("tan", AvmFunction([](const std::vector<double> &v) {
+                  return v.empty() ? std::numeric_limits<double>::quiet_NaN() : std::tan(v[0]);
+              }));
+    math->set("exp", AvmFunction([](const std::vector<double> &v) {
+                  return v.empty() ? std::numeric_limits<double>::quiet_NaN() : std::exp(v[0]);
+              }));
+    math->set("log", AvmFunction([](const std::vector<double> &v) {
+                  return v.empty() ? std::numeric_limits<double>::quiet_NaN() : std::log(v[0]);
+              }));
+    math->set("sign", AvmFunction([](const std::vector<double> &v) {
+                  if (v.empty() || std::isnan(v[0]))
+                      return std::numeric_limits<double>::quiet_NaN();
+                  return v[0] < 0. ? -1. : v[0] > 0. ? 1. : 0.;
+              }));
+    math->set("atan2", AvmFunction([](const std::vector<double> &v) {
+                  return v.size() < 2 ? std::numeric_limits<double>::quiet_NaN()
+                                      : std::atan2(v[0], v[1]);
+              }));
+    math->set("pow", AvmFunction([](const std::vector<double> &v) {
+                  return v.size() < 2 ? std::numeric_limits<double>::quiet_NaN()
+                                      : std::pow(v[0], v[1]);
+              }));
+    math->set("random", AvmFunction([](const std::vector<double> &) {
+                  return double(QRandomGenerator::global()->generate()) /
+                         double(std::numeric_limits<uint32_t>::max());
+              }));
+    math->set("PI", 3.14159265358979323846);
+    math->set("E", 2.71828182845904523536);
+    math->set("max", AvmFunction([](const std::vector<double> &v) {
+                  return v.empty() ? -std::numeric_limits<double>::infinity()
+                                   : *std::max_element(v.begin(), v.end());
+              }));
+    math->set("min", AvmFunction([](const std::vector<double> &v) {
+                  return v.empty() ? std::numeric_limits<double>::infinity()
+                                   : *std::min_element(v.begin(), v.end());
+              }));
+    if (initializeRuntime) {
+        global->set("Math", std::move(math));
+        global->set("trace", AvmFunction([](const std::vector<double> &) { return 0.; }));
+        global->set("getTimer", AvmFunction([this](const std::vector<double> &) {
+                        return elapsedSeconds * 1000.;
+                    }));
+        globalState = global;
+    }
+    uint8_t currentOp = 0;
+    auto pop = [&]() {
+        if (stack.empty())
+            fail(QString("AVM2 operand stack underflow at opcode 0x%1")
+                     .arg(currentOp, 2, 16, QChar('0')));
+        auto value = stack.back();
+        stack.pop_back();
+        return value;
+    };
+    auto local = [&](uint32_t index) -> AvmValue {
+        if (index >= locals.size() || std::holds_alternative<std::monostate>(locals[index]))
+            fail("AVM2 uninitialized local register");
+        return locals[index];
+    };
+    qsizetype pc = 0;
+    uint64_t instructions = 0;
+    while (pc < body.code.size()) {
+        if (++instructions > 1000000)
+            fail("AVM2 instruction budget exceeded");
+        const auto op = uint8_t(body.code[pc++]);
+        currentOp = op;
+        switch (op) {
+        case 0x02:
+        case 0x09:
+            break;
+        case 0x49: { // constructsuper
+            Reader countReader(body.code.mid(pc));
+            const auto count = countReader.var();
+            pc += countReader.pos;
+            for (uint32_t n = 0; n < count; ++n)
+                pop();
+            break;
+        }
+        case 0x10: { // jump
+            const auto offset = branchOffset(body.code, pc);
+            pc += offset;
+            break;
+        }
+        case 0x11:   // iftrue
+        case 0x12: { // iffalse
+            const auto offset = branchOffset(body.code, pc);
+            const auto condition = avmTruthy(pop());
+            if ((op == 0x11 && condition) || (op == 0x12 && !condition))
+                pc += offset;
+            break;
+        }
+        case 0x0c:
+        case 0x0d:
+        case 0x0e:
+        case 0x0f:
+        case 0x13:
+        case 0x14:
+        case 0x15:
+        case 0x16:
+        case 0x17:
+        case 0x18:
+        case 0x19:
+        case 0x1a: {
+            const auto offset = branchOffset(body.code, pc);
+            const auto rhs = avmNumber(pop()), lhs = avmNumber(pop());
+            bool take = false;
+            if (op == 0x0c)
+                take = !(lhs < rhs);
+            else if (op == 0x0d)
+                take = !(lhs <= rhs);
+            else if (op == 0x0e)
+                take = !(lhs > rhs);
+            else if (op == 0x0f)
+                take = !(lhs >= rhs);
+            else if (op == 0x13 || op == 0x19)
+                take = lhs == rhs;
+            else if (op == 0x14 || op == 0x1a)
+                take = lhs != rhs;
+            else if (op == 0x15)
+                take = lhs < rhs;
+            else if (op == 0x16)
+                take = lhs <= rhs;
+            else if (op == 0x17)
+                take = lhs > rhs;
+            else
+                take = lhs >= rhs;
+            if (take)
+                pc += offset;
+            break;
+        }
+        case 0x20:
+            stack.emplace_back(nullptr);
+            break;
+        case 0x21:
+            stack.emplace_back(std::monostate{});
+            break;
+        case 0x1c:   // pushwith
+        case 0x30: { // pushscope
+            auto value = stack.empty() ? AvmValue(std::monostate{}) : pop();
+            auto object = std::get_if<AvmObjectPtr>(&value);
+            if (!object || !*object) {
+                auto boxed = std::make_shared<AvmObject>();
+                boxed->set("value", std::move(value));
+                scopes.push_back(std::move(boxed));
+            } else
+                scopes.push_back(*object);
+            break;
+        }
+        case 0x1d: // popscope
+            if (scopes.size() <= 1)
+                fail("AVM2 scope stack underflow");
+            scopes.pop_back();
+            break;
+        case 0x24:
+            if (pc >= body.code.size())
+                fail("Truncated pushbyte");
+            stack.emplace_back(double(int8_t(body.code[pc++])));
+            break;
+        case 0x25: {
+            if (pc + 2 > body.code.size())
+                fail("Truncated pushshort");
+            const auto lo = uint8_t(body.code[pc++]);
+            const auto hi = uint8_t(body.code[pc++]);
+            auto value = uint16_t(lo) | (uint16_t(hi) << 8);
+            stack.emplace_back(double(int16_t(value)));
+            break;
+        }
+        case 0x26:
+            stack.emplace_back(true);
+            break;
+        case 0x27:
+            stack.emplace_back(false);
+            break;
+        case 0x28:
+            stack.emplace_back(std::numeric_limits<double>::quiet_NaN());
+            break;
+        case 0x29:
+            pop();
+            break;
+        case 0x2a: {
+            auto value = stack.empty() ? AvmValue(std::monostate{}) : pop();
+            stack.push_back(value);
+            stack.push_back(value);
+            break;
+        }
+        case 0x2b: {
+            auto value = pop(), previous = pop();
+            stack.push_back(value);
+            stack.push_back(previous);
+            break;
+        }
+        case 0x2c: {
+            Reader reader(body.code.mid(pc));
+            const auto index = reader.var();
+            pc += reader.pos;
+            if (index >= abc.strings.size())
+                fail("Invalid AVM2 string constant");
+            stack.emplace_back(abc.strings[index]);
+            break;
+        }
+        case 0x32: { // hasnext2
+            Reader reader(body.code.mid(pc));
+            const auto objectIndex = reader.var();
+            pc += reader.pos;
+            Reader indexReader(body.code.mid(pc));
+            const auto index = indexReader.var();
+            pc += indexReader.pos;
+            if (objectIndex >= locals.size() || index >= locals.size())
+                fail("Invalid AVM2 hasnext2 local register");
+            const auto object = std::get_if<AvmObjectPtr>(&locals[objectIndex]);
+            auto next = uint32_t(std::max(0., avmNumber(locals[index])));
+            const auto length = object && *object
+                                    ? uint32_t(std::max(0., avmNumber((*object)->get("length"))))
+                                    : 0u;
+            if (next < length) {
+                locals[index] = double(next + 1);
+                stack.emplace_back(true);
+            } else {
+                stack.emplace_back(false);
+            }
+            break;
+        }
+        case 0x1e: { // nextname
+            const auto index = uint32_t(std::max(0., avmNumber(pop())));
+            const auto objectValue = pop();
+            const auto object = std::get_if<AvmObjectPtr>(&objectValue);
+            stack.emplace_back(object && *object ? QString::number(index) : QString());
+            break;
+        }
+        case 0x1f: { // hasnext
+            const auto index = uint32_t(std::max(0., avmNumber(pop())));
+            const auto objectValue = pop();
+            const auto object = std::get_if<AvmObjectPtr>(&objectValue);
+            const auto length = object && *object
+                                    ? uint32_t(std::max(0., avmNumber((*object)->get("length"))))
+                                    : 0u;
+            stack.push_back(objectValue);
+            stack.push_back(double(index + 1));
+            stack.push_back(object && *object && index < length);
+            break;
+        }
+        case 0x23: { // nextvalue
+            const auto index = uint32_t(std::max(0., avmNumber(pop())));
+            const auto objectValue = pop();
+            const auto object = std::get_if<AvmObjectPtr>(&objectValue);
+            stack.push_back(object && *object ? (*object)->valueAt(index)
+                                              : AvmValue(std::monostate{}));
+            break;
+        }
+        case 0x2d:
+        case 0x2e:
+        case 0x2f: {
+            Reader reader(body.code.mid(pc));
+            const auto index = reader.var();
+            pc += reader.pos;
+            if (op == 0x2d) {
+                if (index >= abc.ints.size())
+                    fail("Invalid AVM2 integer constant");
+                stack.emplace_back(double(abc.ints[index]));
+            } else if (op == 0x2e) {
+                if (index >= abc.uints.size())
+                    fail("Invalid AVM2 unsigned constant");
+                stack.emplace_back(double(abc.uints[index]));
+            } else {
+                if (index >= abc.doubles.size())
+                    fail("Invalid AVM2 double constant");
+                stack.emplace_back(abc.doubles[index]);
+            }
+            break;
+        }
+        case 0x56: { // newarray
+            Reader reader(body.code.mid(pc));
+            const auto count = reader.var();
+            pc += reader.pos;
+            auto array = std::make_shared<AvmObject>();
+            for (uint32_t n = 0; n < count; ++n)
+                array->set(QString::number(count - n - 1), pop());
+            array->set("length", double(count));
+            stack.emplace_back(std::move(array));
+            break;
+        }
+        case 0x58: { // newclass
+            Reader reader(body.code.mid(pc));
+            const auto classIndex = reader.var();
+            pc += reader.pos;
+            if (classIndex >= classes.size())
+                fail("Invalid AVM2 class index");
+            if (!stack.empty())
+                pop(); // base class is already represented by the runtime class metadata.
+            const auto &name = classes[classIndex]->metadata().name;
+            stack.push_back(global->get(name));
+            break;
+        }
+        case 0x55: { // newobject
+            Reader reader(body.code.mid(pc));
+            const auto count = reader.var();
+            pc += reader.pos;
+            auto object = std::make_shared<AvmObject>();
+            for (uint32_t n = 0; n < count; ++n) {
+                auto value = pop();
+                auto name = avmString(pop());
+                object->set(name, std::move(value));
+            }
+            stack.emplace_back(std::move(object));
+            break;
+        }
+        case 0x04: { // getsuper
+            Reader reader(body.code.mid(pc));
+            const auto index = reader.var();
+            pc += reader.pos;
+            if (index >= abc.names.size())
+                fail("Invalid AVM2 super property name");
+            const auto receiver = pop();
+            const auto object = std::get_if<AvmObjectPtr>(&receiver);
+            if (!object || !*object)
+                fail("AVM2 getsuper receiver is not an object");
+            stack.push_back((*object)->get(abc.names[index]));
+            break;
+        }
+        case 0x05: { // setsuper
+            Reader reader(body.code.mid(pc));
+            const auto index = reader.var();
+            pc += reader.pos;
+            if (index >= abc.names.size())
+                fail("Invalid AVM2 super property name");
+            const auto value = pop();
+            const auto receiver = pop();
+            const auto object = std::get_if<AvmObjectPtr>(&receiver);
+            if (!object || !*object)
+                fail("AVM2 setsuper receiver is not an object");
+            (*object)->set(abc.names[index], value);
+            break;
+        }
+        case 0x6a: { // deleteproperty
+            Reader reader(body.code.mid(pc));
+            const auto index = reader.var();
+            pc += reader.pos;
+            if (index >= abc.names.size())
+                fail("Invalid AVM2 delete property name");
+            const auto receiver = pop();
+            const auto object = std::get_if<AvmObjectPtr>(&receiver);
+            if (!object || !*object)
+                fail("AVM2 deleteproperty receiver is not an object");
+            (*object)->remove(abc.names[index]);
+            stack.emplace_back(true);
+            break;
+        }
+        case 0x61:   // setproperty
+        case 0x68: { // initproperty
+            Reader reader(body.code.mid(pc));
+            const auto index = reader.var();
+            pc += reader.pos;
+            if (index >= abc.names.size())
+                fail("Invalid AVM2 property name");
+            auto value = stack.empty() ? AvmValue(std::monostate{}) : pop();
+            auto receiver = stack.empty() ? AvmValue(scopes.back()) : pop();
+            auto object = std::get_if<AvmObjectPtr>(&receiver);
+            if (!object || !*object)
+                fail("AVM2 setproperty receiver is not an object");
+            (*object)->set(abc.names[index], std::move(value));
+            break;
+        }
+        case 0x6c: { // getslot
+            Reader reader(body.code.mid(pc));
+            const auto slot = reader.var();
+            pc += reader.pos;
+            auto receiver = pop();
+            auto object = std::get_if<AvmObjectPtr>(&receiver);
+            if (!object || !*object)
+                fail("AVM2 getslot receiver is not an object");
+            stack.push_back((*object)->get("slot" + QString::number(slot)));
+            break;
+        }
+        case 0x6d: { // setslot
+            Reader reader(body.code.mid(pc));
+            const auto slot = reader.var();
+            pc += reader.pos;
+            auto value = pop();
+            auto receiver = pop();
+            auto object = std::get_if<AvmObjectPtr>(&receiver);
+            if (!object || !*object)
+                fail("AVM2 setslot receiver is not an object");
+            (*object)->set("slot" + QString::number(slot), std::move(value));
+            break;
+        }
+        case 0x6e: { // getglobalslot
+            Reader reader(body.code.mid(pc));
+            const auto slot = reader.var();
+            pc += reader.pos;
+            stack.push_back(global->get("slot" + QString::number(slot)));
+            break;
+        }
+        case 0x6f: { // setglobalslot
+            Reader reader(body.code.mid(pc));
+            const auto slot = reader.var();
+            pc += reader.pos;
+            global->set("slot" + QString::number(slot), pop());
+            break;
+        }
+        case 0x60: { // getlex
+            Reader reader(body.code.mid(pc));
+            const auto index = reader.var();
+            pc += reader.pos;
+            if (index >= abc.names.size())
+                fail("Invalid AVM2 lexical name");
+            const auto &name = abc.names[index];
+            AvmValue result = std::monostate{};
+            bool found = false;
+            for (auto it = scopes.rbegin(); it != scopes.rend(); ++it) {
+                if ((*it)->contains(name)) {
+                    result = (*it)->get(name);
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                // Keep startup resilient when a SWF references a library namespace that
+                // is not implemented yet. A placeholder can still carry later traits.
+                auto placeholder = std::make_shared<AvmObject>();
+                placeholder->set("__construct",
+                                 AvmConstructor([] { return std::make_shared<AvmObject>(); }));
+                global->set(name, placeholder);
+                result = placeholder;
+            }
+            stack.push_back(std::move(result));
+            break;
+        }
+        case 0x65: { // getscopeobject
+            Reader reader(body.code.mid(pc));
+            const auto index = reader.var();
+            pc += reader.pos;
+            if (index >= scopes.size())
+                fail("AVM2 scope object index out of bounds");
+            stack.emplace_back(scopes[index]);
+            break;
+        }
+        case 0x5d: { // findpropstrict
+            Reader reader(body.code.mid(pc));
+            const auto index = reader.var();
+            pc += reader.pos;
+            if (index >= abc.names.size())
+                fail("Invalid AVM2 property name");
+            const auto &name = abc.names[index];
+            for (auto it = scopes.rbegin(); it != scopes.rend(); ++it)
+                if ((*it)->contains(name)) {
+                    stack.emplace_back(*it);
+                    goto found_property_scope;
+                }
+            {
+                auto placeholder = std::make_shared<AvmObject>();
+                placeholder->set("__construct",
+                                 AvmConstructor([] { return std::make_shared<AvmObject>(); }));
+                global->set(name, placeholder);
+                stack.emplace_back(global);
+            }
+        found_property_scope:
+            break;
+        }
+        case 0x66: { // getproperty
+            Reader reader(body.code.mid(pc));
+            const auto index = reader.var();
+            pc += reader.pos;
+            if (index >= abc.names.size())
+                fail("Invalid AVM2 property name");
+            auto receiver = pop();
+            const auto &rawProperty = abc.names[index];
+            const auto property = rawProperty.contains("::")
+                                      ? rawProperty.mid(rawProperty.lastIndexOf("::") + 2)
+                                      : rawProperty;
+            if (const auto string = std::get_if<QString>(&receiver)) {
+                if (property == "length")
+                    stack.emplace_back(double(string->size()));
+                else
+                    stack.emplace_back(std::monostate{});
+                break;
+            }
+            auto object = std::get_if<AvmObjectPtr>(&receiver);
+            if (!object || !*object)
+                fail("AVM2 getproperty receiver is not an object");
+            if (property == "numChildren")
+                stack.emplace_back(double((*object)->childCount()));
+            else if (property == "length" && (*object)->contains("length"))
+                stack.push_back((*object)->get("length"));
+            else
+                stack.push_back((*object)->get(property));
+            break;
+        }
+        case 0x46:   // callproperty
+        case 0x4f: { // callpropvoid
+            Reader reader(body.code.mid(pc));
+            const auto index = reader.var();
+            pc += reader.pos;
+            Reader countReader(body.code.mid(pc));
+            const auto count = countReader.var();
+            pc += countReader.pos;
+            if (index >= abc.names.size())
+                fail("Invalid AVM2 call property name");
+            std::vector<AvmValue> args(count);
+            for (auto it = args.rbegin(); it != args.rend(); ++it)
+                *it = pop();
+            auto receiver = pop();
+            const auto &rawProperty = abc.names[index];
+            const auto property = rawProperty.contains("::")
+                                      ? rawProperty.mid(rawProperty.lastIndexOf("::") + 2)
+                                      : rawProperty;
+            if (const auto string = std::get_if<QString>(&receiver)) {
+                AvmValue result = std::monostate{};
+                if (property == "toUpperCase")
+                    result = string->toUpper();
+                else if (property == "toLowerCase")
+                    result = string->toLower();
+                else if (property == "toString")
+                    result = *string;
+                else if (property == "charAt" && !args.empty())
+                    result = string->mid(int(avmNumber(args[0])), 1);
+                else if (property == "charCodeAt" && !args.empty()) {
+                    const auto position = int(avmNumber(args[0]));
+                    result = position >= 0 && position < string->size()
+                                 ? AvmValue(double(string->at(position).unicode()))
+                                 : AvmValue(std::numeric_limits<double>::quiet_NaN());
+                } else if (property == "indexOf" && !args.empty())
+                    result = double(string->indexOf(avmString(args[0])));
+                else if (property == "lastIndexOf" && !args.empty())
+                    result = double(string->lastIndexOf(avmString(args[0])));
+                else if (property == "split") {
+                    const auto separator = args.empty() ? QString() : avmString(args[0]);
+                    const auto parts =
+                        separator.isEmpty() ? QStringList{*string} : string->split(separator);
+                    auto array = std::make_shared<AvmObject>();
+                    for (int i = 0; i < parts.size(); ++i)
+                        array->set(QString::number(i), parts[i]);
+                    array->set("length", double(parts.size()));
+                    result = std::move(array);
+                } else if (property == "replace" && args.size() >= 2)
+                    result = string->replace(avmString(args[0]), avmString(args[1]));
+                else if ((property == "substr" || property == "substring") && !args.empty()) {
+                    const auto start = std::max(0, int(avmNumber(args[0])));
+                    const auto length = args.size() > 1 ? std::max(0, int(avmNumber(args[1])))
+                                                        : string->size() - start;
+                    result = string->mid(start, property == "substr" ? length : length);
+                }
+                if (!std::holds_alternative<std::monostate>(result)) {
+                    if (op == 0x46)
+                        stack.push_back(std::move(result));
+                    break;
+                }
+            }
+            if (const auto number = std::get_if<double>(&receiver)) {
+                if (property == "toString") {
+                    if (op == 0x46)
+                        stack.emplace_back(QString::number(*number, 'g', 15));
+                    break;
+                }
+                if (property == "toFixed") {
+                    const auto digits =
+                        args.empty() ? 0 : std::clamp(int(avmNumber(args[0])), 0, 20);
+                    if (op == 0x46)
+                        stack.emplace_back(QString::number(*number, 'f', digits));
+                    break;
+                }
+            }
+            auto object = std::get_if<AvmObjectPtr>(&receiver);
+            if (!object || !*object)
+                fail("AVM2 call receiver is not an object");
+            AvmValue result = std::monostate{};
+            if (property == "hasOwnProperty" && !args.empty()) {
+                result = (*object)->contains(avmString(args[0]));
+            } else if (property == "propertyIsEnumerable" && !args.empty()) {
+                result = (*object)->contains(avmString(args[0]));
+            } else if (property == "toString") {
+                result = QString("[object Object]");
+            } else if (property == "push") {
+                auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
+                for (const auto &argument : args)
+                    (*object)->set(QString::number(length++), argument);
+                (*object)->set("length", double(length));
+                result = double(length);
+            } else if (property == "pop") {
+                auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
+                if (length) {
+                    const auto key = QString::number(length - 1);
+                    result = (*object)->get(key);
+                    (*object)->remove(key);
+                    (*object)->set("length", double(length - 1));
+                } else
+                    result = std::monostate{};
+            } else if (property == "shift") {
+                auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
+                if (length) {
+                    result = (*object)->get("0");
+                    for (size_t i = 1; i < length; ++i)
+                        (*object)->set(QString::number(i - 1), (*object)->get(QString::number(i)));
+                    (*object)->remove(QString::number(length - 1));
+                    (*object)->set("length", double(length - 1));
+                }
+            } else if (property == "unshift") {
+                auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
+                for (size_t i = length; i > 0; --i)
+                    (*object)->set(QString::number(i + args.size() - 1),
+                                   (*object)->get(QString::number(i - 1)));
+                for (size_t i = 0; i < args.size(); ++i)
+                    (*object)->set(QString::number(i), args[i]);
+                length += args.size();
+                (*object)->set("length", double(length));
+                result = double(length);
+            } else if (property == "insertAt" && args.size() >= 2) {
+                const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
+                const auto position = std::min(length, size_t(std::max(0., avmNumber(args[0]))));
+                for (size_t i = length; i > position; --i)
+                    (*object)->set(QString::number(i), (*object)->get(QString::number(i - 1)));
+                (*object)->set(QString::number(position), args[1]);
+                (*object)->set("length", double(length + 1));
+            } else if (property == "removeAt" && !args.empty()) {
+                const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
+                const auto position = size_t(std::max(0., avmNumber(args[0])));
+                if (position < length) {
+                    result = (*object)->get(QString::number(position));
+                    for (size_t i = position + 1; i < length; ++i)
+                        (*object)->set(QString::number(i - 1), (*object)->get(QString::number(i)));
+                    (*object)->remove(QString::number(length - 1));
+                    (*object)->set("length", double(length - 1));
+                }
+            } else if (property == "indexOf" && !args.empty()) {
+                const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
+                result = -1.;
+                for (size_t i = 0; i < length; ++i)
+                    if (avmString((*object)->get(QString::number(i))) == avmString(args[0])) {
+                        result = double(i);
+                        break;
+                    }
+            } else if (property == "join") {
+                const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
+                const auto separator = args.empty() ? QString(",") : avmString(args[0]);
+                QStringList values;
+                for (size_t i = 0; i < length; ++i)
+                    values << avmString((*object)->get(QString::number(i)));
+                result = values.join(separator);
+            } else if (property == "slice") {
+                const auto length = int(std::max(0., avmNumber((*object)->get("length"))));
+                auto start = args.empty() ? 0 : int(avmNumber(args[0]));
+                auto end = args.size() > 1 ? int(avmNumber(args[1])) : length;
+                start = start < 0 ? std::max(0, length + start) : std::min(length, start);
+                end = end < 0 ? std::max(0, length + end) : std::min(length, end);
+                auto sliced = std::make_shared<AvmObject>();
+                int output = 0;
+                for (int i = start; i < end; ++i)
+                    sliced->set(QString::number(output++), (*object)->get(QString::number(i)));
+                sliced->set("length", double(output));
+                result = std::move(sliced);
+            } else if (property == "splice" && !args.empty()) {
+                const auto length = int(std::max(0., avmNumber((*object)->get("length"))));
+                auto start = int(avmNumber(args[0]));
+                start = start < 0 ? std::max(0, length + start) : std::min(length, start);
+                const auto removeCount =
+                    args.size() > 1 ? std::clamp(int(avmNumber(args[1])), 0, length - start)
+                                    : length - start;
+                auto removed = std::make_shared<AvmObject>();
+                for (int i = 0; i < removeCount; ++i)
+                    removed->set(QString::number(i), (*object)->get(QString::number(start + i)));
+                removed->set("length", double(removeCount));
+                const auto insertCount = int(args.size()) - 2;
+                for (int i = start + removeCount; i < length; ++i)
+                    (*object)->set(QString::number(i - removeCount + insertCount),
+                                   (*object)->get(QString::number(i)));
+                for (int i = 0; i < insertCount; ++i)
+                    (*object)->set(QString::number(start + i), args[size_t(i + 2)]);
+                for (int i = length - removeCount + insertCount; i < length; ++i)
+                    (*object)->remove(QString::number(i));
+                (*object)->set("length", double(length - removeCount + insertCount));
+                result = std::move(removed);
+            } else if (property == "reverse") {
+                const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
+                for (size_t i = 0; i < length / 2; ++i) {
+                    const auto left = (*object)->get(QString::number(i));
+                    const auto right = (*object)->get(QString::number(length - i - 1));
+                    (*object)->set(QString::number(i), right);
+                    (*object)->set(QString::number(length - i - 1), left);
+                }
+                result = *object;
+            } else if (property == "sort") {
+                const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
+                std::vector<AvmValue> values;
+                values.reserve(length);
+                for (size_t i = 0; i < length; ++i)
+                    values.push_back((*object)->get(QString::number(i)));
+                std::sort(values.begin(), values.end(),
+                          [](const AvmValue &lhs, const AvmValue &rhs) {
+                              return avmString(lhs) < avmString(rhs);
+                          });
+                for (size_t i = 0; i < values.size(); ++i)
+                    (*object)->set(QString::number(i), values[i]);
+                result = *object;
+            } else if (property == "concat") {
+                auto combined = std::make_shared<AvmObject>();
+                size_t output = 0;
+                const auto append = [&combined, &output](const AvmValue &value) {
+                    const auto array = std::get_if<AvmObjectPtr>(&value);
+                    if (array && *array && (*array)->contains("length")) {
+                        const auto length =
+                            size_t(std::max(0., avmNumber((*array)->get("length"))));
+                        for (size_t i = 0; i < length; ++i)
+                            combined->set(QString::number(output++),
+                                          (*array)->get(QString::number(i)));
+                    } else {
+                        combined->set(QString::number(output++), value);
+                    }
+                };
+                append(*object);
+                for (const auto &argument : args)
+                    append(argument);
+                combined->set("length", double(output));
+                result = std::move(combined);
+            } else if (property == "addChild" && !args.empty()) {
+                if (const auto child = std::get_if<AvmObjectPtr>(&args[0]))
+                    result = (*object)->addChild(*child);
+            } else if (property == "removeChild" && !args.empty()) {
+                if (const auto child = std::get_if<AvmObjectPtr>(&args[0]))
+                    (*object)->removeChild(*child);
+            } else if (property == "getChildAt" && !args.empty()) {
+                const auto child = (*object)->childAt(size_t(std::max(0., avmNumber(args[0]))));
+                result = child ? AvmValue(child) : AvmValue(std::monostate{});
+            } else if ((property == "setTimeout" || property == "setInterval") &&
+                       args.size() >= 2) {
+                if (const auto callback = std::get_if<AvmFunction>(&args[0])) {
+                    const auto delay = std::max(0., avmNumber(args[1])) / 1000.;
+                    const auto id = timers.schedule(delay, property == "setInterval",
+                                                    [callback = *callback] { callback({}); });
+                    result = double(id);
+                }
+            } else if (property == "addEventListener" && args.size() >= 2) {
+                const auto event = avmString(args[0]);
+                if (const auto callback = std::get_if<AvmFunction>(&args[1])) {
+                    (*object)->addEventListener(event, *callback);
+                    Logger::global()
+                        .scoped("avm2.event")
+                        .debug("registered " + event.toStdString());
+                } else {
+                    Logger::global()
+                        .scoped("avm2.event")
+                        .debug("ignored non-callable listener for " + event.toStdString());
+                }
+            } else if (property == "removeEventListener" && !args.empty()) {
+                (*object)->removeEventListener(avmString(args[0]));
+            } else
+                result = avmCall((*object)->get(property), args);
+            if (op == 0x46)
+                stack.push_back(std::move(result));
+            break;
+        }
+        case 0x4a: { // constructprop
+            Reader reader(body.code.mid(pc));
+            const auto index = reader.var();
+            pc += reader.pos;
+            Reader countReader(body.code.mid(pc));
+            const auto count = countReader.var();
+            pc += countReader.pos;
+            if (index >= abc.names.size())
+                fail("Invalid AVM2 constructor name");
+            std::vector<AvmValue> constructorArgs(count);
+            for (auto it = constructorArgs.rbegin(); it != constructorArgs.rend(); ++it)
+                *it = pop();
+            auto receiver = pop();
+            auto object = std::get_if<AvmObjectPtr>(&receiver);
+            if (!object || !*object)
+                fail("AVM2 constructor receiver is not an object");
+            auto constructorValue = (*object)->get("__construct");
+            auto constructor = std::get_if<AvmConstructor>(&constructorValue);
+            if (!constructor)
+                fail("AVM2 value is not a constructible class");
+            auto instance = (*constructor)();
+            const auto property = abc.names[index].mid(abc.names[index].lastIndexOf("::") + 2);
+            if ((property == "Array" || property.startsWith("Vector")) && instance) {
+                if (constructorArgs.size() == 1 &&
+                    !std::holds_alternative<AvmObjectPtr>(constructorArgs.front()))
+                    instance->set("length", std::max(0., avmNumber(constructorArgs.front())));
+                else
+                    instance->set("length", double(constructorArgs.size()));
+                if (property.startsWith("Vector")) {
+                    instance->set("__vector", true);
+                    instance->set("fixed", false);
+                    for (size_t i = 0; i < constructorArgs.size(); ++i)
+                        instance->set(QString::number(i), constructorArgs[i]);
+                }
+            }
+            stack.emplace_back(std::move(instance));
+            break;
+        }
+        case 0x41: { // call
+            Reader countReader(body.code.mid(pc));
+            const auto count = countReader.var();
+            pc += countReader.pos;
+            std::vector<AvmValue> args(count);
+            for (auto it = args.rbegin(); it != args.rend(); ++it)
+                *it = pop();
+            const auto function = pop();
+            stack.push_back(avmCall(function, args));
+            break;
+        }
+        case 0x45:   // callsuper
+        case 0x4e: { // callsupervoid
+            Reader reader(body.code.mid(pc));
+            const auto index = reader.var();
+            pc += reader.pos;
+            Reader countReader(body.code.mid(pc));
+            const auto count = countReader.var();
+            pc += countReader.pos;
+            if (index >= abc.names.size())
+                fail("Invalid AVM2 super method name");
+            std::vector<AvmValue> args(count);
+            for (auto it = args.rbegin(); it != args.rend(); ++it)
+                *it = pop();
+            if (locals.empty() || !std::holds_alternative<AvmObjectPtr>(locals[0]))
+                fail("AVM2 callsuper has no receiver");
+            const auto receiver = std::get<AvmObjectPtr>(locals[0]);
+            const auto result = avmCall(receiver->get(abc.names[index]), args);
+            if (op == 0x45)
+                stack.push_back(result);
+            break;
+        }
+        case 0x42: { // construct
+            Reader countReader(body.code.mid(pc));
+            const auto count = countReader.var();
+            pc += countReader.pos;
+            for (uint32_t n = 0; n < count; ++n)
+                pop();
+            const auto constructor = pop();
+            if (const auto value = std::get_if<AvmConstructor>(&constructor))
+                stack.emplace_back((*value)());
+            else
+                fail("AVM2 value is not constructible");
+            break;
+        }
+        case 0x47:
+            if (!stack.empty())
+                fail("Invalid AVM2 returnvoid stack");
+            return std::monostate{};
+        case 0x48: {
+            auto value = pop();
+            if (!stack.empty())
+                fail("Invalid AVM2 return stack");
+            return value;
+        }
+        case 0x62: {
+            Reader reader(body.code.mid(pc));
+            const auto index = reader.var();
+            pc += reader.pos;
+            stack.push_back(local(index));
+            break;
+        }
+        case 0x73: { // convert_i
+            stack.emplace_back(double(int32_t(avmNumber(pop()))));
+            break;
+        }
+        case 0x74: { // convert_u
+            stack.emplace_back(double(uint32_t(avmNumber(pop()))));
+            break;
+        }
+        case 0x75: // convert_d
+            stack.emplace_back(avmNumber(pop()));
+            break;
+        case 0x76: // convert_b
+            stack.emplace_back(avmTruthy(pop()));
+            break;
+        case 0x77: // convert_o
+            break;
+        case 0x80:   // coerce
+        case 0x82:   // coerce_a
+        case 0x86: { // astype
+            Reader coercionReader(body.code.mid(pc));
+            coercionReader.var();
+            pc += coercionReader.pos;
+            break;
+        }
+        case 0x63: {
+            Reader reader(body.code.mid(pc));
+            const auto index = reader.var();
+            pc += reader.pos;
+            if (index >= locals.size())
+                fail("Invalid AVM2 local register");
+            locals[index] = pop();
+            break;
+        }
+        case 0xd0:
+        case 0xd1:
+        case 0xd2:
+        case 0xd3:
+            stack.push_back(local(op - 0xd0));
+            break;
+        case 0xd4:
+        case 0xd5:
+        case 0xd6:
+        case 0xd7: {
+            const auto index = uint32_t(op - 0xd4);
+            if (!index || index >= uint32_t(locals.size()))
+                fail("Invalid AVM2 local register");
+            locals[index] = pop();
+            break;
+        }
+        case 0xa0:
+        case 0xa1:
+        case 0xa2:
+        case 0xa3:
+        case 0xa4: {
+            auto rhs = pop(), lhs = pop();
+            if (op == 0xa0 &&
+                (std::holds_alternative<QString>(lhs) || std::holds_alternative<QString>(rhs)))
+                stack.emplace_back(avmString(lhs) + avmString(rhs));
+            else if (op == 0xa0)
+                stack.emplace_back(avmNumber(lhs) + avmNumber(rhs));
+            else if (op == 0xa1)
+                stack.emplace_back(avmNumber(lhs) - avmNumber(rhs));
+            else if (op == 0xa2)
+                stack.emplace_back(avmNumber(lhs) * avmNumber(rhs));
+            else if (op == 0xa3)
+                stack.emplace_back(avmNumber(lhs) / avmNumber(rhs));
+            else
+                stack.emplace_back(std::fmod(avmNumber(lhs), avmNumber(rhs)));
+            break;
+        }
+        case 0x70: // negate
+            stack.emplace_back(-avmNumber(pop()));
+            break;
+        case 0x71: // increment
+            stack.emplace_back(avmNumber(pop()) + 1.);
+            break;
+        case 0x72: // decrement
+            stack.emplace_back(avmNumber(pop()) - 1.);
+            break;
+        case 0x90: // increment_i
+            stack.emplace_back(double(int32_t(avmNumber(pop())) + 1));
+            break;
+        case 0x91: // decrement_i
+            stack.emplace_back(double(int32_t(avmNumber(pop())) - 1));
+            break;
+        case 0x92:   // inclocal
+        case 0x93:   // declocal
+        case 0x94:   // inclocal_i
+        case 0x95: { // declocal_i
+            Reader reader(body.code.mid(pc));
+            const auto index = reader.var();
+            pc += reader.pos;
+            if (index >= locals.size())
+                fail("Invalid AVM2 local register");
+            const auto value = avmNumber(local(index));
+            const auto integer = op >= 0x94;
+            const auto delta = (op == 0x92 || op == 0x94) ? 1. : -1.;
+            locals[index] = integer ? AvmValue(double(int32_t(value) + int32_t(delta)))
+                                    : AvmValue(value + delta);
+            break;
+        }
+        case 0x96: // not
+            stack.emplace_back(!avmTruthy(pop()));
+            break;
+        case 0x97: // bitnot
+            stack.emplace_back(double(~int32_t(avmNumber(pop()))));
+            break;
+        case 0xa5:   // lshift
+        case 0xa6:   // rshift
+        case 0xa7:   // urshift
+        case 0xa8:   // bitand
+        case 0xa9:   // bitor
+        case 0xaa: { // bitxor
+            const auto rhs = uint32_t(avmNumber(pop()));
+            const auto lhs = uint32_t(avmNumber(pop()));
+            uint32_t result = 0;
+            if (op == 0xa5)
+                result = lhs << (rhs & 31u);
+            else if (op == 0xa6)
+                result = uint32_t(int32_t(lhs) >> (rhs & 31u));
+            else if (op == 0xa7)
+                result = lhs >> (rhs & 31u);
+            else if (op == 0xa8)
+                result = lhs & rhs;
+            else if (op == 0xa9)
+                result = lhs | rhs;
+            else
+                result = lhs ^ rhs;
+            stack.emplace_back(double(int32_t(result)));
+            break;
+        }
+        case 0xab: { // equals
+            const auto rhs = pop(), lhs = pop();
+            stack.emplace_back(avmString(lhs) == avmString(rhs));
+            break;
+        }
+        case 0xac: { // strictequals
+            const auto rhs = pop(), lhs = pop();
+            stack.emplace_back(lhs.index() == rhs.index() && avmString(lhs) == avmString(rhs));
+            break;
+        }
+        case 0xae: { // in
+            const auto objectValue = pop();
+            const auto name = avmString(pop());
+            const auto object = std::get_if<AvmObjectPtr>(&objectValue);
+            stack.emplace_back(object && *object && (*object)->contains(name));
+            break;
+        }
+        default:
+            fail(QString("Unsupported AVM2 opcode 0x%1").arg(op, 2, 16, QChar('0')));
+        }
+        if (pc < 0 || pc > body.code.size())
+            fail("Invalid AVM2 branch target");
+    }
+    fail("AVM2 method has no return");
+    return std::monostate{};
+}
+
+size_t Avm2Interpreter::dispatchGlobalEvent(const QString &event,
+                                            const std::vector<double> &arguments) const {
+    size_t delivered = globalState ? globalState->dispatchEvent(event, arguments) : 0;
+    if (stageObject && stageObject != globalState)
+        delivered += stageObject->dispatchEvent(event, arguments);
+    for (const auto &target : eventTargets)
+        if (target && target != stageObject && target != globalState)
+            delivered += target->dispatchEvent(event, arguments);
+    return delivered;
+}
+
+bool Avm2Interpreter::bootstrapDocumentClass(const QString &name) const {
+    if (name.isEmpty() || !globalState)
+        return false;
+    auto value = globalState->get(name);
+    if (std::holds_alternative<std::monostate>(value) && name.contains(".")) {
+        auto qualified = name;
+        value = globalState->get(qualified.replace('.', "::"));
+    }
+    const auto object = std::get_if<AvmObjectPtr>(&value);
+    if (!object || !*object)
+        return false;
+    const auto constructorValue = (*object)->get("__construct");
+    const auto constructor = std::get_if<AvmConstructor>(&constructorValue);
+    if (!constructor)
+        return false;
+    auto instance = (*constructor)();
+    if (!instance)
+        return false;
+    globalState->set("root", instance);
+    eventTargets.push_back(std::move(instance));
+    dispatchGlobalEvent("addedToStage");
+    return true;
+}
+
+QJsonObject Avm2Interpreter::snapshot() const {
+    return globalState ? globalState->snapshot() : QJsonObject{};
+}
+
+void Avm2Interpreter::restoreSnapshot(const QJsonObject &snapshot) const {
+    if (globalState)
+        globalState->restoreSnapshot(snapshot);
+}
+
+} // namespace nsr

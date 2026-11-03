@@ -1,0 +1,700 @@
+#include "movie.h"
+#include "logger.h"
+#include <QBuffer>
+#include <QCryptographicHash>
+#include <QFile>
+#include <QFileInfo>
+#include <QImageReader>
+#include <QLinearGradient>
+#include <QRadialGradient>
+#include <algorithm>
+#include <cmath>
+#include <functional>
+namespace nsr {
+static QColor color(Reader &r, bool alpha) {
+    auto red = r.u8(), green = r.u8(), blue = r.u8();
+    return {red, green, blue, alpha ? r.u8() : 255};
+}
+static QByteArray inflateBytes(const QByteArray &data, size_t size) {
+    auto b = flashlite::inflateZlib(
+        std::span(reinterpret_cast<const uint8_t *>(data.constData()), size_t(data.size())), size);
+    return QByteArray(reinterpret_cast<const char *>(b.data()), b.size());
+}
+static double cxform(Reader &r, bool alpha, bool &extra) {
+    auto add = r.ub(1), mul = r.ub(1), n = r.ub(4);
+    double a = 1;
+    for (unsigned i = 0; i < (alpha ? 4 : 3); ++i)
+        if (mul) {
+            auto v = r.sb(n);
+            if (i == 3)
+                a = v / 256.;
+            else
+                extra |= v != 256;
+        }
+    if (add)
+        for (unsigned i = 0; i < (alpha ? 4 : 3); ++i)
+            extra |= r.sb(n) != 0;
+    r.align();
+    return std::clamp(a, 0., 1.);
+}
+Fill Movie::parseFill(Reader &r, int v) {
+    Fill f;
+    auto type = r.u8();
+    if (type == 0) {
+        f.brush = color(r, v >= 3);
+        return f;
+    }
+    if (type >= 0x40 && type <= 0x43) {
+        if (type == 0x41 || type == 0x43)
+            warning("Clipped bitmap fill edges are not implemented");
+        f.bitmap = r.u16();
+        auto m = r.matrix();
+        f.transform = {m.m11() / 20., m.m12() / 20., m.m21() / 20., m.m22() / 20., m.dx(), m.dy()};
+        return f;
+    }
+    if (type == 0x10 || type == 0x12 || type == 0x13) {
+        auto matrix = r.matrix();
+        auto flags = r.u8();
+        auto count = flags & 15;
+        QGradientStops stops;
+        for (int i = 0; i < count; ++i) {
+            auto ratio = r.u8();
+            auto c = color(r, v >= 3);
+            stops << QGradientStop(ratio / 255., c);
+        }
+        double focal = type == 0x13 ? int16_t(r.u16()) / 256. : 0;
+        if (type == 0x10) {
+            QLinearGradient g(-819.2, 0, 819.2, 0);
+            g.setStops(stops);
+            g.setSpread((flags >> 6) == 1   ? QGradient::ReflectSpread
+                        : (flags >> 6) == 2 ? QGradient::RepeatSpread
+                                            : QGradient::PadSpread);
+            f.brush = QBrush(g);
+        } else {
+            QRadialGradient g(QPointF(0, 0), 819.2, QPointF(focal * 819.2, 0));
+            g.setStops(stops);
+            g.setSpread((flags >> 6) == 1   ? QGradient::ReflectSpread
+                        : (flags >> 6) == 2 ? QGradient::RepeatSpread
+                                            : QGradient::PadSpread);
+            f.brush = QBrush(g);
+        }
+        f.brush.setTransform(matrix);
+        if (flags & 0x30)
+            warning("Linear RGB gradient interpolation is not implemented");
+        return f;
+    }
+    fail("Unsupported fill type");
+    return f;
+}
+struct Edge {
+    QPointF from, to, control;
+    bool curve = false;
+};
+static QPainterPath connectEdges(std::vector<Edge> edges) {
+    QPainterPath p;
+    p.setFillRule(Qt::OddEvenFill);
+    // Index endpoints once; avoid quadratic contour stitching on complex assets.
+    std::map<std::pair<double, double>, std::vector<size_t>> starts;
+    for (size_t i = 0; i < edges.size(); ++i)
+        starts[{edges[i].from.x(), edges[i].from.y()}].push_back(i);
+    std::vector<bool> used(edges.size());
+    for (size_t i = 0; i < edges.size(); ++i) {
+        if (used[i])
+            continue;
+        auto start = edges[i].from;
+        p.moveTo(start / 20.);
+        size_t at = i;
+        while (true) {
+            auto &e = edges[at];
+            used[at] = true;
+            if (e.curve)
+                p.quadTo(e.control / 20., e.to / 20.);
+            else
+                p.lineTo(e.to / 20.);
+            if (e.to == start) {
+                p.closeSubpath();
+                break;
+            }
+            auto &candidates = starts[{e.to.x(), e.to.y()}];
+            while (!candidates.empty() && used[candidates.back()])
+                candidates.pop_back();
+            if (candidates.empty())
+                break;
+            at = candidates.back();
+        }
+    }
+    return p;
+}
+Shape Movie::parseShape(Reader &r, int version) {
+    Shape shape;
+    shape.bounds = r.rect();
+    if (version == 4) {
+        r.rect();
+        r.u8();
+    }
+    std::vector<Fill> fills(1);
+    std::vector<QPen> lines(1);
+    std::vector<std::vector<Edge>> filled(1), stroked(1);
+    auto styles = [&]() {
+        auto n = r.u8();
+        unsigned count = n == 255 ? r.u16() : n;
+        for (unsigned i = 0; i < count; ++i)
+            fills.push_back(parseFill(r, version));
+        filled.resize(fills.size());
+        n = r.u8();
+        count = n == 255 ? r.u16() : n;
+        for (unsigned i = 0; i < count; ++i) {
+            double width = r.u16() / 20.;
+            QPen pen;
+            pen.setWidthF(width);
+            pen.setCapStyle(Qt::RoundCap);
+            pen.setJoinStyle(Qt::RoundJoin);
+            if (version == 4) {
+                auto cap = r.ub(2), join = r.ub(2), hasFill = r.ub(1);
+                auto noH = r.ub(1), noV = r.ub(1);
+                r.ub(1);
+                r.ub(5);
+                r.ub(1);
+                auto endCap = r.ub(2);
+                r.align();
+                if (noH || noV || cap != endCap)
+                    warning("Some advanced stroke scaling/caps are approximated");
+                pen.setCapStyle(cap == 1 ? Qt::FlatCap : cap == 2 ? Qt::SquareCap : Qt::RoundCap);
+                pen.setJoinStyle(join == 1   ? Qt::BevelJoin
+                                 : join == 2 ? Qt::MiterJoin
+                                             : Qt::RoundJoin);
+                if (join == 2)
+                    pen.setMiterLimit(r.u16() / 256.);
+                if (hasFill) {
+                    auto fill = parseFill(r, version);
+                    if (fill.bitmap)
+                        warning("Bitmap strokes are not implemented");
+                    pen.setBrush(fill.brush);
+                } else
+                    pen.setColor(color(r, true));
+            } else
+                pen.setColor(color(r, version >= 3));
+            lines.push_back(pen);
+        }
+        stroked.resize(lines.size());
+    };
+    styles();
+    unsigned fb = r.ub(4), lb = r.ub(4), f0 = 0, f1 = 0, line = 0, fillBase = 0, lineBase = 0;
+    QPointF point(0, 0);
+    unsigned records = 0;
+    while (true) {
+        if (++records > 1000000 || ++geometryRecords > 1000000)
+            fail("Too many shape records");
+        if (!r.ub(1)) {
+            auto flags = r.ub(5);
+            if (!flags)
+                break;
+            if (flags & 1) {
+                auto n = r.ub(5);
+                auto x = r.sb(n), y = r.sb(n);
+                point = {double(x), double(y)};
+            }
+            if (flags & 2) {
+                auto i = r.ub(fb);
+                f0 = i ? fillBase + i : 0;
+            }
+            if (flags & 4) {
+                auto i = r.ub(fb);
+                f1 = i ? fillBase + i : 0;
+            }
+            if (flags & 8) {
+                auto i = r.ub(lb);
+                line = i ? lineBase + i : 0;
+            }
+            if (flags & 16) {
+                r.align();
+                fillBase = fills.size() - 1;
+                lineBase = lines.size() - 1;
+                styles();
+                fb = r.ub(4);
+                lb = r.ub(4);
+            }
+            continue;
+        }
+        Edge e;
+        e.from = point;
+        auto straight = r.ub(1);
+        auto n = r.ub(4) + 2;
+        if (straight) {
+            int x = 0, y = 0;
+            if (r.ub(1)) {
+                x = r.sb(n);
+                y = r.sb(n);
+            } else if (r.ub(1))
+                y = r.sb(n);
+            else
+                x = r.sb(n);
+            point += QPointF(x, y);
+        } else {
+            auto x = r.sb(n), y = r.sb(n);
+            e.control = point + QPointF(x, y);
+            x = r.sb(n);
+            y = r.sb(n);
+            point = e.control + QPointF(x, y);
+            e.curve = true;
+        }
+        e.to = point;
+        if (f0 >= fills.size() || f1 >= fills.size() || line >= lines.size())
+            fail("Shape style index out of bounds");
+        if (f0)
+            filled[f0].push_back(e);
+        if (f1) {
+            auto reverse = e;
+            std::swap(reverse.from, reverse.to);
+            filled[f1].push_back(reverse);
+        }
+        if (line)
+            stroked[line].push_back(e);
+    }
+    r.align();
+    // Keep endpoint arithmetic in integer twips while stitching contours.
+    for (size_t i = 1; i < fills.size(); ++i)
+        if (!filled[i].empty()) {
+            Layer l;
+            l.fill = fills[i];
+            l.path = connectEdges(std::move(filled[i]));
+            shape.layers.push_back(std::move(l));
+        }
+    for (size_t i = 1; i < lines.size(); ++i)
+        if (!stroked[i].empty()) {
+            Layer l;
+            l.pen = lines[i];
+            l.stroke = true;
+            for (auto &e : stroked[i]) {
+                if (l.path.isEmpty() || l.path.currentPosition() != e.from / 20.)
+                    l.path.moveTo(e.from / 20.);
+                if (e.curve)
+                    l.path.quadTo(e.control / 20., e.to / 20.);
+                else
+                    l.path.lineTo(e.to / 20.);
+            }
+            shape.layers.push_back(std::move(l));
+        }
+    return shape;
+}
+std::unique_ptr<Movie> Movie::load(const QString &path) {
+    auto logger = Logger::global().scoped("movie");
+    logger.debug("loading " + path.toStdString());
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly))
+        fail(f.errorString());
+    if (f.size() > 256 * 1024 * 1024)
+        fail("SWF exceeds 256 MiB input limit");
+    auto bytes = f.readAll();
+    auto movie = std::make_unique<Movie>();
+    movie->path = QFileInfo(path).absoluteFilePath();
+    movie->hash = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
+    movie->swf = flashlite::Swf::parse(
+        std::span(reinterpret_cast<const uint8_t *>(bytes.constData()), size_t(bytes.size())));
+    auto &swf = movie->swf;
+    Reader r(QByteArray(reinterpret_cast<const char *>(swf.body.data()), swf.body.size()));
+    r.rect();
+    r.u16();
+    r.u16();
+    movie->timeline = movie->parseTags(r, 0);
+    movie->validateReferences();
+    if (movie->timeline.frames.size() != swf.frames)
+        movie->warning("Root frame count differs from the SWF header");
+    logger.info("loaded " + movie->summary().toStdString());
+    return movie;
+}
+Timeline Movie::parseTags(Reader &r, unsigned recursion) {
+    if (recursion > 64)
+        fail("Sprite nesting limit exceeded");
+    Timeline timeline;
+    Frame frame;
+    bool end = false;
+    while (r.remaining()) {
+        auto h = r.u16();
+        unsigned code = h >> 6;
+        uint32_t length = h & 63;
+        if (length == 63)
+            length = r.u32();
+        Reader t(r.take(length));
+        if (!code) {
+            if (length)
+                fail("Invalid End tag");
+            end = true;
+            break;
+        }
+        if (code == 1) {
+            placements += frame.size();
+            if (placements > 2000000 || timeline.frames.size() >= 65535)
+                fail("Timeline resource limit exceeded");
+            timeline.frames.push_back(frame);
+            continue;
+        }
+        if (code == 9) {
+            if (recursion || !timeline.frames.empty())
+                warning("Timeline background changes are not implemented");
+            background = color(t, false);
+            continue;
+        }
+        if (code == 69) {
+            // FileAttributes chooses the VM version; it does not prove that a
+            // movie actually contains executable scripts.
+            t.u32();
+            continue;
+        }
+        if (code == 12 || code == 59) {
+            scripts = true;
+            warning("ActionScript 1/2 execution is not implemented");
+            continue;
+        }
+        if (code == 82 || code == 72) {
+            scripts = true;
+            QString name;
+            if (code == 82) {
+                t.u32();
+                name = t.cstring();
+            }
+            try {
+                abc.push_back(Abc::parse(t.take(t.remaining()), name));
+            } catch (const std::exception &e) {
+                warning("ABC parse failed: " + QString::fromUtf8(e.what()));
+            }
+            continue;
+        }
+        if (code == 4 || code == 26) {
+            bool move = false, extra = false;
+            unsigned flags = 0;
+            uint16_t id = 0, depth = 0;
+            if (code == 4) {
+                id = t.u16();
+                depth = t.u16();
+                flags = 6;
+            } else {
+                flags = t.u8();
+                depth = t.u16();
+                move = flags & 1;
+                if (flags & 2)
+                    id = t.u16();
+            }
+            Placement p = move ? frame.value(depth) : Placement{};
+            if (flags & 2) {
+                p.id = id;
+                p.birth = timeline.frames.size();
+            }
+            if (flags & 4)
+                p.matrix = t.matrix();
+            if ((flags & 8) || (code == 4 && t.remaining()))
+                p.alpha = cxform(t, code != 4, extra);
+            if (extra)
+                warning("RGB/additive color transforms are not implemented");
+            if (flags & 16) {
+                if (t.u16())
+                    warning("Morph ratios are not implemented");
+            }
+            if (flags & 32)
+                t.cstring();
+            if (flags & 64) {
+                t.u16();
+                warning("Display-list masks are not implemented");
+            }
+            if (flags & 128) {
+                scripts = true;
+                warning("Clip actions are not implemented");
+            }
+            if (!p.id)
+                warning("Placement references an empty depth");
+            frame[depth] = p;
+            continue;
+        }
+        if (code == 5) {
+            t.u16();
+            frame.remove(t.u16());
+            continue;
+        }
+        if (code == 28) {
+            frame.remove(t.u16());
+            continue;
+        }
+        if (code == 39) {
+            auto id = t.u16();
+            claim(id);
+            auto count = t.u16();
+            auto sprite = parseTags(t, recursion + 1);
+            if (sprite.frames.size() != count)
+                warning("Sprite frame count mismatch");
+            sprites[id] = std::move(sprite);
+            assets.push_back({id, "Sprite", QString::number(count) + " frames"});
+            continue;
+        }
+        if (code == 2 || code == 22 || code == 32 || code == 83) {
+            auto id = t.u16();
+            claim(id);
+            try {
+                auto shape = parseShape(t, code == 2 ? 1 : code == 22 ? 2 : code == 32 ? 3 : 4);
+                assets.push_back({id, "Shape", QString::number(shape.layers.size()) + " layers"});
+                shapes[id] = std::move(shape);
+            } catch (const std::exception &e) {
+                warning(QString("Shape %1: %2").arg(id).arg(e.what()));
+            }
+            continue;
+        }
+        if (code == 21 || code == 35 || code == 90) {
+            auto id = t.u16();
+            claim(id);
+            try {
+                uint32_t imageLength = code == 21 ? t.remaining() : t.u32();
+                if (code == 90 && t.u16())
+                    warning("JPEG deblocking is not implemented");
+                auto encoded = t.take(imageLength);
+                if (encoded.startsWith(QByteArray::fromHex("ffd9ffd8")))
+                    encoded.remove(0, 2);
+                QBuffer buffer(&encoded);
+                buffer.open(QIODevice::ReadOnly);
+                QImageReader reader(&buffer);
+                auto size = reader.size();
+                if (!size.isValid() || int64_t(size.width()) * size.height() > 16000000)
+                    fail("Invalid or oversized bitmap");
+                decodedBytes += size_t(size.width()) * size.height() * 4;
+                if (decodedBytes > 256 * 1024 * 1024)
+                    fail("Decoded asset memory limit exceeded");
+                auto image = reader.read().convertToFormat(QImage::Format_ARGB32);
+                if (image.isNull())
+                    fail(reader.errorString());
+                if (code != 21 && t.remaining()) {
+                    auto alpha =
+                        inflateBytes(t.take(t.remaining()), size_t(image.width()) * image.height());
+                    for (int y = 0; y < image.height(); ++y) {
+                        auto row = reinterpret_cast<QRgb *>(image.scanLine(y));
+                        for (int x = 0; x < image.width(); ++x)
+                            row[x] = qRgba(qRed(row[x]), qGreen(row[x]), qBlue(row[x]),
+                                           uint8_t(alpha[y * image.width() + x]));
+                    }
+                }
+                images[id] = image;
+                assets.push_back(
+                    {id, "Bitmap", QString("%1 × %2").arg(image.width()).arg(image.height())});
+            } catch (const std::exception &e) {
+                warning(QString("Bitmap %1: %2").arg(id).arg(e.what()));
+            }
+            continue;
+        }
+        if (code == 20 || code == 36) {
+            auto data = t.data;
+            auto bitmap = flashlite::decodeLossless(
+                std::span(reinterpret_cast<const uint8_t *>(data.constData()), size_t(data.size())),
+                code == 36);
+            claim(bitmap.id);
+            decodedBytes += bitmap.rgba.size();
+            if (decodedBytes > 256 * 1024 * 1024)
+                fail("Decoded asset memory limit exceeded");
+            QImage image(bitmap.rgba.data(), bitmap.width, bitmap.height, bitmap.width * 4,
+                         QImage::Format_RGBA8888);
+            images[bitmap.id] = image.copy();
+            assets.push_back({bitmap.id, "Bitmap",
+                              QString("%1 × %2 · lossless").arg(bitmap.width).arg(bitmap.height)});
+            continue;
+        }
+        if (code == 14) {
+            auto id = t.u16();
+            claim(id);
+            auto flags = t.u8();
+            Sound s;
+            s.samples = t.u32();
+            s.rate = 5512.5 * (1 << ((flags >> 2) & 3));
+            auto format = flags >> 4;
+            s.data = t.take(t.remaining());
+            s.format = format == 2   ? "MP3"
+                       : format == 3 ? "PCM LE"
+                                     : QString("codec %1").arg(format);
+            if (format == 2) {
+                if (s.data.size() < 2)
+                    fail("Truncated MP3 sound");
+                s.data.remove(0, 2);
+            }
+            sounds[id] = s;
+            assets.push_back(
+                {id, "Sound",
+                 QString("%1 · %2 s").arg(s.format).arg(s.samples / s.rate, 0, 'f', 2)});
+            continue;
+        }
+        if (code == 7 || code == 34 || code == 11 || code == 33 || code == 37 || code == 46 ||
+            code == 84) {
+            // Register character identity while the corresponding Flash
+            // text/button/input classes are still being implemented.
+            auto id = t.u16();
+            claim(id);
+            placeholders.insert(id);
+            auto kind = code == 7 || code == 34    ? "Button"
+                        : code == 37               ? "EditText"
+                        : code == 46 || code == 84 ? "MorphShape"
+                                                   : "Text";
+            assets.push_back({id, kind, "placeholder; Flash class pending"});
+            warning(code == 37                 ? "EditText rendering and input are not implemented"
+                    : code == 7 || code == 34  ? "Button behavior is not implemented"
+                    : code == 46 || code == 84 ? "Morph-shape interpolation is not implemented"
+                                               : "Static text rendering is not implemented");
+            continue;
+        }
+        switch (code) {
+        case 24:
+        case 43:
+        case 58:
+        case 64:
+        case 65:
+        case 66:
+        case 73:
+        case 74:
+        case 77:
+        case 86:
+        case 88:
+        case 255:
+            break;
+        case 76: { // SymbolClass
+            const auto count = t.u16();
+            for (uint16_t i = 0; i < count; ++i) {
+                const auto character = t.u16();
+                const auto name = t.cstring();
+                if (character == 0 && !name.isEmpty())
+                    documentClass = name;
+            }
+            break;
+        }
+        case 10:
+        case 13:
+        case 48:
+        case 62:
+        case 75:
+        case 91:
+            break; // font data retained in source; text rendering not yet enabled
+        default:
+            warning(QString("Tag %1 is not implemented").arg(code));
+            break;
+        }
+    }
+    if (!end)
+        fail("Missing nested End tag");
+    return timeline;
+}
+void Movie::validateReferences() {
+    auto validate = [&](const Timeline &timeline) {
+        for (auto &frame : timeline.frames)
+            for (auto &p : frame) {
+                if (!shapes.contains(p.id) && !images.contains(p.id) && !sprites.contains(p.id) &&
+                    !placeholders.contains(p.id))
+                    warning(QString("Unresolved display character %1").arg(p.id));
+            }
+    };
+    validate(timeline);
+    for (auto &t : sprites)
+        validate(t);
+    for (auto &shape : shapes)
+        for (auto &layer : shape.layers)
+            if (layer.fill.bitmap && !images.contains(layer.fill.bitmap))
+                warning(QString("Unresolved bitmap %1").arg(layer.fill.bitmap));
+    QSet<uint16_t> active, done;
+    std::function<void(uint16_t, unsigned)> visit = [&](uint16_t id, unsigned depth) {
+        if (active.contains(id) || depth > 64) {
+            warning("Cyclic or excessively nested sprite graph");
+            return;
+        }
+        if (done.contains(id) || !sprites.contains(id))
+            return;
+        active.insert(id);
+        for (auto &frame : sprites[id].frames)
+            for (auto &p : frame)
+                visit(p.id, depth + 1);
+        active.remove(id);
+        done.insert(id);
+    };
+    for (auto id : sprites.keys())
+        visit(id, 0);
+}
+void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recursion) const {
+    if (recursion > 64 || !renderBudget)
+        return;
+    --renderBudget;
+    auto shape = shapes.constFind(id);
+    auto bitmap = images.constFind(id);
+    auto sprite = sprites.constFind(id);
+    if (shape != shapes.cend()) {
+        for (const auto &layer : shape->layers) {
+            if (layer.stroke) {
+                p.setBrush(Qt::NoBrush);
+                p.setPen(layer.pen);
+            } else {
+                auto brush = layer.fill.brush;
+                if (layer.fill.bitmap && images.contains(layer.fill.bitmap)) {
+                    brush = QBrush(images[layer.fill.bitmap]);
+                    brush.setTransform(layer.fill.transform);
+                }
+                p.setBrush(brush);
+                p.setPen(Qt::NoPen);
+            }
+            p.drawPath(layer.path);
+        }
+    } else if (bitmap != images.cend())
+        p.drawImage(QPointF(0, 0), *bitmap);
+    else if (sprite != sprites.cend())
+        drawTimeline(p, *sprite, tick, recursion + 1);
+}
+void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned recursion) const {
+    if (t.frames.empty() || recursion > 64)
+        return;
+    auto index = tick % t.frames.size();
+    auto &frame = t.frames[index];
+    for (auto it = frame.begin(); it != frame.end(); ++it) {
+        p.save();
+        p.setTransform(it->matrix, true);
+        p.setOpacity(p.opacity() * it->alpha);
+        auto age = t.frames.size() == 1 ? tick : index;
+        drawCharacter(p, it->id, age >= it->birth ? age - it->birth : 0, recursion + 1);
+        p.restore();
+    }
+}
+QImage Movie::render(uint64_t tick, QSize size, int asset) const {
+    if (size.width() < 1 || size.height() < 1 || int64_t(size.width()) * size.height() > 16777216)
+        fail("Invalid render resolution");
+    renderBudget = 20000;
+    QImage image(size, QImage::Format_ARGB32_Premultiplied);
+    image.fill(asset < 0 ? background : QColor("#151d2c"));
+    QPainter p(&image);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    QRectF bounds(swf.x, swf.y, swf.width, swf.height);
+    if (asset >= 0) {
+        if (shapes.contains(asset))
+            bounds = shapes[asset].bounds;
+        else if (images.contains(asset))
+            bounds = images[asset].rect();
+    }
+    if (bounds.isEmpty())
+        return image;
+    double scale = std::min(size.width() / bounds.width(), size.height() / bounds.height()) *
+                   (asset >= 0 ? .85 : 1.);
+    p.translate((size.width() - bounds.width() * scale) / 2,
+                (size.height() - bounds.height() * scale) / 2);
+    p.scale(scale, scale);
+    p.translate(-bounds.topLeft());
+    if (asset < 0)
+        drawTimeline(p, timeline, tick);
+    else
+        drawCharacter(p, asset, tick);
+    return image;
+}
+QString Movie::summary() const {
+    size_t methods = 0;
+    for (auto &a : abc)
+        methods += a.methods.size();
+    return QString("SWF %1 · %2 × %3 · %4 FPS\n%5 shapes · %6 bitmaps · %7 sprites · %8 sounds\n%9 "
+                   "ABC blocks · %10 methods")
+        .arg(swf.version)
+        .arg(swf.width)
+        .arg(swf.height)
+        .arg(swf.fps)
+        .arg(shapes.size())
+        .arg(images.size())
+        .arg(sprites.size())
+        .arg(sounds.size())
+        .arg(abc.size())
+        .arg(methods);
+}
+} // namespace nsr

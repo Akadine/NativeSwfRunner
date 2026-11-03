@@ -1,0 +1,83 @@
+"""Original, generated test movies; no third-party game assets."""
+from pathlib import Path
+import struct, zlib, lzma, math
+out=Path(__file__).parent/'fixtures';out.mkdir(exist_ok=True)
+def u16(v):return struct.pack('<H',v)
+def u32(v):return struct.pack('<I',v)
+def var(v):
+    b=[]
+    while True:
+        byte=v&127;v>>=7;b.append(byte|(128 if v else 0))
+        if not v:return bytes(b)
+class Bits:
+    def __init__(self):self.bits=''
+    def put(self,v,n):self.bits+=format(v&((1<<n)-1),f'0{n}b') if n else ''
+    def data(self):
+        s=self.bits+'0'*((-len(self.bits))%8)
+        return bytes(int(s[i:i+8],2) for i in range(0,len(s),8))
+def rect(x0,x1,y0,y1):
+    b=Bits();n=max(abs(v).bit_length()+1 for v in (x0,x1,y0,y1));b.put(n,5)
+    for v in (x0,x1,y0,y1):b.put(v,n)
+    return b.data()
+def matrix(x,y):
+    b=Bits();b.put(0,1);b.put(0,1);n=max(abs(x).bit_length()+1,abs(y).bit_length()+1);b.put(n,5);b.put(x,n);b.put(y,n);return b.data()
+def tag(code,data=b''):
+    return u16((code<<6)|len(data))+data if len(data)<63 else u16((code<<6)|63)+u32(len(data))+data
+def movie(tags,frames=1):return rect(0,13000,0,11000)+u16(30*256)+u16(frames)+tags+tag(0)
+def swf(body,kind=b'F'):
+    h=kind+b'WS'+bytes([13])+u32(8+len(body))
+    if kind==b'F':return h+body
+    if kind==b'C':return h+zlib.compress(body)
+    packed=lzma.compress(body,format=lzma.FORMAT_ALONE)
+    # ZWS stores LZMA properties and payload, omitting the 8-byte size field.
+    return h+u32(len(packed)-8)+packed[:5]+packed[13:]
+def square():
+    b=Bits();b.put(1,4);b.put(0,4);b.put(0,1);b.put(5,5);b.put(1,5);b.put(0,1);b.put(0,1);b.put(1,1)
+    for dx,dy in [(800,0),(0,800),(-800,0),(0,-800)]:
+        n=11;b.put(1,1);b.put(1,1);b.put(n-2,4);b.put(1,1);b.put(dx,n);b.put(dy,n)
+    b.put(0,6)
+    return u16(1)+rect(0,800,0,800)+bytes([1,0,55,201,235,255,0])+b.data()
+def abc():
+    a=u16(16)+u16(46)+bytes([0,0,0]) # int,uint,double pools
+    a+=bytes([3])+var(4)+b'void'+var(6)+b'Number'
+    a+=bytes([2,0x16,0,0,3,7,1,1,7,1,2]) # namespace, ns set, multinames
+    a+=bytes([2,0,1,0,0,1,2,2,0,0]) # two methods
+    a+=bytes([0,0,1,0,0,2]) # metadata, classes, script (init 0, no traits), bodies
+    for method,stack,locals_,code in [(0,1,1,bytes([0x24,7,0x29,0x47])),(1,2,2,bytes([0xd1,0x24,2,0xa2,0x24,5,0xa0,0x48]))]:
+        a+=bytes([method,stack,locals_,0,0])+var(len(code))+code+bytes([0,0])
+    return a
+(out/'numeric.abc').write_bytes(abc())
+base=tag(9,bytes([24,34,52]))+tag(32,square())
+static=movie(base+tag(26,bytes([6])+u16(1)+u16(1)+matrix(2000,2000))+tag(1))
+for kind in (b'F',b'C',b'Z'):(out/f'square-{kind.decode()}.swf').write_bytes(swf(static,kind))
+tags=tag(69,u32(8))+tag(82,u32(0)+b'\0'+abc())+base
+for i in range(120):
+    x=round((80+i*3)*20);y=round((230+100*math.sin(i/120*2*math.pi))*20)
+    tags+=tag(26,bytes([6 if i==0 else 5])+u16(1)+(u16(1) if i==0 else b'')+matrix(x,y))+tag(1)
+(out/'native-demo.swf').write_bytes(swf(movie(tags,120),b'C'))
+# Nested timeline, transparency, unknown tags, and malformed inputs.
+sprite=tag(39,u16(2)+u16(1)+tag(26,bytes([6])+u16(1)+u16(1)+matrix(0,0))+tag(1)+tag(0))
+(out/'nested.swf').write_bytes(swf(movie(base+sprite+tag(26,bytes([6])+u16(1)+u16(2)+matrix(2000,2000))+tag(1))))
+(out/'unsupported.swf').write_bytes(swf(movie(tag(999,b'future')+tag(1))))
+(out/'truncated.swf').write_bytes(swf(static,b'C')[:-4])
+(out/'oversize.swf').write_bytes(b'FWS'+bytes([10])+u32(0xffffffff))
+# Lossless formats: padded palette rows, 15-bit pixels, and premultiplied alpha.
+lossless=[('palette',False,bytes([3])+u16(1)+u16(1)+bytes([0])+zlib.compress(bytes([55,201,235,0,0,0,0]))),
+          ('rgb15',False,bytes([4])+u16(1)+u16(1)+zlib.compress(bytes([0x7c,0,0,0]))),
+          ('argb',True,bytes([5])+u16(1)+u16(1)+zlib.compress(bytes([128,128,0,0])))]
+for name,alpha,data in lossless:
+    payload=u16(3)+data
+    (out/f'{name}.bin').write_bytes(payload)
+    (out/f'{name}.swf').write_bytes(swf(movie(tag(36 if alpha else 20,payload)+tag(26,bytes([6])+u16(1)+u16(3)+matrix(0,0))+tag(1))))
+badpalette=u16(3)+bytes([3])+u16(1)+u16(1)+bytes([0])+zlib.compress(bytes([55,201,235,1,0,0,0]))
+(out/'badpalette.bin').write_bytes(badpalette)
+# A one-frame parent must not freeze an animated child.
+child=tag(26,bytes([6])+u16(1)+u16(1)+matrix(0,0))+tag(1)+tag(26,bytes([5])+u16(1)+matrix(2000,0))+tag(1)+tag(0)
+sprite=tag(39,u16(2)+u16(2)+child)
+(out/'animated-child.swf').write_bytes(swf(movie(base+sprite+tag(26,bytes([6])+u16(1)+u16(2)+matrix(2000,2000))+tag(1))))
+(out/'as3-timeline.swf').write_bytes(swf(movie(tag(69,u32(8))+base+tag(26,bytes([6])+u16(1)+u16(1)+matrix(2000,2000))+tag(1))))
+(out/'missing-character.swf').write_bytes(swf(movie(tag(26,bytes([6])+u16(1)+u16(99)+matrix(0,0))+tag(1))))
+cycle=tag(39,u16(2)+u16(1)+tag(26,bytes([6])+u16(1)+u16(2)+matrix(0,0))+tag(1)+tag(0))
+(out/'cyclic-sprite.swf').write_bytes(swf(movie(cycle+tag(26,bytes([6])+u16(1)+u16(2)+matrix(0,0))+tag(1))))
+(out/'duplicate-character.swf').write_bytes(swf(movie(tag(32,square())+tag(32,square())+tag(1))))
+print('Generated', len(list(out.iterdir())), 'fixtures in', out)

@@ -1,0 +1,622 @@
+#include "artifact.h"
+#include "avm2.h"
+#include "display.h"
+#include "library.h"
+#include "logger.h"
+#include "runnable.h"
+#include "session.h"
+#include "worker.h"
+#include "worker_client.h"
+#include <QActionGroup>
+#include <QApplication>
+#include <QAudioOutput>
+#include <QBuffer>
+#include <QCryptographicHash>
+#include <QDialogButtonBox>
+#include <QDir>
+#include <QDockWidget>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QElapsedTimer>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QLabel>
+#include <QMainWindow>
+#include <QMediaPlayer>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QMimeData>
+#include <QPlainTextEdit>
+#include <QSpinBox>
+#include <QStatusBar>
+#include <QTimer>
+#include <QToolBar>
+#include <QTreeWidget>
+#include <QVBoxLayout>
+#include <iostream>
+#include <map>
+using namespace nsr;
+class Window : public QMainWindow {
+    Session session;
+    SwfLibrary library{QDir::currentPath(), QCoreApplication::applicationDirPath()};
+    QtDisplaySurface *canvas = new QtDisplaySurface;
+    QLabel *banner = new QLabel;
+    QLabel *info = new QLabel;
+    QTreeWidget *assets = new QTreeWidget;
+    QPlainTextEdit *log = new QPlainTextEdit;
+    QTimer timer;
+    QElapsedTimer clock;
+    QAction *play = nullptr, *step = nullptr, *save = nullptr, *restart = nullptr,
+            *closeFile = nullptr, *preview = nullptr;
+    int selected = -1;
+    bool previewing = false;
+    QMediaPlayer player;
+    QAudioOutput audio;
+    QBuffer audioBuffer;
+    WorkerClient worker;
+    GameArtifactManager artifacts;
+    QImage workerFrame;
+
+  public:
+    Window() {
+        setWindowTitle("Native SWF Runner — development build");
+        resize(1120, 800);
+        setAcceptDrops(true);
+        auto root = new QWidget;
+        auto layout = new QVBoxLayout(root);
+        layout->setContentsMargins(16, 12, 16, 12);
+        layout->setSpacing(10);
+        auto heading = new QLabel("NATIVE SWF RUNNER");
+        heading->setStyleSheet("font-size: 19px; font-weight: 700; color: #dce9ff;");
+        layout->addWidget(heading);
+        banner->setWordWrap(true);
+        banner->setStyleSheet(
+            "background: #1c293b; padding: 10px; border-radius: 6px; color: #c3d7f2;");
+        layout->addWidget(banner);
+        layout->addWidget(canvas, 1);
+        info->setStyleSheet("color: #8c9eb7; padding: 4px;");
+        layout->addWidget(info);
+        setCentralWidget(root);
+        auto file = menuBar()->addMenu("&File");
+        auto open = file->addAction("&Open SWF…");
+        open->setShortcut(QKeySequence::Open);
+        connect(open, &QAction::triggered, this, [this] {
+            auto path = QFileDialog::getOpenFileName(this, "Open a SWF", {},
+                                                     "Flash movies (*.swf);;All files (*)");
+            if (!path.isEmpty())
+                load(path);
+        });
+        closeFile = file->addAction("&Close SWF");
+        closeFile->setShortcut(QKeySequence("Ctrl+W"));
+        connect(closeFile, &QAction::triggered, this, [this] {
+            stopSound();
+            worker.stop();
+            workerFrame = {};
+            session.close();
+            selected = -1;
+            previewing = false;
+            showLibrary();
+            log->clear();
+            refresh();
+        });
+        file->addSeparator();
+        auto quit = file->addAction("E&xit");
+        quit->setShortcut(QKeySequence::Quit);
+        connect(quit, &QAction::triggered, this, &QWidget::close);
+        auto emulation = menuBar()->addMenu("&Run");
+        play = emulation->addAction("Pause / resume");
+        play->setShortcut(Qt::Key_Space);
+        connect(play, &QAction::triggered, this, [this] {
+            if (session.paused)
+                session.resume();
+            else
+                session.pause();
+            worker.send({{"command", session.paused ? "pause" : "resume"}});
+            clock.restart();
+            refresh();
+        });
+        step = emulation->addAction("Next frame");
+        step->setShortcut(Qt::Key_N);
+        connect(step, &QAction::triggered, this, [this] {
+            session.pause();
+            ++session.tick;
+            worker.send({{"command", "tick"}, {"seconds", 1.0 / 50.0}});
+            refresh();
+        });
+        restart = emulation->addAction("Restart and recompile");
+        restart->setShortcut(QKeySequence("Ctrl+R"));
+        connect(restart, &QAction::triggered, this, [this] {
+            if (session.movie)
+                load(session.movie->path);
+        });
+        preview = emulation->addAction("Preview timeline without scripts");
+        connect(preview, &QAction::triggered, this, [this] {
+            selected = -1;
+            previewing = true;
+            session.resume();
+            clock.restart();
+            refresh();
+        });
+        auto states = menuBar()->addMenu("&States");
+        save = states->addAction("Save state…");
+        save->setShortcut(Qt::Key_F5);
+        connect(save, &QAction::triggered, this, [this] {
+            auto path = QFileDialog::getSaveFileName(this, "Save timeline state", {},
+                                                     "Runner state (*.nsstate)");
+            if (!path.isEmpty())
+                guard([&] {
+                    session.save(path);
+                    worker.send({{"command", "save"}, {"path", path}});
+                    statusBar()->showMessage("State saved. No compiled code was written.", 5000);
+                });
+        });
+        auto restore = states->addAction("Load state…");
+        restore->setShortcut(Qt::Key_F8);
+        connect(restore, &QAction::triggered, this, [this] {
+            auto path =
+                QFileDialog::getOpenFileName(this, "Restore state", {}, "Runner state (*.nsstate)");
+            if (!path.isEmpty())
+                guard([&] {
+                    session.restore(path);
+                    worker.send({{"command", "restore"}, {"path", path}});
+                    stopSound();
+                    selected = -1;
+                    previewing = false;
+                    populate();
+                    clock.restart();
+                    refresh();
+                });
+        });
+        auto options = menuBar()->addMenu("&Options");
+        auto fileLogging = options->addAction("Write log file…");
+        fileLogging->setCheckable(true);
+        connect(fileLogging, &QAction::toggled, this, [this, fileLogging](bool enabled) {
+            auto logger = Logger::global();
+            if (!enabled) {
+                logger.closeFile();
+                statusBar()->showMessage("File logging disabled", 3000);
+                return;
+            }
+            auto path =
+                QFileDialog::getSaveFileName(this, "Write runner log", "native-swf-runner.log",
+                                             "Log files (*.log);;All files (*)");
+            if (path.isEmpty() || !logger.setFile(path.toStdString())) {
+                fileLogging->blockSignals(true);
+                fileLogging->setChecked(false);
+                fileLogging->blockSignals(false);
+                QMessageBox::warning(this, "Logging", "The log file could not be opened.");
+                return;
+            }
+            logger.info("file logging enabled: " + path.toStdString());
+        });
+        auto resolution = options->addAction("Render resolution…");
+        connect(resolution, &QAction::triggered, this, [this] {
+            QDialog d(this);
+            d.setWindowTitle("Internal render resolution");
+            QFormLayout form(&d);
+            QSpinBox w, h;
+            w.setRange(64, 4096);
+            h.setRange(64, 4096);
+            w.setValue(session.resolution.width());
+            h.setValue(session.resolution.height());
+            form.addRow("Width", &w);
+            form.addRow("Height", &h);
+            QLabel explanation("The window scales this image independently.\nChanging window size "
+                               "does not change these values.");
+            form.addRow(&explanation);
+            QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+            form.addRow(&buttons);
+            connect(&buttons, &QDialogButtonBox::accepted, &d, &QDialog::accept);
+            connect(&buttons, &QDialogButtonBox::rejected, &d, &QDialog::reject);
+            if (d.exec() == QDialog::Accepted) {
+                session.resolution = {w.value(), h.value()};
+                refresh();
+            }
+        });
+        auto speeds = options->addMenu("Speed");
+        auto group = new QActionGroup(this);
+        for (double speed : {.25, .5, 1., 1.5, 2., 4.}) {
+            auto a = speeds->addAction(QString::number(speed) + "×");
+            a->setCheckable(true);
+            a->setChecked(speed == 1);
+            group->addAction(a);
+            connect(a, &QAction::triggered, this, [this, speed] {
+                session.speed = speed;
+                refresh();
+            });
+        }
+        connect(speeds, &QMenu::aboutToShow, this, [this, group] {
+            for (auto a : group->actions())
+                a->setChecked(a->text() == QString::number(session.speed) + "×");
+        });
+        auto help = menuBar()->addMenu("&Help");
+        auto tutorial = help->addAction("How to use the runner");
+        connect(tutorial, &QAction::triggered, this, [this] {
+            QMessageBox::information(
+                this, "Runner tutorial",
+                "1. File → Open SWF, or drop a local SWF onto the window.\n2. Each open/restart "
+                "creates a fresh in-memory compiler. There is no compilation cache.\n3. Supported "
+                "movies play automatically. Space pauses; N advances one frame.\n4. Options → "
+                "Render resolution controls internal pixels independently of window size. Speed "
+                "changes timeline progression.\n5. F5 saves supported timeline state; F8 reloads "
+                "the SWF, recompiles, verifies its hash, and restores state.\n6. Unsupported games "
+                "stay paused. Inspect their assets or choose Run → Preview timeline without "
+                "scripts. This preview is not gameplay.\n\nThis development build does not yet "
+                "implement the full Flash object model, event system, or interactive game save "
+                "states. See diagnostics for each file.");
+        });
+        auto about = help->addAction("About");
+        connect(about, &QAction::triggered, this, [this] {
+            QMessageBox::about(
+                this, "About Native SWF Runner",
+                "Native SWF Runner 0.1 — development build\n\nC++ / Qt interface, FlashLite SWF "
+                "library, LLVM in-memory native compiler.\n\nFlashLite contains modified "
+                "Lightspark decompression code © Alessandro Pignotti, LGPL-3.0-or-later. Full "
+                "notices and license texts are included in the project.\n\nNo Lightspark player, "
+                "browser plugins, networking, or interpreter is linked.\n\nBubble Tanks gameplay "
+                "is not yet supported. This build provides asset inspection and limited "
+                "timeline/ActionScript execution.");
+        });
+        auto toolbar = addToolBar("Playback");
+        toolbar->setMovable(false);
+        toolbar->addAction(open);
+        toolbar->addSeparator();
+        toolbar->addAction(play);
+        toolbar->addAction(step);
+        toolbar->addAction(restart);
+        auto dock = new QDockWidget("SWF assets", this);
+        assets->setHeaderLabels({"ID / type", "Details"});
+        assets->setColumnWidth(0, 120);
+        dock->setWidget(assets);
+        dock->setMinimumWidth(280);
+        addDockWidget(Qt::RightDockWidgetArea, dock);
+        connect(assets, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *item, int) {
+            if (!session.movie) {
+                auto path = item->data(0, Qt::UserRole).toString();
+                if (!path.isEmpty())
+                    load(path);
+                return;
+            }
+            stopSound();
+            selected = item->data(0, Qt::UserRole).toInt();
+            previewing = true;
+            session.pause();
+            if (session.movie->sounds.contains(selected)) {
+                auto &sound = session.movie->sounds[selected];
+                if (sound.format == "MP3") {
+                    audioBuffer.setData(sound.data);
+                    audioBuffer.open(QIODevice::ReadOnly);
+                    player.setSourceDevice(&audioBuffer, QUrl("memory.mp3"));
+                    player.play();
+                }
+            }
+            refresh();
+        });
+        auto diagnostics = new QDockWidget("Compatibility and native compilation", this);
+        log->setReadOnly(true);
+        log->setMaximumBlockCount(5000);
+        diagnostics->setWidget(log);
+        addDockWidget(Qt::BottomDockWidgetArea, diagnostics);
+        resizeDocks({diagnostics}, {150}, Qt::Vertical);
+        auto logger = Logger::global();
+        logger.setMinimum(LogLevel::Debug);
+        logger.setSink([this](const LogRecord &record) {
+            const auto line =
+                QString("[%1]%2 %3")
+                    .arg(logLevelName(record.level))
+                    .arg(record.scope.empty()
+                             ? QString()
+                             : QString(" [%1]").arg(QString::fromStdString(record.scope)))
+                    .arg(QString::fromStdString(record.message));
+            log->appendPlainText(line);
+            statusBar()->showMessage(line, 5000);
+        });
+        canvas->setInputHandler([this](const QString &type, int x, int y, bool pressed) {
+            const auto mapped = canvas->framePoint({x, y});
+            session.enqueueInput({type, mapped.x(), mapped.y(), pressed});
+            worker.send({{"command", "input"},
+                         {"event", type},
+                         {"x", mapped.x()},
+                         {"y", mapped.y()},
+                         {"pressed", pressed}});
+            Logger::global().scoped("input").debug(type.toStdString() + " " +
+                                                   (pressed ? "down" : "up"));
+        });
+        player.setAudioOutput(&audio);
+        audio.setVolume(.65);
+        connect(&player, &QMediaPlayer::errorOccurred, this,
+                [this](QMediaPlayer::Error, const QString &error) {
+                    log->appendPlainText("Audio preview: " + error);
+                });
+        connect(&timer, &QTimer::timeout, this, [this] {
+            auto dt = clock.restart() / 1000.;
+            auto previous = session.tick;
+            session.advance(dt);
+            if (worker.needsRestart() && session.movie && !previewing) {
+                Logger::global().scoped("worker").warn("restarting exited worker");
+                worker.restart();
+            }
+            if (worker.running())
+                worker.send({{"command", "tick"}, {"seconds", dt}});
+            if (previous != session.tick)
+                refresh();
+        });
+        timer.setTimerType(Qt::PreciseTimer);
+        timer.start(16);
+        clock.start();
+        refresh();
+        showLibrary();
+    }
+    void stopSound() {
+        player.stop();
+        player.setSource(QUrl());
+        audioBuffer.close();
+        audioBuffer.setData(QByteArray());
+    }
+    template <class F> void guard(F f) {
+        try {
+            f();
+        } catch (const std::exception &e) {
+            QMessageBox::warning(this, "Runner", QString::fromUtf8(e.what()));
+        }
+    }
+    void load(const QString &path) {
+        guard([&] {
+            statusBar()->showMessage("Loading SWF and compiling supported methods into memory…");
+            QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+            session.open(path);
+            const auto workerExecutable =
+                artifacts.ensure(path, QCoreApplication::applicationFilePath());
+            if (workerExecutable.isEmpty())
+                fail("Unable to build the cached worker executable.");
+            worker.start(
+                workerExecutable, path,
+                [this](const QImage &frame, uint64_t tick) {
+                    workerFrame = frame;
+                    session.tick = tick;
+                    canvas->present(frame);
+                },
+                [this](const QString &status) {
+                    Logger::global().scoped("worker").debug(status.toStdString());
+                });
+            stopSound();
+            selected = -1;
+            workerFrame = {};
+            previewing = false;
+            populate();
+            clock.restart();
+            refresh();
+        });
+    }
+    void showLibrary() {
+        assets->clear();
+        assets->setHeaderLabels({"SWF library", "Location"});
+        const auto files = library.files();
+        for (const auto &path : files) {
+            auto item = new QTreeWidgetItem(assets, {QFileInfo(path).completeBaseName(), path});
+            item->setData(0, Qt::UserRole, path);
+        }
+        if (files.isEmpty()) {
+            auto item = new QTreeWidgetItem(assets, {"No local SWFs found", "Drop files in SWFs/"});
+            item->setFlags(item->flags() & ~Qt::ItemIsEnabled);
+        }
+    }
+    void populate() {
+        assets->clear();
+        if (!session.movie) {
+            showLibrary();
+            return;
+        }
+        for (auto &a : session.movie->assets) {
+            auto item =
+                new QTreeWidgetItem(assets, {QString("%1 · %2").arg(a.id).arg(a.kind), a.detail});
+            item->setData(0, Qt::UserRole, a.id);
+        }
+        log->setPlainText(
+            session.movie->summary() +
+            QString("\nNative methods: %1 compiled / %2 interpreted / %3 rejected\nCompilation is "
+                    "memory-only and "
+                    "is recreated on every open, restart, and restore.\n\n")
+                .arg(session.compilation.compiled)
+                .arg(session.compilation.interpreted)
+                .arg(session.compilation.rejected) +
+            session.movie->warnings.join('\n') + "\n" + session.compilation.diagnostics.join('\n'));
+        setWindowTitle(QFileInfo(session.movie->path).fileName() + " — Native SWF Runner");
+    }
+    void refresh() {
+        bool loaded = bool(session.movie);
+        bool running = loaded && (session.playable || previewing);
+        play->setEnabled(running);
+        step->setEnabled(running);
+        save->setEnabled(loaded && session.paused && !previewing);
+        restart->setEnabled(loaded);
+        closeFile->setEnabled(loaded);
+        preview->setEnabled(loaded);
+        if (!loaded) {
+            banner->setText("Open a SWF • Fresh compilation each run • No compiled-code cache");
+            info->setText("Development build · Drop a local SWF here");
+            canvas->showMessage("Open a SWF to begin");
+            setWindowTitle("Native SWF Runner — development build");
+        } else {
+            banner->setText(
+                previewing
+                    ? "ASSET / TIMELINE PREVIEW — scripts are not running; this is not gameplay."
+                : session.playable ? "Supported movie • Native compilation complete • " +
+                                         QString(session.paused ? "Paused" : "Running")
+                                   : "PLAYBACK NOT SUPPORTED YET — inspect assets or preview the "
+                                     "timeline. See compatibility details below.");
+            info->setText(QString("Frame %1 • %2× speed • Render %3 × %4 • %5 native methods")
+                              .arg(session.tick)
+                              .arg(session.speed)
+                              .arg(session.resolution.width())
+                              .arg(session.resolution.height())
+                              .arg(session.compilation.compiled));
+            if (session.playable || previewing)
+                canvas->present(
+                    workerFrame.isNull()
+                        ? session.movie->render(session.tick, session.resolution, selected)
+                        : workerFrame);
+            else
+                canvas->showMessage("This SWF needs Flash features that are not implemented "
+                                    "yet.\n\nDouble-click an asset to inspect it.");
+        }
+        statusBar()->showMessage(loaded ? session.movie->path : "Ready");
+    }
+    void dragEnterEvent(QDragEnterEvent *e) override {
+        if (e->mimeData()->hasUrls() && e->mimeData()->urls().size() == 1 &&
+            e->mimeData()->urls()[0].isLocalFile())
+            e->acceptProposedAction();
+    }
+    void dropEvent(QDropEvent *e) override {
+        if (e->mimeData()->hasUrls() && e->mimeData()->urls()[0].isLocalFile())
+            load(e->mimeData()->urls()[0].toLocalFile());
+    }
+};
+int main(int argc, char **argv) {
+    QApplication app(argc, argv);
+    QApplication::setApplicationName("Native SWF Runner");
+    if (argc >= 3 && QString(argv[1]) == "--worker")
+        return nsr::runWorker(argc, argv);
+    if (argc >= 4 && QString(argv[1]) == "--make-runnable") {
+        try {
+            const auto swf = QString::fromLocal8Bit(argv[2]);
+            auto movie = Movie::load(swf);
+            RunnableManifest manifest;
+            manifest.swfPath = QFileInfo(swf).absoluteFilePath();
+            manifest.swfSha256 = QByteArray::fromHex(movie->hash);
+            manifest.target = QSysInfo::buildAbi();
+            manifest.compiler = "NativeSwfRunner transient native compiler";
+            manifest.write(QString::fromLocal8Bit(argv[3]));
+            std::cout << "Wrote runnable manifest " << argv[3] << "\n";
+            return 0;
+        } catch (const std::exception &e) {
+            std::cerr << e.what() << '\n';
+            return 1;
+        }
+    }
+    if (argc >= 3 && QString(argv[1]) == "--inspect") {
+        try {
+            Session s;
+            s.open(QString::fromLocal8Bit(argv[2]));
+            std::cout << s.movie->summary().toStdString()
+                      << "\nNative methods: " << s.compilation.compiled << " / interpreted "
+                      << s.compilation.interpreted << " / rejected " << s.compilation.rejected
+                      << "\nPlayable: " << (s.playable ? "yes" : "no") << '\n';
+            for (size_t i = 0; i < s.movie->abc.size(); ++i) {
+                const auto &abc = s.movie->abc[i];
+                std::cout << "ABC " << i << ": " << abc.classes << " classes, "
+                          << abc.scripts.size() << " scripts, " << abc.methods.size()
+                          << " methods, " << abc.bodies.size() << " bodies\n";
+                for (size_t n = 0; n < std::min<size_t>(abc.classNames.size(), 40); ++n)
+                    std::cout << "  class: " << abc.classNames[n].toStdString() << '\n';
+                for (size_t n = 0; n < std::min<size_t>(abc.scriptTraits.size(), 40); ++n)
+                    std::cout << "  script trait: " << abc.scriptTraits[n].toStdString() << '\n';
+                for (size_t n = 0; n < std::min<size_t>(abc.classInfo.size(), 12); ++n) {
+                    const auto &klass = abc.classInfo[n];
+                    std::cout << "  class info: " << klass.name.toStdString() << " extends "
+                              << klass.base.toStdString() << " (instance "
+                              << klass.instanceInitializer << ", class " << klass.classInitializer
+                              << ", traits "
+                              << klass.instanceTraits.size() + klass.classTraits.size() << ")\n";
+                }
+                std::map<unsigned, size_t> startupOpcodes;
+                for (auto method : abc.scripts) {
+                    auto body = std::find_if(
+                        abc.bodies.begin(), abc.bodies.end(),
+                        [method](const Body &candidate) { return candidate.method == method; });
+                    if (body != abc.bodies.end())
+                        for (auto byte : body->code)
+                            ++startupOpcodes[static_cast<unsigned char>(byte)];
+                }
+                std::cout << "  startup opcodes:";
+                size_t shown = 0;
+                for (const auto &[opcode, count] : startupOpcodes) {
+                    if (shown++ >= 24)
+                        break;
+                    std::cout << " 0x" << std::hex << opcode << std::dec << "=" << count;
+                }
+                std::cout << '\n';
+                if (!abc.scripts.empty()) {
+                    size_t passed = 0, failed = 0;
+                    std::string firstFailure;
+                    for (auto method : abc.scripts) {
+                        auto startup = std::find_if(
+                            abc.bodies.begin(), abc.bodies.end(),
+                            [method](const Body &candidate) { return candidate.method == method; });
+                        if (startup == abc.bodies.end())
+                            continue;
+                        try {
+                            Avm2Interpreter interpreter(abc);
+                            interpreter.run(*startup);
+                            ++passed;
+                        } catch (const std::exception &error) {
+                            ++failed;
+                            if (firstFailure.empty())
+                                firstFailure = error.what();
+                        }
+                    }
+                    std::cout << "  AVM2 startup probes: " << passed << " completed, " << failed
+                              << " failed";
+                    if (!firstFailure.empty())
+                        std::cout << " (first: " << firstFailure << ')';
+                    std::cout << '\n';
+                }
+            }
+            for (auto &w : s.movie->warnings)
+                std::cout << w.toStdString() << '\n';
+            for (auto &diagnostic : s.compilation.diagnostics)
+                std::cout << "compile: " << diagnostic.toStdString() << '\n';
+            if (argc >= 4) {
+                auto image = s.movie->render(0, {650, 550});
+                if (!image.save(QString::fromLocal8Bit(argv[3])))
+                    fail("Failed to save inspection render");
+            }
+            return 0;
+        } catch (const std::exception &e) {
+            std::cerr << e.what() << '\n';
+            return 1;
+        }
+    }
+    app.setStyle("Fusion");
+    app.setStyleSheet(
+        "QMainWindow,QDialog { background:#111827; color:#dce6f3; } QWidget { font-size:13px; } "
+        "QMenuBar,QMenu,QToolBar,QStatusBar,QDockWidget { background:#192233; color:#dce6f3; } "
+        "QMenu::item:selected { background:#314566; } QTreeWidget,QPlainTextEdit { "
+        "background:#101827; color:#c5d4e7; border:1px solid #2c3a50; } QHeaderView::section { "
+        "background:#223047; color:#c5d4e7; padding:6px; border:0; } QTreeWidget::item:selected { "
+        "background:#305275; } QToolButton { color:#dce6f3; padding:8px; } QToolButton:disabled { "
+        "color:#657187; }");
+    Window w;
+    w.show();
+    if (argc >= 2) {
+        auto input = QString::fromLocal8Bit(argv[1]);
+        if (QFileInfo(input).suffix().compare("nsr-run", Qt::CaseInsensitive) == 0) {
+            try {
+                const auto manifest = RunnableManifest::read(input);
+                const auto swf = manifest.resolveSwf(input);
+                if (swf.isEmpty())
+                    fail("The runnable's original SWF is missing.");
+                QFile source(swf);
+                if (!source.open(QIODevice::ReadOnly))
+                    fail(source.errorString());
+                const auto hash =
+                    QCryptographicHash::hash(source.readAll(), QCryptographicHash::Sha256);
+                if (hash != manifest.swfSha256)
+                    fail("The runnable's original SWF has changed.");
+                input = swf;
+            } catch (const std::exception &e) {
+                QMessageBox::critical(&w, "Runnable", QString::fromUtf8(e.what()));
+                input.clear();
+            }
+        }
+        if (!input.isEmpty())
+            QTimer::singleShot(0, &w, [&, input] { w.load(input); });
+    }
+    if (qEnvironmentVariableIsSet("NSR_SCREENSHOT"))
+        QTimer::singleShot(1500, &w,
+                           [&] { w.grab().save(qEnvironmentVariable("NSR_SCREENSHOT")); });
+    if (qEnvironmentVariableIsSet("NSR_SMOKE_TEST"))
+        QTimer::singleShot(2000, &app, &QApplication::quit);
+    return app.exec();
+}

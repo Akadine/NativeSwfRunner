@@ -1,0 +1,5 @@
+/build*/
+/vendor/
+/swf-inspect
+*.nsstate
+/SWFs/*.swf

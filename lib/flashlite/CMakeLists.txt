@@ -1,0 +1,5 @@
+add_library(flashlite SHARED src/streams.cpp src/swf.cpp src/bitmap.cpp)
+target_include_directories(flashlite PUBLIC include)
+target_compile_features(flashlite PUBLIC cxx_std_20)
+target_link_libraries(flashlite PRIVATE ZLIB::ZLIB LibLZMA::LibLZMA)
+set_target_properties(flashlite PROPERTIES VERSION 0.1.0 SOVERSION 0)

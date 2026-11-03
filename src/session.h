@@ -1,0 +1,61 @@
+#pragma once
+#include "avm2.h"
+#include "movie.h"
+#include "timer.h"
+#include <QJsonObject>
+#include <deque>
+namespace nsr {
+struct InputEvent {
+    QString type;
+    int x = 0;
+    int y = 0;
+    bool pressed = false;
+};
+enum class PauseReason { Startup, Runner, Game, Unsupported };
+class Session {
+  public:
+    std::unique_ptr<Movie> movie;
+    std::unique_ptr<NativeCompiler> compiler;
+    CompileResult compilation;
+    uint64_t tick = 0;
+    double speed = 1;
+    QSize resolution{650, 550};
+    bool paused = true, playable = false;
+    PauseReason pauseReason = PauseReason::Startup;
+    void open(const QString &path);
+    void close();
+    void advance(double seconds);
+    void enqueueInput(InputEvent event) {
+        if (input.size() >= 1024)
+            input.pop_front();
+        input.push_back(std::move(event));
+    }
+    TimerScheduler::Id scheduleTimer(double delay, bool repeat, TimerScheduler::Callback callback) {
+        return timers.schedule(delay, repeat, std::move(callback));
+    }
+    void cancelTimer(TimerScheduler::Id id) {
+        timers.cancel(id);
+    }
+    std::deque<InputEvent> takeInput() {
+        auto events = std::move(input);
+        input.clear();
+        return events;
+    }
+    void pause(PauseReason reason = PauseReason::Runner) {
+        paused = true;
+        pauseReason = reason;
+    }
+    void resume() {
+        paused = false;
+        pauseReason = PauseReason::Runner;
+    }
+    void save(const QString &path) const;
+    void restore(const QString &path);
+
+  private:
+    double fractional = 0;
+    std::deque<InputEvent> input;
+    std::vector<std::unique_ptr<Avm2Interpreter>> avm2Runtimes;
+    TimerScheduler timers;
+};
+} // namespace nsr
