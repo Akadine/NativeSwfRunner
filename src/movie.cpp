@@ -698,6 +698,14 @@ QImage Movie::render(uint64_t tick, QSize size, int asset) const {
         drawCharacter(p, asset, tick);
     return image;
 }
+std::optional<uint64_t> Movie::frameForLabel(const QString &label) const {
+    if (label.isEmpty())
+        return std::nullopt;
+    for (auto it = frameLabels.cbegin(); it != frameLabels.cend(); ++it)
+        if (it.value() == label)
+            return it.key();
+    return std::nullopt;
+}
 QString Movie::summary() const {
     size_t methods = 0;
     for (auto &a : abc)

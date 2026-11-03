@@ -8,6 +8,7 @@
 #include <QPen>
 #include <QSet>
 #include <flashlite/swf.h>
+#include <optional>
 namespace nsr {
 struct Fill {
     QBrush brush;
@@ -66,6 +67,7 @@ struct Movie {
     size_t decodedBytes = 0, placements = 0, geometryRecords = 0;
     static std::unique_ptr<Movie> load(const QString &path);
     QImage render(uint64_t tick, QSize size, int asset = -1) const;
+    std::optional<uint64_t> frameForLabel(const QString &label) const;
     void drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recursion = 0) const;
     void drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned recursion = 0) const;
     QString summary() const;

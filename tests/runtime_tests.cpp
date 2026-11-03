@@ -380,6 +380,9 @@ int main(int argc, char **argv) {
         check(s.playable && s.movie->frameLabels.value(0) == "intro" &&
                   s.movie->frameLabels.value(1) == "play",
               "Frame-label demo labels were not parsed");
+        check(s.movie->frameForLabel("intro") == 0 && s.movie->frameForLabel("play") == 1 &&
+                  !s.movie->frameForLabel("missing"),
+              "Frame-label lookup behavior was incorrect");
         bool badLabel = false;
         try {
             s.open(dir + "/bad-frame-label-demo.swf");
