@@ -371,9 +371,11 @@ int main(int argc, char **argv) {
                   s.movie->warnings.join(" ").contains("Root frame count differs"),
               "Frame-count mismatch demo was accepted");
         s.open(dir + "/background-change-demo.swf");
-        check(!s.playable && s.paused &&
-                  s.movie->warnings.join(" ").contains("background changes"),
-              "Background-change demo was accepted");
+        check(s.playable && s.movie->swf.frames == 2,
+              "Background-change demo was not playable");
+        check(s.movie->render(0, {650, 550}).pixelColor(10, 10) == QColor(24, 34, 52) &&
+                  s.movie->render(1, {650, 550}).pixelColor(10, 10) == QColor(90, 40, 120),
+              "Background-change demo did not update the rendered background");
         bool badSymbolClass = false;
         try {
             s.open(dir + "/bad-symbolclass-demo.swf");

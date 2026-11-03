@@ -330,9 +330,14 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             continue;
         }
         if (code == 9) {
-            if (recursion || !timeline.frames.empty())
-                warning("Timeline background changes are not implemented");
-            background = color(t, false);
+            const auto value = color(t, false);
+            if (recursion)
+                warning("Sprite timeline background changes are not implemented");
+            else {
+                backgroundFrames.insert(uint64_t(timeline.frames.size()), value);
+                if (timeline.frames.empty())
+                    background = value;
+            }
             continue;
         }
         if (code == 69) {
@@ -655,7 +660,14 @@ QImage Movie::render(uint64_t tick, QSize size, int asset) const {
         fail("Invalid render resolution");
     renderBudget = 20000;
     QImage image(size, QImage::Format_ARGB32_Premultiplied);
-    image.fill(asset < 0 ? background : QColor("#151d2c"));
+    auto frameBackground = background;
+    if (asset < 0 && !backgroundFrames.isEmpty()) {
+        const auto frame = timeline.frames.empty() ? 0 : tick % timeline.frames.size();
+        auto it = backgroundFrames.upperBound(frame);
+        if (it != backgroundFrames.begin())
+            frameBackground = (--it).value();
+    }
+    image.fill(asset < 0 ? frameBackground : QColor("#151d2c"));
     QPainter p(&image);
     p.setRenderHint(QPainter::Antialiasing);
     p.setRenderHint(QPainter::SmoothPixmapTransform);

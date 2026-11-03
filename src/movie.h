@@ -60,6 +60,7 @@ struct Movie {
     QStringList warnings;
     QString documentClass;
     QColor background = Qt::white;
+    QMap<uint64_t, QColor> backgroundFrames;
     bool scripts = false, complete = true;
     size_t decodedBytes = 0, placements = 0, geometryRecords = 0;
     static std::unique_ptr<Movie> load(const QString &path);

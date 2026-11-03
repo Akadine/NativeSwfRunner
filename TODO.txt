@@ -7,6 +7,7 @@ Native SWF Runner roadmap
 [x] Preserve AVM2 exception ranges and dispatch thrown runtime errors to matching handlers.
 [x] Add AVM2 findproperty support and tolerant document-class startup construction.
 [x] Persist AVM2 runtime time and pending frame requests in save states.
+[x] Support root timeline background color changes across frames.
 [ ] Expand AVM2 vectors, namespaces, and exceptions.
 [ ] Implement remaining common Flash built-ins used by Bubble Tanks.
 [ ] Add sound playback and sound completion callbacks.
