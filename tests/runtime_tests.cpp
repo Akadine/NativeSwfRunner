@@ -398,6 +398,10 @@ int main(int argc, char **argv) {
                   s.movie->sprites[50].labels.value(1) == "child-end" &&
                   s.movie->sprites[50].anchors.contains(1),
               "Nested sprite frame labels were not preserved");
+        check(s.movie->sprites[50].frameForLabel("child-start") == 0 &&
+                  s.movie->sprites[50].frameForLabel("child-end") == 1 &&
+                  !s.movie->sprites[50].frameForLabel("missing"),
+              "Nested sprite frame-label lookup was incorrect");
         bool badSpriteLabel = false;
         try {
             s.open(dir + "/bad-sprite-label-demo.swf");

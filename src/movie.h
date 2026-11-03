@@ -36,6 +36,7 @@ struct Timeline {
     std::vector<Frame> frames;
     QMap<uint64_t, QString> labels;
     QSet<uint64_t> anchors;
+    std::optional<uint64_t> frameForLabel(const QString &label) const;
 };
 struct Sound {
     QByteArray data;

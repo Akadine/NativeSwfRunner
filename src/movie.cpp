@@ -707,9 +707,12 @@ QImage Movie::render(uint64_t tick, QSize size, int asset) const {
     return image;
 }
 std::optional<uint64_t> Movie::frameForLabel(const QString &label) const {
+    return timeline.frameForLabel(label);
+}
+std::optional<uint64_t> Timeline::frameForLabel(const QString &label) const {
     if (label.isEmpty())
         return std::nullopt;
-    for (auto it = frameLabels.cbegin(); it != frameLabels.cend(); ++it)
+    for (auto it = labels.cbegin(); it != labels.cend(); ++it)
         if (it.value() == label)
             return it.key();
     return std::nullopt;
