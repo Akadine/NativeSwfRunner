@@ -327,6 +327,10 @@ int main(int argc, char **argv) {
             badPlacement = true;
         }
         check(badPlacement, "Truncated placement demo was accepted");
+        s.open(dir + "/morph-demo.swf");
+        check(!s.playable && s.paused &&
+                  s.movie->warnings.join(" ").contains("Morph-shape interpolation"),
+              "Morph demo was not classified as unsupported");
         bool badSymbolClass = false;
         try {
             s.open(dir + "/bad-symbolclass-demo.swf");

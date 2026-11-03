@@ -129,6 +129,8 @@ empty_movie = tag(9, bytes([12, 34, 56])) + tag(1)
 (out/'empty-timeline-demo.swf').write_bytes(swf(movie(empty_movie)))
 bad_placement = tag(9, bytes([24, 34, 52])) + tag(32, square()) + tag(26, bytes([6]) + u16(1) + u16(1)) + tag(1)
 (out/'bad-placement-demo.swf').write_bytes(swf(movie(bad_placement)))
+morph_demo = tag(9, bytes([24, 34, 52])) + tag(46, u16(13)) + tag(1)
+(out/'morph-demo.swf').write_bytes(swf(movie(morph_demo)))
 badpalette=u16(3)+bytes([3])+u16(1)+u16(1)+bytes([0])+zlib.compress(bytes([55,201,235,1,0,0,0]))
 (out/'badpalette.bin').write_bytes(badpalette)
 # A one-frame parent must not freeze an animated child.
