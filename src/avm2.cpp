@@ -1040,7 +1040,11 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 const auto object = std::get_if<AvmObjectPtr>(&receiver);
                 if (!object || !*object)
                     fail("AVM2 deleteproperty receiver is not an object");
-                (*object)->remove(abc.names[index]);
+                const auto rawName = abc.names[index];
+                const auto property = rawName.contains("::")
+                                          ? rawName.mid(rawName.lastIndexOf("::") + 2)
+                                          : rawName;
+                (*object)->remove(property);
                 stack.emplace_back(true);
                 break;
             }
@@ -1056,7 +1060,11 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 auto object = std::get_if<AvmObjectPtr>(&receiver);
                 if (!object || !*object)
                     break;
-                (*object)->set(abc.names[index], std::move(value));
+                const auto rawName = abc.names[index];
+                const auto property = rawName.contains("::")
+                                          ? rawName.mid(rawName.lastIndexOf("::") + 2)
+                                          : rawName;
+                (*object)->set(property, std::move(value));
                 break;
             }
             case 0x6c: { // getslot
