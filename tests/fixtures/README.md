@@ -7,5 +7,6 @@ tests/make_fixtures.py` to regenerate them.
 - `symbolclass-demo.swf` checks `SymbolClass` document metadata.
 - `sound-demo.swf` checks embedded sound extraction.
 - `sound-multi-demo.swf` checks multiple embedded sound IDs and formats.
+- `display-list-demo.swf` checks placement and removal across timeline frames.
 - `bad-symbolclass-demo.swf` checks rejection of unterminated linkage metadata.
 - The remaining fixtures cover nested sprites, malformed references, compressed files, lossless bitmaps, and unsupported tags.

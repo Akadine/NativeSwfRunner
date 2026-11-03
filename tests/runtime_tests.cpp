@@ -278,6 +278,12 @@ int main(int argc, char **argv) {
         check(s.playable && s.movie->sounds.size() == 2 && s.movie->sounds[8].format == "PCM LE" &&
                   s.movie->sounds[9].format == "MP3",
               "Multi-sound demo formats were not preserved");
+        s.open(dir + "/display-list-demo.swf");
+        check(s.playable && s.movie->swf.frames == 2, "Display-list demo not playable");
+        check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235),
+              "Display-list demo placement was not rendered");
+        check(s.movie->render(1, {650, 550}).pixelColor(110, 110) == QColor(24, 34, 52),
+              "Display-list demo removal was not rendered");
         bool badSymbolClass = false;
         try {
             s.open(dir + "/bad-symbolclass-demo.swf");

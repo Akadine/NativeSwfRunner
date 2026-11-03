@@ -73,6 +73,11 @@ sound_multi = (tag(14, u16(8) + bytes([0x30]) + u32(2) + bytes([0, 255])) +
                tag(14, u16(9) + bytes([0x20]) + u32(2) + bytes([0x11, 0x22])))
 (out/'sound-multi-demo.swf').write_bytes(
     swf(movie(sound_multi + base + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))
+# Display-list lifecycle: place a shape on frame 1 and remove it on frame 2.
+display_base = tag(9, bytes([24, 34, 52])) + tag(32, square())
+display_tags = (display_base + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1) +
+                tag(28, u16(1)) + tag(1))
+(out/'display-list-demo.swf').write_bytes(swf(movie(display_tags, 2)))
 # Malformed metadata must be rejected by the loader rather than treated as a
 # partially linked document class.
 (out/'bad-symbolclass-demo.swf').write_bytes(
