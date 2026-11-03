@@ -22,7 +22,7 @@ Testing backlog
 [x] Add AVM2 Vector tests: typed vectors, multidimensional vectors, and bounds errors.
 [x] Add AVM2 namespace and multiname property-resolution tests.
 [ ] Add nested exception, rethrow, and finally-handler tests.
-[ ] Add tests for common built-ins: MovieClip, Sprite, Stage, Point, Rectangle, and Timer.
+[x] Add tests for common built-ins: MovieClip, Sprite, Stage, Point, Rectangle, and Timer.
 [ ] Add keyboard and mouse input tests through the launcher/worker protocol.
 [ ] Add event bubbling, capture, listener removal, duplicate-listener, and ordering tests.
 [ ] Add focus and key-repeat input tests.

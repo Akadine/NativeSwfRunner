@@ -534,6 +534,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
     installQualifiedBuiltin("flash.events::EventDispatcher");
     auto installDisplayBuiltin = [this, &global](const QString &name, bool movieClip) {
         auto klass = std::make_shared<AvmObject>();
+        klass->set("__displayBuiltin", true);
         klass->set(
             "__construct", AvmConstructor([this, movieClip] {
                 auto object = std::make_shared<AvmObject>();
@@ -621,11 +622,13 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
     for (const auto &name :
          {QString("DisplayObject"), QString("InteractiveObject"), QString("DisplayObjectContainer"),
           QString("Sprite"), QString("Shape"), QString("Bitmap"), QString("Stage")})
-        if (!global->contains(name)) {
+        if (!global->contains(name) ||
+            !avmTruthy(std::get<AvmObjectPtr>(global->get(name))->get("__displayBuiltin"))) {
             installDisplayBuiltin(name, false);
             global->set("flash.display::" + name, global->get(name));
         }
-    if (!global->contains("MovieClip"))
+    if (!global->contains("MovieClip") ||
+        !avmTruthy(std::get<AvmObjectPtr>(global->get("MovieClip"))->get("__displayBuiltin")))
         installDisplayBuiltin("MovieClip", true);
     if (!global->contains("flash.display::MovieClip"))
         global->set("flash.display::MovieClip", global->get("MovieClip"));

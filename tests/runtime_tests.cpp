@@ -215,6 +215,39 @@ int main(int argc, char **argv) {
             timerInterpreter.advanceTimers(.025);
             check(timerEvents == 1 && !nsr::avmTruthy(timer->get("running")),
                   "Timer stop behavior failed");
+            auto displayAbc = abc;
+            displayAbc.names.resize(4);
+            displayAbc.names[1] = "flash.display::Sprite";
+            displayAbc.names[2] = "flash.display::MovieClip";
+            displayAbc.names[3] = "flash.display::Stage";
+            nsr::Avm2Interpreter displayInterpreter(displayAbc);
+            nsr::Body spriteBody;
+            spriteBody.locals = 1;
+            spriteBody.code = QByteArray::fromHex("60014a010048");
+            auto spriteObject = std::get<nsr::AvmObjectPtr>(displayInterpreter.run(spriteBody));
+            check(spriteObject && spriteObject->contains("graphics") &&
+                      spriteObject->contains("hitTestPoint"),
+                  "Sprite builtin construction failed");
+            spriteObject->set("width", 20.);
+            spriteObject->set("height", 10.);
+            check(nsr::avmNumber(nsr::avmCall(spriteObject->get("hitTestPoint"), {5., 5.})) == 1. &&
+                      nsr::avmNumber(nsr::avmCall(spriteObject->get("hitTestPoint"), {25., 5.})) == 0.,
+                  "Sprite hit testing failed");
+            nsr::Body movieClipBody = spriteBody;
+            movieClipBody.code = QByteArray::fromHex("60024a010048");
+            auto movieClip = std::get<nsr::AvmObjectPtr>(displayInterpreter.run(movieClipBody));
+            check(movieClip && nsr::avmTruthy(movieClip->get("playing")) &&
+                      nsr::avmNumber(movieClip->get("currentFrame")) == 1.,
+                  "MovieClip builtin construction failed");
+            nsr::avmCall(movieClip->get("gotoAndStop"), {4.});
+            check(!nsr::avmTruthy(movieClip->get("playing")) &&
+                      nsr::avmNumber(movieClip->get("currentFrame")) == 4. &&
+                      displayInterpreter.takeFrameRequest() == 3,
+                  "MovieClip gotoAndStop behavior failed");
+            nsr::Body stageBody = spriteBody;
+            stageBody.code = QByteArray::fromHex("60034a010048");
+            auto stage = std::get<nsr::AvmObjectPtr>(displayInterpreter.run(stageBody));
+            check(stage && stage->contains("graphics"), "Stage builtin construction failed");
             auto vectorAbc = abc;
             vectorAbc.names.resize(6);
             vectorAbc.names[1] = "__AS3__.vec::Vector.<int>";
