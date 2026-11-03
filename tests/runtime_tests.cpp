@@ -188,6 +188,33 @@ int main(int argc, char **argv) {
                       nsr::avmNumber(rectangle->get("width")) == 3. &&
                       nsr::avmNumber(rectangle->get("height")) == 4.,
                   "Rectangle builtin construction failed");
+            auto timerAbc = abc;
+            timerAbc.names.resize(2);
+            timerAbc.names[1] = "flash.utils::Timer";
+            nsr::Avm2Interpreter timerInterpreter(timerAbc);
+            nsr::Body timerBody;
+            timerBody.locals = 1;
+            timerBody.code = QByteArray::fromHex("60014a010048");
+            auto timer = std::get<nsr::AvmObjectPtr>(timerInterpreter.run(timerBody));
+            check(timer && timer->contains("start") && timer->contains("stop") &&
+                      nsr::avmNumber(timer->get("currentCount")) == 0.,
+                  "Timer builtin construction failed");
+            timer->set("delay", 10.);
+            timer->set("repeatCount", 2.);
+            int timerEvents = 0;
+            timer->addEventListener("timer", [&timerEvents](const std::vector<double> &) {
+                ++timerEvents;
+                return 0.;
+            });
+            nsr::avmCall(timer->get("start"), {});
+            timerInterpreter.advanceTimers(.011);
+            check(timerEvents == 1 && nsr::avmNumber(timer->get("currentCount")) == 1. &&
+                      nsr::avmTruthy(timer->get("running")),
+                  "Timer dispatch behavior failed");
+            nsr::avmCall(timer->get("stop"), {});
+            timerInterpreter.advanceTimers(.025);
+            check(timerEvents == 1 && !nsr::avmTruthy(timer->get("running")),
+                  "Timer stop behavior failed");
             auto vectorAbc = abc;
             vectorAbc.names.resize(6);
             vectorAbc.names[1] = "__AS3__.vec::Vector.<int>";
