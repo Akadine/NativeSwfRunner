@@ -23,6 +23,10 @@ def matrix(x,y):
     b=Bits();b.put(0,1);b.put(0,1);n=max(abs(x).bit_length()+1,abs(y).bit_length()+1);b.put(n,5);b.put(x,n);b.put(y,n);return b.data()
 def matrix_scale(sx,sy,x,y):
     b=Bits();b.put(1,1);n=max(abs(sx).bit_length()+1,abs(sy).bit_length()+1);b.put(n,5);b.put(sx,n);b.put(sy,n);b.put(0,1);nt=max(abs(x).bit_length()+1,abs(y).bit_length()+1);b.put(nt,5);b.put(x,nt);b.put(y,nt);return b.data()
+def alpha_transform(alpha=128):
+    b=Bits();b.put(0,1);b.put(1,1);b.put(10,4)
+    for value in (256,256,256,alpha): b.put(value,10)
+    return b.data()
 def tag(code,data=b''):
     return u16((code<<6)|len(data))+data if len(data)<63 else u16((code<<6)|63)+u32(len(data))+data
 def movie(tags,frames=1):return rect(0,13000,0,11000)+u16(30*256)+u16(frames)+tags+tag(0)
@@ -114,6 +118,9 @@ multi_depth = (tag(9, bytes([24, 34, 52])) + tag(32, square()) + tag(32, square(
                tag(26, bytes([6]) + u16(2) + u16(2) + matrix(5000, 1000)) + tag(1) +
                tag(28, u16(1)) + tag(1))
 (out/'multi-depth-demo.swf').write_bytes(swf(movie(multi_depth, 2)))
+alpha_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
+              tag(26, bytes([14]) + u16(1) + u16(1) + matrix(2000, 2000) + alpha_transform()) + tag(1))
+(out/'alpha-transform-demo.swf').write_bytes(swf(movie(alpha_tags)))
 badpalette=u16(3)+bytes([3])+u16(1)+u16(1)+bytes([0])+zlib.compress(bytes([55,201,235,1,0,0,0]))
 (out/'badpalette.bin').write_bytes(badpalette)
 # A one-frame parent must not freeze an animated child.

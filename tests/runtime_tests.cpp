@@ -305,6 +305,10 @@ int main(int argc, char **argv) {
         check(secondDepth.pixelColor(60, 60) == QColor(24, 34, 52) &&
                   secondDepth.pixelColor(260, 60) == QColor(235, 90, 55),
               "Multi-depth demo selective removal failed");
+        s.open(dir + "/alpha-transform-demo.swf");
+        check(s.playable && !s.movie->timeline.frames.empty(), "Alpha transform demo not playable");
+        check(std::abs(s.movie->timeline.frames.front().value(1).alpha - .5) < .01,
+              "Alpha transform demo opacity was not decoded");
         bool badSymbolClass = false;
         try {
             s.open(dir + "/bad-symbolclass-demo.swf");
