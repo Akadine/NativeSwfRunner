@@ -274,6 +274,13 @@ int main(int argc, char **argv) {
         s.open(dir + "/sound-demo.swf");
         check(s.playable && s.movie->sounds.contains(7) && s.movie->sounds[7].samples == 4,
               "Sound demo asset was not decoded");
+        bool badSymbolClass = false;
+        try {
+            s.open(dir + "/bad-symbolclass-demo.swf");
+        } catch (...) {
+            badSymbolClass = true;
+        }
+        check(badSymbolClass, "Malformed SymbolClass demo was accepted");
         auto doc = QJsonDocument::fromJson(data);
         auto object = doc.object();
         object["sha256"] = "wrong";

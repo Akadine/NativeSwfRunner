@@ -69,6 +69,10 @@ symbol_class = tag(76, u16(1) + u16(0) + b'DemoRoot\0') + base
 (out/'symbolclass-demo.swf').write_bytes(swf(movie(symbol_class + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))
 sound = tag(14, u16(7) + bytes([0x30]) + u32(4) + bytes([0, 64, 128, 255]))
 (out/'sound-demo.swf').write_bytes(swf(movie(sound + base + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))
+# Malformed metadata must be rejected by the loader rather than treated as a
+# partially linked document class.
+(out/'bad-symbolclass-demo.swf').write_bytes(
+    swf(movie(tag(76, u16(1) + u16(0) + b'Broken') + base + tag(1))))
 # Nested timeline, transparency, unknown tags, and malformed inputs.
 sprite=tag(39,u16(2)+u16(1)+tag(26,bytes([6])+u16(1)+u16(1)+matrix(0,0))+tag(1)+tag(0))
 (out/'nested.swf').write_bytes(swf(movie(base+sprite+tag(26,bytes([6])+u16(1)+u16(2)+matrix(2000,2000))+tag(1))))
