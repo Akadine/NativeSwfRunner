@@ -295,6 +295,16 @@ int main(int argc, char **argv) {
         check(transform.m11() > 1.9 && transform.m22() > 1.9 && transform.dx() > 49,
               "Transform demo matrix was not decoded");
         check(!s.movie->render(0, {650, 550}).isNull(), "Transform demo did not render");
+        s.open(dir + "/multi-depth-demo.swf");
+        check(s.playable && s.movie->swf.frames == 2, "Multi-depth demo not playable");
+        const auto firstDepth = s.movie->render(0, {650, 550});
+        const auto secondDepth = s.movie->render(1, {650, 550});
+        check(firstDepth.pixelColor(60, 60) == QColor(55, 201, 235) &&
+                  firstDepth.pixelColor(260, 60) == QColor(235, 90, 55),
+              "Multi-depth demo placements were not rendered");
+        check(secondDepth.pixelColor(60, 60) == QColor(24, 34, 52) &&
+                  secondDepth.pixelColor(260, 60) == QColor(235, 90, 55),
+              "Multi-depth demo selective removal failed");
         bool badSymbolClass = false;
         try {
             s.open(dir + "/bad-symbolclass-demo.swf");

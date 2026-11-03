@@ -33,12 +33,12 @@ def swf(body,kind=b'F'):
     packed=lzma.compress(body,format=lzma.FORMAT_ALONE)
     # ZWS stores LZMA properties and payload, omitting the 8-byte size field.
     return h+u32(len(packed)-8)+packed[:5]+packed[13:]
-def square():
+def square(red=55,green=201,blue=235,shape_id=1):
     b=Bits();b.put(1,4);b.put(0,4);b.put(0,1);b.put(5,5);b.put(1,5);b.put(0,1);b.put(0,1);b.put(1,1)
     for dx,dy in [(800,0),(0,800),(-800,0),(0,-800)]:
         n=11;b.put(1,1);b.put(1,1);b.put(n-2,4);b.put(1,1);b.put(dx,n);b.put(dy,n)
     b.put(0,6)
-    return u16(1)+rect(0,800,0,800)+bytes([1,0,55,201,235,255,0])+b.data()
+    return u16(shape_id)+rect(0,800,0,800)+bytes([1,0,red,green,blue,255,0])+b.data()
 def abc():
     a=u16(16)+u16(46)+bytes([0,0,0]) # int,uint,double pools
     a+=bytes([3])+var(4)+b'void'+var(6)+b'Number'
@@ -109,6 +109,11 @@ bitmap_places = (tag(9, bytes([24, 34, 52]) ) + bitmap_suite +
 transform_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
                   tag(26, bytes([6]) + u16(1) + u16(1) + matrix_scale(2 * 65536, 2 * 65536, 1000, 1000)) + tag(1))
 (out/'transform-demo.swf').write_bytes(swf(movie(transform_tags)))
+multi_depth = (tag(9, bytes([24, 34, 52])) + tag(32, square()) + tag(32, square(235, 90, 55, 2)) +
+               tag(26, bytes([6]) + u16(1) + u16(1) + matrix(1000, 1000)) +
+               tag(26, bytes([6]) + u16(2) + u16(2) + matrix(5000, 1000)) + tag(1) +
+               tag(28, u16(1)) + tag(1))
+(out/'multi-depth-demo.swf').write_bytes(swf(movie(multi_depth, 2)))
 badpalette=u16(3)+bytes([3])+u16(1)+u16(1)+bytes([0])+zlib.compress(bytes([55,201,235,1,0,0,0]))
 (out/'badpalette.bin').write_bytes(badpalette)
 # A one-frame parent must not freeze an animated child.
