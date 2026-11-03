@@ -96,6 +96,14 @@ for name,alpha,data in lossless:
     payload=u16(3)+data
     (out/f'{name}.bin').write_bytes(payload)
     (out/f'{name}.swf').write_bytes(swf(movie(tag(36 if alpha else 20,payload)+tag(26,bytes([6])+u16(1)+u16(3)+matrix(0,0))+tag(1))))
+bitmap_suite = (tag(20, u16(10) + lossless[0][2]) +
+                tag(20, u16(11) + lossless[1][2]) +
+                tag(36, u16(12) + lossless[2][2]))
+bitmap_places = (tag(9, bytes([24, 34, 52]) ) + bitmap_suite +
+                 tag(26, bytes([6]) + u16(1) + u16(10) + matrix(0, 0)) +
+                 tag(26, bytes([6]) + u16(1) + u16(11) + matrix(1000, 0)) +
+                 tag(26, bytes([6]) + u16(1) + u16(12) + matrix(2000, 0)) + tag(1))
+(out/'bitmap-suite-demo.swf').write_bytes(swf(movie(bitmap_places)))
 badpalette=u16(3)+bytes([3])+u16(1)+u16(1)+bytes([0])+zlib.compress(bytes([55,201,235,1,0,0,0]))
 (out/'badpalette.bin').write_bytes(badpalette)
 # A one-frame parent must not freeze an animated child.

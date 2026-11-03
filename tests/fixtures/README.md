@@ -8,5 +8,6 @@ tests/make_fixtures.py` to regenerate them.
 - `sound-demo.swf` checks embedded sound extraction.
 - `sound-multi-demo.swf` checks multiple embedded sound IDs and formats.
 - `display-list-demo.swf` checks placement and removal across timeline frames.
+- `bitmap-suite-demo.swf` checks palette, RGB15, and ARGB lossless bitmap assets together.
 - `bad-symbolclass-demo.swf` checks rejection of unterminated linkage metadata.
 - The remaining fixtures cover nested sprites, malformed references, compressed files, lossless bitmaps, and unsupported tags.

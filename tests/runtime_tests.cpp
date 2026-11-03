@@ -284,6 +284,11 @@ int main(int argc, char **argv) {
               "Display-list demo placement was not rendered");
         check(s.movie->render(1, {650, 550}).pixelColor(110, 110) == QColor(24, 34, 52),
               "Display-list demo removal was not rendered");
+        s.open(dir + "/bitmap-suite-demo.swf");
+        check(s.playable && s.movie->images.size() == 3,
+              "Bitmap suite demo did not load all lossless formats");
+        check(!s.movie->render(0, {650, 550}).isNull(),
+              "Bitmap suite demo did not render");
         bool badSymbolClass = false;
         try {
             s.open(dir + "/bad-symbolclass-demo.swf");
