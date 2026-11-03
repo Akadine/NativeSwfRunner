@@ -62,6 +62,8 @@ avm2_tags=tag(69,u32(8))+tag(82,u32(0)+b'\0'+abc())+base
 avm2_tags+=tag(26,bytes([6])+u16(1)+u16(1)+matrix(2000,2000))+tag(1)
 avm2_tags+=tag(26,bytes([5])+u16(1)+matrix(4000,2000))+tag(1)
 (out/'avm2-demo.swf').write_bytes(swf(movie(avm2_tags,2),b'C'))
+(out/'avm2-demo-fws.swf').write_bytes(swf(movie(avm2_tags,2),b'F'))
+(out/'avm2-demo-zws.swf').write_bytes(swf(movie(avm2_tags,2),b'Z'))
 # Nested timeline, transparency, unknown tags, and malformed inputs.
 sprite=tag(39,u16(2)+u16(1)+tag(26,bytes([6])+u16(1)+u16(1)+matrix(0,0))+tag(1)+tag(0))
 (out/'nested.swf').write_bytes(swf(movie(base+sprite+tag(26,bytes([6])+u16(1)+u16(2)+matrix(2000,2000))+tag(1))))

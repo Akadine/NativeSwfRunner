@@ -261,6 +261,13 @@ int main(int argc, char **argv) {
         avm2Restored.restore(avm2State);
         check(avm2Restored.tick == 6 && avm2Restored.playable,
               "AVM2 demo state did not round-trip");
+        for (const auto name : {"avm2-demo-fws.swf", "avm2-demo-zws.swf"}) {
+            s.open(dir + "/" + name);
+            check(s.playable && s.movie->swf.frames == 2,
+                  "Compressed AVM2 demo container not playable");
+            s.advance(0.1);
+            check(s.tick == 6, "Compressed AVM2 demo timeline did not advance");
+        }
         auto doc = QJsonDocument::fromJson(data);
         auto object = doc.object();
         object["sha256"] = "wrong";
