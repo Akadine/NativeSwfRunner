@@ -9,6 +9,11 @@
 
 namespace nsr {
 
+static QString avmPropertyName(const QString &raw) {
+    const auto separator = raw.lastIndexOf("::");
+    return separator >= 0 ? raw.mid(separator + 2) : raw;
+}
+
 AvmValue AvmObject::get(const QString &name) const {
     auto it = properties.find(name);
     return it == properties.end() ? AvmValue(std::monostate{}) : it.value();
@@ -1111,11 +1116,17 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 if (index >= abc.names.size())
                     fail("Invalid AVM2 lexical name");
                 const auto &name = abc.names[index];
+                const auto shortName = avmPropertyName(name);
                 AvmValue result = std::monostate{};
                 bool found = false;
                 for (auto it = scopes.rbegin(); it != scopes.rend(); ++it) {
                     if ((*it)->contains(name)) {
                         result = (*it)->get(name);
+                        found = true;
+                        break;
+                    }
+                    if (shortName != name && (*it)->contains(shortName)) {
+                        result = (*it)->get(shortName);
                         found = true;
                         break;
                     }
@@ -1127,6 +1138,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     placeholder->set("__construct",
                                      AvmConstructor([] { return std::make_shared<AvmObject>(); }));
                     global->set(name, placeholder);
+                    if (shortName != name && !global->contains(shortName))
+                        global->set(shortName, placeholder);
                     result = placeholder;
                 }
                 stack.push_back(std::move(result));
@@ -1149,8 +1162,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 if (index >= abc.names.size())
                     fail("Invalid AVM2 property name");
                 const auto &name = abc.names[index];
+                const auto shortName = avmPropertyName(name);
                 for (auto it = scopes.rbegin(); it != scopes.rend(); ++it)
                     if ((*it)->contains(name)) {
+                        stack.emplace_back(*it);
+                        goto found_property_scope;
+                    } else if (shortName != name && (*it)->contains(shortName)) {
                         stack.emplace_back(*it);
                         goto found_property_scope;
                     }
@@ -1159,6 +1176,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     placeholder->set("__construct",
                                      AvmConstructor([] { return std::make_shared<AvmObject>(); }));
                     global->set(name, placeholder);
+                    if (shortName != name && !global->contains(shortName))
+                        global->set(shortName, placeholder);
                     stack.emplace_back(global);
                 }
             found_property_scope:

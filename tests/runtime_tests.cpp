@@ -80,6 +80,20 @@ int main(int argc, char **argv) {
             object->set("score", 42.);
             check(object->contains("score") && nsr::avmNumber(object->get("score")) == 42.,
                   "AVM2 object property storage failed");
+            auto namespaceAbc = abc;
+            namespaceAbc.names.resize(2);
+            namespaceAbc.names[1] = "game::score";
+            nsr::Body namespaceGet;
+            namespaceGet.locals = 2;
+            namespaceGet.code = QByteArray::fromHex("d1660148");
+            nsr::Avm2Interpreter namespaceInterpreter(namespaceAbc);
+            check(nsr::avmNumber(namespaceInterpreter.run(namespaceGet, {object})) == 42.,
+                  "Qualified AVM2 property lookup failed");
+            nsr::Body namespaceSet = namespaceGet;
+            namespaceSet.code = QByteArray::fromHex("d124096101d1660148");
+            check(nsr::avmNumber(namespaceInterpreter.run(namespaceSet, {object})) == 9. &&
+                      nsr::avmNumber(object->get("score")) == 9.,
+                  "Qualified AVM2 property assignment failed");
             int eventCount = 0;
             object->addEventListener("mouseDown", [&eventCount](const std::vector<double> &values) {
                 if (values.size() == 3 && values[0] == 12. && values[1] == 7. && values[2] == 1.)
