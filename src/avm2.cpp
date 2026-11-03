@@ -1344,15 +1344,24 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     result = double(length);
                 } else if (property == "insertAt" && args.size() >= 2) {
                     const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
-                    const auto position =
-                        std::min(length, size_t(std::max(0., avmNumber(args[0]))));
+                    const auto requested = avmNumber(args[0]);
+                    if ((*object)->contains("__vector") &&
+                        (!std::isfinite(requested) || requested < 0. || requested > length ||
+                         std::floor(requested) != requested))
+                        fail("Vector insertAt index out of range");
+                    const auto position = std::min(length, size_t(std::max(0., requested)));
                     for (size_t i = length; i > position; --i)
                         (*object)->set(QString::number(i), (*object)->get(QString::number(i - 1)));
                     (*object)->set(QString::number(position), args[1]);
                     (*object)->set("length", double(length + 1));
                 } else if (property == "removeAt" && !args.empty()) {
                     const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
-                    const auto position = size_t(std::max(0., avmNumber(args[0])));
+                    const auto requested = avmNumber(args[0]);
+                    if ((*object)->contains("__vector") &&
+                        (!std::isfinite(requested) || requested < 0. || requested >= length ||
+                         std::floor(requested) != requested))
+                        fail("Vector removeAt index out of range");
+                    const auto position = size_t(std::max(0., requested));
                     if (position < length) {
                         result = (*object)->get(QString::number(position));
                         for (size_t i = position + 1; i < length; ++i)
@@ -1525,6 +1534,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     if (property.startsWith("Vector")) {
                         instance->set("__vector", true);
                         instance->set("fixed", false);
+                        const auto typeStart = property.indexOf(".<");
+                        if (typeStart >= 0 && property.endsWith(">"))
+                            instance->set("__vectorType",
+                                          property.mid(typeStart + 2, property.size() - typeStart - 3));
                         for (size_t i = 0; i < constructorArgs.size(); ++i)
                             instance->set(QString::number(i), constructorArgs[i]);
                 }

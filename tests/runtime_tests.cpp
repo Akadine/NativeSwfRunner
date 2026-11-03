@@ -138,6 +138,46 @@ int main(int argc, char **argv) {
             auto constructed = std::get<nsr::AvmObjectPtr>(instanceValue);
             check(constructed != nullptr && nsr::avmNumber(constructed->get("Thing")) == 42.,
                   "AVM2 constructprop failed");
+            auto vectorAbc = abc;
+            vectorAbc.names.resize(6);
+            vectorAbc.names[1] = "__AS3__.vec::Vector.<int>";
+            vectorAbc.names[2] = "push";
+            vectorAbc.names[3] = "insertAt";
+            vectorAbc.names[4] = "removeAt";
+            vectorAbc.names[5] = "length";
+            nsr::Body vectorCtor;
+            vectorCtor.locals = 1;
+            vectorCtor.maxStack = 4;
+            vectorCtor.code = QByteArray::fromHex("600124024a010148");
+            nsr::Avm2Interpreter vectorInterpreter(vectorAbc);
+            auto vectorValue = vectorInterpreter.run(vectorCtor);
+            auto vector = std::get<nsr::AvmObjectPtr>(vectorValue);
+            check(vector && vector->contains("__vector") &&
+                      nsr::avmString(vector->get("__vectorType")) == "int" &&
+                      nsr::avmNumber(vector->get("length")) == 2.,
+                  "Typed Vector construction failed");
+            nsr::Body vectorOps = vectorCtor;
+            vectorOps.code = QByteArray::fromHex("600124024a01012a240946020148");
+            check(nsr::avmNumber(vectorInterpreter.run(vectorOps)) == 3.,
+                  "Vector push failed");
+            nsr::Body vectorInsert = vectorCtor;
+            vectorInsert.code = QByteArray::fromHex("600124024a01012a2400240746030229660548");
+            check(nsr::avmNumber(vectorInterpreter.run(vectorInsert)) == 3.,
+                  "Vector insertAt failed");
+            nsr::Body nestedVector = vectorCtor;
+            vectorAbc.names[1] = "__AS3__.vec::Vector.<Vector.<int>>";
+            check(nsr::avmString(std::get<nsr::AvmObjectPtr>(vectorInterpreter.run(nestedVector))
+                                     ->get("__vectorType")) == "Vector.<int>",
+                  "Multidimensional Vector type was not preserved");
+            nsr::Body badVector = vectorCtor;
+            badVector.code = QByteArray::fromHex("600124014a0101240146040148");
+            bool vectorBounds = false;
+            try {
+                vectorInterpreter.run(badVector);
+            } catch (...) {
+                vectorBounds = true;
+            }
+            check(vectorBounds, "Vector removeAt accepted an out-of-range index");
         }
         for (int run = 0; run < 3; ++run) {
             nsr::NativeCompiler jit;

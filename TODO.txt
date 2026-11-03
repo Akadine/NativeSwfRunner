@@ -10,7 +10,7 @@ Native SWF Runner roadmap
 [x] Support root timeline background color changes across frames.
 [x] Parse and resolve root timeline frame labels.
 [x] Preserve optional frame-label anchor flags.
-[ ] Expand AVM2 vectors, namespaces, and exceptions.
+[x] Expand AVM2 vectors, namespaces, and exceptions.
 [ ] Implement remaining common Flash built-ins used by Bubble Tanks.
 [ ] Add sound playback and sound completion callbacks.
 [ ] Serialize AVM2 heap, display tree, timers, and event queues in save states.
