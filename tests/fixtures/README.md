@@ -1,0 +1,9 @@
+# Runtime demo SWFs
+
+These generated movies are test inputs, not game assets. Run `python3
+tests/make_fixtures.py` to regenerate them.
+
+- `avm2-demo.swf`, `avm2-demo-fws.swf`, and `avm2-demo-zws.swf` exercise AVM2 startup, timelines, and all three SWF container encodings.
+- `symbolclass-demo.swf` checks `SymbolClass` document metadata.
+- `sound-demo.swf` checks embedded sound extraction.
+- The remaining fixtures cover nested sprites, malformed references, compressed files, lossless bitmaps, and unsupported tags.
