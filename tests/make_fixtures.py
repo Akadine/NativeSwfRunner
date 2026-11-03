@@ -21,6 +21,8 @@ def rect(x0,x1,y0,y1):
     return b.data()
 def matrix(x,y):
     b=Bits();b.put(0,1);b.put(0,1);n=max(abs(x).bit_length()+1,abs(y).bit_length()+1);b.put(n,5);b.put(x,n);b.put(y,n);return b.data()
+def matrix_scale(sx,sy,x,y):
+    b=Bits();b.put(1,1);n=max(abs(sx).bit_length()+1,abs(sy).bit_length()+1);b.put(n,5);b.put(sx,n);b.put(sy,n);b.put(0,1);nt=max(abs(x).bit_length()+1,abs(y).bit_length()+1);b.put(nt,5);b.put(x,nt);b.put(y,nt);return b.data()
 def tag(code,data=b''):
     return u16((code<<6)|len(data))+data if len(data)<63 else u16((code<<6)|63)+u32(len(data))+data
 def movie(tags,frames=1):return rect(0,13000,0,11000)+u16(30*256)+u16(frames)+tags+tag(0)
@@ -104,6 +106,9 @@ bitmap_places = (tag(9, bytes([24, 34, 52]) ) + bitmap_suite +
                  tag(26, bytes([6]) + u16(1) + u16(11) + matrix(1000, 0)) +
                  tag(26, bytes([6]) + u16(1) + u16(12) + matrix(2000, 0)) + tag(1))
 (out/'bitmap-suite-demo.swf').write_bytes(swf(movie(bitmap_places)))
+transform_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
+                  tag(26, bytes([6]) + u16(1) + u16(1) + matrix_scale(2 * 65536, 2 * 65536, 1000, 1000)) + tag(1))
+(out/'transform-demo.swf').write_bytes(swf(movie(transform_tags)))
 badpalette=u16(3)+bytes([3])+u16(1)+u16(1)+bytes([0])+zlib.compress(bytes([55,201,235,1,0,0,0]))
 (out/'badpalette.bin').write_bytes(badpalette)
 # A one-frame parent must not freeze an animated child.

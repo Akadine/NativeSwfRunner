@@ -289,6 +289,12 @@ int main(int argc, char **argv) {
               "Bitmap suite demo did not load all lossless formats");
         check(!s.movie->render(0, {650, 550}).isNull(),
               "Bitmap suite demo did not render");
+        s.open(dir + "/transform-demo.swf");
+        check(s.playable && !s.movie->timeline.frames.empty(), "Transform demo not playable");
+        const auto transform = s.movie->timeline.frames.front().value(1).matrix;
+        check(transform.m11() > 1.9 && transform.m22() > 1.9 && transform.dx() > 49,
+              "Transform demo matrix was not decoded");
+        check(!s.movie->render(0, {650, 550}).isNull(), "Transform demo did not render");
         bool badSymbolClass = false;
         try {
             s.open(dir + "/bad-symbolclass-demo.swf");
