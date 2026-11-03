@@ -26,5 +26,6 @@ tests/make_fixtures.py` to regenerate them.
 - `invalid-remove-demo.swf` checks safe handling of removing an empty display depth.
 - `frame-count-mismatch-demo.swf` checks rejection of inconsistent timeline metadata.
 - `background-change-demo.swf` checks timeline background changes across frames.
+- `frame-label-demo.swf` checks root timeline frame-label parsing.
 - `bad-symbolclass-demo.swf` checks rejection of unterminated linkage metadata.
 - The remaining fixtures cover nested sprites, malformed references, compressed files, lossless bitmaps, and unsupported tags.

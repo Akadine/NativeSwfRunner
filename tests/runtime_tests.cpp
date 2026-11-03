@@ -376,6 +376,10 @@ int main(int argc, char **argv) {
         check(s.movie->render(0, {650, 550}).pixelColor(10, 10) == QColor(24, 34, 52) &&
                   s.movie->render(1, {650, 550}).pixelColor(10, 10) == QColor(90, 40, 120),
               "Background-change demo did not update the rendered background");
+        s.open(dir + "/frame-label-demo.swf");
+        check(s.playable && s.movie->frameLabels.value(0) == "intro" &&
+                  s.movie->frameLabels.value(1) == "play",
+              "Frame-label demo labels were not parsed");
         bool badSymbolClass = false;
         try {
             s.open(dir + "/bad-symbolclass-demo.swf");

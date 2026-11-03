@@ -340,6 +340,12 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             }
             continue;
         }
+        if (code == 43) { // FrameLabel
+            const auto label = t.cstring();
+            if (!recursion && !label.isEmpty())
+                frameLabels.insert(uint64_t(timeline.frames.size()), label);
+            continue;
+        }
         if (code == 69) {
             // FileAttributes chooses the VM version; it does not prove that a
             // movie actually contains executable scripts.
