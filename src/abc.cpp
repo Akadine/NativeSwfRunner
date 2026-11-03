@@ -231,10 +231,10 @@ Abc Abc::parse(const QByteArray &bytes, const QString &label) {
         b.exceptions = r.count();
         for (uint32_t j = 0; j < b.exceptions; ++j) {
             auto from = r.var(), to = r.var(), target = r.var();
-            r.var();
-            r.var();
+            auto type = r.var(), name = r.var();
             if (from >= to || to > uint32_t(b.code.size()) || target >= uint32_t(b.code.size()))
                 fail("Invalid exception range");
+            b.handlers.push_back({from, to, target, type, name});
         }
         traits(r, a.hasTraits, &a.names);
         a.bodies.push_back(std::move(b));

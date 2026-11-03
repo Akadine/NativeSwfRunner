@@ -733,941 +733,960 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
     while (pc < body.code.size()) {
         if (++instructions > 1000000)
             fail("AVM2 instruction budget exceeded");
+        const auto instructionStart = pc;
         const auto op = uint8_t(body.code[pc++]);
         currentOp = op;
-        switch (op) {
-        case 0x02:
-        case 0x09:
-            break;
-        case 0x49: { // constructsuper
-            Reader countReader(body.code.mid(pc));
-            const auto count = countReader.var();
-            pc += countReader.pos;
-            for (uint32_t n = 0; n < count; ++n)
-                pop();
-            break;
-        }
-        case 0x10: { // jump
-            const auto offset = branchOffset(body.code, pc);
-            pc += offset;
-            break;
-        }
-        case 0x11:   // iftrue
-        case 0x12: { // iffalse
-            const auto offset = branchOffset(body.code, pc);
-            const auto condition = avmTruthy(pop());
-            if ((op == 0x11 && condition) || (op == 0x12 && !condition))
-                pc += offset;
-            break;
-        }
-        case 0x0c:
-        case 0x0d:
-        case 0x0e:
-        case 0x0f:
-        case 0x13:
-        case 0x14:
-        case 0x15:
-        case 0x16:
-        case 0x17:
-        case 0x18:
-        case 0x19:
-        case 0x1a: {
-            const auto offset = branchOffset(body.code, pc);
-            const auto rhs = avmNumber(pop()), lhs = avmNumber(pop());
-            bool take = false;
-            if (op == 0x0c)
-                take = !(lhs < rhs);
-            else if (op == 0x0d)
-                take = !(lhs <= rhs);
-            else if (op == 0x0e)
-                take = !(lhs > rhs);
-            else if (op == 0x0f)
-                take = !(lhs >= rhs);
-            else if (op == 0x13 || op == 0x19)
-                take = lhs == rhs;
-            else if (op == 0x14 || op == 0x1a)
-                take = lhs != rhs;
-            else if (op == 0x15)
-                take = lhs < rhs;
-            else if (op == 0x16)
-                take = lhs <= rhs;
-            else if (op == 0x17)
-                take = lhs > rhs;
-            else
-                take = lhs >= rhs;
-            if (take)
-                pc += offset;
-            break;
-        }
-        case 0x20:
-            stack.emplace_back(nullptr);
-            break;
-        case 0x21:
-            stack.emplace_back(std::monostate{});
-            break;
-        case 0x1c:   // pushwith
-        case 0x30: { // pushscope
-            auto value = stack.empty() ? AvmValue(std::monostate{}) : pop();
-            auto object = std::get_if<AvmObjectPtr>(&value);
-            if (!object || !*object) {
-                auto boxed = std::make_shared<AvmObject>();
-                boxed->set("value", std::move(value));
-                scopes.push_back(std::move(boxed));
-            } else
-                scopes.push_back(*object);
-            break;
-        }
-        case 0x1d: // popscope
-            if (scopes.size() <= 1)
-                fail("AVM2 scope stack underflow");
-            scopes.pop_back();
-            break;
-        case 0x24:
-            if (pc >= body.code.size())
-                fail("Truncated pushbyte");
-            stack.emplace_back(double(int8_t(body.code[pc++])));
-            break;
-        case 0x25: {
-            if (pc + 2 > body.code.size())
-                fail("Truncated pushshort");
-            const auto lo = uint8_t(body.code[pc++]);
-            const auto hi = uint8_t(body.code[pc++]);
-            auto value = uint16_t(lo) | (uint16_t(hi) << 8);
-            stack.emplace_back(double(int16_t(value)));
-            break;
-        }
-        case 0x26:
-            stack.emplace_back(true);
-            break;
-        case 0x27:
-            stack.emplace_back(false);
-            break;
-        case 0x28:
-            stack.emplace_back(std::numeric_limits<double>::quiet_NaN());
-            break;
-        case 0x29:
-            pop();
-            break;
-        case 0x2a: {
-            auto value = stack.empty() ? AvmValue(std::monostate{}) : pop();
-            stack.push_back(value);
-            stack.push_back(value);
-            break;
-        }
-        case 0x2b: {
-            auto value = pop(), previous = pop();
-            stack.push_back(value);
-            stack.push_back(previous);
-            break;
-        }
-        case 0x2c: {
-            Reader reader(body.code.mid(pc));
-            const auto index = reader.var();
-            pc += reader.pos;
-            if (index >= abc.strings.size())
-                fail("Invalid AVM2 string constant");
-            stack.emplace_back(abc.strings[index]);
-            break;
-        }
-        case 0x32: { // hasnext2
-            Reader reader(body.code.mid(pc));
-            const auto objectIndex = reader.var();
-            pc += reader.pos;
-            Reader indexReader(body.code.mid(pc));
-            const auto index = indexReader.var();
-            pc += indexReader.pos;
-            if (objectIndex >= locals.size() || index >= locals.size())
-                fail("Invalid AVM2 hasnext2 local register");
-            const auto object = std::get_if<AvmObjectPtr>(&locals[objectIndex]);
-            auto next = uint32_t(std::max(0., avmNumber(locals[index])));
-            const auto length = object && *object
-                                    ? uint32_t(std::max(0., avmNumber((*object)->get("length"))))
-                                    : 0u;
-            if (next < length) {
-                locals[index] = double(next + 1);
-                stack.emplace_back(true);
-            } else {
-                stack.emplace_back(false);
-            }
-            break;
-        }
-        case 0x1e: { // nextname
-            const auto index = uint32_t(std::max(0., avmNumber(pop())));
-            const auto objectValue = pop();
-            const auto object = std::get_if<AvmObjectPtr>(&objectValue);
-            stack.emplace_back(object && *object ? QString::number(index) : QString());
-            break;
-        }
-        case 0x1f: { // hasnext
-            const auto index = uint32_t(std::max(0., avmNumber(pop())));
-            const auto objectValue = pop();
-            const auto object = std::get_if<AvmObjectPtr>(&objectValue);
-            const auto length = object && *object
-                                    ? uint32_t(std::max(0., avmNumber((*object)->get("length"))))
-                                    : 0u;
-            stack.push_back(objectValue);
-            stack.push_back(double(index + 1));
-            stack.push_back(object && *object && index < length);
-            break;
-        }
-        case 0x23: { // nextvalue
-            const auto index = uint32_t(std::max(0., avmNumber(pop())));
-            const auto objectValue = pop();
-            const auto object = std::get_if<AvmObjectPtr>(&objectValue);
-            stack.push_back(object && *object ? (*object)->valueAt(index)
-                                              : AvmValue(std::monostate{}));
-            break;
-        }
-        case 0x2d:
-        case 0x2e:
-        case 0x2f: {
-            Reader reader(body.code.mid(pc));
-            const auto index = reader.var();
-            pc += reader.pos;
-            if (op == 0x2d) {
-                if (index >= abc.ints.size())
-                    fail("Invalid AVM2 integer constant");
-                stack.emplace_back(double(abc.ints[index]));
-            } else if (op == 0x2e) {
-                if (index >= abc.uints.size())
-                    fail("Invalid AVM2 unsigned constant");
-                stack.emplace_back(double(abc.uints[index]));
-            } else {
-                if (index >= abc.doubles.size())
-                    fail("Invalid AVM2 double constant");
-                stack.emplace_back(abc.doubles[index]);
-            }
-            break;
-        }
-        case 0x56: { // newarray
-            Reader reader(body.code.mid(pc));
-            const auto count = reader.var();
-            pc += reader.pos;
-            auto array = std::make_shared<AvmObject>();
-            for (uint32_t n = 0; n < count; ++n)
-                array->set(QString::number(count - n - 1), pop());
-            array->set("length", double(count));
-            stack.emplace_back(std::move(array));
-            break;
-        }
-        case 0x58: { // newclass
-            Reader reader(body.code.mid(pc));
-            const auto classIndex = reader.var();
-            pc += reader.pos;
-            if (classIndex >= classes.size())
-                fail("Invalid AVM2 class index");
-            if (!stack.empty())
-                pop(); // base class is already represented by the runtime class metadata.
-            const auto &name = classes[classIndex]->metadata().name;
-            stack.push_back(global->get(name));
-            break;
-        }
-        case 0x55: { // newobject
-            Reader reader(body.code.mid(pc));
-            const auto count = reader.var();
-            pc += reader.pos;
-            auto object = std::make_shared<AvmObject>();
-            for (uint32_t n = 0; n < count; ++n) {
-                auto value = pop();
-                auto name = avmString(pop());
-                object->set(name, std::move(value));
-            }
-            stack.emplace_back(std::move(object));
-            break;
-        }
-        case 0x04: { // getsuper
-            Reader reader(body.code.mid(pc));
-            const auto index = reader.var();
-            pc += reader.pos;
-            if (index >= abc.names.size())
-                fail("Invalid AVM2 super property name");
-            const auto receiver = pop();
-            const auto object = std::get_if<AvmObjectPtr>(&receiver);
-            if (!object || !*object)
-                fail("AVM2 getsuper receiver is not an object");
-            stack.push_back((*object)->get(abc.names[index]));
-            break;
-        }
-        case 0x05: { // setsuper
-            Reader reader(body.code.mid(pc));
-            const auto index = reader.var();
-            pc += reader.pos;
-            if (index >= abc.names.size())
-                fail("Invalid AVM2 super property name");
-            const auto value = pop();
-            const auto receiver = pop();
-            const auto object = std::get_if<AvmObjectPtr>(&receiver);
-            if (!object || !*object)
-                fail("AVM2 setsuper receiver is not an object");
-            (*object)->set(abc.names[index], value);
-            break;
-        }
-        case 0x6a: { // deleteproperty
-            Reader reader(body.code.mid(pc));
-            const auto index = reader.var();
-            pc += reader.pos;
-            if (index >= abc.names.size())
-                fail("Invalid AVM2 delete property name");
-            const auto receiver = pop();
-            const auto object = std::get_if<AvmObjectPtr>(&receiver);
-            if (!object || !*object)
-                fail("AVM2 deleteproperty receiver is not an object");
-            (*object)->remove(abc.names[index]);
-            stack.emplace_back(true);
-            break;
-        }
-        case 0x61:   // setproperty
-        case 0x68: { // initproperty
-            Reader reader(body.code.mid(pc));
-            const auto index = reader.var();
-            pc += reader.pos;
-            if (index >= abc.names.size())
-                fail("Invalid AVM2 property name");
-            auto value = stack.empty() ? AvmValue(std::monostate{}) : pop();
-            auto receiver = stack.empty() ? AvmValue(scopes.back()) : pop();
-            auto object = std::get_if<AvmObjectPtr>(&receiver);
-            if (!object || !*object)
-                fail("AVM2 setproperty receiver is not an object");
-            (*object)->set(abc.names[index], std::move(value));
-            break;
-        }
-        case 0x6c: { // getslot
-            Reader reader(body.code.mid(pc));
-            const auto slot = reader.var();
-            pc += reader.pos;
-            auto receiver = pop();
-            auto object = std::get_if<AvmObjectPtr>(&receiver);
-            if (!object || !*object)
-                fail("AVM2 getslot receiver is not an object");
-            stack.push_back((*object)->get("slot" + QString::number(slot)));
-            break;
-        }
-        case 0x6d: { // setslot
-            Reader reader(body.code.mid(pc));
-            const auto slot = reader.var();
-            pc += reader.pos;
-            auto value = pop();
-            auto receiver = pop();
-            auto object = std::get_if<AvmObjectPtr>(&receiver);
-            if (!object || !*object)
-                fail("AVM2 setslot receiver is not an object");
-            (*object)->set("slot" + QString::number(slot), std::move(value));
-            break;
-        }
-        case 0x6e: { // getglobalslot
-            Reader reader(body.code.mid(pc));
-            const auto slot = reader.var();
-            pc += reader.pos;
-            stack.push_back(global->get("slot" + QString::number(slot)));
-            break;
-        }
-        case 0x6f: { // setglobalslot
-            Reader reader(body.code.mid(pc));
-            const auto slot = reader.var();
-            pc += reader.pos;
-            global->set("slot" + QString::number(slot), pop());
-            break;
-        }
-        case 0x60: { // getlex
-            Reader reader(body.code.mid(pc));
-            const auto index = reader.var();
-            pc += reader.pos;
-            if (index >= abc.names.size())
-                fail("Invalid AVM2 lexical name");
-            const auto &name = abc.names[index];
-            AvmValue result = std::monostate{};
-            bool found = false;
-            for (auto it = scopes.rbegin(); it != scopes.rend(); ++it) {
-                if ((*it)->contains(name)) {
-                    result = (*it)->get(name);
-                    found = true;
-                    break;
-                }
-            }
-            if (!found) {
-                // Keep startup resilient when a SWF references a library namespace that
-                // is not implemented yet. A placeholder can still carry later traits.
-                auto placeholder = std::make_shared<AvmObject>();
-                placeholder->set("__construct",
-                                 AvmConstructor([] { return std::make_shared<AvmObject>(); }));
-                global->set(name, placeholder);
-                result = placeholder;
-            }
-            stack.push_back(std::move(result));
-            break;
-        }
-        case 0x65: { // getscopeobject
-            Reader reader(body.code.mid(pc));
-            const auto index = reader.var();
-            pc += reader.pos;
-            if (index >= scopes.size())
-                fail("AVM2 scope object index out of bounds");
-            stack.emplace_back(scopes[index]);
-            break;
-        }
-        case 0x5d: { // findpropstrict
-            Reader reader(body.code.mid(pc));
-            const auto index = reader.var();
-            pc += reader.pos;
-            if (index >= abc.names.size())
-                fail("Invalid AVM2 property name");
-            const auto &name = abc.names[index];
-            for (auto it = scopes.rbegin(); it != scopes.rend(); ++it)
-                if ((*it)->contains(name)) {
-                    stack.emplace_back(*it);
-                    goto found_property_scope;
-                }
-            {
-                auto placeholder = std::make_shared<AvmObject>();
-                placeholder->set("__construct",
-                                 AvmConstructor([] { return std::make_shared<AvmObject>(); }));
-                global->set(name, placeholder);
-                stack.emplace_back(global);
-            }
-        found_property_scope:
-            break;
-        }
-        case 0x66: { // getproperty
-            Reader reader(body.code.mid(pc));
-            const auto index = reader.var();
-            pc += reader.pos;
-            if (index >= abc.names.size())
-                fail("Invalid AVM2 property name");
-            auto receiver = pop();
-            const auto &rawProperty = abc.names[index];
-            const auto property = rawProperty.contains("::")
-                                      ? rawProperty.mid(rawProperty.lastIndexOf("::") + 2)
-                                      : rawProperty;
-            if (const auto string = std::get_if<QString>(&receiver)) {
-                if (property == "length")
-                    stack.emplace_back(double(string->size()));
-                else
-                    stack.emplace_back(std::monostate{});
+        try {
+            switch (op) {
+            case 0x02:
+            case 0x09:
+                break;
+            case 0x49: { // constructsuper
+                Reader countReader(body.code.mid(pc));
+                const auto count = countReader.var();
+                pc += countReader.pos;
+                for (uint32_t n = 0; n < count; ++n)
+                    pop();
                 break;
             }
-            auto object = std::get_if<AvmObjectPtr>(&receiver);
-            if (!object || !*object)
-                fail("AVM2 getproperty receiver is not an object");
-            if (property == "numChildren")
-                stack.emplace_back(double((*object)->childCount()));
-            else if (property == "length" && (*object)->contains("length"))
-                stack.push_back((*object)->get("length"));
-            else
-                stack.push_back((*object)->get(property));
-            break;
-        }
-        case 0x46:   // callproperty
-        case 0x4f: { // callpropvoid
-            Reader reader(body.code.mid(pc));
-            const auto index = reader.var();
-            pc += reader.pos;
-            Reader countReader(body.code.mid(pc));
-            const auto count = countReader.var();
-            pc += countReader.pos;
-            if (index >= abc.names.size())
-                fail("Invalid AVM2 call property name");
-            std::vector<AvmValue> args(count);
-            for (auto it = args.rbegin(); it != args.rend(); ++it)
-                *it = pop();
-            auto receiver = pop();
-            const auto &rawProperty = abc.names[index];
-            const auto property = rawProperty.contains("::")
-                                      ? rawProperty.mid(rawProperty.lastIndexOf("::") + 2)
-                                      : rawProperty;
-            if (const auto string = std::get_if<QString>(&receiver)) {
-                AvmValue result = std::monostate{};
-                if (property == "toUpperCase")
-                    result = string->toUpper();
-                else if (property == "toLowerCase")
-                    result = string->toLower();
-                else if (property == "toString")
-                    result = *string;
-                else if (property == "charAt" && !args.empty())
-                    result = string->mid(int(avmNumber(args[0])), 1);
-                else if (property == "charCodeAt" && !args.empty()) {
-                    const auto position = int(avmNumber(args[0]));
-                    result = position >= 0 && position < string->size()
-                                 ? AvmValue(double(string->at(position).unicode()))
-                                 : AvmValue(std::numeric_limits<double>::quiet_NaN());
-                } else if (property == "indexOf" && !args.empty())
-                    result = double(string->indexOf(avmString(args[0])));
-                else if (property == "lastIndexOf" && !args.empty())
-                    result = double(string->lastIndexOf(avmString(args[0])));
-                else if (property == "split") {
-                    const auto separator = args.empty() ? QString() : avmString(args[0]);
-                    const auto parts =
-                        separator.isEmpty() ? QStringList{*string} : string->split(separator);
-                    auto array = std::make_shared<AvmObject>();
-                    for (int i = 0; i < parts.size(); ++i)
-                        array->set(QString::number(i), parts[i]);
-                    array->set("length", double(parts.size()));
-                    result = std::move(array);
-                } else if (property == "replace" && args.size() >= 2)
-                    result = string->replace(avmString(args[0]), avmString(args[1]));
-                else if ((property == "substr" || property == "substring") && !args.empty()) {
-                    const auto start = std::max(0, int(avmNumber(args[0])));
-                    const auto length = args.size() > 1 ? std::max(0, int(avmNumber(args[1])))
-                                                        : string->size() - start;
-                    result = string->mid(start, property == "substr" ? length : length);
-                }
-                if (!std::holds_alternative<std::monostate>(result)) {
-                    if (op == 0x46)
-                        stack.push_back(std::move(result));
-                    break;
-                }
+            case 0x10: { // jump
+                const auto offset = branchOffset(body.code, pc);
+                pc += offset;
+                break;
             }
-            if (const auto number = std::get_if<double>(&receiver)) {
-                if (property == "toString") {
-                    if (op == 0x46)
-                        stack.emplace_back(QString::number(*number, 'g', 15));
-                    break;
-                }
-                if (property == "toFixed") {
-                    const auto digits =
-                        args.empty() ? 0 : std::clamp(int(avmNumber(args[0])), 0, 20);
-                    if (op == 0x46)
-                        stack.emplace_back(QString::number(*number, 'f', digits));
-                    break;
-                }
+            case 0x11:   // iftrue
+            case 0x12: { // iffalse
+                const auto offset = branchOffset(body.code, pc);
+                const auto condition = avmTruthy(pop());
+                if ((op == 0x11 && condition) || (op == 0x12 && !condition))
+                    pc += offset;
+                break;
             }
-            auto object = std::get_if<AvmObjectPtr>(&receiver);
-            if (!object || !*object)
-                fail("AVM2 call receiver is not an object");
-            AvmValue result = std::monostate{};
-            if (property == "hasOwnProperty" && !args.empty()) {
-                result = (*object)->contains(avmString(args[0]));
-            } else if (property == "propertyIsEnumerable" && !args.empty()) {
-                result = (*object)->contains(avmString(args[0]));
-            } else if (property == "toString") {
-                result = QString("[object Object]");
-            } else if (property == "push") {
-                auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
-                for (const auto &argument : args)
-                    (*object)->set(QString::number(length++), argument);
-                (*object)->set("length", double(length));
-                result = double(length);
-            } else if (property == "pop") {
-                auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
-                if (length) {
-                    const auto key = QString::number(length - 1);
-                    result = (*object)->get(key);
-                    (*object)->remove(key);
-                    (*object)->set("length", double(length - 1));
+            case 0x0c:
+            case 0x0d:
+            case 0x0e:
+            case 0x0f:
+            case 0x13:
+            case 0x14:
+            case 0x15:
+            case 0x16:
+            case 0x17:
+            case 0x18:
+            case 0x19:
+            case 0x1a: {
+                const auto offset = branchOffset(body.code, pc);
+                const auto rhs = avmNumber(pop()), lhs = avmNumber(pop());
+                bool take = false;
+                if (op == 0x0c)
+                    take = !(lhs < rhs);
+                else if (op == 0x0d)
+                    take = !(lhs <= rhs);
+                else if (op == 0x0e)
+                    take = !(lhs > rhs);
+                else if (op == 0x0f)
+                    take = !(lhs >= rhs);
+                else if (op == 0x13 || op == 0x19)
+                    take = lhs == rhs;
+                else if (op == 0x14 || op == 0x1a)
+                    take = lhs != rhs;
+                else if (op == 0x15)
+                    take = lhs < rhs;
+                else if (op == 0x16)
+                    take = lhs <= rhs;
+                else if (op == 0x17)
+                    take = lhs > rhs;
+                else
+                    take = lhs >= rhs;
+                if (take)
+                    pc += offset;
+                break;
+            }
+            case 0x20:
+                stack.emplace_back(nullptr);
+                break;
+            case 0x21:
+                stack.emplace_back(std::monostate{});
+                break;
+            case 0x1c:   // pushwith
+            case 0x30: { // pushscope
+                auto value = stack.empty() ? AvmValue(std::monostate{}) : pop();
+                auto object = std::get_if<AvmObjectPtr>(&value);
+                if (!object || !*object) {
+                    auto boxed = std::make_shared<AvmObject>();
+                    boxed->set("value", std::move(value));
+                    scopes.push_back(std::move(boxed));
                 } else
-                    result = std::monostate{};
-            } else if (property == "shift") {
-                auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
-                if (length) {
-                    result = (*object)->get("0");
-                    for (size_t i = 1; i < length; ++i)
-                        (*object)->set(QString::number(i - 1), (*object)->get(QString::number(i)));
-                    (*object)->remove(QString::number(length - 1));
-                    (*object)->set("length", double(length - 1));
+                    scopes.push_back(*object);
+                break;
+            }
+            case 0x1d: // popscope
+                if (scopes.size() <= 1)
+                    fail("AVM2 scope stack underflow");
+                scopes.pop_back();
+                break;
+            case 0x24:
+                if (pc >= body.code.size())
+                    fail("Truncated pushbyte");
+                stack.emplace_back(double(int8_t(body.code[pc++])));
+                break;
+            case 0x25: {
+                if (pc + 2 > body.code.size())
+                    fail("Truncated pushshort");
+                const auto lo = uint8_t(body.code[pc++]);
+                const auto hi = uint8_t(body.code[pc++]);
+                auto value = uint16_t(lo) | (uint16_t(hi) << 8);
+                stack.emplace_back(double(int16_t(value)));
+                break;
+            }
+            case 0x26:
+                stack.emplace_back(true);
+                break;
+            case 0x27:
+                stack.emplace_back(false);
+                break;
+            case 0x28:
+                stack.emplace_back(std::numeric_limits<double>::quiet_NaN());
+                break;
+            case 0x29:
+                pop();
+                break;
+            case 0x2a: {
+                auto value = stack.empty() ? AvmValue(std::monostate{}) : pop();
+                stack.push_back(value);
+                stack.push_back(value);
+                break;
+            }
+            case 0x2b: {
+                auto value = pop(), previous = pop();
+                stack.push_back(value);
+                stack.push_back(previous);
+                break;
+            }
+            case 0x2c: {
+                Reader reader(body.code.mid(pc));
+                const auto index = reader.var();
+                pc += reader.pos;
+                if (index >= abc.strings.size())
+                    fail("Invalid AVM2 string constant");
+                stack.emplace_back(abc.strings[index]);
+                break;
+            }
+            case 0x32: { // hasnext2
+                Reader reader(body.code.mid(pc));
+                const auto objectIndex = reader.var();
+                pc += reader.pos;
+                Reader indexReader(body.code.mid(pc));
+                const auto index = indexReader.var();
+                pc += indexReader.pos;
+                if (objectIndex >= locals.size() || index >= locals.size())
+                    fail("Invalid AVM2 hasnext2 local register");
+                const auto object = std::get_if<AvmObjectPtr>(&locals[objectIndex]);
+                auto next = uint32_t(std::max(0., avmNumber(locals[index])));
+                const auto length =
+                    object && *object ? uint32_t(std::max(0., avmNumber((*object)->get("length"))))
+                                      : 0u;
+                if (next < length) {
+                    locals[index] = double(next + 1);
+                    stack.emplace_back(true);
+                } else {
+                    stack.emplace_back(false);
                 }
-            } else if (property == "unshift") {
-                auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
-                for (size_t i = length; i > 0; --i)
-                    (*object)->set(QString::number(i + args.size() - 1),
-                                   (*object)->get(QString::number(i - 1)));
-                for (size_t i = 0; i < args.size(); ++i)
-                    (*object)->set(QString::number(i), args[i]);
-                length += args.size();
-                (*object)->set("length", double(length));
-                result = double(length);
-            } else if (property == "insertAt" && args.size() >= 2) {
-                const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
-                const auto position = std::min(length, size_t(std::max(0., avmNumber(args[0]))));
-                for (size_t i = length; i > position; --i)
-                    (*object)->set(QString::number(i), (*object)->get(QString::number(i - 1)));
-                (*object)->set(QString::number(position), args[1]);
-                (*object)->set("length", double(length + 1));
-            } else if (property == "removeAt" && !args.empty()) {
-                const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
-                const auto position = size_t(std::max(0., avmNumber(args[0])));
-                if (position < length) {
-                    result = (*object)->get(QString::number(position));
-                    for (size_t i = position + 1; i < length; ++i)
-                        (*object)->set(QString::number(i - 1), (*object)->get(QString::number(i)));
-                    (*object)->remove(QString::number(length - 1));
-                    (*object)->set("length", double(length - 1));
+                break;
+            }
+            case 0x1e: { // nextname
+                const auto index = uint32_t(std::max(0., avmNumber(pop())));
+                const auto objectValue = pop();
+                const auto object = std::get_if<AvmObjectPtr>(&objectValue);
+                stack.emplace_back(object && *object ? QString::number(index) : QString());
+                break;
+            }
+            case 0x1f: { // hasnext
+                const auto index = uint32_t(std::max(0., avmNumber(pop())));
+                const auto objectValue = pop();
+                const auto object = std::get_if<AvmObjectPtr>(&objectValue);
+                const auto length =
+                    object && *object ? uint32_t(std::max(0., avmNumber((*object)->get("length"))))
+                                      : 0u;
+                stack.push_back(objectValue);
+                stack.push_back(double(index + 1));
+                stack.push_back(object && *object && index < length);
+                break;
+            }
+            case 0x23: { // nextvalue
+                const auto index = uint32_t(std::max(0., avmNumber(pop())));
+                const auto objectValue = pop();
+                const auto object = std::get_if<AvmObjectPtr>(&objectValue);
+                stack.push_back(object && *object ? (*object)->valueAt(index)
+                                                  : AvmValue(std::monostate{}));
+                break;
+            }
+            case 0x2d:
+            case 0x2e:
+            case 0x2f: {
+                Reader reader(body.code.mid(pc));
+                const auto index = reader.var();
+                pc += reader.pos;
+                if (op == 0x2d) {
+                    if (index >= abc.ints.size())
+                        fail("Invalid AVM2 integer constant");
+                    stack.emplace_back(double(abc.ints[index]));
+                } else if (op == 0x2e) {
+                    if (index >= abc.uints.size())
+                        fail("Invalid AVM2 unsigned constant");
+                    stack.emplace_back(double(abc.uints[index]));
+                } else {
+                    if (index >= abc.doubles.size())
+                        fail("Invalid AVM2 double constant");
+                    stack.emplace_back(abc.doubles[index]);
                 }
-            } else if (property == "indexOf" && !args.empty()) {
-                const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
-                result = -1.;
-                for (size_t i = 0; i < length; ++i)
-                    if (avmString((*object)->get(QString::number(i))) == avmString(args[0])) {
-                        result = double(i);
+                break;
+            }
+            case 0x56: { // newarray
+                Reader reader(body.code.mid(pc));
+                const auto count = reader.var();
+                pc += reader.pos;
+                auto array = std::make_shared<AvmObject>();
+                for (uint32_t n = 0; n < count; ++n)
+                    array->set(QString::number(count - n - 1), pop());
+                array->set("length", double(count));
+                stack.emplace_back(std::move(array));
+                break;
+            }
+            case 0x58: { // newclass
+                Reader reader(body.code.mid(pc));
+                const auto classIndex = reader.var();
+                pc += reader.pos;
+                if (classIndex >= classes.size())
+                    fail("Invalid AVM2 class index");
+                if (!stack.empty())
+                    pop(); // base class is already represented by the runtime class metadata.
+                const auto &name = classes[classIndex]->metadata().name;
+                stack.push_back(global->get(name));
+                break;
+            }
+            case 0x55: { // newobject
+                Reader reader(body.code.mid(pc));
+                const auto count = reader.var();
+                pc += reader.pos;
+                auto object = std::make_shared<AvmObject>();
+                for (uint32_t n = 0; n < count; ++n) {
+                    auto value = pop();
+                    auto name = avmString(pop());
+                    object->set(name, std::move(value));
+                }
+                stack.emplace_back(std::move(object));
+                break;
+            }
+            case 0x04: { // getsuper
+                Reader reader(body.code.mid(pc));
+                const auto index = reader.var();
+                pc += reader.pos;
+                if (index >= abc.names.size())
+                    fail("Invalid AVM2 super property name");
+                const auto receiver = pop();
+                const auto object = std::get_if<AvmObjectPtr>(&receiver);
+                if (!object || !*object)
+                    fail("AVM2 getsuper receiver is not an object");
+                stack.push_back((*object)->get(abc.names[index]));
+                break;
+            }
+            case 0x05: { // setsuper
+                Reader reader(body.code.mid(pc));
+                const auto index = reader.var();
+                pc += reader.pos;
+                if (index >= abc.names.size())
+                    fail("Invalid AVM2 super property name");
+                const auto value = pop();
+                const auto receiver = pop();
+                const auto object = std::get_if<AvmObjectPtr>(&receiver);
+                if (!object || !*object)
+                    fail("AVM2 setsuper receiver is not an object");
+                (*object)->set(abc.names[index], value);
+                break;
+            }
+            case 0x6a: { // deleteproperty
+                Reader reader(body.code.mid(pc));
+                const auto index = reader.var();
+                pc += reader.pos;
+                if (index >= abc.names.size())
+                    fail("Invalid AVM2 delete property name");
+                const auto receiver = pop();
+                const auto object = std::get_if<AvmObjectPtr>(&receiver);
+                if (!object || !*object)
+                    fail("AVM2 deleteproperty receiver is not an object");
+                (*object)->remove(abc.names[index]);
+                stack.emplace_back(true);
+                break;
+            }
+            case 0x61:   // setproperty
+            case 0x68: { // initproperty
+                Reader reader(body.code.mid(pc));
+                const auto index = reader.var();
+                pc += reader.pos;
+                if (index >= abc.names.size())
+                    fail("Invalid AVM2 property name");
+                auto value = stack.empty() ? AvmValue(std::monostate{}) : pop();
+                auto receiver = stack.empty() ? AvmValue(scopes.back()) : pop();
+                auto object = std::get_if<AvmObjectPtr>(&receiver);
+                if (!object || !*object)
+                    fail("AVM2 setproperty receiver is not an object");
+                (*object)->set(abc.names[index], std::move(value));
+                break;
+            }
+            case 0x6c: { // getslot
+                Reader reader(body.code.mid(pc));
+                const auto slot = reader.var();
+                pc += reader.pos;
+                auto receiver = pop();
+                auto object = std::get_if<AvmObjectPtr>(&receiver);
+                if (!object || !*object)
+                    fail("AVM2 getslot receiver is not an object");
+                stack.push_back((*object)->get("slot" + QString::number(slot)));
+                break;
+            }
+            case 0x6d: { // setslot
+                Reader reader(body.code.mid(pc));
+                const auto slot = reader.var();
+                pc += reader.pos;
+                auto value = pop();
+                auto receiver = pop();
+                auto object = std::get_if<AvmObjectPtr>(&receiver);
+                if (!object || !*object)
+                    fail("AVM2 setslot receiver is not an object");
+                (*object)->set("slot" + QString::number(slot), std::move(value));
+                break;
+            }
+            case 0x6e: { // getglobalslot
+                Reader reader(body.code.mid(pc));
+                const auto slot = reader.var();
+                pc += reader.pos;
+                stack.push_back(global->get("slot" + QString::number(slot)));
+                break;
+            }
+            case 0x6f: { // setglobalslot
+                Reader reader(body.code.mid(pc));
+                const auto slot = reader.var();
+                pc += reader.pos;
+                global->set("slot" + QString::number(slot), pop());
+                break;
+            }
+            case 0x60: { // getlex
+                Reader reader(body.code.mid(pc));
+                const auto index = reader.var();
+                pc += reader.pos;
+                if (index >= abc.names.size())
+                    fail("Invalid AVM2 lexical name");
+                const auto &name = abc.names[index];
+                AvmValue result = std::monostate{};
+                bool found = false;
+                for (auto it = scopes.rbegin(); it != scopes.rend(); ++it) {
+                    if ((*it)->contains(name)) {
+                        result = (*it)->get(name);
+                        found = true;
                         break;
                     }
-            } else if (property == "join") {
-                const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
-                const auto separator = args.empty() ? QString(",") : avmString(args[0]);
-                QStringList values;
-                for (size_t i = 0; i < length; ++i)
-                    values << avmString((*object)->get(QString::number(i)));
-                result = values.join(separator);
-            } else if (property == "slice") {
-                const auto length = int(std::max(0., avmNumber((*object)->get("length"))));
-                auto start = args.empty() ? 0 : int(avmNumber(args[0]));
-                auto end = args.size() > 1 ? int(avmNumber(args[1])) : length;
-                start = start < 0 ? std::max(0, length + start) : std::min(length, start);
-                end = end < 0 ? std::max(0, length + end) : std::min(length, end);
-                auto sliced = std::make_shared<AvmObject>();
-                int output = 0;
-                for (int i = start; i < end; ++i)
-                    sliced->set(QString::number(output++), (*object)->get(QString::number(i)));
-                sliced->set("length", double(output));
-                result = std::move(sliced);
-            } else if (property == "splice" && !args.empty()) {
-                const auto length = int(std::max(0., avmNumber((*object)->get("length"))));
-                auto start = int(avmNumber(args[0]));
-                start = start < 0 ? std::max(0, length + start) : std::min(length, start);
-                const auto removeCount =
-                    args.size() > 1 ? std::clamp(int(avmNumber(args[1])), 0, length - start)
-                                    : length - start;
-                auto removed = std::make_shared<AvmObject>();
-                for (int i = 0; i < removeCount; ++i)
-                    removed->set(QString::number(i), (*object)->get(QString::number(start + i)));
-                removed->set("length", double(removeCount));
-                const auto insertCount = int(args.size()) - 2;
-                for (int i = start + removeCount; i < length; ++i)
-                    (*object)->set(QString::number(i - removeCount + insertCount),
-                                   (*object)->get(QString::number(i)));
-                for (int i = 0; i < insertCount; ++i)
-                    (*object)->set(QString::number(start + i), args[size_t(i + 2)]);
-                for (int i = length - removeCount + insertCount; i < length; ++i)
-                    (*object)->remove(QString::number(i));
-                (*object)->set("length", double(length - removeCount + insertCount));
-                result = std::move(removed);
-            } else if (property == "reverse") {
-                const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
-                for (size_t i = 0; i < length / 2; ++i) {
-                    const auto left = (*object)->get(QString::number(i));
-                    const auto right = (*object)->get(QString::number(length - i - 1));
-                    (*object)->set(QString::number(i), right);
-                    (*object)->set(QString::number(length - i - 1), left);
                 }
-                result = *object;
-            } else if (property == "sort") {
-                const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
-                std::vector<AvmValue> values;
-                values.reserve(length);
-                for (size_t i = 0; i < length; ++i)
-                    values.push_back((*object)->get(QString::number(i)));
-                std::sort(values.begin(), values.end(),
-                          [](const AvmValue &lhs, const AvmValue &rhs) {
-                              return avmString(lhs) < avmString(rhs);
-                          });
-                for (size_t i = 0; i < values.size(); ++i)
-                    (*object)->set(QString::number(i), values[i]);
-                result = *object;
-            } else if (property == "concat") {
-                auto combined = std::make_shared<AvmObject>();
-                size_t output = 0;
-                const auto append = [&combined, &output](const AvmValue &value) {
-                    const auto array = std::get_if<AvmObjectPtr>(&value);
-                    if (array && *array && (*array)->contains("length")) {
-                        const auto length =
-                            size_t(std::max(0., avmNumber((*array)->get("length"))));
-                        for (size_t i = 0; i < length; ++i)
-                            combined->set(QString::number(output++),
-                                          (*array)->get(QString::number(i)));
-                    } else {
-                        combined->set(QString::number(output++), value);
-                    }
-                };
-                append(*object);
-                for (const auto &argument : args)
-                    append(argument);
-                combined->set("length", double(output));
-                result = std::move(combined);
-            } else if (property == "addChild" && !args.empty()) {
-                if (const auto child = std::get_if<AvmObjectPtr>(&args[0]))
-                    result = (*object)->addChild(*child);
-            } else if (property == "removeChild" && !args.empty()) {
-                if (const auto child = std::get_if<AvmObjectPtr>(&args[0]))
-                    (*object)->removeChild(*child);
-            } else if (property == "getChildAt" && !args.empty()) {
-                const auto child = (*object)->childAt(size_t(std::max(0., avmNumber(args[0]))));
-                result = child ? AvmValue(child) : AvmValue(std::monostate{});
-            } else if ((property == "setTimeout" || property == "setInterval") &&
-                       args.size() >= 2) {
-                if (const auto callback = std::get_if<AvmFunction>(&args[0])) {
-                    const auto delay = std::max(0., avmNumber(args[1])) / 1000.;
-                    const auto id = timers.schedule(delay, property == "setInterval",
-                                                    [callback = *callback] { callback({}); });
-                    result = double(id);
+                if (!found) {
+                    // Keep startup resilient when a SWF references a library namespace that
+                    // is not implemented yet. A placeholder can still carry later traits.
+                    auto placeholder = std::make_shared<AvmObject>();
+                    placeholder->set("__construct",
+                                     AvmConstructor([] { return std::make_shared<AvmObject>(); }));
+                    global->set(name, placeholder);
+                    result = placeholder;
                 }
-            } else if (property == "addEventListener" && args.size() >= 2) {
-                const auto event = avmString(args[0]);
-                if (const auto callback = std::get_if<AvmFunction>(&args[1])) {
-                    (*object)->addEventListener(event, *callback);
-                    Logger::global()
-                        .scoped("avm2.event")
-                        .debug("registered " + event.toStdString());
-                } else {
-                    Logger::global()
-                        .scoped("avm2.event")
-                        .debug("ignored non-callable listener for " + event.toStdString());
-                }
-            } else if (property == "removeEventListener" && !args.empty()) {
-                (*object)->removeEventListener(avmString(args[0]));
-            } else
-                result = avmCall((*object)->get(property), args);
-            if (op == 0x46)
                 stack.push_back(std::move(result));
-            break;
-        }
-        case 0x4a: { // constructprop
-            Reader reader(body.code.mid(pc));
-            const auto index = reader.var();
-            pc += reader.pos;
-            Reader countReader(body.code.mid(pc));
-            const auto count = countReader.var();
-            pc += countReader.pos;
-            if (index >= abc.names.size())
-                fail("Invalid AVM2 constructor name");
-            std::vector<AvmValue> constructorArgs(count);
-            for (auto it = constructorArgs.rbegin(); it != constructorArgs.rend(); ++it)
-                *it = pop();
-            auto receiver = pop();
-            auto object = std::get_if<AvmObjectPtr>(&receiver);
-            if (!object || !*object)
-                fail("AVM2 constructor receiver is not an object");
-            auto constructorValue = (*object)->get("__construct");
-            auto constructor = std::get_if<AvmConstructor>(&constructorValue);
-            if (!constructor)
-                fail("AVM2 value is not a constructible class");
-            auto instance = (*constructor)();
-            const auto property = abc.names[index].mid(abc.names[index].lastIndexOf("::") + 2);
-            if ((property == "Array" || property.startsWith("Vector")) && instance) {
-                if (constructorArgs.size() == 1 &&
-                    !std::holds_alternative<AvmObjectPtr>(constructorArgs.front()))
-                    instance->set("length", std::max(0., avmNumber(constructorArgs.front())));
-                else
-                    instance->set("length", double(constructorArgs.size()));
-                if (property.startsWith("Vector")) {
-                    instance->set("__vector", true);
-                    instance->set("fixed", false);
-                    for (size_t i = 0; i < constructorArgs.size(); ++i)
-                        instance->set(QString::number(i), constructorArgs[i]);
-                }
+                break;
             }
-            stack.emplace_back(std::move(instance));
-            break;
-        }
-        case 0x41: { // call
-            Reader countReader(body.code.mid(pc));
-            const auto count = countReader.var();
-            pc += countReader.pos;
-            std::vector<AvmValue> args(count);
-            for (auto it = args.rbegin(); it != args.rend(); ++it)
-                *it = pop();
-            const auto function = pop();
-            stack.push_back(avmCall(function, args));
-            break;
-        }
-        case 0x45:   // callsuper
-        case 0x4e: { // callsupervoid
-            Reader reader(body.code.mid(pc));
-            const auto index = reader.var();
-            pc += reader.pos;
-            Reader countReader(body.code.mid(pc));
-            const auto count = countReader.var();
-            pc += countReader.pos;
-            if (index >= abc.names.size())
-                fail("Invalid AVM2 super method name");
-            std::vector<AvmValue> args(count);
-            for (auto it = args.rbegin(); it != args.rend(); ++it)
-                *it = pop();
-            if (locals.empty() || !std::holds_alternative<AvmObjectPtr>(locals[0]))
-                fail("AVM2 callsuper has no receiver");
-            const auto receiver = std::get<AvmObjectPtr>(locals[0]);
-            const auto result = avmCall(receiver->get(abc.names[index]), args);
-            if (op == 0x45)
-                stack.push_back(result);
-            break;
-        }
-        case 0x42: { // construct
-            Reader countReader(body.code.mid(pc));
-            const auto count = countReader.var();
-            pc += countReader.pos;
-            for (uint32_t n = 0; n < count; ++n)
-                pop();
-            const auto constructor = pop();
-            if (const auto value = std::get_if<AvmConstructor>(&constructor))
-                stack.emplace_back((*value)());
-            else
-                fail("AVM2 value is not constructible");
-            break;
-        }
-        case 0x47:
-            if (!stack.empty())
-                fail("Invalid AVM2 returnvoid stack");
-            return std::monostate{};
-        case 0x48: {
-            auto value = pop();
-            if (!stack.empty())
-                fail("Invalid AVM2 return stack");
-            return value;
-        }
-        case 0x62: {
-            Reader reader(body.code.mid(pc));
-            const auto index = reader.var();
-            pc += reader.pos;
-            stack.push_back(local(index));
-            break;
-        }
-        case 0x73: { // convert_i
-            stack.emplace_back(double(int32_t(avmNumber(pop()))));
-            break;
-        }
-        case 0x74: { // convert_u
-            stack.emplace_back(double(uint32_t(avmNumber(pop()))));
-            break;
-        }
-        case 0x75: // convert_d
-            stack.emplace_back(avmNumber(pop()));
-            break;
-        case 0x76: // convert_b
-            stack.emplace_back(avmTruthy(pop()));
-            break;
-        case 0x77: // convert_o
-            break;
-        case 0x80:   // coerce
-        case 0x82:   // coerce_a
-        case 0x86: { // astype
-            Reader coercionReader(body.code.mid(pc));
-            coercionReader.var();
-            pc += coercionReader.pos;
-            break;
-        }
-        case 0x63: {
-            Reader reader(body.code.mid(pc));
-            const auto index = reader.var();
-            pc += reader.pos;
-            if (index >= locals.size())
-                fail("Invalid AVM2 local register");
-            locals[index] = pop();
-            break;
-        }
-        case 0xd0:
-        case 0xd1:
-        case 0xd2:
-        case 0xd3:
-            stack.push_back(local(op - 0xd0));
-            break;
-        case 0xd4:
-        case 0xd5:
-        case 0xd6:
-        case 0xd7: {
-            const auto index = uint32_t(op - 0xd4);
-            if (!index || index >= uint32_t(locals.size()))
-                fail("Invalid AVM2 local register");
-            locals[index] = pop();
-            break;
-        }
-        case 0xa0:
-        case 0xa1:
-        case 0xa2:
-        case 0xa3:
-        case 0xa4: {
-            auto rhs = pop(), lhs = pop();
-            if (op == 0xa0 &&
-                (std::holds_alternative<QString>(lhs) || std::holds_alternative<QString>(rhs)))
-                stack.emplace_back(avmString(lhs) + avmString(rhs));
-            else if (op == 0xa0)
-                stack.emplace_back(avmNumber(lhs) + avmNumber(rhs));
-            else if (op == 0xa1)
-                stack.emplace_back(avmNumber(lhs) - avmNumber(rhs));
-            else if (op == 0xa2)
-                stack.emplace_back(avmNumber(lhs) * avmNumber(rhs));
-            else if (op == 0xa3)
-                stack.emplace_back(avmNumber(lhs) / avmNumber(rhs));
-            else
-                stack.emplace_back(std::fmod(avmNumber(lhs), avmNumber(rhs)));
-            break;
-        }
-        case 0x70: // negate
-            stack.emplace_back(-avmNumber(pop()));
-            break;
-        case 0x71: // increment
-            stack.emplace_back(avmNumber(pop()) + 1.);
-            break;
-        case 0x72: // decrement
-            stack.emplace_back(avmNumber(pop()) - 1.);
-            break;
-        case 0x90: // increment_i
-            stack.emplace_back(double(int32_t(avmNumber(pop())) + 1));
-            break;
-        case 0x91: // decrement_i
-            stack.emplace_back(double(int32_t(avmNumber(pop())) - 1));
-            break;
-        case 0x92:   // inclocal
-        case 0x93:   // declocal
-        case 0x94:   // inclocal_i
-        case 0x95: { // declocal_i
-            Reader reader(body.code.mid(pc));
-            const auto index = reader.var();
-            pc += reader.pos;
-            if (index >= locals.size())
-                fail("Invalid AVM2 local register");
-            const auto value = avmNumber(local(index));
-            const auto integer = op >= 0x94;
-            const auto delta = (op == 0x92 || op == 0x94) ? 1. : -1.;
-            locals[index] = integer ? AvmValue(double(int32_t(value) + int32_t(delta)))
-                                    : AvmValue(value + delta);
-            break;
-        }
-        case 0x96: // not
-            stack.emplace_back(!avmTruthy(pop()));
-            break;
-        case 0x97: // bitnot
-            stack.emplace_back(double(~int32_t(avmNumber(pop()))));
-            break;
-        case 0xa5:   // lshift
-        case 0xa6:   // rshift
-        case 0xa7:   // urshift
-        case 0xa8:   // bitand
-        case 0xa9:   // bitor
-        case 0xaa: { // bitxor
-            const auto rhs = uint32_t(avmNumber(pop()));
-            const auto lhs = uint32_t(avmNumber(pop()));
-            uint32_t result = 0;
-            if (op == 0xa5)
-                result = lhs << (rhs & 31u);
-            else if (op == 0xa6)
-                result = uint32_t(int32_t(lhs) >> (rhs & 31u));
-            else if (op == 0xa7)
-                result = lhs >> (rhs & 31u);
-            else if (op == 0xa8)
-                result = lhs & rhs;
-            else if (op == 0xa9)
-                result = lhs | rhs;
-            else
-                result = lhs ^ rhs;
-            stack.emplace_back(double(int32_t(result)));
-            break;
-        }
-        case 0xab: { // equals
-            const auto rhs = pop(), lhs = pop();
-            stack.emplace_back(avmString(lhs) == avmString(rhs));
-            break;
-        }
-        case 0xac: { // strictequals
-            const auto rhs = pop(), lhs = pop();
-            stack.emplace_back(lhs.index() == rhs.index() && avmString(lhs) == avmString(rhs));
-            break;
-        }
-        case 0xae: { // in
-            const auto objectValue = pop();
-            const auto name = avmString(pop());
-            const auto object = std::get_if<AvmObjectPtr>(&objectValue);
-            stack.emplace_back(object && *object && (*object)->contains(name));
-            break;
-        }
-        default:
-            fail(QString("Unsupported AVM2 opcode 0x%1").arg(op, 2, 16, QChar('0')));
+            case 0x65: { // getscopeobject
+                Reader reader(body.code.mid(pc));
+                const auto index = reader.var();
+                pc += reader.pos;
+                if (index >= scopes.size())
+                    fail("AVM2 scope object index out of bounds");
+                stack.emplace_back(scopes[index]);
+                break;
+            }
+            case 0x5d: { // findpropstrict
+                Reader reader(body.code.mid(pc));
+                const auto index = reader.var();
+                pc += reader.pos;
+                if (index >= abc.names.size())
+                    fail("Invalid AVM2 property name");
+                const auto &name = abc.names[index];
+                for (auto it = scopes.rbegin(); it != scopes.rend(); ++it)
+                    if ((*it)->contains(name)) {
+                        stack.emplace_back(*it);
+                        goto found_property_scope;
+                    }
+                {
+                    auto placeholder = std::make_shared<AvmObject>();
+                    placeholder->set("__construct",
+                                     AvmConstructor([] { return std::make_shared<AvmObject>(); }));
+                    global->set(name, placeholder);
+                    stack.emplace_back(global);
+                }
+            found_property_scope:
+                break;
+            }
+            case 0x66: { // getproperty
+                Reader reader(body.code.mid(pc));
+                const auto index = reader.var();
+                pc += reader.pos;
+                if (index >= abc.names.size())
+                    fail("Invalid AVM2 property name");
+                auto receiver = pop();
+                const auto &rawProperty = abc.names[index];
+                const auto property = rawProperty.contains("::")
+                                          ? rawProperty.mid(rawProperty.lastIndexOf("::") + 2)
+                                          : rawProperty;
+                if (const auto string = std::get_if<QString>(&receiver)) {
+                    if (property == "length")
+                        stack.emplace_back(double(string->size()));
+                    else
+                        stack.emplace_back(std::monostate{});
+                    break;
+                }
+                auto object = std::get_if<AvmObjectPtr>(&receiver);
+                if (!object || !*object)
+                    fail("AVM2 getproperty receiver is not an object");
+                if (property == "numChildren")
+                    stack.emplace_back(double((*object)->childCount()));
+                else if (property == "length" && (*object)->contains("length"))
+                    stack.push_back((*object)->get("length"));
+                else
+                    stack.push_back((*object)->get(property));
+                break;
+            }
+            case 0x46:   // callproperty
+            case 0x4f: { // callpropvoid
+                Reader reader(body.code.mid(pc));
+                const auto index = reader.var();
+                pc += reader.pos;
+                Reader countReader(body.code.mid(pc));
+                const auto count = countReader.var();
+                pc += countReader.pos;
+                if (index >= abc.names.size())
+                    fail("Invalid AVM2 call property name");
+                std::vector<AvmValue> args(count);
+                for (auto it = args.rbegin(); it != args.rend(); ++it)
+                    *it = pop();
+                auto receiver = pop();
+                const auto &rawProperty = abc.names[index];
+                const auto property = rawProperty.contains("::")
+                                          ? rawProperty.mid(rawProperty.lastIndexOf("::") + 2)
+                                          : rawProperty;
+                if (const auto string = std::get_if<QString>(&receiver)) {
+                    AvmValue result = std::monostate{};
+                    if (property == "toUpperCase")
+                        result = string->toUpper();
+                    else if (property == "toLowerCase")
+                        result = string->toLower();
+                    else if (property == "toString")
+                        result = *string;
+                    else if (property == "charAt" && !args.empty())
+                        result = string->mid(int(avmNumber(args[0])), 1);
+                    else if (property == "charCodeAt" && !args.empty()) {
+                        const auto position = int(avmNumber(args[0]));
+                        result = position >= 0 && position < string->size()
+                                     ? AvmValue(double(string->at(position).unicode()))
+                                     : AvmValue(std::numeric_limits<double>::quiet_NaN());
+                    } else if (property == "indexOf" && !args.empty())
+                        result = double(string->indexOf(avmString(args[0])));
+                    else if (property == "lastIndexOf" && !args.empty())
+                        result = double(string->lastIndexOf(avmString(args[0])));
+                    else if (property == "split") {
+                        const auto separator = args.empty() ? QString() : avmString(args[0]);
+                        const auto parts =
+                            separator.isEmpty() ? QStringList{*string} : string->split(separator);
+                        auto array = std::make_shared<AvmObject>();
+                        for (int i = 0; i < parts.size(); ++i)
+                            array->set(QString::number(i), parts[i]);
+                        array->set("length", double(parts.size()));
+                        result = std::move(array);
+                    } else if (property == "replace" && args.size() >= 2)
+                        result = string->replace(avmString(args[0]), avmString(args[1]));
+                    else if ((property == "substr" || property == "substring") && !args.empty()) {
+                        const auto start = std::max(0, int(avmNumber(args[0])));
+                        const auto length = args.size() > 1 ? std::max(0, int(avmNumber(args[1])))
+                                                            : string->size() - start;
+                        result = string->mid(start, property == "substr" ? length : length);
+                    }
+                    if (!std::holds_alternative<std::monostate>(result)) {
+                        if (op == 0x46)
+                            stack.push_back(std::move(result));
+                        break;
+                    }
+                }
+                if (const auto number = std::get_if<double>(&receiver)) {
+                    if (property == "toString") {
+                        if (op == 0x46)
+                            stack.emplace_back(QString::number(*number, 'g', 15));
+                        break;
+                    }
+                    if (property == "toFixed") {
+                        const auto digits =
+                            args.empty() ? 0 : std::clamp(int(avmNumber(args[0])), 0, 20);
+                        if (op == 0x46)
+                            stack.emplace_back(QString::number(*number, 'f', digits));
+                        break;
+                    }
+                }
+                auto object = std::get_if<AvmObjectPtr>(&receiver);
+                if (!object || !*object)
+                    fail("AVM2 call receiver is not an object");
+                AvmValue result = std::monostate{};
+                if (property == "hasOwnProperty" && !args.empty()) {
+                    result = (*object)->contains(avmString(args[0]));
+                } else if (property == "propertyIsEnumerable" && !args.empty()) {
+                    result = (*object)->contains(avmString(args[0]));
+                } else if (property == "toString") {
+                    result = QString("[object Object]");
+                } else if (property == "push") {
+                    auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
+                    for (const auto &argument : args)
+                        (*object)->set(QString::number(length++), argument);
+                    (*object)->set("length", double(length));
+                    result = double(length);
+                } else if (property == "pop") {
+                    auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
+                    if (length) {
+                        const auto key = QString::number(length - 1);
+                        result = (*object)->get(key);
+                        (*object)->remove(key);
+                        (*object)->set("length", double(length - 1));
+                    } else
+                        result = std::monostate{};
+                } else if (property == "shift") {
+                    auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
+                    if (length) {
+                        result = (*object)->get("0");
+                        for (size_t i = 1; i < length; ++i)
+                            (*object)->set(QString::number(i - 1),
+                                           (*object)->get(QString::number(i)));
+                        (*object)->remove(QString::number(length - 1));
+                        (*object)->set("length", double(length - 1));
+                    }
+                } else if (property == "unshift") {
+                    auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
+                    for (size_t i = length; i > 0; --i)
+                        (*object)->set(QString::number(i + args.size() - 1),
+                                       (*object)->get(QString::number(i - 1)));
+                    for (size_t i = 0; i < args.size(); ++i)
+                        (*object)->set(QString::number(i), args[i]);
+                    length += args.size();
+                    (*object)->set("length", double(length));
+                    result = double(length);
+                } else if (property == "insertAt" && args.size() >= 2) {
+                    const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
+                    const auto position =
+                        std::min(length, size_t(std::max(0., avmNumber(args[0]))));
+                    for (size_t i = length; i > position; --i)
+                        (*object)->set(QString::number(i), (*object)->get(QString::number(i - 1)));
+                    (*object)->set(QString::number(position), args[1]);
+                    (*object)->set("length", double(length + 1));
+                } else if (property == "removeAt" && !args.empty()) {
+                    const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
+                    const auto position = size_t(std::max(0., avmNumber(args[0])));
+                    if (position < length) {
+                        result = (*object)->get(QString::number(position));
+                        for (size_t i = position + 1; i < length; ++i)
+                            (*object)->set(QString::number(i - 1),
+                                           (*object)->get(QString::number(i)));
+                        (*object)->remove(QString::number(length - 1));
+                        (*object)->set("length", double(length - 1));
+                    }
+                } else if (property == "indexOf" && !args.empty()) {
+                    const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
+                    result = -1.;
+                    for (size_t i = 0; i < length; ++i)
+                        if (avmString((*object)->get(QString::number(i))) == avmString(args[0])) {
+                            result = double(i);
+                            break;
+                        }
+                } else if (property == "join") {
+                    const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
+                    const auto separator = args.empty() ? QString(",") : avmString(args[0]);
+                    QStringList values;
+                    for (size_t i = 0; i < length; ++i)
+                        values << avmString((*object)->get(QString::number(i)));
+                    result = values.join(separator);
+                } else if (property == "slice") {
+                    const auto length = int(std::max(0., avmNumber((*object)->get("length"))));
+                    auto start = args.empty() ? 0 : int(avmNumber(args[0]));
+                    auto end = args.size() > 1 ? int(avmNumber(args[1])) : length;
+                    start = start < 0 ? std::max(0, length + start) : std::min(length, start);
+                    end = end < 0 ? std::max(0, length + end) : std::min(length, end);
+                    auto sliced = std::make_shared<AvmObject>();
+                    int output = 0;
+                    for (int i = start; i < end; ++i)
+                        sliced->set(QString::number(output++), (*object)->get(QString::number(i)));
+                    sliced->set("length", double(output));
+                    result = std::move(sliced);
+                } else if (property == "splice" && !args.empty()) {
+                    const auto length = int(std::max(0., avmNumber((*object)->get("length"))));
+                    auto start = int(avmNumber(args[0]));
+                    start = start < 0 ? std::max(0, length + start) : std::min(length, start);
+                    const auto removeCount =
+                        args.size() > 1 ? std::clamp(int(avmNumber(args[1])), 0, length - start)
+                                        : length - start;
+                    auto removed = std::make_shared<AvmObject>();
+                    for (int i = 0; i < removeCount; ++i)
+                        removed->set(QString::number(i),
+                                     (*object)->get(QString::number(start + i)));
+                    removed->set("length", double(removeCount));
+                    const auto insertCount = int(args.size()) - 2;
+                    for (int i = start + removeCount; i < length; ++i)
+                        (*object)->set(QString::number(i - removeCount + insertCount),
+                                       (*object)->get(QString::number(i)));
+                    for (int i = 0; i < insertCount; ++i)
+                        (*object)->set(QString::number(start + i), args[size_t(i + 2)]);
+                    for (int i = length - removeCount + insertCount; i < length; ++i)
+                        (*object)->remove(QString::number(i));
+                    (*object)->set("length", double(length - removeCount + insertCount));
+                    result = std::move(removed);
+                } else if (property == "reverse") {
+                    const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
+                    for (size_t i = 0; i < length / 2; ++i) {
+                        const auto left = (*object)->get(QString::number(i));
+                        const auto right = (*object)->get(QString::number(length - i - 1));
+                        (*object)->set(QString::number(i), right);
+                        (*object)->set(QString::number(length - i - 1), left);
+                    }
+                    result = *object;
+                } else if (property == "sort") {
+                    const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
+                    std::vector<AvmValue> values;
+                    values.reserve(length);
+                    for (size_t i = 0; i < length; ++i)
+                        values.push_back((*object)->get(QString::number(i)));
+                    std::sort(values.begin(), values.end(),
+                              [](const AvmValue &lhs, const AvmValue &rhs) {
+                                  return avmString(lhs) < avmString(rhs);
+                              });
+                    for (size_t i = 0; i < values.size(); ++i)
+                        (*object)->set(QString::number(i), values[i]);
+                    result = *object;
+                } else if (property == "concat") {
+                    auto combined = std::make_shared<AvmObject>();
+                    size_t output = 0;
+                    const auto append = [&combined, &output](const AvmValue &value) {
+                        const auto array = std::get_if<AvmObjectPtr>(&value);
+                        if (array && *array && (*array)->contains("length")) {
+                            const auto length =
+                                size_t(std::max(0., avmNumber((*array)->get("length"))));
+                            for (size_t i = 0; i < length; ++i)
+                                combined->set(QString::number(output++),
+                                              (*array)->get(QString::number(i)));
+                        } else {
+                            combined->set(QString::number(output++), value);
+                        }
+                    };
+                    append(*object);
+                    for (const auto &argument : args)
+                        append(argument);
+                    combined->set("length", double(output));
+                    result = std::move(combined);
+                } else if (property == "addChild" && !args.empty()) {
+                    if (const auto child = std::get_if<AvmObjectPtr>(&args[0]))
+                        result = (*object)->addChild(*child);
+                } else if (property == "removeChild" && !args.empty()) {
+                    if (const auto child = std::get_if<AvmObjectPtr>(&args[0]))
+                        (*object)->removeChild(*child);
+                } else if (property == "getChildAt" && !args.empty()) {
+                    const auto child = (*object)->childAt(size_t(std::max(0., avmNumber(args[0]))));
+                    result = child ? AvmValue(child) : AvmValue(std::monostate{});
+                } else if ((property == "setTimeout" || property == "setInterval") &&
+                           args.size() >= 2) {
+                    if (const auto callback = std::get_if<AvmFunction>(&args[0])) {
+                        const auto delay = std::max(0., avmNumber(args[1])) / 1000.;
+                        const auto id = timers.schedule(delay, property == "setInterval",
+                                                        [callback = *callback] { callback({}); });
+                        result = double(id);
+                    }
+                } else if (property == "addEventListener" && args.size() >= 2) {
+                    const auto event = avmString(args[0]);
+                    if (const auto callback = std::get_if<AvmFunction>(&args[1])) {
+                        (*object)->addEventListener(event, *callback);
+                        Logger::global()
+                            .scoped("avm2.event")
+                            .debug("registered " + event.toStdString());
+                    } else {
+                        Logger::global()
+                            .scoped("avm2.event")
+                            .debug("ignored non-callable listener for " + event.toStdString());
+                    }
+                } else if (property == "removeEventListener" && !args.empty()) {
+                    (*object)->removeEventListener(avmString(args[0]));
+                } else
+                    result = avmCall((*object)->get(property), args);
+                if (op == 0x46)
+                    stack.push_back(std::move(result));
+                break;
+            }
+            case 0x4a: { // constructprop
+                Reader reader(body.code.mid(pc));
+                const auto index = reader.var();
+                pc += reader.pos;
+                Reader countReader(body.code.mid(pc));
+                const auto count = countReader.var();
+                pc += countReader.pos;
+                if (index >= abc.names.size())
+                    fail("Invalid AVM2 constructor name");
+                std::vector<AvmValue> constructorArgs(count);
+                for (auto it = constructorArgs.rbegin(); it != constructorArgs.rend(); ++it)
+                    *it = pop();
+                auto receiver = pop();
+                auto object = std::get_if<AvmObjectPtr>(&receiver);
+                if (!object || !*object)
+                    fail("AVM2 constructor receiver is not an object");
+                auto constructorValue = (*object)->get("__construct");
+                auto constructor = std::get_if<AvmConstructor>(&constructorValue);
+                if (!constructor)
+                    fail("AVM2 value is not a constructible class");
+                auto instance = (*constructor)();
+                const auto property = abc.names[index].mid(abc.names[index].lastIndexOf("::") + 2);
+                if ((property == "Array" || property.startsWith("Vector")) && instance) {
+                    if (constructorArgs.size() == 1 &&
+                        !std::holds_alternative<AvmObjectPtr>(constructorArgs.front()))
+                        instance->set("length", std::max(0., avmNumber(constructorArgs.front())));
+                    else
+                        instance->set("length", double(constructorArgs.size()));
+                    if (property.startsWith("Vector")) {
+                        instance->set("__vector", true);
+                        instance->set("fixed", false);
+                        for (size_t i = 0; i < constructorArgs.size(); ++i)
+                            instance->set(QString::number(i), constructorArgs[i]);
+                    }
+                }
+                stack.emplace_back(std::move(instance));
+                break;
+            }
+            case 0x41: { // call
+                Reader countReader(body.code.mid(pc));
+                const auto count = countReader.var();
+                pc += countReader.pos;
+                std::vector<AvmValue> args(count);
+                for (auto it = args.rbegin(); it != args.rend(); ++it)
+                    *it = pop();
+                const auto function = pop();
+                stack.push_back(avmCall(function, args));
+                break;
+            }
+            case 0x45:   // callsuper
+            case 0x4e: { // callsupervoid
+                Reader reader(body.code.mid(pc));
+                const auto index = reader.var();
+                pc += reader.pos;
+                Reader countReader(body.code.mid(pc));
+                const auto count = countReader.var();
+                pc += countReader.pos;
+                if (index >= abc.names.size())
+                    fail("Invalid AVM2 super method name");
+                std::vector<AvmValue> args(count);
+                for (auto it = args.rbegin(); it != args.rend(); ++it)
+                    *it = pop();
+                if (locals.empty() || !std::holds_alternative<AvmObjectPtr>(locals[0]))
+                    fail("AVM2 callsuper has no receiver");
+                const auto receiver = std::get<AvmObjectPtr>(locals[0]);
+                const auto result = avmCall(receiver->get(abc.names[index]), args);
+                if (op == 0x45)
+                    stack.push_back(result);
+                break;
+            }
+            case 0x42: { // construct
+                Reader countReader(body.code.mid(pc));
+                const auto count = countReader.var();
+                pc += countReader.pos;
+                for (uint32_t n = 0; n < count; ++n)
+                    pop();
+                const auto constructor = pop();
+                if (const auto value = std::get_if<AvmConstructor>(&constructor))
+                    stack.emplace_back((*value)());
+                else
+                    fail("AVM2 value is not constructible");
+                break;
+            }
+            case 0x47:
+                if (!stack.empty())
+                    fail("Invalid AVM2 returnvoid stack");
+                return std::monostate{};
+            case 0x48: {
+                auto value = pop();
+                if (!stack.empty())
+                    fail("Invalid AVM2 return stack");
+                return value;
+            }
+            case 0x62: {
+                Reader reader(body.code.mid(pc));
+                const auto index = reader.var();
+                pc += reader.pos;
+                stack.push_back(local(index));
+                break;
+            }
+            case 0x73: { // convert_i
+                stack.emplace_back(double(int32_t(avmNumber(pop()))));
+                break;
+            }
+            case 0x74: { // convert_u
+                stack.emplace_back(double(uint32_t(avmNumber(pop()))));
+                break;
+            }
+            case 0x75: // convert_d
+                stack.emplace_back(avmNumber(pop()));
+                break;
+            case 0x76: // convert_b
+                stack.emplace_back(avmTruthy(pop()));
+                break;
+            case 0x77: // convert_o
+                break;
+            case 0x80:   // coerce
+            case 0x82:   // coerce_a
+            case 0x86: { // astype
+                Reader coercionReader(body.code.mid(pc));
+                coercionReader.var();
+                pc += coercionReader.pos;
+                break;
+            }
+            case 0x63: {
+                Reader reader(body.code.mid(pc));
+                const auto index = reader.var();
+                pc += reader.pos;
+                if (index >= locals.size())
+                    fail("Invalid AVM2 local register");
+                locals[index] = pop();
+                break;
+            }
+            case 0xd0:
+            case 0xd1:
+            case 0xd2:
+            case 0xd3:
+                stack.push_back(local(op - 0xd0));
+                break;
+            case 0xd4:
+            case 0xd5:
+            case 0xd6:
+            case 0xd7: {
+                const auto index = uint32_t(op - 0xd4);
+                if (!index || index >= uint32_t(locals.size()))
+                    fail("Invalid AVM2 local register");
+                locals[index] = pop();
+                break;
+            }
+            case 0xa0:
+            case 0xa1:
+            case 0xa2:
+            case 0xa3:
+            case 0xa4: {
+                auto rhs = pop(), lhs = pop();
+                if (op == 0xa0 &&
+                    (std::holds_alternative<QString>(lhs) || std::holds_alternative<QString>(rhs)))
+                    stack.emplace_back(avmString(lhs) + avmString(rhs));
+                else if (op == 0xa0)
+                    stack.emplace_back(avmNumber(lhs) + avmNumber(rhs));
+                else if (op == 0xa1)
+                    stack.emplace_back(avmNumber(lhs) - avmNumber(rhs));
+                else if (op == 0xa2)
+                    stack.emplace_back(avmNumber(lhs) * avmNumber(rhs));
+                else if (op == 0xa3)
+                    stack.emplace_back(avmNumber(lhs) / avmNumber(rhs));
+                else
+                    stack.emplace_back(std::fmod(avmNumber(lhs), avmNumber(rhs)));
+                break;
+            }
+            case 0x70: // negate
+                stack.emplace_back(-avmNumber(pop()));
+                break;
+            case 0x71: // increment
+                stack.emplace_back(avmNumber(pop()) + 1.);
+                break;
+            case 0x72: // decrement
+                stack.emplace_back(avmNumber(pop()) - 1.);
+                break;
+            case 0x90: // increment_i
+                stack.emplace_back(double(int32_t(avmNumber(pop())) + 1));
+                break;
+            case 0x91: // decrement_i
+                stack.emplace_back(double(int32_t(avmNumber(pop())) - 1));
+                break;
+            case 0x92:   // inclocal
+            case 0x93:   // declocal
+            case 0x94:   // inclocal_i
+            case 0x95: { // declocal_i
+                Reader reader(body.code.mid(pc));
+                const auto index = reader.var();
+                pc += reader.pos;
+                if (index >= locals.size())
+                    fail("Invalid AVM2 local register");
+                const auto value = avmNumber(local(index));
+                const auto integer = op >= 0x94;
+                const auto delta = (op == 0x92 || op == 0x94) ? 1. : -1.;
+                locals[index] = integer ? AvmValue(double(int32_t(value) + int32_t(delta)))
+                                        : AvmValue(value + delta);
+                break;
+            }
+            case 0x96: // not
+                stack.emplace_back(!avmTruthy(pop()));
+                break;
+            case 0x97: // bitnot
+                stack.emplace_back(double(~int32_t(avmNumber(pop()))));
+                break;
+            case 0xa5:   // lshift
+            case 0xa6:   // rshift
+            case 0xa7:   // urshift
+            case 0xa8:   // bitand
+            case 0xa9:   // bitor
+            case 0xaa: { // bitxor
+                const auto rhs = uint32_t(avmNumber(pop()));
+                const auto lhs = uint32_t(avmNumber(pop()));
+                uint32_t result = 0;
+                if (op == 0xa5)
+                    result = lhs << (rhs & 31u);
+                else if (op == 0xa6)
+                    result = uint32_t(int32_t(lhs) >> (rhs & 31u));
+                else if (op == 0xa7)
+                    result = lhs >> (rhs & 31u);
+                else if (op == 0xa8)
+                    result = lhs & rhs;
+                else if (op == 0xa9)
+                    result = lhs | rhs;
+                else
+                    result = lhs ^ rhs;
+                stack.emplace_back(double(int32_t(result)));
+                break;
+            }
+            case 0xab: { // equals
+                const auto rhs = pop(), lhs = pop();
+                stack.emplace_back(avmString(lhs) == avmString(rhs));
+                break;
+            }
+            case 0xac: { // strictequals
+                const auto rhs = pop(), lhs = pop();
+                stack.emplace_back(lhs.index() == rhs.index() && avmString(lhs) == avmString(rhs));
+                break;
+            }
+            case 0xae: { // in
+                const auto objectValue = pop();
+                const auto name = avmString(pop());
+                const auto object = std::get_if<AvmObjectPtr>(&objectValue);
+                stack.emplace_back(object && *object && (*object)->contains(name));
+                break;
+            }
+            default:
+                fail(QString("Unsupported AVM2 opcode 0x%1").arg(op, 2, 16, QChar('0')));
+            }
+        } catch (const std::exception &error) {
+            const auto handler = std::find_if(
+                body.handlers.begin(), body.handlers.end(), [instructionStart](const auto &entry) {
+                    return instructionStart >= qsizetype(entry.from) &&
+                           instructionStart < qsizetype(entry.to);
+                });
+            if (handler == body.handlers.end())
+                throw;
+            stack.clear();
+            stack.emplace_back(QString::fromUtf8(error.what()));
+            pc = qsizetype(handler->target);
+            continue;
         }
         if (pc < 0 || pc > body.code.size())
             fail("Invalid AVM2 branch target");

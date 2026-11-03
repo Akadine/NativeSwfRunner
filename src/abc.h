@@ -17,8 +17,16 @@ struct Method {
     uint8_t flags = 0;
 };
 struct Body {
+    struct Exception {
+        uint32_t from = 0;
+        uint32_t to = 0;
+        uint32_t target = 0;
+        uint32_t type = 0;
+        uint32_t name = 0;
+    };
     uint32_t method = 0, maxStack = 0, locals = 0, scope = 0, maxScope = 0, exceptions = 0;
     QByteArray code;
+    std::vector<Exception> handlers;
 };
 struct Trait {
     QString name;
