@@ -22,5 +22,7 @@ tests/make_fixtures.py` to regenerate them.
 - `bad-bitmap-demo.swf` checks rejection of corrupted lossless bitmap data.
 - `deep-nesting-demo.swf` checks the sprite nesting safety limit.
 - `nested-depth-demo.swf` checks several valid nested sprite levels render correctly.
+- `replace-depth-demo.swf` checks replacing a character at an existing depth.
+- `invalid-remove-demo.swf` checks safe handling of removing an empty display depth.
 - `bad-symbolclass-demo.swf` checks rejection of unterminated linkage metadata.
 - The remaining fixtures cover nested sprites, malformed references, compressed files, lossless bitmaps, and unsupported tags.

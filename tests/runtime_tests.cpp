@@ -358,6 +358,14 @@ int main(int argc, char **argv) {
         check(s.playable && !s.movie->sprites.isEmpty(), "Nested-depth demo was not playable");
         check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235),
               "Supported nested sprites did not render through all levels");
+        s.open(dir + "/replace-depth-demo.swf");
+        check(s.playable && s.movie->swf.frames == 2, "Replace-depth demo was not playable");
+        check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235) &&
+                  s.movie->render(1, {650, 550}).pixelColor(110, 110) == QColor(235, 90, 55),
+              "Replace-depth demo did not replace the display character");
+        s.open(dir + "/invalid-remove-demo.swf");
+        check(s.playable && !s.movie->render(0, {650, 550}).isNull(),
+              "Empty remove-depth demo was not handled safely");
         bool badSymbolClass = false;
         try {
             s.open(dir + "/bad-symbolclass-demo.swf");

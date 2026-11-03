@@ -156,6 +156,12 @@ for next_id in range(201, 205):
     valid_id = next_id
 valid_nested_tags = tag(9, bytes([24, 34, 52])) + valid_nested + tag(26, bytes([6]) + u16(1) + u16(valid_id) + matrix(2000, 2000)) + tag(1)
 (out/'nested-depth-demo.swf').write_bytes(swf(movie(valid_nested_tags)))
+replace_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) + tag(32, square(235, 90, 55, 2)) +
+                tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1) +
+                tag(26, bytes([7]) + u16(1) + u16(2) + matrix(2000, 2000)) + tag(1))
+(out/'replace-depth-demo.swf').write_bytes(swf(movie(replace_tags, 2)))
+invalid_remove = tag(9, bytes([24, 34, 52])) + tag(28, u16(77)) + tag(1)
+(out/'invalid-remove-demo.swf').write_bytes(swf(movie(invalid_remove)))
 # A one-frame parent must not freeze an animated child.
 child=tag(26,bytes([6])+u16(1)+u16(1)+matrix(0,0))+tag(1)+tag(26,bytes([5])+u16(1)+matrix(2000,0))+tag(1)+tag(0)
 sprite=tag(39,u16(2)+u16(2)+child)
