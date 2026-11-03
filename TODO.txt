@@ -6,6 +6,7 @@ Native SWF Runner roadmap
 [x] Add common display class aliases and Vector insertAt/removeAt compatibility methods.
 [x] Preserve AVM2 exception ranges and dispatch thrown runtime errors to matching handlers.
 [x] Add AVM2 findproperty support and tolerant document-class startup construction.
+[x] Persist AVM2 runtime time and pending frame requests in save states.
 [ ] Expand AVM2 vectors, namespaces, and exceptions.
 [ ] Implement remaining common Flash built-ins used by Bubble Tanks.
 [ ] Add sound playback and sound completion callbacks.

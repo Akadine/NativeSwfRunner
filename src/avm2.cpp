@@ -1830,12 +1830,28 @@ bool Avm2Interpreter::bootstrapDocumentClass(const QString &name) const {
 }
 
 QJsonObject Avm2Interpreter::snapshot() const {
-    return globalState ? globalState->snapshot() : QJsonObject{};
+    QJsonObject result;
+    result.insert("runtime", true);
+    result.insert("elapsedSeconds", elapsedSeconds);
+    if (requestedFrame)
+        result.insert("requestedFrame", double(*requestedFrame));
+    result.insert("global", globalState ? globalState->snapshot() : QJsonObject{});
+    return result;
 }
 
 void Avm2Interpreter::restoreSnapshot(const QJsonObject &snapshot) const {
-    if (globalState)
+    if (!globalState)
+        return;
+    if (snapshot.value("runtime").toBool()) {
+        elapsedSeconds = std::max(0., snapshot.value("elapsedSeconds").toDouble());
+        if (snapshot.contains("requestedFrame"))
+            requestedFrame = uint64_t(std::max(0., snapshot.value("requestedFrame").toDouble()));
+        else
+            requestedFrame.reset();
+        globalState->restoreSnapshot(snapshot.value("global").toObject());
+    } else {
         globalState->restoreSnapshot(snapshot);
+    }
 }
 
 } // namespace nsr
