@@ -95,6 +95,8 @@ size_t AvmObject::dispatchEvent(const QString &event, const std::vector<double> 
                 .debug(event.toStdString() + " listener rejected: " + error.what());
         }
     }
+    if (const auto owner = parent.lock())
+        delivered += owner->dispatchEvent(event, arguments);
     return delivered;
 }
 

@@ -135,6 +135,30 @@ int main(int argc, char **argv) {
             });
             check(object->dispatchEvent("mouseDown", {12., 7., 1.}) == 1 && eventCount == 1,
                   "AVM2 event listener dispatch failed");
+            auto parent = std::make_shared<nsr::AvmObject>();
+            auto child = std::make_shared<nsr::AvmObject>();
+            QStringList eventOrder;
+            parent->addEventListener("change", [&eventOrder](const std::vector<double> &) {
+                eventOrder << "parent";
+                return 0.;
+            });
+            child->addEventListener("change", [&eventOrder](const std::vector<double> &) {
+                eventOrder << "child-1";
+                return 0.;
+            });
+            child->addEventListener("change", [&eventOrder](const std::vector<double> &) {
+                eventOrder << "child-2";
+                return 0.;
+            });
+            parent->addChild(child);
+            check(child->dispatchEvent("change") == 3 &&
+                      eventOrder == QStringList{"child-1", "child-2", "parent"},
+                  "AVM2 event bubbling or listener order failed");
+            parent->removeEventListener("change");
+            eventOrder.clear();
+            check(child->dispatchEvent("change") == 2 &&
+                      eventOrder == QStringList{"child-1", "child-2"},
+                  "AVM2 listener removal failed");
             object->set("add", nsr::AvmFunction([](const std::vector<double> &values) {
                             return values.size() == 2 ? values[0] + values[1] : -1.;
                         }));
