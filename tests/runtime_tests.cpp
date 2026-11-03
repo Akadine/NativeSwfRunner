@@ -340,6 +340,13 @@ int main(int argc, char **argv) {
         check(!s.playable && s.paused &&
                   s.movie->warnings.join(" ").contains("Static text rendering"),
               "Text placeholder demo was not classified correctly");
+        bool badBitmap = false;
+        try {
+            s.open(dir + "/bad-bitmap-demo.swf");
+        } catch (...) {
+            badBitmap = true;
+        }
+        check(badBitmap, "Malformed bitmap demo was accepted");
         bool badSymbolClass = false;
         try {
             s.open(dir + "/bad-symbolclass-demo.swf");

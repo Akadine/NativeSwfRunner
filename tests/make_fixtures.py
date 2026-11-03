@@ -137,6 +137,8 @@ text_demo = tag(9, bytes([24, 34, 52])) + tag(11, u16(30)) + tag(1)
 (out/'text-placeholder-demo.swf').write_bytes(swf(movie(text_demo)))
 badpalette=u16(3)+bytes([3])+u16(1)+u16(1)+bytes([0])+zlib.compress(bytes([55,201,235,1,0,0,0]))
 (out/'badpalette.bin').write_bytes(badpalette)
+(out/'bad-bitmap-demo.swf').write_bytes(
+    swf(movie(tag(20, badpalette) + tag(1))))
 # A one-frame parent must not freeze an animated child.
 child=tag(26,bytes([6])+u16(1)+u16(1)+matrix(0,0))+tag(1)+tag(26,bytes([5])+u16(1)+matrix(2000,0))+tag(1)+tag(0)
 sprite=tag(39,u16(2)+u16(2)+child)
