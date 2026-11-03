@@ -336,6 +336,10 @@ int main(int argc, char **argv) {
                   s.movie->warnings.join(" ").contains("Button behavior") &&
                   s.movie->warnings.join(" ").contains("EditText rendering"),
               "Interactive placeholder demo was not classified correctly");
+        s.open(dir + "/text-placeholder-demo.swf");
+        check(!s.playable && s.paused &&
+                  s.movie->warnings.join(" ").contains("Static text rendering"),
+              "Text placeholder demo was not classified correctly");
         bool badSymbolClass = false;
         try {
             s.open(dir + "/bad-symbolclass-demo.swf");

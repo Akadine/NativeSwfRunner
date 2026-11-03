@@ -133,6 +133,8 @@ morph_demo = tag(9, bytes([24, 34, 52])) + tag(46, u16(13)) + tag(1)
 (out/'morph-demo.swf').write_bytes(swf(movie(morph_demo)))
 interactive_demo = (tag(9, bytes([24, 34, 52])) + tag(7, u16(20)) + tag(37, u16(21)) + tag(1))
 (out/'interactive-placeholder-demo.swf').write_bytes(swf(movie(interactive_demo)))
+text_demo = tag(9, bytes([24, 34, 52])) + tag(11, u16(30)) + tag(1)
+(out/'text-placeholder-demo.swf').write_bytes(swf(movie(text_demo)))
 badpalette=u16(3)+bytes([3])+u16(1)+u16(1)+bytes([0])+zlib.compress(bytes([55,201,235,1,0,0,0]))
 (out/'badpalette.bin').write_bytes(badpalette)
 # A one-frame parent must not freeze an animated child.
