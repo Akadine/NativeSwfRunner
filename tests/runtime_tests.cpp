@@ -366,6 +366,10 @@ int main(int argc, char **argv) {
         s.open(dir + "/invalid-remove-demo.swf");
         check(s.playable && !s.movie->render(0, {650, 550}).isNull(),
               "Empty remove-depth demo was not handled safely");
+        s.open(dir + "/frame-count-mismatch-demo.swf");
+        check(!s.playable && s.paused &&
+                  s.movie->warnings.join(" ").contains("Root frame count differs"),
+              "Frame-count mismatch demo was accepted");
         bool badSymbolClass = false;
         try {
             s.open(dir + "/bad-symbolclass-demo.swf");

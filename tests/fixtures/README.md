@@ -24,5 +24,6 @@ tests/make_fixtures.py` to regenerate them.
 - `nested-depth-demo.swf` checks several valid nested sprite levels render correctly.
 - `replace-depth-demo.swf` checks replacing a character at an existing depth.
 - `invalid-remove-demo.swf` checks safe handling of removing an empty display depth.
+- `frame-count-mismatch-demo.swf` checks rejection of inconsistent timeline metadata.
 - `bad-symbolclass-demo.swf` checks rejection of unterminated linkage metadata.
 - The remaining fixtures cover nested sprites, malformed references, compressed files, lossless bitmaps, and unsupported tags.
