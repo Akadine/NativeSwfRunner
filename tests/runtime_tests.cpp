@@ -52,6 +52,24 @@ int main(int argc, char **argv) {
             check(repeating == 4, "Timer cancellation failed");
         }
         {
+            nsr::Session inputSession;
+            for (int i = 0; i < 1025; ++i)
+                inputSession.enqueueInput({"key:A", i, i + 1, true});
+            auto queued = inputSession.takeInput();
+            check(queued.size() == 1024 && queued.front().x == 1 && queued.back().x == 1024,
+                  "Input queue limit did not discard the oldest event");
+            inputSession.open(dir + "/square-C.swf");
+            inputSession.pause();
+            inputSession.enqueueInput({"mouse", 12, 7, true});
+            inputSession.advance(.01);
+            check(inputSession.takeInput().size() == 1,
+                  "Paused session consumed input unexpectedly");
+            inputSession.enqueueInput({"mouse", 12, 7, true});
+            inputSession.resume();
+            inputSession.advance(.01);
+            check(inputSession.takeInput().empty(), "Input event was not consumed on a frame");
+        }
+        {
             QStringList records;
             auto logger = nsr::Logger::global();
             logger.setMinimum(nsr::LogLevel::Debug);
