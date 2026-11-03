@@ -274,6 +274,10 @@ int main(int argc, char **argv) {
         s.open(dir + "/sound-demo.swf");
         check(s.playable && s.movie->sounds.contains(7) && s.movie->sounds[7].samples == 4,
               "Sound demo asset was not decoded");
+        s.open(dir + "/sound-multi-demo.swf");
+        check(s.playable && s.movie->sounds.size() == 2 && s.movie->sounds[8].format == "PCM LE" &&
+                  s.movie->sounds[9].format == "MP3",
+              "Multi-sound demo formats were not preserved");
         bool badSymbolClass = false;
         try {
             s.open(dir + "/bad-symbolclass-demo.swf");
