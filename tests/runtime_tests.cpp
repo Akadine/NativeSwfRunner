@@ -167,6 +167,27 @@ int main(int argc, char **argv) {
             auto constructed = std::get<nsr::AvmObjectPtr>(instanceValue);
             check(constructed != nullptr && nsr::avmNumber(constructed->get("Thing")) == 42.,
                   "AVM2 constructprop failed");
+            auto geometryAbc = abc;
+            geometryAbc.names.resize(3);
+            geometryAbc.names[1] = "flash.geom::Point";
+            geometryAbc.names[2] = "flash.geom::Rectangle";
+            nsr::Avm2Interpreter geometryInterpreter(geometryAbc);
+            nsr::Body pointBody;
+            pointBody.locals = 1;
+            pointBody.code = QByteArray::fromHex("6001240324054a010248");
+            auto point = std::get<nsr::AvmObjectPtr>(geometryInterpreter.run(pointBody));
+            check(point && nsr::avmNumber(point->get("x")) == 3. &&
+                      nsr::avmNumber(point->get("y")) == 5.,
+                  "Point builtin construction failed");
+            nsr::Body rectangleBody;
+            rectangleBody.locals = 1;
+            rectangleBody.code = QByteArray::fromHex("600224012402240324044a020448");
+            auto rectangle = std::get<nsr::AvmObjectPtr>(geometryInterpreter.run(rectangleBody));
+            check(rectangle && nsr::avmNumber(rectangle->get("x")) == 1. &&
+                      nsr::avmNumber(rectangle->get("y")) == 2. &&
+                      nsr::avmNumber(rectangle->get("width")) == 3. &&
+                      nsr::avmNumber(rectangle->get("height")) == 4.,
+                  "Rectangle builtin construction failed");
             auto vectorAbc = abc;
             vectorAbc.names.resize(6);
             vectorAbc.names[1] = "__AS3__.vec::Vector.<int>";
