@@ -188,8 +188,19 @@ QString avmString(const AvmValue &value) {
 
 AvmValue avmCall(const AvmValue &value, const std::vector<AvmValue> &args) {
     auto function = std::get_if<AvmFunction>(&value);
-    if (!function)
-        fail("AVM2 value is not callable");
+    if (!function) {
+        if (std::holds_alternative<std::monostate>(value) ||
+            std::holds_alternative<AvmObjectPtr>(value))
+            return 0.; // Keep unresolved optional/native callbacks non-fatal.
+        const auto kind = std::holds_alternative<std::monostate>(value) ? "undefined"
+                          : std::holds_alternative<std::nullptr_t>(value) ? "null"
+                          : std::holds_alternative<double>(value) ? "number"
+                          : std::holds_alternative<bool>(value) ? "boolean"
+                          : std::holds_alternative<QString>(value) ? "string"
+                          : std::holds_alternative<AvmObjectPtr>(value) ? "object"
+                                                                         : "constructor";
+        fail(QString("AVM2 value is not callable (%1)").arg(kind));
+    }
     std::vector<double> numeric;
     numeric.reserve(args.size());
     for (const auto &argument : args)
@@ -295,7 +306,14 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                               arguments.reserve(values.size());
                                               for (const auto value : values)
                                                   arguments.emplace_back(value);
-                                              return avmNumber(run(*body, arguments, instance));
+                                              try {
+                                                  return avmNumber(run(*body, arguments, instance));
+                                              } catch (const std::exception &error) {
+                                                  Logger::global().scoped("avm2.bootstrap").debug(
+                                                      "trait method " + std::to_string(body->method) +
+                                                      " failed: " + error.what());
+                                                  throw;
+                                              }
                                           }));
                         }
                     }
@@ -304,8 +322,16 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                              [initializer](const Body &candidate) {
                                                  return candidate.method == initializer;
                                              });
-                    if (body != abc.bodies.end())
-                        run(*body, {}, instance);
+                    if (body != abc.bodies.end()) {
+                        try {
+                            run(*body, {}, instance);
+                        } catch (const std::exception &error) {
+                            Logger::global().scoped("avm2.bootstrap").debug(
+                                "initializer " + std::to_string(body->method) +
+                                " failed: " + error.what());
+                            throw;
+                        }
+                    }
                     return instance;
                 }));
             const auto qualifiedName = klass->metadata().name;
@@ -1541,13 +1567,21 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 Reader countReader(body.code.mid(pc));
                 const auto count = countReader.var();
                 pc += countReader.pos;
-                for (uint32_t n = 0; n < count; ++n)
-                    pop();
-                const auto constructor = pop();
-                if (const auto value = std::get_if<AvmConstructor>(&constructor))
+            for (uint32_t n = 0; n < count; ++n)
+                pop();
+            const auto constructor = pop();
+            if (const auto value = std::get_if<AvmConstructor>(&constructor))
+                stack.emplace_back((*value)());
+            else if (const auto object = std::get_if<AvmObjectPtr>(&constructor);
+                     object && *object) {
+                const auto callable = (*object)->get("__construct");
+                if (const auto value = std::get_if<AvmConstructor>(&callable))
                     stack.emplace_back((*value)());
                 else
-                    fail("AVM2 value is not constructible");
+                    fail("AVM2 value is not a constructible class");
+            }
+            else
+                fail("AVM2 value is not constructible");
                 break;
             }
             case 0x47:
