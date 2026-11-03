@@ -370,6 +370,10 @@ int main(int argc, char **argv) {
         check(!s.playable && s.paused &&
                   s.movie->warnings.join(" ").contains("Root frame count differs"),
               "Frame-count mismatch demo was accepted");
+        s.open(dir + "/background-change-demo.swf");
+        check(!s.playable && s.paused &&
+                  s.movie->warnings.join(" ").contains("background changes"),
+              "Background-change demo was accepted");
         bool badSymbolClass = false;
         try {
             s.open(dir + "/bad-symbolclass-demo.swf");
