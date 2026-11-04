@@ -470,7 +470,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                auto sound = std::make_shared<AvmObject>();
                                sound->set("length", 0.);
                                sound->set(
-                                   "play", AvmFunction([this, sound](const std::vector<double> &) {
+                                   "play", AvmFunction([this, sound](const std::vector<double> &values) {
                                        const auto channel = std::make_shared<AvmObject>();
                                        channel->set("position", 0.);
                                        channel->set("stopped", false);
@@ -482,7 +482,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                            }));
                                        eventTargets.push_back(channel);
                                        sound->set("channel", channel);
-                                       timers.schedule(0.05, false, [sound, channel] {
+                                       const auto loops = values.size() > 1
+                                                              ? std::max(0, int(values[1]))
+                                                              : 0;
+                                       timers.schedule(.05 * (loops + 1), false, [sound, channel] {
                                            if (!avmTruthy(channel->get("stopped"))) {
                                                channel->dispatchEvent("soundComplete");
                                                sound->dispatchEvent("soundComplete");

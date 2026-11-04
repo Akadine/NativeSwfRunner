@@ -307,6 +307,16 @@ int main(int argc, char **argv) {
             soundInterpreter.advanceTimers(.05);
             check(soundEvents == 1 && soundObject->contains("channel"),
                   "Sound completion callback failed");
+            nsr::avmCall(soundObject->get("play"), {0., 1.});
+            soundInterpreter.advanceTimers(.05);
+            check(soundEvents == 1, "Sound loop completed too early");
+            soundInterpreter.advanceTimers(.05);
+            check(soundEvents == 2, "Sound loop completion callback failed");
+            nsr::avmCall(soundObject->get("play"), {});
+            auto stoppedChannel = std::get<nsr::AvmObjectPtr>(soundObject->get("channel"));
+            nsr::avmCall(stoppedChannel->get("stop"), {});
+            soundInterpreter.advanceTimers(.05);
+            check(soundEvents == 2, "Stopped sound still delivered completion");
             auto displayAbc = abc;
             displayAbc.names.resize(4);
             displayAbc.names[1] = "flash.display::Sprite";
