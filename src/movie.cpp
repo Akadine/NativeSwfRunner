@@ -567,9 +567,30 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             placeholders.insert(id);
             auto kind = code == 7 || code == 34    ? "Button"
                         : code == 37               ? "EditText"
-                        : code == 46 || code == 84 ? "MorphShape"
-                                                   : "Text";
+                                                   : code == 46 || code == 84 ? "MorphShape"
+                                                                               : "Text";
             textAssets.insert(id, QString::fromLatin1(kind));
+            if (code == 37) {
+                // DefineEditText stores its optional initial text as a
+                // NUL-terminated UTF-8 string near the end of the tag. Keep
+                // printable candidates so editable fields render useful
+                // content even when font metadata is unavailable.
+                QString candidate;
+                for (qsizetype start = 0; start < t.data.size();) {
+                    const auto end = t.data.indexOf('\0', start);
+                    if (end < 0)
+                        break;
+                    const auto value = QString::fromUtf8(t.data.constData() + start, end - start);
+                    bool printable = !value.isEmpty();
+                    for (const auto ch : value)
+                        printable &= ch.isPrint() || ch == '\n' || ch == '\r' || ch == '\t';
+                    if (printable && value.size() > candidate.size())
+                        candidate = value;
+                    start = end + 1;
+                }
+                if (!candidate.isEmpty())
+                    textContent.insert(id, candidate);
+            }
             if (code == 7 || code == 34)
                 buttonAssets.insert(id);
             assets.push_back({id, kind,
@@ -732,9 +753,12 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
         p.setPen(QColor(230, 210, 255));
         p.drawRect(QRectF(0, 0, 160, 32));
         const auto kind = buttonAssets.contains(id) ? QStringLiteral("Button") : textAssets.value(id);
+        const auto content = textContent.value(id);
         p.drawText(QRectF(4, 2, 152, 28), Qt::AlignLeft | Qt::AlignVCenter,
-                   QStringLiteral("%1 %2").arg(kind.isEmpty() ? QStringLiteral("Flash asset") : kind)
-                       .arg(id));
+                   content.isEmpty()
+                       ? QStringLiteral("%1 %2").arg(kind.isEmpty() ? QStringLiteral("Flash asset") : kind)
+                             .arg(id)
+                       : content);
         p.restore();
     }
 }

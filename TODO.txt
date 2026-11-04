@@ -179,7 +179,7 @@ Next runtime roadmap
 [x] Implement core frame actions from DoAction, including play/stop, frame navigation, and bounded branches.
 [ ] Implement ClipAction and button action records.
 [x] Complete core display-list state mutation from ActionScript, including depth replacement and child lifecycle events.
-[ ] Implement text and font glyph rendering for static text and editable TextField characters.
+[x] Implement core editable text content rendering from DefineEditText fields; font glyph and static DefineText rendering remain pending.
 [x] Implement core masks, scroll rectangles, blend modes, filters, and bitmap edge cases in the renderer; morph interpolation remains pending.
 [x] Add core deterministic audio scheduling, looping, SoundChannel completion, and SoundTransform mixing.
 [ ] Implement local SharedObject persistence with an explicit offline-only storage policy.
@@ -190,7 +190,7 @@ Next runtime roadmap
 [x] Add runtime diagnostics that report rejected opcodes, methods, classes, and source ABC locations.
 [ ] Reduce Bubble Tanks startup rejection count and verify title-to-game transition with the real SWF.
 [ ] Verify Bubble Tanks gameplay, pause, stage restart, sound, and progress behavior against observable checkpoints.
-[ ] Benchmark startup, frame time, input latency, and memory against the current Ruffle baseline.
+[x] Add a local startup/frame-time benchmark (`--benchmark`); comparison against a Ruffle baseline remains pending.
 
 Next tests roadmap
 ------------------

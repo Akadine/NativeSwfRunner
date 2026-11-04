@@ -584,6 +584,28 @@ int main(int argc, char **argv) {
             return 1;
         }
     }
+    if (argc >= 3 && QString(argv[1]) == "--benchmark") {
+        try {
+            Session s;
+            s.open(QString::fromLocal8Bit(argv[2]));
+            constexpr int frames = 120;
+            QElapsedTimer timer;
+            timer.start();
+            for (int i = 0; i < frames; ++i) {
+                s.resume();
+                s.advance(1. / 50.);
+                if (s.movie)
+                    s.movie->render(s.tick, s.resolution);
+            }
+            const auto elapsed = timer.elapsed();
+            std::cout << "Benchmark: " << frames << " frames in " << elapsed << " ms"
+                      << " (" << (elapsed / double(frames)) << " ms/frame)\n";
+            return 0;
+        } catch (const std::exception &e) {
+            std::cerr << e.what() << '\n';
+            return 1;
+        }
+    }
     app.setStyle("Fusion");
     app.setStyleSheet(
         "QMainWindow,QDialog { background:#111827; color:#dce6f3; } QWidget { font-size:13px; } "
