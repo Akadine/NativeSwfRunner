@@ -557,6 +557,40 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                return sound;
                            }));
     }
+    const auto bitmapDataClassValue = global->get("BitmapData");
+    if (const auto bitmapDataClass = std::get_if<AvmObjectPtr>(&bitmapDataClassValue);
+        bitmapDataClass && *bitmapDataClass) {
+        (*bitmapDataClass)->set("__construct", AvmConstructor([] {
+            auto bitmap = std::make_shared<AvmObject>();
+            auto pixels = std::make_shared<QHash<quint64, uint32_t>>();
+            bitmap->set("width", 0.);
+            bitmap->set("height", 0.);
+            bitmap->set("transparent", true);
+            bitmap->set("fillColor", 0.);
+            bitmap->set("fillRect", AvmFunction([bitmap, pixels](const std::vector<double> &v) {
+                if (v.size() < 5)
+                    return 0.;
+                const auto x = int(v[0]), y = int(v[1]), w = std::max(0, int(v[2])), h = std::max(0, int(v[3]));
+                const auto color = uint32_t(v[4]);
+                for (int yy = y; yy < y + h; ++yy)
+                    for (int xx = x; xx < x + w; ++xx)
+                        pixels->insert((quint64(uint32_t(yy)) << 32) | uint32_t(xx), color);
+                return 0.;
+            }));
+            bitmap->set("setPixel32", AvmFunction([pixels](const std::vector<double> &v) {
+                if (v.size() >= 3)
+                    pixels->insert((quint64(uint32_t(int(v[1]))) << 32) | uint32_t(int(v[0])), uint32_t(v[2]));
+                return 0.;
+            }));
+            bitmap->set("getPixel32", AvmFunction([pixels](const std::vector<double> &v) {
+                if (v.size() < 2)
+                    return 0.;
+                const auto key = (quint64(uint32_t(int(v[1]))) << 32) | uint32_t(int(v[0]));
+                return double(pixels->value(key, 0));
+            }));
+            return bitmap;
+        }));
+    }
     if (!global->contains("flash.events::Event"))
         global->set("flash.events::Event", global->get("Event"));
     auto event = std::get<AvmObjectPtr>(global->get("Event"));
@@ -1702,6 +1736,11 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     }
                     return 0.;
                 }));
+            } else if (property == "BitmapData" && instance) {
+                instance->set("width", constructorArgs.size() > 0 ? constructorArgs[0] : AvmValue(0.));
+                instance->set("height", constructorArgs.size() > 1 ? constructorArgs[1] : AvmValue(0.));
+                if (constructorArgs.size() > 2)
+                    instance->set("fillColor", constructorArgs[2]);
             }
                 stack.emplace_back(std::move(instance));
                 break;

@@ -15,6 +15,7 @@ Native SWF Runner roadmap
 [x] Add ByteArray read/write/position compatibility support.
 [x] Add Matrix construction and basic transform methods.
 [x] Add ColorTransform construction, identity, and concat methods.
+[x] Add BitmapData pixel storage, fillRect, setPixel32, and getPixel32 support.
 [x] Add sound playback and sound completion callbacks.
 [x] Serialize AVM2 heap, display tree, and timer metadata in save states.
 [ ] Restore timer callbacks and pending event queues in save states.

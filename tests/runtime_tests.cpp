@@ -380,6 +380,17 @@ int main(int argc, char **argv) {
             check(nsr::avmNumber(colorTransform->get("redMultiplier")) == 2. &&
                       nsr::avmNumber(colorTransform->get("redOffset")) == 4.,
                   "ColorTransform concat failed");
+            auto bitmapAbc = abc;
+            bitmapAbc.names.resize(2);
+            bitmapAbc.names[1] = "flash.display::BitmapData";
+            nsr::Avm2Interpreter bitmapInterpreter(bitmapAbc);
+            auto bitmapData = std::get<nsr::AvmObjectPtr>(bitmapInterpreter.run(timerBody));
+            nsr::avmCall(bitmapData->get("setPixel32"), {2., 3., double(0xff112233u)});
+            check(nsr::avmNumber(nsr::avmCall(bitmapData->get("getPixel32"), {2., 3.})) == 0xff112233,
+                  "BitmapData pixel round-trip failed");
+            nsr::avmCall(bitmapData->get("fillRect"), {0., 0., 2., 2., double(0xffaabbccu)});
+            check(nsr::avmNumber(nsr::avmCall(bitmapData->get("getPixel32"), {1., 1.})) == 0xffaabbcc,
+                  "BitmapData fillRect failed");
             auto soundAbc = abc;
             soundAbc.names.resize(2);
             soundAbc.names[1] = "flash.media::Sound";
