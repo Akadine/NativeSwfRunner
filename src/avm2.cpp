@@ -1028,6 +1028,16 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             button->set("enabled", true);
             button->set("useHandCursor", true);
             button->set("trackAsMenu", false);
+            button->set("state", QString("up"));
+            button->set("focusRect", true);
+            button->set("tabEnabled", true);
+            button->set("setState", AvmFunction([button](const std::vector<double> &v) {
+                button->set("state", v.empty() ? AvmValue(QString("up"))
+                                                 : AvmValue(v[0] <= 0. ? QString("up")
+                                                                     : v[0] == 1. ? QString("over")
+                                                                                 : QString("down")));
+                return 0.;
+            }));
             button->set("stop", AvmFunction([](const std::vector<double> &) { return 0.; }));
             return button;
         }));

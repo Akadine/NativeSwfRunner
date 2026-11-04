@@ -411,8 +411,9 @@ int main(int argc, char **argv) {
             nsr::Avm2Interpreter buttonInterpreter(textAbc);
             auto button = std::get<nsr::AvmObjectPtr>(buttonInterpreter.run(textBody));
             button->set("enabled", false);
+            nsr::avmCall(button->get("setState"), {2.});
             check(!nsr::avmTruthy(button->get("enabled")) && button->contains("hitTestState") &&
-                      button->contains("useHandCursor"),
+                      button->contains("useHandCursor") && nsr::avmString(button->get("state")) == "down",
                   "SimpleButton builtin construction failed");
             textAbc.names[1] = "flash.media::SoundTransform";
             nsr::Avm2Interpreter soundTransformInterpreter(textAbc);
