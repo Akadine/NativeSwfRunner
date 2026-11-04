@@ -81,12 +81,10 @@ class Avm2Interpreter {
                  AvmObjectPtr receiver = {}) const;
     size_t dispatchGlobalEvent(const QString &event,
                                const std::vector<double> &arguments = {}) const;
+    void queueGlobalEvent(QString event, std::vector<double> arguments = {}) const;
+    size_t drainQueuedEvents() const;
     bool bootstrapDocumentClass(const QString &name) const;
-    void advanceTimers(double seconds) const {
-        if (seconds > 0.)
-            elapsedSeconds += seconds;
-        timers.advance(seconds);
-    }
+    void advanceTimers(double seconds) const;
     std::optional<uint64_t> takeFrameRequest() const {
         auto request = requestedFrame;
         requestedFrame.reset();
@@ -104,6 +102,11 @@ class Avm2Interpreter {
     mutable std::vector<AvmClassPtr> runtimeClasses;
     mutable TimerScheduler timers;
     mutable double elapsedSeconds = 0.;
+    struct PendingEvent {
+        QString name;
+        std::vector<double> arguments;
+    };
+    mutable std::vector<PendingEvent> pendingEvents;
 };
 
 double avmNumber(const AvmValue &value);

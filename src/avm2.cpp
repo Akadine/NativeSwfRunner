@@ -2025,6 +2025,28 @@ size_t Avm2Interpreter::dispatchGlobalEvent(const QString &event,
     return delivered;
 }
 
+void Avm2Interpreter::queueGlobalEvent(QString event, std::vector<double> arguments) const {
+    if (event.isEmpty() || pendingEvents.size() >= 4096)
+        return;
+    pendingEvents.push_back({std::move(event), std::move(arguments)});
+}
+
+size_t Avm2Interpreter::drainQueuedEvents() const {
+    auto events = std::move(pendingEvents);
+    pendingEvents.clear();
+    size_t delivered = 0;
+    for (const auto &event : events)
+        delivered += dispatchGlobalEvent(event.name, event.arguments);
+    return delivered;
+}
+
+void Avm2Interpreter::advanceTimers(double seconds) const {
+    if (seconds > 0.)
+        elapsedSeconds += seconds;
+    timers.advance(seconds);
+    drainQueuedEvents();
+}
+
 bool Avm2Interpreter::bootstrapDocumentClass(const QString &name) const {
     if (name.isEmpty() || !globalState)
         return false;
@@ -2056,6 +2078,14 @@ QJsonObject Avm2Interpreter::snapshot() const {
     if (requestedFrame)
         result.insert("requestedFrame", double(*requestedFrame));
     result.insert("timers", timers.snapshot());
+    QJsonArray events;
+    for (const auto &event : pendingEvents) {
+        QJsonArray args;
+        for (const auto value : event.arguments)
+            args.append(value);
+        events.append(QJsonObject{{"name", event.name}, {"arguments", args}});
+    }
+    result.insert("pendingEvents", events);
     result.insert("global", globalState ? globalState->snapshot() : QJsonObject{});
     return result;
 }
@@ -2070,6 +2100,17 @@ void Avm2Interpreter::restoreSnapshot(const QJsonObject &snapshot) const {
         else
             requestedFrame.reset();
         timers.restoreSnapshot(snapshot.value("timers").toArray());
+        pendingEvents.clear();
+        for (const auto &value : snapshot.value("pendingEvents").toArray()) {
+            const auto object = value.toObject();
+            const auto name = object.value("name").toString();
+            if (name.isEmpty() || pendingEvents.size() >= 4096)
+                continue;
+            std::vector<double> arguments;
+            for (const auto argument : object.value("arguments").toArray())
+                arguments.push_back(argument.toDouble());
+            pendingEvents.push_back({name, std::move(arguments)});
+        }
         globalState->restoreSnapshot(snapshot.value("global").toObject());
     } else {
         globalState->restoreSnapshot(snapshot);

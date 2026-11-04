@@ -342,6 +342,14 @@ int main(int argc, char **argv) {
             nsr::avmCall(timer->get("start"), {});
             check(timerInterpreter.snapshot().value("timers").toArray().size() == 1,
                   "AVM2 timer metadata was not included in the runtime snapshot");
+            timerInterpreter.queueGlobalEvent("queuedTest", {7.});
+            const auto queuedState = timerInterpreter.snapshot();
+            check(queuedState.value("pendingEvents").toArray().size() == 1,
+                  "Pending AVM2 event was not serialized");
+            timerInterpreter.restoreSnapshot(queuedState);
+            timerInterpreter.advanceTimers(0.);
+            check(timerInterpreter.snapshot().value("pendingEvents").toArray().isEmpty(),
+                  "Restored pending AVM2 event was not drained");
             timerInterpreter.advanceTimers(.011);
             check(timerEvents == 1 && nsr::avmNumber(timer->get("currentCount")) == 1. &&
                       nsr::avmTruthy(timer->get("running")),
