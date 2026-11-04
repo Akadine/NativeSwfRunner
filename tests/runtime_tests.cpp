@@ -41,6 +41,19 @@ int main(int argc, char **argv) {
             check(std::holds_alternative<std::monostate>(nsr::avmJsonParse("{bad")),
                   "Malformed JSON was accepted");
         }
+        {
+            auto target = std::make_shared<nsr::AvmObject>();
+            bool sawEvent = false;
+            target->addEventListener("click", nsr::AvmEventFunction([&](const nsr::AvmObjectPtr &event) {
+                sawEvent = event && nsr::avmString(event->get("type")) == "click" &&
+                           std::get<nsr::AvmObjectPtr>(event->get("target")) == target;
+                event->set("propagationStopped", true);
+                event->set("defaultPrevented", true);
+                return 0.;
+            }));
+            check(target->dispatchEvent("click") == 1 && sawEvent,
+                  "Event object listener dispatch failed");
+        }
         QString dir = QString::fromLocal8Bit(argv[1]);
         QTemporaryDir libraryRoot;
         check(libraryRoot.isValid(), "Temporary SWF library unavailable");

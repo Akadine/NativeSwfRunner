@@ -17,9 +17,10 @@ class AvmClass;
 using AvmObjectPtr = std::shared_ptr<AvmObject>;
 using AvmClassPtr = std::shared_ptr<AvmClass>;
 using AvmFunction = std::function<double(const std::vector<double> &)>;
+using AvmEventFunction = std::function<double(const AvmObjectPtr &)>;
 using AvmConstructor = std::function<AvmObjectPtr()>;
 using AvmValue = std::variant<std::monostate, std::nullptr_t, double, bool, QString, AvmObjectPtr,
-                              AvmFunction, AvmConstructor>;
+                              AvmFunction, AvmEventFunction, AvmConstructor>;
 
 class AvmObject : public std::enable_shared_from_this<AvmObject> {
   public:
@@ -34,6 +35,7 @@ class AvmObject : public std::enable_shared_from_this<AvmObject> {
     bool containsDictionaryValue(const AvmValue &key) const;
     void removeDictionaryValue(const AvmValue &key);
     void addEventListener(const QString &event, AvmFunction listener);
+    void addEventListener(const QString &event, AvmEventFunction listener);
     void removeEventListener(const QString &event);
     bool hasEventListener(const QString &event) const;
     void removeChildren();
@@ -61,6 +63,7 @@ class AvmObject : public std::enable_shared_from_this<AvmObject> {
     QHash<QString, AvmValue> properties;
     QHash<QString, AvmValue> dictionaryProperties;
     QHash<QString, QVector<AvmFunction>> listeners;
+    QHash<QString, QVector<AvmEventFunction>> eventListeners;
     QVector<AvmObjectPtr> children;
     std::weak_ptr<AvmObject> parent;
     AvmClassPtr classType;

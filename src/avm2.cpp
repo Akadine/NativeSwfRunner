@@ -199,6 +199,12 @@ void AvmObject::addEventListener(const QString &event, AvmFunction listener) {
     listeners[event].push_back(std::move(listener));
 }
 
+void AvmObject::addEventListener(const QString &event, AvmEventFunction listener) {
+    if (event.isEmpty() || !listener)
+        return;
+    eventListeners[event].push_back(std::move(listener));
+}
+
 void AvmObject::removeEventListener(const QString &event) {
     listeners.remove(event);
 }
@@ -218,6 +224,27 @@ void AvmObject::removeChildren() {
 
 size_t AvmObject::dispatchEvent(const QString &event, const std::vector<double> &arguments,
                                 bool capture) {
+    auto eventObject = std::make_shared<AvmObject>();
+    eventObject->set("type", event);
+    eventObject->set("target", shared_from_this());
+    eventObject->set("bubbles", true);
+    eventObject->set("cancelable", true);
+    eventObject->set("defaultPrevented", false);
+    eventObject->set("propagationStopped", false);
+    eventObject->set("immediatePropagationStopped", false);
+    eventObject->set("preventDefault", AvmFunction([eventObject](const std::vector<double> &) {
+        eventObject->set("defaultPrevented", true);
+        return 0.;
+    }));
+    eventObject->set("stopPropagation", AvmFunction([eventObject](const std::vector<double> &) {
+        eventObject->set("propagationStopped", true);
+        return 0.;
+    }));
+    eventObject->set("stopImmediatePropagation", AvmFunction([eventObject](const std::vector<double> &) {
+        eventObject->set("propagationStopped", true);
+        eventObject->set("immediatePropagationStopped", true);
+        return 0.;
+    }));
     if (capture) {
         size_t delivered = 0;
         if (const auto owner = parent.lock())
@@ -231,6 +258,12 @@ size_t AvmObject::dispatchEvent(const QString &event, const std::vector<double> 
                 Logger::global().scoped("avm2.event").debug(
                     event.toStdString() + " listener rejected: " + error.what());
             }
+        }
+        for (const auto &callback : eventListeners.value(event)) {
+            callback(eventObject);
+            ++delivered;
+            if (avmTruthy(eventObject->get("immediatePropagationStopped")))
+                break;
         }
         return delivered;
     }
@@ -246,6 +279,14 @@ size_t AvmObject::dispatchEvent(const QString &event, const std::vector<double> 
                 .debug(event.toStdString() + " listener rejected: " + error.what());
         }
     }
+    for (const auto &callback : eventListeners.value(event)) {
+        callback(eventObject);
+        ++delivered;
+        if (avmTruthy(eventObject->get("immediatePropagationStopped")))
+            break;
+    }
+    if (avmTruthy(eventObject->get("propagationStopped")))
+        return delivered;
     if (const auto owner = parent.lock())
         delivered += owner->dispatchEvent(event, arguments);
     return delivered;
@@ -388,6 +429,10 @@ QString avmString(const AvmValue &value) {
 AvmValue avmCall(const AvmValue &value, const std::vector<AvmValue> &args) {
     auto function = std::get_if<AvmFunction>(&value);
     if (!function) {
+        if (const auto eventFunction = std::get_if<AvmEventFunction>(&value))
+            return (*eventFunction)({});
+    }
+    if (!function) {
         if (std::holds_alternative<std::monostate>(value) ||
             std::holds_alternative<AvmObjectPtr>(value))
             return 0.; // Keep unresolved optional/native callbacks non-fatal.
@@ -397,7 +442,8 @@ AvmValue avmCall(const AvmValue &value, const std::vector<AvmValue> &args) {
                           : std::holds_alternative<bool>(value) ? "boolean"
                           : std::holds_alternative<QString>(value) ? "string"
                           : std::holds_alternative<AvmObjectPtr>(value) ? "object"
-                                                                         : "constructor";
+                          : std::holds_alternative<AvmEventFunction>(value) ? "event function"
+                                                                             : "constructor";
         fail(QString("AVM2 value is not callable (%1)").arg(kind));
     }
     std::vector<double> numeric;
@@ -2234,6 +2280,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         Logger::global()
                             .scoped("avm2.event")
                             .debug("registered " + event.toStdString());
+                    } else if (const auto callback = std::get_if<AvmEventFunction>(&args[1])) {
+                        (*object)->addEventListener(event, *callback);
                     } else {
                         Logger::global()
                             .scoped("avm2.event")

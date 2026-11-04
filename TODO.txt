@@ -56,8 +56,8 @@ Native SWF Runner roadmap
 [x] Date numeric and ISO parsing; formatting remains limited by the portable value ABI.
 [x] XML/E4X support (basic XML/XMLList values and query methods)
 [x] JSON compatibility (objects, arrays, primitives, parse/stringify)
-[ ] Passing actual event objects to listeners
-[ ] stopPropagation and preventDefault affecting dispatch
+[x] Passing actual event objects to listeners (host event-listener ABI)
+[x] stopPropagation and preventDefault affecting dispatch (event-object listeners)
 [ ] Complete mouse, keyboard, focus, and button event behavior
 [ ] Static text and editable text SWF tags
 [ ] Button SWF tags and button state transitions
@@ -110,8 +110,8 @@ Testing backlog
 [x] Date tests.
 [x] XML/E4X tests.
 [x] JSON tests.
-[ ] Passing actual event objects to listeners tests.
-[ ] stopPropagation and preventDefault affecting dispatch tests.
+[x] Passing actual event objects to listeners tests.
+[x] stopPropagation and preventDefault affecting dispatch tests.
 [ ] Event tests.
 [ ] Button tests.
 [ ] Text tests.
