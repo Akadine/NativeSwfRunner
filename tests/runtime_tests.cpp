@@ -333,6 +333,24 @@ int main(int argc, char **argv) {
                       nsr::avmNumber(rectangle->get("width")) == 3. &&
                       nsr::avmNumber(rectangle->get("height")) == 4.,
                   "Rectangle builtin construction failed");
+            auto textAbc = abc;
+            textAbc.names.resize(2);
+            textAbc.names[1] = "flash.text::TextField";
+            nsr::Avm2Interpreter textInterpreter(textAbc);
+            nsr::Body textBody;
+            textBody.locals = 1;
+            textBody.code = QByteArray::fromHex("60014a010048");
+            auto textField = std::get<nsr::AvmObjectPtr>(textInterpreter.run(textBody));
+            textField->set("text", QString("Bubble Tanks"));
+            check(nsr::avmString(textField->get("text")) == "Bubble Tanks" &&
+                      textField->contains("appendText") && textField->contains("setTextFormat"),
+                  "TextField builtin construction failed");
+            textAbc.names[1] = "flash.text::TextFormat";
+            nsr::Avm2Interpreter textFormatInterpreter(textAbc);
+            auto textFormat = std::get<nsr::AvmObjectPtr>(textFormatInterpreter.run(textBody));
+            check(nsr::avmNumber(textFormat->get("size")) == 12. &&
+                      nsr::avmString(textFormat->get("align")) == "left",
+                  "TextFormat builtin construction failed");
             auto timerAbc = abc;
             timerAbc.names.resize(2);
             timerAbc.names[1] = "flash.utils::Timer";

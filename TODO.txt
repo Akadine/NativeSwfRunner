@@ -19,6 +19,7 @@ Native SWF Runner roadmap
 [x] Add offline-safe URLRequest, URLVariables, and URLLoader compatibility support.
 [x] Add offline-safe Loader/contentLoaderInfo compatibility support.
 [x] Add safe LocalConnection connect/send/close compatibility support.
+[x] Add TextField and TextFormat construction and common property compatibility.
 [x] Add sound playback and sound completion callbacks.
 [x] Serialize AVM2 heap, display tree, and timer metadata in save states.
 [x] Restore registered timer callbacks from save states within the active runner process.

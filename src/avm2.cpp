@@ -422,6 +422,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                              QString("flash.display::Bitmap"),
                              QString("flash.display::SimpleButton"),
                              QString("flash.display::Stage"),
+                             QString("flash.text::TextField"),
+                             QString("flash.text::TextFormat"),
                              QString("flash.media::Sound"),
                              QString("flash.media::SoundChannel"),
                              QString("flash.media::SoundTransform"),
@@ -807,6 +809,41 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         installDisplayBuiltin("MovieClip", true);
     if (!global->contains("flash.display::MovieClip"))
         global->set("flash.display::MovieClip", global->get("MovieClip"));
+    const auto textFieldClassValue = global->get("TextField");
+    if (const auto textFieldClass = std::get_if<AvmObjectPtr>(&textFieldClassValue);
+        textFieldClass && *textFieldClass) {
+        (*textFieldClass)->set("__construct", AvmConstructor([] {
+            auto field = std::make_shared<AvmObject>();
+            field->set("text", QString());
+            field->set("htmlText", QString());
+            field->set("type", QString("dynamic"));
+            field->set("selectable", true);
+            field->set("multiline", false);
+            field->set("wordWrap", false);
+            field->set("autoSize", QString("none"));
+            field->set("appendText", AvmFunction([field](const std::vector<double> &) {
+                field->set("text", avmString(field->get("text")));
+                return 0.;
+            }));
+            field->set("setTextFormat", AvmFunction([](const std::vector<double> &) { return 0.; }));
+            field->set("getTextFormat", AvmFunction([](const std::vector<double> &) { return 0.; }));
+            return field;
+        }));
+    }
+    const auto textFormatClassValue = global->get("TextFormat");
+    if (const auto textFormatClass = std::get_if<AvmObjectPtr>(&textFormatClassValue);
+        textFormatClass && *textFormatClass) {
+        (*textFormatClass)->set("__construct", AvmConstructor([] {
+            auto format = std::make_shared<AvmObject>();
+            format->set("font", QString());
+            format->set("size", 12.);
+            format->set("color", 0.);
+            format->set("bold", false);
+            format->set("italic", false);
+            format->set("align", QString("left"));
+            return format;
+        }));
+    }
     if (!global->contains("stage")) {
         auto stage = std::make_shared<AvmObject>();
         stage->set("stageWidth", 650.);
