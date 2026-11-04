@@ -261,6 +261,23 @@ int main(int argc, char **argv) {
             timerInterpreter.advanceTimers(.025);
             check(timerEvents == 1 && !nsr::avmTruthy(timer->get("running")),
                   "Timer stop behavior failed");
+            auto soundAbc = abc;
+            soundAbc.names.resize(2);
+            soundAbc.names[1] = "flash.media::Sound";
+            nsr::Avm2Interpreter soundInterpreter(soundAbc);
+            nsr::Body soundBody;
+            soundBody.locals = 1;
+            soundBody.code = QByteArray::fromHex("60014a010048");
+            auto soundObject = std::get<nsr::AvmObjectPtr>(soundInterpreter.run(soundBody));
+            int soundEvents = 0;
+            soundObject->addEventListener("soundComplete", [&soundEvents](const std::vector<double> &) {
+                ++soundEvents;
+                return 0.;
+            });
+            nsr::avmCall(soundObject->get("play"), {});
+            soundInterpreter.advanceTimers(.05);
+            check(soundEvents == 1 && soundObject->contains("channel"),
+                  "Sound completion callback failed");
             auto displayAbc = abc;
             displayAbc.names.resize(4);
             displayAbc.names[1] = "flash.display::Sprite";
