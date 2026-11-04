@@ -214,7 +214,13 @@ void Session::save(const QString &path) const {
                       {"speed", speed},
                       {"width", resolution.width()},
                       {"height", resolution.height()},
+                      {"focused", focused},
                       {"paused", paused}};
+    QJsonArray inputState;
+    for (const auto &event : input)
+        inputState.append(QJsonObject{{"type", event.type}, {"x", event.x}, {"y", event.y},
+                                      {"pressed", event.pressed}});
+    state.insert("input", inputState);
     QJsonArray avm2State;
     for (const auto &runtime : avm2Runtimes)
         avm2State.append(runtime->snapshot());
@@ -269,7 +275,13 @@ void Session::restore(const QString &path) {
     restored.fractional = fraction;
     restored.speed = rate;
     restored.resolution = {width, height};
+    restored.focused = o["focused"].isBool() ? o["focused"].toBool() : true;
     restored.paused = o["paused"].toBool();
+    for (const auto &value : o.value("input").toArray()) {
+        const auto event = value.toObject();
+        restored.enqueueInput({event["type"].toString(), event["x"].toInt(), event["y"].toInt(),
+                               event["pressed"].toBool()});
+    }
     const auto avm2State = o.value("avm2").toArray();
     for (int i = 0; i < avm2State.size() && i < int(restored.avm2Runtimes.size()); ++i)
         restored.avm2Runtimes[size_t(i)]->restoreSnapshot(avm2State[i].toObject());

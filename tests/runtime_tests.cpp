@@ -78,6 +78,14 @@ int main(int argc, char **argv) {
             inputSession.advance(.01);
             check(inputSession.focused == false && inputSession.takeInput().empty(),
                   "Unfocused keyboard input was not consumed safely");
+            inputSession.pause();
+            inputSession.enqueueInput({"mouse", 4, 9, true});
+            const auto inputStatePath = libraryRoot.path() + "/input-state.nsstate";
+            inputSession.save(inputStatePath);
+            nsr::Session inputRestored;
+            inputRestored.restore(inputStatePath);
+            check(!inputRestored.focused && inputRestored.takeInput().size() == 1,
+                  "Save state did not preserve focus and queued input");
         }
         {
             QStringList records;
