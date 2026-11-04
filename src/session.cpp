@@ -211,13 +211,23 @@ void Session::advance(double seconds) {
                 name = event.type;
             }
             size_t delivered = 0;
-            for (const auto &runtime : avm2Runtimes)
-                delivered += runtime->dispatchGlobalEvent(
-                    name, {double(event.x), double(event.y), event.pressed ? 1. : 0.});
+            const auto pointerEvent = event.type == "mouse" || event.type == "mousemove";
+            for (const auto &runtime : avm2Runtimes) {
+                const std::vector<double> args{double(event.x), double(event.y),
+                                               event.pressed ? 1. : 0.};
+                delivered += pointerEvent
+                                 ? runtime->dispatchPointerEvent(name, event.x, event.y, args)
+                                 : runtime->dispatchGlobalEvent(name, args);
+            }
             if (!secondary.isEmpty())
-                for (const auto &runtime : avm2Runtimes)
-                    delivered += runtime->dispatchGlobalEvent(
-                        secondary, {double(event.x), double(event.y), event.pressed ? 1. : 0.});
+                for (const auto &runtime : avm2Runtimes) {
+                    const std::vector<double> args{double(event.x), double(event.y),
+                                                   event.pressed ? 1. : 0.};
+                    delivered += pointerEvent
+                                     ? runtime->dispatchPointerEvent(secondary, event.x, event.y,
+                                                                     args)
+                                     : runtime->dispatchGlobalEvent(secondary, args);
+                }
             if (delivered)
                 Logger::global()
                     .scoped("session.input")

@@ -1340,6 +1340,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                 object->set("currentFrame", std::max(1., frame - 1.));
                                 return 0.;
                             }));
+                eventTargets.push_back(object);
                 return object;
             }));
         global->set(name, std::move(klass));
@@ -3173,6 +3174,25 @@ size_t Avm2Interpreter::dispatchGlobalEvent(const QString &event,
         if (target && target != stageObject && target != globalState)
             delivered += target->dispatchEvent(event, arguments);
     return delivered;
+}
+
+size_t Avm2Interpreter::dispatchPointerEvent(const QString &event, double x, double y,
+                                             const std::vector<double> &arguments) const {
+    // Newest display instances are topmost. A target that exposes the
+    // standard hitTestPoint method receives the event and bubbles it through
+    // its parent chain; stage/global listeners remain the safe fallback.
+    for (auto it = eventTargets.crbegin(); it != eventTargets.crend(); ++it) {
+        const auto &target = *it;
+        if (!target || !avmTruthy(target->get("visible")) ||
+            !avmTruthy(target->get("mouseEnabled")))
+            continue;
+        const auto hitTest = target->get("hitTestPoint");
+        if (!std::holds_alternative<AvmFunction>(hitTest) ||
+            !avmTruthy(avmCall(hitTest, {x, y})))
+            continue;
+        return target->dispatchEvent(event, arguments);
+    }
+    return dispatchGlobalEvent(event, arguments);
 }
 
 void Avm2Interpreter::queueGlobalEvent(QString event, std::vector<double> arguments) const {

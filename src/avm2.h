@@ -98,6 +98,8 @@ class Avm2Interpreter {
                  AvmObjectPtr receiver = {}) const;
     size_t dispatchGlobalEvent(const QString &event,
                                const std::vector<double> &arguments = {}) const;
+    size_t dispatchPointerEvent(const QString &event, double x, double y,
+                                const std::vector<double> &arguments = {}) const;
     void queueGlobalEvent(QString event, std::vector<double> arguments = {}) const;
     size_t drainQueuedEvents() const;
     bool bootstrapDocumentClass(const QString &name) const;

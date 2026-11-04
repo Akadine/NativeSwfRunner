@@ -790,6 +790,14 @@ int main(int argc, char **argv) {
             check(nsr::avmNumber(nsr::avmCall(spriteObject->get("hitTestPoint"), {15., 5.})) == 1. &&
                       nsr::avmNumber(nsr::avmCall(spriteObject->get("hitTestPoint"), {55., 5.})) == 0.,
                   "Sprite hit testing failed");
+            int pointerEvents = 0;
+            spriteObject->addEventListener("mouseDown", [&pointerEvents](const std::vector<double> &) {
+                ++pointerEvents;
+                return 0.;
+            });
+            check(displayInterpreter.dispatchPointerEvent("mouseDown", 15., 5., {15., 5., 1.}) == 1 &&
+                      pointerEvents == 1,
+                  "Display-tree pointer targeting failed");
             spriteObject->set("rotation", 90.);
             nsr::avmCall(spriteObject->get("localToGlobal"), {1., 0.});
             check(std::abs(nsr::avmNumber(spriteObject->get("lastGlobalX")) - 10.) < 1e-6 &&
