@@ -43,6 +43,7 @@ Native SWF Runner roadmap
 [x] Add Sprite startDrag, startTouchDrag, stopDrag, and dragging state.
 [x] Add TextField selection, focus, and soft-keyboard compatibility state.
 [x] Add SimpleButton state, focus, and state-transition compatibility.
+[x] Add TextField editing helpers and basic line metrics.
 [x] Add sound playback and sound completion callbacks.
 [x] Serialize AVM2 heap, display tree, and timer metadata in save states.
 [x] Restore registered timer callbacks from save states within the active runner process.

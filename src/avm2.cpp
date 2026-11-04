@@ -1126,6 +1126,14 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 return 0.;
             }));
             field->set("requestSoftKeyboard", AvmFunction([](const std::vector<double> &) { return 0.; }));
+            field->set("replaceSelectedText", AvmFunction([field](const std::vector<double> &) {
+                field->set("selectionBeginIndex", field->get("selectionEndIndex"));
+                return 0.;
+            }));
+            field->set("getLineIndexAtPoint", AvmFunction([](const std::vector<double> &) { return 0.; }));
+            field->set("getLineLength", AvmFunction([field](const std::vector<double> &) {
+                return double(avmString(field->get("text")).size());
+            }));
             field->set("appendText", AvmFunction([field](const std::vector<double> &) {
                 field->set("text", avmString(field->get("text")));
                 return 0.;

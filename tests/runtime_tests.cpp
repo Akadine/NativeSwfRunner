@@ -398,6 +398,8 @@ int main(int argc, char **argv) {
             check(nsr::avmString(textField->get("text")) == "Bubble Tanks" &&
                       textField->contains("appendText") && textField->contains("setTextFormat") &&
                       textField->contains("defaultTextFormat") &&
+                      textField->contains("replaceSelectedText") &&
+                      nsr::avmNumber(nsr::avmCall(textField->get("getLineLength"), {0.})) == 12. &&
                       nsr::avmNumber(textField->get("selectionEndIndex")) == 6.,
                   "TextField builtin construction failed");
             textAbc.names[1] = "flash.text::TextFormat";
