@@ -527,6 +527,15 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             return bytes;
         }));
     }
+    const auto dictionaryClassValue = global->get("Dictionary");
+    if (const auto dictionaryClass = std::get_if<AvmObjectPtr>(&dictionaryClassValue);
+        dictionaryClass && *dictionaryClass) {
+        (*dictionaryClass)->set("__construct", AvmConstructor([] {
+            auto dictionary = std::make_shared<AvmObject>();
+            dictionary->set("weakKeys", false);
+            return dictionary;
+        }));
+    }
     const auto soundClassValue = global->get("Sound");
     if (const auto soundClass = std::get_if<AvmObjectPtr>(&soundClassValue);
         soundClass && *soundClass) {
@@ -693,6 +702,11 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                 {"ROLL_OUT", "rollOut"}});
     setConstants("KeyboardEvent", {{"KEY_DOWN", "keyDown"}, {"KEY_UP", "keyUp"}});
     setConstants("TimerEvent", {{"TIMER", "timer"}, {"TIMER_COMPLETE", "timerComplete"}});
+    setConstants("StageScaleMode", {{"SHOW_ALL", "showAll"}, {"NO_BORDER", "noBorder"},
+                                     {"EXACT_FIT", "exactFit"}, {"NO_SCALE", "noScale"}});
+    setConstants("StageAlign", {{"TOP", "T"}, {"BOTTOM", "B"}, {"LEFT", "L"},
+                                 {"RIGHT", "R"}, {"TOP_LEFT", "TL"}, {"TOP_RIGHT", "TR"},
+                                 {"BOTTOM_LEFT", "BL"}, {"BOTTOM_RIGHT", "BR"}});
     const auto keyboardValue = global->get("Keyboard");
     if (const auto keyboard = std::get_if<AvmObjectPtr>(&keyboardValue); keyboard && *keyboard) {
         (*keyboard)->set("LEFT", 37.);

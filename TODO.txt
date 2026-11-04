@@ -22,6 +22,7 @@ Native SWF Runner roadmap
 [x] Add TextField and TextFormat construction and common property compatibility.
 [x] Add SimpleButton state properties and SoundTransform defaults.
 [x] Add common Capabilities fields and safe Security policy methods.
+[x] Add Dictionary construction and StageScaleMode/StageAlign constants.
 [x] Add sound playback and sound completion callbacks.
 [x] Serialize AVM2 heap, display tree, and timer metadata in save states.
 [x] Restore registered timer callbacks from save states within the active runner process.

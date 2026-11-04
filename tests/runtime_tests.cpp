@@ -366,6 +366,13 @@ int main(int argc, char **argv) {
             check(nsr::avmNumber(soundTransform->get("volume")) == .5 &&
                       nsr::avmNumber(soundTransform->get("pan")) == 0.,
                   "SoundTransform builtin construction failed");
+            textAbc.names[1] = "flash.utils::Dictionary";
+            nsr::Avm2Interpreter dictionaryInterpreter(textAbc);
+            auto dictionary = std::get<nsr::AvmObjectPtr>(dictionaryInterpreter.run(textBody));
+            dictionary->set("answer", 42.);
+            check(nsr::avmNumber(dictionary->get("answer")) == 42. &&
+                      !nsr::avmTruthy(dictionary->get("weakKeys")),
+                  "Dictionary builtin construction failed");
             auto timerAbc = abc;
             timerAbc.names.resize(2);
             timerAbc.names[1] = "flash.utils::Timer";
