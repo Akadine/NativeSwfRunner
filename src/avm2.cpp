@@ -689,6 +689,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                              QString("flash.net::URLVariables"),
                              QString("flash.net::SharedObject"),
                              QString("flash.net::LocalConnection"),
+                             QString("flash.net::FileReference"),
+                             QString("flash.system::ApplicationDomain"),
                              QString("flash.system::Capabilities"),
                              QString("flash.system::Security"),
                              QString("flash.system::System"),
@@ -2580,6 +2582,11 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                            ((*object)->contains("data") || (*object)->contains("length"))) {
                     const auto request = std::get_if<AvmObjectPtr>(&args.front());
                     auto path = request && *request ? avmString((*request)->get("url")) : QString();
+                    if (path.startsWith("http://") || path.startsWith("https://")) {
+                        (*object)->set("error", QString("network access disabled"));
+                        (*object)->dispatchEvent("ioError");
+                        break;
+                    }
                     if (!QDir::isAbsolutePath(path) && !assetRoot.isEmpty())
                         path = QDir(assetRoot).filePath(path);
                     QFile file(path);
@@ -2597,11 +2604,16 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 } else if (property == "load" && !args.empty() && (*object)->contains("content")) {
                     const auto request = std::get_if<AvmObjectPtr>(&args.front());
                     auto path = request && *request ? avmString((*request)->get("url")) : QString();
+                    const auto infoValue = (*object)->get("contentLoaderInfo");
+                    const auto info = std::get_if<AvmObjectPtr>(&infoValue);
+                    if (path.startsWith("http://") || path.startsWith("https://")) {
+                        if (info && *info) (*info)->set("error", QString("network access disabled"));
+                        (*object)->dispatchEvent("ioError");
+                        break;
+                    }
                     if (!QDir::isAbsolutePath(path) && !assetRoot.isEmpty())
                         path = QDir(assetRoot).filePath(path);
                     QFile file(path);
-                    const auto infoValue = (*object)->get("contentLoaderInfo");
-                    const auto info = std::get_if<AvmObjectPtr>(&infoValue);
                     if (file.open(QIODevice::ReadOnly)) {
                         auto content = std::make_shared<AvmObject>();
                         content->set("url", path);
