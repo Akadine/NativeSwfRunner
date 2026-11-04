@@ -23,9 +23,9 @@ Testing backlog
 [x] Add AVM2 namespace and multiname property-resolution tests.
 [ ] Add nested exception, rethrow, and finally-handler tests.
 [x] Add tests for common built-ins: MovieClip, Sprite, Stage, Point, Rectangle, and Timer.
-[ ] Add keyboard and mouse input tests through the launcher/worker protocol.
+[x] Add keyboard and mouse input tests through the launcher/worker protocol.
 [ ] Add event bubbling, capture, listener removal, duplicate-listener, and ordering tests.
-[ ] Add focus and key-repeat input tests.
+[x] Add focus and key-repeat input tests.
 [x] Add gotoAndStop and gotoAndPlay timeline tests.
 [ ] Add frame-script and labeled-navigation tests.
 [x] Add nested timeline advancement tests after parent replacement and removal.
