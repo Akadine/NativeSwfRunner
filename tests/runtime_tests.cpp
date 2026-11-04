@@ -719,6 +719,9 @@ int main(int argc, char **argv) {
             nsr::avmCall(channel->get("stop"), {});
             check(nsr::avmTruthy(channel->get("stopped")) && channel->contains("soundTransform"),
                   "SoundChannel builtin construction failed");
+            nsr::avmCall(channel->get("setSoundTransform"), {0.5, -0.5});
+            check(nsr::avmNumber(channel->get("leftPeak")) > nsr::avmNumber(channel->get("rightPeak")),
+                  "SoundChannel peak transform failed");
             nsr::avmCall(soundObject->get("play"), {});
             auto stoppedChannel = std::get<nsr::AvmObjectPtr>(soundObject->get("channel"));
             nsr::avmCall(stoppedChannel->get("stop"), {});
@@ -738,6 +741,9 @@ int main(int argc, char **argv) {
                       spriteObject->contains("hitTestPoint") && spriteObject->contains("transform") &&
                       spriteObject->contains("filters") && spriteObject->contains("scale9Grid"),
                   "Sprite builtin construction failed");
+            nsr::avmCall(spriteObject->get("applyFilters"), {2.});
+            check(nsr::avmNumber(spriteObject->get("filterCount")) == 2.,
+                  "DisplayObject filter state failed");
             spriteObject->set("width", 20.);
             spriteObject->set("height", 10.);
             spriteObject->set("x", 10.);

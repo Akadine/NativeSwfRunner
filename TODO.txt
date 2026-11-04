@@ -82,6 +82,8 @@ Native SWF Runner roadmap
 [x] TextField restrict/maxChars/password state
 [x] Diagnostic rendering for unsupported text/edit/button SWF characters
 [x] HTML TextField metric normalization
+[x] DisplayObject filter state tracking
+[x] SoundChannel peak updates from pan/volume
 [x] Passing actual event objects to listeners (host event-listener ABI)
 [x] stopPropagation and preventDefault affecting dispatch (event-object listeners)
 [ ] Complete mouse, keyboard, focus, and button event behavior

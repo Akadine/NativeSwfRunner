@@ -834,6 +834,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                                auto transform = std::get<AvmObjectPtr>(channel->get("soundTransform"));
                                                transform->set("volume", v[0]);
                                                transform->set("pan", v[1]);
+                                               channel->set("leftPeak", std::max(0., v[0] * (1. - std::max(0., v[1]))));
+                                               channel->set("rightPeak", std::max(0., v[0] * (1. + std::min(0., v[1]))));
                                            }
                                            return 0.;
                                        }));
@@ -888,6 +890,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     auto transform = std::get<AvmObjectPtr>(channel->get("soundTransform"));
                     transform->set("volume", v[0]);
                     transform->set("pan", v[1]);
+                    channel->set("leftPeak", std::max(0., v[0] * (1. - std::max(0., v[1]))));
+                    channel->set("rightPeak", std::max(0., v[0] * (1. + std::min(0., v[1]))));
                 }
                 return 0.;
             }));
@@ -1139,6 +1143,11 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 object->set("cacheAsBitmap", false);
                 object->set("blendMode", QString("normal"));
                 object->set("filters", std::make_shared<AvmObject>());
+                object->set("filterCount", 0.);
+                object->set("applyFilters", AvmFunction([object](const std::vector<double> &v) {
+                    object->set("filterCount", v.empty() ? 0. : std::max(0., v[0]));
+                    return 0.;
+                }));
                 object->set("scale9Grid", std::monostate{});
                 object->set("scrollRect", std::monostate{});
                 object->set("mask", std::monostate{});
