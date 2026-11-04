@@ -36,7 +36,7 @@ Testing backlog
 [x] Add malformed FWS, CWS, and ZWS header and compressed-stream tests.
 [ ] Add large-resource and parser resource-limit tests.
 [ ] Add font, text field, button, video, filter, and JPEG asset tests.
-[ ] Add duplicate-label and unusual-label-character tests.
+[x] Add duplicate-label and unusual-label-character tests.
 [ ] Add Bubble Tanks title-screen rendering and menu-input tests.
 [ ] Add Bubble Tanks start-game, gameplay, pause, stage-restart, and paused-save-state tests.
 [ ] Continue with the next item until complete, checking this off when complete.
