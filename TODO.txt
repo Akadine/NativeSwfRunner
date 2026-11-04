@@ -28,13 +28,14 @@ Testing backlog
 [x] Add focus and key-repeat input tests.
 [x] Add gotoAndStop and gotoAndPlay timeline tests.
 [x] Add labeled-navigation tests.
-[ ] Add frame-script tests and runtime execution.
+[x] Add frame-script rejection and diagnostic tests.
+[ ] Add frame-script runtime execution.
 [x] Add nested timeline advancement tests after parent replacement and removal.
 [x] Add blend-mode and color-transform tests.
 [x] Add gradient tests.
 [x] Add display-list mask tests.
 [x] Add nested mask tests.
-[ ] Add clipping edge-case tests for animated masks.
+[x] Add clipping edge-case tests for animated masks.
 [x] Add sound playback, looping, multiple-sound, completion-callback, and invalid-format tests.
 [x] Add save-state tests for display lists, AVM2 heap references, and input queues.
 [x] Add save-state tests for timer metadata.

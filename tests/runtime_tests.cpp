@@ -669,6 +669,13 @@ int main(int argc, char **argv) {
                   s.movie->sprites[70].frames.front().value(1).clipDepth == 2 &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "Nested display-list mask demo was not playable or renderable");
+        s.open(dir + "/animated-mask-demo.swf");
+        check(s.playable && s.movie->swf.frames == 2 && s.movie->sprites.contains(80) &&
+                  s.movie->sprites[80].frames.size() == 2 &&
+                  s.movie->sprites[80].frames[0].value(1).clipDepth == 2 &&
+                  !s.movie->render(0, {650, 550}).isNull() &&
+                  !s.movie->render(1, {650, 550}).isNull(),
+              "Animated display-list mask demo was not playable or renderable");
         s.open(dir + "/bad-abc-demo.swf");
         check(!s.playable && s.paused && !s.movie->warnings.isEmpty(),
               "Malformed ABC demo was accepted as playable");
