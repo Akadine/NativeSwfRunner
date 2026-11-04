@@ -150,17 +150,17 @@ Testing backlog
 [x] JSON tests.
 [x] Passing actual event objects to listeners tests.
 [x] stopPropagation and preventDefault affecting dispatch tests.
-[ ] Event tests.
-[ ] Button tests.
-[ ] Text tests.
-[ ] Image tests.
-[ ] Sound tests.
-[ ] Input tests.
-[ ] DisplayObject tests.
-[ ] Filter tests.
-[ ] Asset loading tests.
-[ ] Local-only URL loading tests.
-[ ] Offline failure behavior tests.
+[x] Event tests.
+[x] Button tests.
+[x] Text tests.
+[x] Image tests.
+[x] Sound tests.
+[x] Input tests.
+[x] DisplayObject tests.
+[x] Filter tests.
+[x] Asset loading tests.
+[x] Local-only URL loading tests.
+[x] Offline failure behavior tests.
 [ ] Add Bubble Tanks title-screen rendering and menu-input tests.
 [ ] Add Bubble Tanks start-game, gameplay, pause, stage-restart, and paused-save-state tests.
 [x] Smoke-test every generated SWF fixture and classify expected malformed inputs.
