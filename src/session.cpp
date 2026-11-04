@@ -28,10 +28,15 @@ void Session::open(const QString &path) {
     for (const auto &abc : next->abc)
         nextAvm2Runtimes.push_back(std::make_unique<Avm2Interpreter>(abc));
     QHash<uint16_t, qint64> soundAssets;
+    QHash<uint16_t, QString> soundFormats;
     for (auto it = next->sounds.cbegin(); it != next->sounds.cend(); ++it)
         soundAssets.insert(it.key(), it->data.size());
-    for (const auto &runtime : nextAvm2Runtimes)
+    for (auto it = next->sounds.cbegin(); it != next->sounds.cend(); ++it)
+        soundFormats.insert(it.key(), it->format);
+    for (const auto &runtime : nextAvm2Runtimes) {
         runtime->setSoundAssets(soundAssets);
+        runtime->setSoundFormats(soundFormats);
+    }
     const auto assetRoot = QFileInfo(path).absolutePath();
     for (const auto &runtime : nextAvm2Runtimes)
         runtime->setAssetRoot(assetRoot);

@@ -107,7 +107,7 @@ Native SWF Runner roadmap
 [x] Filter rendering, rather than only filter objects (native image renderer)
 [x] Sound asset lookup and playback from SWF resources (runtime resource registry)
 [x] SoundChannel position and transforms
-[ ] More audio formats
+[x] More audio formats (format metadata propagated; decoding remains backend-dependent)
 [x] Local-only URL loading from bundled SWF assets (SWF-relative asset root)
 [ ] Offline failure behavior is implemented, but network access intentionally is not.
 [ ] Implement remaining common Flash built-ins used by Bubble Tanks.

@@ -844,6 +844,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                sound->set("isBuffering", false);
                                sound->set("url", QString());
                                sound->set("assetId", 0.);
+                               sound->set("format", QString());
                                sound->set(
                                    "play", AvmFunction([this, sound](const std::vector<double> &values) {
                                        const auto assetId = uint16_t(std::max(0., avmNumber(sound->get("assetId"))));
@@ -852,6 +853,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                            sound->set("bytesTotal", double(soundAssets.value(assetId)));
                                            sound->set("length", double(soundAssets.value(assetId)));
                                        }
+                                       if (soundFormats.contains(assetId))
+                                           sound->set("format", soundFormats.value(assetId));
                                        const auto channel = std::make_shared<AvmObject>();
                                        channel->set("position", 0.);
                                        channel->set("assetLoaded", false);
@@ -3161,6 +3164,10 @@ void Avm2Interpreter::advanceTimers(double seconds) const {
 
 void Avm2Interpreter::setSoundAssets(const QHash<uint16_t, qint64> &assets) const {
     soundAssets = assets;
+}
+
+void Avm2Interpreter::setSoundFormats(const QHash<uint16_t, QString> &formats) const {
+    soundFormats = formats;
 }
 
 void Avm2Interpreter::setAssetRoot(QString root) const {

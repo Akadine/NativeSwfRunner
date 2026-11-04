@@ -103,6 +103,7 @@ class Avm2Interpreter {
     bool bootstrapDocumentClass(const QString &name) const;
     void advanceTimers(double seconds) const;
     void setSoundAssets(const QHash<uint16_t, qint64> &assets) const;
+    void setSoundFormats(const QHash<uint16_t, QString> &formats) const;
     void setAssetRoot(QString root) const;
     std::optional<uint64_t> takeFrameRequest() const {
         auto request = requestedFrame;
@@ -121,6 +122,7 @@ class Avm2Interpreter {
     mutable std::vector<AvmClassPtr> runtimeClasses;
     mutable TimerScheduler timers;
     mutable QHash<uint16_t, qint64> soundAssets;
+    mutable QHash<uint16_t, QString> soundFormats;
     mutable QString assetRoot;
     mutable double elapsedSeconds = 0.;
     struct PendingEvent {
