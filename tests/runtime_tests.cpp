@@ -422,6 +422,14 @@ int main(int argc, char **argv) {
               "Child frame 0 mismatch");
         check(s.movie->render(1, {650, 550}).pixelColor(210, 110) == QColor(55, 201, 235),
               "Single-frame parent froze child timeline");
+        s.open(dir + "/nested-replace-demo.swf");
+        check(s.playable && s.movie->swf.frames == 3 && s.movie->timeline.frames[1].isEmpty() &&
+                  !s.movie->timeline.frames[2].isEmpty(),
+              "Nested replace/remove demo timeline was not parsed");
+        check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235) &&
+                  s.movie->render(1, {650, 550}).pixelColor(110, 110) == QColor(24, 34, 52) &&
+                  !s.movie->render(2, {650, 550}).isNull(),
+              "Nested child failed after parent removal and replacement");
         s.open(dir + "/native-demo.swf");
         check(s.playable && s.compilation.compiled == 2, "Native demo not playable");
         s.speed = 2;

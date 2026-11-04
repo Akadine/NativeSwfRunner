@@ -23,6 +23,7 @@ tests/make_fixtures.py` to regenerate them.
 - `deep-nesting-demo.swf` checks the sprite nesting safety limit.
 - `nested-depth-demo.swf` checks several valid nested sprite levels render correctly.
 - `replace-depth-demo.swf` checks replacing a character at an existing depth.
+- `nested-replace-demo.swf` checks animated child rendering after parent removal and replacement.
 - `invalid-remove-demo.swf` checks safe handling of removing an empty display depth.
 - `frame-count-mismatch-demo.swf` checks rejection of inconsistent timeline metadata.
 - `background-change-demo.swf` checks timeline background changes across frames.
