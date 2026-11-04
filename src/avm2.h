@@ -5,6 +5,7 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QVector>
+#include <QStringList>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -28,6 +29,7 @@ class AvmObject : public std::enable_shared_from_this<AvmObject> {
     AvmValue get(const QString &name) const;
     void set(const QString &name, AvmValue value);
     bool contains(const QString &name) const;
+    QStringList propertyNames() const;
     void remove(const QString &name);
     void clear();
     void setDictionaryValue(const AvmValue &key, AvmValue value);

@@ -129,6 +129,10 @@ bool AvmObject::contains(const QString &name) const {
     return properties.contains(name);
 }
 
+QStringList AvmObject::propertyNames() const {
+    return properties.keys();
+}
+
 void AvmObject::remove(const QString &name) {
     properties.remove(name);
 }
@@ -2470,6 +2474,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         (*object)->set("defaultTextFormat", *format);
                 } else if (property == "getTextFormat" && (*object)->contains("defaultTextFormat")) {
                     result = (*object)->get("defaultTextFormat");
+                } else if (property == "toString" && avmTruthy((*object)->get("__urlVariables"))) {
+                    QStringList parts;
+                    for (const auto &name : (*object)->propertyNames())
+                        if (!name.startsWith("__"))
+                            parts << name + "=" + avmString((*object)->get(name));
+                    result = parts.join('&');
                 } else if ((property == "getBounds" || property == "getRect") && (*object)->contains("width")) {
                     auto bounds = std::make_shared<AvmObject>();
                     bounds->set("x", (*object)->get("x"));
@@ -2723,6 +2733,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 instance->set("data", std::monostate{});
                 instance->set("requestHeaders", std::make_shared<AvmObject>());
             } else if (property == "URLVariables" && instance) {
+                instance->set("__urlVariables", true);
                 if (!constructorArgs.empty() && std::holds_alternative<QString>(constructorArgs[0])) {
                     const auto query = std::get<QString>(constructorArgs[0]);
                     for (const auto &part : query.split('&', Qt::SkipEmptyParts)) {
