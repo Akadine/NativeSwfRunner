@@ -155,6 +155,13 @@ mask_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) + tag(32, square(23
              tag(26, bytes([70]) + u16(1) + u16(1) + matrix(2000, 2000) + u16(2)) +
              tag(26, bytes([6]) + u16(2) + u16(2) + matrix(2200, 2000)) + tag(1))
 (out/'mask-demo.swf').write_bytes(swf(movie(mask_tags)))
+nested_mask_sprite = tag(39, u16(70) + u16(1) +
+                         tag(26, bytes([70]) + u16(1) + u16(1) + matrix(0, 0) + u16(2)) +
+                         tag(26, bytes([6]) + u16(2) + u16(2) + matrix(400, 0)) + tag(1) + tag(0))
+nested_mask_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
+                    tag(32, square(235, 90, 55, 2)) + nested_mask_sprite +
+                    tag(26, bytes([6]) + u16(1) + u16(70) + matrix(2000, 2000)) + tag(1))
+(out/'nested-mask-demo.swf').write_bytes(swf(movie(nested_mask_tags)))
 bad_abc = tag(82, u32(0) + b'\0' + bytes([0xff, 0xff, 0xff]))
 (out/'bad-abc-demo.swf').write_bytes(swf(movie(bad_abc + base + tag(1))))
 avm1 = tag(12, bytes([0x96, 0x00, 0x00, 0x00]))

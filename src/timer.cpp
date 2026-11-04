@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <QJsonObject>
 
 namespace nsr {
 
@@ -43,6 +44,34 @@ void TimerScheduler::advance(double seconds) {
 
 void TimerScheduler::clear() {
     timers.clear();
+}
+
+QJsonArray TimerScheduler::snapshot() const {
+    QJsonArray result;
+    for (const auto &timer : timers)
+        if (!timer.cancelled)
+            result.append(QJsonObject{{"id", QString::number(timer.id)},
+                                      {"remaining", timer.remaining},
+                                      {"interval", timer.interval},
+                                      {"repeat", timer.repeat}});
+    return result;
+}
+
+void TimerScheduler::restoreSnapshot(const QJsonArray &state) {
+    timers.clear();
+    nextId = 1;
+    for (const auto &value : state) {
+        const auto object = value.toObject();
+        bool ok = false;
+        const auto id = object.value("id").toString().toULongLong(&ok);
+        const auto remaining = object.value("remaining").toDouble(-1);
+        const auto interval = object.value("interval").toDouble(-1);
+        if (!ok || !id || !std::isfinite(remaining) || !std::isfinite(interval) ||
+            remaining < 0 || interval <= 0 || !object.value("repeat").isBool())
+            continue;
+        timers.push_back({id, remaining, interval, object.value("repeat").toBool(), [] {}, false});
+        nextId = std::max(nextId, Id(id + 1));
+    }
 }
 
 } // namespace nsr

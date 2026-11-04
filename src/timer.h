@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <QJsonArray>
 #include <vector>
 
 namespace nsr {
@@ -15,6 +16,8 @@ class TimerScheduler {
     void cancel(Id id);
     void advance(double seconds);
     void clear();
+    QJsonArray snapshot() const;
+    void restoreSnapshot(const QJsonArray &state);
 
   private:
     struct Timer {

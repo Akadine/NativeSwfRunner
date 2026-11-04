@@ -33,10 +33,12 @@ Testing backlog
 [x] Add blend-mode and color-transform tests.
 [x] Add gradient tests.
 [x] Add display-list mask tests.
-[ ] Add clipping edge-case tests for nested and animated masks.
+[x] Add nested mask tests.
+[ ] Add clipping edge-case tests for animated masks.
 [x] Add sound playback, looping, multiple-sound, completion-callback, and invalid-format tests.
 [x] Add save-state tests for display lists, AVM2 heap references, and input queues.
-[ ] Add save-state tests for timers and pending events.
+[x] Add save-state tests for timer metadata.
+[ ] Add save-state tests for timer callback and pending-event restoration.
 [x] Add save/restore tests while paused and after frame navigation.
 [x] Add malformed FWS, CWS, and ZWS header and compressed-stream tests.
 [x] Add large-resource and parser resource-limit tests.

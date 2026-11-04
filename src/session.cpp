@@ -221,6 +221,7 @@ void Session::save(const QString &path) const {
         inputState.append(QJsonObject{{"type", event.type}, {"x", event.x}, {"y", event.y},
                                       {"pressed", event.pressed}});
     state.insert("input", inputState);
+    state.insert("timers", timers.snapshot());
     QJsonArray avm2State;
     for (const auto &runtime : avm2Runtimes)
         avm2State.append(runtime->snapshot());
@@ -282,6 +283,7 @@ void Session::restore(const QString &path) {
         restored.enqueueInput({event["type"].toString(), event["x"].toInt(), event["y"].toInt(),
                                event["pressed"].toBool()});
     }
+    restored.timers.restoreSnapshot(o.value("timers").toArray());
     const auto avm2State = o.value("avm2").toArray();
     for (int i = 0; i < avm2State.size() && i < int(restored.avm2Runtimes.size()); ++i)
         restored.avm2Runtimes[size_t(i)]->restoreSnapshot(avm2State[i].toObject());

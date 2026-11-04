@@ -551,6 +551,7 @@ int main(int argc, char **argv) {
         s.resolution = {1300, 1100};
         check(s.movie->render(s.tick, s.resolution).size() == QSize(1300, 1100),
               "Resolution mismatch");
+        s.scheduleTimer(2., true, [] {});
         QTemporaryDir tmp;
         check(tmp.isValid(), "Temporary directory failure");
         auto state = tmp.path() + "/test.nsstate";
@@ -558,6 +559,8 @@ int main(int argc, char **argv) {
         auto data = bytes(state);
         check(!data.contains("bytecode") && !data.contains("compiled"),
               "Save contains compiled data");
+        check(QJsonDocument::fromJson(data).object().value("timers").toArray().size() == 1,
+              "Save did not serialize pending timer metadata");
         nsr::Session restored;
         restored.restore(state);
         check(restored.tick == s.tick && restored.speed == s.speed &&
@@ -661,6 +664,11 @@ int main(int argc, char **argv) {
         check(s.playable && s.movie->timeline.frames.front().value(1).clipDepth == 2 &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "Display-list mask demo was not playable or renderable");
+        s.open(dir + "/nested-mask-demo.swf");
+        check(s.playable && s.movie->sprites.contains(70) &&
+                  s.movie->sprites[70].frames.front().value(1).clipDepth == 2 &&
+                  !s.movie->render(0, {650, 550}).isNull(),
+              "Nested display-list mask demo was not playable or renderable");
         s.open(dir + "/bad-abc-demo.swf");
         check(!s.playable && s.paused && !s.movie->warnings.isEmpty(),
               "Malformed ABC demo was accepted as playable");
