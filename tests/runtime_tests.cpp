@@ -248,6 +248,7 @@ int main(int argc, char **argv) {
             check(child->dispatchEvent("change") == 2 &&
                       eventOrder == QStringList{"child-1", "child-2"},
                   "AVM2 listener removal failed");
+            check(!parent->hasEventListener("change"), "Event listener presence tracking failed");
             parent->set("name", QString("root"));
             child->set("x", 17.);
             parent->set("metadata", child);
@@ -270,6 +271,10 @@ int main(int argc, char **argv) {
             check(parent->childAt(0) == child, "Display child swap failed");
             check(parent->removeChildAt(0) == child && parent->childCount() == 1,
                   "Display child removal failed");
+            parent->removeChildren();
+            check(parent->childCount() == 0 &&
+                      std::holds_alternative<std::monostate>(secondChild->get("parent")),
+                  "Display removeChildren failed");
             object->set("add", nsr::AvmFunction([](const std::vector<double> &values) {
                             return values.size() == 2 ? values[0] + values[1] : -1.;
                         }));

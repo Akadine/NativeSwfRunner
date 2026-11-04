@@ -95,6 +95,19 @@ void AvmObject::removeEventListener(const QString &event) {
     listeners.remove(event);
 }
 
+bool AvmObject::hasEventListener(const QString &event) const {
+    return !listeners.value(event).isEmpty();
+}
+
+void AvmObject::removeChildren() {
+    for (const auto &child : children)
+        if (child) {
+            child->parent.reset();
+            child->set("parent", std::monostate{});
+        }
+    children.clear();
+}
+
 size_t AvmObject::dispatchEvent(const QString &event, const std::vector<double> &arguments,
                                 bool capture) {
     if (capture) {
@@ -2019,6 +2032,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     }
                 } else if (property == "removeEventListener" && !args.empty()) {
                     (*object)->removeEventListener(avmString(args[0]));
+                } else if (property == "hasEventListener" && !args.empty()) {
+                    result = (*object)->hasEventListener(avmString(args[0]));
+                } else if (property == "willTrigger" && !args.empty()) {
+                    result = (*object)->hasEventListener(avmString(args[0]));
+                } else if (property == "removeChildren") {
+                    (*object)->removeChildren();
                 } else
                     result = avmCall((*object)->get(property), args);
                 if (op == 0x46)
