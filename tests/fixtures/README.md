@@ -20,6 +20,7 @@ tests/make_fixtures.py` to regenerate them.
 - `interactive-placeholder-demo.swf` checks Button and EditText compatibility warnings.
 - `text-placeholder-demo.swf` checks static text compatibility warnings.
 - `bad-bitmap-demo.swf` checks rejection of corrupted lossless bitmap data.
+- `truncated-fws.swf`, `truncated.swf`, and `truncated-zws.swf` check malformed FWS, CWS, and ZWS containers.
 - `deep-nesting-demo.swf` checks the sprite nesting safety limit.
 - `nested-depth-demo.swf` checks several valid nested sprite levels render correctly.
 - `replace-depth-demo.swf` checks replacing a character at an existing depth.

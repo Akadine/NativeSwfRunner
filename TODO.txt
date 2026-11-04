@@ -32,8 +32,8 @@ Testing backlog
 [ ] Add mask, blend-mode, color-transform, gradient, and clipping tests.
 [ ] Add sound playback, looping, multiple-sound, completion-callback, and invalid-format tests.
 [ ] Add save-state tests for display lists, AVM2 heap references, timers, pending events, and input queues.
-[ ] Add save/restore tests while paused and after frame navigation.
-[ ] Add malformed FWS, CWS, and ZWS header and compressed-stream tests.
+[x] Add save/restore tests while paused and after frame navigation.
+[x] Add malformed FWS, CWS, and ZWS header and compressed-stream tests.
 [ ] Add large-resource and parser resource-limit tests.
 [ ] Add font, text field, button, video, filter, and JPEG asset tests.
 [ ] Add duplicate-label and unusual-label-character tests.

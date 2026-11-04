@@ -68,6 +68,10 @@ int main(int argc, char **argv) {
             inputSession.resume();
             inputSession.advance(.01);
             check(inputSession.takeInput().empty(), "Input event was not consumed on a frame");
+            inputSession.enqueueInput({"key:A", 0, 0, true});
+            inputSession.enqueueInput({"key:A", 0, 0, false});
+            inputSession.enqueueInput({"key:A", 0, 0, true});
+            check(inputSession.takeInput().size() == 3, "Key-repeat input sequence was not preserved");
         }
         {
             QStringList records;
@@ -601,6 +605,12 @@ int main(int argc, char **argv) {
         check(s.gotoLabel("intro", true) && s.tick == 0 && !s.paused,
               "Session labeled play navigation failed");
         check(!s.gotoLabel("missing"), "Unknown frame label was accepted");
+        s.pause();
+        s.save(tmp.path() + "/label-state.nsstate");
+        nsr::Session labelRestored;
+        labelRestored.restore(tmp.path() + "/label-state.nsstate");
+        check(labelRestored.tick == 0 && labelRestored.paused,
+              "Paused labeled-navigation state was not restored");
         bool badLabel = false;
         try {
             s.open(dir + "/bad-frame-label-demo.swf");
