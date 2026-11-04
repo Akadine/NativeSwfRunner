@@ -8,6 +8,7 @@
 #include <QRegularExpression>
 #include <QFile>
 #include <QDir>
+#include <QSaveFile>
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -2907,10 +2908,34 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     instance->set("bytesTotal", constructorArgs[1]);
             } else if (property == "SharedObject" && instance) {
                 auto data = std::make_shared<AvmObject>();
+                const auto statePath = assetRoot.isEmpty()
+                                           ? QString()
+                                           : QDir(assetRoot).filePath(".native-swf-sharedobject.json");
+                if (!statePath.isEmpty()) {
+                    QFile state(statePath);
+                    if (state.open(QIODevice::ReadOnly)) {
+                        QJsonParseError error;
+                        const auto document = QJsonDocument::fromJson(state.readAll(), &error);
+                        if (error.error == QJsonParseError::NoError && document.isObject())
+                            data->restoreSnapshot(document.object());
+                    }
+                }
                 instance->set("data", data);
-                instance->set("flush", AvmFunction([](const std::vector<double> &) { return 0.; }));
-                instance->set("clear", AvmFunction([data](const std::vector<double> &) {
+                instance->set("flush", AvmFunction([data, statePath](const std::vector<double> &) {
+                    if (!statePath.isEmpty()) {
+                        QSaveFile state(statePath);
+                        if (state.open(QIODevice::WriteOnly)) {
+                            const auto bytes = QJsonDocument(data->snapshot()).toJson();
+                            state.write(bytes);
+                            state.commit();
+                        }
+                    }
+                    return 0.;
+                }));
+                instance->set("clear", AvmFunction([data, statePath](const std::vector<double> &) {
                     data->clear();
+                    if (!statePath.isEmpty())
+                        QFile::remove(statePath);
                     return 0.;
                 }));
             } else if (property == "Date" && instance && !constructorArgs.empty()) {

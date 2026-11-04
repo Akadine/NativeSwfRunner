@@ -694,6 +694,7 @@ int main(int argc, char **argv) {
             sharedAbc.names.resize(2);
             sharedAbc.names[1] = "flash.net::SharedObject";
             nsr::Avm2Interpreter sharedInterpreter(sharedAbc);
+            sharedInterpreter.setAssetRoot(libraryRoot.path());
             auto shared = std::get<nsr::AvmObjectPtr>(sharedInterpreter.run(timerBody));
             auto sharedData = std::get<nsr::AvmObjectPtr>(shared->get("data"));
             sharedData->set("score", 42.);
@@ -702,6 +703,15 @@ int main(int argc, char **argv) {
                   "SharedObject data or flush failed");
             nsr::avmCall(shared->get("clear"), {});
             check(!sharedData->contains("score"), "SharedObject clear failed");
+            sharedData->set("score", 73.);
+            nsr::avmCall(shared->get("flush"), {});
+            nsr::Avm2Interpreter sharedRestoredInterpreter(sharedAbc);
+            sharedRestoredInterpreter.setAssetRoot(libraryRoot.path());
+            auto sharedRestored = std::get<nsr::AvmObjectPtr>(sharedRestoredInterpreter.run(timerBody));
+            auto restoredSharedData = std::get<nsr::AvmObjectPtr>(sharedRestored->get("data"));
+            check(nsr::avmNumber(restoredSharedData->get("score")) == 73.,
+                  "SharedObject offline persistence failed");
+            nsr::avmCall(sharedRestored->get("clear"), {});
             auto netAbc = abc;
             netAbc.names.resize(2);
             netAbc.names[1] = "flash.net::URLRequest";

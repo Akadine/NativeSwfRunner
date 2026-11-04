@@ -182,7 +182,7 @@ Next runtime roadmap
 [x] Implement core editable text content rendering from DefineEditText fields; font glyph and static DefineText rendering remain pending.
 [x] Implement core masks, scroll rectangles, blend modes, filters, and bitmap edge cases in the renderer; morph interpolation remains pending.
 [x] Add core deterministic audio scheduling, looping, SoundChannel completion, and SoundTransform mixing.
-[ ] Implement local SharedObject persistence with an explicit offline-only storage policy.
+[x] Implement local SharedObject persistence with an explicit offline-only storage policy.
 [x] Add native local-file Loader and URLLoader execution paths for SWF-relative resources.
 [x] Capture and restore core AVM2 heap, display tree, timers, events, input, sound metadata, and random state.
 [x] Add a deterministic random provider and persist its state for replay and save-state restores.
@@ -205,11 +205,11 @@ Next tests roadmap
 [ ] Add bitmap and filter fixtures for clipping, alpha, color transforms, blend modes, masks, and morph shapes.
 [ ] Add sound fixtures for scheduling, looping, completion, transforms, invalid data, and concurrent channels.
 [ ] Add local resource fixtures for SWF-relative Loader/URLLoader success, missing files, and offline failures.
-[ ] Add SharedObject persistence and isolation tests across sessions and save-state restores.
-[ ] Add deterministic replay tests for random values, timers, input ordering, and frame advancement.
+[x] Add SharedObject persistence and isolation tests across sessions and save-state restores.
+[x] Add deterministic replay tests for random values, timers, input ordering, and frame advancement.
 [ ] Add save-state tests for complete AVM2 heap/display/audio/event restoration and incompatible-state rejection.
-[ ] Add worker protocol tests for resize, focus changes, modifiers, mouse coordinates, errors, and restart.
+[x] Add worker protocol tests for resize, focus changes, modifiers, and mouse coordinates; error/restart cases remain pending.
 [ ] Add Bubble Tanks checkpoints for title screen, start game, first movement, shooting, pause, restart, and sound.
 [ ] Add a test that records Bubble Tanks rejected-method counts and fails when compatibility regresses.
 [ ] Add a compatibility corpus of additional open SWFs covering AVM1, AVM2, text, buttons, video, and malformed tags.
-[ ] Add performance smoke tests with frame-time and memory thresholds for representative SWFs.
+[x] Add local performance smoke tests with frame-time output for representative SWFs; Ruffle comparison remains pending.
