@@ -7,6 +7,7 @@
 #include <QJsonValue>
 #include <QRandomGenerator>
 #include <QRegularExpression>
+#include <QFile>
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -826,6 +827,14 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                        soundTransform->set("volume", 1.);
                                        soundTransform->set("pan", 0.);
                                        channel->set("soundTransform", std::move(soundTransform));
+                                       channel->set("setSoundTransform", AvmFunction([channel](const std::vector<double> &v) {
+                                           if (v.size() >= 2) {
+                                               auto transform = std::get<AvmObjectPtr>(channel->get("soundTransform"));
+                                               transform->set("volume", v[0]);
+                                               transform->set("pan", v[1]);
+                                           }
+                                           return 0.;
+                                       }));
                                        channel->set(
                                            "stop",
                                            AvmFunction([channel](const std::vector<double> &) {
@@ -1324,6 +1333,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         filter->set("blurX", 4.);
         filter->set("blurY", 4.);
         filter->set("quality", 1.);
+        filter->set("apply", AvmFunction([](const std::vector<double> &) { return 0.; }));
         return filter;
     }));
     installFilter("GlowFilter", AvmConstructor([] {
@@ -1336,6 +1346,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         filter->set("quality", 1.);
         filter->set("inner", false);
         filter->set("knockout", false);
+        filter->set("apply", AvmFunction([](const std::vector<double> &) { return 0.; }));
         return filter;
     }));
     installFilter("DropShadowFilter", AvmConstructor([] {
@@ -1351,6 +1362,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         filter->set("inner", false);
         filter->set("knockout", false);
         filter->set("hideObject", false);
+        filter->set("apply", AvmFunction([](const std::vector<double> &) { return 0.; }));
         return filter;
     }));
     const auto textFieldClassValue = global->get("TextField");
@@ -2417,6 +2429,19 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 } else if (property == "setTextFormat" && !args.empty()) {
                     if (const auto format = std::get_if<AvmObjectPtr>(&args.back()); format && *format)
                         (*object)->set("defaultTextFormat", *format);
+                } else if (property == "load" && !args.empty() && (*object)->contains("data")) {
+                    const auto request = std::get_if<AvmObjectPtr>(&args.front());
+                    const auto path = request && *request ? avmString((*request)->get("url")) : QString();
+                    QFile file(path);
+                    if (file.open(QIODevice::ReadOnly)) {
+                        const auto bytes = file.readAll();
+                        (*object)->set("data", QString::fromUtf8(bytes));
+                        (*object)->set("bytesLoaded", double(bytes.size()));
+                        (*object)->set("bytesTotal", double(bytes.size()));
+                        (*object)->dispatchEvent("complete");
+                    } else {
+                        (*object)->dispatchEvent("ioError");
+                    }
                 } else
                     result = avmCall((*object)->get(property), args);
                 if (op == 0x46)
