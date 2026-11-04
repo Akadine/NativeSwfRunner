@@ -7,6 +7,7 @@ tests/make_fixtures.py` to regenerate them.
 - `symbolclass-demo.swf` checks `SymbolClass` document metadata.
 - `sound-demo.swf` checks embedded sound extraction.
 - `sound-multi-demo.swf` checks multiple embedded sound IDs and formats.
+- `bad-sound-demo.swf` checks rejection of truncated MP3 sound data.
 - `display-list-demo.swf` checks placement and removal across timeline frames.
 - `bitmap-suite-demo.swf` checks palette, RGB15, and ARGB lossless bitmap assets together.
 - `transform-demo.swf` checks parsed scale and translation matrices.

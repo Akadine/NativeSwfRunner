@@ -30,7 +30,7 @@ Testing backlog
 [ ] Add frame-script and labeled-navigation tests.
 [x] Add nested timeline advancement tests after parent replacement and removal.
 [ ] Add mask, blend-mode, color-transform, gradient, and clipping tests.
-[ ] Add sound playback, looping, multiple-sound, completion-callback, and invalid-format tests.
+[x] Add sound playback, looping, multiple-sound, completion-callback, and invalid-format tests.
 [ ] Add save-state tests for display lists, AVM2 heap references, timers, pending events, and input queues.
 [x] Add save/restore tests while paused and after frame navigation.
 [x] Add malformed FWS, CWS, and ZWS header and compressed-stream tests.
