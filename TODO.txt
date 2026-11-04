@@ -66,6 +66,8 @@ Native SWF Runner roadmap
 [x] DisplayObject focus request/clear events
 [x] Loader loadBytes completion/content state
 [x] SoundChannel setSoundTransform compatibility
+[x] Basic TextField metric updates on text/htmlText mutation
+[x] SimpleButton state transition event dispatch
 [x] Passing actual event objects to listeners (host event-listener ABI)
 [x] stopPropagation and preventDefault affecting dispatch (event-object listeners)
 [ ] Complete mouse, keyboard, focus, and button event behavior

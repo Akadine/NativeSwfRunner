@@ -422,6 +422,10 @@ int main(int argc, char **argv) {
             textBody.code = QByteArray::fromHex("60014a010048");
             auto textField = std::get<nsr::AvmObjectPtr>(textInterpreter.run(textBody));
             textField->set("text", QString("Bubble Tanks"));
+            textField->set("text", QString("Bubble Tanks"));
+            check(nsr::avmNumber(textField->get("textWidth")) == 96. &&
+                      nsr::avmNumber(textField->get("textHeight")) == 16.,
+                  "TextField metrics failed");
             nsr::avmCall(textField->get("setSelection"), {1., 6.});
             check(nsr::avmString(textField->get("text")) == "Bubble Tanks" &&
                       textField->contains("appendText") && textField->contains("setTextFormat") &&
@@ -440,11 +444,17 @@ int main(int argc, char **argv) {
             textAbc.names[1] = "flash.display::SimpleButton";
             nsr::Avm2Interpreter buttonInterpreter(textAbc);
             auto button = std::get<nsr::AvmObjectPtr>(buttonInterpreter.run(textBody));
+            int buttonEvents = 0;
+            button->addEventListener("mouseDown", nsr::AvmFunction([&buttonEvents](const std::vector<double> &) {
+                ++buttonEvents;
+                return 0.;
+            }));
             button->set("enabled", false);
             nsr::avmCall(button->get("setState"), {2.});
             check(!nsr::avmTruthy(button->get("enabled")) && button->contains("hitTestState") &&
                       button->contains("useHandCursor") && nsr::avmString(button->get("state")) == "down",
                   "SimpleButton builtin construction failed");
+            check(buttonEvents == 1, "SimpleButton state event failed");
             textAbc.names[1] = "flash.media::SoundTransform";
             nsr::Avm2Interpreter soundTransformInterpreter(textAbc);
             auto soundTransform =
