@@ -34,7 +34,7 @@ Testing backlog
 [ ] Add save-state tests for display lists, AVM2 heap references, timers, pending events, and input queues.
 [x] Add save/restore tests while paused and after frame navigation.
 [x] Add malformed FWS, CWS, and ZWS header and compressed-stream tests.
-[ ] Add large-resource and parser resource-limit tests.
+[x] Add large-resource and parser resource-limit tests.
 [ ] Add font, text field, button, video, filter, and JPEG asset tests.
 [x] Add duplicate-label and unusual-label-character tests.
 [ ] Add Bubble Tanks title-screen rendering and menu-input tests.

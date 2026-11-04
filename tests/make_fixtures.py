@@ -98,6 +98,9 @@ sprite=tag(39,u16(2)+u16(1)+tag(26,bytes([6])+u16(1)+u16(1)+matrix(0,0))+tag(1)+
 (out/'truncated-fws.swf').write_bytes(swf(static,b'F')[:-4])
 (out/'truncated-zws.swf').write_bytes(swf(static,b'Z')[:-4])
 (out/'oversize.swf').write_bytes(b'FWS'+bytes([10])+u32(0xffffffff))
+(out/'resource-limit-demo.swf').write_bytes(
+    b'FWS' + bytes([13]) + u32(0x10000020) + rect(0, 13000, 0, 11000) + u16(7680) + u16(1) +
+    u16((999 << 6) | 63) + u32(0x10000000))
 # Lossless formats: padded palette rows, 15-bit pixels, and premultiplied alpha.
 lossless=[('palette',False,bytes([3])+u16(1)+u16(1)+bytes([0])+zlib.compress(bytes([55,201,235,0,0,0,0]))),
           ('rgb15',False,bytes([4])+u16(1)+u16(1)+zlib.compress(bytes([0x7c,0,0,0]))),

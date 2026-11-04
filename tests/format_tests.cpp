@@ -39,7 +39,8 @@ int main(int argc, char **argv) {
                 check(rejected, "Truncated input accepted");
             }
         }
-        for (auto name : {"truncated.swf", "truncated-fws.swf", "truncated-zws.swf", "oversize.swf"}) {
+        for (auto name : {"truncated.swf", "truncated-fws.swf", "truncated-zws.swf", "oversize.swf",
+                          "resource-limit-demo.swf"}) {
             bool rejected = false;
             try {
                 flashlite::Swf::parse(bytes(dir / name));

@@ -192,6 +192,16 @@ int main(int argc, char **argv) {
             check(child->dispatchEvent("change") == 2 &&
                       eventOrder == QStringList{"child-1", "child-2"},
                   "AVM2 listener removal failed");
+            parent->set("name", QString("root"));
+            child->set("x", 17.);
+            const auto displaySnapshot = parent->snapshot();
+            auto restoredParent = std::make_shared<nsr::AvmObject>();
+            auto restoredChild = std::make_shared<nsr::AvmObject>();
+            restoredParent->addChild(restoredChild);
+            restoredParent->restoreSnapshot(displaySnapshot);
+            check(nsr::avmString(restoredParent->get("name")) == "root" &&
+                      nsr::avmNumber(restoredChild->get("x")) == 17.,
+                  "Display tree snapshot did not restore nested properties");
             object->set("add", nsr::AvmFunction([](const std::vector<double> &values) {
                             return values.size() == 2 ? values[0] + values[1] : -1.;
                         }));
