@@ -795,6 +795,13 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 object->set("alpha", 1.);
                 object->set("visible", true);
                 object->set("mouseEnabled", true);
+                object->set("cacheAsBitmap", false);
+                object->set("blendMode", QString("normal"));
+                object->set("filters", std::make_shared<AvmObject>());
+                auto transform = std::make_shared<AvmObject>();
+                transform->set("matrix", std::make_shared<AvmObject>());
+                transform->set("colorTransform", std::make_shared<AvmObject>());
+                object->set("transform", std::move(transform));
                 object->set("width", 0.);
                 object->set("height", 0.);
                 object->set("hitTestPoint", AvmFunction([object](const std::vector<double> &v) {

@@ -625,7 +625,8 @@ int main(int argc, char **argv) {
             spriteBody.code = QByteArray::fromHex("60014a010048");
             auto spriteObject = std::get<nsr::AvmObjectPtr>(displayInterpreter.run(spriteBody));
             check(spriteObject && spriteObject->contains("graphics") &&
-                      spriteObject->contains("hitTestPoint"),
+                      spriteObject->contains("hitTestPoint") && spriteObject->contains("transform") &&
+                      spriteObject->contains("filters"),
                   "Sprite builtin construction failed");
             spriteObject->set("width", 20.);
             spriteObject->set("height", 10.);
