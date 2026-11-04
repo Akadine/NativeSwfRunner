@@ -262,6 +262,14 @@ int main(int argc, char **argv) {
                       nsr::avmNumber(std::get<nsr::AvmObjectPtr>(restoredParent->get("metadata"))
                                          ->get("x")) == 17.,
                   "Display tree snapshot did not restore nested properties");
+            auto secondChild = std::make_shared<nsr::AvmObject>();
+            parent->addChildAt(secondChild, 0);
+            check(parent->childAt(0) == secondChild && parent->childIndex(child) == 1,
+                  "Display child insertion or index lookup failed");
+            parent->swapChildren(child, secondChild);
+            check(parent->childAt(0) == child, "Display child swap failed");
+            check(parent->removeChildAt(0) == child && parent->childCount() == 1,
+                  "Display child removal failed");
             object->set("add", nsr::AvmFunction([](const std::vector<double> &values) {
                             return values.size() == 2 ? values[0] + values[1] : -1.;
                         }));

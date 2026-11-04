@@ -34,8 +34,13 @@ class AvmObject : public std::enable_shared_from_this<AvmObject> {
     size_t dispatchEvent(const QString &event, const std::vector<double> &arguments = {},
                          bool capture = false);
     AvmObjectPtr addChild(AvmObjectPtr child);
+    AvmObjectPtr addChildAt(AvmObjectPtr child, size_t index);
     void removeChild(AvmObjectPtr child);
+    AvmObjectPtr removeChildAt(size_t index);
     AvmObjectPtr childAt(size_t index) const;
+    size_t childIndex(AvmObjectPtr child) const;
+    void setChildIndex(AvmObjectPtr child, size_t index);
+    void swapChildren(AvmObjectPtr first, AvmObjectPtr second);
     AvmValue valueAt(size_t index) const;
     QJsonObject snapshot() const;
     void restoreSnapshot(const QJsonObject &snapshot);

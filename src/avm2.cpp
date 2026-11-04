@@ -139,6 +139,15 @@ AvmObjectPtr AvmObject::addChild(AvmObjectPtr child) {
     return child;
 }
 
+AvmObjectPtr AvmObject::addChildAt(AvmObjectPtr child, size_t index) {
+    if (!child)
+        return {};
+    child->parent = shared_from_this();
+    child->set("parent", shared_from_this());
+    children.insert(int(std::min(index, size_t(children.size()))), child);
+    return child;
+}
+
 void AvmObject::removeChild(AvmObjectPtr child) {
     children.removeAll(child);
     if (child && child->parent.lock().get() == this)
@@ -147,8 +156,40 @@ void AvmObject::removeChild(AvmObjectPtr child) {
         child->set("parent", std::monostate{});
 }
 
+AvmObjectPtr AvmObject::removeChildAt(size_t index) {
+    if (index >= size_t(children.size()))
+        return {};
+    auto child = children[int(index)];
+    children.removeAt(int(index));
+    if (child) {
+        child->parent.reset();
+        child->set("parent", std::monostate{});
+    }
+    return child;
+}
+
 AvmObjectPtr AvmObject::childAt(size_t index) const {
     return index < size_t(children.size()) ? children[int(index)] : AvmObjectPtr{};
+}
+
+size_t AvmObject::childIndex(AvmObjectPtr child) const {
+    const auto index = children.indexOf(child);
+    return index < 0 ? size_t(-1) : size_t(index);
+}
+
+void AvmObject::setChildIndex(AvmObjectPtr child, size_t index) {
+    const auto current = childIndex(child);
+    if (current == size_t(-1) || children.isEmpty())
+        return;
+    children.removeAt(int(current));
+    children.insert(int(std::min(index, size_t(children.size()))), child);
+}
+
+void AvmObject::swapChildren(AvmObjectPtr first, AvmObjectPtr second) {
+    const auto a = childIndex(first), b = childIndex(second);
+    if (a == size_t(-1) || b == size_t(-1) || a == b)
+        return;
+    children.swapItemsAt(int(a), int(b));
 }
 
 AvmValue AvmObject::valueAt(size_t index) const {
@@ -1934,12 +1975,28 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 } else if (property == "addChild" && !args.empty()) {
                     if (const auto child = std::get_if<AvmObjectPtr>(&args[0]))
                         result = (*object)->addChild(*child);
+                } else if (property == "addChildAt" && args.size() >= 2) {
+                    if (const auto child = std::get_if<AvmObjectPtr>(&args[0]))
+                        result = (*object)->addChildAt(*child, size_t(std::max(0., avmNumber(args[1]))));
                 } else if (property == "removeChild" && !args.empty()) {
                     if (const auto child = std::get_if<AvmObjectPtr>(&args[0]))
                         (*object)->removeChild(*child);
+                } else if (property == "removeChildAt" && !args.empty()) {
+                    result = (*object)->removeChildAt(size_t(std::max(0., avmNumber(args[0]))));
                 } else if (property == "getChildAt" && !args.empty()) {
                     const auto child = (*object)->childAt(size_t(std::max(0., avmNumber(args[0]))));
                     result = child ? AvmValue(child) : AvmValue(std::monostate{});
+                } else if (property == "getChildIndex" && !args.empty()) {
+                    if (const auto child = std::get_if<AvmObjectPtr>(&args[0]))
+                        result = double((*object)->childIndex(*child));
+                } else if (property == "setChildIndex" && args.size() >= 2) {
+                    if (const auto child = std::get_if<AvmObjectPtr>(&args[0]))
+                        (*object)->setChildIndex(*child, size_t(std::max(0., avmNumber(args[1]))));
+                } else if (property == "swapChildren" && args.size() >= 2) {
+                    const auto first = std::get_if<AvmObjectPtr>(&args[0]);
+                    const auto second = std::get_if<AvmObjectPtr>(&args[1]);
+                    if (first && second)
+                        (*object)->swapChildren(*first, *second);
                 } else if ((property == "setTimeout" || property == "setInterval") &&
                            args.size() >= 2) {
                     if (const auto callback = std::get_if<AvmFunction>(&args[0])) {

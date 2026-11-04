@@ -36,6 +36,7 @@ Native SWF Runner roadmap
 [x] Add DisplayObject mask, scroll rectangle, scale9 grid, and opaque background state.
 [x] Add SoundChannel position, peak, and SoundTransform state.
 [x] Add Dictionary primitive-key storage and lookup helpers.
+[x] Add display-list child insertion, removal, indexing, reordering, and swapping.
 [x] Add sound playback and sound completion callbacks.
 [x] Serialize AVM2 heap, display tree, and timer metadata in save states.
 [x] Restore registered timer callbacks from save states within the active runner process.
