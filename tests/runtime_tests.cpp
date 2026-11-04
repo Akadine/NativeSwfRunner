@@ -585,6 +585,12 @@ int main(int argc, char **argv) {
             bitmapAbc.names[1] = "flash.display::BitmapData";
             nsr::Avm2Interpreter bitmapInterpreter(bitmapAbc);
             auto bitmapData = std::get<nsr::AvmObjectPtr>(bitmapInterpreter.run(timerBody));
+            bitmapData->set("width", 8.);
+            bitmapData->set("height", 8.);
+            bitmapData->set("fillColor", double(0xff0a0b0cu));
+            check(nsr::avmNumber(nsr::avmCall(bitmapData->get("getPixel32"), {0., 0.})) == 0xff0a0b0c &&
+                      nsr::avmNumber(nsr::avmCall(bitmapData->get("hitTest"), {7., 7.})) == 1.,
+                  "BitmapData fill and hit testing failed");
             nsr::avmCall(bitmapData->get("setPixel32"), {2., 3., double(0xff112233u)});
             check(nsr::avmNumber(nsr::avmCall(bitmapData->get("getPixel32"), {2., 3.})) == 0xff112233,
                   "BitmapData pixel round-trip failed");

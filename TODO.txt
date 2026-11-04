@@ -75,6 +75,8 @@ Native SWF Runner roadmap
 [x] TextField focus and basic input state
 [x] Sound completion updates SoundChannel position
 [x] DisplayObject bounds query compatibility path
+[x] BitmapData fill-color fallback and hitTest compatibility
+[x] TextFormat state can be queried through AVM2 callproperty
 [x] Passing actual event objects to listeners (host event-listener ABI)
 [x] stopPropagation and preventDefault affecting dispatch (event-object listeners)
 [ ] Complete mouse, keyboard, focus, and button event behavior

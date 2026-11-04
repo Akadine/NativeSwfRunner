@@ -923,11 +923,11 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     pixels->insert((quint64(uint32_t(int(v[1]))) << 32) | uint32_t(int(v[0])), uint32_t(v[2]));
                 return 0.;
             }));
-            bitmap->set("getPixel32", AvmFunction([pixels](const std::vector<double> &v) {
+            bitmap->set("getPixel32", AvmFunction([bitmap, pixels](const std::vector<double> &v) {
                 if (v.size() < 2)
                     return 0.;
                 const auto key = (quint64(uint32_t(int(v[1]))) << 32) | uint32_t(int(v[0]));
-                return double(pixels->value(key, 0));
+                return double(pixels->value(key, uint32_t(avmNumber(bitmap->get("fillColor")))));
             }));
             bitmap->set("copyPixels", AvmFunction([pixels](const std::vector<double> &v) {
                 // Numeric compatibility form: source pixels are copied from the origin
@@ -960,6 +960,14 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     bitmap->set("lastDrawHeight", double(h));
                 }
                 return 0.;
+            }));
+            bitmap->set("hitTest", AvmFunction([bitmap](const std::vector<double> &v) {
+                if (v.size() < 2 || avmTruthy(bitmap->get("disposed")))
+                    return 0.;
+                return v[0] >= 0. && v[1] >= 0. && v[0] < avmNumber(bitmap->get("width")) &&
+                               v[1] < avmNumber(bitmap->get("height"))
+                           ? 1.
+                           : 0.;
             }));
             bitmap->set("dispose", AvmFunction([bitmap, pixels](const std::vector<double> &) {
                 pixels->clear();
@@ -2444,6 +2452,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 } else if (property == "setTextFormat" && !args.empty()) {
                     if (const auto format = std::get_if<AvmObjectPtr>(&args.back()); format && *format)
                         (*object)->set("defaultTextFormat", *format);
+                } else if (property == "getTextFormat" && (*object)->contains("defaultTextFormat")) {
+                    result = (*object)->get("defaultTextFormat");
                 } else if ((property == "getBounds" || property == "getRect") && (*object)->contains("width")) {
                     auto bounds = std::make_shared<AvmObject>();
                     bounds->set("x", (*object)->get("x"));
