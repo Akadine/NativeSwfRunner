@@ -595,6 +595,28 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             return bitmap;
         }));
     }
+    const auto urlLoaderClassValue = global->get("URLLoader");
+    if (const auto urlLoaderClass = std::get_if<AvmObjectPtr>(&urlLoaderClassValue);
+        urlLoaderClass && *urlLoaderClass) {
+        (*urlLoaderClass)->set("__construct", AvmConstructor([this] {
+            auto loader = std::make_shared<AvmObject>();
+            loader->set("data", std::monostate{});
+            loader->set("bytesLoaded", 0.);
+            loader->set("bytesTotal", 0.);
+            loader->set("dataFormat", QString("text"));
+            loader->set("close", AvmFunction([](const std::vector<double> &) { return 0.; }));
+            loader->set("load", AvmFunction([loader](const std::vector<double> &) {
+                // Network access is intentionally offline. Keep the object usable and
+                // report a deterministic zero-byte load instead of throwing.
+                loader->set("bytesLoaded", 0.);
+                loader->set("bytesTotal", 0.);
+                loader->dispatchEvent("ioError");
+                return 0.;
+            }));
+            eventTargets.push_back(loader);
+            return loader;
+        }));
+    }
     if (!global->contains("flash.events::Event"))
         global->set("flash.events::Event", global->get("Event"));
     auto event = std::get<AvmObjectPtr>(global->get("Event"));
@@ -1753,6 +1775,21 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     data->clear();
                     return 0.;
                 }));
+            } else if (property == "URLRequest" && instance) {
+                instance->set("url", constructorArgs.empty() ? AvmValue(QString()) : constructorArgs[0]);
+                instance->set("method", QString("GET"));
+                instance->set("data", std::monostate{});
+                instance->set("requestHeaders", std::make_shared<AvmObject>());
+            } else if (property == "URLVariables" && instance) {
+                if (!constructorArgs.empty() && std::holds_alternative<QString>(constructorArgs[0])) {
+                    const auto query = std::get<QString>(constructorArgs[0]);
+                    for (const auto &part : query.split('&', Qt::SkipEmptyParts)) {
+                        const auto pair = part.split('=', Qt::KeepEmptyParts);
+                        if (pair.size() >= 2)
+                            instance->set(pair[0], pair.mid(1).join('='));
+                    }
+                }
+                instance->set("toString", AvmFunction([](const std::vector<double> &) { return 0.; }));
             }
                 stack.emplace_back(std::move(instance));
                 break;

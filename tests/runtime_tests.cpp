@@ -431,6 +431,40 @@ int main(int argc, char **argv) {
                   "SharedObject data or flush failed");
             nsr::avmCall(shared->get("clear"), {});
             check(!sharedData->contains("score"), "SharedObject clear failed");
+            auto netAbc = abc;
+            netAbc.names.resize(2);
+            netAbc.names[1] = "flash.net::URLRequest";
+            netAbc.strings = {QString(), QString("https://example.invalid/game.swf")};
+            nsr::Avm2Interpreter requestInterpreter(netAbc);
+            nsr::Body requestBody;
+            requestBody.locals = 1;
+            requestBody.code = QByteArray::fromHex("60012c014a010148");
+            auto request = std::get<nsr::AvmObjectPtr>(requestInterpreter.run(requestBody));
+            const auto requestHeaders = request ? request->get("requestHeaders") : nsr::AvmValue{};
+            check(request && nsr::avmString(request->get("url")) ==
+                          "https://example.invalid/game.swf" &&
+                      nsr::avmString(request->get("method")) == "GET" &&
+                      std::get_if<nsr::AvmObjectPtr>(&requestHeaders),
+                  "URLRequest builtin construction failed");
+            netAbc.names[1] = "flash.net::URLVariables";
+            netAbc.strings[1] = "score=42&mode=arcade&encoded=a=b";
+            nsr::Avm2Interpreter variablesInterpreter(netAbc);
+            auto variables = std::get<nsr::AvmObjectPtr>(variablesInterpreter.run(requestBody));
+            check(variables && nsr::avmString(variables->get("score")) == "42" &&
+                      nsr::avmString(variables->get("mode")) == "arcade" &&
+                      nsr::avmString(variables->get("encoded")) == "a=b",
+                  "URLVariables query parsing failed");
+            netAbc.names[1] = "flash.net::URLLoader";
+            nsr::Avm2Interpreter loaderInterpreter(netAbc);
+            auto loader = std::get<nsr::AvmObjectPtr>(loaderInterpreter.run(timerBody));
+            int ioErrors = 0;
+            loader->addEventListener("ioError", [&ioErrors](const std::vector<double> &) {
+                ++ioErrors;
+                return 0.;
+            });
+            nsr::avmCall(loader->get("load"), {});
+            check(loader && ioErrors == 1 && nsr::avmNumber(loader->get("bytesLoaded")) == 0.,
+                  "URLLoader offline failure path failed");
             auto soundAbc = abc;
             soundAbc.names.resize(2);
             soundAbc.names[1] = "flash.media::Sound";
