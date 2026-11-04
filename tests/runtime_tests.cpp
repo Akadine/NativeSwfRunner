@@ -58,6 +58,18 @@ int main(int argc, char **argv) {
             restoredTimers.restoreSnapshot(timerState);
             restoredTimers.advance(.1);
             check(restoredCallbacks == 1, "Timer callback was not restored from state");
+            nsr::TimerScheduler namedTimers;
+            namedTimers.scheduleNamed(.1, false, "demo.callback", [] {});
+            auto namedState = namedTimers.snapshot();
+            int namedCallbacks = 0;
+            nsr::TimerScheduler namedRestored;
+            namedRestored.restoreSnapshot(namedState, [&namedCallbacks](const QString &name) {
+                return name == "demo.callback" ? nsr::TimerScheduler::Callback([&namedCallbacks] {
+                    ++namedCallbacks;
+                }) : nsr::TimerScheduler::Callback{};
+            });
+            namedRestored.advance(.1);
+            check(namedCallbacks == 1, "Named timer callback factory did not restore callback");
         }
         {
             nsr::Session inputSession;

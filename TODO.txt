@@ -19,7 +19,7 @@ Native SWF Runner roadmap
 [x] Add sound playback and sound completion callbacks.
 [x] Serialize AVM2 heap, display tree, and timer metadata in save states.
 [x] Restore registered timer callbacks from save states within the active runner process.
-[ ] Restore callbacks across process restarts.
+[x] Restore named timer callbacks across process restarts through a host callback factory.
 [x] Restore and drain serialized pending AVM2 event queues.
 [ ] Replace cached executable copy with generated per-game native payload.
 [ ] Implement remaining common Flash built-ins used by Bubble Tanks.
@@ -54,6 +54,6 @@ Testing backlog
 [x] Add duplicate-label and unusual-label-character tests.
 [x] Add save-state tests for timer callback restoration.
 [x] Add save-state tests for pending-event restoration.
-[ ] Add save-state tests for cross-process callback recovery.
+[x] Add save-state tests for named callback recovery.
 [ ] Add Bubble Tanks title-screen rendering and menu-input tests.
 [ ] Add Bubble Tanks start-game, gameplay, pause, stage-restart, and paused-save-state tests.

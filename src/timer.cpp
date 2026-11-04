@@ -10,12 +10,18 @@ static std::unordered_map<TimerScheduler::Id, TimerScheduler::Callback> callback
 static TimerScheduler::Id nextCallbackToken = 1;
 
 TimerScheduler::Id TimerScheduler::schedule(double delay, bool repeat, Callback callback) {
+    return scheduleNamed(delay, repeat, {}, std::move(callback));
+}
+
+TimerScheduler::Id TimerScheduler::scheduleNamed(double delay, bool repeat, QString descriptor,
+                                                  Callback callback) {
     if (!callback || !std::isfinite(delay) || delay < 0.)
         return 0;
     const auto id = nextId++;
     const auto token = nextCallbackToken++;
     callbackRegistry[token] = callback;
-    timers.push_back({id, delay, std::max(delay, 1e-9), repeat, std::move(callback), token, false});
+    timers.push_back({id, delay, std::max(delay, 1e-9), repeat, std::move(callback), token,
+                      std::move(descriptor), false});
     return id;
 }
 
@@ -59,11 +65,16 @@ QJsonArray TimerScheduler::snapshot() const {
                                       {"remaining", timer.remaining},
                                       {"interval", timer.interval},
                                       {"repeat", timer.repeat},
-                                      {"callbackToken", QString::number(timer.callbackToken)}});
+                                      {"callbackToken", QString::number(timer.callbackToken)},
+                                      {"descriptor", timer.descriptor}});
     return result;
 }
 
 void TimerScheduler::restoreSnapshot(const QJsonArray &state) {
+    restoreSnapshot(state, {});
+}
+
+void TimerScheduler::restoreSnapshot(const QJsonArray &state, CallbackFactory factory) {
     timers.clear();
     nextId = 1;
     for (const auto &value : state) {
@@ -73,12 +84,18 @@ void TimerScheduler::restoreSnapshot(const QJsonArray &state) {
         const auto remaining = object.value("remaining").toDouble(-1);
         const auto interval = object.value("interval").toDouble(-1);
         const auto token = object.value("callbackToken").toString().toULongLong();
+        const auto descriptor = object.value("descriptor").toString();
         if (!ok || !id || !std::isfinite(remaining) || !std::isfinite(interval) ||
             remaining < 0 || interval <= 0 || !object.value("repeat").isBool())
             continue;
-        auto callback = callbackRegistry.contains(token) ? callbackRegistry[token] : Callback([] {});
+        auto callback = factory && !descriptor.isEmpty() ? factory(descriptor)
+                                                         : Callback{};
+        if (!callback && callbackRegistry.contains(token))
+            callback = callbackRegistry[token];
+        if (!callback)
+            callback = [] {};
         timers.push_back({id, remaining, interval, object.value("repeat").toBool(),
-                          std::move(callback), token, false});
+                          std::move(callback), token, descriptor, false});
         nextId = std::max(nextId, Id(id + 1));
     }
 }
