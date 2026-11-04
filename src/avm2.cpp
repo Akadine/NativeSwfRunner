@@ -925,6 +925,19 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 object->set("mouseChildren", true);
                 object->set("buttonMode", false);
                 object->set("tabEnabled", false);
+                object->set("dragging", false);
+                object->set("startDrag", AvmFunction([object](const std::vector<double> &) {
+                                object->set("dragging", true);
+                                return 0.;
+                            }));
+                object->set("startTouchDrag", AvmFunction([object](const std::vector<double> &) {
+                                object->set("dragging", true);
+                                return 0.;
+                            }));
+                object->set("stopDrag", AvmFunction([object](const std::vector<double> &) {
+                                object->set("dragging", false);
+                                return 0.;
+                            }));
                 auto graphics = std::make_shared<AvmObject>();
                 for (const auto &method :
                      {QString("beginFill"), QString("beginBitmapFill"), QString("endFill"),
