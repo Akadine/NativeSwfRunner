@@ -120,7 +120,7 @@ int main(int argc, char **argv) {
                   "Input queue limit did not discard the oldest event");
             inputSession.open(dir + "/square-C.swf");
             inputSession.pause();
-            inputSession.enqueueInput({"mouse", 12, 7, true});
+            inputSession.enqueueInput({"mouse", 12, 7, true, 5});
             inputSession.advance(.01);
             check(inputSession.takeInput().size() == 1,
                   "Paused session consumed input unexpectedly");
@@ -139,12 +139,14 @@ int main(int argc, char **argv) {
             check(inputSession.focused == false && inputSession.takeInput().empty(),
                   "Unfocused keyboard input was not consumed safely");
             inputSession.pause();
-            inputSession.enqueueInput({"mouse", 4, 9, true});
+            inputSession.enqueueInput({"mouse", 4, 9, true, 3});
             const auto inputStatePath = libraryRoot.path() + "/input-state.nsstate";
             inputSession.save(inputStatePath);
             nsr::Session inputRestored;
             inputRestored.restore(inputStatePath);
-            check(!inputRestored.focused && inputRestored.takeInput().size() == 1,
+            const auto restoredInput = inputRestored.takeInput();
+            check(!inputRestored.focused && restoredInput.size() == 1 &&
+                      restoredInput.front().modifiers == 3,
                   "Save state did not preserve focus and queued input");
         }
         {

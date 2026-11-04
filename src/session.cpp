@@ -214,7 +214,7 @@ void Session::advance(double seconds) {
             const auto pointerEvent = event.type == "mouse" || event.type == "mousemove";
             for (const auto &runtime : avm2Runtimes) {
                 const std::vector<double> args{double(event.x), double(event.y),
-                                               event.pressed ? 1. : 0.};
+                                               event.pressed ? 1. : 0., double(event.modifiers)};
                 delivered += pointerEvent
                                  ? runtime->dispatchPointerEvent(name, event.x, event.y, args)
                                  : runtime->dispatchGlobalEvent(name, args);
@@ -222,7 +222,7 @@ void Session::advance(double seconds) {
             if (!secondary.isEmpty())
                 for (const auto &runtime : avm2Runtimes) {
                     const std::vector<double> args{double(event.x), double(event.y),
-                                                   event.pressed ? 1. : 0.};
+                                                   event.pressed ? 1. : 0., double(event.modifiers)};
                     delivered += pointerEvent
                                      ? runtime->dispatchPointerEvent(secondary, event.x, event.y,
                                                                      args)
@@ -306,7 +306,7 @@ void Session::save(const QString &path) const {
     QJsonArray inputState;
     for (const auto &event : input)
         inputState.append(QJsonObject{{"type", event.type}, {"x", event.x}, {"y", event.y},
-                                      {"pressed", event.pressed}});
+                                      {"pressed", event.pressed}, {"modifiers", event.modifiers}});
     state.insert("input", inputState);
     state.insert("timers", timers.snapshot());
     QJsonArray avm2State;
@@ -368,7 +368,7 @@ void Session::restore(const QString &path) {
     for (const auto &value : o.value("input").toArray()) {
         const auto event = value.toObject();
         restored.enqueueInput({event["type"].toString(), event["x"].toInt(), event["y"].toInt(),
-                               event["pressed"].toBool()});
+                               event["pressed"].toBool(), event["modifiers"].toInt()});
     }
     restored.timers.restoreSnapshot(o.value("timers").toArray());
     const auto avm2State = o.value("avm2").toArray();

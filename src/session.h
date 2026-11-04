@@ -10,6 +10,7 @@ struct InputEvent {
     int x = 0;
     int y = 0;
     bool pressed = false;
+    int modifiers = 0;
 };
 enum class PauseReason { Startup, Runner, Game, Unsupported };
 class Session {

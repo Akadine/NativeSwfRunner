@@ -9,6 +9,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTextStream>
+#include <algorithm>
 
 namespace nsr {
 
@@ -102,6 +103,13 @@ int runWorker(int argc, char **argv) {
                 reply(out, {{"type", "focus"}, {"focused", session.focused}});
                 continue;
             }
+            if (name == "resize") {
+                const auto width = std::clamp(command["width"].toInt(), 1, 4096);
+                const auto height = std::clamp(command["height"].toInt(), 1, 4096);
+                session.resolution = {width, height};
+                reply(out, {{"type", "resized"}, {"width", width}, {"height", height}});
+                continue;
+            }
             if (name == "goto") {
                 if (!session.gotoLabel(command["label"].toString(), command["play"].toBool()))
                     reply(out, {{"type", "error"}, {"message", "unknown frame label"}});
@@ -112,7 +120,8 @@ int runWorker(int argc, char **argv) {
             }
             if (name == "input") {
                 session.enqueueInput({command["event"].toString(), command["x"].toInt(),
-                                      command["y"].toInt(), command["pressed"].toBool()});
+                                      command["y"].toInt(), command["pressed"].toBool(),
+                                      command["modifiers"].toInt()});
                 reply(out, {{"type", "input-accepted"}});
                 continue;
             }
