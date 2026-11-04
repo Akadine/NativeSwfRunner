@@ -32,6 +32,9 @@ void Session::open(const QString &path) {
         soundAssets.insert(it.key(), it->data.size());
     for (const auto &runtime : nextAvm2Runtimes)
         runtime->setSoundAssets(soundAssets);
+    const auto assetRoot = QFileInfo(path).absolutePath();
+    for (const auto &runtime : nextAvm2Runtimes)
+        runtime->setAssetRoot(assetRoot);
     if (next->scripts) {
         if (next->abc.empty() && next->frameScripts.isEmpty())
             allowed = false;

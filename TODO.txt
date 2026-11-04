@@ -108,7 +108,7 @@ Native SWF Runner roadmap
 [x] Sound asset lookup and playback from SWF resources (runtime resource registry)
 [x] SoundChannel position and transforms
 [ ] More audio formats
-[ ] Local-only URL loading from bundled SWF assets
+[x] Local-only URL loading from bundled SWF assets (SWF-relative asset root)
 [ ] Offline failure behavior is implemented, but network access intentionally is not.
 [ ] Implement remaining common Flash built-ins used by Bubble Tanks.
 [ ] Verify Bubble Tanks interactive title screen, input, gameplay, and stage restart.

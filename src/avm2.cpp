@@ -8,6 +8,7 @@
 #include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QFile>
+#include <QDir>
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -2575,7 +2576,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 } else if (property == "load" && !args.empty() &&
                            ((*object)->contains("data") || (*object)->contains("length"))) {
                     const auto request = std::get_if<AvmObjectPtr>(&args.front());
-                    const auto path = request && *request ? avmString((*request)->get("url")) : QString();
+                    auto path = request && *request ? avmString((*request)->get("url")) : QString();
+                    if (!QDir::isAbsolutePath(path) && !assetRoot.isEmpty())
+                        path = QDir(assetRoot).filePath(path);
                     QFile file(path);
                     if (file.open(QIODevice::ReadOnly)) {
                         const auto bytes = file.readAll();
@@ -2590,7 +2593,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     }
                 } else if (property == "load" && !args.empty() && (*object)->contains("content")) {
                     const auto request = std::get_if<AvmObjectPtr>(&args.front());
-                    const auto path = request && *request ? avmString((*request)->get("url")) : QString();
+                    auto path = request && *request ? avmString((*request)->get("url")) : QString();
+                    if (!QDir::isAbsolutePath(path) && !assetRoot.isEmpty())
+                        path = QDir(assetRoot).filePath(path);
                     QFile file(path);
                     const auto infoValue = (*object)->get("contentLoaderInfo");
                     const auto info = std::get_if<AvmObjectPtr>(&infoValue);
@@ -3156,6 +3161,10 @@ void Avm2Interpreter::advanceTimers(double seconds) const {
 
 void Avm2Interpreter::setSoundAssets(const QHash<uint16_t, qint64> &assets) const {
     soundAssets = assets;
+}
+
+void Avm2Interpreter::setAssetRoot(QString root) const {
+    assetRoot = std::move(root);
 }
 
 bool Avm2Interpreter::bootstrapDocumentClass(const QString &name) const {
