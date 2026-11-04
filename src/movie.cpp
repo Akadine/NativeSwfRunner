@@ -718,6 +718,17 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
         }
     } else if (sprite != sprites.cend())
         drawTimeline(p, *sprite, tick, recursion + 1, colorMul, colorAdd);
+    else if (placeholders.contains(id)) {
+        // Keep unsupported text/button/edit fields visible and interactive at a
+        // deterministic diagnostic size instead of dropping the display item.
+        p.save();
+        p.setBrush(QColor(90, 45, 120, 180));
+        p.setPen(QColor(230, 210, 255));
+        p.drawRect(QRectF(0, 0, 160, 32));
+        p.drawText(QRectF(4, 2, 152, 28), Qt::AlignLeft | Qt::AlignVCenter,
+                   QStringLiteral("Flash asset %1").arg(id));
+        p.restore();
+    }
 }
 void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned recursion,
                          QVector3D colorMul, QVector3D colorAdd) const {

@@ -115,7 +115,9 @@ AvmValue AvmObject::get(const QString &name) const {
 void AvmObject::set(const QString &name, AvmValue value) {
     properties.insert(name, std::move(value));
     if ((name == "text" || name == "htmlText") && properties.contains("textWidth")) {
-        const auto text = avmString(properties.value(name));
+        auto text = avmString(properties.value(name));
+        if (name == "htmlText")
+            text.remove(QRegularExpression("<[^>]*>"));
         properties.insert("text", text);
         properties.insert("htmlText", text);
         properties.insert("textWidth", double(text.size() * 8));
