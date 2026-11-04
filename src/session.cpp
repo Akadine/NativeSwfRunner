@@ -28,7 +28,7 @@ void Session::open(const QString &path) {
     for (const auto &abc : next->abc)
         nextAvm2Runtimes.push_back(std::make_unique<Avm2Interpreter>(abc));
     if (next->scripts) {
-        if (next->abc.empty())
+        if (next->abc.empty() && next->frameScripts.isEmpty())
             allowed = false;
         for (size_t i = 0; i < next->abc.size(); ++i) {
             auto &abc = next->abc[i];
@@ -87,6 +87,13 @@ void Session::open(const QString &path) {
     playable = allowed;
     paused = !allowed;
     pauseReason = allowed ? PauseReason::Runner : PauseReason::Unsupported;
+    if (allowed && !runFrameScript(0)) {
+        if (!movie->warnings.contains("Unsupported frame-script action"))
+            movie->warnings << "Unsupported frame-script action";
+        playable = false;
+        paused = true;
+        pauseReason = PauseReason::Unsupported;
+    }
     logger.info("compiled native=" + std::to_string(compilation.compiled) +
                 " interpreted=" + std::to_string(compilation.interpreted) +
                 " rejected=" + std::to_string(compilation.rejected) +
@@ -104,6 +111,58 @@ void Session::close() {
     paused = true;
     pauseReason = PauseReason::Startup;
     playable = false;
+}
+bool Session::runFrameScript(uint64_t frame) {
+    if (!movie || !movie->frameScripts.contains(frame))
+        return true;
+    const auto code = movie->frameScripts.value(frame);
+    size_t pc = 0;
+    while (pc < size_t(code.size())) {
+        const auto opcode = uint8_t(code[int(pc++)]);
+        if (!opcode)
+            return true;
+        QByteArray payload;
+        if (opcode >= 0x80) {
+            if (pc + 2 > size_t(code.size()))
+                return false;
+            const auto length = uint16_t(uint8_t(code[int(pc)])) |
+                                (uint16_t(uint8_t(code[int(pc + 1)])) << 8);
+            pc += 2;
+            if (pc + length > size_t(code.size()))
+                return false;
+            payload = code.mid(int(pc), length);
+            pc += length;
+        }
+        switch (opcode) {
+        case 0x04: ++tick; break; // nextFrame
+        case 0x05: tick = tick ? tick - 1 : 0; break; // prevFrame
+        case 0x06: paused = false; break; // play
+        case 0x07: paused = true; pauseReason = PauseReason::Game; break; // stop
+        case 0x81:
+            if (payload.size() != 2)
+                return false;
+            tick = uint64_t(uint8_t(payload[0])) | (uint64_t(uint8_t(payload[1])) << 8);
+            fractional = 0;
+            break;
+        case 0x99: // branch always, relative to the next action
+            if (payload.size() != 2)
+                return false;
+            {
+                const auto offset = int16_t(uint16_t(uint8_t(payload[0])) |
+                                            (uint16_t(uint8_t(payload[1])) << 8));
+                const auto target = int64_t(pc) + offset;
+                if (target < 0 || target > code.size())
+                    return false;
+                pc = size_t(target);
+            }
+            break;
+        default:
+            Logger::global().scoped("avm1").debug("unsupported frame action " +
+                                                   std::to_string(opcode));
+            return false;
+        }
+    }
+    return true;
 }
 void Session::advance(double seconds) {
     if (!movie || paused)
@@ -169,6 +228,11 @@ void Session::advance(double seconds) {
     fractional -= frames;
     for (uint64_t frame = 0; frame < frames; ++frame) {
         ++tick;
+        if (!runFrameScript(tick)) {
+            paused = true;
+            pauseReason = PauseReason::Unsupported;
+            break;
+        }
         for (const auto &runtime : avm2Runtimes)
             runtime->dispatchGlobalEvent("enterFrame", {double(tick)});
     }

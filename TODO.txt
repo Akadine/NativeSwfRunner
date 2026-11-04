@@ -35,7 +35,7 @@ Testing backlog
 [x] Add gotoAndStop and gotoAndPlay timeline tests.
 [x] Add labeled-navigation tests.
 [x] Add frame-script rejection and diagnostic tests.
-[ ] Add frame-script runtime execution.
+[x] Add bounded frame-script runtime execution for common timeline actions.
 [x] Add nested timeline advancement tests after parent replacement and removal.
 [x] Add blend-mode and color-transform tests.
 [x] Add gradient tests.

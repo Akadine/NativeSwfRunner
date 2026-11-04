@@ -744,8 +744,11 @@ int main(int argc, char **argv) {
               "Malformed ABC demo was accepted as playable");
         s.open(dir + "/avm1-demo.swf");
         check(!s.playable && s.paused &&
-                  s.movie->warnings.join(" ").contains("ActionScript 1/2"),
+                  s.movie->warnings.join(" ").contains("Unsupported frame-script action"),
               "AVM1 demo was not rejected explicitly");
+        s.open(dir + "/frame-script-demo.swf");
+        check(s.playable && s.tick == 1 && !s.paused,
+              "Supported frame script did not execute at startup");
         s.open(dir + "/empty-timeline-demo.swf");
         check(s.playable && s.movie->shapes.empty(), "Empty timeline demo was not playable");
         check(s.movie->render(0, {650, 550}).pixelColor(10, 10) == QColor(12, 34, 56),

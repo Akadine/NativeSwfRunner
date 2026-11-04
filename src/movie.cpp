@@ -371,8 +371,10 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
         }
         if (code == 12 || code == 59) {
             scripts = true;
-            warning(code == 12 ? "Frame scripts (ActionScript 1/2) are not implemented"
-                                : "Button scripts (ActionScript 1/2) are not implemented");
+            if (code == 12 && !recursion)
+                frameScripts.insert(uint64_t(timeline.frames.size()), t.data);
+            else
+                warning("Button scripts (ActionScript 1/2) are not implemented");
             continue;
         }
         if (code == 82 || code == 72) {
