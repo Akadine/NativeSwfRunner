@@ -627,7 +627,8 @@ int main(int argc, char **argv) {
         check(s.playable && s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235),
               "PlaceObject3 basic placement was not rendered");
         s.open(dir + "/blend-mode-demo.swf");
-        check(s.playable && s.movie->timeline.frames.front().value(1).blendMode == 2,
+        check(s.playable && s.movie->timeline.frames.front().value(2).blendMode == 3 &&
+                  s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(51, 71, 51),
               "PlaceObject3 blend mode was not preserved");
         s.open(dir + "/multi-depth-demo.swf");
         check(s.playable && s.movie->swf.frames == 2, "Multi-depth demo not playable");

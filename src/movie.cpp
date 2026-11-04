@@ -658,6 +658,23 @@ static QColor transformedColor(const QColor &source, const QVector3D &mul, const
     result.setBlue(channel(source.blue(), 2));
     return result;
 }
+static QPainter::CompositionMode blendMode(uint8_t mode) {
+    switch (mode) {
+    case 3: return QPainter::CompositionMode_Multiply;
+    case 4: return QPainter::CompositionMode_Screen;
+    case 5: return QPainter::CompositionMode_Lighten;
+    case 6: return QPainter::CompositionMode_Darken;
+    case 7: return QPainter::CompositionMode_Difference;
+    case 8: return QPainter::CompositionMode_Plus;
+    case 9: return QPainter::CompositionMode_Plus;
+    case 10: return QPainter::CompositionMode_Exclusion;
+    case 11: return QPainter::CompositionMode_DestinationIn;
+    case 12: return QPainter::CompositionMode_DestinationOut;
+    case 13: return QPainter::CompositionMode_Overlay;
+    case 14: return QPainter::CompositionMode_HardLight;
+    default: return QPainter::CompositionMode_SourceOver;
+    }
+}
 
 void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recursion,
                           QVector3D colorMul, QVector3D colorAdd) const {
@@ -707,6 +724,7 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
     auto &frame = t.frames[index];
     for (auto it = frame.begin(); it != frame.end(); ++it) {
         p.save();
+        p.setCompositionMode(blendMode(it->blendMode));
         if (it->clipDepth == 0) {
             for (auto mask = frame.cbegin(); mask != it; ++mask) {
                 if (!mask->clipDepth || mask->clipDepth < it.key() || !shapes.contains(mask->id))
@@ -715,7 +733,7 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
                 for (const auto &layer : shapes[mask->id].layers)
                     if (!layer.stroke)
                         clip.addPath(layer.path);
-                p.setClipPath(clip.transformed(mask->matrix), Qt::IntersectClip);
+                p.setClipPath(mask->matrix.map(clip), Qt::IntersectClip);
             }
         }
         p.setTransform(it->matrix, true);
