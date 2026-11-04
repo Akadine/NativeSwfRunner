@@ -864,6 +864,14 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             soundTransform->set("volume", 1.);
             soundTransform->set("pan", 0.);
             channel->set("soundTransform", std::move(soundTransform));
+            channel->set("setSoundTransform", AvmFunction([channel](const std::vector<double> &v) {
+                if (v.size() >= 2) {
+                    auto transform = std::get<AvmObjectPtr>(channel->get("soundTransform"));
+                    transform->set("volume", v[0]);
+                    transform->set("pan", v[1]);
+                }
+                return 0.;
+            }));
             channel->set("stop", AvmFunction([channel](const std::vector<double> &) {
                 channel->set("stopped", true);
                 return 0.;
@@ -921,6 +929,19 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     }
                 for (auto it = copy.cbegin(); it != copy.cend(); ++it)
                     pixels->insert(it.key(), it.value());
+                return 0.;
+            }));
+            bitmap->set("draw", AvmFunction([bitmap, pixels](const std::vector<double> &v) {
+                if (v.size() >= 5) {
+                    const int w = std::max(0, int(v[0])), h = std::max(0, int(v[1]));
+                    const auto color = uint32_t(v[2]);
+                    const int ox = int(v[3]), oy = int(v[4]);
+                    for (int y = 0; y < h; ++y)
+                        for (int x = 0; x < w; ++x)
+                            pixels->insert((quint64(uint32_t(oy + y)) << 32) | uint32_t(ox + x), color);
+                    bitmap->set("lastDrawWidth", double(w));
+                    bitmap->set("lastDrawHeight", double(h));
+                }
                 return 0.;
             }));
             bitmap->set("dispose", AvmFunction([bitmap, pixels](const std::vector<double> &) {
@@ -986,6 +1007,17 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             loader->set("unloadAndStop", AvmFunction([loader, info](const std::vector<double> &) {
                 loader->set("content", std::monostate{});
                 info->set("content", std::monostate{});
+                return 0.;
+            }));
+            loader->set("loadBytes", AvmFunction([loader, info](const std::vector<double> &v) {
+                info->set("bytesLoaded", v.empty() ? 0. : v[0]);
+                info->set("bytesTotal", info->get("bytesLoaded"));
+                auto content = std::make_shared<AvmObject>();
+                content->set("loaded", true);
+                loader->set("content", content);
+                info->set("content", content);
+                info->dispatchEvent("complete");
+                loader->dispatchEvent("complete");
                 return 0.;
             }));
             loader->set("load", AvmFunction([loader, info](const std::vector<double> &) {
@@ -1089,6 +1121,26 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 transform->set("matrix", std::make_shared<AvmObject>());
                 transform->set("colorTransform", std::make_shared<AvmObject>());
                 object->set("transform", std::move(transform));
+                object->set("localToGlobal", AvmFunction([object](const std::vector<double> &v) {
+                    if (v.size() >= 2) {
+                        const auto sx = avmNumber(object->get("scaleX"));
+                        const auto sy = avmNumber(object->get("scaleY"));
+                        object->set("lastGlobalX", v[0] * sx + avmNumber(object->get("x")));
+                        object->set("lastGlobalY", v[1] * sy + avmNumber(object->get("y")));
+                    }
+                    return 0.;
+                }));
+                object->set("globalToLocal", AvmFunction([object](const std::vector<double> &v) {
+                    if (v.size() >= 2) {
+                        const auto sx = avmNumber(object->get("scaleX"));
+                        const auto sy = avmNumber(object->get("scaleY"));
+                        object->set("lastLocalX", (v[0] - avmNumber(object->get("x"))) /
+                                                       (sx == 0. ? 1. : sx));
+                        object->set("lastLocalY", (v[1] - avmNumber(object->get("y"))) /
+                                                       (sy == 0. ? 1. : sy));
+                    }
+                    return 0.;
+                }));
                 object->set("width", 0.);
                 object->set("height", 0.);
                 object->set("hitTestPoint", AvmFunction([object](const std::vector<double> &v) {
@@ -1107,6 +1159,17 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 object->set("mouseChildren", true);
                 object->set("buttonMode", false);
                 object->set("tabEnabled", false);
+                object->set("focused", false);
+                object->set("requestFocus", AvmFunction([object](const std::vector<double> &) {
+                    object->set("focused", true);
+                    object->dispatchEvent("focus");
+                    return 0.;
+                }));
+                object->set("clearFocus", AvmFunction([object](const std::vector<double> &) {
+                    object->set("focused", false);
+                    object->dispatchEvent("focusOut");
+                    return 0.;
+                }));
                 object->set("dragging", false);
                 object->set("startDrag", AvmFunction([object](const std::vector<double> &) {
                                 object->set("dragging", true);
@@ -2335,6 +2398,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     (*object)->set("htmlText", text);
                     (*object)->set("selectionBeginIndex", double(begin + avmString(args[0]).size()));
                     (*object)->set("selectionEndIndex", (*object)->get("selectionBeginIndex"));
+                } else if (property == "setTextFormat" && !args.empty()) {
+                    if (const auto format = std::get_if<AvmObjectPtr>(&args.back()); format && *format)
+                        (*object)->set("defaultTextFormat", *format);
                 } else
                     result = avmCall((*object)->get(property), args);
                 if (op == 0x46)

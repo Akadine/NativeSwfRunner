@@ -582,6 +582,9 @@ int main(int argc, char **argv) {
             nsr::avmCall(bitmapData->get("copyPixels"), {1., 1., 1., 1., 3., 3.});
             check(nsr::avmNumber(nsr::avmCall(bitmapData->get("getPixel32"), {3., 3.})) == 0xffaabbcc,
                   "BitmapData copyPixels failed");
+            nsr::avmCall(bitmapData->get("draw"), {1., 1., double(0xff010203u), 4., 4.});
+            check(nsr::avmNumber(nsr::avmCall(bitmapData->get("getPixel32"), {4., 4.})) == 0xff010203,
+                  "BitmapData draw failed");
             nsr::avmCall(bitmapData->get("lock"), {});
             check(nsr::avmTruthy(bitmapData->get("locked")), "BitmapData lock failed");
             nsr::avmCall(bitmapData->get("unlock"), {});
@@ -719,8 +722,15 @@ int main(int argc, char **argv) {
                   "Sprite builtin construction failed");
             spriteObject->set("width", 20.);
             spriteObject->set("height", 10.);
-            check(nsr::avmNumber(nsr::avmCall(spriteObject->get("hitTestPoint"), {5., 5.})) == 1. &&
-                      nsr::avmNumber(nsr::avmCall(spriteObject->get("hitTestPoint"), {25., 5.})) == 0.,
+            spriteObject->set("x", 10.);
+            spriteObject->set("scaleX", 2.);
+            nsr::avmCall(spriteObject->get("localToGlobal"), {3., 4.});
+            check(nsr::avmNumber(spriteObject->get("lastGlobalX")) == 16.,
+                  "DisplayObject localToGlobal failed");
+            nsr::avmCall(spriteObject->get("requestFocus"), {});
+            check(nsr::avmTruthy(spriteObject->get("focused")), "DisplayObject focus failed");
+            check(nsr::avmNumber(nsr::avmCall(spriteObject->get("hitTestPoint"), {15., 5.})) == 1. &&
+                      nsr::avmNumber(nsr::avmCall(spriteObject->get("hitTestPoint"), {55., 5.})) == 0.,
                   "Sprite hit testing failed");
             auto graphics = std::get<nsr::AvmObjectPtr>(spriteObject->get("graphics"));
             nsr::avmCall(graphics->get("drawRect"), {0., 0., 20., 10.});
