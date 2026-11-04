@@ -1837,12 +1837,22 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 fail(QString("Unsupported AVM2 opcode 0x%1").arg(op, 2, 16, QChar('0')));
             }
         } catch (const std::exception &error) {
-            const auto handler = std::find_if(
-                body.handlers.begin(), body.handlers.end(), [instructionStart](const auto &entry) {
-                    return instructionStart >= qsizetype(entry.from) &&
-                           instructionStart < qsizetype(entry.to);
+            const auto handler = std::min_element(
+                body.handlers.begin(), body.handlers.end(), [instructionStart](const auto &lhs,
+                                                                                const auto &rhs) {
+                    const auto contains = [instructionStart](const auto &entry) {
+                        return instructionStart >= qsizetype(entry.from) &&
+                               instructionStart < qsizetype(entry.to);
+                    };
+                    if (!contains(lhs))
+                        return false;
+                    if (!contains(rhs))
+                        return true;
+                    return (lhs.to - lhs.from) < (rhs.to - rhs.from);
                 });
-            if (handler == body.handlers.end())
+            if (handler == body.handlers.end() ||
+                !(instructionStart >= qsizetype(handler->from) &&
+                  instructionStart < qsizetype(handler->to)))
                 throw;
             stack.clear();
             stack.emplace_back(QString::fromUtf8(error.what()));

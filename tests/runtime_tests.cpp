@@ -142,6 +142,13 @@ int main(int argc, char **argv) {
                 rethrowEscaped = true;
             }
             check(rethrowEscaped, "AVM2 rethrow was swallowed");
+            nsr::Body nestedHandlers;
+            nestedHandlers.locals = 1;
+            nestedHandlers.code = QByteArray::fromHex("240703242a48241848");
+            nestedHandlers.handlers.push_back({0, 4, 6, 0, 0});
+            nestedHandlers.handlers.push_back({0, 3, 3, 0, 0});
+            check(nsr::avmNumber(interpreter.run(nestedHandlers)) == 42.,
+                  "Nested AVM2 handler did not select the innermost range");
             auto object = std::make_shared<nsr::AvmObject>();
             object->set("score", 42.);
             check(object->contains("score") && nsr::avmNumber(object->get("score")) == 42.,
@@ -183,6 +190,16 @@ int main(int argc, char **argv) {
                 eventOrder << "child-2";
                 return 0.;
             });
+            auto duplicateListener = [&eventOrder](const std::vector<double> &) {
+                eventOrder << "duplicate";
+                return 0.;
+            };
+            child->addEventListener("duplicate", duplicateListener);
+            child->addEventListener("duplicate", duplicateListener);
+            check(child->dispatchEvent("duplicate") == 2 &&
+                      eventOrder == QStringList{"duplicate", "duplicate"},
+                  "Duplicate listener registration behavior changed unexpectedly");
+            eventOrder.clear();
             parent->addChild(child);
             check(child->dispatchEvent("change") == 3 &&
                       eventOrder == QStringList{"child-1", "child-2", "parent"},
