@@ -44,6 +44,9 @@ QJsonObject AvmObject::snapshot() const {
             values.insert(it.key(), *string);
         else if (std::holds_alternative<std::nullptr_t>(value))
             values.insert(it.key(), QJsonValue::Null);
+        else if (const auto object = std::get_if<AvmObjectPtr>(&value);
+                 object && *object && it.key() != "parent" && it.key() != "stage")
+            values.insert(it.key(), QJsonObject{{"object", (*object)->snapshot()}});
     }
     result.insert("properties", values);
     QJsonArray childValues;
@@ -65,6 +68,11 @@ void AvmObject::restoreSnapshot(const QJsonObject &snapshot) {
             set(it.key(), it->toString());
         else if (it->isNull())
             set(it.key(), nullptr);
+        else if (it->isObject() && it->toObject().contains("object")) {
+            auto object = std::make_shared<AvmObject>();
+            object->restoreSnapshot(it->toObject().value("object").toObject());
+            set(it.key(), std::move(object));
+        }
     }
     const auto childValues = snapshot.value("children").toArray();
     for (int i = 0; i < childValues.size() && i < children.size(); ++i)

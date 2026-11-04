@@ -230,13 +230,17 @@ int main(int argc, char **argv) {
                   "AVM2 listener removal failed");
             parent->set("name", QString("root"));
             child->set("x", 17.);
+            parent->set("metadata", child);
             const auto displaySnapshot = parent->snapshot();
             auto restoredParent = std::make_shared<nsr::AvmObject>();
             auto restoredChild = std::make_shared<nsr::AvmObject>();
             restoredParent->addChild(restoredChild);
             restoredParent->restoreSnapshot(displaySnapshot);
             check(nsr::avmString(restoredParent->get("name")) == "root" &&
-                      nsr::avmNumber(restoredChild->get("x")) == 17.,
+                      nsr::avmNumber(restoredChild->get("x")) == 17. &&
+                      std::get<nsr::AvmObjectPtr>(restoredParent->get("metadata")) != nullptr &&
+                      nsr::avmNumber(std::get<nsr::AvmObjectPtr>(restoredParent->get("metadata"))
+                                         ->get("x")) == 17.,
                   "Display tree snapshot did not restore nested properties");
             object->set("add", nsr::AvmFunction([](const std::vector<double> &values) {
                             return values.size() == 2 ? values[0] + values[1] : -1.;
