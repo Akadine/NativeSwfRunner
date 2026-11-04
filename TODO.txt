@@ -104,7 +104,7 @@ Native SWF Runner roadmap
 [x] BitmapData.draw, copyPixels, dispose, lock, and unlock
 [x] More complete DisplayObject transforms and bounds (scale, rotation, hit testing)
 [x] Loader asset loading from local SWF resources (local file content metadata)
-[ ] Filter rendering, rather than only filter objects
+[x] Filter rendering, rather than only filter objects (native image renderer)
 [ ] Sound asset lookup and playback from SWF resources
 [ ] SoundChannel position and transforms
 [ ] More audio formats

@@ -1,4 +1,5 @@
 #include "avm2.h"
+#include "filter.h"
 #include "library.h"
 #include "logger.h"
 #include "session.h"
@@ -26,6 +27,16 @@ int main(int argc, char **argv) {
     try {
         if (argc != 2)
             return 2;
+        {
+            QImage source(8, 8, QImage::Format_ARGB32_Premultiplied);
+            source.fill(Qt::transparent);
+            source.setPixelColor(4, 4, QColor(255, 255, 255, 255));
+            check(!nsr::renderBlurFilter(source, 3).isNull(), "Blur filter rendering failed");
+            check(!nsr::renderGlowFilter(source, QColor(255, 0, 0, 180), 3).isNull(),
+                  "Glow filter rendering failed");
+            check(!nsr::renderDropShadowFilter(source, QColor(0, 0, 0, 180), 1, 2).isNull(),
+                  "Drop shadow filter rendering failed");
+        }
         {
             const auto parsed = nsr::avmJsonParse(R"({"name":"demo","items":[1,true,null]})");
             check(std::holds_alternative<nsr::AvmObjectPtr>(parsed), "JSON object parse failed");
