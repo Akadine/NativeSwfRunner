@@ -97,6 +97,11 @@ int runWorker(int argc, char **argv) {
                 reply(out, {{"type", "running"}});
                 continue;
             }
+            if (name == "focus") {
+                session.setFocus(command["focused"].toBool());
+                reply(out, {{"type", "focus"}, {"focused", session.focused}});
+                continue;
+            }
             if (name == "goto") {
                 if (!session.gotoLabel(command["label"].toString(), command["play"].toBool()))
                     reply(out, {{"type", "error"}, {"message", "unknown frame label"}});

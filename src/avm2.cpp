@@ -774,6 +774,11 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         currentOp = op;
         try {
             switch (op) {
+            case 0x03: { // throw
+                const auto value = pop();
+                fail("AVM2 throw: " + avmString(value));
+                break;
+            }
             case 0x02:
             case 0x09:
                 break;

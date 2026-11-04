@@ -131,6 +131,8 @@ void Session::advance(double seconds) {
             } else if (event.type == "mousemove") {
                 name = "mouseMove";
             } else if (event.type.startsWith("key:")) {
+                if (!focused)
+                    continue;
                 name = event.pressed ? "keyDown" : "keyUp";
                 secondary = event.pressed ? "KeyboardEvent.KEY_DOWN" : "KeyboardEvent.KEY_UP";
             } else {

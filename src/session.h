@@ -21,6 +21,7 @@ class Session {
     double speed = 1;
     QSize resolution{650, 550};
     bool paused = true, playable = false;
+    bool focused = true;
     PauseReason pauseReason = PauseReason::Startup;
     void open(const QString &path);
     void close();
@@ -49,6 +50,9 @@ class Session {
     void resume() {
         paused = false;
         pauseReason = PauseReason::Runner;
+    }
+    void setFocus(bool value) {
+        focused = value;
     }
     void save(const QString &path) const;
     void restore(const QString &path);

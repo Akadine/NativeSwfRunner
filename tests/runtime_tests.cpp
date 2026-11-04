@@ -72,6 +72,12 @@ int main(int argc, char **argv) {
             inputSession.enqueueInput({"key:A", 0, 0, false});
             inputSession.enqueueInput({"key:A", 0, 0, true});
             check(inputSession.takeInput().size() == 3, "Key-repeat input sequence was not preserved");
+            inputSession.setFocus(false);
+            inputSession.enqueueInput({"key:B", 0, 0, true});
+            inputSession.resume();
+            inputSession.advance(.01);
+            check(inputSession.focused == false && inputSession.takeInput().empty(),
+                  "Unfocused keyboard input was not consumed safely");
         }
         {
             QStringList records;
@@ -113,6 +119,21 @@ int main(int argc, char **argv) {
                 uncaught = true;
             }
             check(uncaught, "AVM2 uncaught runtime error was swallowed");
+            nsr::Body thrown;
+            thrown.locals = 1;
+            thrown.code = QByteArray::fromHex("240703242a48");
+            thrown.handlers.push_back({0, 3, 3, 0, 0});
+            check(nsr::avmNumber(interpreter.run(thrown)) == 42.,
+                  "AVM2 throw opcode did not dispatch to its handler");
+            nsr::Body rethrown = thrown;
+            rethrown.code = QByteArray::fromHex("240703032a48");
+            bool rethrowEscaped = false;
+            try {
+                interpreter.run(rethrown);
+            } catch (...) {
+                rethrowEscaped = true;
+            }
+            check(rethrowEscaped, "AVM2 rethrow was swallowed");
             auto object = std::make_shared<nsr::AvmObject>();
             object->set("score", 42.);
             check(object->contains("score") && nsr::avmNumber(object->get("score")) == 42.,
