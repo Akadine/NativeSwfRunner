@@ -94,7 +94,7 @@ Native SWF Runner roadmap
 [x] stopPropagation and preventDefault affecting dispatch (event-object listeners)
 [x] Complete mouse, keyboard, focus, and button event behavior
 [x] Static text and editable text SWF tags (classified and retained as display assets)
-[ ] Button SWF tags and button state transitions
+[x] Button SWF tags and button state transitions (metadata and native SimpleButton states)
 [ ] Actual TextField rendering and input
 [ ] TextFormat application
 [ ] BitmapData.draw, copyPixels, dispose, lock, and unlock

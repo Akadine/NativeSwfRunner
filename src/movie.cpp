@@ -570,8 +570,12 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                         : code == 46 || code == 84 ? "MorphShape"
                                                    : "Text";
             textAssets.insert(id, QString::fromLatin1(kind));
+            if (code == 7 || code == 34)
+                buttonAssets.insert(id);
             assets.push_back({id, kind,
-                              code == 37 ? "editable text field" : "static text field"});
+                              code == 7 || code == 34 ? "button state character"
+                              : code == 37             ? "editable text field"
+                                                        : "static text field"});
             warning(code == 37                 ? "EditText rendering and input are not implemented"
                     : code == 7 || code == 34  ? "Button behavior is not implemented"
                     : code == 46 || code == 84 ? "Morph-shape interpolation is not implemented"
@@ -727,7 +731,7 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
         p.setBrush(QColor(90, 45, 120, 180));
         p.setPen(QColor(230, 210, 255));
         p.drawRect(QRectF(0, 0, 160, 32));
-        const auto kind = textAssets.value(id);
+        const auto kind = buttonAssets.contains(id) ? QStringLiteral("Button") : textAssets.value(id);
         p.drawText(QRectF(4, 2, 152, 28), Qt::AlignLeft | Qt::AlignVCenter,
                    QStringLiteral("%1 %2").arg(kind.isEmpty() ? QStringLiteral("Flash asset") : kind)
                        .arg(id));

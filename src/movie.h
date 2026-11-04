@@ -63,6 +63,7 @@ struct Movie {
     QMap<uint16_t, Timeline> sprites;
     QMap<uint16_t, Sound> sounds;
     QMap<uint16_t, QString> textAssets;
+    QSet<uint16_t> buttonAssets;
     QSet<uint16_t> placeholders;
     Timeline timeline;
     QMap<uint64_t, QString> frameLabels;
