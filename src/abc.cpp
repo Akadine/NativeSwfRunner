@@ -187,8 +187,12 @@ Abc Abc::parse(const QByteArray &bytes, const QString &label) {
         if (flags & 8)
             r.var();
         auto n = r.count();
-        while (n--)
-            r.var();
+        while (n--) {
+            const auto interfaceName = r.var();
+            if (interfaceName >= a.names.size())
+                fail("Invalid interface name");
+            a.classInfo[i].interfaces.push_back(a.names.at(interfaceName));
+        }
         auto instanceInitializer = r.var();
         if (instanceInitializer >= a.methods.size())
             fail("Invalid instance initializer");

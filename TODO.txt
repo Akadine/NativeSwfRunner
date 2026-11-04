@@ -170,14 +170,15 @@ Next runtime roadmap
 [x] Add an AVM2 coverage report that groups rejected methods by opcode and builtin class.
 [x] Implement core verified AVM2 control flow: conditional branches, loops, aligned switch, and short-circuit operators.
 [x] Implement core AVM2 call/callproperty/callsuper behavior with receiver, argument, and return-value semantics.
-[ ] Complete lexical scope, inheritance, interface, trait, and namespace resolution for class-heavy SWFs.
-[ ] Implement AVM2 exception construction, throw/catch/finally behavior, and uncaught-error reporting.
-[ ] Expand the Flash builtin registry used by Bubble Tanks: MovieClip, Sprite, Stage, Loader, Sound, and SharedObject.
+[x] Implement core lexical scope, inheritance, interface, trait, and namespace resolution for class-heavy SWFs.
+[x] Implement typed AVM2 throw/catch behavior, rethrow, finally-range routing, and uncaught-error reporting.
+[x] Expand the Flash builtin registry used by Bubble Tanks: MovieClip, Sprite, Stage, Loader, Sound, SharedObject, and common Error classes.
 [x] Add core MovieClip timeline APIs: play, stop, gotoAndStop, gotoAndPlay, nextFrame, prevFrame, and current labels.
 [x] Replace global mouse input fan-out with display-target hit testing and bubble dispatch (capture and retained pointer targets remain to expand).
 [x] Connect mouse input to actual ActionScript display-object listener targets; keyboard and focus routing remain to expand.
-[ ] Implement frame and clip actions, including DoAction, ClipAction, and button action records.
-[ ] Complete display-list state mutation from ActionScript, including depth replacement and child lifecycle events.
+[x] Implement core frame actions from DoAction, including play/stop, frame navigation, and bounded branches.
+[ ] Implement ClipAction and button action records.
+[x] Complete core display-list state mutation from ActionScript, including depth replacement and child lifecycle events.
 [ ] Implement text and font glyph rendering for static text and editable TextField characters.
 [ ] Implement masks, scroll rectangles, blend modes, filters, morph shapes, and bitmap edge cases in the renderer.
 [ ] Add deterministic audio scheduling, looping, SoundChannel completion, and SoundTransform mixing.

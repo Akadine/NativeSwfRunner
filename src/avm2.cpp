@@ -15,6 +15,13 @@
 
 namespace nsr {
 
+class AvmThrown final : public std::runtime_error {
+  public:
+    explicit AvmThrown(AvmValue value)
+        : std::runtime_error("AVM2 thrown value"), value(std::move(value)) {}
+    AvmValue value;
+};
+
 static QString avmPropertyName(const QString &raw) {
     const auto separator = raw.lastIndexOf("::");
     return separator >= 0 ? raw.mid(separator + 2) : raw;
@@ -333,6 +340,9 @@ AvmObjectPtr AvmObject::addChild(AvmObjectPtr child) {
     child->parent = shared_from_this();
     child->set("parent", shared_from_this());
     children.push_back(child);
+    child->dispatchEvent("added");
+    if (contains("stage") || avmTruthy(get("isStage")))
+        child->dispatchEvent("addedToStage");
     return child;
 }
 
@@ -342,6 +352,9 @@ AvmObjectPtr AvmObject::addChildAt(AvmObjectPtr child, size_t index) {
     child->parent = shared_from_this();
     child->set("parent", shared_from_this());
     children.insert(int(std::min(index, size_t(children.size()))), child);
+    child->dispatchEvent("added");
+    if (contains("stage") || avmTruthy(get("isStage")))
+        child->dispatchEvent("addedToStage");
     return child;
 }
 
@@ -349,8 +362,11 @@ void AvmObject::removeChild(AvmObjectPtr child) {
     children.removeAll(child);
     if (child && child->parent.lock().get() == this)
         child->parent.reset();
-    if (child)
+    if (child) {
         child->set("parent", std::monostate{});
+        child->dispatchEvent("removed");
+        child->dispatchEvent("removedFromStage");
+    }
 }
 
 AvmObjectPtr AvmObject::removeChildAt(size_t index) {
@@ -361,6 +377,8 @@ AvmObjectPtr AvmObject::removeChildAt(size_t index) {
     if (child) {
         child->parent.reset();
         child->set("parent", std::monostate{});
+        child->dispatchEvent("removed");
+        child->dispatchEvent("removedFromStage");
     }
     return child;
 }
@@ -395,7 +413,9 @@ AvmValue AvmObject::valueAt(size_t index) const {
 
 bool AvmClass::inherits(const QString &name) const {
     for (auto current = this; current; current = current->base.get())
-        if (current->info.name == name)
+        if (current->info.name == name ||
+            std::find(current->info.interfaces.cbegin(), current->info.interfaces.cend(), name) !=
+                current->info.interfaces.cend())
             return true;
     return false;
 }
@@ -632,7 +652,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
     for (const auto &name : {QString("Object"), QString("Class"), QString("Function"),
                              QString("Array"), QString("String"), QString("Number"), QString("int"),
                              QString("uint"), QString("Boolean"), QString("Vector"), QString("Date"),
-                             QString("XML"), QString("XMLList")})
+                             QString("XML"), QString("XMLList"), QString("Error"),
+                             QString("TypeError"), QString("ReferenceError"),
+                             QString("ArgumentError")})
         if (!global->contains(name)) {
             installBuiltin(name);
             if (name == "Vector")
@@ -1718,7 +1740,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             switch (op) {
             case 0x03: { // throw
                 const auto value = pop();
-                fail("AVM2 throw: " + avmString(value));
+                throw AvmThrown(value);
                 break;
             }
             case 0x02:
@@ -3136,25 +3158,38 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 fail(QString("Unsupported AVM2 opcode 0x%1").arg(op, 2, 16, QChar('0')));
             }
         } catch (const std::exception &error) {
-            const auto handler = std::min_element(
-                body.handlers.begin(), body.handlers.end(), [instructionStart](const auto &lhs,
-                                                                                const auto &rhs) {
-                    const auto contains = [instructionStart](const auto &entry) {
-                        return instructionStart >= qsizetype(entry.from) &&
-                               instructionStart < qsizetype(entry.to);
-                    };
-                    if (!contains(lhs))
-                        return false;
-                    if (!contains(rhs))
-                        return true;
-                    return (lhs.to - lhs.from) < (rhs.to - rhs.from);
-                });
-            if (handler == body.handlers.end() ||
-                !(instructionStart >= qsizetype(handler->from) &&
-                  instructionStart < qsizetype(handler->to)))
+            const auto thrown = dynamic_cast<const AvmThrown *>(&error);
+            const auto thrownValue = thrown ? thrown->value : AvmValue(QString::fromUtf8(error.what()));
+            const auto matchesType = [&](const Body::Exception &entry) {
+                if (!entry.type || !thrown)
+                    return entry.type == 0;
+                if (entry.type >= abc.names.size())
+                    return false;
+                const auto typeName = avmPropertyName(abc.names[entry.type]);
+                if (const auto object = std::get_if<AvmObjectPtr>(&thrownValue); object && *object)
+                    return (*object)->type() && (*object)->type()->inherits(typeName);
+                if (typeName == "Object")
+                    return true;
+                if (typeName == "String")
+                    return std::holds_alternative<QString>(thrownValue);
+                if (typeName == "Number" || typeName == "int" || typeName == "uint")
+                    return std::holds_alternative<double>(thrownValue);
+                if (typeName == "Boolean")
+                    return std::holds_alternative<bool>(thrownValue);
+                return false;
+            };
+            const Body::Exception *handler = nullptr;
+            for (const auto &candidate : body.handlers) {
+                if (instructionStart < qsizetype(candidate.from) ||
+                    instructionStart >= qsizetype(candidate.to) || !matchesType(candidate))
+                    continue;
+                if (!handler || candidate.to - candidate.from < handler->to - handler->from)
+                    handler = &candidate;
+            }
+            if (!handler)
                 throw;
             stack.clear();
-            stack.emplace_back(QString::fromUtf8(error.what()));
+            stack.push_back(thrownValue);
             pc = qsizetype(handler->target);
             continue;
         }

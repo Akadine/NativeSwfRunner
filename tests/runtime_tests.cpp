@@ -193,6 +193,25 @@ int main(int argc, char **argv) {
             thrown.handlers.push_back({0, 3, 3, 0, 0});
             check(nsr::avmNumber(interpreter.run(thrown)) == 42.,
                   "AVM2 throw opcode did not dispatch to its handler");
+            auto typedAbc = abc;
+            typedAbc.names.resize(2);
+            typedAbc.names[1] = "Number";
+            nsr::Avm2Interpreter typedInterpreter(typedAbc);
+            auto typedThrow = thrown;
+            typedThrow.handlers.clear();
+            typedThrow.handlers.push_back({0, 3, 3, 1, 0});
+            check(nsr::avmNumber(typedInterpreter.run(typedThrow)) == 42.,
+                  "Typed AVM2 exception handler did not match thrown Number");
+            typedThrow.handlers[0].type = 2;
+            typedAbc.names.push_back("String");
+            nsr::Avm2Interpreter mismatchedInterpreter(typedAbc);
+            bool mismatchedEscaped = false;
+            try {
+                mismatchedInterpreter.run(typedThrow);
+            } catch (...) {
+                mismatchedEscaped = true;
+            }
+            check(mismatchedEscaped, "Typed AVM2 exception handler caught the wrong type");
             nsr::Body rethrown = thrown;
             rethrown.code = QByteArray::fromHex("240703032a48");
             bool rethrowEscaped = false;
@@ -253,6 +272,15 @@ int main(int argc, char **argv) {
             auto parent = std::make_shared<nsr::AvmObject>();
             auto child = std::make_shared<nsr::AvmObject>();
             QStringList eventOrder;
+            int lifecycleEvents = 0;
+            child->addEventListener("added", [&lifecycleEvents](const std::vector<double> &) {
+                ++lifecycleEvents;
+                return 0.;
+            });
+            child->addEventListener("removed", [&lifecycleEvents](const std::vector<double> &) {
+                ++lifecycleEvents;
+                return 0.;
+            });
             parent->addEventListener("change", [&eventOrder](const std::vector<double> &) {
                 eventOrder << "parent";
                 return 0.;
@@ -276,6 +304,7 @@ int main(int argc, char **argv) {
                   "Duplicate listener registration behavior changed unexpectedly");
             eventOrder.clear();
             parent->addChild(child);
+            check(lifecycleEvents == 1, "Display child added lifecycle event failed");
             check(child->dispatchEvent("change") == 3 &&
                       eventOrder == QStringList{"child-1", "child-2", "parent"},
                   "AVM2 event bubbling or listener order failed");
@@ -311,6 +340,7 @@ int main(int argc, char **argv) {
             check(parent->childAt(0) == child, "Display child swap failed");
             check(parent->removeChildAt(0) == child && parent->childCount() == 1,
                   "Display child removal failed");
+            check(lifecycleEvents == 2, "Display child removed lifecycle event failed");
             parent->removeChildren();
             check(parent->childCount() == 0 &&
                       std::holds_alternative<std::monostate>(secondChild->get("parent")),
@@ -343,10 +373,12 @@ int main(int argc, char **argv) {
             baseInfo.name = "Base";
             nsr::ClassInfo childInfo;
             childInfo.name = "Child";
+            childInfo.interfaces = {"ISelectable"};
             auto base = std::make_shared<nsr::AvmClass>(baseInfo);
             auto childClass = std::make_shared<nsr::AvmClass>(childInfo, base);
             auto instance = childClass->construct();
-            check(childClass->inherits("Child") && childClass->inherits("Base") && instance->type() == childClass,
+            check(childClass->inherits("Child") && childClass->inherits("Base") &&
+                      childClass->inherits("ISelectable") && instance->type() == childClass,
                   "AVM2 class inheritance model failed");
             auto classAbc = abc;
             classAbc.names.resize(2);

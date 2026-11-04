@@ -39,6 +39,7 @@ struct Trait {
 struct ClassInfo {
     QString name;
     QString base;
+    std::vector<QString> interfaces;
     uint32_t instanceInitializer = 0;
     uint32_t classInitializer = 0;
     std::vector<Trait> instanceTraits;
