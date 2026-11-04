@@ -394,9 +394,11 @@ int main(int argc, char **argv) {
             textBody.code = QByteArray::fromHex("60014a010048");
             auto textField = std::get<nsr::AvmObjectPtr>(textInterpreter.run(textBody));
             textField->set("text", QString("Bubble Tanks"));
+            nsr::avmCall(textField->get("setSelection"), {1., 6.});
             check(nsr::avmString(textField->get("text")) == "Bubble Tanks" &&
                       textField->contains("appendText") && textField->contains("setTextFormat") &&
-                      textField->contains("defaultTextFormat"),
+                      textField->contains("defaultTextFormat") &&
+                      nsr::avmNumber(textField->get("selectionEndIndex")) == 6.,
                   "TextField builtin construction failed");
             textAbc.names[1] = "flash.text::TextFormat";
             nsr::Avm2Interpreter textFormatInterpreter(textAbc);

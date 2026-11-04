@@ -1105,6 +1105,17 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             field->set("defaultTextFormat", std::make_shared<AvmObject>());
             field->set("textWidth", 0.);
             field->set("textHeight", 0.);
+            field->set("selectionBeginIndex", 0.);
+            field->set("selectionEndIndex", 0.);
+            field->set("alwaysShowSelection", false);
+            field->set("focusRect", true);
+            field->set("needsSoftKeyboard", false);
+            field->set("setSelection", AvmFunction([field](const std::vector<double> &v) {
+                if (!v.empty()) field->set("selectionBeginIndex", std::max(0., v[0]));
+                if (v.size() > 1) field->set("selectionEndIndex", std::max(0., v[1]));
+                return 0.;
+            }));
+            field->set("requestSoftKeyboard", AvmFunction([](const std::vector<double> &) { return 0.; }));
             field->set("appendText", AvmFunction([field](const std::vector<double> &) {
                 field->set("text", avmString(field->get("text")));
                 return 0.;
