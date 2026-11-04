@@ -637,6 +637,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             auto pixels = std::make_shared<QHash<quint64, uint32_t>>();
             bitmap->set("width", 0.);
             bitmap->set("height", 0.);
+            bitmap->set("disposed", false);
+            bitmap->set("locked", false);
             bitmap->set("transparent", true);
             bitmap->set("fillColor", 0.);
             bitmap->set("fillRect", AvmFunction([bitmap, pixels](const std::vector<double> &v) {
@@ -659,6 +661,21 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     return 0.;
                 const auto key = (quint64(uint32_t(int(v[1]))) << 32) | uint32_t(int(v[0]));
                 return double(pixels->value(key, 0));
+            }));
+            bitmap->set("dispose", AvmFunction([bitmap, pixels](const std::vector<double> &) {
+                pixels->clear();
+                bitmap->set("disposed", true);
+                bitmap->set("width", 0.);
+                bitmap->set("height", 0.);
+                return 0.;
+            }));
+            bitmap->set("lock", AvmFunction([bitmap](const std::vector<double> &) {
+                bitmap->set("locked", true);
+                return 0.;
+            }));
+            bitmap->set("unlock", AvmFunction([bitmap](const std::vector<double> &) {
+                bitmap->set("locked", false);
+                return 0.;
             }));
             return bitmap;
         }));

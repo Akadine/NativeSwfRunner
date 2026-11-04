@@ -514,6 +514,14 @@ int main(int argc, char **argv) {
             nsr::avmCall(bitmapData->get("fillRect"), {0., 0., 2., 2., double(0xffaabbccu)});
             check(nsr::avmNumber(nsr::avmCall(bitmapData->get("getPixel32"), {1., 1.})) == 0xffaabbcc,
                   "BitmapData fillRect failed");
+            nsr::avmCall(bitmapData->get("lock"), {});
+            check(nsr::avmTruthy(bitmapData->get("locked")), "BitmapData lock failed");
+            nsr::avmCall(bitmapData->get("unlock"), {});
+            nsr::avmCall(bitmapData->get("dispose"), {});
+            check(!nsr::avmTruthy(bitmapData->get("locked")) &&
+                      nsr::avmTruthy(bitmapData->get("disposed")) &&
+                      nsr::avmNumber(bitmapData->get("width")) == 0.,
+                  "BitmapData dispose lifecycle failed");
             auto sharedAbc = abc;
             sharedAbc.names.resize(2);
             sharedAbc.names[1] = "flash.net::SharedObject";
