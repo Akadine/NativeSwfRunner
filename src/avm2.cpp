@@ -895,7 +895,19 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         auto capabilities = std::make_shared<AvmObject>();
         capabilities->set("playerType", QString("NativeSwfRunner"));
         capabilities->set("version", QString("10,0,0,0"));
+        capabilities->set("language", QString("en"));
+        capabilities->set("os", QString("Native"));
+        capabilities->set("screenResolutionX", 650.);
+        capabilities->set("screenResolutionY", 550.);
+        capabilities->set("isDebugger", false);
+        capabilities->set("localFileReadDisable", false);
         global->set("Capabilities", std::move(capabilities));
+    }
+    const auto securityValue = global->get("Security");
+    if (const auto security = std::get_if<AvmObjectPtr>(&securityValue); security && *security) {
+        for (const auto &name : {QString("allowDomain"), QString("allowInsecureDomain"),
+                                 QString("loadPolicyFile")})
+            (*security)->set(name, AvmFunction([](const std::vector<double> &) { return 0.; }));
     }
     if (!global->contains("navigateToURL"))
         global->set("navigateToURL", AvmFunction([](const std::vector<double> &) { return 0.; }));
