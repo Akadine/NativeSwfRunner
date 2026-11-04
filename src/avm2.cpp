@@ -542,6 +542,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         (*soundClass)->set("__construct", AvmConstructor([this] {
                                auto sound = std::make_shared<AvmObject>();
                                sound->set("length", 0.);
+                               sound->set("bytesLoaded", 0.);
+                               sound->set("bytesTotal", 0.);
+                               sound->set("isBuffering", false);
+                               sound->set("url", QString());
                                sound->set(
                                    "play", AvmFunction([this, sound](const std::vector<double> &values) {
                                        const auto channel = std::make_shared<AvmObject>();
@@ -566,11 +570,33 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                        });
                                        return 0.;
                                    }));
-                               sound->set("stop", AvmFunction([](const std::vector<double> &) {
+                               sound->set("stop", AvmFunction([sound](const std::vector<double> &) {
+                                              const auto channel = sound->get("channel");
+                                              if (const auto object = std::get_if<AvmObjectPtr>(&channel);
+                                                  object && *object)
+                                                  (*object)->set("stopped", true);
+                                              return 0.;
+                                          }));
+                               sound->set("close", AvmFunction([](const std::vector<double> &) {
                                               return 0.;
                                           }));
                                return sound;
                            }));
+    }
+    const auto soundChannelClassValue = global->get("SoundChannel");
+    if (const auto soundChannelClass = std::get_if<AvmObjectPtr>(&soundChannelClassValue);
+        soundChannelClass && *soundChannelClass) {
+        (*soundChannelClass)->set("__construct", AvmConstructor([] {
+            auto channel = std::make_shared<AvmObject>();
+            channel->set("position", 0.);
+            channel->set("stopped", false);
+            channel->set("soundTransform", std::make_shared<AvmObject>());
+            channel->set("stop", AvmFunction([channel](const std::vector<double> &) {
+                channel->set("stopped", true);
+                return 0.;
+            }));
+            return channel;
+        }));
     }
     const auto bitmapDataClassValue = global->get("BitmapData");
     if (const auto bitmapDataClass = std::get_if<AvmObjectPtr>(&bitmapDataClassValue);

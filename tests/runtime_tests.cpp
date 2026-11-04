@@ -565,6 +565,19 @@ int main(int argc, char **argv) {
             soundInterpreter.advanceTimers(.05);
             check(soundEvents == 2, "Sound loop completion callback failed");
             nsr::avmCall(soundObject->get("play"), {});
+            nsr::avmCall(soundObject->get("stop"), {});
+            soundInterpreter.advanceTimers(.1);
+            check(soundEvents == 2 && nsr::avmTruthy(
+                                      std::get<nsr::AvmObjectPtr>(soundObject->get("channel"))
+                                          ->get("stopped")),
+                  "Sound stop did not cancel the active channel");
+            soundAbc.names[1] = "flash.media::SoundChannel";
+            nsr::Avm2Interpreter channelInterpreter(soundAbc);
+            auto channel = std::get<nsr::AvmObjectPtr>(channelInterpreter.run(soundBody));
+            nsr::avmCall(channel->get("stop"), {});
+            check(nsr::avmTruthy(channel->get("stopped")) && channel->contains("soundTransform"),
+                  "SoundChannel builtin construction failed");
+            nsr::avmCall(soundObject->get("play"), {});
             auto stoppedChannel = std::get<nsr::AvmObjectPtr>(soundObject->get("channel"));
             nsr::avmCall(stoppedChannel->get("stop"), {});
             soundInterpreter.advanceTimers(.05);
