@@ -601,7 +601,8 @@ int main(int argc, char **argv) {
                 return 0.;
             });
             nsr::avmCall(displayLoader->get("load"), {});
-            check(loaderInfo && loaderErrors == 1 && displayLoader->contains("unloadAndStop"),
+            check(loaderInfo && loaderErrors == 1 && displayLoader->contains("unloadAndStop") &&
+                      loaderInfo->contains("applicationDomain") && loaderInfo->contains("url"),
                   "Loader offline compatibility path failed");
             netAbc.names[1] = "flash.net::LocalConnection";
             nsr::Avm2Interpreter connectionInterpreter(netAbc);

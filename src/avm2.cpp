@@ -792,6 +792,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             info->set("bytesLoaded", 0.);
             info->set("bytesTotal", 0.);
             info->set("content", std::monostate{});
+            info->set("url", QString());
+            info->set("loaderURL", QString());
+            info->set("applicationDomain", std::make_shared<AvmObject>());
+            info->set("sharedEvents", false);
             loader->set("content", std::monostate{});
             loader->set("contentLoaderInfo", info);
             loader->set("unload", AvmFunction([loader, info](const std::vector<double> &) {
