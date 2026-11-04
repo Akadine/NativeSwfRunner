@@ -388,7 +388,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
     };
     for (const auto &name : {QString("Object"), QString("Class"), QString("Function"),
                              QString("Array"), QString("String"), QString("Number"), QString("int"),
-                             QString("uint"), QString("Boolean"), QString("Vector")})
+                             QString("uint"), QString("Boolean"), QString("Vector"), QString("Date")})
         if (!global->contains(name)) {
             installBuiltin(name);
             if (name == "Vector")
@@ -402,7 +402,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
     // fields and attach listeners even though networking and native device
     // integration remain outside the portable runtime.
     const auto installQualifiedBuiltin = [&global, &installBuiltin](const QString &qualified) {
-        const auto shortName = qualified.mid(qualified.lastIndexOf("::") + 2);
+        const auto separator = qualified.lastIndexOf("::");
+        const auto shortName = separator >= 0 ? qualified.mid(separator + 2) : qualified;
         if (!global->contains(shortName))
             installBuiltin(shortName);
         global->set(qualified, global->get(shortName));
@@ -450,8 +451,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                              QString("flash.display::BitmapData"),
                              QString("flash.utils::Timer"),
                              QString("flash.utils::ByteArray"),
-                             QString("flash.utils::Dictionary"),
-                             QString("Date")})
+                             QString("flash.utils::Dictionary")})
         installQualifiedBuiltin(name);
     const auto timerClassValue = global->get("Timer");
     if (const auto timerClass = std::get_if<AvmObjectPtr>(&timerClassValue);
@@ -2097,6 +2097,14 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     data->clear();
                     return 0.;
                 }));
+            } else if (property == "Date" && instance && !constructorArgs.empty()) {
+                if (const auto number = std::get_if<double>(&constructorArgs[0]))
+                    instance->set("time", *number);
+                else if (const auto string = std::get_if<QString>(&constructorArgs[0])) {
+                    const auto parsed = QDateTime::fromString(*string, Qt::ISODate);
+                    if (parsed.isValid())
+                        instance->set("time", double(parsed.toMSecsSinceEpoch()));
+                }
             } else if (property == "URLRequest" && instance) {
                 instance->set("url", constructorArgs.empty() ? AvmValue(QString()) : constructorArgs[0]);
                 instance->set("method", QString("GET"));
