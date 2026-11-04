@@ -25,6 +25,7 @@ Native SWF Runner roadmap
 [x] Add Dictionary construction and StageScaleMode/StageAlign constants.
 [x] Add Point length/offset/normalize and Rectangle contains/inflate methods.
 [x] Add stateful SoundChannel support and Sound stop/metadata compatibility.
+[x] Add Event, MouseEvent, KeyboardEvent, and TimerEvent object fields and propagation methods.
 [x] Add sound playback and sound completion callbacks.
 [x] Serialize AVM2 heap, display tree, and timer metadata in save states.
 [x] Restore registered timer callbacks from save states within the active runner process.

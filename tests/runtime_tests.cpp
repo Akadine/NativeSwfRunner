@@ -346,6 +346,20 @@ int main(int argc, char **argv) {
             check(nsr::avmNumber(rectangle->get("x")) == 0. &&
                       nsr::avmNumber(rectangle->get("height")) == 8.,
                   "Rectangle inflate method failed");
+            auto eventAbc = abc;
+            eventAbc.names.resize(2);
+            eventAbc.names[1] = "flash.events::Event";
+            eventAbc.strings = {QString(), QString("click")};
+            nsr::Avm2Interpreter eventInterpreter(eventAbc);
+            nsr::Body eventBody;
+            eventBody.locals = 1;
+            eventBody.code = QByteArray::fromHex("60012c0126264a010348");
+            auto eventObject = std::get<nsr::AvmObjectPtr>(eventInterpreter.run(eventBody));
+            nsr::avmCall(eventObject->get("preventDefault"), {});
+            check(nsr::avmString(eventObject->get("type")) == "click" &&
+                      nsr::avmTruthy(eventObject->get("bubbles")) &&
+                      nsr::avmTruthy(eventObject->get("defaultPrevented")),
+                  "Event builtin construction failed");
             auto textAbc = abc;
             textAbc.names.resize(2);
             textAbc.names[1] = "flash.text::TextField";

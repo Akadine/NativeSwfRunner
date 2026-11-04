@@ -1862,6 +1862,27 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         for (size_t i = 0; i < constructorArgs.size(); ++i)
                             instance->set(QString::number(i), constructorArgs[i]);
                 }
+            } else if ((property == "Event" || property == "MouseEvent" ||
+                        property == "KeyboardEvent" || property == "TimerEvent") && instance) {
+                instance->set("type", constructorArgs.empty() ? AvmValue(QString()) : constructorArgs[0]);
+                instance->set("bubbles", constructorArgs.size() > 1 ? constructorArgs[1] : AvmValue(false));
+                instance->set("cancelable", constructorArgs.size() > 2 ? constructorArgs[2] : AvmValue(false));
+                instance->set("target", std::monostate{});
+                instance->set("currentTarget", std::monostate{});
+                instance->set("eventPhase", 2.);
+                instance->set("defaultPrevented", false);
+                instance->set("stopPropagation", AvmFunction([](const std::vector<double> &) { return 0.; }));
+                instance->set("stopImmediatePropagation", AvmFunction([](const std::vector<double> &) { return 0.; }));
+                instance->set("preventDefault", AvmFunction([instance](const std::vector<double> &) {
+                    if (avmTruthy(instance->get("cancelable")))
+                        instance->set("defaultPrevented", true);
+                    return 0.;
+                }));
+                if (property == "MouseEvent") {
+                    instance->set("localX", constructorArgs.size() > 3 ? constructorArgs[3] : AvmValue(0.));
+                    instance->set("localY", constructorArgs.size() > 4 ? constructorArgs[4] : AvmValue(0.));
+                    instance->set("buttonDown", false);
+                }
             } else if (property == "Point" && instance) {
                 instance->set("x", constructorArgs.size() > 0 ? constructorArgs[0] : AvmValue(0.));
                 instance->set("y", constructorArgs.size() > 1 ? constructorArgs[1] : AvmValue(0.));
