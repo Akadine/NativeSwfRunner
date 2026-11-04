@@ -27,6 +27,11 @@ void Session::open(const QString &path) {
     nextAvm2Runtimes.reserve(next->abc.size());
     for (const auto &abc : next->abc)
         nextAvm2Runtimes.push_back(std::make_unique<Avm2Interpreter>(abc));
+    QHash<uint16_t, qint64> soundAssets;
+    for (auto it = next->sounds.cbegin(); it != next->sounds.cend(); ++it)
+        soundAssets.insert(it.key(), it->data.size());
+    for (const auto &runtime : nextAvm2Runtimes)
+        runtime->setSoundAssets(soundAssets);
     if (next->scripts) {
         if (next->abc.empty() && next->frameScripts.isEmpty())
             allowed = false;

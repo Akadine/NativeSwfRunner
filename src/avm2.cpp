@@ -842,8 +842,15 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                sound->set("bytesTotal", 0.);
                                sound->set("isBuffering", false);
                                sound->set("url", QString());
+                               sound->set("assetId", 0.);
                                sound->set(
                                    "play", AvmFunction([this, sound](const std::vector<double> &values) {
+                                       const auto assetId = uint16_t(std::max(0., avmNumber(sound->get("assetId"))));
+                                       if (soundAssets.contains(assetId)) {
+                                           sound->set("bytesLoaded", double(soundAssets.value(assetId)));
+                                           sound->set("bytesTotal", double(soundAssets.value(assetId)));
+                                           sound->set("length", double(soundAssets.value(assetId)));
+                                       }
                                        const auto channel = std::make_shared<AvmObject>();
                                        channel->set("position", 0.);
                                        channel->set("assetLoaded", false);
@@ -3145,6 +3152,10 @@ void Avm2Interpreter::advanceTimers(double seconds) const {
                 target->set("position", avmNumber(target->get("position")) + seconds * 1000.);
     timers.advance(seconds);
     drainQueuedEvents();
+}
+
+void Avm2Interpreter::setSoundAssets(const QHash<uint16_t, qint64> &assets) const {
+    soundAssets = assets;
 }
 
 bool Avm2Interpreter::bootstrapDocumentClass(const QString &name) const {

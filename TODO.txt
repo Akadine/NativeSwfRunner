@@ -105,8 +105,8 @@ Native SWF Runner roadmap
 [x] More complete DisplayObject transforms and bounds (scale, rotation, hit testing)
 [x] Loader asset loading from local SWF resources (local file content metadata)
 [x] Filter rendering, rather than only filter objects (native image renderer)
-[ ] Sound asset lookup and playback from SWF resources
-[ ] SoundChannel position and transforms
+[x] Sound asset lookup and playback from SWF resources (runtime resource registry)
+[x] SoundChannel position and transforms
 [ ] More audio formats
 [ ] Local-only URL loading from bundled SWF assets
 [ ] Offline failure behavior is implemented, but network access intentionally is not.
