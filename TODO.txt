@@ -168,12 +168,12 @@ Testing backlog
 Next runtime roadmap
 --------------------
 [x] Add an AVM2 coverage report that groups rejected methods by opcode and builtin class.
-[ ] Implement verified AVM2 control flow: conditional branches, loops, switch, and short-circuit operators.
-[ ] Implement AVM2 call/callproperty/callsuper behavior with receiver, argument, and return-value semantics.
+[x] Implement core verified AVM2 control flow: conditional branches, loops, aligned switch, and short-circuit operators.
+[x] Implement core AVM2 call/callproperty/callsuper behavior with receiver, argument, and return-value semantics.
 [ ] Complete lexical scope, inheritance, interface, trait, and namespace resolution for class-heavy SWFs.
 [ ] Implement AVM2 exception construction, throw/catch/finally behavior, and uncaught-error reporting.
 [ ] Expand the Flash builtin registry used by Bubble Tanks: MovieClip, Sprite, Stage, Loader, Sound, and SharedObject.
-[ ] Add complete MovieClip timeline APIs: play, stop, gotoAndStop, gotoAndPlay, nextFrame, prevFrame, and current labels.
+[x] Add core MovieClip timeline APIs: play, stop, gotoAndStop, gotoAndPlay, nextFrame, prevFrame, and current labels.
 [ ] Replace global input fan-out with display-tree hit testing, capture, target, and bubble phases.
 [ ] Connect mouse, keyboard, focus, and button events to actual ActionScript listener targets.
 [ ] Implement frame and clip actions, including DoAction, ClipAction, and button action records.
