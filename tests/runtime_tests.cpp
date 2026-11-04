@@ -332,6 +332,8 @@ int main(int argc, char **argv) {
                 return 0.;
             });
             nsr::avmCall(timer->get("start"), {});
+            check(timerInterpreter.snapshot().value("timers").toArray().size() == 1,
+                  "AVM2 timer metadata was not included in the runtime snapshot");
             timerInterpreter.advanceTimers(.011);
             check(timerEvents == 1 && nsr::avmNumber(timer->get("currentCount")) == 1. &&
                       nsr::avmTruthy(timer->get("running")),

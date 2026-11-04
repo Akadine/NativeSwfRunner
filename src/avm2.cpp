@@ -1915,6 +1915,7 @@ QJsonObject Avm2Interpreter::snapshot() const {
     result.insert("elapsedSeconds", elapsedSeconds);
     if (requestedFrame)
         result.insert("requestedFrame", double(*requestedFrame));
+    result.insert("timers", timers.snapshot());
     result.insert("global", globalState ? globalState->snapshot() : QJsonObject{});
     return result;
 }
@@ -1928,6 +1929,7 @@ void Avm2Interpreter::restoreSnapshot(const QJsonObject &snapshot) const {
             requestedFrame = uint64_t(std::max(0., snapshot.value("requestedFrame").toDouble()));
         else
             requestedFrame.reset();
+        timers.restoreSnapshot(snapshot.value("timers").toArray());
         globalState->restoreSnapshot(snapshot.value("global").toObject());
     } else {
         globalState->restoreSnapshot(snapshot);
