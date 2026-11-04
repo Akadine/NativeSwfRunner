@@ -904,6 +904,25 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 const auto key = (quint64(uint32_t(int(v[1]))) << 32) | uint32_t(int(v[0]));
                 return double(pixels->value(key, 0));
             }));
+            bitmap->set("copyPixels", AvmFunction([pixels](const std::vector<double> &v) {
+                // Numeric compatibility form: source pixels are copied from the origin
+                // rectangle (x, y, width, height) to (destX, destY).
+                if (v.size() < 6)
+                    return 0.;
+                const int sx = int(v[0]), sy = int(v[1]), w = std::max(0, int(v[2]));
+                const int h = std::max(0, int(v[3])), dx = int(v[4]), dy = int(v[5]);
+                QHash<quint64, uint32_t> copy;
+                for (int y = 0; y < h; ++y)
+                    for (int x = 0; x < w; ++x) {
+                        const auto key = (quint64(uint32_t(sy + y)) << 32) | uint32_t(sx + x);
+                        if (pixels->contains(key))
+                            copy.insert((quint64(uint32_t(dy + y)) << 32) | uint32_t(dx + x),
+                                        pixels->value(key));
+                    }
+                for (auto it = copy.cbegin(); it != copy.cend(); ++it)
+                    pixels->insert(it.key(), it.value());
+                return 0.;
+            }));
             bitmap->set("dispose", AvmFunction([bitmap, pixels](const std::vector<double> &) {
                 pixels->clear();
                 bitmap->set("disposed", true);
@@ -2295,6 +2314,21 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     result = (*object)->hasEventListener(avmString(args[0]));
                 } else if (property == "removeChildren") {
                     (*object)->removeChildren();
+                } else if (property == "appendText" && !args.empty() && (*object)->contains("text")) {
+                    (*object)->set("text", avmString((*object)->get("text")) + avmString(args[0]));
+                    (*object)->set("htmlText", (*object)->get("text"));
+                } else if (property == "replaceSelectedText" && !args.empty() &&
+                           (*object)->contains("text")) {
+                    auto text = avmString((*object)->get("text"));
+                    const auto begin = std::clamp(int(avmNumber((*object)->get("selectionBeginIndex"))),
+                                                  0, int(text.size()));
+                    const auto end = std::clamp(int(avmNumber((*object)->get("selectionEndIndex"))),
+                                                begin, int(text.size()));
+                    text.replace(begin, end - begin, avmString(args[0]));
+                    (*object)->set("text", text);
+                    (*object)->set("htmlText", text);
+                    (*object)->set("selectionBeginIndex", double(begin + avmString(args[0]).size()));
+                    (*object)->set("selectionEndIndex", (*object)->get("selectionBeginIndex"));
                 } else
                     result = avmCall((*object)->get(property), args);
                 if (op == 0x46)

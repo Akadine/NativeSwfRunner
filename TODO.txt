@@ -56,6 +56,8 @@ Native SWF Runner roadmap
 [x] Date numeric and ISO parsing; formatting remains limited by the portable value ABI.
 [x] XML/E4X support (basic XML/XMLList values and query methods)
 [x] JSON compatibility (objects, arrays, primitives, parse/stringify)
+[x] TextField append/replace selection mutation through AVM2 callproperty
+[x] BitmapData numeric copyPixels compatibility path
 [x] Passing actual event objects to listeners (host event-listener ABI)
 [x] stopPropagation and preventDefault affecting dispatch (event-object listeners)
 [ ] Complete mouse, keyboard, focus, and button event behavior

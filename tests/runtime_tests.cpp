@@ -579,6 +579,9 @@ int main(int argc, char **argv) {
             nsr::avmCall(bitmapData->get("fillRect"), {0., 0., 2., 2., double(0xffaabbccu)});
             check(nsr::avmNumber(nsr::avmCall(bitmapData->get("getPixel32"), {1., 1.})) == 0xffaabbcc,
                   "BitmapData fillRect failed");
+            nsr::avmCall(bitmapData->get("copyPixels"), {1., 1., 1., 1., 3., 3.});
+            check(nsr::avmNumber(nsr::avmCall(bitmapData->get("getPixel32"), {3., 3.})) == 0xffaabbcc,
+                  "BitmapData copyPixels failed");
             nsr::avmCall(bitmapData->get("lock"), {});
             check(nsr::avmTruthy(bitmapData->get("locked")), "BitmapData lock failed");
             nsr::avmCall(bitmapData->get("unlock"), {});
