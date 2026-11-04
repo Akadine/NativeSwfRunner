@@ -185,6 +185,10 @@ labels = (tag(9, bytes([24, 34, 52])) + tag(43, b'intro\0') + tag(1) +
 (out/'frame-label-demo.swf').write_bytes(swf(movie(labels, 2)))
 bad_label = tag(9, bytes([24, 34, 52])) + tag(43, b'unterminated') + tag(1)
 (out/'bad-frame-label-demo.swf').write_bytes(swf(movie(bad_label)))
+label_edges = (tag(43, 'same\0'.encode()) + tag(1) +
+               tag(43, 'ümlaut\0'.encode()) + tag(1) +
+               tag(43, 'same\0'.encode()) + tag(1))
+(out/'label-edge-demo.swf').write_bytes(swf(movie(label_edges, 3)))
 sprite_labels = (tag(39, u16(50) + u16(2) + tag(43, b'child-start\0') + tag(1) +
                      tag(43, b'child-end\0' + bytes([1])) + tag(1) + tag(0)))
 (out/'sprite-label-demo.swf').write_bytes(

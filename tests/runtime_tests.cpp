@@ -654,6 +654,10 @@ int main(int argc, char **argv) {
         check(s.gotoLabel("intro", true) && s.tick == 0 && !s.paused,
               "Session labeled play navigation failed");
         check(!s.gotoLabel("missing"), "Unknown frame label was accepted");
+        s.open(dir + "/label-edge-demo.swf");
+        check(s.playable && s.movie->frameLabels.value(1) == "ümlaut" &&
+                  s.movie->frameForLabel("same") == 0 && s.movie->frameForLabel("ümlaut") == 1,
+              "Duplicate or UTF-8 frame labels were not resolved deterministically");
         s.pause();
         s.save(tmp.path() + "/label-state.nsstate");
         nsr::Session labelRestored;

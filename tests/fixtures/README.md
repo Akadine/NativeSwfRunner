@@ -31,6 +31,7 @@ tests/make_fixtures.py` to regenerate them.
 - `background-change-demo.swf` checks timeline background changes across frames.
 - `frame-label-demo.swf` checks root timeline frame-label parsing.
 - `bad-frame-label-demo.swf` checks rejection of unterminated frame labels.
+- `label-edge-demo.swf` checks duplicate and UTF-8 frame-label lookup.
 - `sprite-label-demo.swf` checks labels and anchors inside nested sprite timelines.
 - `bad-sprite-label-demo.swf` checks rejection of unterminated nested sprite labels.
 - `bad-symbolclass-demo.swf` checks rejection of unterminated linkage metadata.
