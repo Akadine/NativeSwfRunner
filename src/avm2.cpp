@@ -617,6 +617,39 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             return loader;
         }));
     }
+    const auto loaderClassValue = global->get("Loader");
+    if (const auto loaderClass = std::get_if<AvmObjectPtr>(&loaderClassValue);
+        loaderClass && *loaderClass) {
+        (*loaderClass)->set("__construct", AvmConstructor([this] {
+            auto loader = std::make_shared<AvmObject>();
+            auto info = std::make_shared<AvmObject>();
+            info->set("bytesLoaded", 0.);
+            info->set("bytesTotal", 0.);
+            info->set("content", std::monostate{});
+            loader->set("content", std::monostate{});
+            loader->set("contentLoaderInfo", info);
+            loader->set("unload", AvmFunction([loader, info](const std::vector<double> &) {
+                loader->set("content", std::monostate{});
+                info->set("content", std::monostate{});
+                return 0.;
+            }));
+            loader->set("unloadAndStop", AvmFunction([loader, info](const std::vector<double> &) {
+                loader->set("content", std::monostate{});
+                info->set("content", std::monostate{});
+                return 0.;
+            }));
+            loader->set("load", AvmFunction([loader, info](const std::vector<double> &) {
+                info->set("bytesLoaded", 0.);
+                info->set("bytesTotal", 0.);
+                info->dispatchEvent("ioError");
+                loader->dispatchEvent("ioError");
+                return 0.;
+            }));
+            eventTargets.push_back(loader);
+            eventTargets.push_back(info);
+            return loader;
+        }));
+    }
     if (!global->contains("flash.events::Event"))
         global->set("flash.events::Event", global->get("Event"));
     auto event = std::get<AvmObjectPtr>(global->get("Event"));

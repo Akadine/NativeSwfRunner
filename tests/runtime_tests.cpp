@@ -465,6 +465,19 @@ int main(int argc, char **argv) {
             nsr::avmCall(loader->get("load"), {});
             check(loader && ioErrors == 1 && nsr::avmNumber(loader->get("bytesLoaded")) == 0.,
                   "URLLoader offline failure path failed");
+            netAbc.names[1] = "flash.display::Loader";
+            nsr::Avm2Interpreter displayLoaderInterpreter(netAbc);
+            auto displayLoader =
+                std::get<nsr::AvmObjectPtr>(displayLoaderInterpreter.run(timerBody));
+            auto loaderInfo = std::get<nsr::AvmObjectPtr>(displayLoader->get("contentLoaderInfo"));
+            int loaderErrors = 0;
+            loaderInfo->addEventListener("ioError", [&loaderErrors](const std::vector<double> &) {
+                ++loaderErrors;
+                return 0.;
+            });
+            nsr::avmCall(displayLoader->get("load"), {});
+            check(loaderInfo && loaderErrors == 1 && displayLoader->contains("unloadAndStop"),
+                  "Loader offline compatibility path failed");
             auto soundAbc = abc;
             soundAbc.names.resize(2);
             soundAbc.names[1] = "flash.media::Sound";
