@@ -809,6 +809,36 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         installDisplayBuiltin("MovieClip", true);
     if (!global->contains("flash.display::MovieClip"))
         global->set("flash.display::MovieClip", global->get("MovieClip"));
+    const auto buttonClassValue = global->get("SimpleButton");
+    if (const auto buttonClass = std::get_if<AvmObjectPtr>(&buttonClassValue);
+        buttonClass && *buttonClass) {
+        (*buttonClass)->set("__construct", AvmConstructor([] {
+            auto button = std::make_shared<AvmObject>();
+            button->set("upState", std::monostate{});
+            button->set("overState", std::monostate{});
+            button->set("downState", std::monostate{});
+            button->set("hitTestState", std::monostate{});
+            button->set("enabled", true);
+            button->set("useHandCursor", true);
+            button->set("trackAsMenu", false);
+            button->set("stop", AvmFunction([](const std::vector<double> &) { return 0.; }));
+            return button;
+        }));
+    }
+    const auto soundTransformClassValue = global->get("SoundTransform");
+    if (const auto soundTransformClass = std::get_if<AvmObjectPtr>(&soundTransformClassValue);
+        soundTransformClass && *soundTransformClass) {
+        (*soundTransformClass)->set("__construct", AvmConstructor([] {
+            auto transform = std::make_shared<AvmObject>();
+            transform->set("volume", 1.);
+            transform->set("pan", 0.);
+            transform->set("leftToLeft", 1.);
+            transform->set("leftToRight", 0.);
+            transform->set("rightToRight", 1.);
+            transform->set("rightToLeft", 0.);
+            return transform;
+        }));
+    }
     const auto textFieldClassValue = global->get("TextField");
     if (const auto textFieldClass = std::get_if<AvmObjectPtr>(&textFieldClassValue);
         textFieldClass && *textFieldClass) {

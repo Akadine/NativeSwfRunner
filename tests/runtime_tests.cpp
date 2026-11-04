@@ -351,6 +351,21 @@ int main(int argc, char **argv) {
             check(nsr::avmNumber(textFormat->get("size")) == 12. &&
                       nsr::avmString(textFormat->get("align")) == "left",
                   "TextFormat builtin construction failed");
+            textAbc.names[1] = "flash.display::SimpleButton";
+            nsr::Avm2Interpreter buttonInterpreter(textAbc);
+            auto button = std::get<nsr::AvmObjectPtr>(buttonInterpreter.run(textBody));
+            button->set("enabled", false);
+            check(!nsr::avmTruthy(button->get("enabled")) && button->contains("hitTestState") &&
+                      button->contains("useHandCursor"),
+                  "SimpleButton builtin construction failed");
+            textAbc.names[1] = "flash.media::SoundTransform";
+            nsr::Avm2Interpreter soundTransformInterpreter(textAbc);
+            auto soundTransform =
+                std::get<nsr::AvmObjectPtr>(soundTransformInterpreter.run(textBody));
+            soundTransform->set("volume", .5);
+            check(nsr::avmNumber(soundTransform->get("volume")) == .5 &&
+                      nsr::avmNumber(soundTransform->get("pan")) == 0.,
+                  "SoundTransform builtin construction failed");
             auto timerAbc = abc;
             timerAbc.names.resize(2);
             timerAbc.names[1] = "flash.utils::Timer";
