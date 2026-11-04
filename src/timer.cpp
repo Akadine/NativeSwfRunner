@@ -3,14 +3,19 @@
 #include <algorithm>
 #include <cmath>
 #include <QJsonObject>
+#include <unordered_map>
 
 namespace nsr {
+static std::unordered_map<TimerScheduler::Id, TimerScheduler::Callback> callbackRegistry;
+static TimerScheduler::Id nextCallbackToken = 1;
 
 TimerScheduler::Id TimerScheduler::schedule(double delay, bool repeat, Callback callback) {
     if (!callback || !std::isfinite(delay) || delay < 0.)
         return 0;
     const auto id = nextId++;
-    timers.push_back({id, delay, std::max(delay, 1e-9), repeat, std::move(callback), false});
+    const auto token = nextCallbackToken++;
+    callbackRegistry[token] = callback;
+    timers.push_back({id, delay, std::max(delay, 1e-9), repeat, std::move(callback), token, false});
     return id;
 }
 
@@ -53,7 +58,8 @@ QJsonArray TimerScheduler::snapshot() const {
             result.append(QJsonObject{{"id", QString::number(timer.id)},
                                       {"remaining", timer.remaining},
                                       {"interval", timer.interval},
-                                      {"repeat", timer.repeat}});
+                                      {"repeat", timer.repeat},
+                                      {"callbackToken", QString::number(timer.callbackToken)}});
     return result;
 }
 
@@ -66,10 +72,13 @@ void TimerScheduler::restoreSnapshot(const QJsonArray &state) {
         const auto id = object.value("id").toString().toULongLong(&ok);
         const auto remaining = object.value("remaining").toDouble(-1);
         const auto interval = object.value("interval").toDouble(-1);
+        const auto token = object.value("callbackToken").toString().toULongLong();
         if (!ok || !id || !std::isfinite(remaining) || !std::isfinite(interval) ||
             remaining < 0 || interval <= 0 || !object.value("repeat").isBool())
             continue;
-        timers.push_back({id, remaining, interval, object.value("repeat").toBool(), [] {}, false});
+        auto callback = callbackRegistry.contains(token) ? callbackRegistry[token] : Callback([] {});
+        timers.push_back({id, remaining, interval, object.value("repeat").toBool(),
+                          std::move(callback), token, false});
         nextId = std::max(nextId, Id(id + 1));
     }
 }

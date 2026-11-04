@@ -11,7 +11,6 @@ Native SWF Runner roadmap
 [x] Parse and resolve root timeline frame labels.
 [x] Preserve optional frame-label anchor flags.
 [x] Expand AVM2 vectors, namespaces, and exceptions.
-[ ] Implement remaining common Flash built-ins used by Bubble Tanks.
 [x] Add ByteArray read/write/position compatibility support.
 [x] Add Matrix construction and basic transform methods.
 [x] Add ColorTransform construction, identity, and concat methods.
@@ -19,8 +18,10 @@ Native SWF Runner roadmap
 [x] Add SharedObject in-memory data, flush, and clear compatibility support.
 [x] Add sound playback and sound completion callbacks.
 [x] Serialize AVM2 heap, display tree, and timer metadata in save states.
-[ ] Restore timer callbacks and pending event queues in save states.
+[x] Restore registered timer callbacks from save states within the active runner process.
+[ ] Restore callbacks across process restarts and pending event queues.
 [ ] Replace cached executable copy with generated per-game native payload.
+[ ] Implement remaining common Flash built-ins used by Bubble Tanks.
 [ ] Verify Bubble Tanks interactive title screen, input, gameplay, and stage restart.
 
 Testing backlog
@@ -45,11 +46,12 @@ Testing backlog
 [x] Add sound playback, looping, multiple-sound, completion-callback, and invalid-format tests.
 [x] Add save-state tests for display lists, AVM2 heap references, and input queues.
 [x] Add save-state tests for timer metadata.
-[ ] Add save-state tests for timer callback and pending-event restoration.
 [x] Add save/restore tests while paused and after frame navigation.
 [x] Add malformed FWS, CWS, and ZWS header and compressed-stream tests.
 [x] Add large-resource and parser resource-limit tests.
 [x] Add font, text field, button, video, filter, and JPEG asset tests.
 [x] Add duplicate-label and unusual-label-character tests.
+[x] Add save-state tests for timer callback restoration.
+[ ] Add save-state tests for pending-event restoration and cross-process callback recovery.
 [ ] Add Bubble Tanks title-screen rendering and menu-input tests.
 [ ] Add Bubble Tanks start-game, gameplay, pause, stage-restart, and paused-save-state tests.

@@ -50,6 +50,14 @@ int main(int argc, char **argv) {
             timers.cancel(id);
             timers.advance(.2);
             check(repeating == 4, "Timer cancellation failed");
+            int restoredCallbacks = 0;
+            nsr::TimerScheduler savedTimers;
+            savedTimers.schedule(.1, false, [&] { ++restoredCallbacks; });
+            const auto timerState = savedTimers.snapshot();
+            nsr::TimerScheduler restoredTimers;
+            restoredTimers.restoreSnapshot(timerState);
+            restoredTimers.advance(.1);
+            check(restoredCallbacks == 1, "Timer callback was not restored from state");
         }
         {
             nsr::Session inputSession;

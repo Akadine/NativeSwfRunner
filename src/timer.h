@@ -26,6 +26,7 @@ class TimerScheduler {
         double interval = 0;
         bool repeat = false;
         Callback callback;
+        Id callbackToken = 0;
         bool cancelled = false;
     };
     std::vector<Timer> timers;
