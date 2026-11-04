@@ -650,6 +650,25 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             return loader;
         }));
     }
+    const auto localConnectionClassValue = global->get("LocalConnection");
+    if (const auto localConnectionClass = std::get_if<AvmObjectPtr>(&localConnectionClassValue);
+        localConnectionClass && *localConnectionClass) {
+        (*localConnectionClass)->set("__construct", AvmConstructor([] {
+            auto connection = std::make_shared<AvmObject>();
+            connection->set("client", std::make_shared<AvmObject>());
+            connection->set("connected", false);
+            connection->set("connect", AvmFunction([connection](const std::vector<double> &) {
+                connection->set("connected", true);
+                return 0.;
+            }));
+            connection->set("close", AvmFunction([connection](const std::vector<double> &) {
+                connection->set("connected", false);
+                return 0.;
+            }));
+            connection->set("send", AvmFunction([](const std::vector<double> &) { return 0.; }));
+            return connection;
+        }));
+    }
     if (!global->contains("flash.events::Event"))
         global->set("flash.events::Event", global->get("Event"));
     auto event = std::get<AvmObjectPtr>(global->get("Event"));

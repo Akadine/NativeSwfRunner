@@ -478,6 +478,17 @@ int main(int argc, char **argv) {
             nsr::avmCall(displayLoader->get("load"), {});
             check(loaderInfo && loaderErrors == 1 && displayLoader->contains("unloadAndStop"),
                   "Loader offline compatibility path failed");
+            netAbc.names[1] = "flash.net::LocalConnection";
+            nsr::Avm2Interpreter connectionInterpreter(netAbc);
+            auto connection = std::get<nsr::AvmObjectPtr>(connectionInterpreter.run(timerBody));
+            nsr::avmCall(connection->get("connect"), {});
+            const auto client = connection->get("client");
+            check(nsr::avmTruthy(connection->get("connected")) &&
+                      std::get_if<nsr::AvmObjectPtr>(&client),
+                  "LocalConnection compatibility failed");
+            nsr::avmCall(connection->get("close"), {});
+            check(!nsr::avmTruthy(connection->get("connected")),
+                  "LocalConnection close failed");
             auto soundAbc = abc;
             soundAbc.names.resize(2);
             soundAbc.names[1] = "flash.media::Sound";
