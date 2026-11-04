@@ -37,6 +37,27 @@ Native SWF Runner roadmap
 [x] Restore and drain serialized pending AVM2 event queues.
 [x] Keep per-game native compilation transient; launcher owns the worker process and no
     game-specific executable or compiled ActionScript payload is persisted.
+[x] Add common Array, Vector, String, and Object methods
+[ ] Real Dictionary key behavior
+[ ] Date parsing and formatting
+[ ] XML/E4X support
+[ ] JSON compatibility
+[ ] Passing actual event objects to listeners
+[ ] stopPropagation and preventDefault affecting dispatch
+[ ] Complete mouse, keyboard, focus, and button event behavior
+[ ] Static text and editable text SWF tags
+[ ] Button SWF tags and button state transitions
+[ ] Actual TextField rendering and input
+[ ] TextFormat application
+[ ] BitmapData.draw, copyPixels, dispose, lock, and unlock
+[ ] More complete DisplayObject transforms and bounds
+[ ] Loader asset loading from local SWF resources
+[ ] Filter rendering, rather than only filter objects
+[ ] Sound asset lookup and playback from SWF resources
+[ ] SoundChannel position and transforms
+[ ] More audio formats
+[ ] Local-only URL loading from bundled SWF assets
+[ ] Offline failure behavior is implemented, but network access intentionally is not.
 [ ] Implement remaining common Flash built-ins used by Bubble Tanks.
 [ ] Verify Bubble Tanks interactive title screen, input, gameplay, and stage restart.
 
@@ -70,5 +91,23 @@ Testing backlog
 [x] Add save-state tests for timer callback restoration.
 [x] Add save-state tests for pending-event restoration.
 [x] Add save-state tests for named callback recovery.
+[x] Array, Vector, String, and Object tests.
+[ ] Dictionary tests.
+[ ] Date tests.
+[ ] XML/E4X tests.
+[ ] JOSN tests.
+[ ] Passing actual event objects to listeners tests.
+[ ] stopPropagation and preventDefault affecting dispatch tests.
+[ ] Event tests.
+[ ] Button tests.
+[ ] Text tests.
+[ ] Image tests.
+[ ] Sound tests.
+[ ] Input tests.
+[ ] DisplayObject tests.
+[ ] Filter tests.
+[ ] Asset loading tests.
+[ ] Local-only URL loading tests.
+[ ] Offline failure behavior tests.
 [ ] Add Bubble Tanks title-screen rendering and menu-input tests.
 [ ] Add Bubble Tanks start-game, gameplay, pause, stage-restart, and paused-save-state tests.

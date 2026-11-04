@@ -1629,6 +1629,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         result = string->toLower();
                     else if (property == "toString")
                         result = *string;
+                    else if (property == "trim")
+                        result = string->trimmed();
+                    else if (property == "localeCompare" && !args.empty())
+                        result = double(QString::compare(*string, avmString(args[0]), Qt::CaseSensitive));
                     else if (property == "charAt" && !args.empty())
                         result = string->mid(int(avmNumber(args[0])), 1);
                     else if (property == "charCodeAt" && !args.empty()) {

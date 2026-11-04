@@ -360,6 +360,16 @@ int main(int argc, char **argv) {
                       nsr::avmTruthy(eventObject->get("bubbles")) &&
                       nsr::avmTruthy(eventObject->get("defaultPrevented")),
                   "Event builtin construction failed");
+            auto stringAbc = abc;
+            stringAbc.names.resize(2);
+            stringAbc.names[1] = "trim";
+            stringAbc.strings = {QString(), QString("  Bubble Tanks  ")};
+            nsr::Avm2Interpreter stringInterpreter(stringAbc);
+            nsr::Body stringBody;
+            stringBody.locals = 1;
+            stringBody.code = QByteArray::fromHex("2c0146010048");
+            check(nsr::avmString(stringInterpreter.run(stringBody)) == "Bubble Tanks",
+                  "String trim method failed");
             auto textAbc = abc;
             textAbc.names.resize(2);
             textAbc.names[1] = "flash.text::TextField";
