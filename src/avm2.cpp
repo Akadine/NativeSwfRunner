@@ -1390,6 +1390,20 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             field->set("alwaysShowSelection", false);
             field->set("focusRect", true);
             field->set("needsSoftKeyboard", false);
+            field->set("focused", false);
+            field->set("setFocus", AvmFunction([field](const std::vector<double> &) {
+                field->set("focused", true);
+                field->dispatchEvent("focusIn");
+                return 0.;
+            }));
+            field->set("insertText", AvmFunction([field](const std::vector<double> &v) {
+                if (!v.empty()) {
+                    auto text = avmString(field->get("text"));
+                    text.append(QString::number(v[0], 'g', 15));
+                    field->set("text", text);
+                }
+                return 0.;
+            }));
             field->set("setSelection", AvmFunction([field](const std::vector<double> &v) {
                 if (!v.empty()) field->set("selectionBeginIndex", std::max(0., v[0]));
                 if (v.size() > 1) field->set("selectionEndIndex", std::max(0., v[1]));
@@ -2519,7 +2533,15 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 if (property == "MouseEvent") {
                     instance->set("localX", constructorArgs.size() > 3 ? constructorArgs[3] : AvmValue(0.));
                     instance->set("localY", constructorArgs.size() > 4 ? constructorArgs[4] : AvmValue(0.));
-                    instance->set("buttonDown", false);
+                    instance->set("buttonDown", constructorArgs.size() > 5 ? constructorArgs[5] : AvmValue(false));
+                    instance->set("delta", constructorArgs.size() > 6 ? constructorArgs[6] : AvmValue(0.));
+                } else if (property == "KeyboardEvent") {
+                    instance->set("charCode", constructorArgs.size() > 3 ? constructorArgs[3] : AvmValue(0.));
+                    instance->set("keyCode", constructorArgs.size() > 4 ? constructorArgs[4] : AvmValue(0.));
+                    instance->set("keyLocation", constructorArgs.size() > 5 ? constructorArgs[5] : AvmValue(0.));
+                    instance->set("ctrlKey", false);
+                    instance->set("altKey", false);
+                    instance->set("shiftKey", false);
                 }
             } else if ((property == "XML" || property == "XMLList") && instance) {
                 instance->set("__xml", constructorArgs.empty()

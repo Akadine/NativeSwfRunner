@@ -71,6 +71,8 @@ Native SWF Runner roadmap
 [x] Filter compatibility apply hooks
 [x] Sound playback channel transform compatibility
 [x] Local URLLoader file success/error behavior
+[x] Mouse and keyboard event constructor fields
+[x] TextField focus and basic input state
 [x] Passing actual event objects to listeners (host event-listener ABI)
 [x] stopPropagation and preventDefault affecting dispatch (event-object listeners)
 [ ] Complete mouse, keyboard, focus, and button event behavior

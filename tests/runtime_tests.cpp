@@ -422,6 +422,8 @@ int main(int argc, char **argv) {
             textBody.code = QByteArray::fromHex("60014a010048");
             auto textField = std::get<nsr::AvmObjectPtr>(textInterpreter.run(textBody));
             textField->set("text", QString("Bubble Tanks"));
+            nsr::avmCall(textField->get("setFocus"), {});
+            check(nsr::avmTruthy(textField->get("focused")), "TextField focus failed");
             textField->set("text", QString("Bubble Tanks"));
             check(nsr::avmNumber(textField->get("textWidth")) == 96. &&
                       nsr::avmNumber(textField->get("textHeight")) == 16.,
