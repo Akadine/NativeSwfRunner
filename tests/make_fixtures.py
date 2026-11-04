@@ -123,6 +123,9 @@ transform_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
 place3_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
                tag(70, bytes([6, 0]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))
 (out/'placeobject3-demo.swf').write_bytes(swf(movie(place3_tags)))
+blend_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
+              tag(70, bytes([6, 8]) + u16(1) + u16(1) + matrix(2000, 2000) + bytes([2])) + tag(1))
+(out/'blend-mode-demo.swf').write_bytes(swf(movie(blend_tags)))
 multi_depth = (tag(9, bytes([24, 34, 52])) + tag(32, square()) + tag(32, square(235, 90, 55, 2)) +
                tag(26, bytes([6]) + u16(1) + u16(1) + matrix(1000, 1000)) +
                tag(26, bytes([6]) + u16(2) + u16(2) + matrix(5000, 1000)) + tag(1) +

@@ -423,7 +423,10 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 warning("Clip actions are not implemented");
             }
             if (code == 70 && extendedFlags)
-                warning("Advanced PlaceObject3 flags are not implemented");
+                if (extendedFlags & ~uint8_t(0x08))
+                    warning("Advanced PlaceObject3 flags are not implemented");
+            if (code == 70 && (extendedFlags & 0x08))
+                p.blendMode = t.u8();
             if (!p.id)
                 warning("Placement references an empty depth");
             frame[depth] = p;

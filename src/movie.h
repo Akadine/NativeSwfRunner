@@ -29,6 +29,7 @@ struct Placement {
     uint16_t id = 0;
     QTransform matrix;
     double alpha = 1;
+    uint8_t blendMode = 0;
     uint64_t birth = 0;
 };
 using Frame = QMap<uint16_t, Placement>;
