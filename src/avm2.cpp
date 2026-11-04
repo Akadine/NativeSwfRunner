@@ -1076,10 +1076,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             connection->set("connected", false);
             connection->set("connect", AvmFunction([connection](const std::vector<double> &) {
                 connection->set("connected", true);
+                connection->dispatchEvent("status");
                 return 0.;
             }));
             connection->set("close", AvmFunction([connection](const std::vector<double> &) {
                 connection->set("connected", false);
+                connection->dispatchEvent("status");
                 return 0.;
             }));
             connection->set("send", AvmFunction([](const std::vector<double> &) { return 0.; }));
@@ -2446,6 +2448,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                             .scoped("avm2.event")
                             .debug("ignored non-callable listener for " + event.toStdString());
                     }
+                } else if (property == "dispatchEvent" && !args.empty()) {
+                    result = double((*object)->dispatchEvent(avmString(args.front())));
                 } else if (property == "removeEventListener" && !args.empty()) {
                     (*object)->removeEventListener(avmString(args[0]));
                 } else if (property == "hasEventListener" && !args.empty()) {

@@ -86,6 +86,8 @@ Native SWF Runner roadmap
 [x] SoundChannel peak updates from pan/volume
 [x] URLVariables query-string serialization
 [x] System lifecycle and clipboard compatibility no-op behavior
+[x] LocalConnection status events on connect/close
+[x] EventDispatcher dispatchEvent method compatibility
 [x] Passing actual event objects to listeners (host event-listener ABI)
 [x] stopPropagation and preventDefault affecting dispatch (event-object listeners)
 [ ] Complete mouse, keyboard, focus, and button event behavior
