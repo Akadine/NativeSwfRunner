@@ -406,6 +406,18 @@ int main(int argc, char **argv) {
             const auto timestamp = nsr::avmNumber(nsr::avmCall(date->get("getTime"), {}));
             check(timestamp > 0. && nsr::avmNumber(nsr::avmCall(date->get("valueOf"), {})) == timestamp,
                   "Date builtin construction failed");
+            textAbc.names[1] = "flash.filters::GlowFilter";
+            nsr::Avm2Interpreter filterInterpreter(textAbc);
+            auto glow = std::get<nsr::AvmObjectPtr>(filterInterpreter.run(textBody));
+            check(nsr::avmNumber(glow->get("blurX")) == 6. &&
+                      !nsr::avmTruthy(glow->get("knockout")),
+                  "GlowFilter builtin construction failed");
+            textAbc.names[1] = "flash.filters::DropShadowFilter";
+            nsr::Avm2Interpreter shadowInterpreter(textAbc);
+            auto shadow = std::get<nsr::AvmObjectPtr>(shadowInterpreter.run(textBody));
+            check(nsr::avmNumber(shadow->get("distance")) == 4. &&
+                      nsr::avmNumber(shadow->get("angle")) == 45.,
+                  "DropShadowFilter builtin construction failed");
             auto timerAbc = abc;
             timerAbc.names.resize(2);
             timerAbc.names[1] = "flash.utils::Timer";

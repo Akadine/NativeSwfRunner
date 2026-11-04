@@ -425,6 +425,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                              QString("flash.display::Stage"),
                              QString("flash.text::TextField"),
                              QString("flash.text::TextFormat"),
+                             QString("flash.filters::BlurFilter"),
+                             QString("flash.filters::GlowFilter"),
+                             QString("flash.filters::DropShadowFilter"),
                              QString("flash.media::Sound"),
                              QString("flash.media::SoundChannel"),
                              QString("flash.media::SoundTransform"),
@@ -907,6 +910,45 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             return transform;
         }));
     }
+    const auto installFilter = [&global](const QString &name, AvmConstructor constructor) {
+        const auto value = global->get(name);
+        if (const auto object = std::get_if<AvmObjectPtr>(&value); object && *object)
+            (*object)->set("__construct", std::move(constructor));
+    };
+    installFilter("BlurFilter", AvmConstructor([] {
+        auto filter = std::make_shared<AvmObject>();
+        filter->set("blurX", 4.);
+        filter->set("blurY", 4.);
+        filter->set("quality", 1.);
+        return filter;
+    }));
+    installFilter("GlowFilter", AvmConstructor([] {
+        auto filter = std::make_shared<AvmObject>();
+        filter->set("color", double(0xff0000));
+        filter->set("alpha", 1.);
+        filter->set("blurX", 6.);
+        filter->set("blurY", 6.);
+        filter->set("strength", 2.);
+        filter->set("quality", 1.);
+        filter->set("inner", false);
+        filter->set("knockout", false);
+        return filter;
+    }));
+    installFilter("DropShadowFilter", AvmConstructor([] {
+        auto filter = std::make_shared<AvmObject>();
+        filter->set("distance", 4.);
+        filter->set("angle", 45.);
+        filter->set("color", double(0));
+        filter->set("alpha", 1.);
+        filter->set("blurX", 4.);
+        filter->set("blurY", 4.);
+        filter->set("strength", 1.);
+        filter->set("quality", 1.);
+        filter->set("inner", false);
+        filter->set("knockout", false);
+        filter->set("hideObject", false);
+        return filter;
+    }));
     const auto textFieldClassValue = global->get("TextField");
     if (const auto textFieldClass = std::get_if<AvmObjectPtr>(&textFieldClassValue);
         textFieldClass && *textFieldClass) {

@@ -28,6 +28,7 @@ Native SWF Runner roadmap
 [x] Add Event, MouseEvent, KeyboardEvent, and TimerEvent object fields and propagation methods.
 [x] Add flash.system.System memory fields and safe lifecycle methods.
 [x] Add Date timestamp, valueOf, month, and year compatibility.
+[x] Add common BlurFilter, GlowFilter, and DropShadowFilter properties.
 [x] Add sound playback and sound completion callbacks.
 [x] Serialize AVM2 heap, display tree, and timer metadata in save states.
 [x] Restore registered timer callbacks from save states within the active runner process.
