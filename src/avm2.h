@@ -28,6 +28,7 @@ class AvmObject : public std::enable_shared_from_this<AvmObject> {
     void set(const QString &name, AvmValue value);
     bool contains(const QString &name) const;
     void remove(const QString &name);
+    void clear();
     void addEventListener(const QString &event, AvmFunction listener);
     void removeEventListener(const QString &event);
     size_t dispatchEvent(const QString &event, const std::vector<double> &arguments = {},

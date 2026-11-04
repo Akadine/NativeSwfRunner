@@ -31,6 +31,10 @@ void AvmObject::remove(const QString &name) {
     properties.remove(name);
 }
 
+void AvmObject::clear() {
+    properties.clear();
+}
+
 QJsonObject AvmObject::snapshot() const {
     QJsonObject result;
     QJsonObject values;
@@ -1741,6 +1745,14 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 instance->set("height", constructorArgs.size() > 1 ? constructorArgs[1] : AvmValue(0.));
                 if (constructorArgs.size() > 2)
                     instance->set("fillColor", constructorArgs[2]);
+            } else if (property == "SharedObject" && instance) {
+                auto data = std::make_shared<AvmObject>();
+                instance->set("data", data);
+                instance->set("flush", AvmFunction([](const std::vector<double> &) { return 0.; }));
+                instance->set("clear", AvmFunction([data](const std::vector<double> &) {
+                    data->clear();
+                    return 0.;
+                }));
             }
                 stack.emplace_back(std::move(instance));
                 break;

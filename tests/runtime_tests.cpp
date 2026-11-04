@@ -391,6 +391,18 @@ int main(int argc, char **argv) {
             nsr::avmCall(bitmapData->get("fillRect"), {0., 0., 2., 2., double(0xffaabbccu)});
             check(nsr::avmNumber(nsr::avmCall(bitmapData->get("getPixel32"), {1., 1.})) == 0xffaabbcc,
                   "BitmapData fillRect failed");
+            auto sharedAbc = abc;
+            sharedAbc.names.resize(2);
+            sharedAbc.names[1] = "flash.net::SharedObject";
+            nsr::Avm2Interpreter sharedInterpreter(sharedAbc);
+            auto shared = std::get<nsr::AvmObjectPtr>(sharedInterpreter.run(timerBody));
+            auto sharedData = std::get<nsr::AvmObjectPtr>(shared->get("data"));
+            sharedData->set("score", 42.);
+            check(nsr::avmNumber(sharedData->get("score")) == 42. &&
+                      nsr::avmNumber(nsr::avmCall(shared->get("flush"), {})) == 0.,
+                  "SharedObject data or flush failed");
+            nsr::avmCall(shared->get("clear"), {});
+            check(!sharedData->contains("score"), "SharedObject clear failed");
             auto soundAbc = abc;
             soundAbc.names.resize(2);
             soundAbc.names[1] = "flash.media::Sound";
