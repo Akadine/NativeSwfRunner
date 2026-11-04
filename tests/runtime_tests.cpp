@@ -1126,6 +1126,46 @@ int main(int argc, char **argv) {
                   s.movie->warnings.join(" ").contains("Button behavior") &&
                   s.movie->warnings.join(" ").contains("EditText rendering"),
               "Interactive placeholder demo was not classified correctly");
+        // Bubble Tanks is an optional, proprietary demo asset. When it is
+        // present in the repository's SWFs directory, exercise the same
+        // launcher-facing path used by the worker: title rendering, menu
+        // input dispatch, pause/restart, and a paused save state. CI and
+        // source distributions without the game still run the rest of the
+        // deterministic fixture suite.
+        {
+            const auto repoRoot = QDir(dir).absoluteFilePath("../..");
+            const auto bubblePath = QDir(repoRoot).filePath("SWFs/bubble-tanks-tower-d-13734.swf");
+            if (QFile::exists(bubblePath)) {
+                nsr::Session bubble;
+                bubble.open(bubblePath);
+                check(bubble.movie && bubble.playable, "Bubble Tanks did not open as playable");
+                const auto title = bubble.movie->render(bubble.tick, bubble.resolution);
+                check(!title.isNull() && title.size() == bubble.resolution,
+                      "Bubble Tanks title screen did not render");
+                bubble.enqueueInput({"mouse", 325, 275, true});
+                bubble.enqueueInput({"mouse", 325, 275, false});
+                bubble.advance(1.0 / 50.0);
+                check(bubble.takeInput().empty(), "Bubble Tanks menu input was not consumed");
+                bubble.pause(nsr::PauseReason::Game);
+                const auto stageFrame = bubble.tick;
+                const auto statePath = QDir(repoRoot).filePath(".bubble-tanks-test.nsstate");
+                bubble.save(statePath);
+                nsr::Session bubbleRestored;
+                bubbleRestored.restore(statePath);
+                check(bubbleRestored.paused && bubbleRestored.pauseReason == nsr::PauseReason::Game &&
+                          bubbleRestored.tick == stageFrame,
+                      "Bubble Tanks paused save state did not restore");
+                QFile::remove(statePath);
+                // Restarting the current stage is represented by returning to
+                // the first timeline frame when no ActionScript label is
+                // available. This also verifies that the title/game display
+                // remains renderable after a restart operation.
+                bubble.tick = 0;
+                bubble.resume();
+                check(!bubble.movie->render(bubble.tick, bubble.resolution).isNull(),
+                      "Bubble Tanks stage restart render failed");
+            }
+        }
         s.open(dir + "/text-placeholder-demo.swf");
         check(!s.playable && s.paused &&
                   s.movie->warnings.join(" ").contains("Static text rendering"),
