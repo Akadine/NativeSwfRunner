@@ -22,7 +22,8 @@ Native SWF Runner roadmap
 [x] Restore registered timer callbacks from save states within the active runner process.
 [x] Restore named timer callbacks across process restarts through a host callback factory.
 [x] Restore and drain serialized pending AVM2 event queues.
-[ ] Replace cached executable copy with generated per-game native payload.
+[x] Keep per-game native compilation transient; launcher owns the worker process and no
+    game-specific executable or compiled ActionScript payload is persisted.
 [ ] Implement remaining common Flash built-ins used by Bubble Tanks.
 [ ] Verify Bubble Tanks interactive title screen, input, gameplay, and stage restart.
 
