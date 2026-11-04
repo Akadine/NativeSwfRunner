@@ -678,7 +678,9 @@ int main(int argc, char **argv) {
             nsr::Body stageBody = spriteBody;
             stageBody.code = QByteArray::fromHex("60034a010048");
             auto stage = std::get<nsr::AvmObjectPtr>(displayInterpreter.run(stageBody));
-            check(stage && stage->contains("graphics"), "Stage builtin construction failed");
+            check(stage && stage->contains("graphics") && stage->contains("invalidate") &&
+                      nsr::avmNumber(stage->get("stageWidth")) == 650.,
+                  "Stage builtin construction failed");
             auto vectorAbc = abc;
             vectorAbc.names.resize(6);
             vectorAbc.names[1] = "__AS3__.vec::Vector.<int>";

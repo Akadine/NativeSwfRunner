@@ -801,7 +801,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         auto klass = std::make_shared<AvmObject>();
         klass->set("__displayBuiltin", true);
         klass->set(
-            "__construct", AvmConstructor([this, movieClip] {
+            "__construct", AvmConstructor([this, movieClip, name] {
                 auto object = std::make_shared<AvmObject>();
                 object->set("x", 0.);
                 object->set("y", 0.);
@@ -849,6 +849,15 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 object->set("currentFrame", movieClip ? 1. : 0.);
                 object->set("totalFrames", movieClip ? 1. : 0.);
                 object->set("playing", movieClip);
+                if (!movieClip && name == "Stage") {
+                    object->set("stageWidth", 650.);
+                    object->set("stageHeight", 550.);
+                    object->set("frameRate", 50.);
+                    object->set("scaleMode", QString("showAll"));
+                    object->set("quality", QString("high"));
+                    object->set("displayState", QString("normal"));
+                    object->set("invalidate", AvmFunction([](const std::vector<double> &) { return 0.; }));
+                }
                 object->set("stop", AvmFunction([object](const std::vector<double> &) {
                                 object->set("playing", false);
                                 return 0.;
