@@ -653,6 +653,9 @@ int main(int argc, char **argv) {
               "RGB color transform was not decoded");
         check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(60, 201, 235),
               "RGB color transform was not applied during rendering");
+        s.open(dir + "/gradient-demo.swf");
+        check(s.playable && !s.movie->render(0, {650, 550}).isNull(),
+              "Gradient fill demo was not playable or renderable");
         s.open(dir + "/mask-demo.swf");
         check(!s.playable && s.paused && s.movie->warnings.join(" ").contains("masks"),
               "Unsupported mask demo was not rejected safely");
