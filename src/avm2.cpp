@@ -538,7 +538,23 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         dictionaryClass && *dictionaryClass) {
         (*dictionaryClass)->set("__construct", AvmConstructor([] {
             auto dictionary = std::make_shared<AvmObject>();
+            const auto key = [](double value) {
+                return QString("#") + QString::number(value, 'g', 17);
+            };
             dictionary->set("weakKeys", false);
+            dictionary->set("setKey", AvmFunction([dictionary, key](const std::vector<double> &v) {
+                if (v.size() >= 2)
+                    dictionary->set(key(v[0]), v[1]);
+                return 0.;
+            }));
+            dictionary->set("getKey", AvmFunction([dictionary, key](const std::vector<double> &v) {
+                if (v.empty()) return 0.;
+                return avmNumber(dictionary->get(key(v[0])));
+            }));
+            dictionary->set("removeKey", AvmFunction([dictionary, key](const std::vector<double> &v) {
+                if (!v.empty()) dictionary->remove(key(v[0]));
+                return 0.;
+            }));
             return dictionary;
         }));
     }

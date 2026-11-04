@@ -412,6 +412,11 @@ int main(int argc, char **argv) {
             check(nsr::avmNumber(dictionary->get("answer")) == 42. &&
                       !nsr::avmTruthy(dictionary->get("weakKeys")),
                   "Dictionary builtin construction failed");
+            nsr::avmCall(dictionary->get("setKey"), {7., 99.});
+            check(dictionary->contains("#7"), "Dictionary primitive key storage failed");
+            check(nsr::avmNumber(nsr::avmCall(dictionary->get("getKey"), {7.})) == 99.,
+                  "Dictionary primitive key lookup failed");
+            nsr::avmCall(dictionary->get("removeKey"), {7.});
             textAbc.names[1] = "Date";
             nsr::Avm2Interpreter dateInterpreter(textAbc);
             auto date = std::get<nsr::AvmObjectPtr>(dateInterpreter.run(textBody));
