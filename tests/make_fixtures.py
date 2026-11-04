@@ -149,6 +149,10 @@ badpalette=u16(3)+bytes([3])+u16(1)+u16(1)+bytes([0])+zlib.compress(bytes([55,20
 (out/'badpalette.bin').write_bytes(badpalette)
 (out/'bad-bitmap-demo.swf').write_bytes(
     swf(movie(tag(20, badpalette) + tag(1))))
+bad_jpeg = tag(21, u16(70) + bytes.fromhex('ffd8ffe0'))
+(out/'bad-jpeg-demo.swf').write_bytes(swf(movie(bad_jpeg)))
+asset_placeholders = tag(48, b'font') + tag(38, b'video') + tag(84, b'filter')
+(out/'asset-placeholder-demo.swf').write_bytes(swf(movie(asset_placeholders + tag(1))))
 # More nested sprites than the parser safety limit permits.
 deep_child = tag(32, square()) + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) + tag(0)
 deep_id = 100

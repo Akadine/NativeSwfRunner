@@ -22,6 +22,8 @@ tests/make_fixtures.py` to regenerate them.
 - `interactive-placeholder-demo.swf` checks Button and EditText compatibility warnings.
 - `text-placeholder-demo.swf` checks static text compatibility warnings.
 - `bad-bitmap-demo.swf` checks rejection of corrupted lossless bitmap data.
+- `bad-jpeg-demo.swf` checks rejection of malformed JPEG image data.
+- `asset-placeholder-demo.swf` checks safe diagnostics for unsupported font, video, and filter tags.
 - `truncated-fws.swf`, `truncated.swf`, and `truncated-zws.swf` check malformed FWS, CWS, and ZWS containers.
 - `resource-limit-demo.swf` checks rejection of an oversized declared tag payload.
 - `deep-nesting-demo.swf` checks the sprite nesting safety limit.

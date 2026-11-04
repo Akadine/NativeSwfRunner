@@ -638,6 +638,16 @@ int main(int argc, char **argv) {
             badBitmap = true;
         }
         check(badBitmap, "Malformed bitmap demo was accepted");
+        bool badJpeg = false;
+        try {
+            s.open(dir + "/bad-jpeg-demo.swf");
+        } catch (...) {
+            badJpeg = true;
+        }
+        check(badJpeg, "Malformed JPEG demo was accepted");
+        s.open(dir + "/asset-placeholder-demo.swf");
+        check(!s.playable && s.paused && s.movie->warnings.join(" ").contains("Tag 48"),
+              "Unsupported font/video asset tags were not diagnosed safely");
         bool deepNesting = false;
         try {
             s.open(dir + "/deep-nesting-demo.swf");
