@@ -151,12 +151,12 @@ int main(int argc, char **argv) {
                   "Nested AVM2 handler did not select the innermost range");
             nsr::Body cleanupHandler;
             cleanupHandler.locals = 2;
-            cleanupHandler.code = QByteArray::fromHex("24070324016201240148");
+            cleanupHandler.code = QByteArray::fromHex("24070324016301240148");
             cleanupHandler.handlers.push_back({0, 3, 3, 0, 0});
             check(nsr::avmNumber(interpreter.run(cleanupHandler)) == 1.,
                   "AVM2 cleanup handler did not preserve final state");
             nsr::Body cleanupRethrow = cleanupHandler;
-            cleanupRethrow.code = QByteArray::fromHex("2407032401620124010348");
+            cleanupRethrow.code = QByteArray::fromHex("2407032401630124010348");
             bool cleanupRethrew = false;
             try {
                 interpreter.run(cleanupRethrow);
@@ -271,9 +271,9 @@ int main(int argc, char **argv) {
             nsr::ClassInfo childInfo;
             childInfo.name = "Child";
             auto base = std::make_shared<nsr::AvmClass>(baseInfo);
-            auto child = std::make_shared<nsr::AvmClass>(childInfo, base);
-            auto instance = child->construct();
-            check(child->inherits("Child") && child->inherits("Base") && instance->type() == child,
+            auto childClass = std::make_shared<nsr::AvmClass>(childInfo, base);
+            auto instance = childClass->construct();
+            check(childClass->inherits("Child") && childClass->inherits("Base") && instance->type() == childClass,
                   "AVM2 class inheritance model failed");
             auto classAbc = abc;
             classAbc.names.resize(2);
@@ -643,6 +643,16 @@ int main(int argc, char **argv) {
         check(s.playable && !s.movie->timeline.frames.empty(), "Alpha transform demo not playable");
         check(std::abs(s.movie->timeline.frames.front().value(1).alpha - .5) < .01,
               "Alpha transform demo opacity was not decoded");
+        s.open(dir + "/color-transform-demo.swf");
+        check(s.playable && !s.movie->timeline.frames.empty(),
+              "Color transform demo was not playable");
+        const auto &colorPlacement = s.movie->timeline.frames.front().value(1);
+        check(std::abs(colorPlacement.colorMul.x() - .5) < .01 &&
+                  std::abs(colorPlacement.colorMul.y() - 1.) < .01 &&
+                  std::abs(colorPlacement.colorAdd.x() - 32.) < .01,
+              "RGB color transform was not decoded");
+        check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(60, 201, 235),
+              "RGB color transform was not applied during rendering");
         s.open(dir + "/mask-demo.swf");
         check(!s.playable && s.paused && s.movie->warnings.join(" ").contains("masks"),
               "Unsupported mask demo was not rejected safely");

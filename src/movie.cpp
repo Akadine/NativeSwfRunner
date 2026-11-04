@@ -20,22 +20,31 @@ static QByteArray inflateBytes(const QByteArray &data, size_t size) {
         std::span(reinterpret_cast<const uint8_t *>(data.constData()), size_t(data.size())), size);
     return QByteArray(reinterpret_cast<const char *>(b.data()), b.size());
 }
-static double cxform(Reader &r, bool alpha, bool &extra) {
+struct Cxform {
+    double alpha = 1;
+    QVector3D mul{1, 1, 1};
+    QVector3D add{0, 0, 0};
+};
+static Cxform cxform(Reader &r, bool alpha) {
     auto add = r.ub(1), mul = r.ub(1), n = r.ub(4);
-    double a = 1;
+    Cxform result;
     for (unsigned i = 0; i < (alpha ? 4 : 3); ++i)
         if (mul) {
             auto v = r.sb(n);
             if (i == 3)
-                a = v / 256.;
+                result.alpha = v / 256.;
             else
-                extra |= v != 256;
+                result.mul[int(i)] = float(v / 256.);
         }
-    if (add)
+    if (add) {
         for (unsigned i = 0; i < (alpha ? 4 : 3); ++i)
-            extra |= r.sb(n) != 0;
+            if (i < 3)
+                result.add[int(i)] = float(r.sb(n));
+            else
+                r.sb(n);
+    }
     r.align();
-    return std::clamp(a, 0., 1.);
+    return result;
 }
 Fill Movie::parseFill(Reader &r, int v) {
     Fill f;
@@ -380,7 +389,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             continue;
         }
         if (code == 4 || code == 26 || code == 70) {
-            bool move = false, extra = false;
+            bool move = false;
             unsigned flags = 0;
             uint8_t extendedFlags = 0;
             uint16_t id = 0, depth = 0;
@@ -404,10 +413,12 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             }
             if (flags & 4)
                 p.matrix = t.matrix();
-            if ((flags & 8) || (code == 4 && t.remaining()))
-                p.alpha = cxform(t, code != 4, extra);
-            if (extra)
-                warning("RGB/additive color transforms are not implemented");
+            if ((flags & 8) || (code == 4 && t.remaining())) {
+                const auto transform = cxform(t, code != 4);
+                p.alpha = std::clamp(transform.alpha, 0., 1.);
+                p.colorMul = transform.mul;
+                p.colorAdd = transform.add;
+            }
             if (flags & 16) {
                 if (t.u16())
                     warning("Morph ratios are not implemented");
@@ -500,6 +511,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 assets.push_back(
                     {id, "Bitmap", QString("%1 × %2").arg(image.width()).arg(image.height())});
             } catch (const std::exception &e) {
+                if (code == 21)
+                    fail(QString("Bitmap %1: %2").arg(id).arg(e.what()));
                 warning(QString("Bitmap %1: %2").arg(id).arg(e.what()));
             }
             continue;
@@ -591,6 +604,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
         case 62:
         case 75:
         case 91:
+            warning(QString("Tag %1 is not implemented").arg(code));
             break; // font data retained in source; text rendering not yet enabled
         default:
             warning(QString("Tag %1 is not implemented").arg(code));
@@ -635,7 +649,19 @@ void Movie::validateReferences() {
     for (auto id : sprites.keys())
         visit(id, 0);
 }
-void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recursion) const {
+static QColor transformedColor(const QColor &source, const QVector3D &mul, const QVector3D &add) {
+    auto channel = [&](int value, int axis) {
+        return std::clamp(int(std::lround(value * mul[axis] + add[axis])), 0, 255);
+    };
+    QColor result = source;
+    result.setRed(channel(source.red(), 0));
+    result.setGreen(channel(source.green(), 1));
+    result.setBlue(channel(source.blue(), 2));
+    return result;
+}
+
+void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recursion,
+                          QVector3D colorMul, QVector3D colorAdd) const {
     if (recursion > 64 || !renderBudget)
         return;
     --renderBudget;
@@ -653,17 +679,29 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                     brush = QBrush(images[layer.fill.bitmap]);
                     brush.setTransform(layer.fill.transform);
                 }
+                if (brush.style() == Qt::SolidPattern)
+                    brush.setColor(transformedColor(brush.color(), colorMul, colorAdd));
                 p.setBrush(brush);
                 p.setPen(Qt::NoPen);
             }
             p.drawPath(layer.path);
         }
-    } else if (bitmap != images.cend())
-        p.drawImage(QPointF(0, 0), *bitmap);
-    else if (sprite != sprites.cend())
-        drawTimeline(p, *sprite, tick, recursion + 1);
+    } else if (bitmap != images.cend()) {
+        if (colorMul == QVector3D(1, 1, 1) && colorAdd == QVector3D(0, 0, 0)) {
+            p.drawImage(QPointF(0, 0), *bitmap);
+        } else {
+            auto image = bitmap->convertToFormat(QImage::Format_ARGB32);
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x)
+                    image.setPixelColor(x, y,
+                                        transformedColor(image.pixelColor(x, y), colorMul, colorAdd));
+            p.drawImage(QPointF(0, 0), image);
+        }
+    } else if (sprite != sprites.cend())
+        drawTimeline(p, *sprite, tick, recursion + 1, colorMul, colorAdd);
 }
-void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned recursion) const {
+void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned recursion,
+                         QVector3D colorMul, QVector3D colorAdd) const {
     if (t.frames.empty() || recursion > 64)
         return;
     auto index = tick % t.frames.size();
@@ -672,8 +710,13 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
         p.save();
         p.setTransform(it->matrix, true);
         p.setOpacity(p.opacity() * it->alpha);
+        const auto combinedMul = QVector3D(colorMul.x() * it->colorMul.x(),
+                                           colorMul.y() * it->colorMul.y(),
+                                           colorMul.z() * it->colorMul.z());
+        const auto combinedAdd = colorAdd + it->colorAdd;
         auto age = t.frames.size() == 1 ? tick : index;
-        drawCharacter(p, it->id, age >= it->birth ? age - it->birth : 0, recursion + 1);
+        drawCharacter(p, it->id, age >= it->birth ? age - it->birth : 0, recursion + 1,
+                      combinedMul, combinedAdd);
         p.restore();
     }
 }

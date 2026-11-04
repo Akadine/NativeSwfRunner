@@ -7,6 +7,7 @@
 #include <QPainterPath>
 #include <QPen>
 #include <QSet>
+#include <QVector3D>
 #include <flashlite/swf.h>
 #include <optional>
 namespace nsr {
@@ -30,6 +31,8 @@ struct Placement {
     QTransform matrix;
     double alpha = 1;
     uint8_t blendMode = 0;
+    QVector3D colorMul{1, 1, 1};
+    QVector3D colorAdd{0, 0, 0};
     uint64_t birth = 0;
 };
 using Frame = QMap<uint16_t, Placement>;
@@ -73,8 +76,10 @@ struct Movie {
     static std::unique_ptr<Movie> load(const QString &path);
     QImage render(uint64_t tick, QSize size, int asset = -1) const;
     std::optional<uint64_t> frameForLabel(const QString &label) const;
-    void drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recursion = 0) const;
-    void drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned recursion = 0) const;
+    void drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recursion = 0,
+                       QVector3D colorMul = {1, 1, 1}, QVector3D colorAdd = {0, 0, 0}) const;
+    void drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned recursion = 0,
+                      QVector3D colorMul = {1, 1, 1}, QVector3D colorAdd = {0, 0, 0}) const;
     QString summary() const;
 
   private:

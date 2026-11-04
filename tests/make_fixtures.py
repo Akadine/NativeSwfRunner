@@ -27,6 +27,11 @@ def alpha_transform(alpha=128):
     b=Bits();b.put(0,1);b.put(1,1);b.put(10,4)
     for value in (256,256,256,alpha): b.put(value,10)
     return b.data()
+def rgb_transform():
+    b=Bits();b.put(1,1);b.put(1,1);b.put(10,4)
+    for value in (128,256,256,256): b.put(value,10)
+    for value in (32,0,0,0): b.put(value,10)
+    return b.data()
 def tag(code,data=b''):
     return u16((code<<6)|len(data))+data if len(data)<63 else u16((code<<6)|63)+u32(len(data))+data
 def movie(tags,frames=1):return rect(0,13000,0,11000)+u16(30*256)+u16(frames)+tags+tag(0)
@@ -134,6 +139,9 @@ multi_depth = (tag(9, bytes([24, 34, 52])) + tag(32, square()) + tag(32, square(
 alpha_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
               tag(26, bytes([14]) + u16(1) + u16(1) + matrix(2000, 2000) + alpha_transform()) + tag(1))
 (out/'alpha-transform-demo.swf').write_bytes(swf(movie(alpha_tags)))
+color_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
+              tag(26, bytes([14]) + u16(1) + u16(1) + matrix(2000, 2000) + rgb_transform()) + tag(1))
+(out/'color-transform-demo.swf').write_bytes(swf(movie(color_tags)))
 mask_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
              tag(26, bytes([70]) + u16(1) + u16(1) + matrix(0, 0) + u16(1)) + tag(1))
 (out/'mask-demo.swf').write_bytes(swf(movie(mask_tags)))
@@ -180,7 +188,7 @@ replace_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) + tag(32, square
                 tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1) +
                 tag(26, bytes([7]) + u16(1) + u16(2) + matrix(2000, 2000)) + tag(1))
 (out/'replace-depth-demo.swf').write_bytes(swf(movie(replace_tags, 2)))
-nested_replace_child = (tag(26, bytes([6]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) +
+nested_replace_child = (tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1) +
                         tag(26, bytes([5]) + u16(1) + matrix(2000, 0)) + tag(1) + tag(0))
 nested_replace_sprite = tag(39, u16(60) + u16(2) + nested_replace_child)
 nested_replace_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) + nested_replace_sprite +
