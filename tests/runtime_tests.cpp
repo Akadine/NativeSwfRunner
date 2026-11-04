@@ -395,13 +395,15 @@ int main(int argc, char **argv) {
             auto textField = std::get<nsr::AvmObjectPtr>(textInterpreter.run(textBody));
             textField->set("text", QString("Bubble Tanks"));
             check(nsr::avmString(textField->get("text")) == "Bubble Tanks" &&
-                      textField->contains("appendText") && textField->contains("setTextFormat"),
+                      textField->contains("appendText") && textField->contains("setTextFormat") &&
+                      textField->contains("defaultTextFormat"),
                   "TextField builtin construction failed");
             textAbc.names[1] = "flash.text::TextFormat";
             nsr::Avm2Interpreter textFormatInterpreter(textAbc);
             auto textFormat = std::get<nsr::AvmObjectPtr>(textFormatInterpreter.run(textBody));
             check(nsr::avmNumber(textFormat->get("size")) == 12. &&
-                      nsr::avmString(textFormat->get("align")) == "left",
+                      nsr::avmString(textFormat->get("align")) == "left" &&
+                      nsr::avmNumber(textFormat->get("leading")) == 0.,
                   "TextFormat builtin construction failed");
             textAbc.names[1] = "flash.display::SimpleButton";
             nsr::Avm2Interpreter buttonInterpreter(textAbc);

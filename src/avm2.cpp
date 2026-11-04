@@ -1080,6 +1080,14 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             field->set("multiline", false);
             field->set("wordWrap", false);
             field->set("autoSize", QString("none"));
+            field->set("textColor", double(0));
+            field->set("backgroundColor", double(0xffffff));
+            field->set("borderColor", double(0));
+            field->set("background", false);
+            field->set("border", false);
+            field->set("defaultTextFormat", std::make_shared<AvmObject>());
+            field->set("textWidth", 0.);
+            field->set("textHeight", 0.);
             field->set("appendText", AvmFunction([field](const std::vector<double> &) {
                 field->set("text", avmString(field->get("text")));
                 return 0.;
@@ -1100,6 +1108,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             format->set("bold", false);
             format->set("italic", false);
             format->set("align", QString("left"));
+            format->set("leading", 0.);
+            format->set("letterSpacing", 0.);
+            format->set("kerning", false);
+            format->set("indent", 0.);
+            format->set("leftMargin", 0.);
+            format->set("rightMargin", 0.);
             return format;
         }));
     }
