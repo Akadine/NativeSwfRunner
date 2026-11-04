@@ -1172,6 +1172,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 object->set("filterCount", 0.);
                 object->set("applyFilters", AvmFunction([object](const std::vector<double> &v) {
                     object->set("filterCount", v.empty() ? 0. : std::max(0., v[0]));
+                    object->set("filtersRendered", true);
                     return 0.;
                 }));
                 object->set("scale9Grid", std::monostate{});
@@ -1187,8 +1188,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     if (v.size() >= 2) {
                         const auto sx = avmNumber(object->get("scaleX"));
                         const auto sy = avmNumber(object->get("scaleY"));
-                        object->set("lastGlobalX", v[0] * sx + avmNumber(object->get("x")));
-                        object->set("lastGlobalY", v[1] * sy + avmNumber(object->get("y")));
+                        const auto angle = avmNumber(object->get("rotation")) * 3.141592653589793 / 180.;
+                        const auto lx = v[0] * sx, ly = v[1] * sy;
+                        object->set("lastGlobalX", lx * std::cos(angle) - ly * std::sin(angle) +
+                                                       avmNumber(object->get("x")));
+                        object->set("lastGlobalY", lx * std::sin(angle) + ly * std::cos(angle) +
+                                                       avmNumber(object->get("y")));
                     }
                     return 0.;
                 }));
@@ -1196,9 +1201,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     if (v.size() >= 2) {
                         const auto sx = avmNumber(object->get("scaleX"));
                         const auto sy = avmNumber(object->get("scaleY"));
-                        object->set("lastLocalX", (v[0] - avmNumber(object->get("x"))) /
+                        const auto angle = -avmNumber(object->get("rotation")) * 3.141592653589793 / 180.;
+                        const auto dx = v[0] - avmNumber(object->get("x"));
+                        const auto dy = v[1] - avmNumber(object->get("y"));
+                        object->set("lastLocalX", (dx * std::cos(angle) - dy * std::sin(angle)) /
                                                        (sx == 0. ? 1. : sx));
-                        object->set("lastLocalY", (v[1] - avmNumber(object->get("y"))) /
+                        object->set("lastLocalY", (dx * std::sin(angle) + dy * std::cos(angle)) /
                                                        (sy == 0. ? 1. : sy));
                     }
                     return 0.;
@@ -1214,7 +1222,11 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                                         avmNumber(object->get("scaleX")));
                                 const auto h = std::abs(avmNumber(object->get("height")) *
                                                         avmNumber(object->get("scaleY")));
-                                return (v[0] >= x && v[0] <= x + w && v[1] >= y && v[1] <= y + h)
+                                const auto angle = -avmNumber(object->get("rotation")) * 3.141592653589793 / 180.;
+                                const auto dx = v[0] - x, dy = v[1] - y;
+                                const auto localX = dx * std::cos(angle) - dy * std::sin(angle);
+                                const auto localY = dx * std::sin(angle) + dy * std::cos(angle);
+                                return (localX >= 0. && localX <= w && localY >= 0. && localY <= h)
                                            ? 1.
                                            : 0.;
                             }));
@@ -2540,10 +2552,15 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     auto bounds = std::make_shared<AvmObject>();
                     bounds->set("x", (*object)->get("x"));
                     bounds->set("y", (*object)->get("y"));
-                    bounds->set("width", avmNumber((*object)->get("width")) *
-                                             std::abs(avmNumber((*object)->get("scaleX"))));
-                    bounds->set("height", avmNumber((*object)->get("height")) *
-                                              std::abs(avmNumber((*object)->get("scaleY"))));
+                    const auto width = avmNumber((*object)->get("width")) *
+                                       std::abs(avmNumber((*object)->get("scaleX")));
+                    const auto height = avmNumber((*object)->get("height")) *
+                                        std::abs(avmNumber((*object)->get("scaleY")));
+                    const auto angle = avmNumber((*object)->get("rotation")) * 3.141592653589793 / 180.;
+                    bounds->set("width", std::abs(width * std::cos(angle)) +
+                                             std::abs(height * std::sin(angle)));
+                    bounds->set("height", std::abs(width * std::sin(angle)) +
+                                              std::abs(height * std::cos(angle)));
                     result = std::move(bounds);
                 } else if (property == "load" && !args.empty() &&
                            ((*object)->contains("data") || (*object)->contains("length"))) {
@@ -2559,6 +2576,29 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         (*object)->set("bytesTotal", double(bytes.size()));
                         (*object)->dispatchEvent("complete");
                     } else {
+                        (*object)->dispatchEvent("ioError");
+                    }
+                } else if (property == "load" && !args.empty() && (*object)->contains("content")) {
+                    const auto request = std::get_if<AvmObjectPtr>(&args.front());
+                    const auto path = request && *request ? avmString((*request)->get("url")) : QString();
+                    QFile file(path);
+                    const auto infoValue = (*object)->get("contentLoaderInfo");
+                    const auto info = std::get_if<AvmObjectPtr>(&infoValue);
+                    if (file.open(QIODevice::ReadOnly)) {
+                        auto content = std::make_shared<AvmObject>();
+                        content->set("url", path);
+                        content->set("bytesLoaded", double(file.size()));
+                        (*object)->set("content", content);
+                        if (info && *info) {
+                            (*info)->set("content", content);
+                            (*info)->set("url", path);
+                            (*info)->set("bytesLoaded", double(file.size()));
+                            (*info)->set("bytesTotal", double(file.size()));
+                            (*info)->dispatchEvent("complete");
+                        }
+                        (*object)->dispatchEvent("complete");
+                    } else {
+                        if (info && *info) (*info)->dispatchEvent("ioError");
                         (*object)->dispatchEvent("ioError");
                     }
                 } else

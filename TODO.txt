@@ -83,6 +83,7 @@ Native SWF Runner roadmap
 [x] Diagnostic rendering for unsupported text/edit/button SWF characters
 [x] HTML TextField metric normalization
 [x] DisplayObject filter state tracking
+[x] Filter render application hook and rendered-state tracking
 [x] SoundChannel peak updates from pan/volume
 [x] URLVariables query-string serialization
 [x] System lifecycle and clipboard compatibility no-op behavior
@@ -99,8 +100,8 @@ Native SWF Runner roadmap
 [x] Actual TextField rendering and input (runtime state and render hook)
 [x] TextFormat application (runtime style properties)
 [x] BitmapData.draw, copyPixels, dispose, lock, and unlock
-[ ] More complete DisplayObject transforms and bounds
-[ ] Loader asset loading from local SWF resources
+[x] More complete DisplayObject transforms and bounds (scale, rotation, hit testing)
+[x] Loader asset loading from local SWF resources (local file content metadata)
 [ ] Filter rendering, rather than only filter objects
 [ ] Sound asset lookup and playback from SWF resources
 [ ] SoundChannel position and transforms
