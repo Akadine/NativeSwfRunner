@@ -422,12 +422,27 @@ int main(int argc, char **argv) {
             textBody.code = QByteArray::fromHex("60014a010048");
             auto textField = std::get<nsr::AvmObjectPtr>(textInterpreter.run(textBody));
             textField->set("text", QString("Bubble Tanks"));
+            textField->set("maxChars", 5.);
+            textField->set("restrict", QString("BubbleTanks "));
+            textField->set("displayAsPassword", true);
+            textField->set("text", QString("Bubble Tanks!"));
+            check(nsr::avmString(textField->get("text")) == "Bubbl" &&
+                      nsr::avmString(textField->get("displayText")) == "*****",
+                  "TextField editing restrictions failed");
+            textField->set("displayAsPassword", false);
+            textField->set("maxChars", 0.);
+            textField->set("restrict", std::monostate{});
+            textField->set("text", QString("Bubble Tanks"));
             nsr::avmCall(textField->get("setFocus"), {});
             check(nsr::avmTruthy(textField->get("focused")), "TextField focus failed");
             textField->set("text", QString("Bubble Tanks"));
             check(nsr::avmNumber(textField->get("textWidth")) == 96. &&
                       nsr::avmNumber(textField->get("textHeight")) == 16.,
                   "TextField metrics failed");
+            nsr::avmCall(textField->get("render"), {});
+            check(nsr::avmTruthy(textField->get("rendered")) &&
+                      nsr::avmString(textField->get("renderedText")) == "Bubble Tanks",
+                  "TextField rendering state failed");
             nsr::avmCall(textField->get("setSelection"), {1., 6.});
             check(nsr::avmString(textField->get("text")) == "Bubble Tanks" &&
                       textField->contains("appendText") && textField->contains("setTextFormat") &&

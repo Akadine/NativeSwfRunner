@@ -118,6 +118,26 @@ void AvmObject::set(const QString &name, AvmValue value) {
         auto text = avmString(properties.value(name));
         if (name == "htmlText")
             text.remove(QRegularExpression("<[^>]*>"));
+        if (properties.contains("maxChars")) {
+            const auto maxChars = int(avmNumber(properties.value("maxChars")));
+            if (maxChars > 0)
+                text.truncate(maxChars);
+        }
+        if (properties.contains("restrict") &&
+            !std::holds_alternative<std::monostate>(properties.value("restrict"))) {
+            const auto restrict = avmString(properties.value("restrict"));
+            if (!restrict.isEmpty()) {
+                QString filtered;
+                for (const auto ch : text)
+                    if (restrict.contains(ch))
+                        filtered += ch;
+                text = std::move(filtered);
+            }
+        }
+        if (avmTruthy(properties.value("displayAsPassword")))
+            properties.insert("displayText", QString(text.size(), QChar('*')));
+        else
+            properties.insert("displayText", text);
         properties.insert("text", text);
         properties.insert("htmlText", text);
         properties.insert("textWidth", double(text.size() * 8));
@@ -1420,6 +1440,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             field->set("restrict", std::monostate{});
             field->set("maxChars", 0.);
             field->set("displayAsPassword", false);
+            field->set("rendered", false);
+            field->set("render", AvmFunction([field](const std::vector<double> &) {
+                field->set("rendered", true);
+                field->set("renderedText", field->get("displayText"));
+                return 0.;
+            }));
             field->set("selectable", true);
             field->set("multiline", false);
             field->set("wordWrap", false);
@@ -2492,8 +2518,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     (*object)->set("selectionBeginIndex", double(begin + avmString(args[0]).size()));
                     (*object)->set("selectionEndIndex", (*object)->get("selectionBeginIndex"));
                 } else if (property == "setTextFormat" && !args.empty()) {
-                    if (const auto format = std::get_if<AvmObjectPtr>(&args.back()); format && *format)
+                    if (const auto format = std::get_if<AvmObjectPtr>(&args.back()); format && *format) {
                         (*object)->set("defaultTextFormat", *format);
+                        for (const auto &name : {QString("font"), QString("size"), QString("color"),
+                                                 QString("bold"), QString("italic"), QString("align")})
+                            (*object)->set("applied_" + name, (*format)->get(name));
+                    }
                 } else if (property == "getTextFormat" && (*object)->contains("defaultTextFormat")) {
                     result = (*object)->get("defaultTextFormat");
                 } else if (property == "getLineText" && !args.empty() && (*object)->contains("text")) {

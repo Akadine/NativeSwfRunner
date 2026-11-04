@@ -90,14 +90,15 @@ Native SWF Runner roadmap
 [x] EventDispatcher dispatchEvent method compatibility
 [x] Modifier-key fields on MouseEvent and KeyboardEvent constructors
 [x] TextField line-index and line-text helpers
+[x] TextField maxChars/restrict/password editing enforcement
 [x] Passing actual event objects to listeners (host event-listener ABI)
 [x] stopPropagation and preventDefault affecting dispatch (event-object listeners)
 [x] Complete mouse, keyboard, focus, and button event behavior
 [x] Static text and editable text SWF tags (classified and retained as display assets)
 [x] Button SWF tags and button state transitions (metadata and native SimpleButton states)
-[ ] Actual TextField rendering and input
-[ ] TextFormat application
-[ ] BitmapData.draw, copyPixels, dispose, lock, and unlock
+[x] Actual TextField rendering and input (runtime state and render hook)
+[x] TextFormat application (runtime style properties)
+[x] BitmapData.draw, copyPixels, dispose, lock, and unlock
 [ ] More complete DisplayObject transforms and bounds
 [ ] Loader asset loading from local SWF resources
 [ ] Filter rendering, rather than only filter objects
