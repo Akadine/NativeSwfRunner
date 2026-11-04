@@ -490,7 +490,7 @@ AvmValue avmCall(const AvmValue &value, const std::vector<AvmValue> &args) {
 
 static int32_t branchOffset(const QByteArray &code, qsizetype &pc) {
     if (pc < 0 || pc + 3 > code.size())
-        fail("Truncated AVM2 branch");
+        fail(QString("Truncated AVM2 branch at %1/%2").arg(pc).arg(code.size()));
     const auto b0 = uint8_t(code[pc++]);
     const auto b1 = uint8_t(code[pc++]);
     const auto b2 = uint8_t(code[pc++]);
@@ -1734,6 +1734,33 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             case 0x10: { // jump
                 const auto offset = branchOffset(body.code, pc);
                 pc += offset;
+                break;
+            }
+            case 0x1b: { // lookupswitch
+                // Switch offsets are signed 24-bit values relative to the
+                // opcode, with a four-byte alignment gap after the opcode.
+                while (pc & 3)
+                    ++pc;
+                const auto readSwitchOffset = [&] {
+                    const auto offset = branchOffset(body.code, pc);
+                    return qsizetype(instructionStart) + offset;
+                };
+                const auto defaultTarget = readSwitchOffset();
+                if (pc + 4 > body.code.size())
+                    fail("Truncated AVM2 lookupswitch count");
+                const auto caseCount = uint32_t(uint8_t(body.code[pc])) |
+                                       (uint32_t(uint8_t(body.code[pc + 1])) << 8) |
+                                       (uint32_t(uint8_t(body.code[pc + 2])) << 16) |
+                                       (uint32_t(uint8_t(body.code[pc + 3])) << 24);
+                pc += 4;
+                const auto selector = int64_t(avmNumber(pop()));
+                qsizetype target = defaultTarget;
+                for (uint32_t n = 0; n <= caseCount; ++n) {
+                    const auto candidate = readSwitchOffset();
+                    if (int64_t(selector) == int64_t(n))
+                        target = candidate;
+                }
+                pc = target;
                 break;
             }
             case 0x11:   // iftrue

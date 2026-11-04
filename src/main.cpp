@@ -421,6 +421,10 @@ class Window : public QMainWindow {
                 .arg(session.compilation.compiled)
                 .arg(session.compilation.interpreted)
                 .arg(session.compilation.rejected) +
+            (session.compilation.coverageReport().isEmpty()
+                 ? QString()
+                 : QString("\nRejection coverage:\n") +
+                       session.compilation.coverageReport().join('\n') + "\n") +
             session.movie->warnings.join('\n') + "\n" + session.compilation.diagnostics.join('\n'));
         setWindowTitle(QFileInfo(session.movie->path).fileName() + " — Native SWF Runner");
     }
@@ -503,6 +507,8 @@ int main(int argc, char **argv) {
                       << "\nNative methods: " << s.compilation.compiled << " / interpreted "
                       << s.compilation.interpreted << " / rejected " << s.compilation.rejected
                       << "\nPlayable: " << (s.playable ? "yes" : "no") << '\n';
+            for (const auto &line : s.compilation.coverageReport())
+                std::cout << "Coverage: " << line.toStdString() << '\n';
             for (size_t i = 0; i < s.movie->abc.size(); ++i) {
                 const auto &abc = s.movie->abc[i];
                 std::cout << "ABC " << i << ": " << abc.classes << " classes, "

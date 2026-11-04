@@ -10,6 +10,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 static void check(bool v, const char *s) {
@@ -902,6 +903,18 @@ int main(int argc, char **argv) {
             check(result.interpreted == 1 && jit.invoke(0, 1, {18.5}) == 42.,
                   "Numeric branch interpreter failed");
         }
+        {
+            auto switched = abc;
+            // pushbyte 0; lookupswitch (default -> 0, case 0 -> 42).
+            switched.bodies[1].code.clear();
+            for (const auto byte : {0x24, 0x00, 0x1b, 0x00, 0x0f, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                    0x00, 0x0c, 0x00, 0x00, 0x24, 0x2a, 0x48, 0x24, 0x00,
+                                    0x48})
+                switched.bodies[1].code.append(char(byte));
+            nsr::Avm2Interpreter interpreter(switched);
+            check(nsr::avmNumber(interpreter.run(switched.bodies[1])) == 42.,
+                  "AVM2 lookupswitch control flow failed");
+        }
         auto scoped = abc;
         scoped.bodies[1].code.prepend(QByteArray::fromHex("d030"));
         scoped.bodies[1].maxScope = 1;
@@ -1139,6 +1152,11 @@ int main(int argc, char **argv) {
                 nsr::Session bubble;
                 bubble.open(bubblePath);
                 check(bubble.movie && bubble.playable, "Bubble Tanks did not open as playable");
+                check(!bubble.compilation.coverageReport().isEmpty() &&
+                          std::any_of(bubble.compilation.coverageReport().cbegin(),
+                                      bubble.compilation.coverageReport().cend(),
+                                      [](const QString &line) { return line.startsWith("class:"); }),
+                      "Bubble Tanks AVM2 rejection coverage was not reported");
                 const auto title = bubble.movie->render(bubble.tick, bubble.resolution);
                 check(!title.isNull() && title.size() == bubble.resolution,
                       "Bubble Tanks title screen did not render");

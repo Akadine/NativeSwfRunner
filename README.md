@@ -46,6 +46,7 @@ Interactive game states (script objects, event queues, timers, active sounds) re
 - Vector shape definitions 1–4, solid/gradient fills, basic strokes, JPEG/PNG/GIF bitmap tags, JPEG alpha, lossless bitmap tags, nested sprites, basic placement/removal, and alpha transforms.
 - Sound definition extraction and in-memory MP3 preview. Gameplay sound scheduling is not implemented.
 - ABC structural parsing and a small native compiler for straight-line numeric methods, stack/local operations, constants, and arithmetic. Unsupported bytecode is rejected explicitly; it is never silently treated as a no-op or run through another player's interpreter.
+- AVM2 rejection coverage grouped by opcode and owning class is shown in the diagnostics pane and `--inspect` output. The interpreter also handles aligned `lookupswitch` control flow with bounded execution.
 - Bounds/resource checks, unsupported-feature reporting, and regression tests.
 
 ## Remaining compatibility work

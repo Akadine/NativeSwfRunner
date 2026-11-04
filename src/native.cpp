@@ -1,6 +1,7 @@
 #include "abc.h"
 #include "logger.h"
 #include <cmath>
+#include <algorithm>
 #include <limits>
 #include <llvm/ExecutionEngine/Orc/LLJIT.h>
 #include <llvm/IR/IRBuilder.h>
@@ -10,6 +11,15 @@
 #include <map>
 #include <mutex>
 namespace nsr {
+QStringList CompileResult::coverageReport() const {
+    QStringList report;
+    auto keys = rejectionGroups.keys();
+    std::sort(keys.begin(), keys.end());
+    for (const auto &key : keys)
+        report << QString("%1: %2 rejected methods").arg(key).arg(rejectionGroups.value(key));
+    return report;
+}
+
 struct NumericProgram {
     Method method;
     Body body;
@@ -745,12 +755,40 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
                     ++result.interpreted;
                 } else {
                     ++result.rejected;
+                    const auto reason = QString::fromUtf8(e.what());
+                    auto opcodeGroup = QString();
+                    const auto opcodeMarker = QStringLiteral("Unsupported AVM2 opcode 0x");
+                    const auto opcodeAt = reason.indexOf(opcodeMarker);
+                    if (opcodeAt >= 0)
+                        opcodeGroup = "opcode:0x" +
+                                      reason.mid(opcodeAt + opcodeMarker.size(), 2).toUpper();
+                    const auto className = [&] {
+                        for (const auto &klass : a.classInfo) {
+                            if (klass.instanceInitializer == body.method ||
+                                klass.classInitializer == body.method)
+                                return klass.name;
+                            for (const auto &trait : klass.instanceTraits)
+                                if (trait.value == body.method)
+                                    return klass.name;
+                            for (const auto &trait : klass.classTraits)
+                                if (trait.value == body.method)
+                                    return klass.name;
+                        }
+                        const auto methodName = a.methods.at(body.method).name;
+                        const auto separator = methodName.indexOf("::");
+                        return separator > 0 ? methodName.left(separator) : QString("global");
+                    }();
+                    ++result.rejectionGroups[opcodeGroup.isEmpty() ? "error:" +
+                                                                         reason.section(' ', 0, 2)
+                                                                       : opcodeGroup];
+                    ++result.rejectionGroups["class:" +
+                                              (className.isEmpty() ? QString("global") : className)];
                     if (result.diagnostics.size() < 200)
                         result.diagnostics << QString("ABC %1, method %2 (%3): %4")
                                                   .arg(index)
                                                   .arg(body.method)
                                                   .arg(a.methods.at(body.method).name,
-                                                       QString::fromUtf8(e.what()));
+                                                       reason);
                 }
             }
         }
@@ -767,6 +805,8 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
     logger.info("compiled=" + std::to_string(result.compiled) +
                 " interpreted=" + std::to_string(result.interpreted) +
                 " rejected=" + std::to_string(result.rejected));
+    for (const auto &line : result.coverageReport())
+        logger.debug(line.toStdString());
     return result;
 }
 bool NativeCompiler::contains(size_t a, uint32_t m) const {

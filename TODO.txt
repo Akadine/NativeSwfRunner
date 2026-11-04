@@ -167,7 +167,7 @@ Testing backlog
 
 Next runtime roadmap
 --------------------
-[ ] Add an AVM2 coverage report that groups rejected methods by opcode and builtin class.
+[x] Add an AVM2 coverage report that groups rejected methods by opcode and builtin class.
 [ ] Implement verified AVM2 control flow: conditional branches, loops, switch, and short-circuit operators.
 [ ] Implement AVM2 call/callproperty/callsuper behavior with receiver, argument, and return-value semantics.
 [ ] Complete lexical scope, inheritance, interface, trait, and namespace resolution for class-heavy SWFs.

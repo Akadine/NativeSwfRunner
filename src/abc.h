@@ -1,5 +1,6 @@
 #pragma once
 #include "reader.h"
+#include <QHash>
 #include <QStringList>
 #include <memory>
 #include <vector>
@@ -62,6 +63,10 @@ struct Abc {
 struct CompileResult {
     int compiled = 0, interpreted = 0, rejected = 0;
     QStringList diagnostics;
+    // Aggregated rejection categories make large SWFs actionable without
+    // dumping thousands of duplicate method diagnostics.
+    QHash<QString, int> rejectionGroups;
+    QStringList coverageReport() const;
 };
 class NativeCompiler {
   public:
