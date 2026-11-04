@@ -2,6 +2,7 @@
 #include "logger.h"
 
 #include <QJsonArray>
+#include <QDateTime>
 #include <QRandomGenerator>
 #include <algorithm>
 #include <cmath>
@@ -446,7 +447,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                              QString("flash.display::BitmapData"),
                              QString("flash.utils::Timer"),
                              QString("flash.utils::ByteArray"),
-                             QString("flash.utils::Dictionary")})
+                             QString("flash.utils::Dictionary"),
+                             QString("Date")})
         installQualifiedBuiltin(name);
     const auto timerClassValue = global->get("Timer");
     if (const auto timerClass = std::get_if<AvmObjectPtr>(&timerClassValue);
@@ -535,6 +537,31 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             auto dictionary = std::make_shared<AvmObject>();
             dictionary->set("weakKeys", false);
             return dictionary;
+        }));
+    }
+    const auto dateClassValue = global->get("Date");
+    if (const auto dateClass = std::get_if<AvmObjectPtr>(&dateClassValue); dateClass && *dateClass) {
+        (*dateClass)->set("__construct", AvmConstructor([] {
+            auto date = std::make_shared<AvmObject>();
+            date->set("time", double(QDateTime::currentMSecsSinceEpoch()));
+            date->set("getTime", AvmFunction([date](const std::vector<double> &) {
+                return avmNumber(date->get("time"));
+            }));
+            date->set("valueOf", AvmFunction([date](const std::vector<double> &) {
+                return avmNumber(date->get("time"));
+            }));
+            date->set("getFullYear", AvmFunction([date](const std::vector<double> &) {
+                return QDateTime::fromMSecsSinceEpoch(qint64(avmNumber(date->get("time"))))
+                    .date()
+                    .year();
+            }));
+            date->set("getMonth", AvmFunction([date](const std::vector<double> &) {
+                return QDateTime::fromMSecsSinceEpoch(qint64(avmNumber(date->get("time"))))
+                           .date()
+                           .month() -
+                       1;
+            }));
+            return date;
         }));
     }
     const auto soundClassValue = global->get("Sound");

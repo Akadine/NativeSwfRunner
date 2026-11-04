@@ -400,6 +400,12 @@ int main(int argc, char **argv) {
             check(nsr::avmNumber(dictionary->get("answer")) == 42. &&
                       !nsr::avmTruthy(dictionary->get("weakKeys")),
                   "Dictionary builtin construction failed");
+            textAbc.names[1] = "Date";
+            nsr::Avm2Interpreter dateInterpreter(textAbc);
+            auto date = std::get<nsr::AvmObjectPtr>(dateInterpreter.run(textBody));
+            const auto timestamp = nsr::avmNumber(nsr::avmCall(date->get("getTime"), {}));
+            check(timestamp > 0. && nsr::avmNumber(nsr::avmCall(date->get("valueOf"), {})) == timestamp,
+                  "Date builtin construction failed");
             auto timerAbc = abc;
             timerAbc.names.resize(2);
             timerAbc.names[1] = "flash.utils::Timer";
