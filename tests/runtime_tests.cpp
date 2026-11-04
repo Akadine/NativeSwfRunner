@@ -369,6 +369,20 @@ int main(int argc, char **argv) {
             nsr::Avm2Interpreter mathInterpreter(mathAbc);
             check(nsr::avmNumber(mathInterpreter.run(mathBody)) == 3.,
                   "AVM2 Math builtin dispatch failed");
+            auto randomAbc = abc;
+            randomAbc.names.resize(3);
+            randomAbc.names[1] = "Math";
+            randomAbc.names[2] = "random";
+            auto randomBody = mathBody;
+            randomBody.code = QByteArray::fromHex("600146020048");
+            nsr::Avm2Interpreter randomInterpreter(randomAbc);
+            const auto randomA = nsr::avmNumber(randomInterpreter.run(randomBody));
+            const auto randomState = randomInterpreter.snapshot();
+            const auto randomB = nsr::avmNumber(randomInterpreter.run(randomBody));
+            randomInterpreter.restoreSnapshot(randomState);
+            check(randomA != randomB &&
+                      nsr::avmNumber(randomInterpreter.run(randomBody)) == randomB,
+                  "Deterministic Math.random state did not restore");
             nsr::ClassInfo baseInfo;
             baseInfo.name = "Base";
             nsr::ClassInfo childInfo;

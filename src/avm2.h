@@ -127,6 +127,7 @@ class Avm2Interpreter {
     mutable QHash<uint16_t, QString> soundFormats;
     mutable QString assetRoot;
     mutable double elapsedSeconds = 0.;
+    mutable uint64_t randomState = 0x9e3779b97f4a7c15ULL;
     struct PendingEvent {
         QString name;
         std::vector<double> arguments;

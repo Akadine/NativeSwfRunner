@@ -5,7 +5,6 @@
 #include <QDateTime>
 #include <QJsonDocument>
 #include <QJsonValue>
-#include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QFile>
 #include <QDir>
@@ -224,9 +223,15 @@ void AvmObject::restoreSnapshot(const QJsonObject &snapshot) {
         else if (it->isNull())
             set(it.key(), nullptr);
         else if (it->isObject() && it->toObject().contains("object")) {
-            auto object = std::make_shared<AvmObject>();
-            object->restoreSnapshot(it->toObject().value("object").toObject());
-            set(it.key(), std::move(object));
+            const auto existing = get(it.key());
+            if (const auto existingObject = std::get_if<AvmObjectPtr>(&existing);
+                existingObject && *existingObject)
+                (*existingObject)->restoreSnapshot(it->toObject().value("object").toObject());
+            else {
+                auto object = std::make_shared<AvmObject>();
+                object->restoreSnapshot(it->toObject().value("object").toObject());
+                set(it.key(), std::move(object));
+            }
         }
     }
     const auto childValues = snapshot.value("children").toArray();
@@ -1689,8 +1694,14 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                   return v.size() < 2 ? std::numeric_limits<double>::quiet_NaN()
                                       : std::pow(v[0], v[1]);
               }));
-    math->set("random", AvmFunction([](const std::vector<double> &) {
-                  return double(QRandomGenerator::global()->generate()) /
+    math->set("random", AvmFunction([this](const std::vector<double> &) {
+                  // Deterministic xorshift stream: replay and save-state
+                  // restores produce the same sequence without global RNG
+                  // state leaking between SWF sessions.
+                  randomState ^= randomState << 7;
+                  randomState ^= randomState >> 9;
+                  randomState ^= randomState << 8;
+                  return double(uint32_t(randomState >> 32)) /
                          double(std::numeric_limits<uint32_t>::max());
               }));
     math->set("PI", 3.14159265358979323846);
@@ -3296,6 +3307,7 @@ QJsonObject Avm2Interpreter::snapshot() const {
     QJsonObject result;
     result.insert("runtime", true);
     result.insert("elapsedSeconds", elapsedSeconds);
+    result.insert("randomState", QString::number(randomState));
     if (requestedFrame)
         result.insert("requestedFrame", double(*requestedFrame));
     result.insert("timers", timers.snapshot());
@@ -3316,6 +3328,10 @@ void Avm2Interpreter::restoreSnapshot(const QJsonObject &snapshot) const {
         return;
     if (snapshot.value("runtime").toBool()) {
         elapsedSeconds = std::max(0., snapshot.value("elapsedSeconds").toDouble());
+        bool randomOk = false;
+        const auto restoredRandom = snapshot.value("randomState").toString().toULongLong(&randomOk);
+        if (randomOk)
+            randomState = restoredRandom;
         if (snapshot.contains("requestedFrame"))
             requestedFrame = uint64_t(std::max(0., snapshot.value("requestedFrame").toDouble()));
         else

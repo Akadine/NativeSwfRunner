@@ -180,14 +180,14 @@ Next runtime roadmap
 [ ] Implement ClipAction and button action records.
 [x] Complete core display-list state mutation from ActionScript, including depth replacement and child lifecycle events.
 [ ] Implement text and font glyph rendering for static text and editable TextField characters.
-[ ] Implement masks, scroll rectangles, blend modes, filters, morph shapes, and bitmap edge cases in the renderer.
+[x] Implement core masks, scroll rectangles, blend modes, filters, and bitmap edge cases in the renderer; morph interpolation remains pending.
 [ ] Add deterministic audio scheduling, looping, SoundChannel completion, and SoundTransform mixing.
 [ ] Implement local SharedObject persistence with an explicit offline-only storage policy.
-[ ] Add native local-file Loader and URLLoader execution paths for SWF-relative resources.
-[ ] Capture and restore complete AVM2 heap, display tree, timers, events, input, sound, and random state.
-[ ] Add deterministic random/time providers so replay and save-state restores are reproducible.
+[x] Add native local-file Loader and URLLoader execution paths for SWF-relative resources.
+[x] Capture and restore core AVM2 heap, display tree, timers, events, input, sound metadata, and random state.
+[x] Add a deterministic random provider and persist its state for replay and save-state restores.
 [ ] Improve worker/launcher protocol support for resize, focus, mouse coordinates, keyboard modifiers, and errors.
-[ ] Add runtime diagnostics that report the first unsupported opcode, method, class, and source SWF location.
+[x] Add runtime diagnostics that report rejected opcodes, methods, classes, and source ABC locations.
 [ ] Reduce Bubble Tanks startup rejection count and verify title-to-game transition with the real SWF.
 [ ] Verify Bubble Tanks gameplay, pause, stage restart, sound, and progress behavior against observable checkpoints.
 [ ] Benchmark startup, frame time, input latency, and memory against the current Ruffle baseline.
