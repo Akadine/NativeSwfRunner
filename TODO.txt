@@ -163,3 +163,4 @@ Testing backlog
 [ ] Offline failure behavior tests.
 [ ] Add Bubble Tanks title-screen rendering and menu-input tests.
 [ ] Add Bubble Tanks start-game, gameplay, pause, stage-restart, and paused-save-state tests.
+[x] Smoke-test every generated SWF fixture and classify expected malformed inputs.

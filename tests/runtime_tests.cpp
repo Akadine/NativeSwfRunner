@@ -1269,6 +1269,35 @@ int main(int argc, char **argv) {
         timelineRestored.restore(state);
         check(!timelineRestored.playable && timelineRestored.paused,
               "Timeline state did not restore for an unsupported movie");
+        {
+            const QDir fixtureDir(dir);
+            const auto fixtureFiles = fixtureDir.entryList({"*.swf"}, QDir::Files, QDir::Name);
+            for (const auto &fixture : fixtureFiles) {
+                const auto path = fixtureDir.filePath(fixture);
+                bool rejectedFixture = false;
+                try {
+                    s.open(path);
+                    if (s.movie)
+                        check(!s.movie->render(0, {320, 240}).isNull(), "Fixture smoke render failed");
+                } catch (const std::exception &) {
+                    rejectedFixture = true;
+                }
+                const auto expectedRejected = fixture == "bad-bitmap-demo.swf" ||
+                                              fixture == "bad-jpeg-demo.swf" ||
+                                              fixture == "bad-placement-demo.swf" ||
+                                              fixture == "bad-sound-demo.swf" ||
+                                              fixture == "bad-frame-label-demo.swf" ||
+                                              fixture == "bad-sprite-label-demo.swf" ||
+                                              fixture == "bad-symbolclass-demo.swf" ||
+                                              fixture == "deep-nesting-demo.swf" ||
+                                              fixture.startsWith("truncated") ||
+                                              fixture == "oversize.swf" ||
+                                              fixture == "resource-limit-demo.swf" ||
+                                              fixture == "duplicate-character.swf";
+                check(rejectedFixture == expectedRejected,
+                      ("Unexpected fixture result: " + fixture).toStdString().c_str());
+            }
+        }
         s.close();
         check(!s.compiler && !s.movie, "Close did not discard native code and assets");
         std::cout
