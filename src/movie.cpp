@@ -379,9 +379,10 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             }
             continue;
         }
-        if (code == 4 || code == 26) {
+        if (code == 4 || code == 26 || code == 70) {
             bool move = false, extra = false;
             unsigned flags = 0;
+            uint8_t extendedFlags = 0;
             uint16_t id = 0, depth = 0;
             if (code == 4) {
                 id = t.u16();
@@ -389,6 +390,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 flags = 6;
             } else {
                 flags = t.u8();
+                if (code == 70)
+                    extendedFlags = t.u8();
                 depth = t.u16();
                 move = flags & 1;
                 if (flags & 2)
@@ -419,6 +422,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 scripts = true;
                 warning("Clip actions are not implemented");
             }
+            if (code == 70 && extendedFlags)
+                warning("Advanced PlaceObject3 flags are not implemented");
             if (!p.id)
                 warning("Placement references an empty depth");
             frame[depth] = p;

@@ -11,6 +11,7 @@ tests/make_fixtures.py` to regenerate them.
 - `display-list-demo.swf` checks placement and removal across timeline frames.
 - `bitmap-suite-demo.swf` checks palette, RGB15, and ARGB lossless bitmap assets together.
 - `transform-demo.swf` checks parsed scale and translation matrices.
+- `placeobject3-demo.swf` checks basic PlaceObject3 character placement.
 - `multi-depth-demo.swf` checks independent display depths and selective removal.
 - `alpha-transform-demo.swf` checks PlaceObject2 alpha color transforms.
 - `mask-demo.swf` checks safe handling of unsupported display-list masks.

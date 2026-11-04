@@ -623,6 +623,9 @@ int main(int argc, char **argv) {
         check(transform.m11() > 1.9 && transform.m22() > 1.9 && transform.dx() > 49,
               "Transform demo matrix was not decoded");
         check(!s.movie->render(0, {650, 550}).isNull(), "Transform demo did not render");
+        s.open(dir + "/placeobject3-demo.swf");
+        check(s.playable && s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235),
+              "PlaceObject3 basic placement was not rendered");
         s.open(dir + "/multi-depth-demo.swf");
         check(s.playable && s.movie->swf.frames == 2, "Multi-depth demo not playable");
         const auto firstDepth = s.movie->render(0, {650, 550});
