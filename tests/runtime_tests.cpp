@@ -646,7 +646,7 @@ int main(int argc, char **argv) {
             auto spriteObject = std::get<nsr::AvmObjectPtr>(displayInterpreter.run(spriteBody));
             check(spriteObject && spriteObject->contains("graphics") &&
                       spriteObject->contains("hitTestPoint") && spriteObject->contains("transform") &&
-                      spriteObject->contains("filters"),
+                      spriteObject->contains("filters") && spriteObject->contains("scale9Grid"),
                   "Sprite builtin construction failed");
             spriteObject->set("width", 20.);
             spriteObject->set("height", 10.);

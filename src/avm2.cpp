@@ -815,6 +815,11 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 object->set("cacheAsBitmap", false);
                 object->set("blendMode", QString("normal"));
                 object->set("filters", std::make_shared<AvmObject>());
+                object->set("scale9Grid", std::monostate{});
+                object->set("scrollRect", std::monostate{});
+                object->set("mask", std::monostate{});
+                object->set("opaqueBackground", std::monostate{});
+                object->set("cacheAsBitmapMatrix", std::monostate{});
                 auto transform = std::make_shared<AvmObject>();
                 transform->set("matrix", std::make_shared<AvmObject>());
                 transform->set("colorTransform", std::make_shared<AvmObject>());
