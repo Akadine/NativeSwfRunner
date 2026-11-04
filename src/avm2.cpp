@@ -1183,6 +1183,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                             }));
                 object->set("mouseChildren", true);
                 object->set("buttonMode", false);
+                object->set("useHandCursor", false);
+                object->set("hitArea", std::monostate{});
                 object->set("tabEnabled", false);
                 object->set("focused", false);
                 object->set("requestFocus", AvmFunction([object](const std::vector<double> &) {
@@ -1382,6 +1384,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             field->set("text", QString());
             field->set("htmlText", QString());
             field->set("type", QString("dynamic"));
+            field->set("restrict", std::monostate{});
+            field->set("maxChars", 0.);
+            field->set("displayAsPassword", false);
             field->set("selectable", true);
             field->set("multiline", false);
             field->set("wordWrap", false);
@@ -2463,13 +2468,16 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     bounds->set("height", avmNumber((*object)->get("height")) *
                                               std::abs(avmNumber((*object)->get("scaleY"))));
                     result = std::move(bounds);
-                } else if (property == "load" && !args.empty() && (*object)->contains("data")) {
+                } else if (property == "load" && !args.empty() &&
+                           ((*object)->contains("data") || (*object)->contains("length"))) {
                     const auto request = std::get_if<AvmObjectPtr>(&args.front());
                     const auto path = request && *request ? avmString((*request)->get("url")) : QString();
                     QFile file(path);
                     if (file.open(QIODevice::ReadOnly)) {
                         const auto bytes = file.readAll();
-                        (*object)->set("data", QString::fromUtf8(bytes));
+                        if ((*object)->contains("data"))
+                            (*object)->set("data", QString::fromUtf8(bytes));
+                        (*object)->set("length", double(bytes.size()));
                         (*object)->set("bytesLoaded", double(bytes.size()));
                         (*object)->set("bytesTotal", double(bytes.size()));
                         (*object)->dispatchEvent("complete");

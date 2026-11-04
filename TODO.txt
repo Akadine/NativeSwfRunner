@@ -77,6 +77,9 @@ Native SWF Runner roadmap
 [x] DisplayObject bounds query compatibility path
 [x] BitmapData fill-color fallback and hitTest compatibility
 [x] TextFormat state can be queried through AVM2 callproperty
+[x] Sound local-file load compatibility path
+[x] Sprite hitArea and cursor state
+[x] TextField restrict/maxChars/password state
 [x] Passing actual event objects to listeners (host event-listener ABI)
 [x] stopPropagation and preventDefault affecting dispatch (event-object listeners)
 [ ] Complete mouse, keyboard, focus, and button event behavior
