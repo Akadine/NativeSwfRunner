@@ -12,6 +12,7 @@ Native SWF Runner roadmap
 [x] Preserve optional frame-label anchor flags.
 [x] Expand AVM2 vectors, namespaces, and exceptions.
 [ ] Implement remaining common Flash built-ins used by Bubble Tanks.
+[x] Add ByteArray read/write/position compatibility support.
 [x] Add sound playback and sound completion callbacks.
 [x] Serialize AVM2 heap, display tree, and timer metadata in save states.
 [ ] Restore timer callbacks and pending event queues in save states.
@@ -48,4 +49,3 @@ Testing backlog
 [x] Add duplicate-label and unusual-label-character tests.
 [ ] Add Bubble Tanks title-screen rendering and menu-input tests.
 [ ] Add Bubble Tanks start-game, gameplay, pause, stage-restart, and paused-save-state tests.
-[ ] Continue with the next item until complete, checking this off when complete.

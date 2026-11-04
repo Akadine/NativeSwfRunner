@@ -342,6 +342,20 @@ int main(int argc, char **argv) {
             timerInterpreter.advanceTimers(.025);
             check(timerEvents == 1 && !nsr::avmTruthy(timer->get("running")),
                   "Timer stop behavior failed");
+            auto byteAbc = abc;
+            byteAbc.names.resize(2);
+            byteAbc.names[1] = "flash.utils::ByteArray";
+            nsr::Avm2Interpreter byteInterpreter(byteAbc);
+            auto byteArray = std::get<nsr::AvmObjectPtr>(byteInterpreter.run(timerBody));
+            nsr::avmCall(byteArray->get("writeByte"), {255.});
+            nsr::avmCall(byteArray->get("writeByte"), {7.});
+            check(nsr::avmNumber(byteArray->get("length")) == 2. &&
+                      nsr::avmNumber(byteArray->get("bytesAvailable")) == 2.,
+                  "ByteArray write metadata failed");
+            check(nsr::avmNumber(nsr::avmCall(byteArray->get("readUnsignedByte"), {})) == 255. &&
+                      nsr::avmNumber(nsr::avmCall(byteArray->get("readUnsignedByte"), {})) == 7. &&
+                      nsr::avmNumber(byteArray->get("bytesAvailable")) == 0.,
+                  "ByteArray read behavior failed");
             auto soundAbc = abc;
             soundAbc.names.resize(2);
             soundAbc.names[1] = "flash.media::Sound";

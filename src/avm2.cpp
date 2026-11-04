@@ -486,7 +486,40 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                  }));
                       eventTargets.push_back(timer);
                       return timer;
-                  }));
+            }));
+    }
+    const auto byteArrayClassValue = global->get("ByteArray");
+    if (const auto byteArrayClass = std::get_if<AvmObjectPtr>(&byteArrayClassValue);
+        byteArrayClass && *byteArrayClass) {
+        (*byteArrayClass)->set("__construct", AvmConstructor([] {
+            auto bytes = std::make_shared<AvmObject>();
+            auto data = std::make_shared<std::vector<uint8_t>>();
+            bytes->set("position", 0.);
+            bytes->set("length", 0.);
+            bytes->set("bytesAvailable", 0.);
+            bytes->set("writeByte", AvmFunction([bytes, data](const std::vector<double> &values) {
+                data->push_back(uint8_t(values.empty() ? 0 : int(values.front())));
+                bytes->set("length", double(data->size()));
+                bytes->set("bytesAvailable", double(data->size()) - avmNumber(bytes->get("position")));
+                return 0.;
+            }));
+            bytes->set("readUnsignedByte", AvmFunction([bytes, data](const std::vector<double> &) {
+                auto position = size_t(std::max(0., avmNumber(bytes->get("position"))));
+                if (position >= data->size())
+                    return 0.;
+                bytes->set("position", double(position + 1));
+                bytes->set("bytesAvailable", double(data->size() - position - 1));
+                return double((*data)[position]);
+            }));
+            bytes->set("clear", AvmFunction([bytes, data](const std::vector<double> &) {
+                data->clear();
+                bytes->set("position", 0.);
+                bytes->set("length", 0.);
+                bytes->set("bytesAvailable", 0.);
+                return 0.;
+            }));
+            return bytes;
+        }));
     }
     const auto soundClassValue = global->get("Sound");
     if (const auto soundClass = std::get_if<AvmObjectPtr>(&soundClassValue);
