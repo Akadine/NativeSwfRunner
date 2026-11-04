@@ -1646,6 +1646,38 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 instance->set("d", constructorArgs.size() > 3 ? constructorArgs[3] : AvmValue(1.));
                 instance->set("tx", constructorArgs.size() > 4 ? constructorArgs[4] : AvmValue(0.));
                 instance->set("ty", constructorArgs.size() > 5 ? constructorArgs[5] : AvmValue(0.));
+                instance->set("identity", AvmFunction([instance](const std::vector<double> &) {
+                    instance->set("a", 1.); instance->set("b", 0.); instance->set("c", 0.);
+                    instance->set("d", 1.); instance->set("tx", 0.); instance->set("ty", 0.);
+                    return 0.;
+                }));
+                instance->set("translate", AvmFunction([instance](const std::vector<double> &v) {
+                    if (v.size() > 0) instance->set("tx", avmNumber(instance->get("tx")) + v[0]);
+                    if (v.size() > 1) instance->set("ty", avmNumber(instance->get("ty")) + v[1]);
+                    return 0.;
+                }));
+                instance->set("scale", AvmFunction([instance](const std::vector<double> &v) {
+                    instance->set("a", avmNumber(instance->get("a")) * (v.empty() ? 1. : v[0]));
+                    instance->set("d", avmNumber(instance->get("d")) * (v.size() > 1 ? v[1] : 1.));
+                    return 0.;
+                }));
+                instance->set("rotate", AvmFunction([instance](const std::vector<double> &v) {
+                    const auto angle = v.empty() ? 0. : v[0];
+                    const auto cs = std::cos(angle), sn = std::sin(angle);
+                    const auto a = avmNumber(instance->get("a")), d = avmNumber(instance->get("d"));
+                    instance->set("a", a * cs); instance->set("b", a * sn);
+                    instance->set("c", -d * sn); instance->set("d", d * cs);
+                    return 0.;
+                }));
+            } else if (property == "ColorTransform" && instance) {
+                instance->set("redMultiplier", constructorArgs.size() > 0 ? constructorArgs[0] : AvmValue(1.));
+                instance->set("greenMultiplier", constructorArgs.size() > 1 ? constructorArgs[1] : AvmValue(1.));
+                instance->set("blueMultiplier", constructorArgs.size() > 2 ? constructorArgs[2] : AvmValue(1.));
+                instance->set("alphaMultiplier", constructorArgs.size() > 3 ? constructorArgs[3] : AvmValue(1.));
+                instance->set("redOffset", constructorArgs.size() > 4 ? constructorArgs[4] : AvmValue(0.));
+                instance->set("greenOffset", constructorArgs.size() > 5 ? constructorArgs[5] : AvmValue(0.));
+                instance->set("blueOffset", constructorArgs.size() > 6 ? constructorArgs[6] : AvmValue(0.));
+                instance->set("alphaOffset", constructorArgs.size() > 7 ? constructorArgs[7] : AvmValue(0.));
             }
                 stack.emplace_back(std::move(instance));
                 break;

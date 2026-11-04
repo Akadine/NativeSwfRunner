@@ -356,6 +356,18 @@ int main(int argc, char **argv) {
                       nsr::avmNumber(nsr::avmCall(byteArray->get("readUnsignedByte"), {})) == 7. &&
                       nsr::avmNumber(byteArray->get("bytesAvailable")) == 0.,
                   "ByteArray read behavior failed");
+            auto matrixAbc = abc;
+            matrixAbc.names.resize(2);
+            matrixAbc.names[1] = "flash.geom::Matrix";
+            nsr::Avm2Interpreter matrixInterpreter(matrixAbc);
+            auto matrix = std::get<nsr::AvmObjectPtr>(matrixInterpreter.run(timerBody));
+            nsr::avmCall(matrix->get("translate"), {4., 5.});
+            nsr::avmCall(matrix->get("scale"), {2., 3.});
+            check(nsr::avmNumber(matrix->get("tx")) == 4. &&
+                      nsr::avmNumber(matrix->get("ty")) == 5. &&
+                      nsr::avmNumber(matrix->get("a")) == 2. &&
+                      nsr::avmNumber(matrix->get("d")) == 3.,
+                  "Matrix transform methods failed");
             auto soundAbc = abc;
             soundAbc.names.resize(2);
             soundAbc.names[1] = "flash.media::Sound";
