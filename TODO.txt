@@ -164,3 +164,51 @@ Testing backlog
 [x] Add Bubble Tanks title-screen rendering and menu-input tests.
 [x] Add Bubble Tanks start-game, gameplay, pause, stage-restart, and paused-save-state tests.
 [x] Smoke-test every generated SWF fixture and classify expected malformed inputs.
+
+Next runtime roadmap
+--------------------
+[ ] Add an AVM2 coverage report that groups rejected methods by opcode and builtin class.
+[ ] Implement verified AVM2 control flow: conditional branches, loops, switch, and short-circuit operators.
+[ ] Implement AVM2 call/callproperty/callsuper behavior with receiver, argument, and return-value semantics.
+[ ] Complete lexical scope, inheritance, interface, trait, and namespace resolution for class-heavy SWFs.
+[ ] Implement AVM2 exception construction, throw/catch/finally behavior, and uncaught-error reporting.
+[ ] Expand the Flash builtin registry used by Bubble Tanks: MovieClip, Sprite, Stage, Loader, Sound, and SharedObject.
+[ ] Add complete MovieClip timeline APIs: play, stop, gotoAndStop, gotoAndPlay, nextFrame, prevFrame, and current labels.
+[ ] Replace global input fan-out with display-tree hit testing, capture, target, and bubble phases.
+[ ] Connect mouse, keyboard, focus, and button events to actual ActionScript listener targets.
+[ ] Implement frame and clip actions, including DoAction, ClipAction, and button action records.
+[ ] Complete display-list state mutation from ActionScript, including depth replacement and child lifecycle events.
+[ ] Implement text and font glyph rendering for static text and editable TextField characters.
+[ ] Implement masks, scroll rectangles, blend modes, filters, morph shapes, and bitmap edge cases in the renderer.
+[ ] Add deterministic audio scheduling, looping, SoundChannel completion, and SoundTransform mixing.
+[ ] Implement local SharedObject persistence with an explicit offline-only storage policy.
+[ ] Add native local-file Loader and URLLoader execution paths for SWF-relative resources.
+[ ] Capture and restore complete AVM2 heap, display tree, timers, events, input, sound, and random state.
+[ ] Add deterministic random/time providers so replay and save-state restores are reproducible.
+[ ] Improve worker/launcher protocol support for resize, focus, mouse coordinates, keyboard modifiers, and errors.
+[ ] Add runtime diagnostics that report the first unsupported opcode, method, class, and source SWF location.
+[ ] Reduce Bubble Tanks startup rejection count and verify title-to-game transition with the real SWF.
+[ ] Verify Bubble Tanks gameplay, pause, stage restart, sound, and progress behavior against observable checkpoints.
+[ ] Benchmark startup, frame time, input latency, and memory against the current Ruffle baseline.
+
+Next tests roadmap
+------------------
+[ ] Add generated AVM2 fixtures for arithmetic/control-flow branches, loops, switch, and short-circuit logic.
+[ ] Add generated AVM2 fixtures for functions, closures, constructors, inheritance, interfaces, and super calls.
+[ ] Add positive and negative exception fixtures covering throw, catch, rethrow, finally, and uncaught errors.
+[ ] Add property-resolution fixtures for namespaces, multinames, getters/setters, slots, and dynamic properties.
+[ ] Add timeline-action fixtures for DoAction, ClipAction, button actions, labels, and frame navigation.
+[ ] Add display-tree event fixtures covering capture, target, bubbling, stopPropagation, and listener ordering.
+[ ] Add hit-testing fixtures for transformed, masked, clipped, nested, invisible, and mouse-disabled objects.
+[ ] Add text fixtures for glyph rendering, font fallback, multiline input, selection, caret, and TextFormat changes.
+[ ] Add bitmap and filter fixtures for clipping, alpha, color transforms, blend modes, masks, and morph shapes.
+[ ] Add sound fixtures for scheduling, looping, completion, transforms, invalid data, and concurrent channels.
+[ ] Add local resource fixtures for SWF-relative Loader/URLLoader success, missing files, and offline failures.
+[ ] Add SharedObject persistence and isolation tests across sessions and save-state restores.
+[ ] Add deterministic replay tests for random values, timers, input ordering, and frame advancement.
+[ ] Add save-state tests for complete AVM2 heap/display/audio/event restoration and incompatible-state rejection.
+[ ] Add worker protocol tests for resize, focus changes, modifiers, mouse coordinates, errors, and restart.
+[ ] Add Bubble Tanks checkpoints for title screen, start game, first movement, shooting, pause, restart, and sound.
+[ ] Add a test that records Bubble Tanks rejected-method counts and fails when compatibility regresses.
+[ ] Add a compatibility corpus of additional open SWFs covering AVM1, AVM2, text, buttons, video, and malformed tags.
+[ ] Add performance smoke tests with frame-time and memory thresholds for representative SWFs.
