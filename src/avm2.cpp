@@ -1096,8 +1096,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                     return 0.;
                                 const auto x = avmNumber(object->get("x"));
                                 const auto y = avmNumber(object->get("y"));
-                                const auto w = std::abs(avmNumber(object->get("width")));
-                                const auto h = std::abs(avmNumber(object->get("height")));
+                                const auto w = std::abs(avmNumber(object->get("width")) *
+                                                        avmNumber(object->get("scaleX")));
+                                const auto h = std::abs(avmNumber(object->get("height")) *
+                                                        avmNumber(object->get("scaleY")));
                                 return (v[0] >= x && v[0] <= x + w && v[1] >= y && v[1] <= y + h)
                                            ? 1.
                                            : 0.;
@@ -1119,12 +1121,16 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                 return 0.;
                             }));
                 auto graphics = std::make_shared<AvmObject>();
+                graphics->set("commandCount", 0.);
                 for (const auto &method :
                      {QString("beginFill"), QString("beginBitmapFill"), QString("endFill"),
                       QString("clear"), QString("lineStyle"), QString("moveTo"), QString("lineTo"),
                       QString("drawRect"), QString("drawCircle"), QString("drawRoundRect")})
-                    graphics->set(method,
-                                  AvmFunction([](const std::vector<double> &) { return 0.; }));
+                    graphics->set(method, AvmFunction([graphics, method](const std::vector<double> &) {
+                        graphics->set("commandCount", avmNumber(graphics->get("commandCount")) + 1.);
+                        graphics->set("lastCommand", method);
+                        return 0.;
+                    }));
                 object->set("graphics", std::move(graphics));
                 object->set("parent", std::monostate{});
                 if (stageObject)

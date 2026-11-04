@@ -58,6 +58,8 @@ Native SWF Runner roadmap
 [x] JSON compatibility (objects, arrays, primitives, parse/stringify)
 [x] TextField append/replace selection mutation through AVM2 callproperty
 [x] BitmapData numeric copyPixels compatibility path
+[x] Graphics command state for reusable display-object drawing APIs
+[x] Scale-aware DisplayObject hit testing
 [x] Passing actual event objects to listeners (host event-listener ABI)
 [x] stopPropagation and preventDefault affecting dispatch (event-object listeners)
 [ ] Complete mouse, keyboard, focus, and button event behavior

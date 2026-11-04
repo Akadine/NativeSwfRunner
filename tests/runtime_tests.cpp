@@ -722,6 +722,11 @@ int main(int argc, char **argv) {
             check(nsr::avmNumber(nsr::avmCall(spriteObject->get("hitTestPoint"), {5., 5.})) == 1. &&
                       nsr::avmNumber(nsr::avmCall(spriteObject->get("hitTestPoint"), {25., 5.})) == 0.,
                   "Sprite hit testing failed");
+            auto graphics = std::get<nsr::AvmObjectPtr>(spriteObject->get("graphics"));
+            nsr::avmCall(graphics->get("drawRect"), {0., 0., 20., 10.});
+            check(nsr::avmNumber(graphics->get("commandCount")) == 1. &&
+                      nsr::avmString(graphics->get("lastCommand")) == "drawRect",
+                  "Graphics command state failed");
             nsr::avmCall(spriteObject->get("startDrag"), {});
             check(nsr::avmTruthy(spriteObject->get("dragging")), "Sprite startDrag failed");
             nsr::avmCall(spriteObject->get("stopDrag"), {});
