@@ -126,4 +126,8 @@ bool avmTruthy(const AvmValue &value);
 QString avmString(const AvmValue &value);
 AvmValue avmCall(const AvmValue &value, const std::vector<AvmValue> &args);
 
+// JSON helpers shared by the AVM2 JSON builtin and host-side tests/tools.
+AvmValue avmJsonParse(const QString &text);
+QString avmJsonStringify(const AvmValue &value);
+
 } // namespace nsr

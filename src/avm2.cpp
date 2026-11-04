@@ -3,7 +3,10 @@
 
 #include <QJsonArray>
 #include <QDateTime>
+#include <QJsonDocument>
+#include <QJsonValue>
 #include <QRandomGenerator>
+#include <QRegularExpression>
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -27,6 +30,80 @@ static QString dictionaryKey(const AvmValue &value) {
     if (std::holds_alternative<std::nullptr_t>(value))
         return "null";
     return "undefined";
+}
+
+static AvmValue jsonToAvm(const QJsonValue &value) {
+    if (value.isNull()) return std::nullptr_t{};
+    if (value.isBool()) return value.toBool();
+    if (value.isDouble()) return value.toDouble();
+    if (value.isString()) return value.toString();
+    auto object = std::make_shared<AvmObject>();
+    if (value.isArray()) {
+        const auto array = value.toArray();
+        object->set("length", double(array.size()));
+        for (int i = 0; i < array.size(); ++i)
+            object->set(QString::number(i), jsonToAvm(array[i]));
+    } else if (value.isObject()) {
+        const auto jsonObject = value.toObject();
+        for (auto it = jsonObject.begin(); it != jsonObject.end(); ++it)
+            object->set(it.key(), jsonToAvm(it.value()));
+    }
+    return object;
+}
+
+static QJsonValue avmToJson(const AvmValue &value) {
+    if (const auto number = std::get_if<double>(&value)) return *number;
+    if (const auto boolean = std::get_if<bool>(&value)) return *boolean;
+    if (const auto string = std::get_if<QString>(&value)) return *string;
+    if (std::holds_alternative<std::nullptr_t>(value) || std::holds_alternative<std::monostate>(value))
+        return QJsonValue::Null;
+    if (const auto object = std::get_if<AvmObjectPtr>(&value); object && *object) {
+        if ((*object)->contains("length")) {
+            QJsonArray array;
+            const auto length = int(std::max(0., avmNumber((*object)->get("length"))));
+            for (int i = 0; i < length; ++i) array.append(avmToJson((*object)->get(QString::number(i))));
+            return array;
+        }
+        QJsonObject result;
+        const auto snapshot = (*object)->snapshot().value("properties").toObject();
+        for (auto it = snapshot.begin(); it != snapshot.end(); ++it) {
+            if (it->isObject() && it->toObject().contains("object")) {
+                const auto nested = it->toObject().value("object").toObject();
+                QJsonObject nestedValues;
+                const auto nestedProperties = nested.value("properties").toObject();
+                for (auto nestedIt = nestedProperties.begin();
+                     nestedIt != nestedProperties.end(); ++nestedIt)
+                    nestedValues.insert(nestedIt.key(), *nestedIt);
+                result.insert(it.key(), nestedValues);
+            } else {
+                result.insert(it.key(), *it);
+            }
+        }
+        return result;
+    }
+    return QJsonValue::Null;
+}
+
+AvmValue avmJsonParse(const QString &text) {
+    QJsonParseError error;
+    const auto document = QJsonDocument::fromJson(text.toUtf8(), &error);
+    if (error.error != QJsonParseError::NoError)
+        return std::monostate{};
+    if (document.isArray())
+        return jsonToAvm(document.array());
+    if (document.isObject())
+        return jsonToAvm(document.object());
+    return std::monostate{};
+}
+
+QString avmJsonStringify(const AvmValue &value) {
+    const auto json = avmToJson(value);
+    if (json.isObject())
+        return QString::fromUtf8(QJsonDocument(json.toObject()).toJson(QJsonDocument::Compact));
+    if (json.isArray())
+        return QString::fromUtf8(QJsonDocument(json.toArray()).toJson(QJsonDocument::Compact));
+    const auto wrapped = QJsonDocument(QJsonArray{json}).toJson(QJsonDocument::Compact);
+    return QString::fromUtf8(wrapped).mid(1, wrapped.size() - 2);
 }
 
 AvmValue AvmObject::get(const QString &name) const {
@@ -473,7 +550,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
     };
     for (const auto &name : {QString("Object"), QString("Class"), QString("Function"),
                              QString("Array"), QString("String"), QString("Number"), QString("int"),
-                             QString("uint"), QString("Boolean"), QString("Vector"), QString("Date")})
+                             QString("uint"), QString("Boolean"), QString("Vector"), QString("Date"),
+                             QString("XML"), QString("XMLList")})
         if (!global->contains(name)) {
             installBuiltin(name);
             if (name == "Vector")
@@ -481,6 +559,14 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                      {QString("int"), QString("uint"), QString("double"), QString("Object")})
                     global->set("__AS3__.vec::Vector.<" + suffix + ">", global->get(name));
         }
+
+    for (const auto &name : {QString("XML"), QString("XMLList")}) {
+        const auto value = global->get(name);
+        if (const auto klass = std::get_if<AvmObjectPtr>(&value); klass && *klass)
+            (*klass)->set("__construct", AvmConstructor([] {
+                return std::make_shared<AvmObject>();
+            }));
+    }
 
     // Small, side-effect-free compatibility classes used by older Flash
     // games. Their instances are ordinary AVM objects, so scripts can store
@@ -1324,6 +1410,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
               }));
     if (initializeRuntime) {
         global->set("Math", std::move(math));
+        auto json = std::make_shared<AvmObject>();
+        json->set("__json", true);
+        global->set("JSON", std::move(json));
         global->set("trace", AvmFunction([](const std::vector<double> &) { return 0.; }));
         global->set("getTimer", AvmFunction([this](const std::vector<double> &) {
                         return elapsedSeconds * 1000.;
@@ -1784,6 +1873,37 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 const auto property = rawProperty.contains("::")
                                           ? rawProperty.mid(rawProperty.lastIndexOf("::") + 2)
                                           : rawProperty;
+                if (const auto jsonObject = std::get_if<AvmObjectPtr>(&receiver);
+                    jsonObject && *jsonObject && avmTruthy((*jsonObject)->get("__json"))) {
+                    AvmValue result = std::monostate{};
+                    if (property == "parse" && !args.empty())
+                        result = avmJsonParse(avmString(args.front()));
+                    else if (property == "stringify" && !args.empty())
+                        result = avmJsonStringify(args.front());
+                    if (op == 0x46)
+                        stack.push_back(std::move(result));
+                    break;
+                }
+                if (const auto xmlObject = std::get_if<AvmObjectPtr>(&receiver);
+                    xmlObject && *xmlObject && (*xmlObject)->contains("__xml")) {
+                    AvmValue result = std::monostate{};
+                    const auto xml = avmString((*xmlObject)->get("__xml"));
+                    if (property == "toString" || property == "toXMLString")
+                        result = xml;
+                    else if (property == "hasSimpleContent")
+                        result = true;
+                    else if (property == "length")
+                        result = 1.;
+                    else if (property == "name") {
+                        const auto start = xml.indexOf('<') + 1;
+                        const auto end = xml.indexOf(QRegularExpression("[^A-Za-z0-9_:$-]"), start);
+                        result = start > 0 ? xml.mid(start, (end > start ? end : xml.size()) - start)
+                                           : QString();
+                    }
+                    if (op == 0x46)
+                        stack.push_back(std::move(result));
+                    break;
+                }
                 if (const auto string = std::get_if<QString>(&receiver)) {
                     if (property == "length")
                         stack.emplace_back(double(string->size()));
@@ -2206,6 +2326,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     instance->set("localY", constructorArgs.size() > 4 ? constructorArgs[4] : AvmValue(0.));
                     instance->set("buttonDown", false);
                 }
+            } else if ((property == "XML" || property == "XMLList") && instance) {
+                instance->set("__xml", constructorArgs.empty()
+                                              ? AvmValue(QString())
+                                              : AvmValue(avmString(constructorArgs.front())));
             } else if (property == "Point" && instance) {
                 instance->set("x", constructorArgs.size() > 0 ? constructorArgs[0] : AvmValue(0.));
                 instance->set("y", constructorArgs.size() > 1 ? constructorArgs[1] : AvmValue(0.));

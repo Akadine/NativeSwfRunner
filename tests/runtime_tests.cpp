@@ -26,6 +26,21 @@ int main(int argc, char **argv) {
     try {
         if (argc != 2)
             return 2;
+        {
+            const auto parsed = nsr::avmJsonParse(R"({"name":"demo","items":[1,true,null]})");
+            check(std::holds_alternative<nsr::AvmObjectPtr>(parsed), "JSON object parse failed");
+            const auto object = std::get<nsr::AvmObjectPtr>(parsed);
+            check(object && nsr::avmString(object->get("name")) == "demo",
+                  "JSON object properties failed");
+            const auto items = std::get<nsr::AvmObjectPtr>(object->get("items"));
+            check(items && nsr::avmNumber(items->get("length")) == 3. &&
+                      nsr::avmTruthy(items->get("1")),
+                  "JSON array conversion failed");
+            check(nsr::avmJsonStringify(parsed).contains("\"name\":\"demo\""),
+                  "JSON stringify failed");
+            check(std::holds_alternative<std::monostate>(nsr::avmJsonParse("{bad")),
+                  "Malformed JSON was accepted");
+        }
         QString dir = QString::fromLocal8Bit(argv[1]);
         QTemporaryDir libraryRoot;
         check(libraryRoot.isValid(), "Temporary SWF library unavailable");

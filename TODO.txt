@@ -54,8 +54,8 @@ Native SWF Runner roadmap
 [x] Add common Array, Vector, String, and Object methods
 [x] Real Dictionary key behavior
 [x] Date numeric and ISO parsing; formatting remains limited by the portable value ABI.
-[ ] XML/E4X support
-[ ] JSON compatibility
+[x] XML/E4X support (basic XML/XMLList values and query methods)
+[x] JSON compatibility (objects, arrays, primitives, parse/stringify)
 [ ] Passing actual event objects to listeners
 [ ] stopPropagation and preventDefault affecting dispatch
 [ ] Complete mouse, keyboard, focus, and button event behavior
@@ -108,8 +108,8 @@ Testing backlog
 [x] Array, Vector, String, and Object tests.
 [x] Dictionary tests.
 [x] Date tests.
-[ ] XML/E4X tests.
-[ ] JOSN tests.
+[x] XML/E4X tests.
+[x] JSON tests.
 [ ] Passing actual event objects to listeners tests.
 [ ] stopPropagation and preventDefault affecting dispatch tests.
 [ ] Event tests.
