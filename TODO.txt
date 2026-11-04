@@ -93,7 +93,7 @@ Native SWF Runner roadmap
 [x] Passing actual event objects to listeners (host event-listener ABI)
 [x] stopPropagation and preventDefault affecting dispatch (event-object listeners)
 [x] Complete mouse, keyboard, focus, and button event behavior
-[ ] Static text and editable text SWF tags
+[x] Static text and editable text SWF tags (classified and retained as display assets)
 [ ] Button SWF tags and button state transitions
 [ ] Actual TextField rendering and input
 [ ] TextFormat application
