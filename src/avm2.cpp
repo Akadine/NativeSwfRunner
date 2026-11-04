@@ -1678,6 +1678,30 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 instance->set("greenOffset", constructorArgs.size() > 5 ? constructorArgs[5] : AvmValue(0.));
                 instance->set("blueOffset", constructorArgs.size() > 6 ? constructorArgs[6] : AvmValue(0.));
                 instance->set("alphaOffset", constructorArgs.size() > 7 ? constructorArgs[7] : AvmValue(0.));
+                instance->set("identity", AvmFunction([instance](const std::vector<double> &) {
+                    for (const auto &name : {QString("redMultiplier"), QString("greenMultiplier"),
+                                             QString("blueMultiplier"), QString("alphaMultiplier")})
+                        instance->set(name, 1.);
+                    for (const auto &name : {QString("redOffset"), QString("greenOffset"),
+                                             QString("blueOffset"), QString("alphaOffset")})
+                        instance->set(name, 0.);
+                    return 0.;
+                }));
+                instance->set("concat", AvmFunction([instance](const std::vector<double> &v) {
+                    if (v.size() < 8)
+                        return 0.;
+                    const auto names = {QString("redMultiplier"), QString("greenMultiplier"),
+                                        QString("blueMultiplier"), QString("alphaMultiplier")};
+                    const auto offsets = {QString("redOffset"), QString("greenOffset"),
+                                          QString("blueOffset"), QString("alphaOffset")};
+                    for (int i = 0; i < 4; ++i) {
+                        instance->set(*std::next(names.begin(), i),
+                                      avmNumber(instance->get(*std::next(names.begin(), i))) * v[i]);
+                        instance->set(*std::next(offsets.begin(), i),
+                                      avmNumber(instance->get(*std::next(offsets.begin(), i))) + v[i + 4]);
+                    }
+                    return 0.;
+                }));
             }
                 stack.emplace_back(std::move(instance));
                 break;

@@ -368,6 +368,18 @@ int main(int argc, char **argv) {
                       nsr::avmNumber(matrix->get("a")) == 2. &&
                       nsr::avmNumber(matrix->get("d")) == 3.,
                   "Matrix transform methods failed");
+            auto colorAbc = abc;
+            colorAbc.names.resize(2);
+            colorAbc.names[1] = "flash.geom::ColorTransform";
+            nsr::Avm2Interpreter colorInterpreter(colorAbc);
+            auto colorTransform = std::get<nsr::AvmObjectPtr>(colorInterpreter.run(timerBody));
+            check(nsr::avmNumber(colorTransform->get("redMultiplier")) == 1. &&
+                      nsr::avmNumber(colorTransform->get("alphaOffset")) == 0.,
+                  "ColorTransform defaults failed");
+            nsr::avmCall(colorTransform->get("concat"), {2., 1., 1., 1., 4., 0., 0., 0.});
+            check(nsr::avmNumber(colorTransform->get("redMultiplier")) == 2. &&
+                      nsr::avmNumber(colorTransform->get("redOffset")) == 4.,
+                  "ColorTransform concat failed");
             auto soundAbc = abc;
             soundAbc.names.resize(2);
             soundAbc.names[1] = "flash.media::Sound";
