@@ -149,6 +149,21 @@ int main(int argc, char **argv) {
             nestedHandlers.handlers.push_back({0, 3, 3, 0, 0});
             check(nsr::avmNumber(interpreter.run(nestedHandlers)) == 42.,
                   "Nested AVM2 handler did not select the innermost range");
+            nsr::Body cleanupHandler;
+            cleanupHandler.locals = 2;
+            cleanupHandler.code = QByteArray::fromHex("24070324016201240148");
+            cleanupHandler.handlers.push_back({0, 3, 3, 0, 0});
+            check(nsr::avmNumber(interpreter.run(cleanupHandler)) == 1.,
+                  "AVM2 cleanup handler did not preserve final state");
+            nsr::Body cleanupRethrow = cleanupHandler;
+            cleanupRethrow.code = QByteArray::fromHex("2407032401620124010348");
+            bool cleanupRethrew = false;
+            try {
+                interpreter.run(cleanupRethrow);
+            } catch (...) {
+                cleanupRethrew = true;
+            }
+            check(cleanupRethrew, "AVM2 cleanup handler failed to rethrow");
             auto object = std::make_shared<nsr::AvmObject>();
             object->set("score", 42.);
             check(object->contains("score") && nsr::avmNumber(object->get("score")) == 42.,
