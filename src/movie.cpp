@@ -426,8 +426,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             if (flags & 32)
                 t.cstring();
             if (flags & 64) {
-                t.u16();
-                warning("Display-list masks are not implemented");
+                p.clipDepth = t.u16();
             }
             if (flags & 128) {
                 scripts = true;
@@ -708,6 +707,17 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
     auto &frame = t.frames[index];
     for (auto it = frame.begin(); it != frame.end(); ++it) {
         p.save();
+        if (it->clipDepth == 0) {
+            for (auto mask = frame.cbegin(); mask != it; ++mask) {
+                if (!mask->clipDepth || mask->clipDepth < it.key() || !shapes.contains(mask->id))
+                    continue;
+                QPainterPath clip;
+                for (const auto &layer : shapes[mask->id].layers)
+                    if (!layer.stroke)
+                        clip.addPath(layer.path);
+                p.setClipPath(clip.transformed(mask->matrix), Qt::IntersectClip);
+            }
+        }
         p.setTransform(it->matrix, true);
         p.setOpacity(p.opacity() * it->alpha);
         const auto combinedMul = QVector3D(colorMul.x() * it->colorMul.x(),
@@ -715,8 +725,9 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
                                            colorMul.z() * it->colorMul.z());
         const auto combinedAdd = colorAdd + it->colorAdd;
         auto age = t.frames.size() == 1 ? tick : index;
-        drawCharacter(p, it->id, age >= it->birth ? age - it->birth : 0, recursion + 1,
-                      combinedMul, combinedAdd);
+        if (!it->clipDepth)
+            drawCharacter(p, it->id, age >= it->birth ? age - it->birth : 0, recursion + 1,
+                          combinedMul, combinedAdd);
         p.restore();
     }
 }

@@ -657,8 +657,9 @@ int main(int argc, char **argv) {
         check(s.playable && !s.movie->render(0, {650, 550}).isNull(),
               "Gradient fill demo was not playable or renderable");
         s.open(dir + "/mask-demo.swf");
-        check(!s.playable && s.paused && s.movie->warnings.join(" ").contains("masks"),
-              "Unsupported mask demo was not rejected safely");
+        check(s.playable && s.movie->timeline.frames.front().value(1).clipDepth == 2 &&
+                  !s.movie->render(0, {650, 550}).isNull(),
+              "Display-list mask demo was not playable or renderable");
         s.open(dir + "/bad-abc-demo.swf");
         check(!s.playable && s.paused && !s.movie->warnings.isEmpty(),
               "Malformed ABC demo was accepted as playable");
