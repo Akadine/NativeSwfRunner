@@ -434,6 +434,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                              QString("flash.net::LocalConnection"),
                              QString("flash.system::Capabilities"),
                              QString("flash.system::Security"),
+                             QString("flash.system::System"),
                              QString("flash.display::LoaderContext"),
                              QString("flash.display::StageScaleMode"),
                              QString("flash.display::StageAlign"),
@@ -942,6 +943,16 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         capabilities->set("isDebugger", false);
         capabilities->set("localFileReadDisable", false);
         global->set("Capabilities", std::move(capabilities));
+    }
+    const auto systemValue = global->get("System");
+    if (const auto system = std::get_if<AvmObjectPtr>(&systemValue); system && *system) {
+        (*system)->set("totalMemory", 0.);
+        (*system)->set("privateMemory", 0.);
+        (*system)->set("freeMemory", 0.);
+        (*system)->set("gc", AvmFunction([](const std::vector<double> &) { return 0.; }));
+        (*system)->set("pause", AvmFunction([](const std::vector<double> &) { return 0.; }));
+        (*system)->set("resume", AvmFunction([](const std::vector<double> &) { return 0.; }));
+        (*system)->set("setClipboard", AvmFunction([](const std::vector<double> &) { return 0.; }));
     }
     const auto securityValue = global->get("Security");
     if (const auto security = std::get_if<AvmObjectPtr>(&securityValue); security && *security) {
