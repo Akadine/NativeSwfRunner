@@ -1324,13 +1324,29 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             button->set("state", QString("up"));
             button->set("focusRect", true);
             button->set("tabEnabled", true);
+            button->set("focused", false);
+            button->set("requestFocus", AvmFunction([button](const std::vector<double> &) {
+                button->set("focused", true);
+                button->dispatchEvent("focusIn");
+                return 0.;
+            }));
+            button->set("clearFocus", AvmFunction([button](const std::vector<double> &) {
+                button->set("focused", false);
+                button->dispatchEvent("focusOut");
+                return 0.;
+            }));
             button->set("setState", AvmFunction([button](const std::vector<double> &v) {
+                const auto previous = avmString(button->get("state"));
                 const auto state = v.empty() ? QString("up")
                                              : v[0] <= 0. ? QString("up")
                                                            : v[0] == 1. ? QString("over") : QString("down");
                 button->set("state", state);
-                button->dispatchEvent(state == "down" ? "mouseDown" :
-                                      state == "over" ? "rollOver" : "rollOut");
+                if (state != previous) {
+                    if (state == "down") button->dispatchEvent("mouseDown");
+                    else if (state == "over") button->dispatchEvent("rollOver");
+                    else if (previous == "down") button->dispatchEvent("mouseUp");
+                    else button->dispatchEvent("rollOut");
+                }
                 return 0.;
             }));
             button->set("stop", AvmFunction([](const std::vector<double> &) { return 0.; }));
@@ -1445,7 +1461,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 field->set("selectionBeginIndex", field->get("selectionEndIndex"));
                 return 0.;
             }));
-            field->set("getLineIndexAtPoint", AvmFunction([](const std::vector<double> &) { return 0.; }));
+            field->set("getLineIndexAtPoint", AvmFunction([](const std::vector<double> &v) {
+                return v.size() > 1 ? std::max(0., std::floor(v[1] / 16.)) : 0.;
+            }));
             field->set("getLineLength", AvmFunction([field](const std::vector<double> &) {
                 return double(avmString(field->get("text")).size());
             }));
@@ -2478,6 +2496,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         (*object)->set("defaultTextFormat", *format);
                 } else if (property == "getTextFormat" && (*object)->contains("defaultTextFormat")) {
                     result = (*object)->get("defaultTextFormat");
+                } else if (property == "getLineText" && !args.empty() && (*object)->contains("text")) {
+                    const auto lines = avmString((*object)->get("text")).split('\n');
+                    const auto index = int(avmNumber(args.front()));
+                    result = index >= 0 && index < lines.size() ? lines[index] : QString();
                 } else if (property == "toString" && avmTruthy((*object)->get("__urlVariables"))) {
                     QStringList parts;
                     for (const auto &name : (*object)->propertyNames())
@@ -2588,13 +2610,16 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     instance->set("localY", constructorArgs.size() > 4 ? constructorArgs[4] : AvmValue(0.));
                     instance->set("buttonDown", constructorArgs.size() > 5 ? constructorArgs[5] : AvmValue(false));
                     instance->set("delta", constructorArgs.size() > 6 ? constructorArgs[6] : AvmValue(0.));
+                    instance->set("ctrlKey", constructorArgs.size() > 7 ? constructorArgs[7] : AvmValue(false));
+                    instance->set("altKey", constructorArgs.size() > 8 ? constructorArgs[8] : AvmValue(false));
+                    instance->set("shiftKey", constructorArgs.size() > 9 ? constructorArgs[9] : AvmValue(false));
                 } else if (property == "KeyboardEvent") {
                     instance->set("charCode", constructorArgs.size() > 3 ? constructorArgs[3] : AvmValue(0.));
                     instance->set("keyCode", constructorArgs.size() > 4 ? constructorArgs[4] : AvmValue(0.));
                     instance->set("keyLocation", constructorArgs.size() > 5 ? constructorArgs[5] : AvmValue(0.));
-                    instance->set("ctrlKey", false);
-                    instance->set("altKey", false);
-                    instance->set("shiftKey", false);
+                    instance->set("ctrlKey", constructorArgs.size() > 6 ? constructorArgs[6] : AvmValue(false));
+                    instance->set("altKey", constructorArgs.size() > 7 ? constructorArgs[7] : AvmValue(false));
+                    instance->set("shiftKey", constructorArgs.size() > 8 ? constructorArgs[8] : AvmValue(false));
                 }
             } else if ((property == "XML" || property == "XMLList") && instance) {
                 instance->set("__xml", constructorArgs.empty()

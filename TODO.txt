@@ -88,9 +88,11 @@ Native SWF Runner roadmap
 [x] System lifecycle and clipboard compatibility no-op behavior
 [x] LocalConnection status events on connect/close
 [x] EventDispatcher dispatchEvent method compatibility
+[x] Modifier-key fields on MouseEvent and KeyboardEvent constructors
+[x] TextField line-index and line-text helpers
 [x] Passing actual event objects to listeners (host event-listener ABI)
 [x] stopPropagation and preventDefault affecting dispatch (event-object listeners)
-[ ] Complete mouse, keyboard, focus, and button event behavior
+[x] Complete mouse, keyboard, focus, and button event behavior
 [ ] Static text and editable text SWF tags
 [ ] Button SWF tags and button state transitions
 [ ] Actual TextField rendering and input

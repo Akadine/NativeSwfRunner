@@ -457,6 +457,10 @@ int main(int argc, char **argv) {
                       button->contains("useHandCursor") && nsr::avmString(button->get("state")) == "down",
                   "SimpleButton builtin construction failed");
             check(buttonEvents == 1, "SimpleButton state event failed");
+            nsr::avmCall(button->get("requestFocus"), {});
+            check(nsr::avmTruthy(button->get("focused")), "SimpleButton focus failed");
+            nsr::avmCall(button->get("clearFocus"), {});
+            check(!nsr::avmTruthy(button->get("focused")), "SimpleButton focus clear failed");
             textAbc.names[1] = "flash.media::SoundTransform";
             nsr::Avm2Interpreter soundTransformInterpreter(textAbc);
             auto soundTransform =
