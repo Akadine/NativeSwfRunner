@@ -848,6 +848,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                                               : 0;
                                        timers.schedule(.05 * (loops + 1), false, [sound, channel] {
                                            if (!avmTruthy(channel->get("stopped"))) {
+                                               channel->set("position", avmNumber(sound->get("length")));
                                                channel->dispatchEvent("soundComplete");
                                                sound->dispatchEvent("soundComplete");
                                            }
@@ -2443,6 +2444,15 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 } else if (property == "setTextFormat" && !args.empty()) {
                     if (const auto format = std::get_if<AvmObjectPtr>(&args.back()); format && *format)
                         (*object)->set("defaultTextFormat", *format);
+                } else if ((property == "getBounds" || property == "getRect") && (*object)->contains("width")) {
+                    auto bounds = std::make_shared<AvmObject>();
+                    bounds->set("x", (*object)->get("x"));
+                    bounds->set("y", (*object)->get("y"));
+                    bounds->set("width", avmNumber((*object)->get("width")) *
+                                             std::abs(avmNumber((*object)->get("scaleX"))));
+                    bounds->set("height", avmNumber((*object)->get("height")) *
+                                              std::abs(avmNumber((*object)->get("scaleY"))));
+                    result = std::move(bounds);
                 } else if (property == "load" && !args.empty() && (*object)->contains("data")) {
                     const auto request = std::get_if<AvmObjectPtr>(&args.front());
                     const auto path = request && *request ? avmString((*request)->get("url")) : QString();
