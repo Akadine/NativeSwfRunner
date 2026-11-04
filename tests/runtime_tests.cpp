@@ -324,6 +324,12 @@ int main(int argc, char **argv) {
             check(point && nsr::avmNumber(point->get("x")) == 3. &&
                       nsr::avmNumber(point->get("y")) == 5.,
                   "Point builtin construction failed");
+            check(std::abs(nsr::avmNumber(nsr::avmCall(point->get("length"), {})) - std::sqrt(34.)) <
+                      .001,
+                  "Point length method failed");
+            nsr::avmCall(point->get("offset"), {2., -1.});
+            check(nsr::avmNumber(point->get("x")) == 5. && nsr::avmNumber(point->get("y")) == 4.,
+                  "Point offset method failed");
             nsr::Body rectangleBody;
             rectangleBody.locals = 1;
             rectangleBody.code = QByteArray::fromHex("600224012402240324044a020448");
@@ -333,6 +339,13 @@ int main(int argc, char **argv) {
                       nsr::avmNumber(rectangle->get("width")) == 3. &&
                       nsr::avmNumber(rectangle->get("height")) == 4.,
                   "Rectangle builtin construction failed");
+            check(nsr::avmTruthy(nsr::avmCall(rectangle->get("contains"), {2., 3.})) &&
+                      !nsr::avmTruthy(nsr::avmCall(rectangle->get("contains"), {4., 3.})),
+                  "Rectangle contains method failed");
+            nsr::avmCall(rectangle->get("inflate"), {1., 2.});
+            check(nsr::avmNumber(rectangle->get("x")) == 0. &&
+                      nsr::avmNumber(rectangle->get("height")) == 8.,
+                  "Rectangle inflate method failed");
             auto textAbc = abc;
             textAbc.names.resize(2);
             textAbc.names[1] = "flash.text::TextField";

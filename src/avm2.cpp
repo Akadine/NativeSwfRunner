@@ -1839,11 +1839,50 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             } else if (property == "Point" && instance) {
                 instance->set("x", constructorArgs.size() > 0 ? constructorArgs[0] : AvmValue(0.));
                 instance->set("y", constructorArgs.size() > 1 ? constructorArgs[1] : AvmValue(0.));
+                instance->set("length", AvmFunction([instance](const std::vector<double> &) {
+                    const auto x = avmNumber(instance->get("x"));
+                    const auto y = avmNumber(instance->get("y"));
+                    return std::sqrt(x * x + y * y);
+                }));
+                instance->set("offset", AvmFunction([instance](const std::vector<double> &v) {
+                    if (!v.empty()) instance->set("x", avmNumber(instance->get("x")) + v[0]);
+                    if (v.size() > 1) instance->set("y", avmNumber(instance->get("y")) + v[1]);
+                    return 0.;
+                }));
+                instance->set("normalize", AvmFunction([instance](const std::vector<double> &v) {
+                    const auto length = std::sqrt(std::pow(avmNumber(instance->get("x")), 2.) +
+                                                  std::pow(avmNumber(instance->get("y")), 2.));
+                    const auto target = v.empty() ? 1. : v[0];
+                    if (length > 0.) {
+                        instance->set("x", avmNumber(instance->get("x")) / length * target);
+                        instance->set("y", avmNumber(instance->get("y")) / length * target);
+                    }
+                    return 0.;
+                }));
             } else if (property == "Rectangle" && instance) {
                 instance->set("x", constructorArgs.size() > 0 ? constructorArgs[0] : AvmValue(0.));
                 instance->set("y", constructorArgs.size() > 1 ? constructorArgs[1] : AvmValue(0.));
                 instance->set("width", constructorArgs.size() > 2 ? constructorArgs[2] : AvmValue(0.));
                 instance->set("height", constructorArgs.size() > 3 ? constructorArgs[3] : AvmValue(0.));
+                instance->set("contains", AvmFunction([instance](const std::vector<double> &v) {
+                    if (v.size() < 2) return 0.;
+                    const auto x = avmNumber(instance->get("x"));
+                    const auto y = avmNumber(instance->get("y"));
+                    const auto w = avmNumber(instance->get("width"));
+                    const auto h = avmNumber(instance->get("height"));
+                    return (v[0] >= x && v[1] >= y && v[0] < x + w && v[1] < y + h) ? 1. : 0.;
+                }));
+                instance->set("inflate", AvmFunction([instance](const std::vector<double> &v) {
+                    if (v.size() > 0) {
+                        instance->set("x", avmNumber(instance->get("x")) - v[0]);
+                        instance->set("width", avmNumber(instance->get("width")) + 2. * v[0]);
+                    }
+                    if (v.size() > 1) {
+                        instance->set("y", avmNumber(instance->get("y")) - v[1]);
+                        instance->set("height", avmNumber(instance->get("height")) + 2. * v[1]);
+                    }
+                    return 0.;
+                }));
             } else if (property == "Matrix" && instance) {
                 instance->set("a", constructorArgs.size() > 0 ? constructorArgs[0] : AvmValue(1.));
                 instance->set("b", constructorArgs.size() > 1 ? constructorArgs[1] : AvmValue(0.));
