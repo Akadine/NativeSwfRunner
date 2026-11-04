@@ -52,7 +52,7 @@ Native SWF Runner roadmap
 [x] Keep per-game native compilation transient; launcher owns the worker process and no
     game-specific executable or compiled ActionScript payload is persisted.
 [x] Add common Array, Vector, String, and Object methods
-[ ] Real Dictionary key behavior
+[x] Real Dictionary key behavior
 [x] Date numeric and ISO parsing; formatting remains limited by the portable value ABI.
 [ ] XML/E4X support
 [ ] JSON compatibility
@@ -106,7 +106,7 @@ Testing backlog
 [x] Add save-state tests for pending-event restoration.
 [x] Add save-state tests for named callback recovery.
 [x] Array, Vector, String, and Object tests.
-[ ] Dictionary tests.
+[x] Dictionary tests.
 [x] Date tests.
 [ ] XML/E4X tests.
 [ ] JOSN tests.

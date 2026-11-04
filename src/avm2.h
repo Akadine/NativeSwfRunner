@@ -29,6 +29,10 @@ class AvmObject : public std::enable_shared_from_this<AvmObject> {
     bool contains(const QString &name) const;
     void remove(const QString &name);
     void clear();
+    void setDictionaryValue(const AvmValue &key, AvmValue value);
+    AvmValue dictionaryValue(const AvmValue &key) const;
+    bool containsDictionaryValue(const AvmValue &key) const;
+    void removeDictionaryValue(const AvmValue &key);
     void addEventListener(const QString &event, AvmFunction listener);
     void removeEventListener(const QString &event);
     bool hasEventListener(const QString &event) const;
@@ -55,6 +59,7 @@ class AvmObject : public std::enable_shared_from_this<AvmObject> {
 
   private:
     QHash<QString, AvmValue> properties;
+    QHash<QString, AvmValue> dictionaryProperties;
     QHash<QString, QVector<AvmFunction>> listeners;
     QVector<AvmObjectPtr> children;
     std::weak_ptr<AvmObject> parent;

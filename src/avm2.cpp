@@ -15,6 +15,20 @@ static QString avmPropertyName(const QString &raw) {
     return separator >= 0 ? raw.mid(separator + 2) : raw;
 }
 
+static QString dictionaryKey(const AvmValue &value) {
+    if (const auto object = std::get_if<AvmObjectPtr>(&value); object && *object)
+        return QString("object:") + QString::number(quintptr(object->get()), 16);
+    if (const auto string = std::get_if<QString>(&value))
+        return QString("string:") + *string;
+    if (const auto number = std::get_if<double>(&value))
+        return QString("number:") + QString::number(*number, 'g', 17);
+    if (const auto boolean = std::get_if<bool>(&value))
+        return QString("bool:") + (*boolean ? "1" : "0");
+    if (std::holds_alternative<std::nullptr_t>(value))
+        return "null";
+    return "undefined";
+}
+
 AvmValue AvmObject::get(const QString &name) const {
     auto it = properties.find(name);
     return it == properties.end() ? AvmValue(std::monostate{}) : it.value();
@@ -34,6 +48,23 @@ void AvmObject::remove(const QString &name) {
 
 void AvmObject::clear() {
     properties.clear();
+    dictionaryProperties.clear();
+}
+
+void AvmObject::setDictionaryValue(const AvmValue &key, AvmValue value) {
+    dictionaryProperties.insert(dictionaryKey(key), std::move(value));
+}
+
+AvmValue AvmObject::dictionaryValue(const AvmValue &key) const {
+    return dictionaryProperties.value(dictionaryKey(key), AvmValue(std::monostate{}));
+}
+
+bool AvmObject::containsDictionaryValue(const AvmValue &key) const {
+    return dictionaryProperties.contains(dictionaryKey(key));
+}
+
+void AvmObject::removeDictionaryValue(const AvmValue &key) {
+    dictionaryProperties.remove(dictionaryKey(key));
 }
 
 QJsonObject AvmObject::snapshot() const {
@@ -592,21 +623,19 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         dictionaryClass && *dictionaryClass) {
         (*dictionaryClass)->set("__construct", AvmConstructor([] {
             auto dictionary = std::make_shared<AvmObject>();
-            const auto key = [](double value) {
-                return QString("#") + QString::number(value, 'g', 17);
-            };
             dictionary->set("weakKeys", false);
-            dictionary->set("setKey", AvmFunction([dictionary, key](const std::vector<double> &v) {
+            dictionary->set("__dictionary", true);
+            dictionary->set("setKey", AvmFunction([dictionary](const std::vector<double> &v) {
                 if (v.size() >= 2)
-                    dictionary->set(key(v[0]), v[1]);
+                    dictionary->setDictionaryValue(v[0], v[1]);
                 return 0.;
             }));
-            dictionary->set("getKey", AvmFunction([dictionary, key](const std::vector<double> &v) {
+            dictionary->set("getKey", AvmFunction([dictionary](const std::vector<double> &v) {
                 if (v.empty()) return 0.;
-                return avmNumber(dictionary->get(key(v[0])));
+                return avmNumber(dictionary->dictionaryValue(v[0]));
             }));
-            dictionary->set("removeKey", AvmFunction([dictionary, key](const std::vector<double> &v) {
-                if (!v.empty()) dictionary->remove(key(v[0]));
+            dictionary->set("removeKey", AvmFunction([dictionary](const std::vector<double> &v) {
+                if (!v.empty()) dictionary->removeDictionaryValue(v[0]);
                 return 0.;
             }));
             return dictionary;

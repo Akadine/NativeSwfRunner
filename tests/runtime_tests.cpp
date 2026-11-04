@@ -433,10 +433,20 @@ int main(int argc, char **argv) {
                       !nsr::avmTruthy(dictionary->get("weakKeys")),
                   "Dictionary builtin construction failed");
             nsr::avmCall(dictionary->get("setKey"), {7., 99.});
-            check(dictionary->contains("#7"), "Dictionary primitive key storage failed");
             check(nsr::avmNumber(nsr::avmCall(dictionary->get("getKey"), {7.})) == 99.,
                   "Dictionary primitive key lookup failed");
             nsr::avmCall(dictionary->get("removeKey"), {7.});
+            auto keyObject = std::make_shared<nsr::AvmObject>();
+            dictionary->setDictionaryValue(keyObject, 123.);
+            check(dictionary->containsDictionaryValue(keyObject) &&
+                      nsr::avmNumber(dictionary->dictionaryValue(keyObject)) == 123.,
+                  "Dictionary object identity key lookup failed");
+            auto sameShapeDifferentObject = std::make_shared<nsr::AvmObject>();
+            check(!dictionary->containsDictionaryValue(sameShapeDifferentObject),
+                  "Dictionary object keys were compared by value");
+            dictionary->removeDictionaryValue(keyObject);
+            check(!dictionary->containsDictionaryValue(keyObject),
+                  "Dictionary object identity key removal failed");
             textAbc.names[1] = "Date";
             nsr::Avm2Interpreter dateInterpreter(textAbc);
             auto date = std::get<nsr::AvmObjectPtr>(dateInterpreter.run(textBody));
