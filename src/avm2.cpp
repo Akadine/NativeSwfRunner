@@ -1979,8 +1979,17 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 instance->set("currentTarget", std::monostate{});
                 instance->set("eventPhase", 2.);
                 instance->set("defaultPrevented", false);
-                instance->set("stopPropagation", AvmFunction([](const std::vector<double> &) { return 0.; }));
-                instance->set("stopImmediatePropagation", AvmFunction([](const std::vector<double> &) { return 0.; }));
+                instance->set("propagationStopped", false);
+                instance->set("immediatePropagationStopped", false);
+                instance->set("stopPropagation", AvmFunction([instance](const std::vector<double> &) {
+                    instance->set("propagationStopped", true);
+                    return 0.;
+                }));
+                instance->set("stopImmediatePropagation", AvmFunction([instance](const std::vector<double> &) {
+                    instance->set("propagationStopped", true);
+                    instance->set("immediatePropagationStopped", true);
+                    return 0.;
+                }));
                 instance->set("preventDefault", AvmFunction([instance](const std::vector<double> &) {
                     if (avmTruthy(instance->get("cancelable")))
                         instance->set("defaultPrevented", true);

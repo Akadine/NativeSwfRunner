@@ -356,9 +356,11 @@ int main(int argc, char **argv) {
             eventBody.code = QByteArray::fromHex("60012c0126264a010348");
             auto eventObject = std::get<nsr::AvmObjectPtr>(eventInterpreter.run(eventBody));
             nsr::avmCall(eventObject->get("preventDefault"), {});
+            nsr::avmCall(eventObject->get("stopPropagation"), {});
             check(nsr::avmString(eventObject->get("type")) == "click" &&
                       nsr::avmTruthy(eventObject->get("bubbles")) &&
-                      nsr::avmTruthy(eventObject->get("defaultPrevented")),
+                      nsr::avmTruthy(eventObject->get("defaultPrevented")) &&
+                      nsr::avmTruthy(eventObject->get("propagationStopped")),
                   "Event builtin construction failed");
             auto stringAbc = abc;
             stringAbc.names.resize(2);
