@@ -609,7 +609,9 @@ int main(int argc, char **argv) {
             });
             nsr::avmCall(soundObject->get("play"), {});
             soundInterpreter.advanceTimers(.05);
-            check(soundEvents == 1 && soundObject->contains("channel"),
+            auto activeChannel = std::get<nsr::AvmObjectPtr>(soundObject->get("channel"));
+            check(soundEvents == 1 && activeChannel->contains("leftPeak") &&
+                      activeChannel->contains("soundTransform"),
                   "Sound completion callback failed");
             nsr::avmCall(soundObject->get("play"), {0., 1.});
             soundInterpreter.advanceTimers(.05);

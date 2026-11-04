@@ -34,6 +34,7 @@ Native SWF Runner roadmap
 [x] Track Event propagation-stop and default-prevention state on constructed events.
 [x] Add Stage dimensions, frame rate, quality, display state, and invalidate compatibility.
 [x] Add DisplayObject mask, scroll rectangle, scale9 grid, and opaque background state.
+[x] Add SoundChannel position, peak, and SoundTransform state.
 [x] Add sound playback and sound completion callbacks.
 [x] Serialize AVM2 heap, display tree, and timer metadata in save states.
 [x] Restore registered timer callbacks from save states within the active runner process.

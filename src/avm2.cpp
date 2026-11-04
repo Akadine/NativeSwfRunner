@@ -581,7 +581,13 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                    "play", AvmFunction([this, sound](const std::vector<double> &values) {
                                        const auto channel = std::make_shared<AvmObject>();
                                        channel->set("position", 0.);
+                                       channel->set("leftPeak", 0.);
+                                       channel->set("rightPeak", 0.);
                                        channel->set("stopped", false);
+                                       auto soundTransform = std::make_shared<AvmObject>();
+                                       soundTransform->set("volume", 1.);
+                                       soundTransform->set("pan", 0.);
+                                       channel->set("soundTransform", std::move(soundTransform));
                                        channel->set(
                                            "stop",
                                            AvmFunction([channel](const std::vector<double> &) {
@@ -620,8 +626,13 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         (*soundChannelClass)->set("__construct", AvmConstructor([] {
             auto channel = std::make_shared<AvmObject>();
             channel->set("position", 0.);
+            channel->set("leftPeak", 0.);
+            channel->set("rightPeak", 0.);
             channel->set("stopped", false);
-            channel->set("soundTransform", std::make_shared<AvmObject>());
+            auto soundTransform = std::make_shared<AvmObject>();
+            soundTransform->set("volume", 1.);
+            soundTransform->set("pan", 0.);
+            channel->set("soundTransform", std::move(soundTransform));
             channel->set("stop", AvmFunction([channel](const std::vector<double> &) {
                 channel->set("stopped", true);
                 return 0.;
