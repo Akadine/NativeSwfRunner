@@ -82,7 +82,24 @@ void AvmObject::removeEventListener(const QString &event) {
     listeners.remove(event);
 }
 
-size_t AvmObject::dispatchEvent(const QString &event, const std::vector<double> &arguments) {
+size_t AvmObject::dispatchEvent(const QString &event, const std::vector<double> &arguments,
+                                bool capture) {
+    if (capture) {
+        size_t delivered = 0;
+        if (const auto owner = parent.lock())
+            delivered += owner->dispatchEvent(event, arguments, true);
+        const auto callbacks = listeners.value(event);
+        for (const auto &callback : callbacks) {
+            try {
+                callback(arguments);
+                ++delivered;
+            } catch (const std::exception &error) {
+                Logger::global().scoped("avm2.event").debug(
+                    event.toStdString() + " listener rejected: " + error.what());
+            }
+        }
+        return delivered;
+    }
     const auto callbacks = listeners.value(event);
     size_t delivered = 0;
     for (const auto &callback : callbacks) {

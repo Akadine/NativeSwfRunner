@@ -187,6 +187,10 @@ int main(int argc, char **argv) {
             check(child->dispatchEvent("change") == 3 &&
                       eventOrder == QStringList{"child-1", "child-2", "parent"},
                   "AVM2 event bubbling or listener order failed");
+            eventOrder.clear();
+            check(child->dispatchEvent("change", {}, true) == 3 &&
+                      eventOrder == QStringList{"parent", "child-1", "child-2"},
+                  "AVM2 event capture order failed");
             parent->removeEventListener("change");
             eventOrder.clear();
             check(child->dispatchEvent("change") == 2 &&
