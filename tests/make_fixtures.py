@@ -123,6 +123,9 @@ multi_depth = (tag(9, bytes([24, 34, 52])) + tag(32, square()) + tag(32, square(
 alpha_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
               tag(26, bytes([14]) + u16(1) + u16(1) + matrix(2000, 2000) + alpha_transform()) + tag(1))
 (out/'alpha-transform-demo.swf').write_bytes(swf(movie(alpha_tags)))
+mask_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
+             tag(26, bytes([70]) + u16(1) + u16(1) + matrix(0, 0) + u16(1)) + tag(1))
+(out/'mask-demo.swf').write_bytes(swf(movie(mask_tags)))
 bad_abc = tag(82, u32(0) + b'\0' + bytes([0xff, 0xff, 0xff]))
 (out/'bad-abc-demo.swf').write_bytes(swf(movie(bad_abc + base + tag(1))))
 avm1 = tag(12, bytes([0x96, 0x00, 0x00, 0x00]))

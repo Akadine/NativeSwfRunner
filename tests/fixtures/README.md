@@ -12,6 +12,7 @@ tests/make_fixtures.py` to regenerate them.
 - `transform-demo.swf` checks parsed scale and translation matrices.
 - `multi-depth-demo.swf` checks independent display depths and selective removal.
 - `alpha-transform-demo.swf` checks PlaceObject2 alpha color transforms.
+- `mask-demo.swf` checks safe handling of unsupported display-list masks.
 - `bad-abc-demo.swf` checks graceful rejection of malformed AVM2 bytecode.
 - `avm1-demo.swf` checks explicit handling of legacy DoAction bytecode.
 - `empty-timeline-demo.swf` checks valid background-only movies.
