@@ -735,6 +735,9 @@ int main(int argc, char **argv) {
             soundAbc.names[1] = "flash.media::SoundChannel";
             nsr::Avm2Interpreter channelInterpreter(soundAbc);
             auto channel = std::get<nsr::AvmObjectPtr>(channelInterpreter.run(soundBody));
+            channelInterpreter.advanceTimers(.25);
+            check(nsr::avmNumber(channel->get("position")) >= 250.,
+                  "SoundChannel position did not advance");
             nsr::avmCall(channel->get("stop"), {});
             check(nsr::avmTruthy(channel->get("stopped")) && channel->contains("soundTransform"),
                   "SoundChannel builtin construction failed");

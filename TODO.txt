@@ -85,6 +85,8 @@ Native SWF Runner roadmap
 [x] DisplayObject filter state tracking
 [x] Filter render application hook and rendered-state tracking
 [x] SoundChannel peak updates from pan/volume
+[x] SoundChannel position advancement and asset-loaded metadata
+[x] Sound constructor asset ID/size metadata
 [x] URLVariables query-string serialization
 [x] System lifecycle and clipboard compatibility no-op behavior
 [x] LocalConnection status events on connect/close

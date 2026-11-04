@@ -846,6 +846,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                    "play", AvmFunction([this, sound](const std::vector<double> &values) {
                                        const auto channel = std::make_shared<AvmObject>();
                                        channel->set("position", 0.);
+                                       channel->set("assetLoaded", false);
                                        channel->set("leftPeak", 0.);
                                        channel->set("rightPeak", 0.);
                                        channel->set("stopped", false);
@@ -870,6 +871,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                                return 0.;
                                            }));
                                        eventTargets.push_back(channel);
+                                       channel->set("assetLoaded", avmNumber(sound->get("bytesTotal")) > 0.);
                                        sound->set("channel", channel);
                                        const auto loops = values.size() > 1
                                                               ? std::max(0, int(values[1]))
@@ -899,7 +901,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
     const auto soundChannelClassValue = global->get("SoundChannel");
     if (const auto soundChannelClass = std::get_if<AvmObjectPtr>(&soundChannelClassValue);
         soundChannelClass && *soundChannelClass) {
-        (*soundChannelClass)->set("__construct", AvmConstructor([] {
+        (*soundChannelClass)->set("__construct", AvmConstructor([this] {
             auto channel = std::make_shared<AvmObject>();
             channel->set("position", 0.);
             channel->set("leftPeak", 0.);
@@ -923,6 +925,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 channel->set("stopped", true);
                 return 0.;
             }));
+            eventTargets.push_back(channel);
             return channel;
         }));
     }
@@ -2810,6 +2813,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 instance->set("height", constructorArgs.size() > 1 ? constructorArgs[1] : AvmValue(0.));
                 if (constructorArgs.size() > 2)
                     instance->set("fillColor", constructorArgs[2]);
+            } else if (property == "Sound" && instance) {
+                instance->set("assetId", constructorArgs.empty() ? AvmValue(0.) : constructorArgs[0]);
+                if (constructorArgs.size() > 1)
+                    instance->set("bytesTotal", constructorArgs[1]);
             } else if (property == "SharedObject" && instance) {
                 auto data = std::make_shared<AvmObject>();
                 instance->set("data", data);
@@ -3132,6 +3139,10 @@ size_t Avm2Interpreter::drainQueuedEvents() const {
 void Avm2Interpreter::advanceTimers(double seconds) const {
     if (seconds > 0.)
         elapsedSeconds += seconds;
+    if (seconds > 0.)
+        for (const auto &target : eventTargets)
+            if (target && target->contains("position") && !avmTruthy(target->get("stopped")))
+                target->set("position", avmNumber(target->get("position")) + seconds * 1000.);
     timers.advance(seconds);
     drainQueuedEvents();
 }
