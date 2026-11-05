@@ -1351,8 +1351,9 @@ int main(int argc, char **argv) {
               "ClipAction payload was not preserved");
         s.open(dir + "/text-placeholder-demo.swf");
         check(!s.playable && s.paused &&
-                  s.movie->warnings.join(" ").contains("Static text rendering"),
-              "Text placeholder demo was not classified correctly");
+                  s.movie->warnings.join(" ").contains("Static text rendering") &&
+                  s.movie->textContent.value(30) == "Static Demo",
+              "Text placeholder demo content was not retained");
         s.open(dir + "/edit-text-demo.swf");
         check(s.playable && s.movie->textContent.value(31) == "Bubble Tanks" &&
                   s.movie->warnings.join(" ").contains("EditText rendering"),

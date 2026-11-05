@@ -197,7 +197,7 @@ interactive_demo = (tag(9, bytes([24, 34, 52])) + tag(7, u16(20) + b'button-acti
 # opaque here; execution is a later runtime feature.
 clip_action = tag(9, bytes([24, 34, 52])) + tag(26, bytes([128]) + u16(1) + b'clip-action') + tag(1)
 (out/'clip-action-demo.swf').write_bytes(swf(movie(clip_action)))
-text_demo = tag(9, bytes([24, 34, 52])) + tag(11, u16(30)) + tag(1)
+text_demo = tag(9, bytes([24, 34, 52])) + tag(11, u16(30) + b"Static Demo\0") + tag(1)
 (out/'text-placeholder-demo.swf').write_bytes(swf(movie(text_demo)))
 # Editable text payload with a printable NUL-terminated field value.
 edit_text_demo = tag(9, bytes([24, 34, 52])) + tag(37, u16(31) + b'Bubble Tanks\0') + tag(1)

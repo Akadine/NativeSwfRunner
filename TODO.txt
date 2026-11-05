@@ -16,7 +16,7 @@ Verified baseline
 Remaining runtime work
 ----------------------
 [ ] Execute preserved ClipAction and button-action records, including ActionScript 1/2 button scripts.
-[ ] Implement static DefineText glyph rendering and font fallback; editable DefineEditText rendering remains supported.
+[ ] Implement static DefineText glyph tables and font fallback; printable text extraction and editable DefineEditText rendering are supported.
 [ ] Implement morph-shape interpolation and remaining clipped bitmap/gradient edge cases.
 [x] Route keyboard events to the focused display target with global fallback; focus capture and tab-order semantics remain pending.
 [ ] Complete platform audio mixing and codec coverage, including concurrent channels and backend decoding.
@@ -30,7 +30,7 @@ Remaining test work
 [ ] Add SWF-backed property-resolution fixtures for namespaces, multinames, getters/setters, slots, and dynamic properties. Direct tests already exist.
 [x] Add generated display/event fixture coverage with button metadata and rendered targets; event propagation semantics remain covered by direct interpreter tests.
 [x] Add generated transformed, masked, clipped, nested, invisible, and mouse-disabled display/hit-test coverage.
-[x] Add generated editable-text fixture coverage; static glyph/font fallback and multiline caret rendering remain pending.
+[x] Add generated static/editable text content fixtures; glyph/font fallback and multiline caret rendering remain pending.
 [ ] Add bitmap/filter fixtures for clipping and morph interpolation; alpha, color transforms, blend modes, masks, and filter hooks already have fixtures.
 [x] Add concurrent-channel sound coverage; backend codec/mixer behavior remains pending.
 [x] Add URLLoader local-file success and offline failure coverage; SWF-backed resource fixture wiring remains pending.

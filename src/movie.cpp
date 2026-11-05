@@ -591,6 +591,22 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 }
                 if (!candidate.isEmpty())
                     textContent.insert(id, candidate);
+            } else if (code == 11 || code == 33) {
+                QString candidate;
+                for (qsizetype start = 0; start < t.data.size();) {
+                    const auto end = t.data.indexOf('\0', start);
+                    if (end < 0)
+                        break;
+                    const auto value = QString::fromUtf8(t.data.constData() + start, end - start);
+                    bool printable = !value.isEmpty();
+                    for (const auto ch : value)
+                        printable &= ch.isPrint() || ch == '\n' || ch == '\r' || ch == '\t';
+                    if (printable && value.size() > candidate.size())
+                        candidate = value;
+                    start = end + 1;
+                }
+                if (!candidate.isEmpty())
+                    textContent.insert(id, candidate);
             }
             if (code == 7 || code == 34)
                 buttonAssets.insert(id);
