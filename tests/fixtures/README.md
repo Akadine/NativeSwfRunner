@@ -46,3 +46,4 @@ tests/make_fixtures.py` to regenerate them.
 - `interaction-display-demo.swf` combines nested transforms and masks for display/hit-test coverage.
 - `edit-text-demo.swf` checks printable DefineEditText content extraction.
 - `event-display-demo.swf` combines button metadata with a rendered display target.
+- `clipped-bitmap-demo.swf` checks bitmap placement under a display-list clip depth.

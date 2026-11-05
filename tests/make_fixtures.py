@@ -127,6 +127,12 @@ bitmap_places = (tag(9, bytes([24, 34, 52]) ) + bitmap_suite +
                  tag(26, bytes([6]) + u16(1) + u16(11) + matrix(1000, 0)) +
                  tag(26, bytes([6]) + u16(1) + u16(12) + matrix(2000, 0)) + tag(1))
 (out/'bitmap-suite-demo.swf').write_bytes(swf(movie(bitmap_places)))
+# Bitmap placed beneath a display-list clip depth to exercise clipped bitmap paths.
+clipped_bitmap_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
+                       tag(20, u16(10) + lossless[0][2]) +
+                       tag(26, bytes([70]) + u16(1) + u16(1) + matrix(0, 0) + u16(2)) +
+                       tag(26, bytes([6]) + u16(2) + u16(10) + matrix(2000, 2000)) + tag(1))
+(out/'clipped-bitmap-demo.swf').write_bytes(swf(movie(clipped_bitmap_tags)))
 transform_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
                   tag(26, bytes([6]) + u16(1) + u16(1) + matrix_scale(2 * 65536, 2 * 65536, 1000, 1000)) + tag(1))
 (out/'transform-demo.swf').write_bytes(swf(movie(transform_tags)))

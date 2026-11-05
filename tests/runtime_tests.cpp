@@ -1194,6 +1194,11 @@ int main(int argc, char **argv) {
               "Bitmap suite demo did not load all lossless formats");
         check(!s.movie->render(0, {650, 550}).isNull(),
               "Bitmap suite demo did not render");
+        s.open(dir + "/clipped-bitmap-demo.swf");
+        check(s.playable && s.movie->timeline.frames.front().value(1).clipDepth == 2 &&
+                  s.movie->timeline.frames.front().value(2).id == 10 &&
+                  !s.movie->render(0, {650, 550}).isNull(),
+              "Clipped bitmap fixture was not parsed or rendered");
         s.open(dir + "/transform-demo.swf");
         check(s.playable && !s.movie->timeline.frames.empty(), "Transform demo not playable");
         const auto transform = s.movie->timeline.frames.front().value(1).matrix;
