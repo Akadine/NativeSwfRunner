@@ -753,6 +753,82 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             }
             continue;
         }
+        if (code == 13 || code == 62) {
+            const auto id = t.u16();
+            const auto nameLength = t.u8();
+            const auto name = QString::fromUtf8(t.take(nameLength));
+            const auto flags = t.u8();
+            if (!name.isEmpty())
+                fontNames.insert(id, name);
+            QVector<uint16_t> codes;
+            while (t.remaining())
+                codes.push_back((flags & 1) ? t.u16() : t.u8());
+            fontGlyphCodes.insert(id, std::move(codes));
+            assets.push_back({id, "FontInfo", name});
+            continue;
+        }
+        if (code == 11 || code == 33) {
+            const auto id = t.u16();
+            claim(id);
+            placeholders.insert(id);
+            textAssets.insert(id, QStringLiteral("Text"));
+            QString printableCandidate;
+            for (qsizetype start = 2; start < t.data.size();) {
+                const auto end = t.data.indexOf('\0', start);
+                if (end < 0)
+                    break;
+                const auto value = QString::fromUtf8(t.data.constData() + start, end - start);
+                bool printable = !value.isEmpty();
+                for (const auto ch : value)
+                    printable &= ch.isPrint() || ch == '\n' || ch == '\r' || ch == '\t';
+                if (printable && value.size() > printableCandidate.size())
+                    printableCandidate = value;
+                start = end + 1;
+            }
+            if (!printableCandidate.isEmpty())
+                textContent.insert(id, printableCandidate);
+            try {
+                t.rect();
+                t.matrix();
+                const auto glyphBits = t.u8();
+                const auto advanceBits = t.u8();
+                uint16_t fontId = 0;
+                QString content;
+                while (t.remaining()) {
+                    const auto flags = t.u8();
+                    if (!flags)
+                        break;
+                    if (flags & 8)
+                        fontId = t.u16();
+                    if (flags & 4)
+                        color(t, true);
+                    if (flags & 1)
+                        t.u16();
+                    if (flags & 2)
+                        t.u16();
+                    if (flags & 8)
+                        t.u16();
+                    const auto count = t.u8();
+                    const auto codes = fontGlyphCodes.value(fontId);
+                    for (uint8_t i = 0; i < count; ++i) {
+                        const auto glyph = t.ub(glyphBits);
+                        t.sb(advanceBits);
+                        if (glyph < codes.size())
+                            content.append(QChar(codes[int(glyph)]));
+                        else
+                            content.append(QChar(0x25A1));
+                    }
+                    t.align();
+                }
+                if (!content.isEmpty())
+                    textContent.insert(id, content);
+            } catch (const std::exception &e) {
+                warning(QString("DefineText %1 decode failed: %2").arg(id).arg(e.what()));
+            }
+            assets.push_back({id, "Text", textContent.value(id)});
+            warning("Static text rendering uses glyph fallback when outlines are unavailable");
+            continue;
+        }
         if (code == 7 || code == 34 || code == 11 || code == 33 || code == 37) {
             // Register character identity while the corresponding Flash
             // text/button/input classes are still being implemented.
