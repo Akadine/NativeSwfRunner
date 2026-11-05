@@ -1331,6 +1331,17 @@ int main(int argc, char **argv) {
         check(s.movie->morphEdges.value(16).first.size() >= 3 &&
                   s.movie->morphFillColors.contains(16),
               "Gradient morph styles were not decoded");
+        s.open(dir + "/morph-unequal-open-demo.swf");
+        check(s.movie->morphEdges.value(17).first.size() ==
+                      s.movie->morphEdges.value(17).second.size() &&
+                  s.movie->morphEdges.value(17).first.size() >= 6 &&
+                  !s.movie->render(0, {650, 550}).isNull(),
+              "Unequal/open morph edge topology was not resampled");
+        s.open(dir + "/morph-gradient-clipped-demo.swf");
+        check(s.movie->morphFillColors.contains(16) &&
+                  s.movie->timeline.frames.front().value(1).clipDepth == 3 &&
+                  !s.movie->render(0, {650, 550}).isNull(),
+              "Clipped gradient morph fixture was not parsed or rendered");
         s.open(dir + "/interactive-placeholder-demo.swf");
         check(!s.playable && s.paused &&
                   s.movie->warnings.join(" ").contains("Button behavior") &&

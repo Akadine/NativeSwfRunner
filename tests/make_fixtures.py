@@ -266,6 +266,22 @@ gradient_style=bytes([1,0x10])+matrix(0,0)+matrix(0,0)+bytes([1,0,255,0,0,255,0,
 gradient_payload=u16(16)+rect(0,800,0,800)+rect(-200,1200,0,1000)+u32(len(gradient_style)+len(styled_start))+gradient_style+styled_start+styled_end
 gradient_interp=(tag(46,gradient_payload)+tag(26,bytes([22])+u16(1)+u16(16)+matrix(2000,2000)+u16(32768))+tag(1))
 (out/'morph-gradient-demo.swf').write_bytes(swf(movie(gradient_interp)))
+# Unequal and open edge streams verify deterministic resampling without
+# requiring both contours to have the same number of points or a closing edge.
+unequal_start = morph_edges([(0, 0), (800, 0), (800, 800), (0, 800)])
+unequal_end = morph_edges([(0, 0), (500, 0), (900, 400), (700, 900), (200, 700), (-200, 300)])
+unequal_payload = (u16(17) + rect(-200, 900, 0, 900) + rect(-200, 900, 0, 900) +
+                   u32(2 + len(unequal_start)) + bytes([0, 0]) + unequal_start + unequal_end)
+unequal_tags = (tag(46, unequal_payload) +
+                tag(26, bytes([22]) + u16(1) + u16(17) + matrix(2000, 2000) + u16(32768)) + tag(1))
+(out/'morph-unequal-open-demo.swf').write_bytes(swf(movie(unequal_tags)))
+# A gradient morph placed beneath a clip-depth mask exercises the combination
+# of interpolated fill state and display-list clipping.
+clipped_morph_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
+                      tag(46, gradient_payload) +
+                      tag(26, bytes([70]) + u16(1) + u16(1) + matrix(2000, 2000) + u16(3)) +
+                      tag(26, bytes([22]) + u16(2) + u16(16) + matrix(2000, 2000) + u16(32768)) + tag(1))
+(out/'morph-gradient-clipped-demo.swf').write_bytes(swf(movie(clipped_morph_tags)))
 interactive_demo = (tag(9, bytes([24, 34, 52])) + tag(7, u16(20) + bytes([6, 7, 0])) + tag(37, u16(21)) + tag(1))
 (out/'interactive-placeholder-demo.swf').write_bytes(swf(movie(interactive_demo)))
 button2_condition = tag(34, u16(22) + bytes([0, 0, 0, 4, 0, 1, 0, 6, 0, 0, 0])) + tag(1)

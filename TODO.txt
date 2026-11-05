@@ -32,7 +32,7 @@ Remaining test work
 [x] Generated worker restart/error-recovery coverage and full fixture smoke rendering.
 [x] Add a SWF-backed AVM2 fixture for dynamic property resolution and caught exceptions; rethrow/finally cases remain covered directly until a larger ABC fixture is added.
 [ ] Add additional DefineFont2/3 variants, including missing glyphs; DefineFont1, wide tables, multi-glyph runs, and malformed offset tables are covered.
-[ ] Add morph fixtures for style-change records, unequal edge topology, open contours, and clipped gradient/bitmap combinations.
+[ ] Add morph fixtures for style-change and clipped bitmap combinations; unequal/open topology and clipped gradients are covered.
 [ ] Add input fixtures for tab-order traversal, focus transfer, keyboard repeat, and button transitions driven by real SWF events.
 [ ] Add backend audio tests for actual decoded playback, concurrent mixing, SoundChannel transforms, and unsupported codecs.
 [ ] Expand Bubble Tanks checks beyond loading/rendering into movement, shooting, collision, stage transitions, and progress behavior.
