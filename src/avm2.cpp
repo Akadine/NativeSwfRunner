@@ -1,4 +1,5 @@
 #include "avm2.h"
+#include "audio.h"
 #include "logger.h"
 
 #include <QJsonArray>
@@ -1068,7 +1069,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                                return 0.;
                                            }));
                                        eventTargets.push_back(channel);
-                                       channel->set("assetLoaded", avmNumber(sound->get("bytesTotal")) > 0.);
+                                       channel->set("assetLoaded", avmNumber(sound->get("bytesTotal")) > 0. &&
+                                                                    isPlayableSoundFormat(avmString(sound->get("format"))));
                                        sound->set("channel", channel);
                                        const auto loops = values.size() > 1
                                                               ? std::max(0, int(values[1]))

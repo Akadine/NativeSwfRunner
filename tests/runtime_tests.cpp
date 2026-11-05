@@ -42,6 +42,9 @@ int main(int argc, char **argv) {
                   "PCM backend WAV conversion failed");
             pcm.bits = 24;
             check(nsr::makePcmWave(pcm).isEmpty(), "Invalid PCM metadata was accepted");
+            check(nsr::isPlayableSoundFormat("MP3") && nsr::isPlayableSoundFormat("PCM LE") &&
+                      !nsr::isPlayableSoundFormat("codec 1"),
+                  "Sound codec classification failed");
         }
         {
             QImage source(8, 8, QImage::Format_ARGB32_Premultiplied);
@@ -892,6 +895,8 @@ int main(int argc, char **argv) {
             soundAbc.names.resize(2);
             soundAbc.names[1] = "flash.media::Sound";
             nsr::Avm2Interpreter soundInterpreter(soundAbc);
+            soundInterpreter.setSoundAssets({{7, 4}, {13, 2}});
+            soundInterpreter.setSoundFormats({{7, QString("PCM LE")}, {13, QString("codec 1")} });
             nsr::Body soundBody;
             soundBody.locals = 1;
             soundBody.code = QByteArray::fromHex("60014a010048");
@@ -904,6 +909,14 @@ int main(int argc, char **argv) {
             const auto secondChannel = std::get<nsr::AvmObjectPtr>(secondSound->get("channel"));
             check(firstChannel && secondChannel && firstChannel.get() != secondChannel.get(),
                   "Concurrent SoundChannel playback failed");
+            auto unsupportedSound = std::get<nsr::AvmObjectPtr>(soundInterpreter.run(soundBody));
+            unsupportedSound->set("assetId", 13.);
+            nsr::avmCall(unsupportedSound->get("play"), {});
+            const auto unsupportedChannel =
+                std::get<nsr::AvmObjectPtr>(unsupportedSound->get("channel"));
+            check(unsupportedChannel && !nsr::avmTruthy(unsupportedChannel->get("assetLoaded")) &&
+                      nsr::avmString(unsupportedSound->get("format")) == "codec 1",
+                  "Unsupported sound codec was incorrectly marked playable");
             nsr::avmCall(soundObject->get("stop"), {});
             nsr::avmCall(secondSound->get("stop"), {});
             int soundEvents = 0;

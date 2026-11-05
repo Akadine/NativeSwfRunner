@@ -4,6 +4,10 @@
 
 namespace nsr {
 
+bool isPlayableSoundFormat(const QString &format) {
+    return format == QStringLiteral("MP3") || format == QStringLiteral("PCM LE");
+}
+
 QByteArray makePcmWave(const Sound &sound) {
     if ((sound.bits != 8 && sound.bits != 16) || sound.channels == 0 || sound.channels > 8 ||
         sound.rate <= 0. || sound.data.isEmpty())

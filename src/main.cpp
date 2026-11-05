@@ -359,7 +359,7 @@ class Window : public QMainWindow {
         previewBuffers.clear();
     }
     void playSoundPreview(const Sound &sound) {
-        if (sound.format != "MP3" && sound.format != "PCM LE") {
+        if (!isPlayableSoundFormat(sound.format)) {
             log->appendPlainText("Audio preview: unsupported SWF codec " + sound.format);
             return;
         }

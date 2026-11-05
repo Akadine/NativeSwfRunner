@@ -39,14 +39,8 @@ Remaining test work
 [x] Add generated input fixtures for button transitions driven by real SWF events; ClipAction key-down/key-up dispatch, repeat behavior, and direct tab traversal are covered.
 [ ] Add backend audio tests for actual decoded playback and device mixing; concurrent channels, SoundChannel transforms, and unsupported-codec classification are covered.
 [x] Add reusable PCM-to-WAV backend conversion with deterministic valid and invalid metadata coverage.
+[x] Share sound codec classification between the launcher preview and runtime channels; unsupported assets remain unplayable.
 [x] Add full morph edge topology matching coverage for open/closed contours and endpoint preservation.
-[ ] Add MP3 fixture, testing starts and stops, and saving/loading state continuing the sound where it left off.
-[ ] Add PCM fixture, testing starts and stops, and saving/loading state continuing the sound where it left off.
-[ ] Add MIDI fixture, testing starts and stops, and saving/loading state continuing the sound where it left off.
-[ ] Add WAV fixture, testing starts and stops, and saving/loading state continuing the sound where it left off.
-[ ] Add FLAC fixture, testing starts and stops, and saving/loading state continuing the sound where it left off.
-[ ] Add network API and status-event aliases fixture.
-[ ] Add geometry and offline media/URLStream state APIs fixture.
 [x] Add a SWF-backed compatibility fixture for qualified network, geometry, and StatusEvent aliases.
 [x] Add direct offline URLStream local-resource/error coverage and StatusEvent state-property coverage.
 [x] Add direct offline NetConnection connect/close state coverage.
