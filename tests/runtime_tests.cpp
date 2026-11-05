@@ -779,6 +779,18 @@ int main(int argc, char **argv) {
             soundBody.locals = 1;
             soundBody.code = QByteArray::fromHex("60014a010048");
             auto soundObject = std::get<nsr::AvmObjectPtr>(soundInterpreter.run(soundBody));
+            auto secondSound = std::get<nsr::AvmObjectPtr>(soundInterpreter.run(soundBody));
+            secondSound->set("assetId", 7.);
+            nsr::avmCall(soundObject->get("play"), {});
+            nsr::avmCall(secondSound->get("play"), {});
+            const auto firstChannel = std::get<nsr::AvmObjectPtr>(soundObject->get("channel"));
+            const auto secondChannel = std::get<nsr::AvmObjectPtr>(secondSound->get("channel"));
+            check(firstChannel && secondChannel && firstChannel != secondChannel &&
+                      nsr::avmTruthy(firstChannel->get("playing")) &&
+                      nsr::avmTruthy(secondChannel->get("playing")),
+                  "Concurrent SoundChannel playback failed");
+            nsr::avmCall(soundObject->get("stop"), {});
+            nsr::avmCall(secondSound->get("stop"), {});
             int soundEvents = 0;
             soundObject->addEventListener("soundComplete", [&soundEvents](const std::vector<double> &) {
                 ++soundEvents;
