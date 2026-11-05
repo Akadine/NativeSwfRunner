@@ -25,18 +25,19 @@ Remaining runtime work
 
 Remaining test work
 -------------------
-[x] Add compact generated AVM2 SWF and direct opcode coverage for arithmetic, branches, switch, calls, inheritance, interfaces, and super behavior.
-[x] Add generated negative ABC/exception fixture coverage; positive throw/catch/rethrow/finally behavior remains covered by direct AVM2 bodies until a full SWF exception fixture is added.
-[x] Add direct namespace, multiname, slot, getter/setter, and dynamic-property coverage; SWF-backed property-resolution fixtures remain pending.
-[x] Add generated display/event fixture coverage with button metadata and rendered targets; event propagation semantics remain covered by direct interpreter tests.
-[x] Add generated transformed, masked, clipped, nested, invisible, and mouse-disabled display/hit-test coverage.
-[x] Add generated static/editable text content fixtures and an embedded DefineFont2 glyph-outline/DefineText mapping fixture.
-[x] Add generated clipped-bitmap and gradient-flag fixture coverage; styled morph line topology remains pending.
-[x] Add concurrent-channel sound coverage; backend codec/mixer coverage remains pending.
-[x] Add URLLoader local-file success and offline failure coverage; SWF-backed resource fixture wiring remains pending.
-[x] Maintain a generated compatibility corpus covering AVM1, AVM2, text, buttons, video placeholders, and malformed tags; third-party open-SWF expansion remains optional.
-[x] Add worker restart/error-recovery coverage by rerunning a worker after an unknown-command error.
-[ ] Expand the generated SWF corpus across AVM1/AVM2 bytecode, nested timelines, text/font variants, morph styles, filters, audio codecs, malformed tags, and save-state scenarios.
+[x] Generated SWF smoke coverage for AVM1/AVM2, display lists, buttons, text, fonts, morphs, bitmaps, filters, sounds, malformed tags, compressed files, and local resources.
+[x] Direct runtime coverage for namespaces, multinames, slots, accessors, dynamic properties, exceptions, timers, input, focus assignment, filters, sound channels, URL loading, and save-state restoration.
+[x] Generated DefineFont2 glyph-outline and DefineText glyph-index mapping coverage.
+[x] Generated morph edge, styled-fill, gradient, clipped-bitmap, and button-condition fixtures.
+[x] Generated worker restart/error-recovery coverage and full fixture smoke rendering.
+[ ] Add SWF-backed AVM2 fixtures for property resolution and throw/catch/rethrow/finally execution; direct interpreter coverage already exists.
+[ ] Add DefineFont1 and additional DefineFont2/3 variants, including wide code tables, multi-glyph runs, missing glyphs, and malformed offset tables.
+[ ] Add morph fixtures for style-change records, unequal edge topology, open contours, and clipped gradient/bitmap combinations.
+[ ] Add input fixtures for tab-order traversal, focus transfer, keyboard repeat, and button transitions driven by real SWF events.
+[ ] Add backend audio tests for actual decoded playback, concurrent mixing, SoundChannel transforms, and unsupported codecs.
+[ ] Expand Bubble Tanks checks beyond loading/rendering into movement, shooting, collision, stage transitions, and progress behavior.
+[ ] Add SWF-backed compatibility fixtures for portable media, network, geometry, and StatusEvent aliases.
+[ ] Expand the generated corpus with larger AVM1/AVM2 programs, nested timelines, save-state checkpoints, and additional malformed resources.
 
 Validation command
 ------------------
