@@ -1382,6 +1382,12 @@ int main(int argc, char **argv) {
                 malformed = true;
             }
             check(malformed, "Malformed ActionRecord payload was accepted");
+            nsr::Session actionSession;
+            actionSession.tick = 3;
+            const auto navigation = nsr::Movie::decodeActionRecords(QByteArray::fromHex("0604"));
+            check(actionSession.executeActionRecords(navigation) && actionSession.tick == 4 &&
+                      !actionSession.paused,
+                  "Decoded AVM1 navigation actions did not execute outside frame scripts");
         }
         s.open(dir + "/text-placeholder-demo.swf");
         check(!s.playable && s.paused &&

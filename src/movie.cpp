@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
+#include <QFont>
 #include <QLinearGradient>
 #include <QRadialGradient>
 #include <algorithm>
@@ -445,8 +446,9 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 p.colorAdd = transform.add;
             }
             if (flags & 16) {
-                if (t.u16())
-                    warning("Morph ratios are not implemented");
+                p.morphRatio = t.u16() / 65535.;
+                if (p.morphRatio > 0 && !placeholders.contains(p.id))
+                    warning("Morph-shape interpolation is not implemented");
             }
             if (flags & 32)
                 t.cstring();
@@ -809,6 +811,9 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
         const auto isText = kind == "Text" || kind == "EditText";
         p.setBrush(isText ? QColor(25, 35, 48, 235) : QColor(90, 45, 120, 180));
         p.setPen(QColor(230, 210, 255));
+        QFont fallbackFont(QStringLiteral("Sans Serif"), isText ? 11 : 9);
+        fallbackFont.setStyleHint(QFont::SansSerif);
+        p.setFont(fallbackFont);
         p.drawRect(QRectF(0, 0, 240, isText ? 56 : 32));
         const auto content = textContent.value(id);
         p.drawText(QRectF(6, 4, 228, isText ? 48 : 24),

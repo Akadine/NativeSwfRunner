@@ -32,6 +32,7 @@ struct Placement {
     double alpha = 1;
     uint8_t blendMode = 0;
     uint16_t clipDepth = 0;
+    double morphRatio = 0;
     QVector3D colorMul{1, 1, 1};
     QVector3D colorAdd{0, 0, 0};
     uint64_t birth = 0;

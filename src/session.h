@@ -57,9 +57,11 @@ class Session {
     }
     void save(const QString &path) const;
     void restore(const QString &path);
+    // Execute the portable subset of AVM1 records used by frame, clip, and
+    // button actions. Event binding supplies the record group at dispatch time.
+    bool executeActionRecords(const QVector<ActionRecord> &records);
 
   private:
-    bool executeActionRecords(const QVector<ActionRecord> &records);
     bool runFrameScript(uint64_t frame);
     double fractional = 0;
     std::deque<InputEvent> input;
