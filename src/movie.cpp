@@ -1159,9 +1159,17 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                                   : QStringLiteral("%1 %2")
                                         .arg(kind.isEmpty() ? QStringLiteral("Flash asset") : kind)
                                         .arg(id);
-        p.drawText(QRectF(6, 4, 228, isText ? 48 : 24),
-                   Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap,
-                   content.isEmpty() ? fallback : content);
+        const auto displayText = content.isEmpty() ? fallback : content;
+        if (isText && !content.isEmpty()) {
+            QPainterPath glyphs;
+            const auto lines = content.split('\n');
+            for (int line = 0; line < lines.size(); ++line)
+                glyphs.addText(QPointF(6, 18 + line * 14), fallbackFont, lines[line]);
+            p.drawPath(glyphs);
+        } else {
+            p.drawText(QRectF(6, 4, 228, isText ? 48 : 24),
+                       Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, displayText);
+        }
         p.restore();
     }
 }

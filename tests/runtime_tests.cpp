@@ -1419,7 +1419,8 @@ int main(int argc, char **argv) {
         s.open(dir + "/text-placeholder-demo.swf");
         check(!s.playable && s.paused &&
                   s.movie->warnings.join(" ").contains("Static text rendering") &&
-                  s.movie->textContent.value(30) == "Static Demo",
+                  s.movie->textContent.value(30) == "Static Demo" &&
+                  !s.movie->render(0, {650, 550}).isNull(),
               "Text placeholder demo content was not retained");
         s.open(dir + "/edit-text-demo.swf");
         check(s.movie->textContent.value(31) == "Bubble Tanks" &&
