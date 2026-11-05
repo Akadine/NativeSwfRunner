@@ -1,6 +1,6 @@
 # Native SWF Runner
 
-A C++ desktop runner and an incremental, Lightspark-derived SWF library called **FlashLite**. This is an early development build, not a general-purpose Flash replacement. **Bubble Tanks loads for inspection but is not playable yet.** Most interactive Flash games still need runtime features that are not implemented.
+A C++ desktop runner and an incremental, Lightspark-derived SWF library called **FlashLite**. This is an early development build, not a general-purpose Flash replacement. **Bubble Tanks currently reaches smoke-test checkpoints but is not fully playable yet.** Most interactive Flash games still need broader runtime coverage.
 
 ## Run on this machine
 
@@ -21,7 +21,7 @@ Use **File → Open SWF**, or drag a local SWF onto the window. Supported movies
 
 Every open, restart, and state restore creates a new LLVM JIT and compiles supported ActionScript methods directly into memory. No compiled SWF code, generated C++, object files, or compilation cache is written to disk. Closing releases both native code and decoded assets. The application's ordinary CMake build files are separate from runtime SWF compilation.
 
-F5 saves state and F8 restores it while the movie is paused. Current states cover deterministic timeline/session data: source path and SHA-256, timeline tick, fractional frame time, speed, resolution, pause state, and pause reason. Unsupported movies can save a `timeline` state while paused; it restores the frame and runner settings, but cannot restore ActionScript objects or gameplay progress yet. A future runtime can call `Session::pause(PauseReason::Game)` and attach a native runtime snapshot at the same save point. States do not contain compiled code.
+F5 saves state and F8 restores it while the movie is paused. States contain the source path and SHA-256, timeline tick, fractional frame time, speed, resolution, pause state, pause reason, queued input, timers, pending events, deterministic random state, AVM2 heap/display snapshots, retained event targets, and active sound-channel metadata. Unsupported movies can save a `timeline` state while paused, but cannot restore ActionScript gameplay objects. States do not contain compiled code.
 
 Interactive game states (script objects, event queues, timers, active sounds) require the full runtime and are **not** implemented. Preview mode still cannot save because it is an asset/timeline inspection mode rather than a game session.
 
@@ -44,14 +44,14 @@ Interactive game states (script objects, event queues, timers, active sounds) re
   shell routes records to the diagnostics dock and status bar; **Options → Write log file…**
   enables an optional file sink. The FlashLite library remains independent of this logger.
 - Vector shape definitions 1–4, solid/gradient fills, basic strokes, JPEG/PNG/GIF bitmap tags, JPEG alpha, lossless bitmap tags, nested sprites, basic placement/removal, and alpha transforms.
-- Sound definition extraction and in-memory MP3 preview. Gameplay sound scheduling is not implemented.
+- Sound definition extraction, local asset lookup, playback scheduling, looping, completion callbacks, channel position, and transforms. A platform audio mixer and complete codec backend are still pending.
 - ABC structural parsing and a small native compiler for straight-line numeric methods, stack/local operations, constants, and arithmetic. Unsupported bytecode is rejected explicitly; it is never silently treated as a no-op or run through another player's interpreter.
 - AVM2 rejection coverage grouped by opcode and owning class is shown in the diagnostics pane and `--inspect` output. The interpreter also handles aligned `lookupswitch` control flow with bounded execution.
 - Bounds/resource checks, unsupported-feature reporting, and regression tests.
 
 ## Remaining compatibility work
 
-The current FlashLite extraction is a starting point. Broad game compatibility requires ActionScript object/class semantics, full bytecode verification, branches and calls, built-in Flash classes, text/font rendering, buttons and input events, masks, filters, morphing, audio scheduling, and script-aware save states. Timeline loop and replacement semantics also need a larger compatibility corpus. There is no demonstrated speed advantage over Ruffle yet.
+The remaining compatibility work is concentrated in SWF-backed AVM2 fixture coverage, ClipAction/button-action execution, static text glyph/font rendering, morph interpolation, broader local-resource cases, concurrent/backend audio behavior, per-target keyboard focus routing, and a larger open-SWF corpus. There is no demonstrated speed advantage over Ruffle yet.
 
 Bubble Tanks inspection: SWF 10, 650×550, 50 FPS, 883 decoded shapes, 34 bitmaps, 622 sprite definitions, 22 sounds, and 4,416 ABC methods. The current compiler accepts 26 of those methods and rejects 4,390. Loading assets is not equivalent to running these methods or playing the game.
 

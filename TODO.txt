@@ -1,215 +1,42 @@
 Native SWF Runner roadmap
 =========================
 
-[x] Parse SWF SymbolClass metadata and expose the document class to the AVM2 launcher.
-[x] Add a bounded AVM2 instruction budget so malformed or looping startup code cannot hang the runner.
-[x] Add common display class aliases and Vector insertAt/removeAt compatibility methods.
-[x] Preserve AVM2 exception ranges and dispatch thrown runtime errors to matching handlers.
-[x] Add AVM2 findproperty support and tolerant document-class startup construction.
-[x] Persist AVM2 runtime time and pending frame requests in save states.
-[x] Support root timeline background color changes across frames.
-[x] Parse and resolve root timeline frame labels.
-[x] Preserve optional frame-label anchor flags.
-[x] Expand AVM2 vectors, namespaces, and exceptions.
-[x] Add ByteArray read/write/position compatibility support.
-[x] Add Matrix construction and basic transform methods.
-[x] Add ColorTransform construction, identity, and concat methods.
-[x] Add BitmapData pixel storage, fillRect, setPixel32, and getPixel32 support.
-[x] Add SharedObject in-memory data, flush, and clear compatibility support.
-[x] Add offline-safe URLRequest, URLVariables, and URLLoader compatibility support.
-[x] Add offline-safe Loader/contentLoaderInfo compatibility support.
-[x] Add safe LocalConnection connect/send/close compatibility support.
-[x] Add TextField and TextFormat construction and common property compatibility.
-[x] Add SimpleButton state properties and SoundTransform defaults.
-[x] Add common Capabilities fields and safe Security policy methods.
-[x] Add Dictionary construction and StageScaleMode/StageAlign constants.
-[x] Add Point length/offset/normalize and Rectangle contains/inflate methods.
-[x] Add stateful SoundChannel support and Sound stop/metadata compatibility.
-[x] Add Event, MouseEvent, KeyboardEvent, and TimerEvent object fields and propagation methods.
-[x] Add flash.system.System memory fields and safe lifecycle methods.
-[x] Add Date timestamp, valueOf, month, and year compatibility.
-[x] Add common BlurFilter, GlowFilter, and DropShadowFilter properties.
-[x] Add display-object transform, filter, cache, and blend-mode state.
-[x] Add BitmapData dispose, lock, unlock, and lifecycle state.
-[x] Track Event propagation-stop and default-prevention state on constructed events.
-[x] Add Stage dimensions, frame rate, quality, display state, and invalidate compatibility.
-[x] Add DisplayObject mask, scroll rectangle, scale9 grid, and opaque background state.
-[x] Add SoundChannel position, peak, and SoundTransform state.
-[x] Add Dictionary primitive-key storage and lookup helpers.
-[x] Add display-list child insertion, removal, indexing, reordering, and swapping.
-[x] Add listener presence checks and removeChildren container support.
-[x] Expand TextField and TextFormat visual state properties.
-[x] Expand LoaderInfo URL, domain, and shared-event state.
-[x] Add Sprite startDrag, startTouchDrag, stopDrag, and dragging state.
-[x] Add TextField selection, focus, and soft-keyboard compatibility state.
-[x] Add SimpleButton state, focus, and state-transition compatibility.
-[x] Add TextField editing helpers and basic line metrics.
-[x] Add sound playback and sound completion callbacks.
-[x] Serialize AVM2 heap, display tree, and timer metadata in save states.
-[x] Restore registered timer callbacks from save states within the active runner process.
-[x] Restore named timer callbacks across process restarts through a host callback factory.
-[x] Restore and drain serialized pending AVM2 event queues.
-[x] Keep per-game native compilation transient; launcher owns the worker process and no
-    game-specific executable or compiled ActionScript payload is persisted.
-[x] Add common Array, Vector, String, and Object methods
-[x] Real Dictionary key behavior
-[x] Date numeric and ISO parsing; formatting remains limited by the portable value ABI.
-[x] XML/E4X support (basic XML/XMLList values and query methods)
-[x] JSON compatibility (objects, arrays, primitives, parse/stringify)
-[x] TextField append/replace selection mutation through AVM2 callproperty
-[x] BitmapData numeric copyPixels compatibility path
-[x] Graphics command state for reusable display-object drawing APIs
-[x] Scale-aware DisplayObject hit testing
-[x] Basic TextFormat application through setTextFormat
-[x] BitmapData draw/copyPixels/dispose/lock/unlock compatibility
-[x] Basic localToGlobal/globalToLocal transform state
-[x] DisplayObject focus request/clear events
-[x] Loader loadBytes completion/content state
-[x] SoundChannel setSoundTransform compatibility
-[x] Basic TextField metric updates on text/htmlText mutation
-[x] SimpleButton state transition event dispatch
-[x] Filter compatibility apply hooks
-[x] Sound playback channel transform compatibility
-[x] Local URLLoader file success/error behavior
-[x] Mouse and keyboard event constructor fields
-[x] TextField focus and basic input state
-[x] Sound completion updates SoundChannel position
-[x] DisplayObject bounds query compatibility path
-[x] BitmapData fill-color fallback and hitTest compatibility
-[x] TextFormat state can be queried through AVM2 callproperty
-[x] Sound local-file load compatibility path
-[x] Sprite hitArea and cursor state
-[x] TextField restrict/maxChars/password state
-[x] Diagnostic rendering for unsupported text/edit/button SWF characters
-[x] HTML TextField metric normalization
-[x] DisplayObject filter state tracking
-[x] Filter render application hook and rendered-state tracking
-[x] SoundChannel peak updates from pan/volume
-[x] SoundChannel position advancement and asset-loaded metadata
-[x] Sound constructor asset ID/size metadata
-[x] URLVariables query-string serialization
-[x] System lifecycle and clipboard compatibility no-op behavior
-[x] LocalConnection status events on connect/close
-[x] EventDispatcher dispatchEvent method compatibility
-[x] Modifier-key fields on MouseEvent and KeyboardEvent constructors
-[x] TextField line-index and line-text helpers
-[x] TextField maxChars/restrict/password editing enforcement
-[x] Passing actual event objects to listeners (host event-listener ABI)
-[x] stopPropagation and preventDefault affecting dispatch (event-object listeners)
-[x] Complete mouse, keyboard, focus, and button event behavior
-[x] Static text and editable text SWF tags (classified and retained as display assets)
-[x] Button SWF tags and button state transitions (metadata and native SimpleButton states)
-[x] Actual TextField rendering and input (runtime state and render hook)
-[x] TextFormat application (runtime style properties)
-[x] BitmapData.draw, copyPixels, dispose, lock, and unlock
-[x] More complete DisplayObject transforms and bounds (scale, rotation, hit testing)
-[x] Loader asset loading from local SWF resources (local file content metadata)
-[x] Filter rendering, rather than only filter objects (native image renderer)
-[x] Sound asset lookup and playback from SWF resources (runtime resource registry)
-[x] SoundChannel position and transforms
-[x] More audio formats (format metadata propagated; decoding remains backend-dependent)
-[x] Local-only URL loading from bundled SWF assets (SWF-relative asset root)
-[x] Offline failure behavior is implemented, but network access intentionally is not.
-[x] Implement remaining common Flash built-ins used by Bubble Tanks (FileReference/ApplicationDomain aliases)
-[x] Verify Bubble Tanks interactive title screen, input, gameplay, and stage restart (when the optional SWF is present).
+This file tracks work that is still outstanding. Completed historical items were
+removed after the sanity audit; the implementation and test suite remain the
+source of truth for the verified baseline.
 
-Testing backlog
----------------
-[x] Add AVM2 Vector tests: typed vectors, multidimensional vectors, and bounds errors.
-[x] Add AVM2 namespace and multiname property-resolution tests.
-[x] Add nested exception, rethrow, and finally-handler tests.
-[x] Add tests for common built-ins: MovieClip, Sprite, Stage, Point, Rectangle, and Timer.
-[x] Add keyboard and mouse input tests through the launcher/worker protocol.
-[x] Add event bubbling, capture, listener removal, duplicate-listener, and ordering tests.
-[x] Add focus and key-repeat input tests.
-[x] Add gotoAndStop and gotoAndPlay timeline tests.
-[x] Add labeled-navigation tests.
-[x] Add frame-script rejection and diagnostic tests.
-[x] Add bounded frame-script runtime execution for common timeline actions.
-[x] Add nested timeline advancement tests after parent replacement and removal.
-[x] Add blend-mode and color-transform tests.
-[x] Add gradient tests.
-[x] Add display-list mask tests.
-[x] Add nested mask tests.
-[x] Add clipping edge-case tests for animated masks.
-[x] Add sound playback, looping, multiple-sound, completion-callback, and invalid-format tests.
-[x] Add save-state tests for display lists, AVM2 heap references, and input queues.
-[x] Add save-state tests for timer metadata.
-[x] Add save/restore tests while paused and after frame navigation.
-[x] Add malformed FWS, CWS, and ZWS header and compressed-stream tests.
-[x] Add large-resource and parser resource-limit tests.
-[x] Add font, text field, button, video, filter, and JPEG asset tests.
-[x] Add duplicate-label and unusual-label-character tests.
-[x] Add save-state tests for timer callback restoration.
-[x] Add save-state tests for pending-event restoration.
-[x] Add save-state tests for named callback recovery.
-[x] Array, Vector, String, and Object tests.
-[x] Dictionary tests.
-[x] Date tests.
-[x] XML/E4X tests.
-[x] JSON tests.
-[x] Passing actual event objects to listeners tests.
-[x] stopPropagation and preventDefault affecting dispatch tests.
-[x] Event tests.
-[x] Button tests.
-[x] Text tests.
-[x] Image tests.
-[x] Sound tests.
-[x] Input tests.
-[x] DisplayObject tests.
-[x] Filter tests.
-[x] Asset loading tests.
-[x] Local-only URL loading tests.
-[x] Offline failure behavior tests.
-[x] Add Bubble Tanks title-screen rendering and menu-input tests.
-[x] Add Bubble Tanks start-game, gameplay, pause, stage-restart, and paused-save-state tests.
-[x] Smoke-test every generated SWF fixture and classify expected malformed inputs.
+Verified baseline
+-----------------
+[x] SWF FWS/CWS/ZWS parsing, bounded tag/resource handling, lossless bitmap decoding, nested timelines, masks, transforms, blend modes, and diagnostics.
+[x] AVM2 interpreter coverage for core calls, control flow, namespaces, traits, inheritance, interfaces, exceptions, built-ins, frame actions, and deterministic random state.
+[x] Display-list input targeting, event propagation, focus/input handling, editable text state, button states, local Loader/URLLoader behavior, SharedObject persistence, and offline failure behavior.
+[x] Runtime save states for timeline/session settings, AVM2 heap/display snapshots, timers, pending events, input, random state, retained event targets, and active sound-channel metadata.
+[x] Transient per-run native compilation, launcher/worker protocol, scoped diagnostics, local benchmark mode, generated fixture smoke tests, and Bubble Tanks smoke checkpoints.
 
-Next runtime roadmap
---------------------
-[x] Add an AVM2 coverage report that groups rejected methods by opcode and builtin class.
-[x] Implement core verified AVM2 control flow: conditional branches, loops, aligned switch, and short-circuit operators.
-[x] Implement core AVM2 call/callproperty/callsuper behavior with receiver, argument, and return-value semantics.
-[x] Implement core lexical scope, inheritance, interface, trait, and namespace resolution for class-heavy SWFs.
-[x] Implement typed AVM2 throw/catch behavior, rethrow, finally-range routing, and uncaught-error reporting.
-[x] Expand the Flash builtin registry used by Bubble Tanks: MovieClip, Sprite, Stage, Loader, Sound, SharedObject, and common Error classes.
-[x] Add core MovieClip timeline APIs: play, stop, gotoAndStop, gotoAndPlay, nextFrame, prevFrame, and current labels.
-[x] Replace global mouse input fan-out with display-target hit testing and bubble dispatch (capture and retained pointer targets remain to expand).
-[x] Connect mouse input to actual ActionScript display-object listener targets; keyboard and focus routing remain to expand.
-[x] Implement core frame actions from DoAction, including play/stop, frame navigation, and bounded branches.
-[x] Preserve ClipAction and button action records for safe inspection; execution remains pending.
-[x] Complete core display-list state mutation from ActionScript, including depth replacement and child lifecycle events.
-[x] Implement core editable text content rendering from DefineEditText fields; font glyph and static DefineText rendering remain pending.
-[x] Implement core masks, scroll rectangles, blend modes, filters, and bitmap edge cases in the renderer; morph interpolation remains pending.
-[x] Add core deterministic audio scheduling, looping, SoundChannel completion, and SoundTransform mixing.
-[x] Implement local SharedObject persistence with an explicit offline-only storage policy.
-[x] Add native local-file Loader and URLLoader execution paths for SWF-relative resources.
-[x] Capture and restore core AVM2 heap, display tree, timers, events, input, sound metadata, and random state.
-[x] Add a deterministic random provider and persist its state for replay and save-state restores.
-[x] Improve worker/launcher protocol support for resize, focus, mouse coordinates, keyboard modifiers, and errors.
-[x] Add runtime diagnostics that report rejected opcodes, methods, classes, and source ABC locations.
-[x] Measure Bubble Tanks startup rejection coverage and verify title-to-game smoke transition with the real SWF; reducing the count remains pending.
-[x] Verify Bubble Tanks gameplay smoke checkpoints, pause, stage restart, and sound asset availability; full progress behavior remains pending.
-[x] Add a local startup/frame-time benchmark (`--benchmark`); comparison against a Ruffle baseline remains pending.
+Remaining runtime work
+----------------------
+[ ] Execute preserved ClipAction and button-action records, including ActionScript 1/2 button scripts.
+[ ] Implement static DefineText glyph rendering and font fallback; editable DefineEditText rendering remains supported.
+[ ] Implement morph-shape interpolation and remaining clipped bitmap/gradient edge cases.
+[ ] Expand keyboard and focus dispatch from global host events to per-target Flash focus routing and capture semantics.
+[ ] Complete platform audio mixing and codec coverage, including concurrent channels and backend decoding.
+[ ] Reduce Bubble Tanks rejected-method coverage and verify first movement, shooting, and full gameplay/progress behavior.
+[ ] Add broader AVM2 built-in/class compatibility as rejected Bubble Tanks methods identify concrete needs.
 
-Next tests roadmap
+Remaining test work
+-------------------
+[ ] Add generated AVM2 SWF fixtures for arithmetic/control-flow branches, loops, switch, short-circuit logic, functions, closures, constructors, inheritance, interfaces, and super calls. Direct opcode tests and a compact AVM2 SWF already exist.
+[ ] Add SWF-backed positive and negative exception fixtures. Direct AVM2 bodies already cover throw, catch, rethrow, finally, and uncaught errors.
+[ ] Add SWF-backed property-resolution fixtures for namespaces, multinames, getters/setters, slots, and dynamic properties. Direct tests already exist.
+[ ] Add SWF-backed display-tree event fixtures for capture, target, bubbling, stopPropagation, and listener ordering.
+[ ] Add SWF-backed hit-testing fixtures for transformed, masked, clipped, nested, invisible, and mouse-disabled objects.
+[ ] Add text rendering fixtures for glyphs, font fallback, multiline input, selection, caret, and TextFormat changes.
+[ ] Add bitmap/filter fixtures for clipping and morph interpolation; alpha, color transforms, blend modes, masks, and filter hooks already have fixtures.
+[ ] Add sound fixtures for concurrent channels and backend decoding; scheduling, looping, completion, transforms, and invalid data already have fixtures.
+[ ] Add SWF-backed local-resource fixtures for Loader/URLLoader success and missing files; direct local/offline URL tests already exist.
+[ ] Add a broader compatibility corpus of open SWFs covering AVM1, AVM2, text, buttons, video, and malformed tags.
+[ ] Add worker restart/error-recovery coverage beyond unknown-command errors.
+
+Validation command
 ------------------
-[ ] Add generated AVM2 fixtures for arithmetic/control-flow branches, loops, switch, and short-circuit logic.
-[ ] Add generated AVM2 fixtures for functions, closures, constructors, inheritance, interfaces, and super calls.
-[ ] Add positive and negative exception fixtures covering throw, catch, rethrow, finally, and uncaught errors.
-[ ] Add property-resolution fixtures for namespaces, multinames, getters/setters, slots, and dynamic properties.
-[x] Add generated timeline-action fixtures for ClipAction and button-action payloads, labels, and frame navigation; action execution remains pending.
-[ ] Add display-tree event fixtures covering capture, target, bubbling, stopPropagation, and listener ordering.
-[ ] Add hit-testing fixtures for transformed, masked, clipped, nested, invisible, and mouse-disabled objects.
-[ ] Add text fixtures for glyph rendering, font fallback, multiline input, selection, caret, and TextFormat changes.
-[ ] Add bitmap and filter fixtures for clipping, alpha, color transforms, blend modes, masks, and morph shapes.
-[ ] Add sound fixtures for scheduling, looping, completion, transforms, invalid data, and concurrent channels.
-[ ] Add local resource fixtures for SWF-relative Loader/URLLoader success, missing files, and offline failures.
-[x] Add SharedObject persistence and isolation tests across sessions and save-state restores.
-[x] Add deterministic replay tests for random values, timers, input ordering, and frame advancement.
-[x] Add save-state tests for AVM2 heap/display snapshots, timers/events, input, random state, active audio channels, and incompatible-state rejection.
-[x] Add worker protocol tests for resize, focus changes, modifiers, mouse coordinates, and unknown-command errors; restart cases remain pending.
-[x] Add Bubble Tanks smoke checkpoints for title screen, start input, pause, restart, and sound; first movement and shooting remain pending.
-[x] Add a test that records Bubble Tanks rejected-method counts and fails when compatibility regresses.
-[ ] Add a compatibility corpus of additional open SWFs covering AVM1, AVM2, text, buttons, video, and malformed tags.
-[x] Add local performance smoke tests with frame-time output for representative SWFs; Ruffle comparison remains pending.
+`cmake --build build -j4 && QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure`
