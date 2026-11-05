@@ -198,7 +198,7 @@ Next tests roadmap
 [ ] Add generated AVM2 fixtures for functions, closures, constructors, inheritance, interfaces, and super calls.
 [ ] Add positive and negative exception fixtures covering throw, catch, rethrow, finally, and uncaught errors.
 [ ] Add property-resolution fixtures for namespaces, multinames, getters/setters, slots, and dynamic properties.
-[ ] Add timeline-action fixtures for DoAction, ClipAction, button actions, labels, and frame navigation.
+[x] Add generated timeline-action fixtures for ClipAction and button-action payloads, labels, and frame navigation; action execution remains pending.
 [ ] Add display-tree event fixtures covering capture, target, bubbling, stopPropagation, and listener ordering.
 [ ] Add hit-testing fixtures for transformed, masked, clipped, nested, invisible, and mouse-disabled objects.
 [ ] Add text fixtures for glyph rendering, font fallback, multiline input, selection, caret, and TextFormat changes.

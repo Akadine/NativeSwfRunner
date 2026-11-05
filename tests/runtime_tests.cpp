@@ -1206,7 +1206,9 @@ int main(int argc, char **argv) {
                   s.movie->warnings.join(" ").contains("EditText rendering"),
               "Interactive placeholder demo was not classified correctly");
         check(!s.movie->buttonAssets.isEmpty() &&
-                  s.movie->buttonActions.contains(*s.movie->buttonAssets.cbegin()),
+                  s.movie->buttonActions.contains(*s.movie->buttonAssets.cbegin()) &&
+                  s.movie->buttonActions.value(*s.movie->buttonAssets.cbegin()) ==
+                      QByteArray("button-action"),
               "Button action records were not preserved");
         // Bubble Tanks is an optional, proprietary demo asset. When it is
         // present in the repository's SWFs directory, exercise the same
@@ -1262,6 +1264,10 @@ int main(int argc, char **argv) {
                       "Bubble Tanks stage restart render failed");
             }
         }
+        s.open(dir + "/clip-action-demo.swf");
+        check(s.playable && s.movie->clipActions.contains(1) &&
+                  s.movie->clipActions.value(1) == QByteArray("clip-action"),
+              "ClipAction payload was not preserved");
         s.open(dir + "/text-placeholder-demo.swf");
         check(!s.playable && s.paused &&
                   s.movie->warnings.join(" ").contains("Static text rendering"),
