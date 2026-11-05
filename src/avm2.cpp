@@ -3326,6 +3326,34 @@ size_t Avm2Interpreter::dispatchPointerEvent(const QString &event, double x, dou
     return delivered;
 }
 
+bool Avm2Interpreter::focusNext(bool reverse) const {
+    if (eventTargets.empty())
+        return false;
+    int current = -1;
+    for (int i = 0; i < int(eventTargets.size()); ++i)
+        if (eventTargets[size_t(i)] && avmTruthy(eventTargets[size_t(i)]->get("focused"))) {
+            current = i;
+            break;
+        }
+    const int count = int(eventTargets.size());
+    for (int step = 1; step <= count; ++step) {
+        int index = current < 0 ? (reverse ? count - step : step - 1)
+                                : (current + (reverse ? -step : step) + count * 2) % count;
+        const auto &candidate = eventTargets[size_t(index)];
+        if (!candidate || !avmTruthy(candidate->get("tabEnabled")) ||
+            !avmTruthy(candidate->get("visible")))
+            continue;
+        if (current >= 0 && eventTargets[size_t(current)]) {
+            eventTargets[size_t(current)]->set("focused", false);
+            eventTargets[size_t(current)]->dispatchEvent("focusOut");
+        }
+        candidate->set("focused", true);
+        candidate->dispatchEvent("focusIn");
+        return true;
+    }
+    return false;
+}
+
 void Avm2Interpreter::queueGlobalEvent(QString event, std::vector<double> arguments) const {
     if (event.isEmpty() || pendingEvents.size() >= 4096)
         return;

@@ -11,7 +11,7 @@ Verified baseline
 [x] Embedded DefineFont/DefineFont2/3 glyph outlines, glyph-code tables, DefineText mapping, and bounded malformed-font diagnostics.
 [x] Morph bounds, styled fills, gradient/bitmap fills, unequal/open edge topology resampling, and clipped gradient/bitmap display-list rendering.
 [x] AVM2 interpreter coverage for core calls, control flow, namespaces, traits, inheritance, interfaces, exceptions, built-ins, frame actions, and deterministic random state.
-[x] Display-list input targeting, event propagation, focus/input handling, editable text state, button states, local Loader/URLLoader behavior, SharedObject persistence, and offline failure behavior.
+[x] Display-list input targeting, event propagation, focus/tab handling, editable text state, button states, local Loader/URLLoader behavior, SharedObject persistence, and offline failure behavior.
 [x] Runtime save states for timeline/session settings, AVM2 heap/display snapshots, timers, pending events, input, random state, retained event targets, and active sound-channel metadata.
 [x] Transient per-run native compilation, launcher/worker protocol, scoped diagnostics, local benchmark mode, generated fixture smoke tests, and Bubble Tanks smoke checkpoints.
 
@@ -20,7 +20,7 @@ Remaining runtime work
 [x] Complete state-specific ClipAction/button condition filtering; ClipAction and DefineButton2 records parse condition masks for enter-frame, mouse, and keyboard events, with legacy/raw records retaining a safe fallback.
 [x] Parse embedded DefineFont2/3 glyph outlines and map DefineText glyph indices without relying on system font substitution; malformed font records retain a bounded fallback path.
 [ ] Complete full morph edge topology matching; closed paths with unequal point counts now resample deterministically, while style-change topology remains separate work.
-[ ] Complete keyboard focus capture and tab-order semantics; focused-target routing and global fallback are implemented.
+[x] Complete keyboard focus capture and tab-order semantics; focused-target routing, forward/reverse traversal, and global fallback are implemented.
 [ ] Expand platform codec support beyond MP3/PCM and connect runtime SoundChannel starts/stops to the backend mixer; concurrent metadata and launcher preview mixing are implemented.
 [ ] Reduce Bubble Tanks rejected-method coverage and verify first movement, shooting, and full gameplay/progress behavior.
 [ ] Implement behavior-specific APIs for portable media, network, geometry, and status-event aliases; class aliases are present.
@@ -35,7 +35,7 @@ Remaining test work
 [x] Add a SWF-backed AVM2 fixture for dynamic property resolution and caught exceptions; rethrow/finally cases remain covered directly until a larger ABC fixture is added.
 [ ] Add additional DefineFont2/3 variants, including missing glyphs; DefineFont1, wide tables, multi-glyph runs, and malformed offset tables are covered.
 [x] Add morph fixtures for style-change and clipped bitmap combinations; unequal/open topology and clipped gradients are covered.
-[ ] Add input fixtures for tab-order traversal, focus transfer, keyboard repeat, and button transitions driven by real SWF events.
+[ ] Add generated input fixtures for tab-order traversal, keyboard repeat, and button transitions driven by real SWF events; direct runtime traversal and state tests are covered.
 [ ] Add backend audio tests for actual decoded playback, concurrent mixing, SoundChannel transforms, and unsupported codecs.
 [ ] Expand Bubble Tanks checks beyond loading/rendering into movement, shooting, collision, stage transitions, and progress behavior.
 [ ] Add SWF-backed compatibility fixtures for portable media, network, geometry, and StatusEvent aliases.

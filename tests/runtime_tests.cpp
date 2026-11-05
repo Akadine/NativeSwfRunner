@@ -905,6 +905,27 @@ int main(int argc, char **argv) {
             check(displayInterpreter.dispatchGlobalEvent("keyDown", {65.}) == 1 && focusedKeys == 1 &&
                       unfocusedKeys == 0,
                   "Keyboard input was not routed to the focused target");
+            spriteObject->set("tabEnabled", true);
+            secondSprite->set("tabEnabled", true);
+            spriteObject->set("visible", true);
+            secondSprite->set("visible", true);
+            spriteObject->set("focused", true);
+            secondSprite->set("focused", false);
+            int focusIn = 0, focusOut = 0;
+            secondSprite->addEventListener("focusIn", [&focusIn](const std::vector<double> &) {
+                ++focusIn;
+                return 0.;
+            });
+            spriteObject->addEventListener("focusOut", [&focusOut](const std::vector<double> &) {
+                ++focusOut;
+                return 0.;
+            });
+            check(displayInterpreter.focusNext() && !nsr::avmTruthy(spriteObject->get("focused")) &&
+                      nsr::avmTruthy(secondSprite->get("focused")) && focusIn == 1 && focusOut == 1,
+                  "Tab focus traversal did not transfer focus");
+            check(displayInterpreter.focusNext(true) && nsr::avmTruthy(spriteObject->get("focused")) &&
+                      !nsr::avmTruthy(secondSprite->get("focused")),
+                  "Reverse tab focus traversal failed");
             check(spriteObject && spriteObject->contains("graphics") &&
                       spriteObject->contains("hitTestPoint") && spriteObject->contains("transform") &&
                       spriteObject->contains("filters") && spriteObject->contains("scale9Grid"),
