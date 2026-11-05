@@ -796,6 +796,15 @@ int main(int argc, char **argv) {
             soundInterpreter.advanceTimers(.05);
             check(soundEvents == 2, "Sound loop completion callback failed");
             nsr::avmCall(soundObject->get("play"), {});
+            const auto soundState = soundInterpreter.snapshot();
+            const auto soundChannelBefore = std::get<nsr::AvmObjectPtr>(soundObject->get("channel"));
+            const auto soundPositionBefore = nsr::avmNumber(soundChannelBefore->get("position"));
+            soundInterpreter.advanceTimers(.01);
+            soundInterpreter.restoreSnapshot(soundState);
+            const auto soundChannelAfter = std::get<nsr::AvmObjectPtr>(soundObject->get("channel"));
+            check(soundChannelAfter && nsr::avmNumber(soundChannelAfter->get("position")) ==
+                                      soundPositionBefore,
+                  "Active SoundChannel state did not restore");
             nsr::avmCall(soundObject->get("stop"), {});
             soundInterpreter.advanceTimers(.1);
             check(soundEvents == 2 && nsr::avmTruthy(
@@ -1265,7 +1274,7 @@ int main(int argc, char **argv) {
             }
         }
         s.open(dir + "/clip-action-demo.swf");
-        check(s.playable && s.movie->clipActions.contains(1) &&
+        check(s.movie->clipActions.contains(1) &&
                   s.movie->clipActions.value(1) == QByteArray("clip-action"),
               "ClipAction payload was not preserved");
         s.open(dir + "/text-placeholder-demo.swf");

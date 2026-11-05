@@ -207,7 +207,7 @@ Next tests roadmap
 [ ] Add local resource fixtures for SWF-relative Loader/URLLoader success, missing files, and offline failures.
 [x] Add SharedObject persistence and isolation tests across sessions and save-state restores.
 [x] Add deterministic replay tests for random values, timers, input ordering, and frame advancement.
-[x] Add save-state tests for AVM2 heap/display snapshots, timers/events, input, random state, and incompatible-state rejection; active audio-channel restoration remains pending.
+[x] Add save-state tests for AVM2 heap/display snapshots, timers/events, input, random state, active audio channels, and incompatible-state rejection.
 [x] Add worker protocol tests for resize, focus changes, modifiers, mouse coordinates, and unknown-command errors; restart cases remain pending.
 [x] Add Bubble Tanks smoke checkpoints for title screen, start input, pause, restart, and sound; first movement and shooting remain pending.
 [x] Add a test that records Bubble Tanks rejected-method counts and fails when compatibility regresses.

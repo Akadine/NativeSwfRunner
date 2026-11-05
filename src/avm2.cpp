@@ -3345,6 +3345,10 @@ QJsonObject Avm2Interpreter::snapshot() const {
     }
     result.insert("pendingEvents", events);
     result.insert("global", globalState ? globalState->snapshot() : QJsonObject{});
+    QJsonArray targets;
+    for (const auto &target : eventTargets)
+        targets.append(target ? target->snapshot() : QJsonObject{});
+    result.insert("eventTargets", targets);
     return result;
 }
 
@@ -3374,6 +3378,10 @@ void Avm2Interpreter::restoreSnapshot(const QJsonObject &snapshot) const {
             pendingEvents.push_back({name, std::move(arguments)});
         }
         globalState->restoreSnapshot(snapshot.value("global").toObject());
+        const auto targets = snapshot.value("eventTargets").toArray();
+        for (int i = 0; i < targets.size() && i < int(eventTargets.size()); ++i)
+            if (eventTargets[size_t(i)])
+                eventTargets[size_t(i)]->restoreSnapshot(targets[i].toObject());
     } else {
         globalState->restoreSnapshot(snapshot);
     }
