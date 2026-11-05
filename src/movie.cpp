@@ -11,6 +11,27 @@
 #include <cmath>
 #include <functional>
 namespace nsr {
+static QVector<ActionRecord> decodeActionRecords(const QByteArray &bytes) {
+    QVector<ActionRecord> records;
+    qsizetype pos = 0;
+    while (pos < bytes.size()) {
+        const auto opcode = uint8_t(bytes[pos++]);
+        if (!opcode)
+            break;
+        qsizetype length = 0;
+        if (opcode >= 0x80) {
+            if (pos + 2 > bytes.size())
+                fail("Truncated ActionScript action length");
+            length = uint8_t(bytes[pos]) | (qsizetype(uint8_t(bytes[pos + 1])) << 8);
+            pos += 2;
+        }
+        if (length < 0 || pos + length > bytes.size())
+            fail("Truncated ActionScript action payload");
+        records.push_back({opcode, bytes.mid(pos, length)});
+        pos += length;
+    }
+    return records;
+}
 static QColor color(Reader &r, bool alpha) {
     auto red = r.u8(), green = r.u8(), blue = r.u8();
     return {red, green, blue, alpha ? r.u8() : 255};
@@ -434,7 +455,12 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             if (flags & 128) {
                 scripts = true;
                 clipActions.insert(depth, t.take(t.remaining()));
-                warning("Clip actions are preserved but execution is not implemented");
+                try {
+                    clipActionRecords.insert(depth, decodeActionRecords(clipActions.value(depth)));
+                } catch (const std::exception &e) {
+                    warning(QString("Clip action decode failed: %1").arg(e.what()));
+                }
+                warning("Clip actions are decoded but execution is not implemented");
             }
             if (code == 70 && extendedFlags)
                 if (extendedFlags & ~uint8_t(0x08))
@@ -610,8 +636,14 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             }
             if (code == 7 || code == 34)
                 buttonAssets.insert(id);
-            if (code == 7 || code == 34)
+            if (code == 7 || code == 34) {
                 buttonActions.insert(id, t.take(t.remaining()));
+                try {
+                    buttonActionRecords.insert(id, decodeActionRecords(buttonActions.value(id)));
+                } catch (const std::exception &e) {
+                    warning(QString("Button action decode failed: %1").arg(e.what()));
+                }
+            }
             assets.push_back({id, kind,
                               code == 7 || code == 34 ? "button state character"
                               : code == 37             ? "editable text field"

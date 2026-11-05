@@ -15,7 +15,7 @@ Verified baseline
 
 Remaining runtime work
 ----------------------
-[ ] Execute preserved ClipAction and button-action records, including ActionScript 1/2 button scripts.
+[ ] Execute decoded ClipAction and button-action records, including ActionScript 1/2 button scripts; opcode decoding and validation are now implemented.
 [ ] Implement static DefineText glyph tables and font fallback; printable text extraction and editable DefineEditText rendering are supported.
 [ ] Implement morph-shape interpolation and remaining clipped bitmap/gradient edge cases.
 [x] Route keyboard events to the focused display target with global fallback; focus capture and tab-order semantics remain pending.

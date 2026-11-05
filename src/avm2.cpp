@@ -1081,12 +1081,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             loader->set("url", QString());
             loader->set("close", AvmFunction([](const std::vector<double> &) { return 0.; }));
             loader->set("load", AvmFunction([this, loader](const std::vector<double> &) {
-                const auto path = avmString(loader->get("url"));
+                auto path = avmString(loader->get("url"));
                 if (path.startsWith("http://") || path.startsWith("https://")) {
                     loader->set("bytesLoaded", 0.);
                     loader->set("bytesTotal", 0.);
                     loader->dispatchEvent("ioError");
-                    return AvmValue(0.);
+                    return 0.;
                 }
                 if (!QDir::isAbsolutePath(path) && !assetRoot.isEmpty())
                     path = QDir(assetRoot).filePath(path);
@@ -1102,7 +1102,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     loader->set("bytesTotal", 0.);
                     loader->dispatchEvent("ioError");
                 }
-                return AvmValue(0.);
+                return 0.;
             }));
             eventTargets.push_back(loader);
             return loader;
@@ -3318,7 +3318,12 @@ size_t Avm2Interpreter::dispatchPointerEvent(const QString &event, double x, dou
             continue;
         return target->dispatchEvent(event, arguments);
     }
-    return dispatchGlobalEvent(event, arguments);
+    // Pointer misses reach the stage/global listeners, but must not be fanned
+    // back into invisible or mouse-disabled display targets.
+    size_t delivered = globalState ? globalState->dispatchEvent(event, arguments) : 0;
+    if (stageObject && stageObject != globalState)
+        delivered += stageObject->dispatchEvent(event, arguments);
+    return delivered;
 }
 
 void Avm2Interpreter::queueGlobalEvent(QString event, std::vector<double> arguments) const {

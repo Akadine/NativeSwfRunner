@@ -197,11 +197,11 @@ bad_placement = tag(9, bytes([24, 34, 52])) + tag(32, square()) + tag(26, bytes(
 (out/'bad-placement-demo.swf').write_bytes(swf(movie(bad_placement)))
 morph_demo = tag(9, bytes([24, 34, 52])) + tag(46, u16(13)) + tag(1)
 (out/'morph-demo.swf').write_bytes(swf(movie(morph_demo)))
-interactive_demo = (tag(9, bytes([24, 34, 52])) + tag(7, u16(20) + b'button-action') + tag(37, u16(21)) + tag(1))
+interactive_demo = (tag(9, bytes([24, 34, 52])) + tag(7, u16(20) + bytes([6, 7, 0])) + tag(37, u16(21)) + tag(1))
 (out/'interactive-placeholder-demo.swf').write_bytes(swf(movie(interactive_demo)))
 # PlaceObject2 clip-action payload preservation. The payload is intentionally
 # opaque here; execution is a later runtime feature.
-clip_action = tag(9, bytes([24, 34, 52])) + tag(26, bytes([128]) + u16(1) + b'clip-action') + tag(1)
+clip_action = tag(9, bytes([24, 34, 52])) + tag(26, bytes([128]) + u16(1) + bytes([6, 0])) + tag(1)
 (out/'clip-action-demo.swf').write_bytes(swf(movie(clip_action)))
 text_demo = tag(9, bytes([24, 34, 52])) + tag(11, u16(30) + b"Static Demo\0") + tag(1)
 (out/'text-placeholder-demo.swf').write_bytes(swf(movie(text_demo)))
@@ -209,7 +209,7 @@ text_demo = tag(9, bytes([24, 34, 52])) + tag(11, u16(30) + b"Static Demo\0") + 
 edit_text_demo = tag(9, bytes([24, 34, 52])) + tag(37, u16(31) + b'Bubble Tanks\0') + tag(1)
 (out/'edit-text-demo.swf').write_bytes(swf(movie(edit_text_demo)))
 # Display/event fixture combines a button tag with nested display content.
-event_display_demo = (tag(9, bytes([24, 34, 52])) + tag(7, u16(40) + b'event-button') +
+event_display_demo = (tag(9, bytes([24, 34, 52])) + tag(7, u16(40) + bytes([6, 0])) +
                       tag(32, square()) + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))
 (out/'event-display-demo.swf').write_bytes(swf(movie(event_display_demo)))
 badpalette=u16(3)+bytes([3])+u16(1)+u16(1)+bytes([0])+zlib.compress(bytes([55,201,235,1,0,0,0]))

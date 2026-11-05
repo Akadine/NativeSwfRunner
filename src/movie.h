@@ -49,6 +49,10 @@ struct Sound {
     uint32_t samples = 0;
     double rate = 0;
 };
+struct ActionRecord {
+    uint8_t opcode = 0;
+    QByteArray payload;
+};
 struct Asset {
     uint16_t id;
     QString kind;
@@ -67,6 +71,8 @@ struct Movie {
     QSet<uint16_t> buttonAssets;
     QMap<uint16_t, QByteArray> buttonActions;
     QMap<uint16_t, QByteArray> clipActions;
+    QMap<uint16_t, QVector<ActionRecord>> buttonActionRecords;
+    QMap<uint16_t, QVector<ActionRecord>> clipActionRecords;
     QSet<uint16_t> placeholders;
     Timeline timeline;
     QMap<uint64_t, QString> frameLabels;
