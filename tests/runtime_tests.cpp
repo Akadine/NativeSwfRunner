@@ -1249,6 +1249,14 @@ int main(int argc, char **argv) {
         s.open(dir + "/gradient-demo.swf");
         check(s.playable && !s.movie->render(0, {650, 550}).isNull(),
               "Gradient fill demo was not playable or renderable");
+        s.open(dir + "/clipped-bitmap-fill-demo.swf");
+        check(s.playable && s.movie->warnings.join(" ").indexOf("Clipped bitmap") < 0 &&
+                  !s.movie->render(0, {650, 550}).isNull(),
+              "Clipped bitmap fill edge case was not playable");
+        s.open(dir + "/gradient-flags-demo.swf");
+        check(s.playable && s.movie->warnings.join(" ").indexOf("gradient interpolation") < 0 &&
+                  !s.movie->render(0, {650, 550}).isNull(),
+              "Gradient flag edge case was not playable");
         s.open(dir + "/mask-demo.swf");
         check(s.playable && s.movie->timeline.frames.front().value(1).clipDepth == 2 &&
                   !s.movie->render(0, {650, 550}).isNull(),

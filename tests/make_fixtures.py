@@ -53,6 +53,13 @@ def square(red=55,green=201,blue=235,shape_id=1,gradient=False):
     else:
         fill = bytes([1, 0, red, green, blue, 255, 0])
     return u16(shape_id)+rect(0,800,0,800)+fill+b.data()
+def square_bitmap(bitmap_id=10,shape_id=20):
+    b=Bits();b.put(1,4);b.put(0,4);b.put(0,1);b.put(5,5);b.put(1,5);b.put(0,1);b.put(0,1);b.put(1,1)
+    for dx,dy in [(800,0),(0,800),(-800,0),(0,-800)]:
+        n=11;b.put(1,1);b.put(1,1);b.put(n-2,4);b.put(1,1);b.put(dx,n);b.put(dy,n)
+    b.put(0,6)
+    fill=bytes([1,0x41])+u16(bitmap_id)+matrix(0,0)+bytes([0])
+    return u16(shape_id)+rect(0,800,0,800)+fill+b.data()
 def abc():
     a=u16(16)+u16(46)+bytes([0,0,0]) # int,uint,double pools
     a+=bytes([3])+var(4)+b'void'+var(6)+b'Number'
@@ -157,6 +164,12 @@ color_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
 gradient_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square(55, 201, 235, 1, True)) +
                  tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))
 (out/'gradient-demo.swf').write_bytes(swf(movie(gradient_tags)))
+clipped_fill=(tag(20,u16(10)+lossless[0][2])+tag(32,square_bitmap())+
+              tag(26,bytes([6])+u16(1)+u16(20)+matrix(2000,2000))+tag(1))
+(out/'clipped-bitmap-fill-demo.swf').write_bytes(swf(movie(clipped_fill)))
+gradient_flags=(tag(32,square(55,201,235,21,True).replace(bytes([0x02,0]),bytes([0x32,0]),1))+
+                tag(26,bytes([6])+u16(1)+u16(21)+matrix(2000,2000))+tag(1))
+(out/'gradient-flags-demo.swf').write_bytes(swf(movie(gradient_flags)))
 mask_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) + tag(32, square(235, 90, 55, 2)) +
              tag(26, bytes([70]) + u16(1) + u16(1) + matrix(2000, 2000) + u16(2)) +
              tag(26, bytes([6]) + u16(2) + u16(2) + matrix(2200, 2000)) + tag(1))
