@@ -237,6 +237,19 @@ void Session::advance(double seconds) {
                     .scoped("session.input")
                     .debug("delivered " + std::to_string(delivered) + " " + name.toStdString() +
                            " listeners");
+            if (pointerEvent && movie) {
+                const bool trigger = event.pressed || event.type == "mouse";
+                if (trigger)
+                    for (auto it = movie->buttonActionRecords.cbegin();
+                         it != movie->buttonActionRecords.cend(); ++it) {
+                        if (!executeActionRecords(it.value())) {
+                            Logger::global().scoped("avm1.button").debug(
+                                "button action execution stopped for asset " +
+                                std::to_string(it.key()));
+                            break;
+                        }
+                    }
+            }
         }
     }
     for (const auto &runtime : avm2Runtimes)
@@ -259,6 +272,20 @@ void Session::advance(double seconds) {
             paused = true;
             pauseReason = PauseReason::Unsupported;
             break;
+        }
+        if (movie) {
+            for (auto it = movie->clipActionRecords.cbegin();
+                 it != movie->clipActionRecords.cend(); ++it) {
+                if (!executeActionRecords(it.value())) {
+                    Logger::global().scoped("avm1.clip").debug(
+                        "clip action execution stopped at depth " + std::to_string(it.key()));
+                    paused = true;
+                    pauseReason = PauseReason::Unsupported;
+                    break;
+                }
+            }
+            if (paused)
+                break;
         }
         for (const auto &runtime : avm2Runtimes)
             runtime->dispatchGlobalEvent("enterFrame", {double(tick)});

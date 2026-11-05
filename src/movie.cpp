@@ -447,6 +447,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             }
             if (flags & 16) {
                 p.morphRatio = t.u16() / 65535.;
+                if (p.id && (textAssets.value(p.id) == "MorphShape"))
+                    morphRatios[p.id] = p.morphRatio;
                 if (p.morphRatio > 0 && !placeholders.contains(p.id))
                     warning("Morph-shape interpolation is not implemented");
             }
@@ -636,6 +638,24 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                         candidate = value;
                     start = end + 1;
                 }
+                // Some authoring tools serialize static text metadata as
+                // little-endian UTF-16 instead of a C string. Recover that
+                // content for the native fallback renderer as well.
+                for (qsizetype start = 0; start + 3 < t.data.size(); start += 2) {
+                    QString value;
+                    for (qsizetype pos = start; pos + 1 < t.data.size(); pos += 2) {
+                        const auto ch = ushort(uint8_t(t.data[pos])) |
+                                         (ushort(uint8_t(t.data[pos + 1])) << 8);
+                        if (!ch)
+                            break;
+                        value.append(QChar(ch));
+                    }
+                    bool printable = value.size() > 1;
+                    for (const auto ch : value)
+                        printable &= ch.isPrint() || ch == '\n' || ch == '\r' || ch == '\t';
+                    if (printable && value.size() > candidate.size())
+                        candidate = value;
+                }
                 if (!candidate.isEmpty())
                     textContent.insert(id, candidate);
             }
@@ -816,12 +836,17 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
         p.setFont(fallbackFont);
         p.drawRect(QRectF(0, 0, 240, isText ? 56 : 32));
         const auto content = textContent.value(id);
+        const auto ratio = morphRatios.value(id, -1.);
+        const auto fallback = ratio >= 0.
+                                  ? QStringLiteral("MorphShape %1%2")
+                                        .arg(id)
+                                        .arg(int(std::round(ratio * 100.)))
+                                  : QStringLiteral("%1 %2")
+                                        .arg(kind.isEmpty() ? QStringLiteral("Flash asset") : kind)
+                                        .arg(id);
         p.drawText(QRectF(6, 4, 228, isText ? 48 : 24),
                    Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap,
-                   content.isEmpty()
-                       ? QStringLiteral("%1 %2").arg(kind.isEmpty() ? QStringLiteral("Flash asset") : kind)
-                             .arg(id)
-                       : content);
+                   content.isEmpty() ? fallback : content);
         p.restore();
     }
 }

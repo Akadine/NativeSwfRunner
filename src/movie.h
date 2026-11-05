@@ -78,6 +78,7 @@ struct Movie {
     QMap<uint16_t, QByteArray> clipActions;
     QMap<uint16_t, QVector<ActionRecord>> buttonActionRecords;
     QMap<uint16_t, QVector<ActionRecord>> clipActionRecords;
+    QMap<uint16_t, double> morphRatios;
     QSet<uint16_t> placeholders;
     Timeline timeline;
     QMap<uint64_t, QString> frameLabels;
