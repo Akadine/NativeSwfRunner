@@ -9,7 +9,7 @@ Verified baseline
 -----------------
 [x] SWF FWS/CWS/ZWS parsing, bounded tag/resource handling, lossless bitmap decoding, nested timelines, masks, transforms, blend modes, and diagnostics.
 [x] Embedded DefineFont/DefineFont2/3 glyph outlines, glyph-code tables, DefineText mapping, and bounded malformed-font diagnostics.
-[x] Morph bounds, styled fills, gradient fills, unequal/open edge topology resampling, and clipped gradient display-list rendering.
+[x] Morph bounds, styled fills, gradient/bitmap fills, unequal/open edge topology resampling, and clipped gradient/bitmap display-list rendering.
 [x] AVM2 interpreter coverage for core calls, control flow, namespaces, traits, inheritance, interfaces, exceptions, built-ins, frame actions, and deterministic random state.
 [x] Display-list input targeting, event propagation, focus/input handling, editable text state, button states, local Loader/URLLoader behavior, SharedObject persistence, and offline failure behavior.
 [x] Runtime save states for timeline/session settings, AVM2 heap/display snapshots, timers, pending events, input, random state, retained event targets, and active sound-channel metadata.
@@ -34,7 +34,7 @@ Remaining test work
 [x] Generated worker restart/error-recovery coverage and full fixture smoke rendering.
 [x] Add a SWF-backed AVM2 fixture for dynamic property resolution and caught exceptions; rethrow/finally cases remain covered directly until a larger ABC fixture is added.
 [ ] Add additional DefineFont2/3 variants, including missing glyphs; DefineFont1, wide tables, multi-glyph runs, and malformed offset tables are covered.
-[ ] Add morph fixtures for style-change and clipped bitmap combinations; unequal/open topology and clipped gradients are covered.
+[x] Add morph fixtures for style-change and clipped bitmap combinations; unequal/open topology and clipped gradients are covered.
 [ ] Add input fixtures for tab-order traversal, focus transfer, keyboard repeat, and button transitions driven by real SWF events.
 [ ] Add backend audio tests for actual decoded playback, concurrent mixing, SoundChannel transforms, and unsupported codecs.
 [ ] Expand Bubble Tanks checks beyond loading/rendering into movement, shooting, collision, stage transitions, and progress behavior.

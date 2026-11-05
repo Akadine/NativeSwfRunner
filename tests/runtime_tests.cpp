@@ -1342,6 +1342,12 @@ int main(int argc, char **argv) {
                   s.movie->timeline.frames.front().value(1).clipDepth == 3 &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "Clipped gradient morph fixture was not parsed or rendered");
+        s.open(dir + "/morph-bitmap-clipped-demo.swf");
+        check(s.movie->morphBitmapStyles.contains(19) &&
+                  s.movie->morphBitmapStyles.value(19).bitmap == 30 &&
+                  s.movie->timeline.frames.front().value(1).clipDepth == 3 &&
+                  !s.movie->render(0, {650, 550}).isNull(),
+              "Clipped bitmap morph fixture was not parsed or rendered");
         s.open(dir + "/interactive-placeholder-demo.swf");
         check(!s.playable && s.paused &&
                   s.movie->warnings.join(" ").contains("Button behavior") &&

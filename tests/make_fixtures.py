@@ -282,6 +282,16 @@ clipped_morph_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
                       tag(26, bytes([70]) + u16(1) + u16(1) + matrix(2000, 2000) + u16(3)) +
                       tag(26, bytes([22]) + u16(2) + u16(16) + matrix(2000, 2000) + u16(32768)) + tag(1))
 (out/'morph-gradient-clipped-demo.swf').write_bytes(swf(movie(clipped_morph_tags)))
+# Bitmap-filled morph behind a clip-depth mask.
+morph_bitmap_style = (bytes([1, 0x40]) + u16(30) + matrix(0, 0) + matrix(200, 0) + bytes([0]))
+morph_bitmap_payload = (u16(19) + rect(0, 800, 0, 800) + rect(0, 1000, 0, 900) +
+                        u32(len(morph_bitmap_style) + len(start_morph)) +
+                        morph_bitmap_style + start_morph + end_morph)
+morph_bitmap_tags = (tag(9, bytes([24, 34, 52])) + tag(20, u16(30) + lossless[0][2]) +
+                     tag(32, square()) + tag(46, morph_bitmap_payload) +
+                     tag(26, bytes([70]) + u16(1) + u16(1) + matrix(2000, 2000) + u16(3)) +
+                     tag(26, bytes([22]) + u16(2) + u16(19) + matrix(2000, 2000) + u16(32768)) + tag(1))
+(out/'morph-bitmap-clipped-demo.swf').write_bytes(swf(movie(morph_bitmap_tags)))
 interactive_demo = (tag(9, bytes([24, 34, 52])) + tag(7, u16(20) + bytes([6, 7, 0])) + tag(37, u16(21)) + tag(1))
 (out/'interactive-placeholder-demo.swf').write_bytes(swf(movie(interactive_demo)))
 button2_condition = tag(34, u16(22) + bytes([0, 0, 0, 4, 0, 1, 0, 6, 0, 0, 0])) + tag(1)
