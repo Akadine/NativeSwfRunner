@@ -578,6 +578,18 @@ int main(int argc, char **argv) {
             check(startupInterpreter.dispatchGlobalEvent("mouseDown", {100., 100.}) == 1 &&
                       nsr::avmNumber(startupInterpreter.globalProperty("hit")) == 42.,
                   "AVM2 startup listener did not receive global pointer input");
+            startupAbc.names[0] = "UnknownDisplayTarget";
+            nsr::Avm2Interpreter placeholderInterpreter(startupAbc);
+            auto placeholderInit = startupInit;
+            placeholderInit.code = QByteArray::fromHex("60002c01400146010247");
+            placeholderInterpreter.run(placeholderInit);
+            const auto placeholderValue =
+                placeholderInterpreter.globalProperty("UnknownDisplayTarget");
+            const auto placeholder = std::get_if<nsr::AvmObjectPtr>(&placeholderValue);
+            check(placeholder && *placeholder && (*placeholder)->contains("addEventListener") &&
+                      (*placeholder)->dispatchEvent("mouseDown", {100., 100.}) == 1 &&
+                      nsr::avmNumber(placeholderInterpreter.globalProperty("hit")) == 42.,
+                  "Unresolved AVM2 display target did not retain EventDispatcher behavior");
             nsr::avmCall(eventObject->get("preventDefault"), {});
             nsr::avmCall(eventObject->get("stopPropagation"), {});
             check(nsr::avmString(eventObject->get("type")) == "click" &&

@@ -2598,8 +2598,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     // Keep startup resilient when a SWF references a library namespace that
                     // is not implemented yet. A placeholder can still carry later traits.
                     auto placeholder = std::make_shared<AvmObject>();
-                    placeholder->set("__construct",
-                                     AvmConstructor([] { return std::make_shared<AvmObject>(); }));
+                    installEventDispatcherMethods(placeholder);
+                    placeholder->set("__construct", AvmConstructor([] {
+                        auto instance = std::make_shared<AvmObject>();
+                        installEventDispatcherMethods(instance);
+                        return instance;
+                    }));
                     global->set(name, placeholder);
                     if (shortName != name && !global->contains(shortName))
                         global->set(shortName, placeholder);
@@ -2636,8 +2640,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     }
                 {
                     auto placeholder = std::make_shared<AvmObject>();
-                    placeholder->set("__construct",
-                                     AvmConstructor([] { return std::make_shared<AvmObject>(); }));
+                    installEventDispatcherMethods(placeholder);
+                    placeholder->set("__construct", AvmConstructor([] {
+                        auto instance = std::make_shared<AvmObject>();
+                        installEventDispatcherMethods(instance);
+                        return instance;
+                    }));
                     global->set(name, placeholder);
                     if (shortName != name && !global->contains(shortName))
                         global->set(shortName, placeholder);

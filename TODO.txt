@@ -37,6 +37,7 @@ Remaining runtime work
 [x] Create AVM2 function closures for event callbacks and preserve bounded activation-register compatibility.
 [x] Expose inherited EventDispatcher methods on constructed AVM2 instances while retaining full callback arguments.
 [x] Install EventDispatcher methods on the AVM2 global target so startup listeners can bind before document bootstrap.
+[x] Preserve EventDispatcher behavior on unresolved AVM2 lexical/property targets so startup closures can bind before concrete class support exists.
 
 Remaining test work
 -------------------
@@ -48,6 +49,7 @@ Remaining test work
 [x] Add focused AVM2 coverage for opcode 0x10 branches.
 [x] Add focused AVM2 coverage for object-valued local/register flows.
 [x] Verify global EventDispatcher methods are installed during AVM2 runtime initialization.
+[x] Verify startup listener closures bind and receive input on unresolved AVM2 display-target placeholders.
 [x] Add a generated nested-sprite frame-action fixture and verify its startup action executes.
 
 Validation command
