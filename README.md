@@ -53,7 +53,7 @@ Runtime state is available only for features the current interpreter can represe
 
 The remaining compatibility work is concentrated in rejected AVM2 methods, AVM2 timeline/frame startup actions and listener registration, Bubble Tanks gameplay verification, object/void fallback execution, opcode 0x10 coverage, and a larger generated/open-SWF corpus. There is no demonstrated speed advantage over Ruffle yet.
 
-Bubble Tanks inspection: SWF 10, 650×550, 50 FPS, 883 decoded shapes, 34 bitmaps, 622 sprite definitions, 22 sounds, and 4,416 ABC methods. The current compiler accepts 26 of those methods and rejects 4,390. It reaches document-root bootstrap and frame rendering; gameplay and startup listener delivery are still under investigation.
+Bubble Tanks inspection: SWF 10, 650×550, 50 FPS, 883 decoded shapes, 34 bitmaps, 622 sprite definitions, 22 sounds, and 4,416 ABC methods. The current compiler accepts 26 of those methods and rejects 4,390. It reaches document-root bootstrap and frame rendering; gameplay and SWF-level startup listener delivery are still under investigation. Interpreter-level startup listener and launcher input delivery are covered by runtime tests.
 
 ## Build and test
 

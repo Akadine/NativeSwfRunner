@@ -597,7 +597,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 if (!recursion)
                     frameScripts.insert(uint64_t(timeline.frames.size()), t.data);
             } else
-                warning("Button scripts (ActionScript 1/2) are not implemented");
+                warning("Button scripts (ActionScript 1/2) are partially implemented");
             continue;
         }
         if (code == 82 || code == 72) {
@@ -1090,9 +1090,9 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                               code == 7 || code == 34 ? "button state character"
                               : code == 37             ? "editable text field"
                                                         : "static text field"});
-            warning(code == 37                 ? "EditText rendering and input are not implemented"
-                    : code == 7 || code == 34  ? "Button behavior is not implemented"
-                    : "Static text rendering is not implemented");
+            warning(code == 37                 ? "EditText rendering and input are partially implemented"
+                    : code == 7 || code == 34  ? "Button behavior is partially implemented"
+                    : "Static text rendering is partially implemented");
             continue;
         }
         if (code == 48 || code == 75) {
