@@ -357,6 +357,12 @@ legacy_tags = (legacy_font + legacy_info + tag(11, legacy_text) +
 event_display_demo = (tag(9, bytes([24, 34, 52])) + tag(7, u16(40) + bytes([6, 0])) +
                       tag(32, square()) + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))
 (out/'event-display-demo.swf').write_bytes(swf(movie(event_display_demo)))
+# A real ClipAction key-down record drives nextFrame through Session input.
+clip_event_records = u16(0) + u32(2) + u32(2) + u32(2) + bytes([4, 0]) + u32(0)
+input_event_demo = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
+                    tag(26, bytes([0x82]) + u16(1) + u16(1) + clip_event_records) +
+                    tag(1) + tag(1))
+(out/'input-clip-event-demo.swf').write_bytes(swf(movie(input_event_demo, 2)))
 badpalette=u16(3)+bytes([3])+u16(1)+u16(1)+bytes([0])+zlib.compress(bytes([55,201,235,1,0,0,0]))
 (out/'badpalette.bin').write_bytes(badpalette)
 (out/'bad-bitmap-demo.swf').write_bytes(
