@@ -1070,14 +1070,31 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             loader->set("bytesLoaded", 0.);
             loader->set("bytesTotal", 0.);
             loader->set("dataFormat", QString("text"));
+            loader->set("url", QString());
             loader->set("close", AvmFunction([](const std::vector<double> &) { return 0.; }));
-            loader->set("load", AvmFunction([loader](const std::vector<double> &) {
-                // Network access is intentionally offline. Keep the object usable and
-                // report a deterministic zero-byte load instead of throwing.
-                loader->set("bytesLoaded", 0.);
-                loader->set("bytesTotal", 0.);
-                loader->dispatchEvent("ioError");
-                return 0.;
+            loader->set("load", AvmFunction([this, loader](const std::vector<double> &) {
+                const auto path = avmString(loader->get("url"));
+                if (path.startsWith("http://") || path.startsWith("https://")) {
+                    loader->set("bytesLoaded", 0.);
+                    loader->set("bytesTotal", 0.);
+                    loader->dispatchEvent("ioError");
+                    return AvmValue(0.);
+                }
+                if (!QDir::isAbsolutePath(path) && !assetRoot.isEmpty())
+                    path = QDir(assetRoot).filePath(path);
+                QFile file(path);
+                if (file.open(QIODevice::ReadOnly)) {
+                    const auto bytes = file.readAll();
+                    loader->set("data", QString::fromUtf8(bytes));
+                    loader->set("bytesLoaded", double(bytes.size()));
+                    loader->set("bytesTotal", double(bytes.size()));
+                    loader->dispatchEvent("complete");
+                } else {
+                    loader->set("bytesLoaded", 0.);
+                    loader->set("bytesTotal", 0.);
+                    loader->dispatchEvent("ioError");
+                }
+                return AvmValue(0.);
             }));
             eventTargets.push_back(loader);
             return loader;
