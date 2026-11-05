@@ -45,6 +45,48 @@ static QByteArray recoverActionSuffix(const QByteArray &bytes) {
     }
     return bytes;
 }
+static QVector<QPointF> parseMorphEdges(Reader &r) {
+    QVector<QPointF> points;
+    const auto fillBits = r.ub(4);
+    const auto lineBits = r.ub(4);
+    QPointF point;
+    while (r.remaining() > 0) {
+        if (!r.ub(1)) {
+            const auto flags = r.ub(5);
+            if (!flags)
+                break;
+            if (flags & 1) {
+                const auto n = r.ub(5);
+                point = {double(r.sb(n)), double(r.sb(n))};
+                points.push_back(point);
+            }
+            if (flags & 2) r.ub(fillBits);
+            if (flags & 4) r.ub(fillBits);
+            if (flags & 8) r.ub(lineBits);
+            if (flags & 16) {
+                r.align();
+                break;
+            }
+            continue;
+        }
+        if (!r.ub(1))
+            break;
+        const auto n = r.ub(4) + 2;
+        const auto general = r.ub(1);
+        int dx = 0, dy = 0;
+        if (general) {
+            dx = r.sb(n); dy = r.sb(n);
+        } else if (r.ub(1)) {
+            dy = r.sb(n);
+        } else {
+            dx = r.sb(n);
+        }
+        point += QPointF(dx, dy);
+        points.push_back(point);
+    }
+    r.align();
+    return points;
+}
 static QColor color(Reader &r, bool alpha) {
     auto red = r.u8(), green = r.u8(), blue = r.u8();
     return {red, green, blue, alpha ? r.u8() : 255};
@@ -606,6 +648,24 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 const auto start = t.rect();
                 const auto end = t.rect();
                 morphBounds.insert(id, {start, end});
+                const auto offset = t.u32();
+                const auto edgeBase = t.pos;
+                // Decode the common no-style morph form directly. Styled
+                // morphs retain their bounds and use the same deterministic
+                // fallback when their style tables cannot be skipped safely.
+                if (t.remaining() >= 2 && uint8_t(t.data[t.pos]) == 0 &&
+                    uint8_t(t.data[t.pos + 1]) == 0) {
+                    t.u8();
+                    t.u8();
+                    const auto startEdges = parseMorphEdges(t);
+                    const auto endPos = edgeBase + offset;
+                    if (endPos >= 0 && endPos < t.data.size()) {
+                        Reader endReader(t.data.mid(endPos));
+                        const auto endEdges = parseMorphEdges(endReader);
+                        if (startEdges.size() == endEdges.size() && startEdges.size() >= 3)
+                            morphEdges.insert(id, {startEdges, endEdges});
+                    }
+                }
                 placeholders.insert(id);
                 textAssets.insert(id, QStringLiteral("MorphShape"));
                 assets.push_back({id, "MorphShape", "interpolated bounds"});
@@ -886,6 +946,18 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
         auto morph = morphBounds.constFind(id);
         if (morph != morphBounds.cend()) {
             const auto ratio = std::clamp(morphRatios.value(id, 0.), 0., 1.);
+            const auto edges = morphEdges.constFind(id);
+            if (edges != morphEdges.cend()) {
+                QPolygonF polygon;
+                for (int i = 0; i < edges->first.size(); ++i) {
+                    const auto a = edges->first[i];
+                    const auto b = edges->second[i];
+                    polygon << QPointF((a.x() + (b.x() - a.x()) * ratio) / 20.,
+                                       (a.y() + (b.y() - a.y()) * ratio) / 20.);
+                }
+                p.setBrush(QColor(120, 80, 180, 180));
+                p.drawPolygon(polygon);
+            }
             const auto &a = morph->first;
             const auto &b = morph->second;
             const auto rect = QRectF(a.left() + (b.left() - a.left()) * ratio,

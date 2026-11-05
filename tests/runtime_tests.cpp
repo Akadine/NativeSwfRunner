@@ -1300,6 +1300,12 @@ int main(int argc, char **argv) {
         check(!s.playable && s.paused &&
                   s.movie->warnings.join(" ").contains("Morph-shape interpolation"),
               "Morph demo was not classified as unsupported");
+        s.open(dir + "/morph-interpolate-demo.swf");
+        check(!s.movie->morphEdges.value(14).first.isEmpty() &&
+                  s.movie->morphEdges.value(14).first.size() ==
+                      s.movie->morphEdges.value(14).second.size() &&
+                  !s.movie->render(0, {650, 550}).isNull(),
+              "Morph edge pairs were not decoded");
         s.open(dir + "/interactive-placeholder-demo.swf");
         check(!s.playable && s.paused &&
                   s.movie->warnings.join(" ").contains("Button behavior") &&
