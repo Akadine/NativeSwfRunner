@@ -2011,8 +2011,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         return value;
     };
     auto local = [&](uint32_t index) -> AvmValue {
-        if (index >= locals.size() || std::holds_alternative<std::monostate>(locals[index]))
-            fail("AVM2 uninitialized local register");
+        if (index >= locals.size())
+            fail("AVM2 local register out of bounds");
         return locals[index];
     };
     qsizetype pc = 0;

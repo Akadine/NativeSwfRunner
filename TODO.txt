@@ -23,7 +23,7 @@ Remaining runtime work
 [ ] Reduce Bubble Tanks rejected-method coverage and verify first movement, shooting, and full gameplay/progress behavior.
 [ ] Add an AVM2 fallback path for rejected object/void and non-Number return/parameter methods; preserve native numeric compilation where it is valid.
 [x] Initialize unassigned numeric local registers safely in native and interpreted execution.
-[ ] Add type-aware object/local register fallback for the remaining Bubble Tanks methods.
+[x] Treat uninitialized object locals as undefined while retaining bounds checks for invalid registers.
 [ ] Support the 40 Bubble Tanks methods using opcode 0x10 branch control flow in the appropriate native or interpreted execution path.
 [x] Support optional numeric parameters in native and interpreted numeric methods, including omitted trailing values and argument-count validation.
 [x] Support rest/arguments flags for numeric methods while preserving fixed-parameter validation and native execution.

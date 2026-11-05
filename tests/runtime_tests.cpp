@@ -219,6 +219,11 @@ int main(int argc, char **argv) {
                   ("AVM2 arguments object was not exposed to the method scope: " +
                    std::to_string(argumentCount))
                       .c_str());
+            nsr::Body undefinedLocal;
+            undefinedLocal.locals = 2;
+            undefinedLocal.code = QByteArray::fromHex("d148");
+            check(std::holds_alternative<std::monostate>(argumentsInterpreter.run(undefinedLocal)),
+                  "AVM2 uninitialized object local did not evaluate as undefined");
             nsr::Body handled;
             handled.locals = 1;
             handled.code = QByteArray::fromHex("a0242a48");
