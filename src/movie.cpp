@@ -433,7 +433,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             }
             if (flags & 128) {
                 scripts = true;
-                warning("Clip actions are not implemented");
+                clipActions.insert(depth, t.take(t.remaining()));
+                warning("Clip actions are preserved but execution is not implemented");
             }
             if (code == 70 && extendedFlags)
                 if (extendedFlags & ~uint8_t(0x08))
@@ -593,6 +594,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             }
             if (code == 7 || code == 34)
                 buttonAssets.insert(id);
+            if (code == 7 || code == 34)
+                buttonActions.insert(id, t.take(t.remaining()));
             assets.push_back({id, kind,
                               code == 7 || code == 34 ? "button state character"
                               : code == 37             ? "editable text field"

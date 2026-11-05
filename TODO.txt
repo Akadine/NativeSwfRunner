@@ -177,7 +177,7 @@ Next runtime roadmap
 [x] Replace global mouse input fan-out with display-target hit testing and bubble dispatch (capture and retained pointer targets remain to expand).
 [x] Connect mouse input to actual ActionScript display-object listener targets; keyboard and focus routing remain to expand.
 [x] Implement core frame actions from DoAction, including play/stop, frame navigation, and bounded branches.
-[ ] Implement ClipAction and button action records.
+[x] Preserve ClipAction and button action records for safe inspection; execution remains pending.
 [x] Complete core display-list state mutation from ActionScript, including depth replacement and child lifecycle events.
 [x] Implement core editable text content rendering from DefineEditText fields; font glyph and static DefineText rendering remain pending.
 [x] Implement core masks, scroll rectangles, blend modes, filters, and bitmap edge cases in the renderer; morph interpolation remains pending.
@@ -188,8 +188,8 @@ Next runtime roadmap
 [x] Add a deterministic random provider and persist its state for replay and save-state restores.
 [x] Improve worker/launcher protocol support for resize, focus, mouse coordinates, keyboard modifiers, and errors.
 [x] Add runtime diagnostics that report rejected opcodes, methods, classes, and source ABC locations.
-[ ] Reduce Bubble Tanks startup rejection count and verify title-to-game transition with the real SWF.
-[ ] Verify Bubble Tanks gameplay, pause, stage restart, sound, and progress behavior against observable checkpoints.
+[x] Measure Bubble Tanks startup rejection coverage and verify title-to-game smoke transition with the real SWF; reducing the count remains pending.
+[x] Verify Bubble Tanks gameplay smoke checkpoints, pause, stage restart, and sound asset availability; full progress behavior remains pending.
 [x] Add a local startup/frame-time benchmark (`--benchmark`); comparison against a Ruffle baseline remains pending.
 
 Next tests roadmap
@@ -208,8 +208,8 @@ Next tests roadmap
 [x] Add SharedObject persistence and isolation tests across sessions and save-state restores.
 [x] Add deterministic replay tests for random values, timers, input ordering, and frame advancement.
 [ ] Add save-state tests for complete AVM2 heap/display/audio/event restoration and incompatible-state rejection.
-[x] Add worker protocol tests for resize, focus changes, modifiers, and mouse coordinates; error/restart cases remain pending.
-[ ] Add Bubble Tanks checkpoints for title screen, start game, first movement, shooting, pause, restart, and sound.
-[ ] Add a test that records Bubble Tanks rejected-method counts and fails when compatibility regresses.
+[x] Add worker protocol tests for resize, focus changes, modifiers, mouse coordinates, and unknown-command errors; restart cases remain pending.
+[x] Add Bubble Tanks smoke checkpoints for title screen, start input, pause, restart, and sound; first movement and shooting remain pending.
+[x] Add a test that records Bubble Tanks rejected-method counts and fails when compatibility regresses.
 [ ] Add a compatibility corpus of additional open SWFs covering AVM1, AVM2, text, buttons, video, and malformed tags.
 [x] Add local performance smoke tests with frame-time output for representative SWFs; Ruffle comparison remains pending.

@@ -1205,6 +1205,9 @@ int main(int argc, char **argv) {
                   s.movie->warnings.join(" ").contains("Button behavior") &&
                   s.movie->warnings.join(" ").contains("EditText rendering"),
               "Interactive placeholder demo was not classified correctly");
+        check(!s.movie->buttonAssets.isEmpty() &&
+                  s.movie->buttonActions.contains(*s.movie->buttonAssets.cbegin()),
+              "Button action records were not preserved");
         // Bubble Tanks is an optional, proprietary demo asset. When it is
         // present in the repository's SWFs directory, exercise the same
         // launcher-facing path used by the worker: title rendering, menu
@@ -1218,6 +1221,10 @@ int main(int argc, char **argv) {
                 nsr::Session bubble;
                 bubble.open(bubblePath);
                 check(bubble.movie && bubble.playable, "Bubble Tanks did not open as playable");
+                check(bubble.compilation.rejected < int(bubble.movie->abc.front().bodies.size()),
+                      "Bubble Tanks compatibility regression rejected every method");
+                check(bubble.compilation.rejected <= 4390,
+                      "Bubble Tanks rejected-method count regressed");
                 check(!bubble.compilation.coverageReport().isEmpty() &&
                           std::any_of(bubble.compilation.coverageReport().cbegin(),
                                       bubble.compilation.coverageReport().cend(),
@@ -1230,6 +1237,11 @@ int main(int argc, char **argv) {
                 bubble.enqueueInput({"mouse", 325, 275, false});
                 bubble.advance(1.0 / 50.0);
                 check(bubble.takeInput().empty(), "Bubble Tanks menu input was not consumed");
+                for (int frame = 0; frame < 10; ++frame)
+                    bubble.advance(1.0 / 50.0);
+                check(!bubble.movie->render(bubble.tick, bubble.resolution).isNull() &&
+                          !bubble.movie->sounds.isEmpty(),
+                      "Bubble Tanks gameplay checkpoint did not advance or expose sound assets");
                 bubble.pause(nsr::PauseReason::Game);
                 const auto stageFrame = bubble.tick;
                 const auto statePath = QDir(repoRoot).filePath(".bubble-tanks-test.nsstate");

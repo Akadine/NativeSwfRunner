@@ -11,6 +11,7 @@ printf '%s\n' \
   '{"command":"focus","focused":false}' \
   '{"command":"focus","focused":true}' \
   '{"command":"tick","seconds":0.01}' \
+  '{"command":"unknown-command"}' \
   '{"command":"quit"}' |
   QT_QPA_PLATFORM=offscreen "$runner" --worker "$fixture" >"$output"
 grep -q '"type":"ready"' "$output"
@@ -18,4 +19,5 @@ grep -q '"type":"input-accepted"' "$output"
 grep -q '"type":"focus"' "$output"
 grep -q '"type":"resized"' "$output"
 grep -q '"type":"frame"' "$output"
+grep -q '"type":"error"' "$output"
 grep -q '"type":"bye"' "$output"
