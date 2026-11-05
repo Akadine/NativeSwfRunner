@@ -236,6 +236,11 @@ int main(int argc, char **argv) {
             check(std::get<nsr::AvmObjectPtr>(argumentsInterpreter.run(
                       objectParameter, {nsr::AvmValue(objectArgument)})) == objectArgument,
                   "AVM2 object parameter method did not preserve the object value");
+            nsr::Body jumpBody;
+            jumpBody.locals = 1;
+            jumpBody.code = QByteArray::fromHex("242a1003000024002948");
+            check(nsr::avmNumber(argumentsInterpreter.run(jumpBody)) == 42.,
+                  "AVM2 opcode 0x10 branch did not reach its target");
             nsr::Body handled;
             handled.locals = 1;
             handled.code = QByteArray::fromHex("a0242a48");
