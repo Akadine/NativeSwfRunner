@@ -16,13 +16,24 @@ namespace nsr {
 
 class AvmObject;
 class AvmClass;
+class AvmCallable;
 using AvmObjectPtr = std::shared_ptr<AvmObject>;
 using AvmClassPtr = std::shared_ptr<AvmClass>;
+using AvmCallablePtr = std::shared_ptr<AvmCallable>;
 using AvmFunction = std::function<double(const std::vector<double> &)>;
 using AvmEventFunction = std::function<double(const AvmObjectPtr &)>;
 using AvmConstructor = std::function<AvmObjectPtr()>;
 using AvmValue = std::variant<std::monostate, std::nullptr_t, double, bool, QString, AvmObjectPtr,
-                              AvmFunction, AvmEventFunction, AvmConstructor>;
+                              AvmFunction, AvmEventFunction, AvmCallablePtr, AvmConstructor>;
+class AvmCallable {
+  public:
+    using Callback = std::function<AvmValue(const std::vector<AvmValue> &)>;
+    explicit AvmCallable(Callback callback) : callback(std::move(callback)) {}
+    AvmValue operator()(const std::vector<AvmValue> &args) const { return callback(args); }
+
+  private:
+    Callback callback;
+};
 struct SoundEvent {
     QString action;
     uint16_t assetId = 0;

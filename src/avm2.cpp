@@ -496,6 +496,8 @@ QString avmString(const AvmValue &value) {
 }
 
 AvmValue avmCall(const AvmValue &value, const std::vector<AvmValue> &args) {
+    if (const auto callable = std::get_if<AvmCallablePtr>(&value); callable && *callable)
+        return (**callable)(args);
     auto function = std::get_if<AvmFunction>(&value);
     if (!function) {
         if (const auto eventFunction = std::get_if<AvmEventFunction>(&value))
@@ -512,6 +514,7 @@ AvmValue avmCall(const AvmValue &value, const std::vector<AvmValue> &args) {
                           : std::holds_alternative<QString>(value) ? "string"
                           : std::holds_alternative<AvmObjectPtr>(value) ? "object"
                           : std::holds_alternative<AvmEventFunction>(value) ? "event function"
+                          : std::holds_alternative<AvmCallablePtr>(value) ? "callable"
                                                                              : "constructor";
         fail(QString("AVM2 value is not callable (%1)").arg(kind));
     }
@@ -642,6 +645,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                             instance->addEventListener(event, *callback);
                         else if (const auto callback = std::get_if<AvmEventFunction>(&values[1]))
                             instance->addEventListener(event, *callback);
+                        else if (const auto callback = std::get_if<AvmCallablePtr>(&values[1]);
+                                 callback && *callback)
+                            instance->addEventListener(event, AvmEventFunction(
+                                [callback = *callback](const AvmObjectPtr &eventObject) {
+                                    return avmNumber((*callback)({eventObject}));
+                                }));
                         else
                             Logger::global().scoped("avm2.event").debug(
                                 "ignored non-callable listener for " + event.toStdString());
@@ -676,22 +685,17 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                             if (method == abc.bodies.end())
                                 continue;
                             const auto *body = &*method;
-                            instance->set(trait.name,
-                                          AvmFunction([this, body, instance](
-                                                          const std::vector<double> &values) {
-                                              std::vector<AvmValue> arguments;
-                                              arguments.reserve(values.size());
-                                              for (const auto value : values)
-                                                  arguments.emplace_back(value);
-                                              try {
-                                                  return avmNumber(run(*body, arguments, instance));
-                                              } catch (const std::exception &error) {
-                                                  Logger::global().scoped("avm2.bootstrap").debug(
-                                                      "trait method " + std::to_string(body->method) +
-                                                      " failed: " + error.what());
-                                                  throw;
-                                              }
-                                          }));
+                            instance->set(trait.name, std::make_shared<AvmCallable>(
+                                [this, body, instance](const std::vector<AvmValue> &values) {
+                                    try {
+                                        return run(*body, values, instance);
+                                    } catch (const std::exception &error) {
+                                        Logger::global().scoped("avm2.bootstrap").debug(
+                                            "trait method " + std::to_string(body->method) +
+                                            " failed: " + error.what());
+                                        throw;
+                                    }
+                                }));
                         }
                     }
                     const auto initializer = classCopy->metadata().instanceInitializer;
@@ -732,14 +736,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     if (method == abc.bodies.end())
                         continue;
                     const auto *body = &*method;
-                    classObject->set(
-                        trait.name,
-                        AvmFunction([this, body](const std::vector<double> &values) {
-                            std::vector<AvmValue> arguments;
-                            arguments.reserve(values.size());
-                            for (const auto value : values)
-                                arguments.emplace_back(value);
-                            return avmNumber(run(*body, arguments));
+                    classObject->set(trait.name, std::make_shared<AvmCallable>(
+                        [this, body](const std::vector<AvmValue> &values) {
+                            return run(*body, values);
                         }));
                 }
             }
@@ -3016,6 +3015,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                             .debug("registered " + event.toStdString());
                     } else if (const auto callback = std::get_if<AvmEventFunction>(&args[1])) {
                         (*object)->addEventListener(event, *callback);
+                    } else if (const auto callback = std::get_if<AvmCallablePtr>(&args[1]);
+                               callback && *callback) {
+                        (*object)->addEventListener(event, AvmEventFunction(
+                            [callback = *callback](const AvmObjectPtr &eventObject) {
+                                return avmNumber((*callback)({eventObject}));
+                            }));
                     } else {
                         Logger::global()
                             .scoped("avm2.event")
@@ -3416,20 +3421,17 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 if (target == abc.bodies.end())
                     fail("Invalid AVM2 function method");
                 const auto *targetBody = &*target;
-                // Event callbacks receive the synthesized Event object. Keep
-                // the object-valued form so listener code can inspect type,
-                // target, and preventDefault instead of coercing it to NaN.
-                stack.emplace_back(AvmEventFunction([this, targetBody](const AvmObjectPtr &event) {
-                    try {
-                        return avmNumber(run(*targetBody,
-                                            {event ? AvmValue(event) : AvmValue(std::monostate{})}));
-                    } catch (const std::exception &error) {
-                        Logger::global().scoped("avm2.event").debug(
-                            "callback " + std::to_string(targetBody->method) +
-                            " failed: " + error.what());
-                        return 0.;
-                    }
-                }));
+                stack.emplace_back(std::make_shared<AvmCallable>(
+                    [this, targetBody](const std::vector<AvmValue> &values) {
+                        try {
+                            return run(*targetBody, values);
+                        } catch (const std::exception &error) {
+                            Logger::global().scoped("avm2.event").debug(
+                                "callback " + std::to_string(targetBody->method) +
+                                " failed: " + error.what());
+                            return AvmValue(std::monostate{});
+                        }
+                    }));
                 break;
             }
             case 0x41: { // call

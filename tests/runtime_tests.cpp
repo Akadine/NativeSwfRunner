@@ -260,6 +260,13 @@ int main(int argc, char **argv) {
             nsr::Avm2Interpreter callbackInterpreter(callbackAbc);
             check(nsr::avmNumber(callbackInterpreter.run(callbackCaller)) == 42.,
                   "AVM2 newfunction callback did not execute");
+            callbackCaller.code = QByteArray::fromHex("40015500410148");
+            callbackBody.code = QByteArray::fromHex("d148");
+            callbackAbc.bodies = {callbackCaller, callbackBody};
+            nsr::Avm2Interpreter objectCallbackInterpreter(callbackAbc);
+            const auto objectCallback = objectCallbackInterpreter.run(callbackCaller);
+            check(std::holds_alternative<nsr::AvmObjectPtr>(objectCallback),
+                  "AVM2 callable fallback did not preserve object arguments/returns");
             nsr::Body handled;
             handled.locals = 1;
             handled.code = QByteArray::fromHex("a0242a48");
