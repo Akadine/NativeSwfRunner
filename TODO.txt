@@ -21,6 +21,7 @@ Verified baseline
 Remaining runtime work
 ----------------------
 [ ] Reduce Bubble Tanks rejected-method coverage and verify first movement, shooting, and full gameplay/progress behavior.
+[ ] Execute AVM2 timeline/frame startup actions and bind their event listeners before dispatching launcher input.
 [ ] Add an AVM2 fallback path for rejected object/void and non-Number return/parameter methods; preserve native numeric compilation where it is valid.
 [x] Initialize unassigned numeric local registers safely in native and interpreted execution.
 [x] Treat uninitialized object locals as undefined while retaining bounds checks for invalid registers.
@@ -34,6 +35,7 @@ Remaining runtime work
 Remaining test work
 -------------------
 [ ] Expand Bubble Tanks checks beyond loading/rendering into movement, shooting, collision, stage transitions, and progress behavior.
+[ ] Add a SWF fixture proving AVM2 startup listener registration and launcher input delivery before Bubble Tanks gameplay checks.
 [x] Keep a Bubble Tanks rejection ceiling and validate that diagnostics remain grouped by class, error, or opcode.
 [x] Add focused AVM2 coverage for object returns, object parameters, initialized registers, optional/rest/arguments parameters, and exception handlers.
 [x] Add focused AVM2 coverage for opcode 0x10 branches.
