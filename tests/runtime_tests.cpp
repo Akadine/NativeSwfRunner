@@ -555,6 +555,29 @@ int main(int argc, char **argv) {
             auto eventObject = std::get<nsr::AvmObjectPtr>(eventInterpreter.run(eventBody));
             check(!std::holds_alternative<std::monostate>(eventInterpreter.globalProperty("addEventListener")),
                   "AVM2 global EventDispatcher methods were not installed");
+            auto startupAbc = eventAbc;
+            startupAbc.names = {QString("mouseDown"), QString("addEventListener"), QString("hit")};
+            startupAbc.strings = {QString(), QString("mouseDown")};
+            startupAbc.methods.resize(2);
+            startupAbc.methods[0].result = 0;
+            startupAbc.methods[1].result = 0;
+            startupAbc.methods[1].params = {0};
+            nsr::Body startupInit;
+            startupInit.method = 0;
+            startupInit.locals = 1;
+            startupInit.maxStack = 3;
+            startupInit.code = QByteArray::fromHex("d02c01400146010247");
+            nsr::Body startupCallback;
+            startupCallback.method = 1;
+            startupCallback.locals = 2;
+            startupCallback.maxStack = 1;
+            startupCallback.code = QByteArray::fromHex("d0242a610247");
+            startupAbc.bodies = {startupInit, startupCallback};
+            nsr::Avm2Interpreter startupInterpreter(startupAbc);
+            startupInterpreter.run(startupInit);
+            check(startupInterpreter.dispatchGlobalEvent("mouseDown", {100., 100.}) == 1 &&
+                      nsr::avmNumber(startupInterpreter.globalProperty("hit")) == 42.,
+                  "AVM2 startup listener did not receive global pointer input");
             nsr::avmCall(eventObject->get("preventDefault"), {});
             nsr::avmCall(eventObject->get("stopPropagation"), {});
             check(nsr::avmString(eventObject->get("type")) == "click" &&
