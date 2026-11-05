@@ -199,6 +199,13 @@ clip_action = tag(9, bytes([24, 34, 52])) + tag(26, bytes([128]) + u16(1) + b'cl
 (out/'clip-action-demo.swf').write_bytes(swf(movie(clip_action)))
 text_demo = tag(9, bytes([24, 34, 52])) + tag(11, u16(30)) + tag(1)
 (out/'text-placeholder-demo.swf').write_bytes(swf(movie(text_demo)))
+# Editable text payload with a printable NUL-terminated field value.
+edit_text_demo = tag(9, bytes([24, 34, 52])) + tag(37, u16(31) + b'Bubble Tanks\0') + tag(1)
+(out/'edit-text-demo.swf').write_bytes(swf(movie(edit_text_demo)))
+# Display/event fixture combines a button tag with nested display content.
+event_display_demo = (tag(9, bytes([24, 34, 52])) + tag(7, u16(40) + b'event-button') +
+                      tag(32, square()) + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))
+(out/'event-display-demo.swf').write_bytes(swf(movie(event_display_demo)))
 badpalette=u16(3)+bytes([3])+u16(1)+u16(1)+bytes([0])+zlib.compress(bytes([55,201,235,1,0,0,0]))
 (out/'badpalette.bin').write_bytes(badpalette)
 (out/'bad-bitmap-demo.swf').write_bytes(

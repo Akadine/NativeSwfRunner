@@ -1337,6 +1337,14 @@ int main(int argc, char **argv) {
         check(!s.playable && s.paused &&
                   s.movie->warnings.join(" ").contains("Static text rendering"),
               "Text placeholder demo was not classified correctly");
+        s.open(dir + "/edit-text-demo.swf");
+        check(s.playable && s.movie->textContent.value(31) == "Bubble Tanks" &&
+                  s.movie->warnings.join(" ").contains("EditText rendering"),
+              "Editable text fixture content was not extracted");
+        s.open(dir + "/event-display-demo.swf");
+        check(s.playable && s.movie->buttonActions.value(40) == QByteArray("event-button") &&
+                  !s.movie->render(0, {650, 550}).isNull(),
+              "Event display fixture was not parsed or rendered");
         bool badBitmap = false;
         try {
             s.open(dir + "/bad-bitmap-demo.swf");
