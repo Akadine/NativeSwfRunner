@@ -3274,11 +3274,22 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
 
 size_t Avm2Interpreter::dispatchGlobalEvent(const QString &event,
                                             const std::vector<double> &arguments) const {
+    const bool keyboard = event == "keyDown" || event == "keyUp" ||
+                          event == "KeyboardEvent.KEY_DOWN" || event == "KeyboardEvent.KEY_UP";
+    if (keyboard) {
+        size_t focusedDelivered = 0;
+        for (const auto &target : eventTargets)
+            if (target && avmTruthy(target->get("focused")))
+                focusedDelivered += target->dispatchEvent(event, arguments);
+        if (focusedDelivered)
+            return focusedDelivered;
+    }
     size_t delivered = globalState ? globalState->dispatchEvent(event, arguments) : 0;
     if (stageObject && stageObject != globalState)
         delivered += stageObject->dispatchEvent(event, arguments);
     for (const auto &target : eventTargets)
-        if (target && target != stageObject && target != globalState)
+        if (target && target != stageObject && target != globalState &&
+            (!keyboard || !avmTruthy(target->get("focused"))))
             delivered += target->dispatchEvent(event, arguments);
     return delivered;
 }

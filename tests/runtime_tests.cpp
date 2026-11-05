@@ -880,6 +880,22 @@ int main(int argc, char **argv) {
             spriteBody.locals = 1;
             spriteBody.code = QByteArray::fromHex("60014a010048");
             auto spriteObject = std::get<nsr::AvmObjectPtr>(displayInterpreter.run(spriteBody));
+            auto secondSprite = std::get<nsr::AvmObjectPtr>(displayInterpreter.run(spriteBody));
+            int focusedKeys = 0;
+            int unfocusedKeys = 0;
+            spriteObject->addEventListener("keyDown", [&focusedKeys](const std::vector<double> &) {
+                ++focusedKeys;
+                return 0.;
+            });
+            secondSprite->addEventListener("keyDown", [&unfocusedKeys](const std::vector<double> &) {
+                ++unfocusedKeys;
+                return 0.;
+            });
+            spriteObject->set("focused", true);
+            secondSprite->set("focused", false);
+            check(displayInterpreter.dispatchGlobalEvent("keyDown", {65.}) == 1 && focusedKeys == 1 &&
+                      unfocusedKeys == 0,
+                  "Keyboard input was not routed to the focused target");
             check(spriteObject && spriteObject->contains("graphics") &&
                       spriteObject->contains("hitTestPoint") && spriteObject->contains("transform") &&
                       spriteObject->contains("filters") && spriteObject->contains("scale9Grid"),

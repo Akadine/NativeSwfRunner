@@ -18,7 +18,7 @@ Remaining runtime work
 [ ] Execute preserved ClipAction and button-action records, including ActionScript 1/2 button scripts.
 [ ] Implement static DefineText glyph rendering and font fallback; editable DefineEditText rendering remains supported.
 [ ] Implement morph-shape interpolation and remaining clipped bitmap/gradient edge cases.
-[ ] Expand keyboard and focus dispatch from global host events to per-target Flash focus routing and capture semantics.
+[x] Route keyboard events to the focused display target with global fallback; focus capture and tab-order semantics remain pending.
 [ ] Complete platform audio mixing and codec coverage, including concurrent channels and backend decoding.
 [ ] Reduce Bubble Tanks rejected-method coverage and verify first movement, shooting, and full gameplay/progress behavior.
 [ ] Add broader AVM2 built-in/class compatibility as rejected Bubble Tanks methods identify concrete needs.
