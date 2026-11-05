@@ -314,6 +314,19 @@ wide_define_text = (u16(53) + rect(0, 1800, 0, 1000) + matrix(0, 0) + bytes([2, 
 wide_embedded_text = (tag(48, wide_define_font2) + tag(11, wide_define_text) +
                       tag(26, bytes([6]) + u16(1) + u16(53) + matrix(2000, 2000)))
 (out/'embedded-font-wide-demo.swf').write_bytes(swf(movie(wide_embedded_text + tag(1))))
+# Legacy DefineFont (version 1) uses an offset table and receives character
+# codes from the separate DefineFontInfo tag.
+legacy_font = tag(10, u16(60) + u16(2) + glyph_shape)
+legacy_info = tag(13, u16(60) + bytes([8]) + font_name + bytes([0, 65]))
+legacy_text_bits = Bits(); legacy_text_bits.put(0, 1); legacy_text_bits.put(8, 8)
+legacy_text = (u16(61) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([1, 8, 8]) +
+               u16(60) + u16(800) + bytes([1]) + legacy_text_bits.data())
+legacy_tags = (legacy_font + legacy_info + tag(11, legacy_text) +
+               tag(26, bytes([6]) + u16(1) + u16(61) + matrix(2000, 2000)))
+(out/'embedded-font-legacy-demo.swf').write_bytes(swf(movie(legacy_tags + tag(1))))
+# A zero offset table is malformed but should remain a diagnostic asset.
+(out/'embedded-font-malformed-demo.swf').write_bytes(
+    swf(movie(tag(10, u16(62) + u16(0)) + tag(1))))
 # Display/event fixture combines a button tag with nested display content.
 event_display_demo = (tag(9, bytes([24, 34, 52])) + tag(7, u16(40) + bytes([6, 0])) +
                       tag(32, square()) + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))

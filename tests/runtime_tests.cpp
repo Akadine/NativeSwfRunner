@@ -1440,6 +1440,15 @@ int main(int argc, char **argv) {
                   s.movie->textGlyphs.value(53).value(1) == 1 &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "Wide DefineFont2 tables or multi-glyph DefineText mapping failed");
+        s.open(dir + "/embedded-font-legacy-demo.swf");
+        check(s.movie->fontGlyphPaths.value(60).size() == 1 &&
+                  s.movie->fontGlyphCodes.value(60).value(0) == 65 &&
+                  s.movie->textGlyphs.value(61).value(0) == 0 &&
+                  !s.movie->render(0, {650, 550}).isNull(),
+              "Legacy DefineFont glyph outline mapping failed");
+        s.open(dir + "/embedded-font-malformed-demo.swf");
+        check(!s.playable && s.paused && s.movie->warnings.join(" ").contains("invalid DefineFont offset"),
+              "Malformed DefineFont offset table was not diagnosed safely");
         s.open(dir + "/edit-text-demo.swf");
         check(s.movie->textContent.value(31) == "Bubble Tanks" &&
                   s.movie->warnings.join(" ").contains("EditText rendering"),

@@ -1136,28 +1136,47 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             continue;
         }
         if (code == 10) {
-            if (t.data.size() < 8) {
+            if (t.data.size() < 4) {
                 warning(QString("Tag %1 font data is truncated").arg(code));
                 continue;
             }
             const auto id = t.u16();
             claim(id);
-            QString name;
-            for (qsizetype start = 0; start < t.data.size();) {
-                const auto end = t.data.indexOf('\0', start);
-                if (end < 0)
-                    break;
-                const auto candidate = QString::fromUtf8(t.data.constData() + start, end - start);
-                bool printable = !candidate.isEmpty();
-                for (const auto ch : candidate)
-                    printable &= ch.isPrint() || ch == ' ';
-                if (printable && candidate.size() > name.size())
-                    name = candidate;
-                start = end + 1;
+            const auto firstOffset = t.u16();
+            if (!firstOffset || (firstOffset & 1) || firstOffset > uint16_t(t.remaining() + 2)) {
+                warning(QString("Font %1 has an invalid DefineFont offset table").arg(id));
+                assets.push_back({id, "Font", "malformed embedded font"});
+                continue;
             }
-            if (!name.isEmpty())
-                fontNames.insert(id, name);
-            assets.push_back({id, "Font", name.isEmpty() ? "embedded font" : name});
+            const auto glyphCount = firstOffset / 2;
+            QVector<quint32> offsets;
+            offsets.reserve(glyphCount);
+            offsets.push_back(firstOffset);
+            for (uint16_t i = 1; i < glyphCount; ++i)
+                offsets.push_back(t.u16());
+            const auto offsetBase = t.pos - firstOffset;
+            QVector<QPainterPath> paths;
+            paths.reserve(glyphCount);
+            for (uint16_t i = 0; i < glyphCount; ++i) {
+                const auto begin = offsetBase + qsizetype(offsets[i]);
+                const auto next = i + 1 < glyphCount ? offsetBase + qsizetype(offsets[i + 1])
+                                                     : t.data.size();
+                if (begin < t.pos || begin > next || next > t.data.size()) {
+                    warning(QString("Font %1 glyph %2 has invalid outline offset").arg(id).arg(i));
+                    paths.push_back({});
+                    continue;
+                }
+                try {
+                    Reader glyphReader(t.data.mid(begin, next - begin));
+                    paths.push_back(parseGlyphPath(glyphReader));
+                } catch (const std::exception &e) {
+                    warning(QString("Font %1 glyph %2 outline decode failed: %3")
+                                .arg(id).arg(i).arg(e.what()));
+                    paths.push_back({});
+                }
+            }
+            fontGlyphPaths.insert(id, std::move(paths));
+            assets.push_back({id, "Font", "legacy embedded font"});
             continue;
         }
         switch (code) {
