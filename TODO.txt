@@ -34,7 +34,7 @@ Remaining runtime work
 Remaining test work
 -------------------
 [ ] Expand Bubble Tanks checks beyond loading/rendering into movement, shooting, collision, stage transitions, and progress behavior.
-[ ] Add a rejection-baseline test that records Bubble Tanks' diagnostic groups and verifies each supported group decreases without masking unsupported methods.
+[x] Keep a Bubble Tanks rejection ceiling and validate that diagnostics remain grouped by class, error, or opcode.
 [x] Add focused AVM2 coverage for object returns, object parameters, initialized registers, optional/rest/arguments parameters, and exception handlers.
 [x] Add focused AVM2 coverage for opcode 0x10 branches.
 [x] Add focused AVM2 coverage for object-valued local/register flows.

@@ -1692,6 +1692,12 @@ int main(int argc, char **argv) {
                                       bubble.compilation.coverageReport().cend(),
                                       [](const QString &line) { return line.startsWith("class:"); }),
                       "Bubble Tanks AVM2 rejection coverage was not reported");
+                const auto coverage = bubble.compilation.coverageReport();
+                check(std::all_of(coverage.cbegin(), coverage.cend(), [](const QString &line) {
+                          return line.startsWith("class:") || line.startsWith("error:") ||
+                                 line.startsWith("opcode:");
+                      }),
+                      "Bubble Tanks rejection coverage contains an ungrouped diagnostic");
                 const auto title = bubble.movie->render(bubble.tick, bubble.resolution);
                 check(!title.isNull() && title.size() == bubble.resolution,
                       "Bubble Tanks title screen did not render");
