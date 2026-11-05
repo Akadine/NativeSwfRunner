@@ -775,15 +775,21 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             stream->set("closed", false);
             stream->set("position", 0.);
             stream->set("resource", QString());
+            stream->set("statusCode", QString());
+            stream->set("statusLevel", QString());
             stream->set("play", AvmFunction([stream](const std::vector<double> &v) {
                 if (!v.empty()) stream->set("resource", QString::number(v.front(), 'g', 15));
                 stream->set("closed", false);
                 stream->set("playing", true);
+                stream->set("statusCode", QStringLiteral("NetStream.Play.Start"));
+                stream->set("statusLevel", QStringLiteral("status"));
                 stream->dispatchEvent("status");
                 return 0.;
             }));
             stream->set("pause", AvmFunction([stream](const std::vector<double> &) {
                 stream->set("playing", false);
+                stream->set("statusCode", QStringLiteral("NetStream.Pause.Notify"));
+                stream->set("statusLevel", QStringLiteral("status"));
                 return 0.;
             }));
             stream->set("resume", AvmFunction([stream](const std::vector<double> &) {
@@ -797,6 +803,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             stream->set("close", AvmFunction([stream](const std::vector<double> &) {
                 stream->set("closed", true);
                 stream->set("playing", false);
+                stream->set("statusCode", QStringLiteral("NetStream.Play.Stop"));
+                stream->set("statusLevel", QStringLiteral("status"));
                 return 0.;
             }));
             return stream;
@@ -813,12 +821,16 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             stream->set("bytesTotal", 0.);
             stream->set("position", 0.);
             stream->set("data", QString());
+            stream->set("statusCode", QString());
+            stream->set("statusLevel", QString());
             stream->set("load", AvmFunction([this, stream](const std::vector<double> &) {
                 auto path = avmString(stream->get("url"));
                 if (path.startsWith("http://") || path.startsWith("https://")) {
                     stream->set("connected", false);
                     stream->set("bytesAvailable", 0.);
                     stream->set("bytesTotal", 0.);
+                    stream->set("statusCode", QStringLiteral("URLStream.Load.Failed"));
+                    stream->set("statusLevel", QStringLiteral("error"));
                     stream->dispatchEvent("ioError");
                     return 0.;
                 }
@@ -829,6 +841,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     stream->set("connected", false);
                     stream->set("bytesAvailable", 0.);
                     stream->set("bytesTotal", 0.);
+                    stream->set("statusCode", QStringLiteral("URLStream.Load.Failed"));
+                    stream->set("statusLevel", QStringLiteral("error"));
                     stream->dispatchEvent("ioError");
                     return 0.;
                 }
@@ -838,11 +852,15 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 stream->set("bytesAvailable", double(bytes.size()));
                 stream->set("bytesTotal", double(bytes.size()));
                 stream->set("connected", true);
+                stream->set("statusCode", QStringLiteral("URLStream.Load.Complete"));
+                stream->set("statusLevel", QStringLiteral("status"));
                 stream->dispatchEvent("complete");
                 return 0.;
             }));
             stream->set("close", AvmFunction([stream](const std::vector<double> &) {
                 stream->set("connected", false);
+                stream->set("statusCode", QStringLiteral("URLStream.Close"));
+                stream->set("statusLevel", QStringLiteral("status"));
                 stream->set("bytesAvailable", 0.);
                 return 0.;
             }));
@@ -868,6 +886,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             event->set("code", QString());
             event->set("level", QString());
             event->set("status", QString());
+            event->set("__statusEvent", true);
             return event;
         }));
     }
@@ -879,13 +898,27 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             connection->set("client", std::make_shared<AvmObject>());
             connection->set("connected", false);
             connection->set("uri", QString());
+            connection->set("statusCode", QString());
+            connection->set("statusLevel", QString());
             connection->set("connect", AvmFunction([connection](const std::vector<double> &) {
+                const auto uri = avmString(connection->get("uri"));
+                if (uri.startsWith("http://") || uri.startsWith("https://")) {
+                    connection->set("connected", false);
+                    connection->set("statusCode", QStringLiteral("NetConnection.Connect.Failed"));
+                    connection->set("statusLevel", QStringLiteral("error"));
+                    connection->dispatchEvent("netStatus");
+                    return 0.;
+                }
                 connection->set("connected", true);
+                connection->set("statusCode", QStringLiteral("NetConnection.Connect.Success"));
+                connection->set("statusLevel", QStringLiteral("status"));
                 connection->dispatchEvent("netStatus");
                 return 0.;
             }));
             connection->set("close", AvmFunction([connection](const std::vector<double> &) {
                 connection->set("connected", false);
+                connection->set("statusCode", QStringLiteral("NetConnection.Connect.Closed"));
+                connection->set("statusLevel", QStringLiteral("status"));
                 connection->dispatchEvent("netStatus");
                 return 0.;
             }));
@@ -2558,6 +2591,26 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 auto object = std::get_if<AvmObjectPtr>(&receiver);
                 if (!object || !*object)
                     break;
+                if ((*object)->contains("__statusEvent")) {
+                    if (property == "clone") {
+                        auto copy = std::make_shared<AvmObject>();
+                        copy->set("type", (*object)->get("type"));
+                        copy->set("code", (*object)->get("code"));
+                        copy->set("level", (*object)->get("level"));
+                        copy->set("status", (*object)->get("status"));
+                        copy->set("__statusEvent", true);
+                        if (op == 0x46)
+                            stack.emplace_back(std::move(copy));
+                        break;
+                    }
+                    if (property == "toString") {
+                        if (op == 0x46)
+                            stack.emplace_back(avmString((*object)->get("type")) + " " +
+                                               avmString((*object)->get("code")) + " " +
+                                               avmString((*object)->get("level")));
+                        break;
+                    }
+                }
                 if ((*object)->contains("__urlVariables") && property == "toString") {
                     QStringList fields;
                     for (const auto &name : (*object)->propertyNames()) {

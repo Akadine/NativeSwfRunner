@@ -850,21 +850,34 @@ int main(int argc, char **argv) {
             nsr::avmCall(stream->get("seek"), {12.5});
             check(nsr::avmTruthy(video->get("netStreamAttached")) &&
                       nsr::avmTruthy(stream->get("playing")) &&
-                      nsr::avmNumber(stream->get("position")) == 12.5,
+                      nsr::avmNumber(stream->get("position")) == 12.5 &&
+                      nsr::avmString(stream->get("statusCode")) == "NetStream.Play.Start",
                   "Portable Video/NetStream state APIs failed");
             nsr::avmCall(stream->get("pause"), {});
             nsr::avmCall(stream->get("close"), {});
             check(!nsr::avmTruthy(stream->get("playing")) && nsr::avmTruthy(stream->get("closed")),
                   "NetStream pause/close state failed");
+            check(nsr::avmString(stream->get("statusCode")) == "NetStream.Play.Stop" &&
+                      nsr::avmString(stream->get("statusLevel")) == "status",
+                  "NetStream status transition failed");
             mediaAbc.names[1] = "flash.net::NetConnection";
             nsr::Avm2Interpreter netConnectionInterpreter(mediaAbc);
             auto netConnection = std::get<nsr::AvmObjectPtr>(netConnectionInterpreter.run(timerBody));
             nsr::avmCall(netConnection->get("connect"), {});
             check(nsr::avmTruthy(netConnection->get("connected")) && netConnection->contains("client"),
                   "NetConnection offline state failed");
+            check(nsr::avmString(netConnection->get("statusCode")) ==
+                      "NetConnection.Connect.Success",
+                  "NetConnection success status failed");
             nsr::avmCall(netConnection->get("close"), {});
             check(!nsr::avmTruthy(netConnection->get("connected")),
                   "NetConnection close state failed");
+            netConnection->set("uri", QString("https://offline.invalid/app"));
+            nsr::avmCall(netConnection->get("connect"), {});
+            check(!nsr::avmTruthy(netConnection->get("connected")) &&
+                      nsr::avmString(netConnection->get("statusCode")) ==
+                          "NetConnection.Connect.Failed",
+                  "NetConnection remote failure status failed");
             mediaAbc.names[1] = "flash.net::URLStream";
             nsr::Avm2Interpreter urlStreamInterpreter(mediaAbc);
             urlStreamInterpreter.setAssetRoot(libraryRoot.path());
@@ -884,11 +897,13 @@ int main(int argc, char **argv) {
             nsr::avmCall(urlStream->get("readUTFBytes"), {7.});
             check(streamCompletions == 1 && streamErrors == 0 && nsr::avmTruthy(urlStream->get("connected")) &&
                       nsr::avmNumber(urlStream->get("bytesTotal")) == 15. &&
-                      nsr::avmString(urlStream->get("lastRead")) == "offline",
+                      nsr::avmString(urlStream->get("lastRead")) == "offline" &&
+                      nsr::avmString(urlStream->get("statusCode")) == "URLStream.Load.Complete",
                   "URLStream local-resource state failed");
             urlStream->set("url", QString("https://offline.invalid/resource"));
             nsr::avmCall(urlStream->get("load"), {});
-            check(streamErrors == 1 && !nsr::avmTruthy(urlStream->get("connected")),
+            check(streamErrors == 1 && !nsr::avmTruthy(urlStream->get("connected")) &&
+                      nsr::avmString(urlStream->get("statusCode")) == "URLStream.Load.Failed",
                   "URLStream offline failure behavior failed");
             mediaAbc.names[1] = "flash.events::StatusEvent";
             nsr::Avm2Interpreter statusInterpreter(mediaAbc);
