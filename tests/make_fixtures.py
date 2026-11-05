@@ -288,6 +288,12 @@ bad_abc = tag(82, u32(0) + b'\0' + bytes([0xff, 0xff, 0xff]))
 (out/'bad-abc-demo.swf').write_bytes(swf(movie(bad_abc + base + tag(1))))
 avm1 = tag(12, bytes([0x96, 0x01, 0x00, 0x00, 0x00]))
 (out/'avm1-demo.swf').write_bytes(swf(movie(avm1 + base + tag(1))))
+# A longer AVM1 action stream keeps legacy bytecode coverage independent from
+# the AVM2 corpus while remaining deterministic and safe for the interpreter.
+# NextFrame is part of the portable AVM1 subset and gives the stream a real
+# executable body without depending on unsupported stack/string operations.
+avm1_long_actions = bytes([0x04]) * 96 + bytes([0])
+(out/'avm1-long-demo.swf').write_bytes(swf(movie(tag(12, avm1_long_actions) + base + tag(1))))
 frame_script = tag(12, bytes([0x81, 2, 0, 1, 0, 0]))
 (out/'frame-script-demo.swf').write_bytes(swf(movie(frame_script + base + tag(1) + tag(1), 2)))
 empty_movie = tag(9, bytes([12, 34, 56])) + tag(1)

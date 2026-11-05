@@ -1345,6 +1345,12 @@ int main(int argc, char **argv) {
         check(longRestored.playable && longRestored.tick == longTick &&
                   longRestored.movie->swf.frames == 24,
               "Long AVM2 corpus save-state did not round-trip");
+        s.open(dir + "/avm1-long-demo.swf");
+        check(s.playable && s.movie->swf.frames == 1,
+              "Long AVM1 corpus fixture was not playable");
+        const auto avm1Tick = s.tick;
+        s.advance(0.1);
+        check(s.tick > avm1Tick, "Long AVM1 action stream did not advance deterministically");
         for (const auto name : {"avm2-demo-fws.swf", "avm2-demo-zws.swf"}) {
             s.open(dir + "/" + name);
             check(s.playable && s.movie->swf.frames == 2,

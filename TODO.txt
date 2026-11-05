@@ -13,47 +13,17 @@ Verified baseline
 [x] AVM2 interpreter coverage for core calls, control flow, namespaces, traits, inheritance, interfaces, exceptions, built-ins, frame actions, and deterministic random state.
 [x] Display-list input targeting, event propagation, focus/tab handling, editable text state, button states, local Loader/URLLoader behavior, SharedObject persistence, and offline failure behavior.
 [x] Runtime save states for timeline/session settings, AVM2 heap/display snapshots, timers, pending events, input, random state, retained event targets, and active sound-channel metadata.
-[x] Transient per-run native compilation, launcher/worker protocol, scoped diagnostics, local benchmark mode, generated fixture smoke tests, and Bubble Tanks smoke checkpoints.
+[x] Sound playback and fallback coverage for MP3 and PCM/WAV, including launcher bridging, concurrent channels, transforms, and deterministic WAV conversion; FLAC/MIDI remain deferred.
+[x] Transient per-run native compilation, launcher/worker protocol, scoped diagnostics, local benchmark mode, and generated AVM1/AVM2 corpus smoke tests.
+[x] Generated corpus includes long AVM1/AVM2 programs, nested timelines, save-state checkpoints, malformed resources, compressed containers, and 97-fixture smoke coverage.
+[x] Bubble Tanks loads, renders, accepts menu/gameplay input, advances frames, and round-trips save states.
 
 Remaining runtime work
 ----------------------
-[x] Complete state-specific ClipAction/button condition filtering; ClipAction and DefineButton2 records parse condition masks for enter-frame, mouse, and keyboard events, with legacy/raw records retaining a safe fallback.
-[x] Parse embedded DefineFont2/3 glyph outlines and map DefineText glyph indices without relying on system font substitution; malformed font records retain a bounded fallback path.
-[x] Complete morph edge topology matching for valid open/closed contours; malformed records retain a bounded fallback.
-[x] Complete keyboard focus capture and tab-order semantics; focused-target routing, forward/reverse traversal, and global fallback are implemented.
-[x] Keep Native SWF Runner audio scope to MP3, PCM/WAV, and available decoder fallback; FLAC/MIDI are deferred to the separate audio project.
-[x] Implement offline behavior-specific APIs for network and status-event aliases; geometry and offline media/URLStream state APIs are covered.
 [ ] Reduce Bubble Tanks rejected-method coverage and verify first movement, shooting, and full gameplay/progress behavior.
 
 Remaining test work
 -------------------
-[x] Generated SWF smoke coverage for AVM1/AVM2, display lists, buttons, text, fonts, morphs, bitmaps, filters, sounds, malformed tags, compressed files, and local resources.
-[x] Direct runtime coverage for namespaces, multinames, slots, accessors, dynamic properties, exceptions, timers, input, focus assignment, filters, sound channels, URL loading, and save-state restoration.
-[x] Generated DefineFont2 glyph-outline and DefineText glyph-index mapping coverage.
-[x] Generated morph edge, styled-fill, gradient, clipped-bitmap, and button-condition fixtures.
-[x] Generated worker restart/error-recovery coverage and full fixture smoke rendering.
-[x] Add a SWF-backed AVM2 fixture for dynamic property resolution and caught exceptions.
-[x] Add SWF-backed AVM2 fixtures for nested rethrow and exception cleanup execution.
-[x] Add missing-glyph and malformed DefineFont2/3 fixtures; DefineFont1, wide tables, multi-glyph runs, and malformed offset tables are covered.
-[x] Add morph fixtures for style-change, unequal/open topology, and clipped gradient/bitmap combinations.
-[x] Add generated input fixtures for button transitions driven by real SWF events; ClipAction key-down/key-up dispatch, repeat behavior, and direct tab traversal are covered.
-[x] Add backend audio tests for WAV decoding; concurrent channel allocation, SoundChannel transforms, and unsupported-codec classification are covered.
-[x] Add Qt Multimedia decoder coverage for generated WAV payloads.
-[x] Add concurrent Qt Multimedia channel allocation and independent volume coverage.
-[x] Add asynchronous Qt Multimedia decode-to-WAV fallback for formats with an available decoder; unsupported environments report a clear error.
-[x] Add reusable PCM-to-WAV backend conversion with deterministic valid and invalid metadata coverage.
-[x] Share sound codec classification between the launcher preview and runtime channels; unsupported assets remain unplayable.
-[x] Add full morph edge topology matching coverage for open/closed contours and endpoint preservation.
-[x] Add a SWF-backed compatibility fixture for qualified network, geometry, and StatusEvent aliases.
-[x] Add direct offline URLStream local-resource/error coverage and StatusEvent state-property coverage.
-[x] Add direct offline NetConnection connect/close state coverage.
-[x] Add URLVariables percent-encoded deterministic serialization coverage.
-[x] Add URLLoader offline status, error, connected-state, and close-transition coverage.
-[x] Add offline network/status transition coverage for NetConnection, NetStream, and URLStream.
-[x] Add runtime-to-launcher sound start, stop, and transform event bridging with concurrent channel playback.
-[x] Add a longer AVM2 corpus fixture with repeated placements and save-state round-trip coverage.
-[x] Add Bubble Tanks gameplay-phase keyboard/mouse input and continued-rendering checkpoint coverage.
-[ ] Expand the generated corpus with larger AVM1/AVM2 programs, nested timelines, save-state checkpoints, and additional malformed resources.
 [ ] Expand Bubble Tanks checks beyond loading/rendering into movement, shooting, collision, stage transitions, and progress behavior.
 
 Validation command
