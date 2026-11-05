@@ -1208,6 +1208,9 @@ int main(int argc, char **argv) {
         s.open(dir + "/avm2-rethrow-demo.swf");
         check(s.playable && nsr::avmTruthy(s.avm2GlobalProperty(0, "rethrow")),
               "SWF-backed nested rethrow handler failed");
+        s.open(dir + "/avm2-finally-cleanup-demo.swf");
+        check(s.playable && nsr::avmNumber(s.avm2GlobalProperty(0, "cleanup")) == 2.,
+              "SWF-backed exception cleanup handler did not run");
         s.open(dir + "/symbolclass-demo.swf");
         check(s.playable && s.movie->documentClass == "DemoRoot",
               "SymbolClass demo metadata was not preserved");

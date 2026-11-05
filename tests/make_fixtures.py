@@ -120,6 +120,17 @@ def rethrow_abc():
     a += bytes([1, 0, 2, 1, 1, 1, len(code)]) + code
     a += bytes([2, 5, 8, 9, 0, 0, 5, 10, 11, 0, 0]) + bytes([0])
     return a
+def finally_cleanup_abc():
+    a = u16(16) + u16(46) + bytes([0, 0, 0])
+    a += bytes([2]) + var(7) + b'cleanup'
+    a += bytes([2, 0x16, 0]) + bytes([1])
+    a += bytes([2, 7, 1, 1])
+    a += bytes([1, 0, 0, 0, 0]) + bytes([0, 0, 1, 0, 0])
+    code = bytes([0xd0, 0x24, 1, 0x61, 1, 0x24, 7, 0x03, 0x47,
+                  0x29, 0xd0, 0x24, 2, 0x61, 1, 0x47])
+    a += bytes([1, 0, 2, 1, 1, 1, len(code)]) + code
+    a += bytes([1, 5, 8, 9, 0, 0]) + bytes([0])
+    return a
 (out/'numeric.abc').write_bytes(abc())
 base=tag(9,bytes([24,34,52]))+tag(32,square())
 static=movie(base+tag(26,bytes([6])+u16(1)+u16(1)+matrix(2000,2000))+tag(1))
@@ -147,6 +158,9 @@ compatibility_tags = (tag(82, u32(0) + b'compatibility-alias\0' + compatibility_
 rethrow_tags = (tag(82, u32(0) + b'rethrow\0' + rethrow_abc()) + base +
                 tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))
 (out/'avm2-rethrow-demo.swf').write_bytes(swf(movie(rethrow_tags)))
+cleanup_tags = (tag(82, u32(0) + b'cleanup\0' + finally_cleanup_abc()) + base +
+                tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))
+(out/'avm2-finally-cleanup-demo.swf').write_bytes(swf(movie(cleanup_tags)))
 # Metadata and asset fixtures exercise loader behavior without ActionScript.
 symbol_class = tag(76, u16(1) + u16(0) + b'DemoRoot\0') + base
 (out/'symbolclass-demo.swf').write_bytes(swf(movie(symbol_class + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))
