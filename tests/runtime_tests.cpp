@@ -1371,6 +1371,32 @@ int main(int argc, char **argv) {
             check(result.rejected == 0 && jit.invoke(0, 1, {}) == 0.,
                   "Numeric default local was not initialized");
         }
+        {
+            auto typedFallback = abc;
+            typedFallback.names.push_back("Object");
+            const auto objectType = uint32_t(typedFallback.names.size() - 1);
+            typedFallback.methods[1].result = objectType;
+            typedFallback.methods[1].params = {objectType};
+            typedFallback.bodies[1].locals = 2;
+            typedFallback.bodies[1].code = QByteArray::fromHex("d148");
+            auto object = std::make_shared<nsr::AvmObject>();
+            nsr::NativeCompiler jit;
+            const auto result = jit.compile({typedFallback});
+            const auto returned = jit.invokeValue(0, 1, {object});
+            check(result.interpreted == 1 && result.rejected == 0 &&
+                      std::get<nsr::AvmObjectPtr>(returned) == object,
+                  "Object-typed AVM2 method did not use the interpreter fallback");
+            auto voidFallback = typedFallback;
+            voidFallback.methods[1].result = 0;
+            voidFallback.methods[1].params.clear();
+            voidFallback.bodies[1].locals = 1;
+            voidFallback.bodies[1].code = QByteArray::fromHex("47");
+            nsr::NativeCompiler voidJit;
+            const auto voidResult = voidJit.compile({voidFallback});
+            check(voidResult.interpreted == 1 && voidResult.rejected == 0 &&
+                      std::holds_alternative<std::monostate>(voidJit.invokeValue(0, 1)),
+                  "Void AVM2 method did not use the interpreter fallback");
+        }
         auto comparisons = abc;
         comparisons.bodies[1].code = QByteArray::fromHex("d12405a42402ab48");
         {

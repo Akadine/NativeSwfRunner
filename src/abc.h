@@ -1,4 +1,5 @@
 #pragma once
+#include "avm_value.h"
 #include "reader.h"
 #include <QHash>
 #include <QStringList>
@@ -76,6 +77,8 @@ class NativeCompiler {
     NativeCompiler(const NativeCompiler &) = delete;
     CompileResult compile(const std::vector<Abc> &files);
     double invoke(size_t abc, uint32_t method, const std::vector<double> &args = {}) const;
+    AvmValue invokeValue(size_t abc, uint32_t method,
+                         const std::vector<AvmValue> &args = {}) const;
     bool contains(size_t abc, uint32_t method) const;
 
   private:

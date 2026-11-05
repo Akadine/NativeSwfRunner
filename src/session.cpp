@@ -46,7 +46,7 @@ void Session::open(const QString &path) {
             allowed = false;
         for (size_t i = 0; i < next->abc.size(); ++i) {
             auto &abc = next->abc[i];
-            if (abc.classes || abc.hasTraits || result.rejected) {
+            if (abc.classes || abc.hasTraits || result.rejected || result.interpreted) {
                 // Class-heavy SWFs use AVM2. Probe every script initializer through the
                 // generic runtime before allowing the movie into the live window.
                 for (auto method : abc.scripts) {

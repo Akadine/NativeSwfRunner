@@ -11,6 +11,7 @@ Verified baseline
 [x] Embedded DefineFont/DefineFont2/3 glyph outlines, glyph-code tables, DefineText mapping, and bounded malformed-font diagnostics.
 [x] Morph bounds, styled fills, gradient/bitmap fills, unequal/open edge topology resampling, and clipped gradient/bitmap display-list rendering.
 [x] AVM2 interpreter coverage for core calls, control flow, namespaces, traits, inheritance, interfaces, exceptions, built-ins, frame actions, and deterministic random state.
+[x] Route rejected object/void and non-Number signature methods through the AVM2 interpreter while retaining native compilation for valid numeric methods.
 [x] Display-list input targeting, event propagation, focus/tab handling, editable text state, button states, local Loader/URLLoader behavior, SharedObject persistence, and offline failure behavior.
 [x] Runtime save states for timeline/session settings, AVM2 heap/display snapshots, timers, pending events, input, random state, retained event targets, and active sound-channel metadata.
 [x] Sound playback and fallback coverage for MP3 and PCM/WAV, including launcher bridging, concurrent channels, transforms, and deterministic WAV conversion; FLAC/MIDI remain deferred.
@@ -23,7 +24,6 @@ Remaining runtime work
 [ ] Reduce Bubble Tanks rejected-method coverage and verify collision, stage transitions, progress, and full gameplay behavior; movement/shooting checkpoints pass.
 [x] Execute AVM2 timeline/frame startup actions and bind their event listeners before dispatching launcher input.
 [x] Preserve nested timeline frame scripts and execute active nested scripts during session startup and frame advancement.
-[ ] Add an AVM2 fallback path for rejected object/void and non-Number return/parameter methods; preserve native numeric compilation where it is valid.
 [x] Preserve object-valued arguments and returns through interpreted AVM2 callable closures used by traits and callbacks.
 [x] Initialize unassigned numeric local registers safely in native and interpreted execution.
 [x] Treat uninitialized object locals as undefined while retaining bounds checks for invalid registers.

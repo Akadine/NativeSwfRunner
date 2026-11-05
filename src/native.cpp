@@ -1,4 +1,5 @@
 #include "abc.h"
+#include "avm2.h"
 #include "logger.h"
 #include <cmath>
 #include <algorithm>
@@ -37,6 +38,12 @@ struct NativeCompiler::Impl {
     };
     std::map<std::pair<size_t, uint32_t>, Entry> entries;
     std::map<std::pair<size_t, uint32_t>, NumericProgram> interpreted;
+    struct GenericProgram {
+        Body body;
+        size_t runtime = 0;
+    };
+    std::map<std::pair<size_t, uint32_t>, GenericProgram> generic;
+    std::vector<std::unique_ptr<Avm2Interpreter>> fallbackRuntimes;
 };
 
 static int32_t branch(Reader &r) {
@@ -766,6 +773,10 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
     auto module = std::make_unique<llvm::Module>("swf-session", *context);
     module->setDataLayout(impl->jit->getDataLayout());
     CompileResult result;
+    impl->fallbackRuntimes.clear();
+    impl->fallbackRuntimes.reserve(files.size());
+    for (const auto &file : files)
+        impl->fallbackRuntimes.push_back(std::make_unique<Avm2Interpreter>(file));
     std::vector<std::tuple<size_t, uint32_t, std::string, size_t, size_t>> symbols;
     for (size_t index = 0; index < files.size(); ++index) {
         auto &a = files[index];
@@ -788,43 +799,57 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
                     impl->interpreted[{index, body.method}] = {a.methods.at(body.method), body,
                                                                a.ints, a.uints, a.doubles};
                     ++result.interpreted;
-                } else {
-                    ++result.rejected;
-                    const auto reason = QString::fromUtf8(e.what());
-                    auto opcodeGroup = QString();
-                    const auto opcodeMarker = QStringLiteral("Unsupported AVM2 opcode 0x");
-                    const auto opcodeAt = reason.indexOf(opcodeMarker);
-                    if (opcodeAt >= 0)
-                        opcodeGroup = "opcode:0x" +
-                                      reason.mid(opcodeAt + opcodeMarker.size(), 2).toUpper();
-                    const auto className = [&] {
-                        for (const auto &klass : a.classInfo) {
-                            if (klass.instanceInitializer == body.method ||
-                                klass.classInitializer == body.method)
-                                return klass.name;
-                            for (const auto &trait : klass.instanceTraits)
-                                if (trait.value == body.method)
-                                    return klass.name;
-                            for (const auto &trait : klass.classTraits)
-                                if (trait.value == body.method)
-                                    return klass.name;
-                        }
-                        const auto methodName = a.methods.at(body.method).name;
-                        const auto separator = methodName.indexOf("::");
-                        return separator > 0 ? methodName.left(separator) : QString("global");
-                    }();
-                    ++result.rejectionGroups[opcodeGroup.isEmpty() ? "error:" +
-                                                                         reason.section(' ', 0, 2)
-                                                                       : opcodeGroup];
-                    ++result.rejectionGroups["class:" +
-                                              (className.isEmpty() ? QString("global") : className)];
-                    if (result.diagnostics.size() < 200)
-                        result.diagnostics << QString("ABC %1, method %2 (%3): %4")
-                                                  .arg(index)
-                                                  .arg(body.method)
-                                                  .arg(a.methods.at(body.method).name,
-                                                       reason);
+                    continue;
                 }
+                // Native lowering intentionally accepts only the compact
+                // numeric ABI. Keep object, void, and other typed methods
+                // executable through the full AVM2 interpreter instead of
+                // treating a type mismatch as an unavailable method.
+                const auto &method = a.methods.at(body.method);
+                const auto nonNumericType = [&](uint32_t type) {
+                    return type >= a.names.size() || a.names[type] != "Number";
+                };
+                if (nonNumericType(method.result) ||
+                    std::any_of(method.params.cbegin(), method.params.cend(), nonNumericType)) {
+                    impl->generic[{index, body.method}] = {body, index};
+                    ++result.interpreted;
+                    continue;
+                }
+                ++result.rejected;
+                const auto reason = QString::fromUtf8(e.what());
+                auto opcodeGroup = QString();
+                const auto opcodeMarker = QStringLiteral("Unsupported AVM2 opcode 0x");
+                const auto opcodeAt = reason.indexOf(opcodeMarker);
+                if (opcodeAt >= 0)
+                    opcodeGroup = "opcode:0x" +
+                                  reason.mid(opcodeAt + opcodeMarker.size(), 2).toUpper();
+                const auto className = [&] {
+                    for (const auto &klass : a.classInfo) {
+                        if (klass.instanceInitializer == body.method ||
+                            klass.classInitializer == body.method)
+                            return klass.name;
+                        for (const auto &trait : klass.instanceTraits)
+                            if (trait.value == body.method)
+                                return klass.name;
+                        for (const auto &trait : klass.classTraits)
+                            if (trait.value == body.method)
+                                return klass.name;
+                    }
+                    const auto methodName = a.methods.at(body.method).name;
+                    const auto separator = methodName.indexOf("::");
+                    return separator > 0 ? methodName.left(separator) : QString("global");
+                }();
+                ++result.rejectionGroups[opcodeGroup.isEmpty() ? "error:" +
+                                                                     reason.section(' ', 0, 2)
+                                                                   : opcodeGroup];
+                ++result.rejectionGroups["class:" +
+                                          (className.isEmpty() ? QString("global") : className)];
+                if (result.diagnostics.size() < 200)
+                    result.diagnostics << QString("ABC %1, method %2 (%3): %4")
+                                              .arg(index)
+                                              .arg(body.method)
+                                              .arg(a.methods.at(body.method).name,
+                                                   reason);
             }
         }
     }
@@ -848,19 +873,42 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
     return result;
 }
 bool NativeCompiler::contains(size_t a, uint32_t m) const {
-    return impl->entries.count({a, m}) || impl->interpreted.count({a, m});
+    return impl->entries.count({a, m}) || impl->interpreted.count({a, m}) ||
+           impl->generic.count({a, m});
 }
-double NativeCompiler::invoke(size_t a, uint32_t m, const std::vector<double> &args) const {
+AvmValue NativeCompiler::invokeValue(size_t a, uint32_t m, const std::vector<AvmValue> &args) const {
+    if (auto generic = impl->generic.find({a, m}); generic != impl->generic.end()) {
+        if (generic->second.runtime >= impl->fallbackRuntimes.size())
+            fail("AVM2 fallback runtime is unavailable");
+        return impl->fallbackRuntimes[generic->second.runtime]->run(generic->second.body, args);
+    }
     if (auto interpreted = impl->interpreted.find({a, m}); interpreted != impl->interpreted.end())
-        return interpret(interpreted->second, args);
+        return interpret(interpreted->second, [&] {
+            std::vector<double> numeric;
+            numeric.reserve(args.size());
+            for (const auto &arg : args)
+                numeric.push_back(avmNumber(arg));
+            return numeric;
+        }());
     auto it = impl->entries.find({a, m});
     if (it == impl->entries.end())
         fail("Method has not been compiled");
     if (args.size() < it->second.minParams ||
         (!it->second.variadic && args.size() > it->second.params))
         fail("Wrong native argument count");
+    std::vector<double> numeric;
+    numeric.reserve(args.size());
+    for (const auto &arg : args)
+        numeric.push_back(avmNumber(arg));
     std::vector<double> padded(it->second.params, 0.);
-    std::copy(args.begin(), args.end(), padded.begin());
+    std::copy(numeric.begin(), numeric.end(), padded.begin());
     return it->second.call(padded.data());
+}
+double NativeCompiler::invoke(size_t a, uint32_t m, const std::vector<double> &args) const {
+    std::vector<AvmValue> values;
+    values.reserve(args.size());
+    for (const auto value : args)
+        values.emplace_back(value);
+    return avmNumber(invokeValue(a, m, values));
 }
 } // namespace nsr
