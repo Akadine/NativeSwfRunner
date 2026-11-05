@@ -5,7 +5,18 @@
 namespace nsr {
 
 bool isPlayableSoundFormat(const QString &format) {
-    return format == QStringLiteral("MP3") || format == QStringLiteral("PCM LE");
+    return format == QStringLiteral("MP3") || format == QStringLiteral("PCM LE") ||
+           format == QStringLiteral("WAV") || format == QStringLiteral("FLAC") ||
+           format == QStringLiteral("MIDI");
+}
+
+QByteArray audioPayload(const Sound &sound) {
+    if (sound.format == QStringLiteral("PCM LE"))
+        return makePcmWave(sound);
+    if (sound.format == QStringLiteral("MP3") || sound.format == QStringLiteral("WAV") ||
+        sound.format == QStringLiteral("FLAC") || sound.format == QStringLiteral("MIDI"))
+        return sound.data;
+    return {};
 }
 
 QByteArray makePcmWave(const Sound &sound) {

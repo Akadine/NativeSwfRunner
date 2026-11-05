@@ -8,5 +8,6 @@ namespace nsr {
 // platform audio backends. Invalid metadata returns an empty payload.
 QByteArray makePcmWave(const Sound &sound);
 bool isPlayableSoundFormat(const QString &format);
+QByteArray audioPayload(const Sound &sound);
 
 } // namespace nsr

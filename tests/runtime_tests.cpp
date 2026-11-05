@@ -43,8 +43,18 @@ int main(int argc, char **argv) {
             pcm.bits = 24;
             check(nsr::makePcmWave(pcm).isEmpty(), "Invalid PCM metadata was accepted");
             check(nsr::isPlayableSoundFormat("MP3") && nsr::isPlayableSoundFormat("PCM LE") &&
-                      !nsr::isPlayableSoundFormat("codec 1"),
+                      nsr::isPlayableSoundFormat("WAV") && nsr::isPlayableSoundFormat("FLAC") &&
+                      nsr::isPlayableSoundFormat("MIDI") && !nsr::isPlayableSoundFormat("codec 1"),
                   "Sound codec classification failed");
+            nsr::Sound container;
+            container.format = "FLAC";
+            container.data = QByteArray("fLaC\0demo");
+            check(nsr::audioPayload(container) == container.data,
+                  "FLAC container payload was rewritten");
+            container.format = "WAV";
+            container.data = QByteArray("RIFFdemo");
+            check(nsr::audioPayload(container) == container.data,
+                  "WAV container payload was rewritten");
         }
         {
             QImage source(8, 8, QImage::Format_ARGB32_Premultiplied);

@@ -387,10 +387,13 @@ class Window : public QMainWindow {
         auto *buffer = new QBuffer(this);
         output->setVolume(std::clamp(event["volume"].toDouble(1.), 0., 1.));
         const auto isMp3 = sound.format == "MP3";
-        buffer->setData(isMp3 ? sound.data : makePcmWave(sound));
+        buffer->setData(audioPayload(sound));
         buffer->open(QIODevice::ReadOnly);
         channel->setAudioOutput(output);
-        channel->setSourceDevice(buffer, QUrl(isMp3 ? "runtime.mp3" : "runtime.wav"));
+        channel->setSourceDevice(buffer, QUrl(isMp3 ? "runtime.mp3" :
+                                               sound.format == "WAV" ? "runtime.wav" :
+                                               sound.format == "FLAC" ? "runtime.flac" :
+                                               sound.format == "MIDI" ? "runtime.mid" : "runtime.wav"));
         connect(channel, &QMediaPlayer::errorOccurred, this,
                 [this](QMediaPlayer::Error, const QString &error) {
                     Logger::global().scoped("audio").warn(error.toStdString());
@@ -411,10 +414,13 @@ class Window : public QMainWindow {
         auto *buffer = new QBuffer(this);
         output->setVolume(.65);
         const auto isMp3 = sound.format == "MP3";
-        buffer->setData(isMp3 ? sound.data : makePcmWave(sound));
+        buffer->setData(audioPayload(sound));
         buffer->open(QIODevice::ReadOnly);
         channel->setAudioOutput(output);
-        channel->setSourceDevice(buffer, QUrl(isMp3 ? "memory.mp3" : "memory.wav"));
+        channel->setSourceDevice(buffer, QUrl(isMp3 ? "memory.mp3" :
+                                               sound.format == "WAV" ? "memory.wav" :
+                                               sound.format == "FLAC" ? "memory.flac" :
+                                               sound.format == "MIDI" ? "memory.mid" : "memory.wav"));
         connect(channel, &QMediaPlayer::errorOccurred, this,
                 [this](QMediaPlayer::Error, const QString &error) {
                     log->appendPlainText("Audio preview: " + error);
