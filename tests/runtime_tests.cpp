@@ -1272,6 +1272,16 @@ int main(int argc, char **argv) {
                       jit.invoke(0, 1, {18.5}) == 42.,
                   "Numeric exception handler fallback failed");
         }
+        {
+            auto defaultLocal = abc;
+            defaultLocal.methods[1].params.clear();
+            defaultLocal.bodies[1].locals = 2;
+            defaultLocal.bodies[1].code = QByteArray::fromHex("d148");
+            nsr::NativeCompiler jit;
+            const auto result = jit.compile({defaultLocal});
+            check(result.rejected == 0 && jit.invoke(0, 1, {}) == 0.,
+                  "Numeric default local was not initialized");
+        }
         auto comparisons = abc;
         comparisons.bodies[1].code = QByteArray::fromHex("d12405a42402ab48");
         {

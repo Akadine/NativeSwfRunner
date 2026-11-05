@@ -211,7 +211,7 @@ static double interpret(const NumericProgram &program, const std::vector<double>
     const auto variadic = (method.flags & (0x01 | 0x04)) != 0;
     if (args.size() < minimum || (!variadic && args.size() > method.params.size()))
         fail("Wrong native argument count");
-    std::vector<double> locals(body.locals, std::numeric_limits<double>::quiet_NaN()), stack;
+    std::vector<double> locals(body.locals, 0.), stack;
     for (size_t i = 0; i < args.size(); ++i)
         locals[i + 1] = args[i];
     for (size_t i = args.size(); i < method.params.size(); ++i)
@@ -224,7 +224,7 @@ static double interpret(const NumericProgram &program, const std::vector<double>
         return v;
     };
     auto get = [&](uint32_t index) {
-        if (index >= locals.size() || std::isnan(locals[index]))
+        if (index >= locals.size())
             fail("Object or uninitialized local register");
         stack.push_back(locals[index]);
     };
@@ -540,10 +540,10 @@ static llvm::Function *lower(const Abc &a, const Body &body, llvm::Module &mod,
     auto fn = llvm::Function::Create(ft, llvm::Function::ExternalLinkage, name, mod);
     try {
         llvm::IRBuilder<> ir(llvm::BasicBlock::Create(ctx, "entry", fn));
-        std::vector<llvm::Value *> locals(body.locals, nullptr), stack;
+        auto constant = [&](double d) -> llvm::Value * { return llvm::ConstantFP::get(type, d); };
+        std::vector<llvm::Value *> locals(body.locals, constant(0)), stack;
         for (size_t i = 0; i < m.params.size(); ++i)
             locals[i + 1] = ir.CreateLoad(type, ir.CreateGEP(type, fn->getArg(0), ir.getInt64(i)));
-        auto constant = [&](double d) -> llvm::Value * { return llvm::ConstantFP::get(type, d); };
         auto push = [&](llvm::Value *v) {
             if (stack.size() >= body.maxStack)
                 fail("Operand stack exceeds max_stack");
