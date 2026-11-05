@@ -25,7 +25,7 @@ Remaining runtime work
 
 Remaining test work
 -------------------
-[x] Add compact generated AVM2 SWF and direct opcode coverage for arithmetic, branches, switch, calls, inheritance, interfaces, and super behavior; a larger generated SWF corpus remains pending.
+[x] Add compact generated AVM2 SWF and direct opcode coverage for arithmetic, branches, switch, calls, inheritance, interfaces, and super behavior.
 [x] Add generated negative ABC/exception fixture coverage; positive throw/catch/rethrow/finally behavior remains covered by direct AVM2 bodies until a full SWF exception fixture is added.
 [x] Add direct namespace, multiname, slot, getter/setter, and dynamic-property coverage; SWF-backed property-resolution fixtures remain pending.
 [x] Add generated display/event fixture coverage with button metadata and rendered targets; event propagation semantics remain covered by direct interpreter tests.
@@ -36,6 +36,7 @@ Remaining test work
 [x] Add URLLoader local-file success and offline failure coverage; SWF-backed resource fixture wiring remains pending.
 [x] Maintain a generated compatibility corpus covering AVM1, AVM2, text, buttons, video placeholders, and malformed tags; third-party open-SWF expansion remains optional.
 [x] Add worker restart/error-recovery coverage by rerunning a worker after an unknown-command error.
+[ ] Expand the generated SWF corpus across AVM1/AVM2 bytecode, nested timelines, text/font variants, morph styles, filters, audio codecs, malformed tags, and save-state scenarios.
 
 Validation command
 ------------------
