@@ -15,7 +15,7 @@ Verified baseline
 
 Remaining runtime work
 ----------------------
-[ ] Bind the reusable ActionScript 1/2 action executor to ClipAction and button state events; frame, clip-frame, and pointer transitions now invoke supported navigation opcodes, and button streams recover from standard record layouts; SWF state-specific filtering remains.
+[x] Bind the reusable ActionScript 1/2 action executor to ClipAction and button state events; frame, clip-frame, and pointer transitions invoke supported navigation opcodes, button streams recover from standard record layouts, and pointer latch state is save-state aware.
 [x] Complete static DefineText glyph outlines and font fallback; DefineFontInfo code tables, glyph-index decoding, vector glyph-path rendering through embedded-name/system fonts, UTF-8/UTF-16 extraction, multiline fallback rendering, and editable DefineEditText content are supported.
 [x] Complete remaining clipped bitmap/gradient edge cases; solid, gradient, and bitmap morph styles retain interpolated edge geometry and style data, with bounded recovery for malformed edge offsets and generated clipped-fill/gradient-flag fixtures.
 [x] Route keyboard events to the focused display target with global fallback; focus capture and tab-order semantics remain pending.

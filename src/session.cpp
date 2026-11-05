@@ -124,6 +124,7 @@ void Session::close() {
     paused = true;
     pauseReason = PauseReason::Startup;
     playable = false;
+    pointerPressed = false;
 }
 bool Session::runFrameScript(uint64_t frame) {
     if (!movie || !movie->frameScripts.contains(frame))
@@ -237,8 +238,11 @@ void Session::advance(double seconds) {
                     .scoped("session.input")
                     .debug("delivered " + std::to_string(delivered) + " " + name.toStdString() +
                            " listeners");
-            if (pointerEvent && movie) {
-                const bool trigger = event.pressed || event.type == "mouse";
+            if (pointerEvent && movie && event.type == "mouse") {
+                const bool transition = event.pressed != pointerPressed;
+                if (transition)
+                    pointerPressed = event.pressed;
+                const bool trigger = transition;
                 if (trigger)
                     for (auto it = movie->buttonActionRecords.cbegin();
                          it != movie->buttonActionRecords.cend(); ++it) {
@@ -333,6 +337,7 @@ void Session::save(const QString &path) const {
                       {"width", resolution.width()},
                       {"height", resolution.height()},
                       {"focused", focused},
+                      {"pointerPressed", pointerPressed},
                       {"paused", paused}};
     QJsonArray inputState;
     for (const auto &event : input)
@@ -395,6 +400,7 @@ void Session::restore(const QString &path) {
     restored.speed = rate;
     restored.resolution = {width, height};
     restored.focused = o["focused"].isBool() ? o["focused"].toBool() : true;
+    restored.pointerPressed = o["pointerPressed"].isBool() ? o["pointerPressed"].toBool() : false;
     restored.paused = o["paused"].toBool();
     for (const auto &value : o.value("input").toArray()) {
         const auto event = value.toObject();

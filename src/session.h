@@ -23,6 +23,7 @@ class Session {
     QSize resolution{650, 550};
     bool paused = true, playable = false;
     bool focused = true;
+    bool pointerPressed = false;
     PauseReason pauseReason = PauseReason::Startup;
     void open(const QString &path);
     void close();
