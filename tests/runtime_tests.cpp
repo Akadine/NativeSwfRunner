@@ -1233,6 +1233,17 @@ int main(int argc, char **argv) {
             }
             check(missing, "Arguments/rest method accepted missing required parameter");
         }
+        {
+            auto handled = abc;
+            handled.bodies[1].exceptions = 1;
+            handled.bodies[1].handlers = {{0, uint32_t(handled.bodies[1].code.size()),
+                                           uint32_t(handled.bodies[1].code.size()), 0, 0}};
+            nsr::NativeCompiler jit;
+            const auto result = jit.compile({handled});
+            check(result.rejected == 0 && result.interpreted == 1 &&
+                      jit.invoke(0, 1, {18.5}) == 42.,
+                  "Non-throwing numeric exception metadata was rejected");
+        }
         auto comparisons = abc;
         comparisons.bodies[1].code = QByteArray::fromHex("d12405a42402ab48");
         {

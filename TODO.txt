@@ -26,7 +26,8 @@ Remaining runtime work
 [ ] Support the 40 Bubble Tanks methods using opcode 0x10 branch control flow in the appropriate native or interpreted execution path.
 [x] Support optional numeric parameters in native and interpreted numeric methods, including omitted trailing values and argument-count validation.
 [x] Support rest/arguments flags for numeric methods while preserving fixed-parameter validation and native execution.
-[ ] Expose object-visible arguments/rest arrays for non-numeric methods, and retain exception-handler execution for the remaining rejected method.
+[x] Allow non-throwing numeric methods with valid exception metadata to use the interpreter fallback.
+[ ] Expose object-visible arguments/rest arrays for non-numeric methods and execute numeric thrown values through their handler tables.
 
 Remaining test work
 -------------------

@@ -48,7 +48,7 @@ static int32_t branch(Reader &r) {
 
 static bool numericProgram(const Abc &a, const Body &body) {
     const auto &method = a.methods.at(body.method);
-    if (body.exceptions || (method.flags & 0x02) || body.locals < method.params.size() + 1)
+    if ((method.flags & 0x02) || body.locals < method.params.size() + 1)
         return false;
     if ((method.flags & 0x08) && method.optional.size() > method.params.size())
         return false;
