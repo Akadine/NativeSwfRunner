@@ -795,6 +795,15 @@ int main(int argc, char **argv) {
             netAbc.names[1] = "flash.net::LocalConnection";
             nsr::Avm2Interpreter connectionInterpreter(netAbc);
             auto connection = std::get<nsr::AvmObjectPtr>(connectionInterpreter.run(timerBody));
+            auto mediaAbc = abc;
+            mediaAbc.names.resize(2);
+            for (const auto builtin : {QString("flash.media::Video"), QString("flash.net::NetStream"),
+                                       QString("flash.net::URLStream"), QString("flash.events::StatusEvent")}) {
+                mediaAbc.names[1] = builtin;
+                nsr::Avm2Interpreter mediaInterpreter(mediaAbc);
+                auto mediaObject = std::get<nsr::AvmObjectPtr>(mediaInterpreter.run(timerBody));
+                check(mediaObject != nullptr, "Portable compatibility builtin construction failed");
+            }
             nsr::avmCall(connection->get("connect"), {});
             const auto client = connection->get("client");
             check(nsr::avmTruthy(connection->get("connected")) &&

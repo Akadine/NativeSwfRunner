@@ -21,7 +21,7 @@ Remaining runtime work
 [x] Route keyboard events to the focused display target with global fallback; focus capture and tab-order semantics remain pending.
 [ ] Complete platform audio mixing and codec coverage, including concurrent channels and backend decoding.
 [ ] Reduce Bubble Tanks rejected-method coverage and verify first movement, shooting, and full gameplay/progress behavior.
-[ ] Add broader AVM2 built-in/class compatibility as rejected Bubble Tanks methods identify concrete needs.
+[x] Add portable aliases for common offline media, network, geometry, and status-event classes; behavior-specific APIs remain pending.
 
 Remaining test work
 -------------------
