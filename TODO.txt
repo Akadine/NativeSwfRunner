@@ -31,7 +31,7 @@ Remaining test work
 [x] Generated morph edge, styled-fill, gradient, clipped-bitmap, and button-condition fixtures.
 [x] Generated worker restart/error-recovery coverage and full fixture smoke rendering.
 [ ] Add SWF-backed AVM2 fixtures for property resolution and throw/catch/rethrow/finally execution; direct interpreter coverage already exists.
-[ ] Add DefineFont1 and additional DefineFont2/3 variants, including wide code tables, multi-glyph runs, missing glyphs, and malformed offset tables.
+[ ] Add DefineFont1 and additional DefineFont2/3 variants, including missing glyphs and malformed offset tables; wide code/offset tables and multi-glyph runs are covered.
 [ ] Add morph fixtures for style-change records, unequal edge topology, open contours, and clipped gradient/bitmap combinations.
 [ ] Add input fixtures for tab-order traversal, focus transfer, keyboard repeat, and button transitions driven by real SWF events.
 [ ] Add backend audio tests for actual decoded playback, concurrent mixing, SoundChannel transforms, and unsupported codecs.

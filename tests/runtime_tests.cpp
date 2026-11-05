@@ -1428,6 +1428,14 @@ int main(int argc, char **argv) {
                   s.movie->textGlyphs.value(51).value(0) == 0 &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "Embedded DefineFont2 glyph outlines were not mapped into DefineText");
+        s.open(dir + "/embedded-font-wide-demo.swf");
+        check(s.movie->fontGlyphPaths.value(52).size() == 2 &&
+                  s.movie->fontGlyphCodes.value(52).value(0) == 65 &&
+                  s.movie->fontGlyphCodes.value(52).value(1) == 66 &&
+                  s.movie->textGlyphs.value(53).size() == 2 &&
+                  s.movie->textGlyphs.value(53).value(1) == 1 &&
+                  !s.movie->render(0, {650, 550}).isNull(),
+              "Wide DefineFont2 tables or multi-glyph DefineText mapping failed");
         s.open(dir + "/edit-text-demo.swf");
         check(s.movie->textContent.value(31) == "Bubble Tanks" &&
                   s.movie->warnings.join(" ").contains("EditText rendering"),

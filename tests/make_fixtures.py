@@ -276,6 +276,21 @@ define_text = (u16(51) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([1, 8, 8]
                u16(font_id) + u16(800) + bytes([1]) + text_bits.data())
 embedded_text = tag(48, define_font2) + tag(11, define_text) + tag(26, bytes([6]) + u16(1) + u16(51) + matrix(2000, 2000))
 (out/'embedded-font-text-demo.swf').write_bytes(swf(movie(embedded_text + tag(1))))
+# Wide DefineFont2 tables exercise 32-bit glyph offsets, 16-bit character
+# codes, and a DefineText run containing more than one glyph.
+wide_glyph_shape = glyph_shape
+wide_glyphs = wide_glyph_shape + wide_glyph_shape
+wide_font_offset = u32(8 + 4 + len(wide_glyphs))
+wide_define_font2 = (u16(52) + bytes([0x0c, 0x00, len(font_name)]) + font_name + u16(2) +
+                     u32(0) + u32(len(wide_glyph_shape)) + wide_font_offset + wide_glyphs +
+                     u16(65) + u16(66))
+wide_text_bits = Bits(); wide_text_bits.put(0, 2); wide_text_bits.put(8, 8)
+wide_text_bits.put(1, 2); wide_text_bits.put(8, 8)
+wide_define_text = (u16(53) + rect(0, 1800, 0, 1000) + matrix(0, 0) + bytes([2, 8, 8]) +
+                    u16(52) + u16(800) + bytes([2]) + wide_text_bits.data())
+wide_embedded_text = (tag(48, wide_define_font2) + tag(11, wide_define_text) +
+                      tag(26, bytes([6]) + u16(1) + u16(53) + matrix(2000, 2000)))
+(out/'embedded-font-wide-demo.swf').write_bytes(swf(movie(wide_embedded_text + tag(1))))
 # Display/event fixture combines a button tag with nested display content.
 event_display_demo = (tag(9, bytes([24, 34, 52])) + tag(7, u16(40) + bytes([6, 0])) +
                       tag(32, square()) + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))
