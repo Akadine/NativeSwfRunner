@@ -1205,6 +1205,9 @@ int main(int argc, char **argv) {
                   nsr::avmTruthy(s.avm2GlobalProperty(0, "aliasGeom")) &&
                   nsr::avmTruthy(s.avm2GlobalProperty(0, "aliasStatus")),
               "SWF-backed portable compatibility alias lookup failed");
+        s.open(dir + "/avm2-rethrow-demo.swf");
+        check(s.playable && nsr::avmTruthy(s.avm2GlobalProperty(0, "rethrow")),
+              "SWF-backed nested rethrow handler failed");
         s.open(dir + "/symbolclass-demo.swf");
         check(s.playable && s.movie->documentClass == "DemoRoot",
               "SymbolClass demo metadata was not preserved");

@@ -33,7 +33,7 @@ Remaining test work
 [x] Generated morph edge, styled-fill, gradient, clipped-bitmap, and button-condition fixtures.
 [x] Generated worker restart/error-recovery coverage and full fixture smoke rendering.
 [x] Add a SWF-backed AVM2 fixture for dynamic property resolution and caught exceptions.
-[ ] Add a SWF-backed AVM2 fixture for rethrow/finally execution; direct interpreter coverage exists.
+[x] Add a SWF-backed AVM2 fixture for nested rethrow execution; finally cleanup remains covered directly.
 [x] Add missing-glyph and malformed DefineFont2/3 fixtures; DefineFont1, wide tables, multi-glyph runs, and malformed offset tables are covered.
 [x] Add morph fixtures for style-change, unequal/open topology, and clipped gradient/bitmap combinations.
 [x] Add generated input fixtures for button transitions driven by real SWF events; ClipAction key-down/key-up dispatch, repeat behavior, and direct tab traversal are covered.
