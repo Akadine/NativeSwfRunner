@@ -8,6 +8,8 @@ source of truth for the verified baseline.
 Verified baseline
 -----------------
 [x] SWF FWS/CWS/ZWS parsing, bounded tag/resource handling, lossless bitmap decoding, nested timelines, masks, transforms, blend modes, and diagnostics.
+[x] Embedded DefineFont/DefineFont2/3 glyph outlines, glyph-code tables, DefineText mapping, and bounded malformed-font diagnostics.
+[x] Morph bounds, styled fills, gradient fills, unequal/open edge topology resampling, and clipped gradient display-list rendering.
 [x] AVM2 interpreter coverage for core calls, control flow, namespaces, traits, inheritance, interfaces, exceptions, built-ins, frame actions, and deterministic random state.
 [x] Display-list input targeting, event propagation, focus/input handling, editable text state, button states, local Loader/URLLoader behavior, SharedObject persistence, and offline failure behavior.
 [x] Runtime save states for timeline/session settings, AVM2 heap/display snapshots, timers, pending events, input, random state, retained event targets, and active sound-channel metadata.
