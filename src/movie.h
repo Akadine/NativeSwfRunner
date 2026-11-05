@@ -57,6 +57,12 @@ struct MorphBitmapStyle {
     QTransform start;
     QTransform end;
 };
+struct MorphLineStyle {
+    double startWidth = 1;
+    double endWidth = 1;
+    QColor startColor;
+    QColor endColor;
+};
 struct ActionRecord {
     uint8_t opcode = 0;
     QByteArray payload;
@@ -90,6 +96,7 @@ struct Movie {
     QMap<uint16_t, QPair<QVector<QPointF>, QVector<QPointF>>> morphEdges;
     QMap<uint16_t, QPair<QColor, QColor>> morphFillColors;
     QMap<uint16_t, MorphBitmapStyle> morphBitmapStyles;
+    QMap<uint16_t, MorphLineStyle> morphLineStyles;
     QSet<uint16_t> placeholders;
     Timeline timeline;
     QMap<uint64_t, QString> frameLabels;

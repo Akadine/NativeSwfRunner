@@ -695,16 +695,24 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                         warning(QString("Morph shape %1 has additional fill styles").arg(id));
                 }
                 const auto lineCount = t.u8();
-                if (lineCount)
-                    warning(QString("Morph shape %1 line-style interpolation is approximated").arg(id));
+                MorphLineStyle lineStyle;
                 // Skip morph line styles when present. This keeps the edge
                 // stream aligned for solid-fill shapes while bounding malformed
                 // authoring-tool output.
                 for (uint8_t i = 0; i < lineCount; ++i) {
-                    t.u16();
-                    t.u16();
-                    t.take(8);
+                    const auto startWidth = t.u16();
+                    const auto endWidth = t.u16();
+                    const auto startColor = color(t, true);
+                    const auto endColor = color(t, true);
+                    if (!i) {
+                        lineStyle.startWidth = startWidth / 20.;
+                        lineStyle.endWidth = endWidth / 20.;
+                        lineStyle.startColor = startColor;
+                        lineStyle.endColor = endColor;
+                    }
                 }
+                if (lineCount)
+                    morphLineStyles.insert(id, lineStyle);
                 auto startEdges = parseMorphEdges(t);
                 if (startEdges.size() < 3) {
                     for (qsizetype scan = t.pos; scan + 2 < t.data.size() && scan < t.pos + 16;
@@ -1136,6 +1144,18 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                     p.setBrush(bitmapBrush);
                 } else {
                     p.setBrush(fill);
+                }
+                if (morphLineStyles.contains(id)) {
+                    const auto style = morphLineStyles.value(id);
+                    const auto ratio = std::clamp(morphRatios.value(id, 0.), 0., 1.);
+                    auto mix = [ratio](int a, int b) { return int(std::round(a + (b - a) * ratio)); };
+                    QPen pen(QColor(mix(style.startColor.red(), style.endColor.red()),
+                                    mix(style.startColor.green(), style.endColor.green()),
+                                    mix(style.startColor.blue(), style.endColor.blue()),
+                                    mix(style.startColor.alpha(), style.endColor.alpha())));
+                    pen.setWidthF(style.startWidth + (style.endWidth - style.startWidth) * ratio);
+                    p.setPen(pen);
+                    p.drawPolyline(polygon);
                 }
                 p.drawPolygon(polygon);
             }
