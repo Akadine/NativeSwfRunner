@@ -45,6 +45,7 @@ Remaining test work
 [x] Add direct offline URLStream local-resource/error coverage and StatusEvent state-property coverage.
 [x] Add direct offline NetConnection connect/close state coverage.
 [x] Add URLVariables percent-encoded deterministic serialization coverage.
+[x] Add URLLoader offline status, error, connected-state, and close-transition coverage.
 [ ] Expand the generated corpus with larger AVM1/AVM2 programs, nested timelines, save-state checkpoints, and additional malformed resources.
 [ ] Expand Bubble Tanks checks beyond loading/rendering into movement, shooting, collision, stage transitions, and progress behavior.
 

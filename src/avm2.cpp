@@ -1230,12 +1230,22 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             loader->set("bytesTotal", 0.);
             loader->set("dataFormat", QString("text"));
             loader->set("url", QString());
-            loader->set("close", AvmFunction([](const std::vector<double> &) { return 0.; }));
+            loader->set("status", 0.);
+            loader->set("requestMethod", QString("GET"));
+            loader->set("requestHeaders", std::make_shared<AvmObject>());
+            loader->set("connected", false);
+            loader->set("close", AvmFunction([loader](const std::vector<double> &) {
+                loader->set("connected", false);
+                return 0.;
+            }));
             loader->set("load", AvmFunction([this, loader](const std::vector<double> &) {
                 auto path = avmString(loader->get("url"));
                 if (path.startsWith("http://") || path.startsWith("https://")) {
                     loader->set("bytesLoaded", 0.);
                     loader->set("bytesTotal", 0.);
+                    loader->set("status", 0.);
+                    loader->set("connected", false);
+                    loader->set("error", QStringLiteral("offline URL blocked"));
                     loader->dispatchEvent("ioError");
                     return 0.;
                 }
@@ -1247,10 +1257,16 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     loader->set("data", QString::fromUtf8(bytes));
                     loader->set("bytesLoaded", double(bytes.size()));
                     loader->set("bytesTotal", double(bytes.size()));
+                    loader->set("status", 200.);
+                    loader->set("connected", true);
+                    loader->set("error", QString());
                     loader->dispatchEvent("complete");
                 } else {
                     loader->set("bytesLoaded", 0.);
                     loader->set("bytesTotal", 0.);
+                    loader->set("status", 404.);
+                    loader->set("connected", false);
+                    loader->set("error", QStringLiteral("local resource not found"));
                     loader->dispatchEvent("ioError");
                 }
                 return 0.;

@@ -773,6 +773,9 @@ int main(int argc, char **argv) {
             nsr::avmCall(loader->get("load"), {});
             check(loader && ioErrors == 1 && nsr::avmNumber(loader->get("bytesLoaded")) == 0.,
                   "URLLoader offline failure path failed");
+            check(nsr::avmNumber(loader->get("status")) == 404. &&
+                      nsr::avmString(loader->get("error")) == "local resource not found",
+                  "URLLoader local failure status was not retained");
             QFile localResource(libraryRoot.path() + "/loader-resource.txt");
             check(localResource.open(QIODevice::WriteOnly), "Cannot create local URLLoader fixture");
             localResource.write("offline fixture");
@@ -788,8 +791,13 @@ int main(int argc, char **argv) {
             });
             nsr::avmCall(localLoader->get("load"), {});
             check(localCompletions == 1 && nsr::avmString(localLoader->get("data")) == "offline fixture" &&
-                      nsr::avmNumber(localLoader->get("bytesLoaded")) == 15.,
+                      nsr::avmNumber(localLoader->get("bytesLoaded")) == 15. &&
+                      nsr::avmNumber(localLoader->get("status")) == 200. &&
+                      nsr::avmTruthy(localLoader->get("connected")),
                   "URLLoader local-file success path failed");
+            nsr::avmCall(localLoader->get("close"), {});
+            check(!nsr::avmTruthy(localLoader->get("connected")),
+                  "URLLoader close state failed");
             netAbc.names[1] = "flash.display::Loader";
             nsr::Avm2Interpreter displayLoaderInterpreter(netAbc);
             auto displayLoader =
