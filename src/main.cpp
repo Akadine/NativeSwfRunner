@@ -58,6 +58,7 @@ class Window : public QMainWindow {
     QVector<QMediaPlayer *> previewChannels;
     QVector<QAudioOutput *> previewOutputs;
     QVector<QBuffer *> previewBuffers;
+    QHash<int, QVector<QMediaPlayer *>> runtimeChannels;
     WorkerClient worker;
     GameArtifactManager artifacts;
     QImage workerFrame;
@@ -357,6 +358,48 @@ class Window : public QMainWindow {
         previewChannels.clear();
         previewOutputs.clear();
         previewBuffers.clear();
+        runtimeChannels.clear();
+    }
+    void handleRuntimeSound(const QJsonObject &event) {
+        const auto assetId = event["asset"].toInt();
+        const auto action = event["action"].toString();
+        if (!session.movie || !session.movie->sounds.contains(assetId))
+            return;
+        if (action == "stop") {
+            for (auto *channel : runtimeChannels.value(assetId))
+                channel->stop();
+            runtimeChannels.remove(assetId);
+            return;
+        }
+        if (action == "transform") {
+            for (auto *channel : runtimeChannels.value(assetId))
+                if (auto *output = channel->audioOutput())
+                    output->setVolume(std::clamp(event["volume"].toDouble(), 0., 1.));
+            return;
+        }
+        if (action != "start")
+            return;
+        const auto &sound = session.movie->sounds[assetId];
+        if (!isPlayableSoundFormat(sound.format))
+            return;
+        auto *channel = new QMediaPlayer(this);
+        auto *output = new QAudioOutput(this);
+        auto *buffer = new QBuffer(this);
+        output->setVolume(std::clamp(event["volume"].toDouble(1.), 0., 1.));
+        const auto isMp3 = sound.format == "MP3";
+        buffer->setData(isMp3 ? sound.data : makePcmWave(sound));
+        buffer->open(QIODevice::ReadOnly);
+        channel->setAudioOutput(output);
+        channel->setSourceDevice(buffer, QUrl(isMp3 ? "runtime.mp3" : "runtime.wav"));
+        connect(channel, &QMediaPlayer::errorOccurred, this,
+                [this](QMediaPlayer::Error, const QString &error) {
+                    Logger::global().scoped("audio").warn(error.toStdString());
+                });
+        previewChannels.push_back(channel);
+        previewOutputs.push_back(output);
+        previewBuffers.push_back(buffer);
+        runtimeChannels[assetId].push_back(channel);
+        channel->play();
     }
     void playSoundPreview(const Sound &sound) {
         if (!isPlayableSoundFormat(sound.format)) {
@@ -406,6 +449,9 @@ class Window : public QMainWindow {
                 },
                 [this](const QString &status) {
                     Logger::global().scoped("worker").debug(status.toStdString());
+                },
+                [this](const QJsonObject &event) {
+                    handleRuntimeSound(event);
                 });
             stopSound();
             selected = -1;

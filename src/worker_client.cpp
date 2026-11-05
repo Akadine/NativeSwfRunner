@@ -56,6 +56,8 @@ WorkerClient::WorkerClient() {
                 pendingTick = object["tick"].toString().toULongLong(&ok);
                 if (!ok)
                     pendingTick = 0;
+            } else if (type == "sound" && soundHandler) {
+                soundHandler(object);
             } else if (statusHandler)
                 statusHandler(type);
         }
@@ -77,10 +79,11 @@ WorkerClient::~WorkerClient() {
 }
 
 void WorkerClient::start(const QString &workerExecutable, const QString &swfPath,
-                         FrameHandler frame, StatusHandler status) {
+                         FrameHandler frame, StatusHandler status, SoundHandler sound) {
     stop();
     frameHandler = std::move(frame);
     statusHandler = std::move(status);
+    soundHandler = std::move(sound);
     this->workerExecutable = workerExecutable;
     this->swfPath = swfPath;
     exitedUnexpectedly = false;
@@ -94,7 +97,8 @@ void WorkerClient::restart() {
         return;
     auto frame = frameHandler;
     auto status = statusHandler;
-    start(workerExecutable, swfPath, std::move(frame), std::move(status));
+    auto sound = soundHandler;
+    start(workerExecutable, swfPath, std::move(frame), std::move(status), std::move(sound));
 }
 
 void WorkerClient::send(const QJsonObject &command) {
@@ -115,6 +119,7 @@ void WorkerClient::stop() {
     }
     frameHandler = {};
     statusHandler = {};
+    soundHandler = {};
     pending.clear();
     exitedUnexpectedly = false;
 }

@@ -941,6 +941,11 @@ int main(int argc, char **argv) {
             const auto secondChannel = std::get<nsr::AvmObjectPtr>(secondSound->get("channel"));
             check(firstChannel && secondChannel && firstChannel.get() != secondChannel.get(),
                   "Concurrent SoundChannel playback failed");
+            const auto startEvents = soundInterpreter.takeSoundEvents();
+            check(std::any_of(startEvents.cbegin(), startEvents.cend(), [](const nsr::SoundEvent &event) {
+                      return event.action == "start" && event.assetId == 7;
+                  }),
+                  "Runtime sound start event was not queued");
             auto unsupportedSound = std::get<nsr::AvmObjectPtr>(soundInterpreter.run(soundBody));
             unsupportedSound->set("assetId", 13.);
             nsr::avmCall(unsupportedSound->get("play"), {});
@@ -951,6 +956,11 @@ int main(int argc, char **argv) {
                   "Unsupported sound codec was incorrectly marked playable");
             nsr::avmCall(soundObject->get("stop"), {});
             nsr::avmCall(secondSound->get("stop"), {});
+            const auto stopEvents = soundInterpreter.takeSoundEvents();
+            check(std::any_of(stopEvents.cbegin(), stopEvents.cend(), [](const nsr::SoundEvent &event) {
+                      return event.action == "stop" && event.assetId == 7;
+                  }),
+                  "Runtime sound stop event was not queued");
             int soundEvents = 0;
             soundObject->addEventListener("soundComplete", [&soundEvents](const std::vector<double> &) {
                 ++soundEvents;

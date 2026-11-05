@@ -7,6 +7,7 @@
 #include <QVector>
 #include <QStringList>
 #include <functional>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <variant>
@@ -22,6 +23,13 @@ using AvmEventFunction = std::function<double(const AvmObjectPtr &)>;
 using AvmConstructor = std::function<AvmObjectPtr()>;
 using AvmValue = std::variant<std::monostate, std::nullptr_t, double, bool, QString, AvmObjectPtr,
                               AvmFunction, AvmEventFunction, AvmConstructor>;
+struct SoundEvent {
+    QString action;
+    uint16_t assetId = 0;
+    double position = 0.;
+    double volume = 1.;
+    double pan = 0.;
+};
 
 class AvmObject : public std::enable_shared_from_this<AvmObject> {
   public:
@@ -107,6 +115,7 @@ class Avm2Interpreter {
     void advanceTimers(double seconds) const;
     void setSoundAssets(const QHash<uint16_t, qint64> &assets) const;
     void setSoundFormats(const QHash<uint16_t, QString> &formats) const;
+    std::vector<SoundEvent> takeSoundEvents() const;
     void setAssetRoot(QString root) const;
     std::optional<uint64_t> takeFrameRequest() const {
         auto request = requestedFrame;
@@ -129,6 +138,7 @@ class Avm2Interpreter {
     mutable TimerScheduler timers;
     mutable QHash<uint16_t, qint64> soundAssets;
     mutable QHash<uint16_t, QString> soundFormats;
+    mutable std::deque<SoundEvent> soundEvents;
     mutable QString assetRoot;
     mutable double elapsedSeconds = 0.;
     mutable uint64_t randomState = 0x9e3779b97f4a7c15ULL;

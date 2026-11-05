@@ -9,6 +9,7 @@
 #include <QJsonDocument>
 #include <QSaveFile>
 #include <cmath>
+#include <iterator>
 namespace nsr {
 void Session::open(const QString &path) {
     auto logger = Logger::global().scoped("session");
@@ -130,6 +131,15 @@ AvmValue Session::avm2GlobalProperty(size_t runtime, const QString &name) const 
     if (runtime >= avm2Runtimes.size() || !avm2Runtimes[runtime])
         return std::monostate{};
     return avm2Runtimes[runtime]->globalProperty(name);
+}
+std::vector<SoundEvent> Session::takeSoundEvents() {
+    std::vector<SoundEvent> events;
+    for (const auto &runtime : avm2Runtimes) {
+        auto runtimeEvents = runtime->takeSoundEvents();
+        events.insert(events.end(), std::make_move_iterator(runtimeEvents.begin()),
+                      std::make_move_iterator(runtimeEvents.end()));
+    }
+    return events;
 }
 bool Session::runFrameScript(uint64_t frame) {
     if (!movie || !movie->frameScripts.contains(frame))

@@ -27,6 +27,16 @@ static void sendFrame(const QByteArray &png) {
     output.flush();
 }
 
+static void sendSoundEvents(QTextStream &out, Session &session) {
+    for (const auto &event : session.takeSoundEvents())
+        reply(out, {{"type", "sound"},
+                    {"action", event.action},
+                    {"asset", int(event.assetId)},
+                    {"position", event.position},
+                    {"volume", event.volume},
+                    {"pan", event.pan}});
+}
+
 int runWorker(int argc, char **argv) {
     if (argc < 3)
         return 2;
@@ -86,6 +96,7 @@ int runWorker(int argc, char **argv) {
             if (name == "tick") {
                 session.advance(command["seconds"].toDouble());
                 renderFrame();
+                sendSoundEvents(out, session);
                 continue;
             }
             if (name == "pause") {
@@ -135,6 +146,7 @@ int runWorker(int argc, char **argv) {
                 session.restore(command["path"].toString());
                 reply(out, {{"type", "restored"}, {"tick", QString::number(session.tick)}});
                 renderFrame();
+                sendSoundEvents(out, session);
                 continue;
             }
             reply(out, {{"type", "error"}, {"message", "unknown command"}});

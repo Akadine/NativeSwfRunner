@@ -1086,43 +1086,57 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                        soundTransform->set("volume", 1.);
                                        soundTransform->set("pan", 0.);
                                        channel->set("soundTransform", std::move(soundTransform));
-                                       channel->set("setSoundTransform", AvmFunction([channel](const std::vector<double> &v) {
+                                       channel->set("setSoundTransform", AvmFunction([this, sound, channel](const std::vector<double> &v) {
                                            if (v.size() >= 2) {
                                                auto transform = std::get<AvmObjectPtr>(channel->get("soundTransform"));
                                                transform->set("volume", v[0]);
                                                transform->set("pan", v[1]);
                                                channel->set("leftPeak", std::max(0., v[0] * (1. - std::max(0., v[1]))));
                                                channel->set("rightPeak", std::max(0., v[0] * (1. + std::min(0., v[1]))));
+                                               soundEvents.push_back({QStringLiteral("transform"),
+                                                                      uint16_t(std::max(0., avmNumber(sound->get("assetId")))),
+                                                                      avmNumber(channel->get("position")), v[0], v[1]});
                                            }
                                            return 0.;
                                        }));
                                        channel->set(
                                            "stop",
-                                           AvmFunction([channel](const std::vector<double> &) {
+                                           AvmFunction([this, sound, channel](const std::vector<double> &) {
                                                channel->set("stopped", true);
+                                               soundEvents.push_back({QStringLiteral("stop"),
+                                                                      uint16_t(std::max(0., avmNumber(sound->get("assetId")))),
+                                                                      avmNumber(channel->get("position")), 0., 0.});
                                                return 0.;
                                            }));
                                        eventTargets.push_back(channel);
                                        channel->set("assetLoaded", avmNumber(sound->get("bytesTotal")) > 0. &&
                                                                     isPlayableSoundFormat(avmString(sound->get("format"))));
                                        sound->set("channel", channel);
+                                       if (avmTruthy(channel->get("assetLoaded")))
+                                           soundEvents.push_back({QStringLiteral("start"), assetId, 0., 1., 0.});
                                        const auto loops = values.size() > 1
                                                               ? std::max(0, int(values[1]))
                                                               : 0;
-                                       timers.schedule(.05 * (loops + 1), false, [sound, channel] {
+                                       timers.schedule(.05 * (loops + 1), false, [this, sound, channel] {
                                            if (!avmTruthy(channel->get("stopped"))) {
                                                channel->set("position", avmNumber(sound->get("length")));
+                                               soundEvents.push_back({QStringLiteral("stop"),
+                                                                      uint16_t(std::max(0., avmNumber(sound->get("assetId")))),
+                                                                      avmNumber(channel->get("position")), 0., 0.});
                                                channel->dispatchEvent("soundComplete");
                                                sound->dispatchEvent("soundComplete");
                                            }
                                        });
                                        return 0.;
                                    }));
-                               sound->set("stop", AvmFunction([sound](const std::vector<double> &) {
+                               sound->set("stop", AvmFunction([this, sound](const std::vector<double> &) {
                                               const auto channel = sound->get("channel");
                                               if (const auto object = std::get_if<AvmObjectPtr>(&channel);
                                                   object && *object)
                                                   (*object)->set("stopped", true);
+                                              soundEvents.push_back({QStringLiteral("stop"),
+                                                                     uint16_t(std::max(0., avmNumber(sound->get("assetId")))),
+                                                                     0., 0., 0.});
                                               return 0.;
                                           }));
                                sound->set("close", AvmFunction([](const std::vector<double> &) {
@@ -3620,6 +3634,16 @@ void Avm2Interpreter::setSoundAssets(const QHash<uint16_t, qint64> &assets) cons
 
 void Avm2Interpreter::setSoundFormats(const QHash<uint16_t, QString> &formats) const {
     soundFormats = formats;
+}
+
+std::vector<SoundEvent> Avm2Interpreter::takeSoundEvents() const {
+    std::vector<SoundEvent> events;
+    events.reserve(soundEvents.size());
+    while (!soundEvents.empty()) {
+        events.push_back(std::move(soundEvents.front()));
+        soundEvents.pop_front();
+    }
+    return events;
 }
 
 void Avm2Interpreter::setAssetRoot(QString root) const {

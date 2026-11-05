@@ -59,6 +59,7 @@ class Session {
     void save(const QString &path) const;
     void restore(const QString &path);
     AvmValue avm2GlobalProperty(size_t runtime, const QString &name) const;
+    std::vector<SoundEvent> takeSoundEvents();
     // Execute the portable subset of AVM1 records used by frame, clip, and
     // button actions. Event binding supplies the record group at dispatch time.
     bool executeActionRecords(const QVector<ActionRecord> &records);
