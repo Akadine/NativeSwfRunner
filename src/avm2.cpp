@@ -1114,6 +1114,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             info->set("applicationDomain", std::make_shared<AvmObject>());
             info->set("sharedEvents", false);
             loader->set("content", std::monostate{});
+            loader->set("url", QString());
             loader->set("contentLoaderInfo", info);
             loader->set("unload", AvmFunction([loader, info](const std::vector<double> &) {
                 loader->set("content", std::monostate{});
@@ -1136,11 +1137,29 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 loader->dispatchEvent("complete");
                 return 0.;
             }));
-            loader->set("load", AvmFunction([loader, info](const std::vector<double> &) {
-                info->set("bytesLoaded", 0.);
-                info->set("bytesTotal", 0.);
-                info->dispatchEvent("ioError");
-                loader->dispatchEvent("ioError");
+            loader->set("load", AvmFunction([this, loader, info](const std::vector<double> &) {
+                auto path = avmString(loader->get("url"));
+                if (!QDir::isAbsolutePath(path) && !assetRoot.isEmpty())
+                    path = QDir(assetRoot).filePath(path);
+                QFile file(path);
+                if (file.open(QIODevice::ReadOnly)) {
+                    auto content = std::make_shared<AvmObject>();
+                    content->set("url", path);
+                    content->set("bytesLoaded", double(file.size()));
+                    content->set("bytesTotal", double(file.size()));
+                    loader->set("content", content);
+                    info->set("content", content);
+                    info->set("url", path);
+                    info->set("bytesLoaded", double(file.size()));
+                    info->set("bytesTotal", double(file.size()));
+                    info->dispatchEvent("complete");
+                    loader->dispatchEvent("complete");
+                } else {
+                    info->set("bytesLoaded", 0.);
+                    info->set("bytesTotal", 0.);
+                    info->dispatchEvent("ioError");
+                    loader->dispatchEvent("ioError");
+                }
                 return 0.;
             }));
             eventTargets.push_back(loader);

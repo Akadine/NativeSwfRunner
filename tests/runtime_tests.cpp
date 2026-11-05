@@ -777,6 +777,21 @@ int main(int argc, char **argv) {
             check(loaderInfo && loaderErrors == 1 && displayLoader->contains("unloadAndStop") &&
                       loaderInfo->contains("applicationDomain") && loaderInfo->contains("url"),
                   "Loader offline compatibility path failed");
+            nsr::Avm2Interpreter localDisplayLoaderInterpreter(netAbc);
+            localDisplayLoaderInterpreter.setAssetRoot(libraryRoot.path());
+            auto localDisplayLoader =
+                std::get<nsr::AvmObjectPtr>(localDisplayLoaderInterpreter.run(timerBody));
+            auto localInfo = std::get<nsr::AvmObjectPtr>(localDisplayLoader->get("contentLoaderInfo"));
+            localDisplayLoader->set("url", QString("loader-resource.txt"));
+            int loaderCompletions = 0;
+            localInfo->addEventListener("complete", [&loaderCompletions](const std::vector<double> &) {
+                ++loaderCompletions;
+                return 0.;
+            });
+            nsr::avmCall(localDisplayLoader->get("load"), {});
+            check(loaderCompletions == 1 && localInfo->contains("content") &&
+                      nsr::avmNumber(localInfo->get("bytesLoaded")) == 14.,
+                  "Loader local-file success path failed");
             netAbc.names[1] = "flash.net::LocalConnection";
             nsr::Avm2Interpreter connectionInterpreter(netAbc);
             auto connection = std::get<nsr::AvmObjectPtr>(connectionInterpreter.run(timerBody));
@@ -892,6 +907,14 @@ int main(int argc, char **argv) {
             check(displayInterpreter.dispatchPointerEvent("mouseDown", 15., 5., {15., 5., 1.}) == 1 &&
                       pointerEvents == 1,
                   "Display-tree pointer targeting failed");
+            spriteObject->set("visible", false);
+            check(displayInterpreter.dispatchPointerEvent("mouseDown", 15., 5., {15., 5., 1.}) == 0,
+                  "Invisible display object received pointer input");
+            spriteObject->set("visible", true);
+            spriteObject->set("mouseEnabled", false);
+            check(displayInterpreter.dispatchPointerEvent("mouseDown", 15., 5., {15., 5., 1.}) == 0,
+                  "Mouse-disabled display object received pointer input");
+            spriteObject->set("mouseEnabled", true);
             spriteObject->set("rotation", 90.);
             nsr::avmCall(spriteObject->get("localToGlobal"), {1., 0.});
             check(std::abs(nsr::avmNumber(spriteObject->get("lastGlobalX")) - 10.) < 1e-6 &&
