@@ -1315,6 +1315,10 @@ int main(int argc, char **argv) {
               "Styled morph fill colors were not retained");
         check(!s.movie->render(0, {650, 550}).isNull(),
               "Styled morph render failed");
+        s.open(dir + "/morph-gradient-demo.swf");
+        check(s.movie->morphEdges.value(16).first.size() >= 3 &&
+                  s.movie->morphFillColors.contains(16),
+              "Gradient morph styles were not decoded");
         s.open(dir + "/interactive-placeholder-demo.swf");
         check(!s.playable && s.paused &&
                   s.movie->warnings.join(" ").contains("Button behavior") &&

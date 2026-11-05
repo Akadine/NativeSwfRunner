@@ -654,10 +654,38 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 const auto fillCount = t.u8();
                 if (fillCount > 0) {
                     const auto fillType = t.u8();
-                    if (fillType == 0) {
+                if (fillType == 0) {
                         startFill = color(t, true);
                         endFill = color(t, true);
                         morphFillColors.insert(id, {startFill, endFill});
+                    } else if (fillType == 0x10 || fillType == 0x12 || fillType == 0x13) {
+                        const auto startMatrix = t.matrix();
+                        const auto endMatrix = t.matrix();
+                        const auto gradientCount = t.u8() & 15;
+                        QColor firstStart, firstEnd;
+                        for (uint8_t stop = 0; stop < gradientCount; ++stop) {
+                            t.u8();
+                            const auto a = color(t, true);
+                            const auto b = color(t, true);
+                            if (!stop) {
+                                firstStart = a;
+                                firstEnd = b;
+                            }
+                        }
+                        if (fillType == 0x13)
+                            t.u16();
+                        if (gradientCount)
+                            morphFillColors.insert(id, {firstStart, firstEnd});
+                        Q_UNUSED(startMatrix);
+                        Q_UNUSED(endMatrix);
+                    } else if (fillType >= 0x40 && fillType <= 0x43) {
+                        MorphBitmapStyle bitmap;
+                        bitmap.bitmap = t.u16();
+                        const auto a = t.matrix();
+                        const auto b = t.matrix();
+                        bitmap.start = a;
+                        bitmap.end = b;
+                        morphBitmapStyles.insert(id, bitmap);
                     } else {
                         warning(QString("Morph shape %1 uses unsupported fill style %2")
                                     .arg(id)
@@ -677,11 +705,33 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     t.u16();
                     t.take(8);
                 }
-                const auto startEdges = parseMorphEdges(t);
+                auto startEdges = parseMorphEdges(t);
+                if (startEdges.size() < 3) {
+                    for (qsizetype scan = t.pos; scan + 2 < t.data.size() && scan < t.pos + 16;
+                         ++scan) {
+                        Reader candidate(t.data.mid(scan));
+                        auto recovered = parseMorphEdges(candidate);
+                        if (recovered.size() >= 3) {
+                            startEdges = std::move(recovered);
+                            break;
+                        }
+                    }
+                }
                 const auto endPos = edgeBase + offset;
                 if (endPos >= 0 && endPos < t.data.size()) {
                     Reader endReader(t.data.mid(endPos));
-                    const auto endEdges = parseMorphEdges(endReader);
+                    auto endEdges = parseMorphEdges(endReader);
+                    if (endEdges.size() < 3) {
+                        for (qsizetype scan = endPos; scan + 2 < t.data.size() && scan < endPos + 16;
+                             ++scan) {
+                            Reader candidate(t.data.mid(scan));
+                            auto recovered = parseMorphEdges(candidate);
+                            if (recovered.size() >= 3) {
+                                endEdges = std::move(recovered);
+                                break;
+                            }
+                        }
+                    }
                     if (startEdges.size() == endEdges.size() && startEdges.size() >= 3)
                         morphEdges.insert(id, {startEdges, endEdges});
                     else
@@ -990,7 +1040,25 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                                   mix(colors.first.blue(), colors.second.blue()),
                                   mix(colors.first.alpha(), colors.second.alpha()));
                 }
-                p.setBrush(fill);
+                if (morphBitmapStyles.contains(id) &&
+                    images.contains(morphBitmapStyles.value(id).bitmap)) {
+                    const auto style = morphBitmapStyles.value(id);
+                    const auto image = images.value(style.bitmap);
+                    QBrush bitmapBrush(image);
+                    const auto ratio = std::clamp(morphRatios.value(id, 0.), 0., 1.);
+                    const auto &a = style.start;
+                    const auto &b = style.end;
+                    QTransform transform(a.m11() + (b.m11() - a.m11()) * ratio,
+                                         a.m12() + (b.m12() - a.m12()) * ratio,
+                                         a.m21() + (b.m21() - a.m21()) * ratio,
+                                         a.m22() + (b.m22() - a.m22()) * ratio,
+                                         a.dx() + (b.dx() - a.dx()) * ratio,
+                                         a.dy() + (b.dy() - a.dy()) * ratio);
+                    bitmapBrush.setTransform(transform);
+                    p.setBrush(bitmapBrush);
+                } else {
+                    p.setBrush(fill);
+                }
                 p.drawPolygon(polygon);
             }
             const auto &a = morph->first;

@@ -17,7 +17,7 @@ Remaining runtime work
 ----------------------
 [ ] Bind the reusable ActionScript 1/2 action executor to ClipAction and button state events; frame, clip-frame, and pointer transitions now invoke supported navigation opcodes, and button streams recover from standard record layouts; SWF state-specific filtering remains.
 [ ] Implement static DefineText glyph tables and font fallback; UTF-8/UTF-16 printable extraction, embedded font-name retention, multiline fallback rendering, and editable DefineEditText content are supported.
-[ ] Complete bitmap/gradient morph style interpolation and remaining clipped bitmap/gradient edge cases; solid styled morph edges and colors now interpolate point-for-point, clipped bitmap fills render without rejection, and gradient flag variants remain playable.
+[ ] Complete remaining clipped bitmap/gradient edge cases; solid, gradient, and bitmap morph styles now retain interpolated edge geometry and style data, with bounded recovery for malformed edge offsets.
 [x] Route keyboard events to the focused display target with global fallback; focus capture and tab-order semantics remain pending.
 [ ] Complete platform audio mixing and codec coverage, including concurrent channels and backend decoding; PCM metadata and WAV preview fallback are now supported.
 [ ] Reduce Bubble Tanks rejected-method coverage and verify first movement, shooting, and full gameplay/progress behavior.

@@ -52,6 +52,11 @@ struct Sound {
     uint8_t channels = 1;
     uint8_t bits = 8;
 };
+struct MorphBitmapStyle {
+    uint16_t bitmap = 0;
+    QTransform start;
+    QTransform end;
+};
 struct ActionRecord {
     uint8_t opcode = 0;
     QByteArray payload;
@@ -83,6 +88,7 @@ struct Movie {
     QMap<uint16_t, QPair<QRectF, QRectF>> morphBounds;
     QMap<uint16_t, QPair<QVector<QPointF>, QVector<QPointF>>> morphEdges;
     QMap<uint16_t, QPair<QColor, QColor>> morphFillColors;
+    QMap<uint16_t, MorphBitmapStyle> morphBitmapStyles;
     QSet<uint16_t> placeholders;
     Timeline timeline;
     QMap<uint64_t, QString> frameLabels;

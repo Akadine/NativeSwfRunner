@@ -226,6 +226,10 @@ styled_end=styled_morph_edges([(0,0),(1200,0),(900,1000),(-200,700)])
 styled_payload=u16(15)+rect(0,800,0,800)+rect(-200,1200,0,1000)+u32(11+len(styled_start))+bytes([1,0,255,0,0,255,0,0,255,255,0])+styled_start+styled_end
 styled_interp=(tag(46,styled_payload)+tag(26,bytes([22])+u16(1)+u16(15)+matrix(2000,2000)+u16(32768))+tag(1))
 (out/'morph-styled-demo.swf').write_bytes(swf(movie(styled_interp)))
+gradient_style=bytes([1,0x10])+matrix(0,0)+matrix(0,0)+bytes([1,0,255,0,0,255,0,0,255,255,0]) + bytes([0])
+gradient_payload=u16(16)+rect(0,800,0,800)+rect(-200,1200,0,1000)+u32(len(gradient_style)+len(styled_start))+gradient_style+styled_start+styled_end
+gradient_interp=(tag(46,gradient_payload)+tag(26,bytes([22])+u16(1)+u16(16)+matrix(2000,2000)+u16(32768))+tag(1))
+(out/'morph-gradient-demo.swf').write_bytes(swf(movie(gradient_interp)))
 interactive_demo = (tag(9, bytes([24, 34, 52])) + tag(7, u16(20) + bytes([6, 7, 0])) + tag(37, u16(21)) + tag(1))
 (out/'interactive-placeholder-demo.swf').write_bytes(swf(movie(interactive_demo)))
 # PlaceObject2 clip-action payload preservation. The payload is intentionally
