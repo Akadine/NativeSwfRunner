@@ -10,6 +10,7 @@
 #include <QFile>
 #include <QDir>
 #include <QSaveFile>
+#include <QUrl>
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -2541,6 +2542,19 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 auto object = std::get_if<AvmObjectPtr>(&receiver);
                 if (!object || !*object)
                     break;
+                if ((*object)->contains("__urlVariables") && property == "toString") {
+                    QStringList fields;
+                    for (const auto &name : (*object)->propertyNames()) {
+                        if (name == "__urlVariables" || name == "toString")
+                            continue;
+                        fields.push_back(QUrl::toPercentEncoding(name) + "=" +
+                                         QUrl::toPercentEncoding(avmString((*object)->get(name))));
+                    }
+                    std::sort(fields.begin(), fields.end());
+                    if (op == 0x46)
+                        stack.emplace_back(fields.join('&'));
+                    break;
+                }
                 AvmValue result = std::monostate{};
                 if (property == "hasOwnProperty" && !args.empty()) {
                     result = (*object)->contains(avmString(args[0]));

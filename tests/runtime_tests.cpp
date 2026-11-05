@@ -753,6 +753,15 @@ int main(int argc, char **argv) {
                       nsr::avmString(variables->get("mode")) == "arcade" &&
                       nsr::avmString(variables->get("encoded")) == "a=b",
                   "URLVariables query parsing failed");
+            auto serializedAbc = netAbc;
+            serializedAbc.names.resize(3);
+            serializedAbc.names[2] = "toString";
+            nsr::Avm2Interpreter serializedVariablesInterpreter(serializedAbc);
+            nsr::Body serializedVariablesBody = requestBody;
+            serializedVariablesBody.code = QByteArray::fromHex("60012c014a010146020048");
+            const auto serializedVariables = serializedVariablesInterpreter.run(serializedVariablesBody);
+            check(nsr::avmString(serializedVariables) == "encoded=a%3Db&mode=arcade&score=42",
+                  "URLVariables serialization failed");
             netAbc.names[1] = "flash.net::URLLoader";
             nsr::Avm2Interpreter loaderInterpreter(netAbc);
             auto loader = std::get<nsr::AvmObjectPtr>(loaderInterpreter.run(timerBody));

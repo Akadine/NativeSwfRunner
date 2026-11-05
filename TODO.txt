@@ -21,7 +21,7 @@ Remaining runtime work
 [x] Parse embedded DefineFont2/3 glyph outlines and map DefineText glyph indices without relying on system font substitution; malformed font records retain a bounded fallback path.
 [x] Complete morph edge topology matching for valid open/closed contours; malformed records retain a bounded fallback.
 [x] Complete keyboard focus capture and tab-order semantics; focused-target routing, forward/reverse traversal, and global fallback are implemented.
-[ ] Expand platform codec support beyond MP3/PCM and connect runtime SoundChannel starts/stops to the backend mixer; concurrent metadata and launcher preview mixing are implemented.
+[ ] Expand platform codec support beyond MP3/PCM (add MIDI,WAV,FLAC) and connect runtime SoundChannel starts/stops to the backend mixer; concurrent metadata and launcher preview mixing are implemented.
 [ ] Implement remaining behavior-specific APIs for network and status-event aliases; geometry and offline media/URLStream state APIs are covered.
 [ ] Reduce Bubble Tanks rejected-method coverage and verify first movement, shooting, and full gameplay/progress behavior.
 
@@ -44,6 +44,7 @@ Remaining test work
 [x] Add a SWF-backed compatibility fixture for qualified network, geometry, and StatusEvent aliases.
 [x] Add direct offline URLStream local-resource/error coverage and StatusEvent state-property coverage.
 [x] Add direct offline NetConnection connect/close state coverage.
+[x] Add URLVariables percent-encoded deterministic serialization coverage.
 [ ] Expand the generated corpus with larger AVM1/AVM2 programs, nested timelines, save-state checkpoints, and additional malformed resources.
 [ ] Expand Bubble Tanks checks beyond loading/rendering into movement, shooting, collision, stage transitions, and progress behavior.
 
