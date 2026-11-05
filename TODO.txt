@@ -24,7 +24,8 @@ Remaining runtime work
 [ ] Add an AVM2 fallback path for rejected object/void and non-Number return/parameter methods; preserve native numeric compilation where it is valid.
 [ ] Resolve the 41 Bubble Tanks methods rejected for object or uninitialized local registers, with safe register initialization and type-aware values.
 [ ] Support the 40 Bubble Tanks methods using opcode 0x10 branch control flow in the appropriate native or interpreted execution path.
-[ ] Add optional, rest, and arguments parameter handling for the 11 rejected methods, and retain exception-handler execution for the remaining rejected method.
+[x] Support optional numeric parameters in native and interpreted numeric methods, including omitted trailing values and argument-count validation.
+[ ] Add rest/arguments parameter handling for the remaining rejected methods, and retain exception-handler execution for the remaining rejected method.
 
 Remaining test work
 -------------------

@@ -1199,6 +1199,25 @@ int main(int argc, char **argv) {
             }
             check(bad, "Invalid native invocation accepted");
         }
+        {
+            auto optional = abc;
+            optional.methods[1].flags = 0x08; // HAS_OPTIONAL
+            optional.methods[1].optional = {{0, 0}};
+            nsr::NativeCompiler jit;
+            const auto result = jit.compile({optional});
+            const auto omitted = jit.invoke(0, 1, {});
+            const auto supplied = jit.invoke(0, 1, {18.5});
+            check(result.rejected == 0 && result.compiled == 2 && omitted == 5. &&
+                      supplied == 42.,
+                  "Optional numeric parameter lowering failed");
+            bool excess = false;
+            try {
+                jit.invoke(0, 1, {1., 2.});
+            } catch (...) {
+                excess = true;
+            }
+            check(excess, "Optional numeric parameter accepted excess arguments");
+        }
         auto comparisons = abc;
         comparisons.bodies[1].code = QByteArray::fromHex("d12405a42402ab48");
         {

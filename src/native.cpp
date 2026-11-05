@@ -32,6 +32,7 @@ struct NativeCompiler::Impl {
     struct Entry {
         double (*call)(const double *);
         size_t params;
+        size_t minParams;
     };
     std::map<std::pair<size_t, uint32_t>, Entry> entries;
     std::map<std::pair<size_t, uint32_t>, NumericProgram> interpreted;
@@ -46,7 +47,9 @@ static int32_t branch(Reader &r) {
 
 static bool numericProgram(const Abc &a, const Body &body) {
     const auto &method = a.methods.at(body.method);
-    if (body.exceptions || (method.flags & 0x0f) || body.locals < method.params.size() + 1)
+    if (body.exceptions || (method.flags & 0x07) || body.locals < method.params.size() + 1)
+        return false;
+    if ((method.flags & 0x08) && method.optional.size() > method.params.size())
         return false;
     auto result = a.names.at(method.result);
     if (result != "Number" && result != "void")
@@ -196,11 +199,14 @@ static bool numericProgram(const Abc &a, const Body &body) {
 static double interpret(const NumericProgram &program, const std::vector<double> &args) {
     const auto &body = program.body;
     const auto &method = program.method;
-    if (args.size() != method.params.size())
+    const auto minimum = method.params.size() - method.optional.size();
+    if (args.size() < minimum || args.size() > method.params.size())
         fail("Wrong native argument count");
     std::vector<double> locals(body.locals, std::numeric_limits<double>::quiet_NaN()), stack;
     for (size_t i = 0; i < args.size(); ++i)
         locals[i + 1] = args[i];
+    for (size_t i = args.size(); i < method.params.size(); ++i)
+        locals[i + 1] = 0.;
     auto pop = [&]() {
         if (stack.empty())
             fail("Operand stack underflow");
@@ -490,8 +496,10 @@ static llvm::Function *lower(const Abc &a, const Body &body, llvm::Module &mod,
     const auto &m = a.methods.at(body.method);
     if (body.exceptions)
         fail("Exception handling is not implemented");
-    if (m.flags & 0x0f)
-        fail("Optional/rest/arguments parameters are not implemented");
+    if (m.flags & 0x07)
+        fail("Rest/arguments parameters are not implemented");
+    if ((m.flags & 0x08) && m.optional.size() > m.params.size())
+        fail("Invalid optional parameter table");
     auto result = a.names.at(m.result);
     if (result != "Number" && result != "void")
         fail("Only Number and void return types are supported");
@@ -732,15 +740,16 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
     auto module = std::make_unique<llvm::Module>("swf-session", *context);
     module->setDataLayout(impl->jit->getDataLayout());
     CompileResult result;
-    std::vector<std::tuple<size_t, uint32_t, std::string, size_t>> symbols;
+    std::vector<std::tuple<size_t, uint32_t, std::string, size_t, size_t>> symbols;
     for (size_t index = 0; index < files.size(); ++index) {
         auto &a = files[index];
         for (auto &body : a.bodies) {
             auto symbol = "abc_" + std::to_string(index) + "_method_" + std::to_string(body.method);
             try {
                 lower(a, body, *module, symbol);
-                symbols.emplace_back(index, body.method, symbol,
-                                     a.methods.at(body.method).params.size());
+                const auto &method = a.methods.at(body.method);
+                symbols.emplace_back(index, body.method, symbol, method.params.size(),
+                                     method.params.size() - method.optional.size());
                 ++result.compiled;
             } catch (const std::exception &e) {
                 bool canInterpret = false;
@@ -796,11 +805,12 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
     if (auto err = impl->jit->addIRModule(
             llvm::orc::ThreadSafeModule(std::move(module), std::move(context))))
         fail(llvmError(std::move(err)));
-    for (auto &[index, method, symbol, params] : symbols) {
+    for (auto &[index, method, symbol, params, minParams] : symbols) {
         auto address = impl->jit->lookup(symbol);
         if (!address)
             fail(llvmError(address.takeError()));
-        impl->entries[{index, method}] = {address->toPtr<double (*)(const double *)>(), params};
+        impl->entries[{index, method}] = {address->toPtr<double (*)(const double *)>(), params,
+                                          minParams};
     }
     logger.info("compiled=" + std::to_string(result.compiled) +
                 " interpreted=" + std::to_string(result.interpreted) +
@@ -818,8 +828,10 @@ double NativeCompiler::invoke(size_t a, uint32_t m, const std::vector<double> &a
     auto it = impl->entries.find({a, m});
     if (it == impl->entries.end())
         fail("Method has not been compiled");
-    if (args.size() != it->second.params)
+    if (args.size() < it->second.minParams || args.size() > it->second.params)
         fail("Wrong native argument count");
-    return it->second.call(args.data());
+    std::vector<double> padded(it->second.params, 0.);
+    std::copy(args.begin(), args.end(), padded.begin());
+    return it->second.call(padded.data());
 }
 } // namespace nsr
