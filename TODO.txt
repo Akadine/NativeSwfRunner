@@ -53,6 +53,7 @@ Remaining test work
 [x] Add runtime-to-launcher sound start, stop, and transform event bridging with concurrent channel playback.
 [x] Route complete WAV, FLAC, and MIDI containers through the launcher backend without rewriting them.
 [x] Add a longer AVM2 corpus fixture with repeated placements and save-state round-trip coverage.
+[x] Add Bubble Tanks gameplay-phase keyboard/mouse input and continued-rendering checkpoint coverage.
 [ ] Expand the generated corpus with larger AVM1/AVM2 programs, nested timelines, save-state checkpoints, and additional malformed resources.
 [ ] Expand Bubble Tanks checks beyond loading/rendering into movement, shooting, collision, stage transitions, and progress behavior.
 

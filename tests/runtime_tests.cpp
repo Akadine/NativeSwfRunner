@@ -1593,6 +1593,15 @@ int main(int argc, char **argv) {
                 check(!bubble.movie->render(bubble.tick, bubble.resolution).isNull() &&
                           !bubble.movie->sounds.isEmpty(),
                       "Bubble Tanks gameplay checkpoint did not advance or expose sound assets");
+                const auto gameplayTick = bubble.tick;
+                bubble.enqueueInput({"key:RIGHT", 0, 0, true});
+                bubble.enqueueInput({"key:RIGHT", 0, 0, false});
+                bubble.enqueueInput({"mouse", 460, 300, true});
+                bubble.enqueueInput({"mouse", 460, 300, false});
+                bubble.advance(4.0 / 50.0);
+                check(bubble.tick > gameplayTick && bubble.takeInput().empty() &&
+                          !bubble.movie->render(bubble.tick, bubble.resolution).isNull(),
+                      "Bubble Tanks gameplay movement/shooting input checkpoint failed");
                 bubble.pause(nsr::PauseReason::Game);
                 const auto stageFrame = bubble.tick;
                 const auto statePath = QDir(repoRoot).filePath(".bubble-tanks-test.nsstate");
