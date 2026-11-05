@@ -19,7 +19,7 @@ Remaining runtime work
 ----------------------
 [x] Complete state-specific ClipAction/button condition filtering; ClipAction and DefineButton2 records parse condition masks for enter-frame, mouse, and keyboard events, with legacy/raw records retaining a safe fallback.
 [x] Parse embedded DefineFont2/3 glyph outlines and map DefineText glyph indices without relying on system font substitution; malformed font records retain a bounded fallback path.
-[ ] Complete full morph edge topology matching beyond the tested style-change, unequal/open, and clipped fill cases; malformed edge streams still need broader recovery coverage.
+[ ] Complete full morph edge topology matching beyond the tested style-change, unequal/open, clipped fill, and malformed-offset cases.
 [x] Complete keyboard focus capture and tab-order semantics; focused-target routing, forward/reverse traversal, and global fallback are implemented.
 [ ] Expand platform codec support beyond MP3/PCM and connect runtime SoundChannel starts/stops to the backend mixer; concurrent metadata and launcher preview mixing are implemented.
 [ ] Implement behavior-specific APIs for portable media, network, geometry, and status-event aliases; qualified class aliases are present and tested.

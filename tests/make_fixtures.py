@@ -348,6 +348,10 @@ morph_bitmap_tags = (tag(9, bytes([24, 34, 52])) + tag(20, u16(30) + lossless[0]
                      tag(26, bytes([70]) + u16(1) + u16(1) + matrix(2000, 2000) + u16(3)) +
                      tag(26, bytes([22]) + u16(2) + u16(19) + matrix(2000, 2000) + u16(32768)) + tag(1))
 (out/'morph-bitmap-clipped-demo.swf').write_bytes(swf(movie(morph_bitmap_tags)))
+# Malformed morph edge offset must be diagnosed without reading outside the tag.
+malformed_morph = (u16(20) + rect(0, 800, 0, 800) + rect(0, 800, 0, 800) +
+                   u32(0xffffffff) + bytes([0, 0]))
+(out/'morph-malformed-edge-demo.swf').write_bytes(swf(movie(tag(46, malformed_morph) + tag(1))))
 interactive_demo = (tag(9, bytes([24, 34, 52])) + tag(7, u16(20) + bytes([6, 7, 0])) + tag(37, u16(21)) + tag(1))
 (out/'interactive-placeholder-demo.swf').write_bytes(swf(movie(interactive_demo)))
 button2_condition = tag(34, u16(22) + bytes([0, 0, 0, 4, 0, 1, 0, 6, 0, 0, 0])) + tag(1)
