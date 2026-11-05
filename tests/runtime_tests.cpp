@@ -202,6 +202,23 @@ int main(int argc, char **argv) {
             nsr::Avm2Interpreter interpreter(abc);
             check(nsr::avmNumber(interpreter.run(body, {18.5})) == 42.,
                   "AVM2 basic interpreter failed");
+            auto arguments = abc;
+            arguments.names.push_back("arguments");
+            arguments.names.push_back("length");
+            arguments.methods[1].flags = 0x01; // NEED_ARGUMENTS
+            auto argumentsBody = arguments.bodies[1];
+            argumentsBody.code.clear();
+            argumentsBody.code.append(char(0x60));
+            argumentsBody.code.append(char(arguments.names.size() - 2));
+            argumentsBody.code.append(char(0x66));
+            argumentsBody.code.append(char(arguments.names.size() - 1));
+            argumentsBody.code.append(char(0x48));
+            nsr::Avm2Interpreter argumentsInterpreter(arguments);
+            const auto argumentCount = nsr::avmNumber(argumentsInterpreter.run(argumentsBody, {1., 2., 3.}));
+            check(argumentCount == 3.,
+                  ("AVM2 arguments object was not exposed to the method scope: " +
+                   std::to_string(argumentCount))
+                      .c_str());
             nsr::Body handled;
             handled.locals = 1;
             handled.code = QByteArray::fromHex("a0242a48");

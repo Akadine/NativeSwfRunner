@@ -534,7 +534,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
     // runtime does not yet expose their handler ranges. Execute the normal
     // path instead of rejecting the whole method up front; this is valid for
     // handlers that do not throw and lets event callbacks in older games run.
-    if (args.size() > body.locals)
+    const auto variadicMethod = body.method < abc.methods.size() &&
+                                (abc.methods[body.method].flags & (0x01 | 0x04));
+    if (args.size() > body.locals && !variadicMethod)
         fail("Too many AVM2 arguments");
     auto global = globalState;
     const auto initializeRuntime = !global;
@@ -545,10 +547,24 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         locals[0] = receiver ? AvmValue(receiver) : AvmValue(global);
     else if (receiver)
         fail("AVM2 receiver has no local register");
-    for (size_t i = 0; i < args.size(); ++i)
+    for (size_t i = 0; i < args.size() && i + 1 < locals.size(); ++i)
         locals[i + 1] = args[i];
     std::vector<AvmValue> stack;
     std::vector<AvmObjectPtr> scopes{global};
+    if (body.method < abc.methods.size() &&
+        (abc.methods[body.method].flags & (0x01 | 0x04))) {
+        // NEED_ARGUMENTS and NEED_REST expose a per-call array-like object.
+        // Keep it in the method scope so nested calls cannot overwrite the
+        // caller's view through the shared global object.
+        auto arguments = std::make_shared<AvmObject>();
+        arguments->set("length", double(args.size()));
+        for (size_t i = 0; i < args.size(); ++i)
+            arguments->set(QString::number(i), args[i]);
+        arguments->set("callee", std::monostate{});
+        auto argumentScope = std::make_shared<AvmObject>();
+        argumentScope->set("arguments", std::move(arguments));
+        scopes.push_back(std::move(argumentScope));
+    }
     auto &classes = runtimeClasses;
     if (initializeRuntime)
         classes.reserve(abc.classInfo.size());
