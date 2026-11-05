@@ -3804,7 +3804,15 @@ size_t Avm2Interpreter::dispatchPointerEvent(const QString &event, double x, dou
         if (!std::holds_alternative<AvmFunction>(hitTest) ||
             !avmTruthy(avmCall(hitTest, {x, y})))
             continue;
-        return target->dispatchEvent(event, arguments);
+        // A hit target receives the event first. Stage and global listeners
+        // still observe the same pointer event, matching Flash's bubbling
+        // path and allowing launcher-level input handlers to remain active.
+        size_t delivered = target->dispatchEvent(event, arguments);
+        if (stageObject && stageObject != target)
+            delivered += stageObject->dispatchEvent(event, arguments);
+        if (globalState && globalState != target && globalState != stageObject)
+            delivered += globalState->dispatchEvent(event, arguments);
+        return delivered;
     }
     // Pointer misses reach the stage/global listeners, but must not be fanned
     // back into invisible or mouse-disabled display targets.
