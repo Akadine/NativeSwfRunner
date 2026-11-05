@@ -67,6 +67,10 @@ static bool numericProgram(const Abc &a, const Body &body) {
         stack -= count;
     };
     while (r.remaining()) {
+        if (body.exceptions)
+            for (const auto &handler : body.handlers)
+                if (uint32_t(r.pos) == handler.target)
+                    stack = 1; // handler entry receives the thrown value
         switch (r.u8()) {
         case 0x02:
         case 0x09:
@@ -190,6 +194,9 @@ static bool numericProgram(const Abc &a, const Body &body) {
         case 0x30:
             pop();
             break;
+        case 0x03:
+            pop();
+            break;
         default:
             return false;
         }
@@ -226,6 +233,7 @@ static double interpret(const NumericProgram &program, const std::vector<double>
     if (body.code.startsWith(QByteArray::fromHex("d030")))
         pc = 2;
     while (pc < body.code.size()) {
+        const auto instructionStart = uint32_t(pc);
         const auto op = uint8_t(body.code[pc++]);
         switch (op) {
         case 0x02:
@@ -234,6 +242,22 @@ static double interpret(const NumericProgram &program, const std::vector<double>
         case 0x30:
             pop();
             break;
+        case 0x03: {
+            const auto thrown = pop();
+            const Body::Exception *handler = nullptr;
+            for (const auto &candidate : body.handlers) {
+                if (instructionStart < candidate.from || instructionStart >= candidate.to)
+                    continue;
+                if (!handler || candidate.to - candidate.from < handler->to - handler->from)
+                    handler = &candidate;
+            }
+            if (!handler)
+                fail("Unhandled numeric exception");
+            stack.clear();
+            stack.push_back(thrown);
+            pc = handler->target;
+            break;
+        }
         case 0x0c:
         case 0x0d:
         case 0x0e:

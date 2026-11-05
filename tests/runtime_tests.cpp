@@ -1261,6 +1261,17 @@ int main(int argc, char **argv) {
                       jit.invoke(0, 1, {18.5}) == 42.,
                   "Non-throwing numeric exception metadata was rejected");
         }
+        {
+            auto thrown = abc;
+            thrown.bodies[1].code = QByteArray::fromHex("24020329242a48");
+            thrown.bodies[1].exceptions = 1;
+            thrown.bodies[1].handlers = {{0, 3, 3, 0, 0}};
+            nsr::NativeCompiler jit;
+            const auto result = jit.compile({thrown});
+            check(result.rejected == 0 && result.interpreted == 1 &&
+                      jit.invoke(0, 1, {18.5}) == 42.,
+                  "Numeric exception handler fallback failed");
+        }
         auto comparisons = abc;
         comparisons.bodies[1].code = QByteArray::fromHex("d12405a42402ab48");
         {

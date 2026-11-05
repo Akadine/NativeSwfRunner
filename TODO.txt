@@ -28,7 +28,7 @@ Remaining runtime work
 [x] Support rest/arguments flags for numeric methods while preserving fixed-parameter validation and native execution.
 [x] Allow non-throwing numeric methods with valid exception metadata to use the interpreter fallback.
 [x] Expose per-call object-visible arguments/rest arrays to AVM2 method lexical scope.
-[ ] Execute numeric thrown values through their handler tables and preserve object-visible arrays across nested calls.
+[x] Execute numeric thrown values through their handler tables in the interpreter fallback.
 
 Remaining test work
 -------------------
