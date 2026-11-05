@@ -1211,6 +1211,10 @@ int main(int argc, char **argv) {
                   s.movie->sounds[8].channels == 1 && s.movie->sounds[8].bits == 8 &&
                   s.movie->sounds[9].format == "MP3",
               "Multi-sound demo formats were not preserved");
+        s.open(dir + "/sound-unsupported-demo.swf");
+        check(s.playable && s.movie->sounds.value(13).format == "codec 1" &&
+                  s.movie->sounds.value(13).data.size() == 2,
+              "Unsupported sound codec was not classified safely");
         bool badSound = false;
         try {
             s.open(dir + "/bad-sound-demo.swf");
