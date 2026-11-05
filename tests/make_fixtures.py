@@ -365,7 +365,10 @@ event_display_demo = (tag(9, bytes([24, 34, 52])) + tag(7, u16(40) + bytes([6, 0
                       tag(32, square()) + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))
 (out/'event-display-demo.swf').write_bytes(swf(movie(event_display_demo)))
 # A real ClipAction key-down record drives nextFrame through Session input.
-clip_event_records = u16(0) + u32(2) + u32(2) + u32(2) + bytes([4, 0]) + u32(0)
+clip_event_records = (u16(0) + u32(3) +
+                      u32(2) + u32(2) + bytes([4, 0]) +
+                      u32(2) + u32(2) + bytes([4, 0]) +
+                      u32(1) + u32(2) + bytes([5, 0]) + u32(0))
 input_event_demo = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
                     tag(26, bytes([0x82]) + u16(1) + u16(1) + clip_event_records) +
                     tag(1) + tag(1))

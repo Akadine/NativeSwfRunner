@@ -1501,13 +1501,19 @@ int main(int argc, char **argv) {
                   !s.movie->render(0, {650, 550}).isNull(),
               "Event display fixture was not parsed or rendered");
         s.open(dir + "/input-clip-event-demo.swf");
-        check(!s.playable && s.paused && s.movie->clipActionSets.value(1).size() == 1,
+        check(!s.playable && s.paused && s.movie->clipActionSets.value(1).size() == 3,
               "Input ClipAction fixture was not parsed");
         s.resume();
         s.enqueueInput({"key:65", 0, 0, true});
         s.advance(0.0);
-        check(s.tick == 1 && s.takeInput().empty(),
-              "Queued keyboard input did not execute the SWF ClipAction");
+        check(s.tick == 2 && s.takeInput().empty(),
+              "Queued keyboard input did not execute repeated SWF ClipActions");
+        s.enqueueInput({"key:65", 0, 0, true});
+        s.advance(0.0);
+        check(s.tick == 4, "Repeated keyboard input did not remain deterministic");
+        s.enqueueInput({"key:65", 0, 0, false});
+        s.advance(0.0);
+        check(s.tick == 3, "Keyboard release did not execute the SWF key-up action");
         s.open(dir + "/button2-condition-demo.swf");
         check(!s.movie->buttonActionSets.value(22).isEmpty() &&
                   (s.movie->buttonActionSets.value(22).front().eventFlags & 8u),
