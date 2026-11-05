@@ -89,6 +89,20 @@ def property_exception_abc():
     a += bytes([9, 12, 13, 0, 0])         # from/to/target/type/name
     a += bytes([0])                       # body traits
     return a
+def compatibility_alias_abc():
+    # Resolve a qualified portable class alias and store the result on the
+    # global object so the normal SWF startup path can assert the lookup.
+    a = u16(16) + u16(46)
+    a += bytes([0, 0, 0])
+    a += bytes([4]) + var(9) + b'flash.net' + var(9) + b'URLStream' + var(13) + b'aliasResolved'
+    a += bytes([3, 0x16, 1, 0x16, 0])
+    a += bytes([1])
+    a += bytes([3, 7, 1, 2, 7, 2, 3])
+    a += bytes([1, 0, 0, 0, 0])
+    a += bytes([0, 0, 1, 0, 0])
+    code = bytes([0xd0, 0x60, 1, 0x61, 2, 0x47])
+    a += bytes([1, 0, 2, 1, 1, 1, len(code)]) + code + bytes([0, 0])
+    return a
 (out/'numeric.abc').write_bytes(abc())
 base=tag(9,bytes([24,34,52]))+tag(32,square())
 static=movie(base+tag(26,bytes([6])+u16(1)+u16(1)+matrix(2000,2000))+tag(1))
@@ -110,6 +124,9 @@ avm2_tags+=tag(26,bytes([5])+u16(1)+matrix(4000,2000))+tag(1)
 property_exception_tags = (tag(82, u32(0) + b'property-exception\0' + property_exception_abc()) +
                            base + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))
 (out/'avm2-property-exception-demo.swf').write_bytes(swf(movie(property_exception_tags)))
+compatibility_tags = (tag(82, u32(0) + b'compatibility-alias\0' + compatibility_alias_abc()) +
+                      base + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))
+(out/'avm2-compatibility-alias-demo.swf').write_bytes(swf(movie(compatibility_tags)))
 # Metadata and asset fixtures exercise loader behavior without ActionScript.
 symbol_class = tag(76, u16(1) + u16(0) + b'DemoRoot\0') + base
 (out/'symbolclass-demo.swf').write_bytes(swf(movie(symbol_class + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))
