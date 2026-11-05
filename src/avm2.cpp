@@ -2068,10 +2068,17 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         return value;
     };
     auto local = [&](uint32_t index) -> AvmValue {
+        // A few obfuscated SWFs address activation slots beyond the encoded
+        // local_count.  Materialize those slots lazily, while retaining a
+        // hard cap so corrupt bytecode cannot allocate unbounded state.
+        if (index >= locals.size() && index < 256)
+            locals.resize(index + 1);
         if (index >= locals.size())
             fail(QString("AVM2 local register out of bounds (%1/%2)")
                      .arg(index)
-                     .arg(locals.size()));
+                     .arg(locals.size()) + QString(" in method %1 at opcode 0x%2")
+                                                   .arg(body.method)
+                                                   .arg(currentOp, 2, 16, QChar('0')));
         return locals[index];
     };
     qsizetype pc = 0;
@@ -3446,6 +3453,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 Reader reader(body.code.mid(pc));
                 const auto index = reader.var();
                 pc += reader.pos;
+                if (index < 256 && index >= locals.size())
+                    locals.resize(index + 1);
                 if (index >= locals.size())
                     fail(QString("Invalid AVM2 local register (%1/%2)")
                              .arg(index)
@@ -3469,6 +3478,19 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                              .arg(index)
                              .arg(locals.size()));
                 locals[index] = pop();
+                break;
+            }
+            case 0x98: { // concat
+                const auto rhs = avmString(pop());
+                const auto lhs = avmString(pop());
+                stack.emplace_back(lhs + rhs);
+                break;
+            }
+            case 0x9e:   // add_i
+            case 0x9f: { // subtract_i
+                const auto rhs = int32_t(avmNumber(pop()));
+                const auto lhs = int32_t(avmNumber(pop()));
+                stack.emplace_back(double(op == 0x9e ? lhs + rhs : lhs - rhs));
                 break;
             }
             case 0xa0:
@@ -3514,6 +3536,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 Reader reader(body.code.mid(pc));
                 const auto index = reader.var();
                 pc += reader.pos;
+                if (index < 256 && index >= locals.size())
+                    locals.resize(index + 1);
                 if (index >= locals.size())
                     fail(QString("Invalid AVM2 local register (%1/%2)")
                              .arg(index)
