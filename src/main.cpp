@@ -1,4 +1,5 @@
 #include "artifact.h"
+#include "audio.h"
 #include "avm2.h"
 #include "display.h"
 #include "library.h"
@@ -62,23 +63,6 @@ class Window : public QMainWindow {
     QImage workerFrame;
 
   public:
-    static QByteArray pcmWave(const Sound &sound) {
-        auto put16 = [](QByteArray &out, uint16_t v) {
-            out.append(char(v & 255)); out.append(char(v >> 8));
-        };
-        auto put32 = [](QByteArray &out, uint32_t v) {
-            for (int i = 0; i < 4; ++i) out.append(char(v >> (8 * i)));
-        };
-        const auto bytesPerSample = std::max(1, int(sound.bits / 8));
-        const auto blockAlign = uint32_t(sound.channels) * bytesPerSample;
-        const auto rate = uint32_t(std::max(1., sound.rate));
-        QByteArray wav("RIFF", 4);
-        put32(wav, uint32_t(36 + sound.data.size())); wav.append("WAVEfmt ", 8);
-        put32(wav, 16); put16(wav, 1); put16(wav, sound.channels);
-        put32(wav, rate); put32(wav, rate * blockAlign); put16(wav, blockAlign);
-        put16(wav, sound.bits); wav.append("data", 4); put32(wav, sound.data.size());
-        wav.append(sound.data); return wav;
-    }
     Window() {
         setWindowTitle("Native SWF Runner — development build");
         resize(1120, 800);
@@ -384,7 +368,7 @@ class Window : public QMainWindow {
         auto *buffer = new QBuffer(this);
         output->setVolume(.65);
         const auto isMp3 = sound.format == "MP3";
-        buffer->setData(isMp3 ? sound.data : pcmWave(sound));
+        buffer->setData(isMp3 ? sound.data : makePcmWave(sound));
         buffer->open(QIODevice::ReadOnly);
         channel->setAudioOutput(output);
         channel->setSourceDevice(buffer, QUrl(isMp3 ? "memory.mp3" : "memory.wav"));

@@ -1,4 +1,5 @@
 #include "avm2.h"
+#include "audio.h"
 #include "filter.h"
 #include "library.h"
 #include "logger.h"
@@ -28,6 +29,20 @@ int main(int argc, char **argv) {
     try {
         if (argc != 2)
             return 2;
+        {
+            nsr::Sound pcm;
+            pcm.rate = 11025.;
+            pcm.bits = 8;
+            pcm.channels = 1;
+            pcm.data = QByteArray::fromHex("0080ff");
+            const auto wav = nsr::makePcmWave(pcm);
+            check(wav.startsWith("RIFF") && wav.mid(8, 4) == "WAVE" &&
+                      wav.mid(12, 4) == "fmt " && wav.mid(36, 4) == "data" &&
+                      uint8_t(wav.at(44)) == 0 && uint8_t(wav.at(46)) == 0xff,
+                  "PCM backend WAV conversion failed");
+            pcm.bits = 24;
+            check(nsr::makePcmWave(pcm).isEmpty(), "Invalid PCM metadata was accepted");
+        }
         {
             QImage source(8, 8, QImage::Format_ARGB32_Premultiplied);
             source.fill(Qt::transparent);
