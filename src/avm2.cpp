@@ -652,12 +652,44 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         } catch (const std::exception &error) {
                             Logger::global().scoped("avm2.bootstrap").debug(
                                 "initializer " + std::to_string(body->method) +
-                                " failed: " + error.what());
-                            throw;
+                                " failed (locals=" + std::to_string(body->locals) + "): " +
+                                error.what());
+                            // A partially supported constructor must not
+                            // prevent the document root from existing.  The
+                            // listener registrations and fields established
+                            // before the unsupported opcode remain useful to
+                            // the launcher, while the scoped log preserves
+                            // the exact compatibility gap.
                         }
                     }
                     return instance;
                 }));
+            // Static traits live on the class object itself.  Older games use
+            // these methods during ABC startup to install global listeners or
+            // configure display defaults before the document class is made.
+            for (auto current = classCopy; current; current = current->parent()) {
+                for (const auto &trait : current->metadata().classTraits) {
+                    if ((trait.kind != 1 && trait.kind != 2 && trait.kind != 3) ||
+                        trait.name.isEmpty())
+                        continue;
+                    auto method = std::find_if(abc.bodies.begin(), abc.bodies.end(),
+                                               [id = trait.value](const Body &candidate) {
+                                                   return candidate.method == id;
+                                               });
+                    if (method == abc.bodies.end())
+                        continue;
+                    const auto *body = &*method;
+                    classObject->set(
+                        trait.name,
+                        AvmFunction([this, body](const std::vector<double> &values) {
+                            std::vector<AvmValue> arguments;
+                            arguments.reserve(values.size());
+                            for (const auto value : values)
+                                arguments.emplace_back(value);
+                            return avmNumber(run(*body, arguments));
+                        }));
+                }
+            }
             const auto qualifiedName = klass->metadata().name;
             global->set(qualifiedName, classObject);
             // ABC multinames retain their namespace (for example
@@ -2001,6 +2033,31 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     }));
         globalState = global;
     }
+    if (initializeRuntime && !classInitializersRun) {
+        // ABC class initializers establish static fields and registration
+        // hooks used by document/frame startup code.  They are load-time
+        // actions, so execute them exactly once after the global namespace
+        // and builtins are available.  A failing optional initializer should
+        // not prevent the rest of the SWF from being probed; the original
+        // exception remains visible in the scoped diagnostic log.
+        classInitializersRun = true;
+        for (const auto &klass : classes) {
+            const auto method = klass->metadata().classInitializer;
+            auto body = std::find_if(abc.bodies.begin(), abc.bodies.end(),
+                                     [method](const Body &candidate) {
+                                         return candidate.method == method;
+                                     });
+            if (body == abc.bodies.end())
+                continue;
+            try {
+                run(*body, {}, {});
+            } catch (const std::exception &error) {
+                Logger::global().scoped("avm2.bootstrap").debug(
+                    "class initializer " + klass->metadata().name.toStdString() + " (" +
+                    std::to_string(method) + ") failed: " + error.what());
+            }
+        }
+    }
     uint8_t currentOp = 0;
     auto pop = [&]() {
         if (stack.empty())
@@ -2012,7 +2069,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
     };
     auto local = [&](uint32_t index) -> AvmValue {
         if (index >= locals.size())
-            fail("AVM2 local register out of bounds");
+            fail(QString("AVM2 local register out of bounds (%1/%2)")
+                     .arg(index)
+                     .arg(locals.size()));
         return locals[index];
     };
     qsizetype pc = 0;
@@ -2269,6 +2328,15 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     array->set(QString::number(count - n - 1), pop());
                 array->set("length", double(count));
                 stack.emplace_back(std::move(array));
+                break;
+            }
+            case 0x57: { // newactivation
+                // Method activation traits are represented by an ordinary
+                // lexical object in this compact runtime.  Keeping it in
+                // the scope chain is sufficient for getlex/setlex and lets
+                // constructors that use local activation state continue
+                // without rejecting the entire document class.
+                scopes.push_back(std::make_shared<AvmObject>());
                 break;
             }
             case 0x58: { // newclass
@@ -3379,7 +3447,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 const auto index = reader.var();
                 pc += reader.pos;
                 if (index >= locals.size())
-                    fail("Invalid AVM2 local register");
+                    fail(QString("Invalid AVM2 local register (%1/%2)")
+                             .arg(index)
+                             .arg(locals.size()));
                 locals[index] = pop();
                 break;
             }
@@ -3395,7 +3465,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             case 0xd7: {
                 const auto index = uint32_t(op - 0xd4);
                 if (!index || index >= uint32_t(locals.size()))
-                    fail("Invalid AVM2 local register");
+                    fail(QString("Invalid AVM2 local register (%1/%2)")
+                             .arg(index)
+                             .arg(locals.size()));
                 locals[index] = pop();
                 break;
             }
@@ -3443,7 +3515,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 const auto index = reader.var();
                 pc += reader.pos;
                 if (index >= locals.size())
-                    fail("Invalid AVM2 local register");
+                    fail(QString("Invalid AVM2 local register (%1/%2)")
+                             .arg(index)
+                             .arg(locals.size()));
                 const auto value = avmNumber(local(index));
                 const auto integer = op >= 0x94;
                 const auto delta = (op == 0x92 || op == 0x94) ? 1. : -1.;

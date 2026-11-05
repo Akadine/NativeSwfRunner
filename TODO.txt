@@ -31,6 +31,7 @@ Remaining runtime work
 [x] Allow non-throwing numeric methods with valid exception metadata to use the interpreter fallback.
 [x] Expose per-call object-visible arguments/rest arrays to AVM2 method lexical scope.
 [x] Execute numeric thrown values through their handler tables in the interpreter fallback.
+[x] Run AVM2 class initializers once per runtime, expose static traits, and handle newactivation scopes.
 
 Remaining test work
 -------------------

@@ -241,6 +241,11 @@ int main(int argc, char **argv) {
             jumpBody.code = QByteArray::fromHex("242a1003000024002948");
             check(nsr::avmNumber(argumentsInterpreter.run(jumpBody)) == 42.,
                   "AVM2 opcode 0x10 branch did not reach its target");
+            nsr::Body activationBody;
+            activationBody.locals = 1;
+            activationBody.code = QByteArray::fromHex("5747");
+            check(std::holds_alternative<std::monostate>(argumentsInterpreter.run(activationBody)),
+                  "AVM2 newactivation did not create an activation scope");
             nsr::Body handled;
             handled.locals = 1;
             handled.code = QByteArray::fromHex("a0242a48");

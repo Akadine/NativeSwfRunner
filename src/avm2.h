@@ -136,6 +136,9 @@ class Avm2Interpreter {
     mutable QVector<AvmObjectPtr> eventTargets;
     mutable std::optional<uint64_t> requestedFrame;
     mutable std::vector<AvmClassPtr> runtimeClasses;
+    // Class initializers are side effects of loading an ABC and must run once
+    // before script/frame code can construct instances or register listeners.
+    mutable bool classInitializersRun = false;
     mutable TimerScheduler timers;
     mutable QHash<uint16_t, qint64> soundAssets;
     mutable QHash<uint16_t, QString> soundFormats;
