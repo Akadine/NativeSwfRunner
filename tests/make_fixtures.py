@@ -171,6 +171,14 @@ animated_mask_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
                       tag(39, u16(80) + u16(2) + animated_mask_child) +
                       tag(26, bytes([6]) + u16(1) + u16(80) + matrix(0, 0)) + tag(1) + tag(1))
 (out/'animated-mask-demo.swf').write_bytes(swf(movie(animated_mask_tags, 2)))
+# Combined transformed, nested, and masked display-list fixture used by input/render tests.
+interaction_sprite = tag(39, u16(90) + u16(1) +
+                          tag(26, bytes([70]) + u16(1) + u16(1) + matrix_scale(2 * 65536, 2 * 65536, 0, 0) + u16(2)) +
+                          tag(26, bytes([6]) + u16(2) + u16(2) + matrix(1800, 0)) + tag(1) + tag(0))
+interaction_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
+                    tag(32, square(235, 90, 55, 2)) + interaction_sprite +
+                    tag(26, bytes([6]) + u16(1) + u16(90) + matrix(2000, 2000)) + tag(1))
+(out/'interaction-display-demo.swf').write_bytes(swf(movie(interaction_tags)))
 bad_abc = tag(82, u32(0) + b'\0' + bytes([0xff, 0xff, 0xff]))
 (out/'bad-abc-demo.swf').write_bytes(swf(movie(bad_abc + base + tag(1))))
 avm1 = tag(12, bytes([0x96, 0x01, 0x00, 0x00, 0x00]))

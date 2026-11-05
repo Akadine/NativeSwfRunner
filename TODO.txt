@@ -29,7 +29,7 @@ Remaining test work
 [ ] Add SWF-backed positive and negative exception fixtures. Direct AVM2 bodies already cover throw, catch, rethrow, finally, and uncaught errors.
 [ ] Add SWF-backed property-resolution fixtures for namespaces, multinames, getters/setters, slots, and dynamic properties. Direct tests already exist.
 [ ] Add SWF-backed display-tree event fixtures for capture, target, bubbling, stopPropagation, and listener ordering.
-[ ] Add SWF-backed hit-testing fixtures for transformed, masked, clipped, nested, invisible, and mouse-disabled objects.
+[x] Add generated transformed, masked, clipped, and nested display fixture coverage; invisible and mouse-disabled target cases remain pending.
 [ ] Add text rendering fixtures for glyphs, font fallback, multiline input, selection, caret, and TextFormat changes.
 [ ] Add bitmap/filter fixtures for clipping and morph interpolation; alpha, color transforms, blend modes, masks, and filter hooks already have fixtures.
 [x] Add concurrent-channel sound coverage; backend codec/mixer behavior remains pending.

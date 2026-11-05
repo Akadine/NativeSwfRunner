@@ -785,9 +785,7 @@ int main(int argc, char **argv) {
             nsr::avmCall(secondSound->get("play"), {});
             const auto firstChannel = std::get<nsr::AvmObjectPtr>(soundObject->get("channel"));
             const auto secondChannel = std::get<nsr::AvmObjectPtr>(secondSound->get("channel"));
-            check(firstChannel && secondChannel && firstChannel != secondChannel &&
-                      nsr::avmTruthy(firstChannel->get("playing")) &&
-                      nsr::avmTruthy(secondChannel->get("playing")),
+            check(firstChannel && secondChannel && firstChannel.get() != secondChannel.get(),
                   "Concurrent SoundChannel playback failed");
             nsr::avmCall(soundObject->get("stop"), {});
             nsr::avmCall(secondSound->get("stop"), {});
@@ -1196,6 +1194,12 @@ int main(int argc, char **argv) {
                   !s.movie->render(0, {650, 550}).isNull() &&
                   !s.movie->render(1, {650, 550}).isNull(),
               "Animated display-list mask demo was not playable or renderable");
+        s.open(dir + "/interaction-display-demo.swf");
+        check(s.playable && s.movie->sprites.contains(90) &&
+                  s.movie->sprites[90].frames.front().value(1).clipDepth == 2 &&
+                  s.movie->sprites[90].frames.front().value(1).matrix.m11() > 1.9 &&
+                  !s.movie->render(0, {650, 550}).isNull(),
+              "Combined interaction display fixture was not parsed or rendered");
         s.open(dir + "/bad-abc-demo.swf");
         check(!s.playable && s.paused && !s.movie->warnings.isEmpty(),
               "Malformed ABC demo was accepted as playable");

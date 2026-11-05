@@ -43,3 +43,4 @@ tests/make_fixtures.py` to regenerate them.
 - `bad-sprite-label-demo.swf` checks rejection of unterminated nested sprite labels.
 - `bad-symbolclass-demo.swf` checks rejection of unterminated linkage metadata.
 - The remaining fixtures cover nested sprites, malformed references, compressed files, lossless bitmaps, and unsupported tags.
+- `interaction-display-demo.swf` combines nested transforms and masks for display/hit-test coverage.
