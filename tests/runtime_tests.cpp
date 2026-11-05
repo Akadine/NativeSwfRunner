@@ -1522,6 +1522,11 @@ int main(int argc, char **argv) {
         {
             const QDir fixtureDir(dir);
             const auto fixtureFiles = fixtureDir.entryList({"*.swf"}, QDir::Files, QDir::Name);
+            check(fixtureFiles.contains("avm1-demo.swf") && fixtureFiles.contains("avm2-demo.swf") &&
+                      fixtureFiles.contains("text-placeholder-demo.swf") &&
+                      fixtureFiles.contains("interactive-placeholder-demo.swf") &&
+                      fixtureFiles.contains("bad-abc-demo.swf") && fixtureFiles.size() >= 70,
+                  "Generated compatibility corpus is incomplete");
             for (const auto &fixture : fixtureFiles) {
                 const auto path = fixtureDir.filePath(fixture);
                 bool rejectedFixture = false;

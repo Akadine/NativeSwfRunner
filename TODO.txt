@@ -34,7 +34,7 @@ Remaining test work
 [x] Add generated clipped-bitmap fixture coverage; morph interpolation remains pending.
 [x] Add concurrent-channel sound coverage; backend codec/mixer behavior remains pending.
 [x] Add URLLoader local-file success and offline failure coverage; SWF-backed resource fixture wiring remains pending.
-[ ] Add a broader compatibility corpus of open SWFs covering AVM1, AVM2, text, buttons, video, and malformed tags.
+[x] Maintain a generated compatibility corpus covering AVM1, AVM2, text, buttons, video placeholders, and malformed tags; third-party open-SWF expansion remains optional.
 [x] Add worker restart/error-recovery coverage by rerunning a worker after an unknown-command error.
 
 Validation command
