@@ -149,6 +149,13 @@ avm2_tags+=tag(26,bytes([5])+u16(1)+matrix(4000,2000))+tag(1)
 (out/'avm2-demo.swf').write_bytes(swf(movie(avm2_tags,2),b'C'))
 (out/'avm2-demo-fws.swf').write_bytes(swf(movie(avm2_tags,2),b'F'))
 (out/'avm2-demo-zws.swf').write_bytes(swf(movie(avm2_tags,2),b'Z'))
+# A longer AVM2 timeline stresses repeated frame placement, startup action
+# execution, and save-state restoration beyond the compact two-frame smoke test.
+avm2_long_tags = tag(69, u32(8)) + tag(82, u32(0) + b'long-avm2\0' + abc()) + base
+for i in range(24):
+    flags = bytes([6 if i == 0 else 5]) + u16(1) + (u16(1) if i == 0 else b'')
+    avm2_long_tags += tag(26, flags + matrix(1000 + i * 350, 1800 + (i % 4) * 500)) + tag(1)
+(out/'avm2-long-demo.swf').write_bytes(swf(movie(avm2_long_tags, 24), b'C'))
 property_exception_tags = (tag(82, u32(0) + b'property-exception\0' + property_exception_abc()) +
                            base + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))
 (out/'avm2-property-exception-demo.swf').write_bytes(swf(movie(property_exception_tags)))

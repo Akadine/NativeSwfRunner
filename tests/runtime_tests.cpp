@@ -1295,6 +1295,21 @@ int main(int argc, char **argv) {
         avm2Restored.restore(avm2State);
         check(avm2Restored.tick == 6 && avm2Restored.playable,
               "AVM2 demo state did not round-trip");
+        s.open(dir + "/avm2-long-demo.swf");
+        check(s.playable && s.movie->swf.frames == 24,
+              "Long AVM2 corpus fixture was not playable");
+        s.advance(0.5);
+        check(s.tick > 6 && s.tick < 24 * 6,
+              "Long AVM2 timeline did not advance deterministically");
+        s.paused = true;
+        const auto longState = tmp.path() + "/avm2-long-demo.nsstate";
+        const auto longTick = s.tick;
+        s.save(longState);
+        nsr::Session longRestored;
+        longRestored.restore(longState);
+        check(longRestored.playable && longRestored.tick == longTick &&
+                  longRestored.movie->swf.frames == 24,
+              "Long AVM2 corpus save-state did not round-trip");
         for (const auto name : {"avm2-demo-fws.swf", "avm2-demo-zws.swf"}) {
             s.open(dir + "/" + name);
             check(s.playable && s.movie->swf.frames == 2,
