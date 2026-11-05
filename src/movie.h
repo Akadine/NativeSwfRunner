@@ -68,6 +68,10 @@ struct ActionRecord {
     QByteArray payload;
     uint32_t offset = 0;
 };
+struct ClipActionSet {
+    uint32_t eventFlags = 0;
+    QVector<ActionRecord> records;
+};
 struct Asset {
     uint16_t id;
     QString kind;
@@ -91,6 +95,7 @@ struct Movie {
     QMap<uint16_t, QByteArray> clipActions;
     QMap<uint16_t, QVector<ActionRecord>> buttonActionRecords;
     QMap<uint16_t, QVector<ActionRecord>> clipActionRecords;
+    QMap<uint16_t, QVector<ClipActionSet>> clipActionSets;
     QMap<uint16_t, double> morphRatios;
     QMap<uint16_t, QPair<QRectF, QRectF>> morphBounds;
     QMap<uint16_t, QPair<QVector<QPointF>, QVector<QPointF>>> morphEdges;

@@ -15,7 +15,7 @@ Verified baseline
 
 Remaining runtime work
 ----------------------
-[ ] Complete state-specific ClipAction/button condition filtering; supported AVM1 records execute on frame and pointer transitions, with pointer latch state saved.
+[ ] Complete state-specific ClipAction/button condition filtering; ClipAction records now flow through condition-set metadata with an enter-frame fallback, supported AVM1 records execute on frame and pointer transitions, and pointer latch state is saved.
 [ ] Parse embedded DefineFont glyph outlines and map DefineText glyph indices without relying on system font substitution; current code tables and vector fallback remain supported.
 [ ] Complete full morph edge topology matching; closed paths with unequal point counts now resample deterministically, while style-change topology and embedded glyph outlines remain separate work.
 [ ] Complete keyboard focus capture and tab-order semantics; focused-target routing and global fallback are implemented.

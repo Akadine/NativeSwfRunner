@@ -526,6 +526,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 clipActions.insert(depth, t.take(t.remaining()));
                 try {
                     clipActionRecords.insert(depth, decodeActionRecords(clipActions.value(depth)));
+                    clipActionSets[depth].push_back(
+                        {64u, clipActionRecords.value(depth)}); // ClipEventEnterFrame fallback.
                 } catch (const std::exception &e) {
                     warning(QString("Clip action decode failed: %1").arg(e.what()));
                 }

@@ -278,15 +278,21 @@ void Session::advance(double seconds) {
             break;
         }
         if (movie) {
-            for (auto it = movie->clipActionRecords.cbegin();
-                 it != movie->clipActionRecords.cend(); ++it) {
-                if (!executeActionRecords(it.value())) {
+            for (auto it = movie->clipActionSets.cbegin();
+                 it != movie->clipActionSets.cend(); ++it) {
+                for (const auto &set : it.value()) {
+                    if ((set.eventFlags & 64u) == 0)
+                        continue;
+                    if (executeActionRecords(set.records))
+                        continue;
                     Logger::global().scoped("avm1.clip").debug(
                         "clip action execution stopped at depth " + std::to_string(it.key()));
                     paused = true;
                     pauseReason = PauseReason::Unsupported;
                     break;
                 }
+                if (paused)
+                    break;
             }
             if (paused)
                 break;
