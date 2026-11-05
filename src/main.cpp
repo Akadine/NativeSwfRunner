@@ -54,6 +54,9 @@ class Window : public QMainWindow {
     QMediaPlayer player;
     QAudioOutput audio;
     QBuffer audioBuffer;
+    QVector<QMediaPlayer *> previewChannels;
+    QVector<QAudioOutput *> previewOutputs;
+    QVector<QBuffer *> previewBuffers;
     WorkerClient worker;
     GameArtifactManager artifacts;
     QImage workerFrame;
@@ -301,17 +304,7 @@ class Window : public QMainWindow {
             session.pause();
             if (session.movie->sounds.contains(selected)) {
                 auto &sound = session.movie->sounds[selected];
-                if (sound.format == "MP3") {
-                    audioBuffer.setData(sound.data);
-                    audioBuffer.open(QIODevice::ReadOnly);
-                    player.setSourceDevice(&audioBuffer, QUrl("memory.mp3"));
-                    player.play();
-                } else if (sound.format == "PCM LE") {
-                    audioBuffer.setData(pcmWave(sound));
-                    audioBuffer.open(QIODevice::ReadOnly);
-                    player.setSourceDevice(&audioBuffer, QUrl("memory.wav"));
-                    player.play();
-                }
+                playSoundPreview(sound);
             }
             refresh();
         });
@@ -375,6 +368,34 @@ class Window : public QMainWindow {
         player.setSource(QUrl());
         audioBuffer.close();
         audioBuffer.setData(QByteArray());
+        for (auto *channel : previewChannels)
+            channel->stop();
+        previewChannels.clear();
+        previewOutputs.clear();
+        previewBuffers.clear();
+    }
+    void playSoundPreview(const Sound &sound) {
+        if (sound.format != "MP3" && sound.format != "PCM LE") {
+            log->appendPlainText("Audio preview: unsupported SWF codec " + sound.format);
+            return;
+        }
+        auto *channel = new QMediaPlayer(this);
+        auto *output = new QAudioOutput(this);
+        auto *buffer = new QBuffer(this);
+        output->setVolume(.65);
+        const auto isMp3 = sound.format == "MP3";
+        buffer->setData(isMp3 ? sound.data : pcmWave(sound));
+        buffer->open(QIODevice::ReadOnly);
+        channel->setAudioOutput(output);
+        channel->setSourceDevice(buffer, QUrl(isMp3 ? "memory.mp3" : "memory.wav"));
+        connect(channel, &QMediaPlayer::errorOccurred, this,
+                [this](QMediaPlayer::Error, const QString &error) {
+                    log->appendPlainText("Audio preview: " + error);
+                });
+        previewChannels.push_back(channel);
+        previewOutputs.push_back(output);
+        previewBuffers.push_back(buffer);
+        channel->play();
     }
     template <class F> void guard(F f) {
         try {

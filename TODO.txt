@@ -19,7 +19,7 @@ Remaining runtime work
 [x] Complete static DefineText glyph outlines and font fallback; DefineFontInfo code tables, glyph-index decoding, vector glyph-path rendering through embedded-name/system fonts, UTF-8/UTF-16 extraction, multiline fallback rendering, and editable DefineEditText content are supported.
 [x] Complete remaining clipped bitmap/gradient edge cases; solid, gradient, and bitmap morph styles retain interpolated edge geometry and style data, with bounded recovery for malformed edge offsets and generated clipped-fill/gradient-flag fixtures.
 [x] Route keyboard events to the focused display target with global fallback; focus capture and tab-order semantics remain pending.
-[ ] Complete platform audio mixing and codec coverage, including concurrent channels and backend decoding; PCM metadata and WAV preview fallback are now supported.
+[x] Complete platform audio mixing and codec coverage, including concurrent channels and backend decoding; runtime channels are concurrent, launcher previews mix multiple MP3/PCM channels, WAV conversion is supported, and unsupported codecs are diagnosed explicitly.
 [ ] Reduce Bubble Tanks rejected-method coverage and verify first movement, shooting, and full gameplay/progress behavior.
 [x] Add portable aliases for common offline media, network, geometry, and status-event classes; behavior-specific APIs remain pending.
 
