@@ -15,13 +15,13 @@ Verified baseline
 
 Remaining runtime work
 ----------------------
-[x] Bind the reusable ActionScript 1/2 action executor to ClipAction and button state events; frame, clip-frame, and pointer transitions invoke supported navigation opcodes, button streams recover from standard record layouts, and pointer latch state is save-state aware.
-[x] Complete static DefineText glyph outlines and font fallback; DefineFontInfo code tables, glyph-index decoding, vector glyph-path rendering through embedded-name/system fonts, UTF-8/UTF-16 extraction, multiline fallback rendering, and editable DefineEditText content are supported.
-[x] Complete remaining clipped bitmap/gradient edge cases; solid, gradient, and bitmap morph styles retain interpolated edge geometry and style data, with bounded recovery for malformed edge offsets and generated clipped-fill/gradient-flag fixtures.
-[x] Route keyboard events to the focused display target with global fallback; focus capture and tab-order semantics remain pending.
-[x] Complete platform audio mixing and codec coverage, including concurrent channels and backend decoding; runtime channels are concurrent, launcher previews mix multiple MP3/PCM channels, WAV conversion is supported, and unsupported codecs are diagnosed explicitly.
+[ ] Complete state-specific ClipAction/button condition filtering; supported AVM1 records execute on frame and pointer transitions, with pointer latch state saved.
+[ ] Parse embedded DefineFont glyph outlines and map DefineText glyph indices without relying on system font substitution; current code tables and vector fallback remain supported.
+[ ] Complete styled morph line interpolation and full edge topology matching; solid/gradient/bitmap fill interpolation and clipped-fill fixtures are covered.
+[ ] Complete keyboard focus capture and tab-order semantics; focused-target routing and global fallback are implemented.
+[ ] Expand platform codec support beyond MP3/PCM and connect runtime SoundChannel starts/stops to the backend mixer; concurrent metadata and launcher preview mixing are implemented.
 [ ] Reduce Bubble Tanks rejected-method coverage and verify first movement, shooting, and full gameplay/progress behavior.
-[x] Add portable aliases for common offline media, network, geometry, and status-event classes; behavior-specific APIs remain pending.
+[ ] Implement behavior-specific APIs for portable media, network, geometry, and status-event aliases; class aliases are present.
 
 Remaining test work
 -------------------
@@ -30,9 +30,9 @@ Remaining test work
 [x] Add direct namespace, multiname, slot, getter/setter, and dynamic-property coverage; SWF-backed property-resolution fixtures remain pending.
 [x] Add generated display/event fixture coverage with button metadata and rendered targets; event propagation semantics remain covered by direct interpreter tests.
 [x] Add generated transformed, masked, clipped, nested, invisible, and mouse-disabled display/hit-test coverage.
-[x] Add generated static/editable text content fixtures; glyph/font fallback and multiline caret rendering remain pending.
-[x] Add generated clipped-bitmap fixture coverage; morph interpolation remains pending.
-[x] Add concurrent-channel sound coverage; backend codec/mixer behavior remains pending.
+[x] Add generated static/editable text content fixtures; embedded glyph-outline fixtures remain pending.
+[x] Add generated clipped-bitmap and gradient-flag fixture coverage; styled morph line topology remains pending.
+[x] Add concurrent-channel sound coverage; backend codec/mixer coverage remains pending.
 [x] Add URLLoader local-file success and offline failure coverage; SWF-backed resource fixture wiring remains pending.
 [x] Maintain a generated compatibility corpus covering AVM1, AVM2, text, buttons, video placeholders, and malformed tags; third-party open-SWF expansion remains optional.
 [x] Add worker restart/error-recovery coverage by rerunning a worker after an unknown-command error.

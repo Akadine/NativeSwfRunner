@@ -499,7 +499,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 if (p.id && (textAssets.value(p.id) == "MorphShape"))
                     morphRatios[p.id] = p.morphRatio;
                 if (p.morphRatio > 0 && !placeholders.contains(p.id))
-                    warning("Morph-shape interpolation is not implemented");
+                    warning("Morph-shape placement references an undecoded morph asset");
             }
             if (flags & 32)
                 t.cstring();
@@ -514,7 +514,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 } catch (const std::exception &e) {
                     warning(QString("Clip action decode failed: %1").arg(e.what()));
                 }
-                warning("Clip actions are decoded but execution is not implemented");
+                warning("Clip action condition filtering is not implemented");
             }
             if (code == 70 && extendedFlags)
                 if (extendedFlags & ~uint8_t(0x08))
@@ -743,7 +743,9 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 }
                 placeholders.insert(id);
                 textAssets.insert(id, QStringLiteral("MorphShape"));
-                assets.push_back({id, "MorphShape", "interpolated bounds"});
+                assets.push_back({id, "MorphShape", morphEdges.contains(id)
+                                                   ? "interpolated styled edges"
+                                                   : "interpolated bounds"});
                 if (!morphEdges.contains(id))
                     warning("Morph-shape interpolation uses bounds fallback; edge interpolation remains limited");
             } catch (const std::exception &e) {
