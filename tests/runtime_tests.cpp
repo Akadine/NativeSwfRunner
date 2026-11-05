@@ -224,6 +224,18 @@ int main(int argc, char **argv) {
             undefinedLocal.code = QByteArray::fromHex("d148");
             check(std::holds_alternative<std::monostate>(argumentsInterpreter.run(undefinedLocal)),
                   "AVM2 uninitialized object local did not evaluate as undefined");
+            nsr::Body objectReturn;
+            objectReturn.locals = 1;
+            objectReturn.code = QByteArray::fromHex("2048");
+            check(std::holds_alternative<std::nullptr_t>(argumentsInterpreter.run(objectReturn)),
+                  "AVM2 object return method did not preserve null");
+            nsr::Body objectParameter;
+            objectParameter.locals = 2;
+            objectParameter.code = QByteArray::fromHex("d148");
+            auto objectArgument = std::make_shared<nsr::AvmObject>();
+            check(std::get<nsr::AvmObjectPtr>(argumentsInterpreter.run(
+                      objectParameter, {nsr::AvmValue(objectArgument)})) == objectArgument,
+                  "AVM2 object parameter method did not preserve the object value");
             nsr::Body handled;
             handled.locals = 1;
             handled.code = QByteArray::fromHex("a0242a48");

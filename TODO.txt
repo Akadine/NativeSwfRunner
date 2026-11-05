@@ -35,7 +35,8 @@ Remaining test work
 -------------------
 [ ] Expand Bubble Tanks checks beyond loading/rendering into movement, shooting, collision, stage transitions, and progress behavior.
 [ ] Add a rejection-baseline test that records Bubble Tanks' diagnostic groups and verifies each supported group decreases without masking unsupported methods.
-[ ] Add focused AVM2 fixtures for object returns, object parameters, initialized registers, opcode 0x10 branches, optional/rest/arguments parameters, and exception handlers.
+[x] Add focused AVM2 coverage for object returns, object parameters, initialized registers, optional/rest/arguments parameters, and exception handlers.
+[ ] Add focused AVM2 coverage for opcode 0x10 branches and object-valued local/register flows.
 
 Validation command
 ------------------
