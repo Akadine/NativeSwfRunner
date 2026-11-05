@@ -499,6 +499,10 @@ int main(int argc, char **argv) {
             auto constructed = std::get<nsr::AvmObjectPtr>(instanceValue);
             check(constructed != nullptr && nsr::avmNumber(constructed->get("Thing")) == 42.,
                   "AVM2 constructprop failed");
+            check(constructed->contains("addEventListener") &&
+                      constructed->contains("dispatchEvent") &&
+                      constructed->contains("hasEventListener"),
+                  "AVM2 constructed instances did not expose EventDispatcher methods");
             auto geometryAbc = abc;
             geometryAbc.names.resize(3);
             geometryAbc.names[1] = "flash.geom::Point";

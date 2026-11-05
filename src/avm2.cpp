@@ -17,6 +17,12 @@
 
 namespace nsr {
 
+// Native compatibility methods are exposed through the numeric AvmFunction
+// ABI, while AVM2 call sites may carry objects and callbacks. Keep the full
+// argument vector available during the call so those methods can preserve
+// object identity without changing the portable public value types.
+static thread_local const std::vector<AvmValue> *activeAvmCallArguments = nullptr;
+
 class AvmThrown final : public std::runtime_error {
   public:
     explicit AvmThrown(AvmValue value)
@@ -516,6 +522,19 @@ AvmValue avmCall(const AvmValue &value, const std::vector<AvmValue> &args) {
     return (*function)(numeric);
 }
 
+static AvmValue invokeAvmCall(const AvmValue &value, const std::vector<AvmValue> &args) {
+    const auto previous = activeAvmCallArguments;
+    activeAvmCallArguments = &args;
+    try {
+        auto result = avmCall(value, args);
+        activeAvmCallArguments = previous;
+        return result;
+    } catch (...) {
+        activeAvmCallArguments = previous;
+        throw;
+    }
+}
+
 static int32_t branchOffset(const QByteArray &code, qsizetype &pc) {
     if (pc < 0 || pc + 3 > code.size())
         fail(QString("Truncated AVM2 branch at %1/%2").arg(pc).arg(code.size()));
@@ -611,6 +630,40 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                           return 0.;
                                       }));
                     }
+                    // Every DisplayObject/EventDispatcher instance exposes
+                    // these methods, including user document classes whose
+                    // ABC does not repeat the inherited native traits.
+                    instance->set("addEventListener", AvmFunction([instance](const std::vector<double> &) {
+                        if (!activeAvmCallArguments || activeAvmCallArguments->size() < 2)
+                            return 0.;
+                        const auto &values = *activeAvmCallArguments;
+                        const auto event = avmString(values[0]);
+                        if (const auto callback = std::get_if<AvmFunction>(&values[1]))
+                            instance->addEventListener(event, *callback);
+                        else if (const auto callback = std::get_if<AvmEventFunction>(&values[1]))
+                            instance->addEventListener(event, *callback);
+                        else
+                            Logger::global().scoped("avm2.event").debug(
+                                "ignored non-callable listener for " + event.toStdString());
+                        Logger::global().scoped("avm2.event").debug(
+                            "registered " + event.toStdString());
+                        return 0.;
+                    }));
+                    instance->set("removeEventListener", AvmFunction([instance](const std::vector<double> &) {
+                        if (activeAvmCallArguments && !activeAvmCallArguments->empty())
+                            instance->removeEventListener(avmString((*activeAvmCallArguments)[0]));
+                        return 0.;
+                    }));
+                    instance->set("dispatchEvent", AvmFunction([instance](const std::vector<double> &) {
+                        if (activeAvmCallArguments && !activeAvmCallArguments->empty())
+                            return double(instance->dispatchEvent(avmString((*activeAvmCallArguments)[0])));
+                        return 0.;
+                    }));
+                    instance->set("hasEventListener", AvmFunction([instance](const std::vector<double> &) {
+                        if (activeAvmCallArguments && !activeAvmCallArguments->empty())
+                            return instance->hasEventListener(avmString((*activeAvmCallArguments)[0])) ? 1. : 0.;
+                        return 0.;
+                    }));
                     for (auto current = classCopy; current; current = current->parent()) {
                         for (const auto &trait : current->metadata().instanceTraits) {
                             if ((trait.kind != 1 && trait.kind != 2 && trait.kind != 3) ||
@@ -3080,7 +3133,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         (*object)->dispatchEvent("ioError");
                     }
                 } else
-                    result = avmCall((*object)->get(property), args);
+                    result = invokeAvmCall((*object)->get(property), args);
                 if (op == 0x46)
                     stack.push_back(std::move(result));
                 break;
@@ -3387,7 +3440,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 for (auto it = args.rbegin(); it != args.rend(); ++it)
                     *it = pop();
                 const auto function = pop();
-                stack.push_back(avmCall(function, args));
+                stack.push_back(invokeAvmCall(function, args));
                 break;
             }
             case 0x45:   // callsuper
@@ -3406,7 +3459,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 if (locals.empty() || !std::holds_alternative<AvmObjectPtr>(locals[0]))
                     fail("AVM2 callsuper has no receiver");
                 const auto receiver = std::get<AvmObjectPtr>(locals[0]);
-                const auto result = avmCall(receiver->get(abc.names[index]), args);
+                const auto result = invokeAvmCall(receiver->get(abc.names[index]), args);
                 if (op == 0x45)
                     stack.push_back(result);
                 break;

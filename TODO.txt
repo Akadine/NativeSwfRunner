@@ -33,6 +33,7 @@ Remaining runtime work
 [x] Execute numeric thrown values through their handler tables in the interpreter fallback.
 [x] Run AVM2 class initializers once per runtime, expose static traits, and handle newactivation scopes.
 [x] Create AVM2 function closures for event callbacks and preserve bounded activation-register compatibility.
+[x] Expose inherited EventDispatcher methods on constructed AVM2 instances while retaining full callback arguments.
 
 Remaining test work
 -------------------
