@@ -34,6 +34,17 @@ QVector<ActionRecord> Movie::decodeActionRecords(const QByteArray &bytes) {
     }
     return records;
 }
+static QByteArray recoverActionSuffix(const QByteArray &bytes) {
+    for (qsizetype start = 0; start < bytes.size(); ++start) {
+        try {
+            const auto records = Movie::decodeActionRecords(bytes.mid(start));
+            if (!records.isEmpty())
+                return bytes.mid(start);
+        } catch (...) {
+        }
+    }
+    return bytes;
+}
 static QColor color(Reader &r, bool alpha) {
     auto red = r.u8(), green = r.u8(), blue = r.u8();
     return {red, green, blue, alpha ? r.u8() : 255};
@@ -446,7 +457,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 p.colorAdd = transform.add;
             }
             if (flags & 16) {
-                p.morphRatio = t.u16() / 65535.;
+                p.morphRatio = std::clamp(t.u16() / 65535., 0., 1.);
                 if (p.id && (textAssets.value(p.id) == "MorphShape"))
                     morphRatios[p.id] = p.morphRatio;
                 if (p.morphRatio > 0 && !placeholders.contains(p.id))
@@ -662,7 +673,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             if (code == 7 || code == 34)
                 buttonAssets.insert(id);
             if (code == 7 || code == 34) {
-                buttonActions.insert(id, t.take(t.remaining()));
+                buttonActions.insert(id, recoverActionSuffix(t.take(t.remaining())));
                 try {
                     buttonActionRecords.insert(id, decodeActionRecords(buttonActions.value(id)));
                 } catch (const std::exception &e) {
@@ -677,6 +688,31 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     : code == 7 || code == 34  ? "Button behavior is not implemented"
                     : code == 46 || code == 84 ? "Morph-shape interpolation is not implemented"
                                                : "Static text rendering is not implemented");
+            continue;
+        }
+        if (code == 10 || code == 48) {
+            if (t.data.size() < 8) {
+                warning(QString("Tag %1 font data is truncated").arg(code));
+                continue;
+            }
+            const auto id = t.u16();
+            claim(id);
+            QString name;
+            for (qsizetype start = 0; start < t.data.size();) {
+                const auto end = t.data.indexOf('\0', start);
+                if (end < 0)
+                    break;
+                const auto candidate = QString::fromUtf8(t.data.constData() + start, end - start);
+                bool printable = !candidate.isEmpty();
+                for (const auto ch : candidate)
+                    printable &= ch.isPrint() || ch == ' ';
+                if (printable && candidate.size() > name.size())
+                    name = candidate;
+                start = end + 1;
+            }
+            if (!name.isEmpty())
+                fontNames.insert(id, name);
+            assets.push_back({id, "Font", name.isEmpty() ? "embedded font" : name});
             continue;
         }
         switch (code) {
@@ -831,7 +867,9 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
         const auto isText = kind == "Text" || kind == "EditText";
         p.setBrush(isText ? QColor(25, 35, 48, 235) : QColor(90, 45, 120, 180));
         p.setPen(QColor(230, 210, 255));
-        QFont fallbackFont(QStringLiteral("Sans Serif"), isText ? 11 : 9);
+        const auto embeddedFont = fontNames.isEmpty() ? QStringLiteral("Sans Serif")
+                                                       : fontNames.first();
+        QFont fallbackFont(embeddedFont, isText ? 11 : 9);
         fallbackFont.setStyleHint(QFont::SansSerif);
         p.setFont(fallbackFont);
         p.drawRect(QRectF(0, 0, 240, isText ? 56 : 32));

@@ -73,6 +73,7 @@ struct Movie {
     QMap<uint16_t, Sound> sounds;
     QMap<uint16_t, QString> textAssets;
     QMap<uint16_t, QString> textContent;
+    QMap<uint16_t, QString> fontNames;
     QSet<uint16_t> buttonAssets;
     QMap<uint16_t, QByteArray> buttonActions;
     QMap<uint16_t, QByteArray> clipActions;
