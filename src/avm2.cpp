@@ -3447,4 +3447,8 @@ void Avm2Interpreter::restoreSnapshot(const QJsonObject &snapshot) const {
     }
 }
 
+AvmValue Avm2Interpreter::globalProperty(const QString &name) const {
+    return globalState ? globalState->get(name) : AvmValue(std::monostate{});
+}
+
 } // namespace nsr

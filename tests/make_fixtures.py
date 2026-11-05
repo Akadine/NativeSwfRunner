@@ -69,6 +69,26 @@ def abc():
     for method,stack,locals_,code in [(0,1,1,bytes([0x24,7,0x29,0x47])),(1,2,2,bytes([0xd1,0x24,2,0xa2,0x24,5,0xa0,0x48]))]:
         a+=bytes([method,stack,locals_,0,0])+var(len(code))+code+bytes([0,0])
     return a
+def property_exception_abc():
+    # One script initializer: set/get a dynamic global property, then throw a
+    # number and catch it through the ABC exception table before returning.
+    a = u16(16) + u16(46)
+    a += bytes([0, 0, 0])                 # int/uint/double pools
+    a += bytes([2]) + var(5) + b'value'   # string pool
+    a += bytes([2, 0x16, 0])              # public namespace
+    a += bytes([1])                       # namespace sets
+    a += bytes([2, 7, 1, 1])              # QName public::value
+    a += bytes([1, 0, 0, 0, 0])           # method: void(), unnamed
+    a += bytes([0])                       # metadata count
+    a += bytes([0])                       # class count
+    a += bytes([1, 0, 0])                 # one script, method 0, no traits
+    code = bytes([0xd0, 0x24, 42, 0x61, 1, 0xd0, 0x66, 1, 0x29,
+                  0x24, 7, 0x03, 0x47, 0x29, 0x47])
+    a += bytes([1, 0, 2, 1, 1, 1, len(code)]) + code
+    a += bytes([1])                       # one exception
+    a += bytes([9, 12, 13, 0, 0])         # from/to/target/type/name
+    a += bytes([0])                       # body traits
+    return a
 (out/'numeric.abc').write_bytes(abc())
 base=tag(9,bytes([24,34,52]))+tag(32,square())
 static=movie(base+tag(26,bytes([6])+u16(1)+u16(1)+matrix(2000,2000))+tag(1))
@@ -87,6 +107,9 @@ avm2_tags+=tag(26,bytes([5])+u16(1)+matrix(4000,2000))+tag(1)
 (out/'avm2-demo.swf').write_bytes(swf(movie(avm2_tags,2),b'C'))
 (out/'avm2-demo-fws.swf').write_bytes(swf(movie(avm2_tags,2),b'F'))
 (out/'avm2-demo-zws.swf').write_bytes(swf(movie(avm2_tags,2),b'Z'))
+property_exception_tags = (tag(82, u32(0) + b'property-exception\0' + property_exception_abc()) +
+                           base + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))
+(out/'avm2-property-exception-demo.swf').write_bytes(swf(movie(property_exception_tags)))
 # Metadata and asset fixtures exercise loader behavior without ActionScript.
 symbol_class = tag(76, u16(1) + u16(0) + b'DemoRoot\0') + base
 (out/'symbolclass-demo.swf').write_bytes(swf(movie(symbol_class + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))

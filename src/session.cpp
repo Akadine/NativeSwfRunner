@@ -126,6 +126,11 @@ void Session::close() {
     playable = false;
     pointerPressed = false;
 }
+AvmValue Session::avm2GlobalProperty(size_t runtime, const QString &name) const {
+    if (runtime >= avm2Runtimes.size() || !avm2Runtimes[runtime])
+        return std::monostate{};
+    return avm2Runtimes[runtime]->globalProperty(name);
+}
 bool Session::runFrameScript(uint64_t frame) {
     if (!movie || !movie->frameScripts.contains(frame))
         return true;

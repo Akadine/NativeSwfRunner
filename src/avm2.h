@@ -114,6 +114,9 @@ class Avm2Interpreter {
     }
     QJsonObject snapshot() const;
     void restoreSnapshot(const QJsonObject &snapshot) const;
+    // Exposes the global namespace for launcher diagnostics and SWF-backed
+    // compatibility tests; normal movie execution does not depend on it.
+    AvmValue globalProperty(const QString &name) const;
 
   private:
     const Abc &abc;

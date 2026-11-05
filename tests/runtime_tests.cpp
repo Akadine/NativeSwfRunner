@@ -1175,6 +1175,10 @@ int main(int argc, char **argv) {
             s.advance(0.1);
             check(s.tick == 6, "Compressed AVM2 demo timeline did not advance");
         }
+        s.open(dir + "/avm2-property-exception-demo.swf");
+        check(s.playable && s.movie->abc.size() == 1 && s.movie->abc.front().bodies.size() == 1 &&
+                  nsr::avmNumber(s.avm2GlobalProperty(0, "value")) == 42.,
+              "SWF-backed AVM2 property resolution or caught exception failed");
         s.open(dir + "/symbolclass-demo.swf");
         check(s.playable && s.movie->documentClass == "DemoRoot",
               "SymbolClass demo metadata was not preserved");
