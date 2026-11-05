@@ -35,7 +35,7 @@ Remaining test work
 [x] Add a SWF-backed AVM2 fixture for dynamic property resolution and caught exceptions; rethrow/finally cases remain covered directly until a larger ABC fixture is added.
 [x] Add missing-glyph and malformed DefineFont2/3 fixtures; DefineFont1, wide tables, multi-glyph runs, and malformed offset tables are covered.
 [x] Add morph fixtures for style-change and clipped bitmap combinations; unequal/open topology and clipped gradients are covered.
-[ ] Add generated input fixtures for button transitions driven by real SWF events; ClipAction key-down/key-up dispatch, repeat behavior, and direct tab traversal are covered.
+[x] Add generated input fixtures for button transitions driven by real SWF events; ClipAction key-down/key-up dispatch, repeat behavior, and direct tab traversal are covered.
 [ ] Add backend audio tests for actual decoded playback, concurrent mixing, SoundChannel transforms, and unsupported codecs.
 [ ] Add SWF-backed compatibility fixtures for portable media, network, geometry, and StatusEvent aliases.
 [ ] Expand the generated corpus with larger AVM1/AVM2 programs, nested timelines, save-state checkpoints, and additional malformed resources.

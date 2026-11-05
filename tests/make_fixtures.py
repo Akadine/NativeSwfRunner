@@ -373,6 +373,11 @@ input_event_demo = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
                     tag(26, bytes([0x82]) + u16(1) + u16(1) + clip_event_records) +
                     tag(1) + tag(1))
 (out/'input-clip-event-demo.swf').write_bytes(swf(movie(input_event_demo, 2)))
+# DefineButton2 mouse-down action: the queued press advances the timeline.
+button_input_actions = (bytes([0, 0, 0]) + u16(4) + u16(1) + bytes([4, 0]) + u16(0))
+button_input_demo = (tag(9, bytes([24, 34, 52])) + tag(34, u16(23) + button_input_actions) +
+                     tag(1) + tag(1))
+(out/'button-input-event-demo.swf').write_bytes(swf(movie(button_input_demo, 2)))
 badpalette=u16(3)+bytes([3])+u16(1)+u16(1)+bytes([0])+zlib.compress(bytes([55,201,235,1,0,0,0]))
 (out/'badpalette.bin').write_bytes(badpalette)
 (out/'bad-bitmap-demo.swf').write_bytes(

@@ -1514,6 +1514,14 @@ int main(int argc, char **argv) {
         s.enqueueInput({"key:65", 0, 0, false});
         s.advance(0.0);
         check(s.tick == 3, "Keyboard release did not execute the SWF key-up action");
+        s.open(dir + "/button-input-event-demo.swf");
+        check(!s.playable && s.paused && s.movie->buttonActionSets.value(23).size() == 1,
+              "Button input fixture was not parsed");
+        s.resume();
+        s.enqueueInput({"mouse", 10, 10, true});
+        s.advance(0.0);
+        check(s.tick == 1 && s.takeInput().empty(),
+              "Queued mouse input did not execute the SWF button action");
         s.open(dir + "/button2-condition-demo.swf");
         check(!s.movie->buttonActionSets.value(22).isEmpty() &&
                   (s.movie->buttonActionSets.value(22).front().eventFlags & 8u),
