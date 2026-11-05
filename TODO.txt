@@ -35,7 +35,7 @@ Remaining test work
 [ ] Add sound fixtures for concurrent channels and backend decoding; scheduling, looping, completion, transforms, and invalid data already have fixtures.
 [ ] Add SWF-backed local-resource fixtures for Loader/URLLoader success and missing files; direct local/offline URL tests already exist.
 [ ] Add a broader compatibility corpus of open SWFs covering AVM1, AVM2, text, buttons, video, and malformed tags.
-[ ] Add worker restart/error-recovery coverage beyond unknown-command errors.
+[x] Add worker restart/error-recovery coverage by rerunning a worker after an unknown-command error.
 
 Validation command
 ------------------
