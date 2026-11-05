@@ -243,16 +243,40 @@ void Session::advance(double seconds) {
                 if (transition)
                     pointerPressed = event.pressed;
                 const bool trigger = transition;
-                if (trigger)
-                    for (auto it = movie->buttonActionRecords.cbegin();
-                         it != movie->buttonActionRecords.cend(); ++it) {
-                        if (!executeActionRecords(it.value())) {
+                if (trigger) {
+                    const auto buttonMask = event.pressed ? 8u : 4u;
+                    for (auto it = movie->buttonActionSets.cbegin();
+                        it != movie->buttonActionSets.cend(); ++it) {
+                        for (const auto &set : it.value()) {
+                            if (!(set.eventFlags & buttonMask))
+                                continue;
+                            if (executeActionRecords(set.records))
+                                continue;
                             Logger::global().scoped("avm1.button").debug(
                                 "button action execution stopped for asset " +
                                 std::to_string(it.key()));
                             break;
                         }
                     }
+                }
+            }
+            if (movie) {
+                uint32_t clipMask = 0;
+                if (event.type == "mouse")
+                    clipMask = event.pressed ? 8u : 4u;
+                else if (event.type == "mousemove")
+                    clipMask = 16u;
+                else if (event.type.startsWith("key:"))
+                    clipMask = event.pressed ? 2u : 1u;
+                if (clipMask) {
+                    for (auto it = movie->clipActionSets.cbegin();
+                         it != movie->clipActionSets.cend(); ++it)
+                        for (const auto &set : it.value())
+                            if ((set.eventFlags & clipMask) && !executeActionRecords(set.records))
+                                Logger::global().scoped("avm1.clip").debug(
+                                    "conditioned clip action rejected at depth " +
+                                    std::to_string(it.key()));
+                }
             }
         }
     }

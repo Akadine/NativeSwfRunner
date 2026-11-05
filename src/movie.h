@@ -94,6 +94,7 @@ struct Movie {
     QMap<uint16_t, QByteArray> buttonActions;
     QMap<uint16_t, QByteArray> clipActions;
     QMap<uint16_t, QVector<ActionRecord>> buttonActionRecords;
+    QMap<uint16_t, QVector<ClipActionSet>> buttonActionSets;
     QMap<uint16_t, QVector<ActionRecord>> clipActionRecords;
     QMap<uint16_t, QVector<ClipActionSet>> clipActionSets;
     QMap<uint16_t, double> morphRatios;

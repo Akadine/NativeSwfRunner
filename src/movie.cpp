@@ -45,6 +45,33 @@ static QByteArray recoverActionSuffix(const QByteArray &bytes) {
     }
     return bytes;
 }
+static QVector<ClipActionSet> decodeClipActionSets(const QByteArray &bytes) {
+    QVector<ClipActionSet> sets;
+    if (bytes.size() < 6)
+        return sets;
+    Reader r(bytes);
+    r.u16();
+    const auto allFlags = r.u32();
+    Q_UNUSED(allFlags);
+    while (r.remaining() >= 4) {
+        const auto flags = r.u32();
+        if (!flags)
+            break;
+        if (r.remaining() < 4)
+            break;
+        const auto size = r.u32();
+        if (size > uint32_t(r.remaining()))
+            fail("Truncated ClipAction record");
+        auto actionBytes = r.take(size);
+        if (flags & (1u << 8)) {
+            if (actionBytes.isEmpty())
+                continue;
+            actionBytes.remove(0, 1);
+        }
+        sets.push_back({flags, Movie::decodeActionRecords(actionBytes)});
+    }
+    return sets;
+}
 static QVector<QPointF> parseMorphEdges(Reader &r) {
     QVector<QPointF> points;
     const auto fillBits = r.ub(4);
@@ -526,8 +553,10 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 clipActions.insert(depth, t.take(t.remaining()));
                 try {
                     clipActionRecords.insert(depth, decodeActionRecords(clipActions.value(depth)));
-                    clipActionSets[depth].push_back(
-                        {64u, clipActionRecords.value(depth)}); // ClipEventEnterFrame fallback.
+                    auto decodedSets = decodeClipActionSets(clipActions.value(depth));
+                    if (decodedSets.isEmpty())
+                        decodedSets.push_back({64u, clipActionRecords.value(depth)});
+                    clipActionSets.insert(depth, std::move(decodedSets));
                 } catch (const std::exception &e) {
                     warning(QString("Clip action decode failed: %1").arg(e.what()));
                 }
@@ -928,6 +957,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 buttonActions.insert(id, recoverActionSuffix(t.take(t.remaining())));
                 try {
                     buttonActionRecords.insert(id, decodeActionRecords(buttonActions.value(id)));
+                    buttonActionSets[id].push_back({4u, buttonActionRecords.value(id)});
                 } catch (const std::exception &e) {
                     warning(QString("Button action decode failed: %1").arg(e.what()));
                 }
