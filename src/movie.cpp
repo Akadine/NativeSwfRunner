@@ -1564,8 +1564,9 @@ QString Movie::summary() const {
     size_t methods = 0;
     for (auto &a : abc)
         methods += a.methods.size();
+    const auto root = documentClass.isEmpty() ? QString("<timeline>") : documentClass;
     return QString("SWF %1 · %2 × %3 · %4 FPS\n%5 shapes · %6 bitmaps · %7 sprites · %8 sounds\n%9 "
-                   "ABC blocks · %10 methods")
+                   "ABC blocks · %10 methods · root %11")
         .arg(swf.version)
         .arg(swf.width)
         .arg(swf.height)
@@ -1575,6 +1576,7 @@ QString Movie::summary() const {
         .arg(sprites.size())
         .arg(sounds.size())
         .arg(abc.size())
-        .arg(methods);
+        .arg(methods)
+        .arg(root);
 }
 } // namespace nsr

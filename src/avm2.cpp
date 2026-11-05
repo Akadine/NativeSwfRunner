@@ -3667,26 +3667,36 @@ void Avm2Interpreter::setAssetRoot(QString root) const {
 }
 
 bool Avm2Interpreter::bootstrapDocumentClass(const QString &name) const {
-    if (name.isEmpty() || !globalState)
+    auto logger = Logger::global().scoped("avm2.bootstrap");
+    if (name.isEmpty() || !globalState) {
+        logger.info("document root unavailable: empty name or runtime state");
         return false;
+    }
     auto value = globalState->get(name);
     if (std::holds_alternative<std::monostate>(value) && name.contains(".")) {
         auto qualified = name;
         value = globalState->get(qualified.replace('.', "::"));
     }
     const auto object = std::get_if<AvmObjectPtr>(&value);
-    if (!object || !*object)
+    if (!object || !*object) {
+        logger.info("document root class was not registered: " + name.toStdString());
         return false;
+    }
     const auto constructorValue = (*object)->get("__construct");
     const auto constructor = std::get_if<AvmConstructor>(&constructorValue);
-    if (!constructor)
+    if (!constructor) {
+        logger.info("document root has no constructor: " + name.toStdString());
         return false;
+    }
     auto instance = (*constructor)();
-    if (!instance)
+    if (!instance) {
+        logger.info("document root constructor returned no instance: " + name.toStdString());
         return false;
+    }
     globalState->set("root", instance);
     eventTargets.push_back(std::move(instance));
     dispatchGlobalEvent("addedToStage");
+    logger.info("document root bootstrapped: " + name.toStdString());
     return true;
 }
 
