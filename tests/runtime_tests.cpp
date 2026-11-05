@@ -553,6 +553,8 @@ int main(int argc, char **argv) {
             eventBody.locals = 1;
             eventBody.code = QByteArray::fromHex("60012c0126264a010348");
             auto eventObject = std::get<nsr::AvmObjectPtr>(eventInterpreter.run(eventBody));
+            check(!std::holds_alternative<std::monostate>(eventInterpreter.globalProperty("addEventListener")),
+                  "AVM2 global EventDispatcher methods were not installed");
             nsr::avmCall(eventObject->get("preventDefault"), {});
             nsr::avmCall(eventObject->get("stopPropagation"), {});
             check(nsr::avmString(eventObject->get("type")) == "click" &&

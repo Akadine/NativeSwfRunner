@@ -538,6 +538,46 @@ static AvmValue invokeAvmCall(const AvmValue &value, const std::vector<AvmValue>
     }
 }
 
+static void installEventDispatcherMethods(const AvmObjectPtr &instance) {
+    if (!instance)
+        return;
+    instance->set("addEventListener", AvmFunction([instance](const std::vector<double> &) {
+        if (!activeAvmCallArguments || activeAvmCallArguments->size() < 2)
+            return 0.;
+        const auto &values = *activeAvmCallArguments;
+        const auto event = avmString(values[0]);
+        if (const auto callback = std::get_if<AvmFunction>(&values[1]))
+            instance->addEventListener(event, *callback);
+        else if (const auto callback = std::get_if<AvmEventFunction>(&values[1]))
+            instance->addEventListener(event, *callback);
+        else if (const auto callback = std::get_if<AvmCallablePtr>(&values[1]); callback && *callback)
+            instance->addEventListener(event, AvmEventFunction(
+                [callback = *callback](const AvmObjectPtr &eventObject) {
+                    return avmNumber((*callback)({eventObject}));
+                }));
+        else
+            Logger::global().scoped("avm2.event").debug(
+                "ignored non-callable listener for " + event.toStdString());
+        Logger::global().scoped("avm2.event").debug("registered " + event.toStdString());
+        return 0.;
+    }));
+    instance->set("removeEventListener", AvmFunction([instance](const std::vector<double> &) {
+        if (activeAvmCallArguments && !activeAvmCallArguments->empty())
+            instance->removeEventListener(avmString((*activeAvmCallArguments)[0]));
+        return 0.;
+    }));
+    instance->set("dispatchEvent", AvmFunction([instance](const std::vector<double> &) {
+        if (activeAvmCallArguments && !activeAvmCallArguments->empty())
+            return double(instance->dispatchEvent(avmString((*activeAvmCallArguments)[0])));
+        return 0.;
+    }));
+    instance->set("hasEventListener", AvmFunction([instance](const std::vector<double> &) {
+        if (activeAvmCallArguments && !activeAvmCallArguments->empty())
+            return instance->hasEventListener(avmString((*activeAvmCallArguments)[0])) ? 1. : 0.;
+        return 0.;
+    }));
+}
+
 static int32_t branchOffset(const QByteArray &code, qsizetype &pc) {
     if (pc < 0 || pc + 3 > code.size())
         fail(QString("Truncated AVM2 branch at %1/%2").arg(pc).arg(code.size()));
@@ -2084,6 +2124,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         return elapsedSeconds * 1000.;
                     }));
         globalState = global;
+        installEventDispatcherMethods(globalState);
     }
     if (initializeRuntime && !classInitializersRun) {
         // ABC class initializers establish static fields and registration
