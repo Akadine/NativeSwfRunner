@@ -11,6 +11,9 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QAudioOutput>
+#include <QAudioDecoder>
+#include <QAudioBuffer>
+#include <QAudioFormat>
 #include <QBuffer>
 #include <QCryptographicHash>
 #include <QDialogButtonBox>
@@ -382,52 +385,120 @@ class Window : public QMainWindow {
         const auto &sound = session.movie->sounds[assetId];
         if (!isPlayableSoundFormat(sound.format))
             return;
+        const auto payload = audioPayload(sound);
+        auto *channel = createAudioPlayer(payload, QUrl(sound.format == "MP3" ? "runtime.mp3" :
+                                                        sound.format == "WAV" ? "runtime.wav" :
+                                                        sound.format == "FLAC" ? "runtime.flac" :
+                                                        sound.format == "MIDI" ? "runtime.mid" : "runtime.wav"),
+                                           std::clamp(event["volume"].toDouble(1.), 0., 1.), assetId);
+        if (!channel)
+            return;
+        connect(channel, &QMediaPlayer::errorOccurred, this,
+                [this, sound, assetId](QMediaPlayer::Error, const QString &error) {
+                    Logger::global().scoped("audio").warn(error.toStdString());
+                    decodeToWav(sound, [this, assetId](const QByteArray &wav, const QString &error) {
+                        if (!wav.isEmpty()) {
+                            if (auto *fallback = createAudioPlayer(wav, QUrl("runtime-fallback.wav"), 1., assetId))
+                                fallback->play();
+                        }
+                        if (!error.isEmpty())
+                            Logger::global().scoped("audio").warn(error.toStdString());
+                    });
+                });
+        channel->play();
+    }
+    QMediaPlayer *createAudioPlayer(const QByteArray &payload, const QUrl &source,
+                                    double volume, int assetId = -1) {
+        if (payload.isEmpty())
+            return nullptr;
         auto *channel = new QMediaPlayer(this);
         auto *output = new QAudioOutput(this);
         auto *buffer = new QBuffer(this);
-        output->setVolume(std::clamp(event["volume"].toDouble(1.), 0., 1.));
-        const auto isMp3 = sound.format == "MP3";
-        buffer->setData(audioPayload(sound));
+        output->setVolume(volume);
+        buffer->setData(payload);
         buffer->open(QIODevice::ReadOnly);
         channel->setAudioOutput(output);
-        channel->setSourceDevice(buffer, QUrl(isMp3 ? "runtime.mp3" :
-                                               sound.format == "WAV" ? "runtime.wav" :
-                                               sound.format == "FLAC" ? "runtime.flac" :
-                                               sound.format == "MIDI" ? "runtime.mid" : "runtime.wav"));
-        connect(channel, &QMediaPlayer::errorOccurred, this,
-                [this](QMediaPlayer::Error, const QString &error) {
-                    Logger::global().scoped("audio").warn(error.toStdString());
-                });
+        channel->setSourceDevice(buffer, source);
         previewChannels.push_back(channel);
         previewOutputs.push_back(output);
         previewBuffers.push_back(buffer);
-        runtimeChannels[assetId].push_back(channel);
-        channel->play();
+        if (assetId >= 0)
+            runtimeChannels[assetId].push_back(channel);
+        return channel;
+    }
+    void decodeToWav(const Sound &sound, std::function<void(const QByteArray &, const QString &)> done) {
+        if (sound.data.isEmpty()) {
+            done({}, QStringLiteral("audio payload is empty"));
+            return;
+        }
+        auto *decoder = new QAudioDecoder(this);
+        auto *source = new QBuffer(this);
+        source->setData(sound.data);
+        source->open(QIODevice::ReadOnly);
+        auto pcm = std::make_shared<QByteArray>();
+        auto format = std::make_shared<QAudioFormat>();
+        QObject::connect(decoder, &QAudioDecoder::bufferReady, this, [decoder, pcm, format] {
+            const auto buffer = decoder->read();
+            if (!buffer.isValid())
+                return;
+            if (format->sampleFormat() == QAudioFormat::Unknown)
+                *format = buffer.format();
+            pcm->append(buffer.constData<char>(), buffer.byteCount());
+        });
+        QObject::connect(decoder, &QAudioDecoder::finished, this, [this, decoder, source, pcm, format, done] {
+            Sound decoded;
+            decoded.format = QStringLiteral("PCM LE");
+            decoded.rate = format->sampleRate();
+            decoded.channels = uint8_t(format->channelCount());
+            decoded.bits = format->sampleFormat() == QAudioFormat::UInt8 ? 8 :
+                           format->sampleFormat() == QAudioFormat::Int16 ? 16 : 0;
+            decoded.data = *pcm;
+            if (decoded.bits == 0 || decoded.channels == 0 || decoded.rate <= 0.) {
+                done({}, QStringLiteral("decoder returned an unsupported sample format"));
+            } else {
+                const auto wav = makePcmWave(decoded);
+                done(wav, wav.isEmpty() ? QStringLiteral("decoded PCM could not be wrapped as WAV")
+                                        : QString());
+            }
+            decoder->deleteLater();
+            source->deleteLater();
+        });
+        QObject::connect(decoder,
+                         static_cast<void (QAudioDecoder::*)(QAudioDecoder::Error)>(&QAudioDecoder::error),
+                         this, [decoder, source, done](QAudioDecoder::Error) {
+                             done({}, decoder->errorString());
+                             decoder->deleteLater();
+                             source->deleteLater();
+                         });
+        decoder->setSourceDevice(source);
+        decoder->start();
     }
     void playSoundPreview(const Sound &sound) {
         if (!isPlayableSoundFormat(sound.format)) {
             log->appendPlainText("Audio preview: unsupported SWF codec " + sound.format);
             return;
         }
-        auto *channel = new QMediaPlayer(this);
-        auto *output = new QAudioOutput(this);
-        auto *buffer = new QBuffer(this);
-        output->setVolume(.65);
         const auto isMp3 = sound.format == "MP3";
-        buffer->setData(audioPayload(sound));
-        buffer->open(QIODevice::ReadOnly);
-        channel->setAudioOutput(output);
-        channel->setSourceDevice(buffer, QUrl(isMp3 ? "memory.mp3" :
-                                               sound.format == "WAV" ? "memory.wav" :
-                                               sound.format == "FLAC" ? "memory.flac" :
-                                               sound.format == "MIDI" ? "memory.mid" : "memory.wav"));
+        auto *channel = createAudioPlayer(audioPayload(sound), QUrl(isMp3 ? "memory.mp3" :
+                                                                     sound.format == "WAV" ? "memory.wav" :
+                                                                     sound.format == "FLAC" ? "memory.flac" :
+                                                                     sound.format == "MIDI" ? "memory.mid" : "memory.wav"),
+                                          .65);
+        if (!channel)
+            return;
         connect(channel, &QMediaPlayer::errorOccurred, this,
-                [this](QMediaPlayer::Error, const QString &error) {
+                [this, sound](QMediaPlayer::Error, const QString &error) {
                     log->appendPlainText("Audio preview: " + error);
+                    decodeToWav(sound, [this](const QByteArray &wav, const QString &decodeError) {
+                        if (!wav.isEmpty()) {
+                            auto *fallback = createAudioPlayer(wav, QUrl("fallback.wav"), .65);
+                            if (fallback)
+                                fallback->play();
+                        } else if (!decodeError.isEmpty()) {
+                            log->appendPlainText("Audio fallback: " + decodeError);
+                        }
+                    });
                 });
-        previewChannels.push_back(channel);
-        previewOutputs.push_back(output);
-        previewBuffers.push_back(buffer);
         channel->play();
     }
     template <class F> void guard(F f) {

@@ -40,6 +40,7 @@ Remaining test work
 [ ] Add backend audio tests for FLAC/MIDI decoding; concurrent channel allocation, SoundChannel transforms, and unsupported-codec classification are covered.
 [x] Add Qt Multimedia decoder coverage for generated WAV payloads.
 [x] Add concurrent Qt Multimedia channel allocation and independent volume coverage.
+[x] Add asynchronous Qt Multimedia decode-to-WAV fallback for formats with an available decoder; unsupported environments report a clear error.
 [x] Add reusable PCM-to-WAV backend conversion with deterministic valid and invalid metadata coverage.
 [x] Share sound codec classification between the launcher preview and runtime channels; unsupported assets remain unplayable.
 [x] Add full morph edge topology matching coverage for open/closed contours and endpoint preservation.
