@@ -40,6 +40,7 @@ Remaining test work
 [ ] Add backend audio tests for actual decoded playback and device mixing; concurrent channels, SoundChannel transforms, and unsupported-codec classification are covered.
 [x] Add a SWF-backed compatibility fixture for qualified network, geometry, and StatusEvent aliases.
 [x] Add direct offline URLStream local-resource/error coverage and StatusEvent state-property coverage.
+[x] Add direct offline NetConnection connect/close state coverage.
 [ ] Expand the generated corpus with larger AVM1/AVM2 programs, nested timelines, save-state checkpoints, and additional malformed resources.
 [ ] Expand Bubble Tanks checks beyond loading/rendering into movement, shooting, collision, stage transitions, and progress behavior.
 

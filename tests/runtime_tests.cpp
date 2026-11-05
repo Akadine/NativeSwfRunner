@@ -821,6 +821,15 @@ int main(int argc, char **argv) {
             nsr::avmCall(stream->get("close"), {});
             check(!nsr::avmTruthy(stream->get("playing")) && nsr::avmTruthy(stream->get("closed")),
                   "NetStream pause/close state failed");
+            mediaAbc.names[1] = "flash.net::NetConnection";
+            nsr::Avm2Interpreter netConnectionInterpreter(mediaAbc);
+            auto netConnection = std::get<nsr::AvmObjectPtr>(netConnectionInterpreter.run(timerBody));
+            nsr::avmCall(netConnection->get("connect"), {});
+            check(nsr::avmTruthy(netConnection->get("connected")) && netConnection->contains("client"),
+                  "NetConnection offline state failed");
+            nsr::avmCall(netConnection->get("close"), {});
+            check(!nsr::avmTruthy(netConnection->get("connected")),
+                  "NetConnection close state failed");
             mediaAbc.names[1] = "flash.net::URLStream";
             nsr::Avm2Interpreter urlStreamInterpreter(mediaAbc);
             urlStreamInterpreter.setAssetRoot(libraryRoot.path());

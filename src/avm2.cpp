@@ -869,6 +869,28 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             return event;
         }));
     }
+    const auto netConnectionValue = global->get("NetConnection");
+    if (const auto netConnectionClass = std::get_if<AvmObjectPtr>(&netConnectionValue);
+        netConnectionClass && *netConnectionClass) {
+        (*netConnectionClass)->set("__construct", AvmConstructor([] {
+            auto connection = std::make_shared<AvmObject>();
+            connection->set("client", std::make_shared<AvmObject>());
+            connection->set("connected", false);
+            connection->set("uri", QString());
+            connection->set("connect", AvmFunction([connection](const std::vector<double> &) {
+                connection->set("connected", true);
+                connection->dispatchEvent("netStatus");
+                return 0.;
+            }));
+            connection->set("close", AvmFunction([connection](const std::vector<double> &) {
+                connection->set("connected", false);
+                connection->dispatchEvent("netStatus");
+                return 0.;
+            }));
+            connection->set("call", AvmFunction([](const std::vector<double> &) { return 0.; }));
+            return connection;
+        }));
+    }
     const auto timerClassValue = global->get("Timer");
     if (const auto timerClass = std::get_if<AvmObjectPtr>(&timerClassValue);
         timerClass && *timerClass) {
@@ -1344,6 +1366,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                 {"ROLL_OUT", "rollOut"}});
     setConstants("KeyboardEvent", {{"KEY_DOWN", "keyDown"}, {"KEY_UP", "keyUp"}});
     setConstants("TimerEvent", {{"TIMER", "timer"}, {"TIMER_COMPLETE", "timerComplete"}});
+    setConstants("StatusEvent", {{"STATUS", "status"}});
     setConstants("StageScaleMode", {{"SHOW_ALL", "showAll"}, {"NO_BORDER", "noBorder"},
                                      {"EXACT_FIT", "exactFit"}, {"NO_SCALE", "noScale"}});
     setConstants("StageAlign", {{"TOP", "T"}, {"BOTTOM", "B"}, {"LEFT", "L"},
