@@ -21,7 +21,7 @@ Remaining runtime work
 [x] Parse embedded DefineFont2/3 glyph outlines and map DefineText glyph indices without relying on system font substitution; malformed font records retain a bounded fallback path.
 [x] Complete morph edge topology matching for valid open/closed contours; malformed records retain a bounded fallback.
 [x] Complete keyboard focus capture and tab-order semantics; focused-target routing, forward/reverse traversal, and global fallback are implemented.
-[ ] Verify native backend decoding/device support for FLAC and MIDI; WAV decoding, concurrent channel allocation, SWF embedded MP3/PCM, and native-container payload routing are implemented.
+[x] Keep Native SWF Runner audio scope to MP3, PCM/WAV, and available decoder fallback; FLAC/MIDI are deferred to the separate audio project.
 [x] Implement offline behavior-specific APIs for network and status-event aliases; geometry and offline media/URLStream state APIs are covered.
 [ ] Reduce Bubble Tanks rejected-method coverage and verify first movement, shooting, and full gameplay/progress behavior.
 
@@ -37,7 +37,7 @@ Remaining test work
 [x] Add missing-glyph and malformed DefineFont2/3 fixtures; DefineFont1, wide tables, multi-glyph runs, and malformed offset tables are covered.
 [x] Add morph fixtures for style-change, unequal/open topology, and clipped gradient/bitmap combinations.
 [x] Add generated input fixtures for button transitions driven by real SWF events; ClipAction key-down/key-up dispatch, repeat behavior, and direct tab traversal are covered.
-[ ] Add backend audio tests for FLAC/MIDI decoding; concurrent channel allocation, SoundChannel transforms, and unsupported-codec classification are covered.
+[x] Add backend audio tests for WAV decoding; concurrent channel allocation, SoundChannel transforms, and unsupported-codec classification are covered.
 [x] Add Qt Multimedia decoder coverage for generated WAV payloads.
 [x] Add concurrent Qt Multimedia channel allocation and independent volume coverage.
 [x] Add asynchronous Qt Multimedia decode-to-WAV fallback for formats with an available decoder; unsupported environments report a clear error.
@@ -51,7 +51,6 @@ Remaining test work
 [x] Add URLLoader offline status, error, connected-state, and close-transition coverage.
 [x] Add offline network/status transition coverage for NetConnection, NetStream, and URLStream.
 [x] Add runtime-to-launcher sound start, stop, and transform event bridging with concurrent channel playback.
-[x] Route complete WAV, FLAC, and MIDI containers through the launcher backend without rewriting them.
 [x] Add a longer AVM2 corpus fixture with repeated placements and save-state round-trip coverage.
 [x] Add Bubble Tanks gameplay-phase keyboard/mouse input and continued-rendering checkpoint coverage.
 [ ] Expand the generated corpus with larger AVM1/AVM2 programs, nested timelines, save-state checkpoints, and additional malformed resources.
