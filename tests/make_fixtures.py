@@ -256,6 +256,26 @@ text_demo = tag(9, bytes([24, 34, 52])) + tag(11, u16(30) + b"Static Demo\0") + 
 # Editable text payload with a printable NUL-terminated field value.
 edit_text_demo = tag(9, bytes([24, 34, 52])) + tag(37, u16(31) + b'Bubble Tanks\0') + tag(1)
 (out/'edit-text-demo.swf').write_bytes(swf(movie(edit_text_demo)))
+# Embedded DefineFont2 outline plus a DefineText run that references glyph 0.
+# The glyph is a small closed triangle, encoded in the SWF shape bit stream;
+# this verifies that rendering does not require a host/system font.
+glyph_bits = Bits(); glyph_bits.put(0, 4); glyph_bits.put(0, 4)
+glyph_bits.put(1, 1); glyph_bits.put(3, 5); glyph_bits.put(0, 3); glyph_bits.put(0, 3)
+for dx, dy in ((800, 0), (-400, 700), (-400, -700)):
+    glyph_bits.put(1, 1); glyph_bits.put(1, 1); glyph_bits.put(9, 4)
+    glyph_bits.put(1, 1); glyph_bits.put(dx, 10); glyph_bits.put(dy, 10)
+glyph_bits.put(0, 1); glyph_bits.put(0, 5)
+glyph_shape = glyph_bits.data()
+font_id = 50
+font_name = b'Embedded'
+font_offset = u16(0) + u32(2 + 4 + len(glyph_shape))
+define_font2 = (u16(font_id) + bytes([0x00, 0x00, len(font_name)]) + font_name + u16(1) +
+                font_offset + glyph_shape + bytes([65]))
+text_bits = Bits(); text_bits.put(0, 1); text_bits.put(8 & 0xff, 8)
+define_text = (u16(51) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([1, 8, 8]) +
+               u16(font_id) + u16(800) + bytes([1]) + text_bits.data())
+embedded_text = tag(48, define_font2) + tag(11, define_text) + tag(26, bytes([6]) + u16(1) + u16(51) + matrix(2000, 2000))
+(out/'embedded-font-text-demo.swf').write_bytes(swf(movie(embedded_text + tag(1))))
 # Display/event fixture combines a button tag with nested display content.
 event_display_demo = (tag(9, bytes([24, 34, 52])) + tag(7, u16(40) + bytes([6, 0])) +
                       tag(32, square()) + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))

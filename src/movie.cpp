@@ -286,6 +286,48 @@ static QPainterPath connectEdges(std::vector<Edge> edges) {
     }
     return p;
 }
+static QPainterPath parseGlyphPath(Reader &r) {
+    const auto fillBits = r.ub(4);
+    const auto lineBits = r.ub(4);
+    std::vector<Edge> edges;
+    QPointF point;
+    while (r.remaining()) {
+        if (!r.ub(1)) {
+            const auto flags = r.ub(5);
+            if (!flags)
+                break;
+            if (flags & 1) {
+                const auto n = r.ub(5);
+                point = {double(r.sb(n)), double(r.sb(n))};
+            }
+            if (flags & 2) r.ub(fillBits);
+            if (flags & 4) r.ub(fillBits);
+            if (flags & 8) r.ub(lineBits);
+            if (flags & 16) { r.align(); break; }
+            continue;
+        }
+        Edge edge;
+        edge.from = point;
+        const auto straight = r.ub(1);
+        const auto n = r.ub(4) + 2;
+        if (straight) {
+            int x = 0, y = 0;
+            if (r.ub(1)) { x = r.sb(n); y = r.sb(n); }
+            else if (r.ub(1)) y = r.sb(n);
+            else x = r.sb(n);
+            point += QPointF(x, y);
+        } else {
+            const auto cx = r.sb(n), cy = r.sb(n);
+            edge.control = point + QPointF(cx, cy);
+            point = edge.control + QPointF(r.sb(n), r.sb(n));
+            edge.curve = true;
+        }
+        edge.to = point;
+        edges.push_back(edge);
+    }
+    r.align();
+    return connectEdges(std::move(edges));
+}
 Shape Movie::parseShape(Reader &r, int version) {
     Shape shape;
     shape.bounds = r.rect();
@@ -889,6 +931,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 const auto advanceBits = t.u8();
                 uint16_t fontId = 0;
                 QString content;
+                QVector<uint16_t> glyphs;
+                QVector<int> advances;
                 while (t.remaining()) {
                     const auto flags = t.u8();
                     if (!flags)
@@ -907,13 +951,20 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     const auto codes = fontGlyphCodes.value(fontId);
                     for (uint8_t i = 0; i < count; ++i) {
                         const auto glyph = t.ub(glyphBits);
-                        t.sb(advanceBits);
+                        const auto advance = t.sb(advanceBits);
+                        glyphs.push_back(uint16_t(glyph));
+                        advances.push_back(advance);
                         if (glyph < codes.size())
                             content.append(QChar(codes[int(glyph)]));
                         else
                             content.append(QChar(0x25A1));
                     }
                     t.align();
+                }
+                if (!glyphs.isEmpty()) {
+                    textGlyphs.insert(id, glyphs);
+                    textAdvances.insert(id, advances);
+                    textFontIds.insert(id, fontId);
                 }
                 if (!content.isEmpty())
                     textContent.insert(id, content);
@@ -1013,7 +1064,78 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     : "Static text rendering is not implemented");
             continue;
         }
-        if (code == 10 || code == 48) {
+        if (code == 48 || code == 75) {
+            // DefineFont2/3 stores glyph shapes followed by a compact code
+            // table. Keep the outlines in SWF twips so text can render
+            // without substituting a host font.
+            if (t.data.size() < 10) {
+                warning(QString("Tag %1 font data is truncated").arg(code));
+                continue;
+            }
+            const auto id = t.u16();
+            claim(id);
+            const auto flags = t.u8();
+            t.u8(); // language code
+            const auto nameLength = t.u8();
+            const auto name = QString::fromUtf8(t.take(nameLength));
+            const auto glyphCount = t.u16();
+            if (glyphCount > 10000) {
+                warning(QString("Font %1 has unreasonable glyph count").arg(id));
+                continue;
+            }
+            const bool wideOffsets = flags & 0x08;
+            const bool wideCodes = flags & 0x04;
+            const auto offsetTableStart = t.pos;
+            QVector<quint32> offsets;
+            offsets.reserve(glyphCount);
+            for (uint16_t i = 0; i < glyphCount; ++i)
+                offsets.push_back(wideOffsets ? t.u32() : t.u16());
+            const auto codeOffset = t.u32();
+            const auto shapeBase = t.pos;
+            const auto codeTableA = offsetTableStart + qsizetype(codeOffset);
+            QVector<QPainterPath> paths;
+            paths.reserve(glyphCount);
+            for (uint16_t i = 0; i < glyphCount; ++i) {
+                const auto begin = shapeBase + qsizetype(offsets[i]);
+                const auto next = i + 1 < glyphCount ? shapeBase + qsizetype(offsets[i + 1])
+                                                     : (codeTableA <= t.data.size() ? codeTableA : t.data.size());
+                if (begin < shapeBase || begin > next || next > t.data.size()) {
+                    warning(QString("Font %1 glyph %2 has invalid outline offset").arg(id).arg(i));
+                    paths.push_back({});
+                    continue;
+                }
+                try {
+                    Reader glyphReader(t.data.mid(begin, next - begin));
+                    paths.push_back(parseGlyphPath(glyphReader));
+                } catch (const std::exception &e) {
+                    warning(QString("Font %1 glyph %2 outline decode failed: %3")
+                                .arg(id).arg(i).arg(e.what()));
+                    paths.push_back({});
+                }
+            }
+            // The code table offset is relative to the offset-table start in
+            // the SWF format. A few exporters use the shape base instead;
+            // accept that form when the canonical location is out of range.
+            auto codePos = codeTableA;
+            if (codePos < shapeBase || codePos + qsizetype(glyphCount) > t.data.size())
+                codePos = shapeBase + qsizetype(codeOffset);
+            if (codePos >= shapeBase && codePos + qsizetype(glyphCount) <= t.data.size()) {
+                Reader codesReader(t.data.mid(codePos, qsizetype(glyphCount) * (wideCodes ? 2 : 1)));
+                QVector<uint16_t> codes;
+                codes.reserve(glyphCount);
+                for (uint16_t i = 0; i < glyphCount; ++i)
+                    codes.push_back(wideCodes ? codesReader.u16() : codesReader.u8());
+                fontGlyphCodes.insert(id, std::move(codes));
+            } else {
+                warning(QString("Font %1 code table is truncated").arg(id));
+            }
+            fontGlyphPaths.insert(id, std::move(paths));
+            if (!name.isEmpty())
+                fontNames.insert(id, name);
+            assets.push_back({id, "Font", name.isEmpty() ? "embedded font" : name});
+            continue;
+        }
+        if (code == 10) {
             if (t.data.size() < 8) {
                 warning(QString("Tag %1 font data is truncated").arg(code));
                 continue;
@@ -1272,7 +1394,30 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                                         .arg(kind.isEmpty() ? QStringLiteral("Flash asset") : kind)
                                         .arg(id);
         const auto displayText = content.isEmpty() ? fallback : content;
-        if (isText && !content.isEmpty()) {
+        const auto fontId = textFontIds.value(id, 0);
+        const auto embeddedPaths = fontGlyphPaths.value(fontId);
+        const auto embeddedGlyphs = textGlyphs.value(id);
+        if (isText && !embeddedGlyphs.isEmpty() && !embeddedPaths.isEmpty()) {
+            // DefineText positions glyphs in twips. The path parser retains
+            // those coordinates and this transform places the run in the
+            // same local fallback box used by the display renderer.
+            QPainterPath glyphRun;
+            qreal penX = 6;
+            const qreal baseline = 18;
+            const auto advances = textAdvances.value(id);
+            for (int i = 0; i < embeddedGlyphs.size(); ++i) {
+                const auto glyph = embeddedGlyphs[i];
+                if (glyph < embeddedPaths.size() && !embeddedPaths[int(glyph)].isEmpty()) {
+                    QTransform transform;
+                    transform.translate(penX, baseline);
+                    transform.scale(1.0, 1.0);
+                    glyphRun.addPath(transform.map(embeddedPaths[int(glyph)]));
+                }
+                if (i < advances.size())
+                    penX += advances[i] / 20.0;
+            }
+            p.drawPath(glyphRun);
+        } else if (isText && !content.isEmpty()) {
             QPainterPath glyphs;
             const auto lines = content.split('\n');
             for (int line = 0; line < lines.size(); ++line)

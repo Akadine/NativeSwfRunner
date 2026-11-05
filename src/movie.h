@@ -90,6 +90,10 @@ struct Movie {
     QMap<uint16_t, QString> textContent;
     QMap<uint16_t, QString> fontNames;
     QMap<uint16_t, QVector<uint16_t>> fontGlyphCodes;
+    QMap<uint16_t, QVector<QPainterPath>> fontGlyphPaths;
+    QMap<uint16_t, QVector<uint16_t>> textGlyphs;
+    QMap<uint16_t, QVector<int>> textAdvances;
+    QMap<uint16_t, uint16_t> textFontIds;
     QSet<uint16_t> buttonAssets;
     QMap<uint16_t, QByteArray> buttonActions;
     QMap<uint16_t, QByteArray> clipActions;

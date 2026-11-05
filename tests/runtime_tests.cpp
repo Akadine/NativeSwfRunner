@@ -1422,6 +1422,12 @@ int main(int argc, char **argv) {
                   s.movie->textContent.value(30) == "Static Demo" &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "Text placeholder demo content was not retained");
+        s.open(dir + "/embedded-font-text-demo.swf");
+        check(s.movie->fontGlyphPaths.value(50).size() == 1 &&
+                  s.movie->fontGlyphCodes.value(50).value(0) == 65 &&
+                  s.movie->textGlyphs.value(51).value(0) == 0 &&
+                  !s.movie->render(0, {650, 550}).isNull(),
+              "Embedded DefineFont2 glyph outlines were not mapped into DefineText");
         s.open(dir + "/edit-text-demo.swf");
         check(s.movie->textContent.value(31) == "Bubble Tanks" &&
                   s.movie->warnings.join(" ").contains("EditText rendering"),

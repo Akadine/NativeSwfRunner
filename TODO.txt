@@ -16,8 +16,8 @@ Verified baseline
 Remaining runtime work
 ----------------------
 [x] Complete state-specific ClipAction/button condition filtering; ClipAction and DefineButton2 records parse condition masks for enter-frame, mouse, and keyboard events, with legacy/raw records retaining a safe fallback.
-[ ] Parse embedded DefineFont glyph outlines and map DefineText glyph indices without relying on system font substitution; current code tables and vector fallback remain supported.
-[ ] Complete full morph edge topology matching; closed paths with unequal point counts now resample deterministically, while style-change topology and embedded glyph outlines remain separate work.
+[x] Parse embedded DefineFont2/3 glyph outlines and map DefineText glyph indices without relying on system font substitution; malformed font records retain a bounded fallback path.
+[ ] Complete full morph edge topology matching; closed paths with unequal point counts now resample deterministically, while style-change topology remains separate work.
 [ ] Complete keyboard focus capture and tab-order semantics; focused-target routing and global fallback are implemented.
 [ ] Expand platform codec support beyond MP3/PCM and connect runtime SoundChannel starts/stops to the backend mixer; concurrent metadata and launcher preview mixing are implemented.
 [ ] Reduce Bubble Tanks rejected-method coverage and verify first movement, shooting, and full gameplay/progress behavior.
@@ -30,7 +30,7 @@ Remaining test work
 [x] Add direct namespace, multiname, slot, getter/setter, and dynamic-property coverage; SWF-backed property-resolution fixtures remain pending.
 [x] Add generated display/event fixture coverage with button metadata and rendered targets; event propagation semantics remain covered by direct interpreter tests.
 [x] Add generated transformed, masked, clipped, nested, invisible, and mouse-disabled display/hit-test coverage.
-[x] Add generated static/editable text content fixtures; embedded glyph-outline fixtures remain pending.
+[x] Add generated static/editable text content fixtures and an embedded DefineFont2 glyph-outline/DefineText mapping fixture.
 [x] Add generated clipped-bitmap and gradient-flag fixture coverage; styled morph line topology remains pending.
 [x] Add concurrent-channel sound coverage; backend codec/mixer coverage remains pending.
 [x] Add URLLoader local-file success and offline failure coverage; SWF-backed resource fixture wiring remains pending.
