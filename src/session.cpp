@@ -128,24 +128,21 @@ void Session::close() {
 bool Session::runFrameScript(uint64_t frame) {
     if (!movie || !movie->frameScripts.contains(frame))
         return true;
-    const auto code = movie->frameScripts.value(frame);
-    size_t pc = 0;
-    while (pc < size_t(code.size())) {
-        const auto opcode = uint8_t(code[int(pc++)]);
-        if (!opcode)
-            return true;
-        QByteArray payload;
-        if (opcode >= 0x80) {
-            if (pc + 2 > size_t(code.size()))
-                return false;
-            const auto length = uint16_t(uint8_t(code[int(pc)])) |
-                                (uint16_t(uint8_t(code[int(pc + 1)])) << 8);
-            pc += 2;
-            if (pc + length > size_t(code.size()))
-                return false;
-            payload = code.mid(int(pc), length);
-            pc += length;
-        }
+    QVector<ActionRecord> records;
+    try {
+        records = Movie::decodeActionRecords(movie->frameScripts.value(frame));
+    } catch (const std::exception &e) {
+        Logger::global().scoped("avm1").debug(std::string("action decode failed: ") + e.what());
+        return false;
+    }
+    return executeActionRecords(records);
+}
+bool Session::executeActionRecords(const QVector<ActionRecord> &records) {
+    qsizetype index = 0;
+    while (index < records.size()) {
+        const auto &record = records[index];
+        const auto opcode = record.opcode;
+        const auto &payload = record.payload;
         switch (opcode) {
         case 0x04: ++tick; break; // nextFrame
         case 0x05: tick = tick ? tick - 1 : 0; break; // prevFrame
@@ -163,10 +160,16 @@ bool Session::runFrameScript(uint64_t frame) {
             {
                 const auto offset = int16_t(uint16_t(uint8_t(payload[0])) |
                                             (uint16_t(uint8_t(payload[1])) << 8));
-                const auto target = int64_t(pc) + offset;
-                if (target < 0 || target > code.size())
+                const auto nextOffset = int64_t(record.offset) + 3 + payload.size();
+                const auto target = nextOffset + offset;
+                auto targetIt = std::find_if(records.cbegin(), records.cend(),
+                                             [target](const ActionRecord &candidate) {
+                                                 return candidate.offset == target;
+                                             });
+                if (target < 0 || targetIt == records.cend())
                     return false;
-                pc = size_t(target);
+                index = targetIt - records.cbegin();
+                continue;
             }
             break;
         default:
@@ -174,6 +177,7 @@ bool Session::runFrameScript(uint64_t frame) {
                                                    std::to_string(opcode));
             return false;
         }
+        ++index;
     }
     return true;
 }

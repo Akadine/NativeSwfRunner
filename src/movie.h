@@ -48,10 +48,13 @@ struct Sound {
     QString format;
     uint32_t samples = 0;
     double rate = 0;
+    uint8_t channels = 1;
+    uint8_t bits = 8;
 };
 struct ActionRecord {
     uint8_t opcode = 0;
     QByteArray payload;
+    uint32_t offset = 0;
 };
 struct Asset {
     uint16_t id;
@@ -59,6 +62,7 @@ struct Asset {
     QString detail;
 };
 struct Movie {
+    static QVector<ActionRecord> decodeActionRecords(const QByteArray &bytes);
     QString path;
     QByteArray hash;
     flashlite::Swf swf;

@@ -11,10 +11,11 @@
 #include <cmath>
 #include <functional>
 namespace nsr {
-static QVector<ActionRecord> decodeActionRecords(const QByteArray &bytes) {
+QVector<ActionRecord> Movie::decodeActionRecords(const QByteArray &bytes) {
     QVector<ActionRecord> records;
     qsizetype pos = 0;
     while (pos < bytes.size()) {
+        const auto offset = uint32_t(pos);
         const auto opcode = uint8_t(bytes[pos++]);
         if (!opcode)
             break;
@@ -27,7 +28,7 @@ static QVector<ActionRecord> decodeActionRecords(const QByteArray &bytes) {
         }
         if (length < 0 || pos + length > bytes.size())
             fail("Truncated ActionScript action payload");
-        records.push_back({opcode, bytes.mid(pos, length)});
+        records.push_back({opcode, bytes.mid(pos, length), offset});
         pos += length;
     }
     return records;
@@ -570,6 +571,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             s.samples = t.u32();
             s.rate = 5512.5 * (1 << ((flags >> 2) & 3));
             auto format = flags >> 4;
+            s.bits = (flags & 2) ? 16 : 8;
+            s.channels = (flags & 1) ? 2 : 1;
             s.data = t.take(t.remaining());
             s.format = format == 2   ? "MP3"
                        : format == 3 ? "PCM LE"
@@ -797,15 +800,19 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
     } else if (sprite != sprites.cend())
         drawTimeline(p, *sprite, tick, recursion + 1, colorMul, colorAdd);
     else if (placeholders.contains(id)) {
-        // Keep unsupported text/button/edit fields visible and interactive at a
-        // deterministic diagnostic size instead of dropping the display item.
+        // Keep text/button/edit fields visible at a deterministic fallback size
+        // when the SWF's font glyph table is unavailable. This preserves the
+        // content and multiline behavior while retaining a clear diagnostic for
+        // assets that still need native glyph outlines.
         p.save();
-        p.setBrush(QColor(90, 45, 120, 180));
-        p.setPen(QColor(230, 210, 255));
-        p.drawRect(QRectF(0, 0, 160, 32));
         const auto kind = buttonAssets.contains(id) ? QStringLiteral("Button") : textAssets.value(id);
+        const auto isText = kind == "Text" || kind == "EditText";
+        p.setBrush(isText ? QColor(25, 35, 48, 235) : QColor(90, 45, 120, 180));
+        p.setPen(QColor(230, 210, 255));
+        p.drawRect(QRectF(0, 0, 240, isText ? 56 : 32));
         const auto content = textContent.value(id);
-        p.drawText(QRectF(4, 2, 152, 28), Qt::AlignLeft | Qt::AlignVCenter,
+        p.drawText(QRectF(6, 4, 228, isText ? 48 : 24),
+                   Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap,
                    content.isEmpty()
                        ? QStringLiteral("%1 %2").arg(kind.isEmpty() ? QStringLiteral("Flash asset") : kind)
                              .arg(id)

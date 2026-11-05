@@ -1183,6 +1183,7 @@ int main(int argc, char **argv) {
               "Sound demo asset was not decoded");
         s.open(dir + "/sound-multi-demo.swf");
         check(s.playable && s.movie->sounds.size() == 2 && s.movie->sounds[8].format == "PCM LE" &&
+                  s.movie->sounds[8].channels == 1 && s.movie->sounds[8].bits == 8 &&
                   s.movie->sounds[9].format == "MP3",
               "Multi-sound demo formats were not preserved");
         bool badSound = false;
@@ -1369,6 +1370,19 @@ int main(int argc, char **argv) {
                   s.movie->clipActionRecords.value(1).size() == 1 &&
                   s.movie->clipActionRecords.value(1).front().opcode == 6,
               "ClipAction payload was not preserved");
+        {
+            const auto records = nsr::Movie::decodeActionRecords(QByteArray::fromHex("06079902000100"));
+            check(records.size() == 3 && records[0].opcode == 6 && records[1].opcode == 7 &&
+                      records[2].opcode == 0x99 && records[2].offset == 2,
+                  "ActionRecord decoder did not preserve offsets and short actions");
+            bool malformed = false;
+            try {
+                nsr::Movie::decodeActionRecords(QByteArray::fromHex("990200"));
+            } catch (...) {
+                malformed = true;
+            }
+            check(malformed, "Malformed ActionRecord payload was accepted");
+        }
         s.open(dir + "/text-placeholder-demo.swf");
         check(!s.playable && s.paused &&
                   s.movie->warnings.join(" ").contains("Static text rendering") &&

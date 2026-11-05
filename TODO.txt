@@ -15,11 +15,11 @@ Verified baseline
 
 Remaining runtime work
 ----------------------
-[ ] Execute decoded ClipAction and button-action records, including ActionScript 1/2 button scripts; opcode decoding and validation are now implemented.
-[ ] Implement static DefineText glyph tables and font fallback; printable text extraction and editable DefineEditText rendering are supported.
+[ ] Bind the reusable ActionScript 1/2 action executor to ClipAction and button state events; frame-script records now decode, branch, and execute supported navigation opcodes.
+[ ] Implement static DefineText glyph tables and font fallback; printable extraction, multiline fallback rendering, and editable DefineEditText content are supported.
 [ ] Implement morph-shape interpolation and remaining clipped bitmap/gradient edge cases.
 [x] Route keyboard events to the focused display target with global fallback; focus capture and tab-order semantics remain pending.
-[ ] Complete platform audio mixing and codec coverage, including concurrent channels and backend decoding.
+[ ] Complete platform audio mixing and codec coverage, including concurrent channels and backend decoding; PCM metadata and WAV preview fallback are now supported.
 [ ] Reduce Bubble Tanks rejected-method coverage and verify first movement, shooting, and full gameplay/progress behavior.
 [x] Add portable aliases for common offline media, network, geometry, and status-event classes; behavior-specific APIs remain pending.
 

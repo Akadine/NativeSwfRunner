@@ -59,6 +59,7 @@ class Session {
     void restore(const QString &path);
 
   private:
+    bool executeActionRecords(const QVector<ActionRecord> &records);
     bool runFrameScript(uint64_t frame);
     double fractional = 0;
     std::deque<InputEvent> input;
