@@ -1261,6 +1261,10 @@ int main(int argc, char **argv) {
                   s.movie->sprites[90].frames.front().value(1).matrix.m11() > 1.9 &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "Combined interaction display fixture was not parsed or rendered");
+        s.open(dir + "/morph-demo.swf");
+        check(!s.playable && s.paused &&
+                  s.movie->warnings.join(" ").contains("Morph-shape interpolation"),
+              "Morph-shape limitation was not reported deterministically");
         s.open(dir + "/bad-abc-demo.swf");
         check(!s.playable && s.paused && !s.movie->warnings.isEmpty(),
               "Malformed ABC demo was accepted as playable");
