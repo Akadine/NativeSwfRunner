@@ -1306,6 +1306,15 @@ int main(int argc, char **argv) {
                       s.movie->morphEdges.value(14).second.size() &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "Morph edge pairs were not decoded");
+        s.open(dir + "/morph-styled-demo.swf");
+        check(s.movie->morphEdges.value(15).first.size() >= 3 &&
+                  s.movie->morphEdges.value(15).first.size() ==
+                      s.movie->morphEdges.value(15).second.size(),
+              "Styled morph edge pairs were not retained");
+        check(s.movie->morphFillColors.contains(15),
+              "Styled morph fill colors were not retained");
+        check(!s.movie->render(0, {650, 550}).isNull(),
+              "Styled morph render failed");
         s.open(dir + "/interactive-placeholder-demo.swf");
         check(!s.playable && s.paused &&
                   s.movie->warnings.join(" ").contains("Button behavior") &&

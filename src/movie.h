@@ -82,6 +82,7 @@ struct Movie {
     QMap<uint16_t, double> morphRatios;
     QMap<uint16_t, QPair<QRectF, QRectF>> morphBounds;
     QMap<uint16_t, QPair<QVector<QPointF>, QVector<QPointF>>> morphEdges;
+    QMap<uint16_t, QPair<QColor, QColor>> morphFillColors;
     QSet<uint16_t> placeholders;
     Timeline timeline;
     QMap<uint64_t, QString> frameLabels;

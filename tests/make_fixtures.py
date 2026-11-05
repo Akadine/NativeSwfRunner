@@ -206,11 +206,26 @@ def morph_edges(points):
         b.put(1,1); b.put(1,1); b.put(n-2,4); b.put(1,1); b.put(dx,n); b.put(dy,n); px,py=x,y
     b.put(0,6)
     return b.data()
+def styled_morph_edges(points):
+    x0,y0=points[0]
+    # style-change record: fill0=1, then one fill-bit index
+    b=Bits(); b.put(1,4); b.put(0,4)
+    n=max(abs(x0).bit_length()+1,abs(y0).bit_length()+1); b.put(n,5); b.put(x0,n); b.put(y0,n)
+    px,py=x0,y0
+    for x,y in points[1:]:
+        dx,dy=x-px,y-py; n=max(abs(dx).bit_length()+1,abs(dy).bit_length()+1)
+        b.put(1,1); b.put(1,1); b.put(n-2,4); b.put(1,1); b.put(dx,n); b.put(dy,n); px,py=x,y
+    b.put(0,6); return b.data()
 start_morph=morph_edges([(0,0),(800,0),(800,800),(0,800)])
 end_morph=morph_edges([(0,0),(1200,0),(900,1000),(-200,700)])
 morph_payload=u16(14)+rect(0,800,0,800)+rect(-200,1200,0,1000)+u32(2+len(start_morph))+bytes([0,0])+start_morph+end_morph
 morph_interp=(tag(46,morph_payload)+tag(26,bytes([6])+u16(14)+u16(1)+matrix(2000,2000)+u16(32768))+tag(1))
 (out/'morph-interpolate-demo.swf').write_bytes(swf(movie(morph_interp)))
+styled_start=styled_morph_edges([(0,0),(800,0),(800,800),(0,800)])
+styled_end=styled_morph_edges([(0,0),(1200,0),(900,1000),(-200,700)])
+styled_payload=u16(15)+rect(0,800,0,800)+rect(-200,1200,0,1000)+u32(11+len(styled_start))+bytes([1,0,255,0,0,255,0,0,255,255,0])+styled_start+styled_end
+styled_interp=(tag(46,styled_payload)+tag(26,bytes([22])+u16(1)+u16(15)+matrix(2000,2000)+u16(32768))+tag(1))
+(out/'morph-styled-demo.swf').write_bytes(swf(movie(styled_interp)))
 interactive_demo = (tag(9, bytes([24, 34, 52])) + tag(7, u16(20) + bytes([6, 7, 0])) + tag(37, u16(21)) + tag(1))
 (out/'interactive-placeholder-demo.swf').write_bytes(swf(movie(interactive_demo)))
 # PlaceObject2 clip-action payload preservation. The payload is intentionally

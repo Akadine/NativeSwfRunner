@@ -650,26 +650,52 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 morphBounds.insert(id, {start, end});
                 const auto offset = t.u32();
                 const auto edgeBase = t.pos;
-                // Decode the common no-style morph form directly. Styled
-                // morphs retain their bounds and use the same deterministic
-                // fallback when their style tables cannot be skipped safely.
-                if (t.remaining() >= 2 && uint8_t(t.data[t.pos]) == 0 &&
-                    uint8_t(t.data[t.pos + 1]) == 0) {
-                    t.u8();
-                    t.u8();
-                    const auto startEdges = parseMorphEdges(t);
-                    const auto endPos = edgeBase + offset;
-                    if (endPos >= 0 && endPos < t.data.size()) {
-                        Reader endReader(t.data.mid(endPos));
-                        const auto endEdges = parseMorphEdges(endReader);
-                        if (startEdges.size() == endEdges.size() && startEdges.size() >= 3)
-                            morphEdges.insert(id, {startEdges, endEdges});
+                QColor startFill, endFill;
+                const auto fillCount = t.u8();
+                if (fillCount > 0) {
+                    const auto fillType = t.u8();
+                    if (fillType == 0) {
+                        startFill = color(t, true);
+                        endFill = color(t, true);
+                        morphFillColors.insert(id, {startFill, endFill});
+                    } else {
+                        warning(QString("Morph shape %1 uses unsupported fill style %2")
+                                    .arg(id)
+                                    .arg(fillType));
                     }
+                    for (uint8_t i = 1; i < fillCount; ++i)
+                        warning(QString("Morph shape %1 has additional fill styles").arg(id));
+                }
+                const auto lineCount = t.u8();
+                if (lineCount)
+                    warning(QString("Morph shape %1 line-style interpolation is approximated").arg(id));
+                // Skip morph line styles when present. This keeps the edge
+                // stream aligned for solid-fill shapes while bounding malformed
+                // authoring-tool output.
+                for (uint8_t i = 0; i < lineCount; ++i) {
+                    t.u16();
+                    t.u16();
+                    t.take(8);
+                }
+                const auto startEdges = parseMorphEdges(t);
+                const auto endPos = edgeBase + offset;
+                if (endPos >= 0 && endPos < t.data.size()) {
+                    Reader endReader(t.data.mid(endPos));
+                    const auto endEdges = parseMorphEdges(endReader);
+                    if (startEdges.size() == endEdges.size() && startEdges.size() >= 3)
+                        morphEdges.insert(id, {startEdges, endEdges});
+                    else
+                        warning(QString("Morph shape %1 edge pair mismatch (%2/%3 at %4)")
+                                    .arg(id)
+                                    .arg(startEdges.size())
+                                    .arg(endEdges.size())
+                                    .arg(t.pos));
                 }
                 placeholders.insert(id);
                 textAssets.insert(id, QStringLiteral("MorphShape"));
                 assets.push_back({id, "MorphShape", "interpolated bounds"});
-                warning("Morph-shape interpolation uses bounds fallback; edge interpolation remains limited");
+                if (!morphEdges.contains(id))
+                    warning("Morph-shape interpolation uses bounds fallback; edge interpolation remains limited");
             } catch (const std::exception &e) {
                 warning(QString("Morph-shape interpolation unavailable for %1: %2")
                             .arg(id)
@@ -955,7 +981,16 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                     polygon << QPointF((a.x() + (b.x() - a.x()) * ratio) / 20.,
                                        (a.y() + (b.y() - a.y()) * ratio) / 20.);
                 }
-                p.setBrush(QColor(120, 80, 180, 180));
+                auto fill = QColor(120, 80, 180, 180);
+                if (morphFillColors.contains(id)) {
+                    const auto colors = morphFillColors.value(id);
+                    auto mix = [ratio](int a, int b) { return int(std::round(a + (b - a) * ratio)); };
+                    fill = QColor(mix(colors.first.red(), colors.second.red()),
+                                  mix(colors.first.green(), colors.second.green()),
+                                  mix(colors.first.blue(), colors.second.blue()),
+                                  mix(colors.first.alpha(), colors.second.alpha()));
+                }
+                p.setBrush(fill);
                 p.drawPolygon(polygon);
             }
             const auto &a = morph->first;
