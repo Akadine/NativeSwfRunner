@@ -250,9 +250,10 @@ class Window : public QMainWindow {
                 "changes timeline progression.\n5. F5 saves supported timeline state; F8 reloads "
                 "the SWF, recompiles, verifies its hash, and restores state.\n6. Unsupported games "
                 "stay paused. Inspect their assets or choose Run → Preview timeline without "
-                "scripts. This preview is not gameplay.\n\nThis development build does not yet "
-                "implement the full Flash object model, event system, or interactive game save "
-                "states. See diagnostics for each file.");
+                "scripts. This preview is not gameplay.\n\nThis development build implements an "
+                "incremental Flash object model and event system. Save-state restoration covers "
+                "the runtime objects and queues currently represented; unsupported methods remain "
+                "visible in diagnostics.");
         });
         auto about = help->addAction("About");
         connect(about, &QAction::triggered, this, [this] {

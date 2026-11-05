@@ -2564,6 +2564,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 const auto property = rawProperty.contains("::")
                                           ? rawProperty.mid(rawProperty.lastIndexOf("::") + 2)
                                           : rawProperty;
+                if (property == "addEventListener")
+                    Logger::global().scoped("avm2.event").debug(
+                        "encountered addEventListener in method " + std::to_string(body.method));
                 if (const auto jsonObject = std::get_if<AvmObjectPtr>(&receiver);
                     jsonObject && *jsonObject && avmTruthy((*jsonObject)->get("__json"))) {
                     AvmValue result = std::monostate{};
@@ -3347,6 +3350,33 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 instance->set("toString", AvmFunction([](const std::vector<double> &) { return 0.; }));
             }
                 stack.emplace_back(std::move(instance));
+                break;
+            }
+            case 0x40: { // newfunction
+                Reader reader(body.code.mid(pc));
+                const auto method = reader.var();
+                pc += reader.pos;
+                auto target = std::find_if(abc.bodies.begin(), abc.bodies.end(),
+                                           [method](const Body &candidate) {
+                                               return candidate.method == method;
+                                           });
+                if (target == abc.bodies.end())
+                    fail("Invalid AVM2 function method");
+                const auto *targetBody = &*target;
+                // Event callbacks receive the synthesized Event object. Keep
+                // the object-valued form so listener code can inspect type,
+                // target, and preventDefault instead of coercing it to NaN.
+                stack.emplace_back(AvmEventFunction([this, targetBody](const AvmObjectPtr &event) {
+                    try {
+                        return avmNumber(run(*targetBody,
+                                            {event ? AvmValue(event) : AvmValue(std::monostate{})}));
+                    } catch (const std::exception &error) {
+                        Logger::global().scoped("avm2.event").debug(
+                            "callback " + std::to_string(targetBody->method) +
+                            " failed: " + error.what());
+                        return 0.;
+                    }
+                }));
                 break;
             }
             case 0x41: { // call

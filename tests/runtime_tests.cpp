@@ -246,6 +246,20 @@ int main(int argc, char **argv) {
             activationBody.code = QByteArray::fromHex("5747");
             check(std::holds_alternative<std::monostate>(argumentsInterpreter.run(activationBody)),
                   "AVM2 newactivation did not create an activation scope");
+            auto callbackAbc = abc;
+            callbackAbc.bodies.clear();
+            nsr::Body callbackCaller;
+            callbackCaller.method = 0;
+            callbackCaller.locals = 1;
+            callbackCaller.code = QByteArray::fromHex("4001410048");
+            nsr::Body callbackBody;
+            callbackBody.method = 1;
+            callbackBody.locals = 2;
+            callbackBody.code = QByteArray::fromHex("242a48");
+            callbackAbc.bodies = {callbackCaller, callbackBody};
+            nsr::Avm2Interpreter callbackInterpreter(callbackAbc);
+            check(nsr::avmNumber(callbackInterpreter.run(callbackCaller)) == 42.,
+                  "AVM2 newfunction callback did not execute");
             nsr::Body handled;
             handled.locals = 1;
             handled.code = QByteArray::fromHex("a0242a48");

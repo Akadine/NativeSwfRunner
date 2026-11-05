@@ -16,7 +16,7 @@ Verified baseline
 [x] Sound playback and fallback coverage for MP3 and PCM/WAV, including launcher bridging, concurrent channels, transforms, and deterministic WAV conversion; FLAC/MIDI remain deferred.
 [x] Transient per-run native compilation, launcher/worker protocol, scoped diagnostics, local benchmark mode, and generated AVM1/AVM2 corpus smoke tests.
 [x] Generated corpus includes long AVM1/AVM2 programs, nested timelines, save-state checkpoints, malformed resources, compressed containers, and 97-fixture smoke coverage.
-[x] Bubble Tanks loads, renders, accepts menu/gameplay input, advances frames, and round-trips save states.
+[x] Bubble Tanks loads, renders, advances frames, and round-trips launcher save states; full gameplay remains unverified.
 
 Remaining runtime work
 ----------------------
@@ -32,6 +32,7 @@ Remaining runtime work
 [x] Expose per-call object-visible arguments/rest arrays to AVM2 method lexical scope.
 [x] Execute numeric thrown values through their handler tables in the interpreter fallback.
 [x] Run AVM2 class initializers once per runtime, expose static traits, and handle newactivation scopes.
+[x] Create AVM2 function closures for event callbacks and preserve bounded activation-register compatibility.
 
 Remaining test work
 -------------------

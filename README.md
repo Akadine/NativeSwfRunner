@@ -23,7 +23,7 @@ Every open, restart, and state restore creates a new LLVM JIT and compiles suppo
 
 F5 saves state and F8 restores it while the movie is paused. States contain the source path and SHA-256, timeline tick, fractional frame time, speed, resolution, pause state, pause reason, queued input, timers, pending events, deterministic random state, AVM2 heap/display snapshots, retained event targets, and active sound-channel metadata. Unsupported movies can save a `timeline` state while paused, but cannot restore ActionScript gameplay objects. States do not contain compiled code.
 
-Interactive game states (script objects, event queues, timers, active sounds) require the full runtime and are **not** implemented. Preview mode still cannot save because it is an asset/timeline inspection mode rather than a game session.
+Runtime state is available only for features the current interpreter can represent; unsupported methods remain logged and may leave a movie paused. Preview mode is an asset/timeline inspection mode and does not save gameplay state.
 
 ## Implemented
 
@@ -51,9 +51,9 @@ Interactive game states (script objects, event queues, timers, active sounds) re
 
 ## Remaining compatibility work
 
-The remaining compatibility work is concentrated in SWF-backed AVM2 fixture coverage, ClipAction/button-action execution, static text glyph/font rendering, morph interpolation, broader local-resource cases, concurrent/backend audio behavior, per-target keyboard focus routing, and a larger open-SWF corpus. There is no demonstrated speed advantage over Ruffle yet.
+The remaining compatibility work is concentrated in rejected AVM2 methods, AVM2 timeline/frame startup actions and listener registration, Bubble Tanks gameplay verification, object/void fallback execution, opcode 0x10 coverage, and a larger generated/open-SWF corpus. There is no demonstrated speed advantage over Ruffle yet.
 
-Bubble Tanks inspection: SWF 10, 650×550, 50 FPS, 883 decoded shapes, 34 bitmaps, 622 sprite definitions, 22 sounds, and 4,416 ABC methods. The current compiler accepts 26 of those methods and rejects 4,390. Loading assets is not equivalent to running these methods or playing the game.
+Bubble Tanks inspection: SWF 10, 650×550, 50 FPS, 883 decoded shapes, 34 bitmaps, 622 sprite definitions, 22 sounds, and 4,416 ABC methods. The current compiler accepts 26 of those methods and rejects 4,390. It reaches document-root bootstrap and frame rendering; gameplay and startup listener delivery are still under investigation.
 
 ## Build and test
 
