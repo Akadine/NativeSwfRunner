@@ -669,7 +669,6 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 } catch (const std::exception &e) {
                     warning(QString("Clip action decode failed: %1").arg(e.what()));
                 }
-                warning("Clip action condition filtering is not implemented");
             }
             if (code == 70 && extendedFlags)
                 if (extendedFlags & ~uint8_t(0x08))

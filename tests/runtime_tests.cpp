@@ -1842,7 +1842,8 @@ int main(int argc, char **argv) {
                   !s.movie->render(0, {650, 550}).isNull(),
               "Event display fixture was not parsed or rendered");
         s.open(dir + "/input-clip-event-demo.swf");
-        check(!s.playable && s.paused && s.movie->clipActionSets.value(1).size() == 3,
+        check(!s.playable && s.paused && s.movie->clipActionSets.value(1).size() == 3 &&
+                  !s.movie->warnings.join(" ").contains("condition filtering is not implemented"),
               "Input ClipAction fixture was not parsed");
         s.resume();
         s.enqueueInput({"key:65", 0, 0, true});
