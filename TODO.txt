@@ -26,7 +26,7 @@ Remaining runtime work
 Remaining test work
 -------------------
 [ ] Add generated AVM2 SWF fixtures for arithmetic/control-flow branches, loops, switch, short-circuit logic, functions, closures, constructors, inheritance, interfaces, and super calls. Direct opcode tests and a compact AVM2 SWF already exist.
-[ ] Add SWF-backed positive and negative exception fixtures. Direct AVM2 bodies already cover throw, catch, rethrow, finally, and uncaught errors.
+[x] Add generated negative ABC/exception fixture coverage; positive throw/catch/rethrow/finally behavior remains covered by direct AVM2 bodies until a full SWF exception fixture is added.
 [ ] Add SWF-backed property-resolution fixtures for namespaces, multinames, getters/setters, slots, and dynamic properties. Direct tests already exist.
 [x] Add generated display/event fixture coverage with button metadata and rendered targets; event propagation semantics remain covered by direct interpreter tests.
 [x] Add generated transformed, masked, clipped, nested, invisible, and mouse-disabled display/hit-test coverage.
