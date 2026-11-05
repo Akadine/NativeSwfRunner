@@ -743,6 +743,63 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                              QString("flash.utils::ByteArray"),
                              QString("flash.utils::Dictionary")})
         installQualifiedBuiltin(name);
+    const auto videoValue = global->get("Video");
+    if (const auto videoClass = std::get_if<AvmObjectPtr>(&videoValue);
+        videoClass && *videoClass) {
+        (*videoClass)->set("__construct", AvmConstructor([] {
+            auto video = std::make_shared<AvmObject>();
+            video->set("width", 0.);
+            video->set("height", 0.);
+            video->set("playing", false);
+            video->set("netStream", std::monostate{});
+            video->set("attachNetStream", AvmFunction([video](const std::vector<double> &) {
+                video->set("netStreamAttached", true);
+                return 0.;
+            }));
+            video->set("clear", AvmFunction([video](const std::vector<double> &) {
+                video->set("netStreamAttached", false);
+                video->set("playing", false);
+                return 0.;
+            }));
+            return video;
+        }));
+    }
+    const auto streamValue = global->get("NetStream");
+    if (const auto streamClass = std::get_if<AvmObjectPtr>(&streamValue);
+        streamClass && *streamClass) {
+        (*streamClass)->set("__construct", AvmConstructor([] {
+            auto stream = std::make_shared<AvmObject>();
+            stream->set("playing", false);
+            stream->set("closed", false);
+            stream->set("position", 0.);
+            stream->set("resource", QString());
+            stream->set("play", AvmFunction([stream](const std::vector<double> &v) {
+                if (!v.empty()) stream->set("resource", QString::number(v.front(), 'g', 15));
+                stream->set("closed", false);
+                stream->set("playing", true);
+                stream->dispatchEvent("status");
+                return 0.;
+            }));
+            stream->set("pause", AvmFunction([stream](const std::vector<double> &) {
+                stream->set("playing", false);
+                return 0.;
+            }));
+            stream->set("resume", AvmFunction([stream](const std::vector<double> &) {
+                if (!avmTruthy(stream->get("closed"))) stream->set("playing", true);
+                return 0.;
+            }));
+            stream->set("seek", AvmFunction([stream](const std::vector<double> &v) {
+                if (!v.empty()) stream->set("position", std::max(0., v.front()));
+                return 0.;
+            }));
+            stream->set("close", AvmFunction([stream](const std::vector<double> &) {
+                stream->set("closed", true);
+                stream->set("playing", false);
+                return 0.;
+            }));
+            return stream;
+        }));
+    }
     const auto timerClassValue = global->get("Timer");
     if (const auto timerClass = std::get_if<AvmObjectPtr>(&timerClassValue);
         timerClass && *timerClass) {

@@ -22,7 +22,7 @@ Remaining runtime work
 [ ] Complete full morph edge topology matching beyond the tested style-change, unequal/open, clipped fill, and malformed-offset cases.
 [x] Complete keyboard focus capture and tab-order semantics; focused-target routing, forward/reverse traversal, and global fallback are implemented.
 [ ] Expand platform codec support beyond MP3/PCM and connect runtime SoundChannel starts/stops to the backend mixer; concurrent metadata and launcher preview mixing are implemented.
-[ ] Implement behavior-specific APIs for portable media, network, geometry, and status-event aliases; qualified class aliases are present and tested.
+[ ] Implement remaining behavior-specific APIs for network, geometry, and status-event aliases; offline Video/NetStream state APIs are covered.
 [ ] Reduce Bubble Tanks rejected-method coverage and verify first movement, shooting, and full gameplay/progress behavior.
 
 Remaining test work

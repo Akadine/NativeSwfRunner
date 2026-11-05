@@ -804,6 +804,23 @@ int main(int argc, char **argv) {
                 auto mediaObject = std::get<nsr::AvmObjectPtr>(mediaInterpreter.run(timerBody));
                 check(mediaObject != nullptr, "Portable compatibility builtin construction failed");
             }
+            mediaAbc.names[1] = "flash.media::Video";
+            nsr::Avm2Interpreter videoInterpreter(mediaAbc);
+            auto video = std::get<nsr::AvmObjectPtr>(videoInterpreter.run(timerBody));
+            mediaAbc.names[1] = "flash.net::NetStream";
+            nsr::Avm2Interpreter streamInterpreter(mediaAbc);
+            auto stream = std::get<nsr::AvmObjectPtr>(streamInterpreter.run(timerBody));
+            nsr::avmCall(video->get("attachNetStream"), {});
+            nsr::avmCall(stream->get("play"), {1.});
+            nsr::avmCall(stream->get("seek"), {12.5});
+            check(nsr::avmTruthy(video->get("netStreamAttached")) &&
+                      nsr::avmTruthy(stream->get("playing")) &&
+                      nsr::avmNumber(stream->get("position")) == 12.5,
+                  "Portable Video/NetStream state APIs failed");
+            nsr::avmCall(stream->get("pause"), {});
+            nsr::avmCall(stream->get("close"), {});
+            check(!nsr::avmTruthy(stream->get("playing")) && nsr::avmTruthy(stream->get("closed")),
+                  "NetStream pause/close state failed");
             nsr::avmCall(connection->get("connect"), {});
             const auto client = connection->get("client");
             check(nsr::avmTruthy(connection->get("connected")) &&
