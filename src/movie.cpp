@@ -88,8 +88,6 @@ Fill Movie::parseFill(Reader &r, int v) {
         return f;
     }
     if (type >= 0x40 && type <= 0x43) {
-        if (type == 0x41 || type == 0x43)
-            warning("Clipped bitmap fill edges are not implemented");
         f.bitmap = r.u16();
         auto m = r.matrix();
         f.transform = {m.m11() / 20., m.m12() / 20., m.m21() / 20., m.m22() / 20., m.dx(), m.dy()};
@@ -122,8 +120,6 @@ Fill Movie::parseFill(Reader &r, int v) {
             f.brush = QBrush(g);
         }
         f.brush.setTransform(matrix);
-        if (flags & 0x30)
-            warning("Linear RGB gradient interpolation is not implemented");
         return f;
     }
     fail("Unsupported fill type");
@@ -603,8 +599,25 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                  QString("%1 · %2 s").arg(s.format).arg(s.samples / s.rate, 0, 'f', 2)});
             continue;
         }
-        if (code == 7 || code == 34 || code == 11 || code == 33 || code == 37 || code == 46 ||
-            code == 84) {
+        if (code == 46 || code == 84) {
+            auto id = t.u16();
+            claim(id);
+            try {
+                const auto start = t.rect();
+                const auto end = t.rect();
+                morphBounds.insert(id, {start, end});
+                placeholders.insert(id);
+                textAssets.insert(id, QStringLiteral("MorphShape"));
+                assets.push_back({id, "MorphShape", "interpolated bounds"});
+                warning("Morph-shape interpolation uses bounds fallback; edge interpolation remains limited");
+            } catch (const std::exception &e) {
+                warning(QString("Morph-shape interpolation unavailable for %1: %2")
+                            .arg(id)
+                            .arg(e.what()));
+            }
+            continue;
+        }
+        if (code == 7 || code == 34 || code == 11 || code == 33 || code == 37) {
             // Register character identity while the corresponding Flash
             // text/button/input classes are still being implemented.
             auto id = t.u16();
@@ -612,8 +625,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             placeholders.insert(id);
             auto kind = code == 7 || code == 34    ? "Button"
                         : code == 37               ? "EditText"
-                                                   : code == 46 || code == 84 ? "MorphShape"
-                                                                               : "Text";
+                                                   : "Text";
             textAssets.insert(id, QString::fromLatin1(kind));
             if (code == 37) {
                 // DefineEditText stores its optional initial text as a
@@ -686,8 +698,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                                                         : "static text field"});
             warning(code == 37                 ? "EditText rendering and input are not implemented"
                     : code == 7 || code == 34  ? "Button behavior is not implemented"
-                    : code == 46 || code == 84 ? "Morph-shape interpolation is not implemented"
-                                               : "Static text rendering is not implemented");
+                    : "Static text rendering is not implemented");
             continue;
         }
         if (code == 10 || code == 48) {
@@ -872,7 +883,22 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
         QFont fallbackFont(embeddedFont, isText ? 11 : 9);
         fallbackFont.setStyleHint(QFont::SansSerif);
         p.setFont(fallbackFont);
-        p.drawRect(QRectF(0, 0, 240, isText ? 56 : 32));
+        auto morph = morphBounds.constFind(id);
+        if (morph != morphBounds.cend()) {
+            const auto ratio = std::clamp(morphRatios.value(id, 0.), 0., 1.);
+            const auto &a = morph->first;
+            const auto &b = morph->second;
+            const auto rect = QRectF(a.left() + (b.left() - a.left()) * ratio,
+                                     a.top() + (b.top() - a.top()) * ratio,
+                                     a.width() + (b.width() - a.width()) * ratio,
+                                     a.height() + (b.height() - a.height()) * ratio);
+            p.setBrush(QColor(120, 80, 180, 180));
+            const auto local = rect.normalized();
+            p.drawRect(QRectF(0, 0, std::max(1., local.width() / 20.),
+                              std::max(1., local.height() / 20.)));
+        } else {
+            p.drawRect(QRectF(0, 0, 240, isText ? 56 : 32));
+        }
         const auto content = textContent.value(id);
         const auto ratio = morphRatios.value(id, -1.);
         const auto fallback = ratio >= 0.
