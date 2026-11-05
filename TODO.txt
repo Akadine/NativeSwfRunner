@@ -15,13 +15,13 @@ Verified baseline
 [x] Runtime save states for timeline/session settings, AVM2 heap/display snapshots, timers, pending events, input, random state, retained event targets, and active sound-channel metadata.
 [x] Sound playback and fallback coverage for MP3 and PCM/WAV, including launcher bridging, concurrent channels, transforms, and deterministic WAV conversion; FLAC/MIDI remain deferred.
 [x] Transient per-run native compilation, launcher/worker protocol, scoped diagnostics, local benchmark mode, and generated AVM1/AVM2 corpus smoke tests.
-[x] Generated corpus includes long AVM1/AVM2 programs, nested timelines, nested frame actions, save-state checkpoints, malformed resources, compressed containers, and 98-fixture smoke coverage.
+[x] Generated corpus includes long AVM1/AVM2 programs, nested timelines, nested frame actions, save-state checkpoints, malformed resources, compressed containers, and 99-fixture smoke coverage.
 [x] Bubble Tanks loads, renders, advances frames, accepts menu and movement/shooting checkpoints, restarts, and round-trips launcher save states; collision, stage progression, and full gameplay remain unverified.
 
 Remaining runtime work
 ----------------------
 [ ] Reduce Bubble Tanks rejected-method coverage and verify collision, stage transitions, progress, and full gameplay behavior; movement/shooting checkpoints pass.
-[ ] Execute AVM2 timeline/frame startup actions and bind their event listeners before dispatching launcher input.
+[x] Execute AVM2 timeline/frame startup actions and bind their event listeners before dispatching launcher input.
 [x] Preserve nested timeline frame scripts and execute active nested scripts during session startup and frame advancement.
 [ ] Add an AVM2 fallback path for rejected object/void and non-Number return/parameter methods; preserve native numeric compilation where it is valid.
 [x] Preserve object-valued arguments and returns through interpreted AVM2 callable closures used by traits and callbacks.
@@ -43,8 +43,8 @@ Remaining test work
 -------------------
 [x] Add Bubble Tanks checkpoint coverage for menu input, movement/shooting input, frame advancement, rendering, restart, and paused save-state restoration.
 [ ] Expand Bubble Tanks checks into collision, stage transitions, and progress behavior.
-[ ] Add a SWF fixture proving AVM2 startup listener registration and launcher input delivery before Bubble Tanks gameplay checks.
-[x] Verify interpreter-level startup listener registration and launcher input delivery with a hand-built AVM2 regression case; the SWF-backed fixture remains open.
+[x] Add a generated SWF fixture proving AVM2 startup listener registration and launcher input delivery before Bubble Tanks gameplay checks.
+[x] Verify interpreter-level startup listener registration and launcher input delivery with a hand-built AVM2 regression case.
 [x] Keep a Bubble Tanks rejection ceiling and validate that diagnostics remain grouped by class, error, or opcode.
 [x] Add focused AVM2 coverage for object returns, object parameters, callable closures, initialized registers, optional/rest/arguments parameters, and exception handlers.
 [x] Add focused AVM2 coverage for opcode 0x10 branches.

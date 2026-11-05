@@ -69,6 +69,20 @@ def abc():
     for method,stack,locals_,code in [(0,1,1,bytes([0x24,7,0x29,0x47])),(1,2,2,bytes([0xd1,0x24,2,0xa2,0x24,5,0xa0,0x48]))]:
         a+=bytes([method,stack,locals_,0,0])+var(len(code))+code+bytes([0,0])
     return a
+def startup_listener_abc():
+    # Script initializer registers a closure on the global event target. The
+    # callback stores a marker so the SWF-backed session test can verify input.
+    a = u16(16) + u16(46) + bytes([0, 0, 0])
+    strings = [b'', b'mouseDown', b'addEventListener', b'hit']
+    a += bytes([len(strings) + 1]) + b''.join(var(len(value)) + value for value in strings)
+    a += bytes([2, 0x16, 0, 0, 5, 7, 1, 1, 7, 1, 2, 7, 1, 3, 7, 1, 4])
+    a += bytes([2, 0, 0, 0, 0, 1, 0, 0, 0, 0])
+    a += bytes([0, 0, 1, 0, 0, 2])
+    initializer = bytes([0xd0, 0x2c, 2, 0x40, 1, 0x46, 3, 2, 0x47])
+    callback = bytes([0xd0, 0x24, 42, 0x61, 4, 0x47])
+    for method, stack, locals_, code in [(0, 2, 1, initializer), (1, 1, 2, callback)]:
+        a += bytes([method, stack, locals_, 0, 0]) + var(len(code)) + code + bytes([0, 0])
+    return a
 def property_exception_abc():
     # One script initializer: set/get a dynamic global property, then throw a
     # number and catch it through the ABC exception table before returning.
@@ -149,6 +163,9 @@ avm2_tags+=tag(26,bytes([5])+u16(1)+matrix(4000,2000))+tag(1)
 (out/'avm2-demo.swf').write_bytes(swf(movie(avm2_tags,2),b'C'))
 (out/'avm2-demo-fws.swf').write_bytes(swf(movie(avm2_tags,2),b'F'))
 (out/'avm2-demo-zws.swf').write_bytes(swf(movie(avm2_tags,2),b'Z'))
+startup_listener_tags = (tag(82, u32(0) + b'startup-listener\0' + startup_listener_abc()) +
+                         base + tag(1))
+(out/'avm2-startup-listener-demo.swf').write_bytes(swf(movie(startup_listener_tags)))
 # A longer AVM2 timeline stresses repeated frame placement, startup action
 # execution, and save-state restoration beyond the compact two-frame smoke test.
 avm2_long_tags = tag(69, u32(8)) + tag(82, u32(0) + b'long-avm2\0' + abc()) + base

@@ -1505,6 +1505,25 @@ int main(int argc, char **argv) {
         avm2Restored.restore(avm2State);
         check(avm2Restored.tick == 6 && avm2Restored.playable,
               "AVM2 demo state did not round-trip");
+        s.open(dir + "/avm2-startup-listener-demo.swf");
+        std::string startupDiagnostic =
+            "AVM2 startup-listener fixture did not parse cleanly: playable=" +
+            std::to_string(s.playable ? 1 : 0) + " abc=" + std::to_string(s.movie->abc.size());
+        if (!s.movie->abc.empty())
+            startupDiagnostic += " names=" +
+                                 std::to_string(s.movie->abc.front().names.size());
+        check(s.playable && s.movie->abc.size() == 1 && s.movie->abc.front().names.size() == 5,
+              startupDiagnostic.c_str());
+        check(s.movie->abc.front().names.size() == 5 &&
+                  s.movie->abc.front().names[2] == "mouseDown" &&
+                  s.movie->abc.front().names[3] == "addEventListener" &&
+                  s.movie->abc.front().names[4] == "hit" &&
+                  std::holds_alternative<std::monostate>(s.avm2GlobalProperty(0, "hit")),
+              "AVM2 startup-listener multinames were not decoded");
+        s.enqueueInput({"mouse", 100, 100, true});
+        s.advance(1.0 / 30.0);
+        check(nsr::avmNumber(s.avm2GlobalProperty(0, "hit")) == 42.,
+              "SWF startup listener did not receive launcher input");
         s.open(dir + "/avm2-long-demo.swf");
         check(s.playable && s.movie->swf.frames == 24,
               "Long AVM2 corpus fixture was not playable");

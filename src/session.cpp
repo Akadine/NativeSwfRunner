@@ -118,6 +118,11 @@ void Session::open(const QString &path) {
     compilation = std::move(result);
     tick = 0;
     fractional = 0;
+    // Input state belongs to the loaded movie. Do not carry a held pointer
+    // or queued events across an open, since that would suppress the first
+    // button transition in the new movie and deliver stale launcher input.
+    pointerPressed = false;
+    input.clear();
     playable = allowed;
     paused = !allowed;
     pauseReason = allowed ? PauseReason::Runner : PauseReason::Unsupported;
