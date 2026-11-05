@@ -821,6 +821,41 @@ int main(int argc, char **argv) {
             nsr::avmCall(stream->get("close"), {});
             check(!nsr::avmTruthy(stream->get("playing")) && nsr::avmTruthy(stream->get("closed")),
                   "NetStream pause/close state failed");
+            mediaAbc.names[1] = "flash.net::URLStream";
+            nsr::Avm2Interpreter urlStreamInterpreter(mediaAbc);
+            urlStreamInterpreter.setAssetRoot(libraryRoot.path());
+            auto urlStream = std::get<nsr::AvmObjectPtr>(urlStreamInterpreter.run(timerBody));
+            int streamCompletions = 0;
+            int streamErrors = 0;
+            urlStream->addEventListener("complete", [&streamCompletions](const std::vector<double> &) {
+                ++streamCompletions;
+                return 0.;
+            });
+            urlStream->addEventListener("ioError", [&streamErrors](const std::vector<double> &) {
+                ++streamErrors;
+                return 0.;
+            });
+            urlStream->set("url", QString("loader-resource.txt"));
+            nsr::avmCall(urlStream->get("load"), {});
+            nsr::avmCall(urlStream->get("readUTFBytes"), {7.});
+            check(streamCompletions == 1 && streamErrors == 0 && nsr::avmTruthy(urlStream->get("connected")) &&
+                      nsr::avmNumber(urlStream->get("bytesTotal")) == 15. &&
+                      nsr::avmString(urlStream->get("lastRead")) == "offline",
+                  "URLStream local-resource state failed");
+            urlStream->set("url", QString("https://offline.invalid/resource"));
+            nsr::avmCall(urlStream->get("load"), {});
+            check(streamErrors == 1 && !nsr::avmTruthy(urlStream->get("connected")),
+                  "URLStream offline failure behavior failed");
+            mediaAbc.names[1] = "flash.events::StatusEvent";
+            nsr::Avm2Interpreter statusInterpreter(mediaAbc);
+            auto status = std::get<nsr::AvmObjectPtr>(statusInterpreter.run(timerBody));
+            status->set("type", QString("status"));
+            status->set("code", QString("NetConnection.Connect.Success"));
+            status->set("level", QString("status"));
+            check(nsr::avmString(status->get("code")) == "NetConnection.Connect.Success" &&
+                      nsr::avmString(status->get("level")) == "status" &&
+                      nsr::avmString(status->get("status")).isEmpty(),
+                  "StatusEvent state properties failed");
             nsr::avmCall(connection->get("connect"), {});
             const auto client = connection->get("client");
             check(nsr::avmTruthy(connection->get("connected")) &&

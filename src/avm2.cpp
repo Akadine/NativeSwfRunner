@@ -800,6 +800,75 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             return stream;
         }));
     }
+    const auto urlStreamValue = global->get("URLStream");
+    if (const auto urlStreamClass = std::get_if<AvmObjectPtr>(&urlStreamValue);
+        urlStreamClass && *urlStreamClass) {
+        (*urlStreamClass)->set("__construct", AvmConstructor([this] {
+            auto stream = std::make_shared<AvmObject>();
+            stream->set("url", QString());
+            stream->set("connected", false);
+            stream->set("bytesAvailable", 0.);
+            stream->set("bytesTotal", 0.);
+            stream->set("position", 0.);
+            stream->set("data", QString());
+            stream->set("load", AvmFunction([this, stream](const std::vector<double> &) {
+                auto path = avmString(stream->get("url"));
+                if (path.startsWith("http://") || path.startsWith("https://")) {
+                    stream->set("connected", false);
+                    stream->set("bytesAvailable", 0.);
+                    stream->set("bytesTotal", 0.);
+                    stream->dispatchEvent("ioError");
+                    return 0.;
+                }
+                if (!QDir::isAbsolutePath(path) && !assetRoot.isEmpty())
+                    path = QDir(assetRoot).filePath(path);
+                QFile file(path);
+                if (!file.open(QIODevice::ReadOnly)) {
+                    stream->set("connected", false);
+                    stream->set("bytesAvailable", 0.);
+                    stream->set("bytesTotal", 0.);
+                    stream->dispatchEvent("ioError");
+                    return 0.;
+                }
+                const auto bytes = file.readAll();
+                stream->set("data", QString::fromUtf8(bytes));
+                stream->set("position", 0.);
+                stream->set("bytesAvailable", double(bytes.size()));
+                stream->set("bytesTotal", double(bytes.size()));
+                stream->set("connected", true);
+                stream->dispatchEvent("complete");
+                return 0.;
+            }));
+            stream->set("close", AvmFunction([stream](const std::vector<double> &) {
+                stream->set("connected", false);
+                stream->set("bytesAvailable", 0.);
+                return 0.;
+            }));
+            stream->set("readUTFBytes", AvmFunction([stream](const std::vector<double> &v) {
+                const auto count = std::max(0., v.empty() ? 0. : v.front());
+                const auto data = avmString(stream->get("data"));
+                const auto position = std::clamp(int(avmNumber(stream->get("position"))), 0, int(data.size()));
+                const auto length = std::min(int(count), int(data.size()) - position);
+                stream->set("position", double(position + length));
+                stream->set("bytesAvailable", std::max(0., avmNumber(stream->get("bytesAvailable")) - length));
+                stream->set("lastRead", data.mid(position, length));
+                return 0.;
+            }));
+            eventTargets.push_back(stream);
+            return stream;
+        }));
+    }
+    const auto statusEventValue = global->get("StatusEvent");
+    if (const auto statusEventClass = std::get_if<AvmObjectPtr>(&statusEventValue);
+        statusEventClass && *statusEventClass) {
+        (*statusEventClass)->set("__construct", AvmConstructor([] {
+            auto event = std::make_shared<AvmObject>();
+            event->set("code", QString());
+            event->set("level", QString());
+            event->set("status", QString());
+            return event;
+        }));
+    }
     const auto timerClassValue = global->get("Timer");
     if (const auto timerClass = std::get_if<AvmObjectPtr>(&timerClassValue);
         timerClass && *timerClass) {

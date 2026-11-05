@@ -22,7 +22,7 @@ Remaining runtime work
 [ ] Complete full morph edge topology matching beyond the tested style-change, unequal/open, clipped fill, and malformed-offset cases.
 [x] Complete keyboard focus capture and tab-order semantics; focused-target routing, forward/reverse traversal, and global fallback are implemented.
 [ ] Expand platform codec support beyond MP3/PCM and connect runtime SoundChannel starts/stops to the backend mixer; concurrent metadata and launcher preview mixing are implemented.
-[ ] Implement remaining behavior-specific APIs for network, geometry, and status-event aliases; offline Video/NetStream state APIs are covered.
+[ ] Implement remaining behavior-specific APIs for network and status-event aliases; geometry and offline media/URLStream state APIs are covered.
 [ ] Reduce Bubble Tanks rejected-method coverage and verify first movement, shooting, and full gameplay/progress behavior.
 
 Remaining test work
@@ -39,6 +39,7 @@ Remaining test work
 [x] Add generated input fixtures for button transitions driven by real SWF events; ClipAction key-down/key-up dispatch, repeat behavior, and direct tab traversal are covered.
 [ ] Add backend audio tests for actual decoded playback and device mixing; concurrent channels, SoundChannel transforms, and unsupported-codec classification are covered.
 [x] Add a SWF-backed compatibility fixture for qualified network, geometry, and StatusEvent aliases.
+[x] Add direct offline URLStream local-resource/error coverage and StatusEvent state-property coverage.
 [ ] Expand the generated corpus with larger AVM1/AVM2 programs, nested timelines, save-state checkpoints, and additional malformed resources.
 [ ] Expand Bubble Tanks checks beyond loading/rendering into movement, shooting, collision, stage transitions, and progress behavior.
 
