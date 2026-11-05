@@ -1406,6 +1406,9 @@ int main(int argc, char **argv) {
         check(s.playable, "Nested sprite not supported");
         check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235),
               "Nested sprite render incorrect");
+        s.open(dir + "/nested-frame-action-demo.swf");
+        check(s.playable && s.paused && s.movie->sprites.value(3).frameScripts.contains(0),
+              "Nested sprite frame action was not retained or executed");
         s.open(dir + "/animated-child.swf");
         check(s.playable, "Animated child rejected");
         check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235),

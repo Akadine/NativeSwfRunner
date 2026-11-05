@@ -83,6 +83,6 @@ Headless inspection:
 QT_QPA_PLATFORM=offscreen ./build/native-swf-runner --inspect /path/to/game.swf
 ```
 
-Regenerate the original SWF fixtures using `python3 tests/make_fixtures.py`. Tests include truncated input at every byte boundary, compression equivalence, bitmap row alignment/alpha, malformed palettes, native execution/rejection, static and nested rendering, independent child animation, speed/pause, state round trips, fresh compilation on restore, and hash mismatch rejection.
+Regenerate the original SWF fixtures using `python3 tests/make_fixtures.py`. Tests include truncated input at every byte boundary, compression equivalence, bitmap row alignment/alpha, malformed palettes, native execution/rejection, static and nested rendering, nested frame actions, independent child animation, speed/pause, state round trips, fresh compilation on restore, and hash mismatch rejection.
 
 See [source provenance](docs/PROVENANCE.md) and [compatibility plan](docs/COMPATIBILITY.md).

@@ -592,9 +592,11 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
         }
         if (code == 12 || code == 59) {
             scripts = true;
-            if (code == 12 && !recursion)
-                frameScripts.insert(uint64_t(timeline.frames.size()), t.data);
-            else
+            if (code == 12) {
+                timeline.frameScripts.insert(uint64_t(timeline.frames.size()), t.data);
+                if (!recursion)
+                    frameScripts.insert(uint64_t(timeline.frames.size()), t.data);
+            } else
                 warning("Button scripts (ActionScript 1/2) are not implemented");
             continue;
         }
@@ -1553,6 +1555,27 @@ QImage Movie::render(uint64_t tick, QSize size, int asset) const {
 }
 std::optional<uint64_t> Movie::frameForLabel(const QString &label) const {
     return timeline.frameForLabel(label);
+}
+QVector<QByteArray> Movie::frameScriptsAt(uint64_t frame) const {
+    QVector<QByteArray> scriptsAt;
+    std::function<void(const Timeline &, uint64_t)> collect = [&](const Timeline &timeline,
+                                                                    uint64_t localFrame) {
+        if (timeline.frames.empty())
+            return;
+        const auto index = localFrame % timeline.frames.size();
+        if (const auto script = timeline.frameScripts.constFind(index);
+            script != timeline.frameScripts.cend())
+            scriptsAt.push_back(script.value());
+        for (const auto &placement : timeline.frames[index]) {
+            const auto sprite = sprites.constFind(placement.id);
+            if (sprite == sprites.cend())
+                continue;
+            const auto age = localFrame >= placement.birth ? localFrame - placement.birth : 0;
+            collect(sprite.value(), age);
+        }
+    };
+    collect(timeline, frame);
+    return scriptsAt;
 }
 std::optional<uint64_t> Timeline::frameForLabel(const QString &label) const {
     if (label.isEmpty())

@@ -196,6 +196,12 @@ display_tags = (display_base + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(200
 # Nested timeline, transparency, unknown tags, and malformed inputs.
 sprite=tag(39,u16(2)+u16(1)+tag(26,bytes([6])+u16(1)+u16(1)+matrix(0,0))+tag(1)+tag(0))
 (out/'nested.swf').write_bytes(swf(movie(base+sprite+tag(26,bytes([6])+u16(1)+u16(2)+matrix(2000,2000))+tag(1))))
+nested_frame_action = tag(39, u16(3) + u16(1) + tag(12, bytes([7, 0])) +
+                           tag(26, bytes([6]) + u16(1) + u16(1) + matrix(0, 0)) +
+                           tag(1) + tag(0))
+(out/'nested-frame-action-demo.swf').write_bytes(
+    swf(movie(base + nested_frame_action +
+              tag(26, bytes([6]) + u16(1) + u16(3) + matrix(2000, 2000)) + tag(1))))
 (out/'unsupported.swf').write_bytes(swf(movie(tag(999,b'future')+tag(1))))
 (out/'truncated.swf').write_bytes(swf(static,b'C')[:-4])
 (out/'truncated-fws.swf').write_bytes(swf(static,b'F')[:-4])

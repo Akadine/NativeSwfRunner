@@ -42,6 +42,7 @@ struct Timeline {
     std::vector<Frame> frames;
     QMap<uint64_t, QString> labels;
     QSet<uint64_t> anchors;
+    QMap<uint64_t, QByteArray> frameScripts;
     std::optional<uint64_t> frameForLabel(const QString &label) const;
 };
 struct Sound {
@@ -123,6 +124,7 @@ struct Movie {
     size_t decodedBytes = 0, placements = 0, geometryRecords = 0;
     static std::unique_ptr<Movie> load(const QString &path);
     QImage render(uint64_t tick, QSize size, int asset = -1) const;
+    QVector<QByteArray> frameScriptsAt(uint64_t frame) const;
     std::optional<uint64_t> frameForLabel(const QString &label) const;
     void drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recursion = 0,
                        QVector3D colorMul = {1, 1, 1}, QVector3D colorAdd = {0, 0, 0}) const;

@@ -42,7 +42,7 @@ void Session::open(const QString &path) {
     for (const auto &runtime : nextAvm2Runtimes)
         runtime->setAssetRoot(assetRoot);
     if (next->scripts) {
-        if (next->abc.empty() && next->frameScripts.isEmpty())
+        if (next->abc.empty() && next->frameScriptsAt(0).isEmpty())
             allowed = false;
         for (size_t i = 0; i < next->abc.size(); ++i) {
             auto &abc = next->abc[i];
@@ -162,16 +162,20 @@ std::vector<SoundEvent> Session::takeSoundEvents() {
     return events;
 }
 bool Session::runFrameScript(uint64_t frame) {
-    if (!movie || !movie->frameScripts.contains(frame))
+    if (!movie)
         return true;
-    QVector<ActionRecord> records;
-    try {
-        records = Movie::decodeActionRecords(movie->frameScripts.value(frame));
-    } catch (const std::exception &e) {
-        Logger::global().scoped("avm1").debug(std::string("action decode failed: ") + e.what());
-        return false;
+    for (const auto &bytes : movie->frameScriptsAt(frame)) {
+        QVector<ActionRecord> records;
+        try {
+            records = Movie::decodeActionRecords(bytes);
+        } catch (const std::exception &e) {
+            Logger::global().scoped("avm1").debug(std::string("action decode failed: ") + e.what());
+            return false;
+        }
+        if (!executeActionRecords(records))
+            return false;
     }
-    return executeActionRecords(records);
+    return true;
 }
 bool Session::executeActionRecords(const QVector<ActionRecord> &records) {
     qsizetype index = 0;
