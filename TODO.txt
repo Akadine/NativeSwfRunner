@@ -21,7 +21,7 @@ Remaining runtime work
 [x] Parse embedded DefineFont2/3 glyph outlines and map DefineText glyph indices without relying on system font substitution; malformed font records retain a bounded fallback path.
 [x] Complete morph edge topology matching for valid open/closed contours; malformed records retain a bounded fallback.
 [x] Complete keyboard focus capture and tab-order semantics; focused-target routing, forward/reverse traversal, and global fallback are implemented.
-[ ] Verify native backend decoding/device support for FLAC and MIDI, plus device mixing; WAV decoding, SWF embedded MP3/PCM, and native-container payload routing are implemented.
+[ ] Verify native backend decoding/device support for FLAC and MIDI; WAV decoding, concurrent channel allocation, SWF embedded MP3/PCM, and native-container payload routing are implemented.
 [x] Implement offline behavior-specific APIs for network and status-event aliases; geometry and offline media/URLStream state APIs are covered.
 [ ] Reduce Bubble Tanks rejected-method coverage and verify first movement, shooting, and full gameplay/progress behavior.
 
@@ -37,8 +37,9 @@ Remaining test work
 [x] Add missing-glyph and malformed DefineFont2/3 fixtures; DefineFont1, wide tables, multi-glyph runs, and malformed offset tables are covered.
 [x] Add morph fixtures for style-change, unequal/open topology, and clipped gradient/bitmap combinations.
 [x] Add generated input fixtures for button transitions driven by real SWF events; ClipAction key-down/key-up dispatch, repeat behavior, and direct tab traversal are covered.
-[ ] Add backend audio tests for FLAC/MIDI decoding and device mixing; concurrent channels, SoundChannel transforms, and unsupported-codec classification are covered.
+[ ] Add backend audio tests for FLAC/MIDI decoding; concurrent channel allocation, SoundChannel transforms, and unsupported-codec classification are covered.
 [x] Add Qt Multimedia decoder coverage for generated WAV payloads.
+[x] Add concurrent Qt Multimedia channel allocation and independent volume coverage.
 [x] Add reusable PCM-to-WAV backend conversion with deterministic valid and invalid metadata coverage.
 [x] Share sound codec classification between the launcher preview and runtime channels; unsupported assets remain unplayable.
 [x] Add full morph edge topology matching coverage for open/closed contours and endpoint preservation.
