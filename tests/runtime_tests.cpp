@@ -1432,6 +1432,10 @@ int main(int argc, char **argv) {
         check(s.movie->morphEdges.value(17).first.size() ==
                       s.movie->morphEdges.value(17).second.size() &&
                   s.movie->morphEdges.value(17).first.size() >= 6 &&
+                  s.movie->morphEdges.value(17).first.front() == QPointF(0, 0) &&
+                  s.movie->morphEdges.value(17).first.back() == QPointF(0, 800) &&
+                  s.movie->morphEdges.value(17).second.front() == QPointF(0, 0) &&
+                  s.movie->morphEdges.value(17).second.back() == QPointF(-200, 300) &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "Unequal/open morph edge topology was not resampled");
         s.open(dir + "/morph-gradient-clipped-demo.swf");

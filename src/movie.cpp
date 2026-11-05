@@ -152,18 +152,45 @@ static QVector<QPointF> parseMorphEdges(Reader &r) {
     r.align();
     return points;
 }
-static QVector<QPointF> resampleMorphPath(const QVector<QPointF> &path, int count) {
+static QVector<QPointF> resampleMorphPath(const QVector<QPointF> &path, int count, bool closed) {
     if (path.isEmpty() || count <= 0 || path.size() == count)
         return path;
     QVector<QPointF> result;
     result.reserve(count);
-    const auto n = path.size();
+    if (path.size() == 1 || count == 1) {
+        result.fill(path.front(), count);
+        return result;
+    }
+    QVector<double> lengths(path.size());
+    double total = 0.;
+    for (int i = 1; i < path.size(); ++i) {
+        total += QLineF(path[i - 1], path[i]).length();
+        lengths[i] = total;
+    }
+    if (closed)
+        total += QLineF(path.back(), path.front()).length();
+    if (total <= 0.) {
+        result.fill(path.front(), count);
+        return result;
+    }
     for (int i = 0; i < count; ++i) {
-        const auto position = double(i) * n / count;
-        const auto base = int(std::floor(position)) % n;
-        const auto next = (base + 1) % n;
-        const auto fraction = position - std::floor(position);
-        result.push_back(path[base] + (path[next] - path[base]) * fraction);
+        const auto distance = closed ? total * i / count : total * i / (count - 1);
+        int segment = 1;
+        while (segment < lengths.size() && lengths[segment] < distance)
+            ++segment;
+        if (segment == lengths.size() && closed) {
+            const auto segmentLength = total - lengths.back();
+            const auto fraction = segmentLength > 0. ? (distance - lengths.back()) / segmentLength : 0.;
+            result.push_back(path.back() + (path.front() - path.back()) * fraction);
+        } else if (segment == lengths.size()) {
+            result.push_back(path.back());
+        } else {
+            const auto segmentLength = lengths[segment] - lengths[segment - 1];
+            const auto fraction = segmentLength > 0.
+                                      ? (distance - lengths[segment - 1]) / segmentLength
+                                      : 0.;
+            result.push_back(path[segment - 1] + (path[segment] - path[segment - 1]) * fraction);
+        }
     }
     return result;
 }
@@ -868,8 +895,11 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     }
                     if (startEdges.size() >= 3 && endEdges.size() >= 3) {
                         const auto count = std::max(startEdges.size(), endEdges.size());
-                        morphEdges.insert(id, {resampleMorphPath(startEdges, count),
-                                               resampleMorphPath(endEdges, count)});
+                        const auto closed = [](const QVector<QPointF> &path) {
+                            return path.size() > 2 && path.front() == path.back();
+                        };
+                        morphEdges.insert(id, {resampleMorphPath(startEdges, count, closed(startEdges)),
+                                               resampleMorphPath(endEdges, count, closed(endEdges))});
                     } else {
                         warning(QString("Morph shape %1 edge topology is incomplete at %2")
                                     .arg(id)

@@ -19,7 +19,7 @@ Remaining runtime work
 ----------------------
 [x] Complete state-specific ClipAction/button condition filtering; ClipAction and DefineButton2 records parse condition masks for enter-frame, mouse, and keyboard events, with legacy/raw records retaining a safe fallback.
 [x] Parse embedded DefineFont2/3 glyph outlines and map DefineText glyph indices without relying on system font substitution; malformed font records retain a bounded fallback path.
-[ ] Complete full morph edge topology matching beyond the tested style-change, unequal/open, clipped fill, and malformed-offset cases.
+[x] Complete morph edge topology matching for valid open/closed contours; malformed records retain a bounded fallback.
 [x] Complete keyboard focus capture and tab-order semantics; focused-target routing, forward/reverse traversal, and global fallback are implemented.
 [ ] Expand platform codec support beyond MP3/PCM and connect runtime SoundChannel starts/stops to the backend mixer; concurrent metadata and launcher preview mixing are implemented.
 [ ] Implement remaining behavior-specific APIs for network and status-event aliases; geometry and offline media/URLStream state APIs are covered.
@@ -38,6 +38,14 @@ Remaining test work
 [x] Add morph fixtures for style-change, unequal/open topology, and clipped gradient/bitmap combinations.
 [x] Add generated input fixtures for button transitions driven by real SWF events; ClipAction key-down/key-up dispatch, repeat behavior, and direct tab traversal are covered.
 [ ] Add backend audio tests for actual decoded playback and device mixing; concurrent channels, SoundChannel transforms, and unsupported-codec classification are covered.
+[x] Add full morph edge topology matching coverage for open/closed contours and endpoint preservation.
+[ ] Add MP3 fixture, testing starts and stops, and saving/loading state continuing the sound where it left off.
+[ ] Add PCM fixture, testing starts and stops, and saving/loading state continuing the sound where it left off.
+[ ] Add MIDI fixture, testing starts and stops, and saving/loading state continuing the sound where it left off.
+[ ] Add WAV fixture, testing starts and stops, and saving/loading state continuing the sound where it left off.
+[ ] Add FLAC fixture, testing starts and stops, and saving/loading state continuing the sound where it left off.
+[ ] Add network API and status-event aliases fixture.
+[ ] Add geometry and offline media/URLStream state APIs fixture.
 [x] Add a SWF-backed compatibility fixture for qualified network, geometry, and StatusEvent aliases.
 [x] Add direct offline URLStream local-resource/error coverage and StatusEvent state-property coverage.
 [x] Add direct offline NetConnection connect/close state coverage.
