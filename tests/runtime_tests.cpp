@@ -1479,7 +1479,8 @@ int main(int argc, char **argv) {
         check(s.playable && nsr::avmNumber(s.avm2GlobalProperty(0, "cleanup")) == 2.,
               "SWF-backed exception cleanup handler did not run");
         s.open(dir + "/symbolclass-demo.swf");
-        check(s.playable && s.movie->documentClass == "DemoRoot",
+        check(s.playable && s.movie->documentClass == "DemoRoot" &&
+                  s.movie->symbolClasses.value(1) == "ChildRoot",
               "SymbolClass demo metadata was not preserved");
         s.open(dir + "/sound-demo.swf");
         check(s.playable && s.movie->sounds.contains(7) && s.movie->sounds[7].samples == 4,

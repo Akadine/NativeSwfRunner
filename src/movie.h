@@ -116,6 +116,7 @@ struct Movie {
     std::vector<Asset> assets;
     QStringList warnings;
     QString documentClass;
+    QMap<uint16_t, QString> symbolClasses;
     QColor background = Qt::white;
     QMap<uint64_t, QColor> backgroundFrames;
     bool scripts = false, complete = true;

@@ -86,6 +86,26 @@ void Session::open(const QString &path) {
     if (allowed && !next->documentClass.isEmpty() && !nextAvm2Runtimes.empty()) {
         try {
             nextAvm2Runtimes.front()->bootstrapDocumentClass(next->documentClass);
+            const auto rootValue = nextAvm2Runtimes.front()->globalProperty("root");
+            const auto root = std::get_if<AvmObjectPtr>(&rootValue);
+            if (root && *root && !next->timeline.frames.empty()) {
+                int instantiated = 0;
+                for (const auto &placement : next->timeline.frames.front()) {
+                    if (instantiated >= 256 || placement.id == 0 ||
+                        !next->symbolClasses.contains(placement.id))
+                        continue;
+                    const auto name = next->symbolClasses.value(placement.id);
+                    if (name == next->documentClass)
+                        continue;
+                    if (auto child = nextAvm2Runtimes.front()->instantiateClass(name)) {
+                        (*root)->addChild(std::move(child));
+                        ++instantiated;
+                    }
+                }
+                if (instantiated)
+                    logger.info("instantiated " + std::to_string(instantiated) +
+                                " first-frame symbol classes");
+            }
         } catch (const std::exception &error) {
             logger.debug("document class bootstrap failed: " + std::string(error.what()));
         }

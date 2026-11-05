@@ -3700,6 +3700,22 @@ bool Avm2Interpreter::bootstrapDocumentClass(const QString &name) const {
     return true;
 }
 
+AvmObjectPtr Avm2Interpreter::instantiateClass(const QString &name) const {
+    if (name.isEmpty() || !globalState)
+        return {};
+    auto value = globalState->get(name);
+    if (std::holds_alternative<std::monostate>(value) && name.contains("."))
+        value = globalState->get(QString(name).replace('.', "::"));
+    const auto object = std::get_if<AvmObjectPtr>(&value);
+    if (!object || !*object)
+        return {};
+    const auto constructorValue = (*object)->get("__construct");
+    const auto constructor = std::get_if<AvmConstructor>(&constructorValue);
+    if (!constructor)
+        return {};
+    return (*constructor)();
+}
+
 QJsonObject Avm2Interpreter::snapshot() const {
     QJsonObject result;
     result.insert("runtime", true);

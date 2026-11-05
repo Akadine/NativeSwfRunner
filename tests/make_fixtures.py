@@ -169,7 +169,7 @@ cleanup_tags = (tag(82, u32(0) + b'cleanup\0' + finally_cleanup_abc()) + base +
                 tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))
 (out/'avm2-finally-cleanup-demo.swf').write_bytes(swf(movie(cleanup_tags)))
 # Metadata and asset fixtures exercise loader behavior without ActionScript.
-symbol_class = tag(76, u16(1) + u16(0) + b'DemoRoot\0') + base
+symbol_class = tag(76, u16(2) + u16(0) + b'DemoRoot\0' + u16(1) + b'ChildRoot\0') + base
 (out/'symbolclass-demo.swf').write_bytes(swf(movie(symbol_class + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))
 sound = tag(14, u16(7) + bytes([0x30]) + u32(4) + bytes([0, 64, 128, 255]))
 (out/'sound-demo.swf').write_bytes(swf(movie(sound + base + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))

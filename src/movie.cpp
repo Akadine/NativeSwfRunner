@@ -1228,6 +1228,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             for (uint16_t i = 0; i < count; ++i) {
                 const auto character = t.u16();
                 const auto name = t.cstring();
+                if (character && !name.isEmpty())
+                    symbolClasses.insert(character, name);
                 if (character == 0 && !name.isEmpty())
                     documentClass = name;
             }

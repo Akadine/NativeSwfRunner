@@ -112,6 +112,7 @@ class Avm2Interpreter {
     void queueGlobalEvent(QString event, std::vector<double> arguments = {}) const;
     size_t drainQueuedEvents() const;
     bool bootstrapDocumentClass(const QString &name) const;
+    AvmObjectPtr instantiateClass(const QString &name) const;
     void advanceTimers(double seconds) const;
     void setSoundAssets(const QHash<uint16_t, qint64> &assets) const;
     void setSoundFormats(const QHash<uint16_t, QString> &formats) const;
