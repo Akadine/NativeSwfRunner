@@ -87,6 +87,21 @@ static QVector<QPointF> parseMorphEdges(Reader &r) {
     r.align();
     return points;
 }
+static QVector<QPointF> resampleMorphPath(const QVector<QPointF> &path, int count) {
+    if (path.isEmpty() || count <= 0 || path.size() == count)
+        return path;
+    QVector<QPointF> result;
+    result.reserve(count);
+    const auto n = path.size();
+    for (int i = 0; i < count; ++i) {
+        const auto position = double(i) * n / count;
+        const auto base = int(std::floor(position)) % n;
+        const auto next = (base + 1) % n;
+        const auto fraction = position - std::floor(position);
+        result.push_back(path[base] + (path[next] - path[base]) * fraction);
+    }
+    return result;
+}
 static QColor color(Reader &r, bool alpha) {
     auto red = r.u8(), green = r.u8(), blue = r.u8();
     return {red, green, blue, alpha ? r.u8() : 255};
@@ -740,14 +755,15 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                             }
                         }
                     }
-                    if (startEdges.size() == endEdges.size() && startEdges.size() >= 3)
-                        morphEdges.insert(id, {startEdges, endEdges});
-                    else
-                        warning(QString("Morph shape %1 edge pair mismatch (%2/%3 at %4)")
+                    if (startEdges.size() >= 3 && endEdges.size() >= 3) {
+                        const auto count = std::max(startEdges.size(), endEdges.size());
+                        morphEdges.insert(id, {resampleMorphPath(startEdges, count),
+                                               resampleMorphPath(endEdges, count)});
+                    } else {
+                        warning(QString("Morph shape %1 edge topology is incomplete at %2")
                                     .arg(id)
-                                    .arg(startEdges.size())
-                                    .arg(endEdges.size())
                                     .arg(t.pos));
+                    }
                 }
                 placeholders.insert(id);
                 textAssets.insert(id, QStringLiteral("MorphShape"));
