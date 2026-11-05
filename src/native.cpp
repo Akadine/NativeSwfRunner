@@ -33,6 +33,7 @@ struct NativeCompiler::Impl {
         double (*call)(const double *);
         size_t params;
         size_t minParams;
+        bool variadic = false;
     };
     std::map<std::pair<size_t, uint32_t>, Entry> entries;
     std::map<std::pair<size_t, uint32_t>, NumericProgram> interpreted;
@@ -47,7 +48,7 @@ static int32_t branch(Reader &r) {
 
 static bool numericProgram(const Abc &a, const Body &body) {
     const auto &method = a.methods.at(body.method);
-    if (body.exceptions || (method.flags & 0x07) || body.locals < method.params.size() + 1)
+    if (body.exceptions || (method.flags & 0x02) || body.locals < method.params.size() + 1)
         return false;
     if ((method.flags & 0x08) && method.optional.size() > method.params.size())
         return false;
@@ -200,7 +201,8 @@ static double interpret(const NumericProgram &program, const std::vector<double>
     const auto &body = program.body;
     const auto &method = program.method;
     const auto minimum = method.params.size() - method.optional.size();
-    if (args.size() < minimum || args.size() > method.params.size())
+    const auto variadic = (method.flags & (0x01 | 0x04)) != 0;
+    if (args.size() < minimum || (!variadic && args.size() > method.params.size()))
         fail("Wrong native argument count");
     std::vector<double> locals(body.locals, std::numeric_limits<double>::quiet_NaN()), stack;
     for (size_t i = 0; i < args.size(); ++i)
@@ -496,8 +498,8 @@ static llvm::Function *lower(const Abc &a, const Body &body, llvm::Module &mod,
     const auto &m = a.methods.at(body.method);
     if (body.exceptions)
         fail("Exception handling is not implemented");
-    if (m.flags & 0x07)
-        fail("Rest/arguments parameters are not implemented");
+    if (m.flags & 0x02)
+        fail("Activation parameters are not implemented");
     if ((m.flags & 0x08) && m.optional.size() > m.params.size())
         fail("Invalid optional parameter table");
     auto result = a.names.at(m.result);
@@ -809,8 +811,10 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
         auto address = impl->jit->lookup(symbol);
         if (!address)
             fail(llvmError(address.takeError()));
+        const auto &metadata = files[index].methods.at(method);
         impl->entries[{index, method}] = {address->toPtr<double (*)(const double *)>(), params,
-                                          minParams};
+                                          minParams,
+                                          (metadata.flags & (0x01 | 0x04)) != 0};
     }
     logger.info("compiled=" + std::to_string(result.compiled) +
                 " interpreted=" + std::to_string(result.interpreted) +
@@ -828,7 +832,8 @@ double NativeCompiler::invoke(size_t a, uint32_t m, const std::vector<double> &a
     auto it = impl->entries.find({a, m});
     if (it == impl->entries.end())
         fail("Method has not been compiled");
-    if (args.size() < it->second.minParams || args.size() > it->second.params)
+    if (args.size() < it->second.minParams ||
+        (!it->second.variadic && args.size() > it->second.params))
         fail("Wrong native argument count");
     std::vector<double> padded(it->second.params, 0.);
     std::copy(args.begin(), args.end(), padded.begin());

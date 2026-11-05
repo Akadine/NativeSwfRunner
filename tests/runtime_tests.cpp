@@ -1218,6 +1218,21 @@ int main(int argc, char **argv) {
             }
             check(excess, "Optional numeric parameter accepted excess arguments");
         }
+        for (const auto flag : {uint8_t(0x01), uint8_t(0x04)}) {
+            auto variadic = abc;
+            variadic.methods[1].flags = flag;
+            nsr::NativeCompiler jit;
+            const auto result = jit.compile({variadic});
+            check(result.rejected == 0 && jit.invoke(0, 1, {18.5, 99.}) == 42.,
+                  "Arguments/rest numeric method lowering failed");
+            bool missing = false;
+            try {
+                jit.invoke(0, 1, {});
+            } catch (...) {
+                missing = true;
+            }
+            check(missing, "Arguments/rest method accepted missing required parameter");
+        }
         auto comparisons = abc;
         comparisons.bodies[1].code = QByteArray::fromHex("d12405a42402ab48");
         {
