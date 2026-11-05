@@ -245,6 +245,8 @@ gradient_interp=(tag(46,gradient_payload)+tag(26,bytes([22])+u16(1)+u16(16)+matr
 (out/'morph-gradient-demo.swf').write_bytes(swf(movie(gradient_interp)))
 interactive_demo = (tag(9, bytes([24, 34, 52])) + tag(7, u16(20) + bytes([6, 7, 0])) + tag(37, u16(21)) + tag(1))
 (out/'interactive-placeholder-demo.swf').write_bytes(swf(movie(interactive_demo)))
+button2_condition = tag(34, u16(22) + bytes([0, 0, 0, 4, 0, 1, 0, 6, 0, 0, 0])) + tag(1)
+(out/'button2-condition-demo.swf').write_bytes(swf(movie(button2_condition)))
 # PlaceObject2 clip-action payload preservation. The payload is intentionally
 # opaque here; execution is a later runtime feature.
 clip_action = tag(9, bytes([24, 34, 52])) + tag(26, bytes([128]) + u16(1) + bytes([6, 0])) + tag(1)

@@ -1430,6 +1430,10 @@ int main(int argc, char **argv) {
         check(s.movie->buttonActionRecords.value(40).size() == 1 &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "Event display fixture was not parsed or rendered");
+        s.open(dir + "/button2-condition-demo.swf");
+        check(!s.movie->buttonActionSets.value(22).isEmpty() &&
+                  (s.movie->buttonActionSets.value(22).front().eventFlags & 8u),
+              "DefineButton2 condition mask was not decoded");
         bool badBitmap = false;
         try {
             s.open(dir + "/bad-bitmap-demo.swf");
