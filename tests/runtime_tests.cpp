@@ -1201,7 +1201,9 @@ int main(int argc, char **argv) {
                   nsr::avmNumber(s.avm2GlobalProperty(0, "value")) == 42.,
               "SWF-backed AVM2 property resolution or caught exception failed");
         s.open(dir + "/avm2-compatibility-alias-demo.swf");
-        check(s.playable && nsr::avmTruthy(s.avm2GlobalProperty(0, "aliasResolved")),
+        check(s.playable && nsr::avmTruthy(s.avm2GlobalProperty(0, "aliasNet")) &&
+                  nsr::avmTruthy(s.avm2GlobalProperty(0, "aliasGeom")) &&
+                  nsr::avmTruthy(s.avm2GlobalProperty(0, "aliasStatus")),
               "SWF-backed portable compatibility alias lookup failed");
         s.open(dir + "/symbolclass-demo.swf");
         check(s.playable && s.movie->documentClass == "DemoRoot",

@@ -22,7 +22,7 @@ Remaining runtime work
 [ ] Complete full morph edge topology matching beyond the tested style-change, unequal/open, and clipped fill cases; malformed edge streams still need broader recovery coverage.
 [x] Complete keyboard focus capture and tab-order semantics; focused-target routing, forward/reverse traversal, and global fallback are implemented.
 [ ] Expand platform codec support beyond MP3/PCM and connect runtime SoundChannel starts/stops to the backend mixer; concurrent metadata and launcher preview mixing are implemented.
-[ ] Implement behavior-specific APIs for portable media, network, geometry, and status-event aliases; class aliases are present.
+[ ] Implement behavior-specific APIs for portable media, network, geometry, and status-event aliases; qualified class aliases are present and tested.
 [ ] Reduce Bubble Tanks rejected-method coverage and verify first movement, shooting, and full gameplay/progress behavior.
 
 Remaining test work
@@ -37,7 +37,7 @@ Remaining test work
 [x] Add morph fixtures for style-change and clipped bitmap combinations; unequal/open topology and clipped gradients are covered.
 [x] Add generated input fixtures for button transitions driven by real SWF events; ClipAction key-down/key-up dispatch, repeat behavior, and direct tab traversal are covered.
 [ ] Add backend audio tests for actual decoded playback and device mixing; concurrent channels, SoundChannel transforms, and unsupported-codec classification are covered.
-[x] Add a SWF-backed compatibility fixture for qualified network aliases; direct media, geometry, and StatusEvent alias coverage remains.
+[x] Add a SWF-backed compatibility fixture for qualified network, geometry, and StatusEvent aliases; direct behavior-specific API coverage remains.
 [ ] Expand the generated corpus with larger AVM1/AVM2 programs, nested timelines, save-state checkpoints, and additional malformed resources.
 [ ] Expand Bubble Tanks checks beyond loading/rendering into movement, shooting, collision, stage transitions, and progress behavior.
 

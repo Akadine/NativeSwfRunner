@@ -94,13 +94,17 @@ def compatibility_alias_abc():
     # global object so the normal SWF startup path can assert the lookup.
     a = u16(16) + u16(46)
     a += bytes([0, 0, 0])
-    a += bytes([4]) + var(9) + b'flash.net' + var(9) + b'URLStream' + var(13) + b'aliasResolved'
-    a += bytes([3, 0x16, 1, 0x16, 0])
+    strings = [b'flash.net', b'URLStream', b'flash.geom', b'Point', b'flash.events', b'StatusEvent',
+               b'aliasNet', b'aliasGeom', b'aliasStatus']
+    a += bytes([len(strings) + 1]) + b''.join(var(len(value)) + value for value in strings)
+    a += bytes([4, 0x16, 1, 0x16, 3, 0x16, 5])
     a += bytes([1])
-    a += bytes([3, 7, 1, 2, 7, 2, 3])
+    a += bytes([7, 7, 1, 2, 7, 2, 4, 7, 3, 6, 7, 0, 7, 7, 0, 8, 7, 0, 9])
     a += bytes([1, 0, 0, 0, 0])
     a += bytes([0, 0, 1, 0, 0])
-    code = bytes([0xd0, 0x60, 1, 0x61, 2, 0x47])
+    code = bytes([0xd0, 0x60, 1, 0x61, 4,
+                  0xd0, 0x60, 2, 0x61, 5,
+                  0xd0, 0x60, 3, 0x61, 6, 0x47])
     a += bytes([1, 0, 2, 1, 1, 1, len(code)]) + code + bytes([0, 0])
     return a
 (out/'numeric.abc').write_bytes(abc())
