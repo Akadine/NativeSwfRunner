@@ -95,6 +95,9 @@ Remaining runtime work
 [ ] Implement PlaceObject3 advanced flags, including filter lists, bitmap cache metadata, class/image metadata, and safe ordering (208 scan hits).
 [ ] Harden ClipAction and button-action decoding for truncated and producer-specific records (149 scan hits).
 [ ] Complete morph rendering fallback for unsupported fill styles and edge topology (512 scan hits).
+[ ] Support multiple morph fill-style records while preserving per-edge style selection.
+[ ] Add bounded interpolation for morph bitmap/gradient styles mixed with additional fills.
+[ ] Diagnose and recover incomplete morph edge streams without treating valid bounds as a full render.
 [ ] Reduce startup/probe timeout failures through bounded lazy execution and per-method budgets (157 scan hits).
 
 The next built-in audit target is broader string and collection method coverage;
