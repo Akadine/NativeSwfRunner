@@ -1128,6 +1128,30 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 bytes->set("bytesAvailable", double(data->size()) - avmNumber(bytes->get("position")));
                 return 0.;
             }));
+            const auto updateLength = [bytes, data] {
+                bytes->set("length", double(data->size()));
+                bytes->set("bytesAvailable", double(data->size()) -
+                                                   avmNumber(bytes->get("position")));
+            };
+            bytes->set("writeBoolean", AvmFunction([data, updateLength](const std::vector<double> &v) {
+                data->push_back(uint8_t(!v.empty() && v.front() != 0.));
+                updateLength();
+                return 0.;
+            }));
+            bytes->set("writeShort", AvmFunction([data, updateLength](const std::vector<double> &v) {
+                const auto value = int16_t(v.empty() ? 0 : int(v.front()));
+                data->push_back(uint8_t(value));
+                data->push_back(uint8_t(value >> 8));
+                updateLength();
+                return 0.;
+            }));
+            bytes->set("writeInt", AvmFunction([data, updateLength](const std::vector<double> &v) {
+                const auto value = int32_t(v.empty() ? 0 : int(v.front()));
+                for (int i = 0; i < 4; ++i)
+                    data->push_back(uint8_t(uint32_t(value) >> (8 * i)));
+                updateLength();
+                return 0.;
+            }));
             bytes->set("readUnsignedByte", AvmFunction([bytes, data](const std::vector<double> &) {
                 auto position = size_t(std::max(0., avmNumber(bytes->get("position"))));
                 if (position >= data->size())
@@ -1135,6 +1159,32 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 bytes->set("position", double(position + 1));
                 bytes->set("bytesAvailable", double(data->size() - position - 1));
                 return double((*data)[position]);
+            }));
+            bytes->set("readBoolean", AvmFunction([bytes, data](const std::vector<double> &) {
+                const auto position = size_t(std::max(0., avmNumber(bytes->get("position"))));
+                if (position >= data->size()) return 0.;
+                bytes->set("position", double(position + 1));
+                bytes->set("bytesAvailable", double(data->size() - position - 1));
+                return (*data)[position] != 0 ? 1. : 0.;
+            }));
+            bytes->set("readShort", AvmFunction([bytes, data](const std::vector<double> &) {
+                const auto position = size_t(std::max(0., avmNumber(bytes->get("position"))));
+                if (position + 2 > data->size()) return 0.;
+                const auto value = int16_t(uint16_t((*data)[position]) |
+                                           (uint16_t((*data)[position + 1]) << 8));
+                bytes->set("position", double(position + 2));
+                bytes->set("bytesAvailable", double(data->size() - position - 2));
+                return double(value);
+            }));
+            bytes->set("readInt", AvmFunction([bytes, data](const std::vector<double> &) {
+                const auto position = size_t(std::max(0., avmNumber(bytes->get("position"))));
+                if (position + 4 > data->size()) return 0.;
+                uint32_t value = 0;
+                for (int i = 0; i < 4; ++i)
+                    value |= uint32_t(uint8_t((*data)[position + i])) << (8 * i);
+                bytes->set("position", double(position + 4));
+                bytes->set("bytesAvailable", double(data->size() - position - 4));
+                return double(int32_t(value));
             }));
             bytes->set("clear", AvmFunction([bytes, data](const std::vector<double> &) {
                 data->clear();

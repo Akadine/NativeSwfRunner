@@ -856,6 +856,14 @@ int main(int argc, char **argv) {
                       nsr::avmNumber(nsr::avmCall(byteArray->get("readUnsignedByte"), {})) == 7. &&
                       nsr::avmNumber(byteArray->get("bytesAvailable")) == 0.,
                   "ByteArray read behavior failed");
+            nsr::avmCall(byteArray->get("clear"), {});
+            nsr::avmCall(byteArray->get("writeBoolean"), {1.});
+            nsr::avmCall(byteArray->get("writeShort"), {-1234.});
+            nsr::avmCall(byteArray->get("writeInt"), {-123456.});
+            check(nsr::avmNumber(nsr::avmCall(byteArray->get("readBoolean"), {})) == 1. &&
+                      nsr::avmNumber(nsr::avmCall(byteArray->get("readShort"), {})) == -1234. &&
+                      nsr::avmNumber(nsr::avmCall(byteArray->get("readInt"), {})) == -123456.,
+                  "ByteArray numeric primitive behavior failed");
             auto matrixAbc = abc;
             matrixAbc.names.resize(2);
             matrixAbc.names[1] = "flash.geom::Matrix";

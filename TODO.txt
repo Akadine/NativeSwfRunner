@@ -49,6 +49,7 @@ Verified baseline
 [x] SceneAndFrameLabelData, Metadata, and DefineFontName tags are retained for timeline navigation and loader/font metadata.
 [x] DefineScalingGrid bounds are parsed and retained for nine-slice-aware display extensions.
 [x] DefineFontAlignZones and CSMTextSettings metadata are retained for embedded-font and text-rendering compatibility.
+[x] ByteArray supports boolean, signed 16-bit, and signed 32-bit little-endian primitive read/write operations with bounds-safe position tracking.
 [x] Uncompressed SoundStream codec variants are normalized to PCM WAV payloads for backend playback; encoded MP3 streams remain decoder-owned.
 
 Archive scan findings (956 local SWFs)
