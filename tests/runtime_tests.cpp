@@ -1769,6 +1769,11 @@ int main(int argc, char **argv) {
                   nsr::avmTruthy(s.avm2GlobalProperty(0, "aliasGeom")) &&
                   nsr::avmTruthy(s.avm2GlobalProperty(0, "aliasStatus")),
               "SWF-backed portable compatibility alias lookup failed");
+        s.open(dir + "/avm2-builtins-demo.swf");
+        check(s.playable && nsr::avmTruthy(s.avm2GlobalProperty(0, "aliasNet")) &&
+                  nsr::avmTruthy(s.avm2GlobalProperty(0, "aliasGeom")) &&
+                  nsr::avmTruthy(s.avm2GlobalProperty(0, "aliasStatus")),
+              "Generated AVM2 built-in compatibility fixture failed");
         s.open(dir + "/avm2-rethrow-demo.swf");
         check(s.playable && nsr::avmTruthy(s.avm2GlobalProperty(0, "rethrow")),
               "SWF-backed nested rethrow handler failed");
@@ -1790,6 +1795,8 @@ int main(int argc, char **argv) {
         check(s.playable && s.movie->frameSounds.value(0).contains(7) &&
                   s.movie->streamSounds.size() == 1 &&
                   s.movie->streamSounds.front().data == QByteArray("pcm-stream-block") &&
+                  s.movie->streamSounds.front().format == "PCM LE" &&
+                  nsr::audioPayload(s.movie->streamSounds.front()).startsWith("RIFF" ) &&
                   std::any_of(s.movie->assets.cbegin(), s.movie->assets.cend(),
                               [](const nsr::Asset &asset) { return asset.kind == "SoundStream"; }),
               "Timeline sound and stream metadata was not retained");
@@ -1844,6 +1851,10 @@ int main(int argc, char **argv) {
             badSound = true;
         }
         check(badSound, "Malformed sound demo was accepted");
+        s.open(dir + "/unsupported-tag-matrix.swf");
+        check(!s.playable && s.movie->warnings.join(" ").contains("Tag 91") &&
+                  s.movie->warnings.size() <= 16,
+              "Unsupported tag matrix was not bounded and explicitly diagnosed");
         s.open(dir + "/display-list-demo.swf");
         check(s.playable && s.movie->swf.frames == 2, "Display-list demo not playable");
         check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235),
