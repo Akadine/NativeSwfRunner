@@ -52,7 +52,7 @@ Verified baseline
 [x] ByteArray supports boolean, signed 16-bit, and signed 32-bit little-endian primitive read/write operations with bounds-safe position tracking.
 [x] Uncompressed SoundStream codec variants are normalized to PCM WAV payloads for backend playback; encoded MP3 streams remain decoder-owned.
 
-Archive scan findings (956 local SWFs)
+Archive scan findings (968 local SWFs)
 --------------------------------------
 [x] Most common unsupported tag diagnostics are Tag 45 (320 files), Tag 15 (287), Tag 56 (142), and Tag 17 (93); these remain compatibility targets rather than bundled assets.
 [x] Most common rejected startup opcodes from the initial scan were 0xf1 (575 files) and 0x64 (92 files); both now have interpreter coverage and regression tests, and the follow-up scan no longer reports either opcode.
@@ -60,7 +60,7 @@ Archive scan findings (956 local SWFs)
 [x] Domain-memory and display-tree edge opcodes 0x22, 0x35, 0x3b, and 0x5b now have bounded interpreter fallbacks with regression coverage.
 [x] The follow-up archive scan no longer reports 0x22, 0x35, 0x3b, or 0x5b as unsupported opcodes.
 [x] Scalar domain-memory opcodes 0x38, 0x39, and 0x3d plus the optional decimal constant opcode 0x33 now have deterministic interpreter fallbacks; reserved 0x99 remains explicitly diagnosed.
-[x] The latest 956-file scan reports only reserved opcode 0x99 among the previously observed AVM2 opcode diagnostics.
+[x] The latest 968-file scan reports only reserved opcode 0x99 among the previously observed AVM2 opcode diagnostics.
 [x] Debug opcodes 0x00 and 0x01 now preserve startup execution, with bounded operand consumption for bkptline.
 
 Remaining runtime work
