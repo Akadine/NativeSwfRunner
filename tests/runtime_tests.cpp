@@ -795,6 +795,27 @@ int main(int argc, char **argv) {
             check(mapped && nsr::avmNumber(mapped->get("length")) == 3. &&
                       nsr::avmNumber(mapped->get("1")) == 4.,
                   "Array map callback method failed");
+            auto reduceAbc = abc;
+            reduceAbc.names.resize(2);
+            reduceAbc.names[1] = "reduce";
+            nsr::Avm2Interpreter reduceInterpreter(reduceAbc);
+            nsr::Body reduceBody;
+            reduceBody.locals = 4;
+            reduceBody.code = QByteArray::fromHex("d1d2d346010248");
+            auto sum = nsr::AvmFunction([](const std::vector<double> &values) {
+                return values.size() < 2 ? 0. : values[0] + values[1];
+            });
+            check(nsr::avmNumber(reduceInterpreter.run(reduceBody, {array, sum, 0.})) == 6.,
+                  "Array reduce callback method failed");
+            auto lastIndexAbc = abc;
+            lastIndexAbc.names.resize(2);
+            lastIndexAbc.names[1] = "lastIndexOf";
+            nsr::Avm2Interpreter lastIndexInterpreter(lastIndexAbc);
+            nsr::Body lastIndexBody;
+            lastIndexBody.locals = 3;
+            lastIndexBody.code = QByteArray::fromHex("d1d246010148");
+            check(nsr::avmNumber(lastIndexInterpreter.run(lastIndexBody, {array, 2.})) == 1.,
+                  "Array lastIndexOf method failed");
             auto textAbc = abc;
             textAbc.names.resize(2);
             textAbc.names[1] = "flash.text::TextField";

@@ -62,6 +62,7 @@ Verified baseline
 [x] AVM2 `Math` exposes `atan`, `asin`, `acos`, and `log10` alongside the existing deterministic numeric built-ins.
 [x] AVM2 global `parseInt` and `parseFloat` preserve string arguments and support explicit radix parsing for legacy startup code.
 [x] AVM2 Array compatibility supports callback-driven `map`, `filter`, `forEach`, `some`, and `every` methods through the generic interpreter call bridge.
+[x] AVM2 Array compatibility supports callback-driven `reduce`/`reduceRight` and reverse lookup with `lastIndexOf`, including bounded empty-array diagnostics.
 [x] Native compilation routes interpreter-supported `iffalse` (0x12), `inclocal` (0x92), and `urshift` (0xa7) methods through the generic executor with positive regression coverage.
 [x] Native compilation routes interpreter-supported `ifge` (0x14) methods through the generic executor with positive regression coverage.
 [x] AVM2 treats undocumented `verifypass` (0xf5) as a non stack-mutating compatibility marker with scoped diagnostics; unknown opcodes remain explicitly rejected.

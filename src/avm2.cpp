@@ -3154,12 +3154,42 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         (*object)->remove(QString::number(length - 1));
                         (*object)->set("length", double(length - 1));
                     }
+                } else if ((property == "reduce" || property == "reduceRight") && !args.empty()) {
+                    const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
+                    if (!length && args.size() < 2)
+                        fail("Array reduce of empty array with no initial value");
+                    const bool reverse = property == "reduceRight";
+                    size_t cursor = reverse ? length : 0;
+                    AvmValue accumulator;
+                    if (args.size() > 1)
+                        accumulator = args[1];
+                    else {
+                        cursor = reverse ? length - 1 : 1;
+                        accumulator = (*object)->get(QString::number(reverse ? length - 1 : 0));
+                    }
+                    while (reverse ? cursor > 0 : cursor < length) {
+                        const auto index = reverse ? cursor - 1 : cursor++;
+                        const auto value = (*object)->get(QString::number(index));
+                        accumulator = invokeAvmCall(args[0],
+                                                    {accumulator, value, double(index), AvmValue(*object)});
+                        if (reverse)
+                            cursor = index;
+                    }
+                    result = std::move(accumulator);
                 } else if (property == "indexOf" && !args.empty()) {
                     const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
                     result = -1.;
                     for (size_t i = 0; i < length; ++i)
                         if (avmString((*object)->get(QString::number(i))) == avmString(args[0])) {
                             result = double(i);
+                            break;
+                        }
+                } else if (property == "lastIndexOf" && !args.empty()) {
+                    const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
+                    result = -1.;
+                    for (size_t i = length; i > 0; --i)
+                        if (avmString((*object)->get(QString::number(i - 1))) == avmString(args[0])) {
+                            result = double(i - 1);
                             break;
                         }
                 } else if ((property == "forEach" || property == "map" ||
