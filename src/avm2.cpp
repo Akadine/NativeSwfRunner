@@ -2191,6 +2191,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             }
             case 0x02:
             case 0x09:
+            case 0xf0: // bkpt (debugger hint)
+            case 0xf1: // nop
                 break;
             case 0x49: { // constructsuper
                 Reader countReader(body.code.mid(pc));
@@ -2621,6 +2623,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 stack.emplace_back(scopes[index]);
                 break;
             }
+            case 0x64: // getglobalscope
+                stack.emplace_back(global);
+                break;
         case 0x5d:   // findpropstrict
         case 0x5e: { // findproperty
                 Reader reader(body.code.mid(pc));

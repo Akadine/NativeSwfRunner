@@ -241,6 +241,16 @@ int main(int argc, char **argv) {
             jumpBody.code = QByteArray::fromHex("242a1003000024002948");
             check(nsr::avmNumber(argumentsInterpreter.run(jumpBody)) == 42.,
                   "AVM2 opcode 0x10 branch did not reach its target");
+            nsr::Body nopBody;
+            nopBody.locals = 1;
+            nopBody.code = QByteArray::fromHex("f1242a48");
+            check(nsr::avmNumber(argumentsInterpreter.run(nopBody)) == 42.,
+                  "AVM2 nop opcode did not preserve execution");
+            nsr::Body globalScopeBody;
+            globalScopeBody.locals = 1;
+            globalScopeBody.code = QByteArray::fromHex("6448");
+            check(std::holds_alternative<nsr::AvmObjectPtr>(argumentsInterpreter.run(globalScopeBody)),
+                  "AVM2 getglobalscope did not return the global object");
             nsr::Body activationBody;
             activationBody.locals = 1;
             activationBody.code = QByteArray::fromHex("5747");

@@ -733,9 +733,8 @@ static llvm::Function *lower(const Abc &a, const Body &body, llvm::Module &mod,
                 returned = true;
                 break;
             }
-            case 0xf0:
-            case 0xf1:
-                r.var();
+            case 0xf0: // bkpt (debugger hint)
+            case 0xf1: // nop
                 break;
             case 0xef:
                 r.u8();

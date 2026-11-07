@@ -25,10 +25,15 @@ Verified baseline
 [x] A bounded external-corpus scanner inventories local SWFs without copying them into the repository and reports playable, timeline-only, inspect-error, and timeout results.
 [x] Session, worker, and inspection paths report explicit empty, interactive, timeline-only, and unsupported capability states.
 
+Archive scan findings (956 local SWFs)
+--------------------------------------
+[x] Most common unsupported tag diagnostics are Tag 45 (320 files), Tag 15 (287), Tag 56 (142), and Tag 17 (93); these remain compatibility targets rather than bundled assets.
+[x] Most common rejected startup opcodes from the initial scan were 0xf1 (575 files) and 0x64 (92 files); both now have interpreter coverage and regression tests, reducing rejected methods from 243 to 233 in the follow-up scan.
+
 Remaining runtime work
 ----------------------
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
-[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods.
+[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods; prioritize the next archive opcodes 0x06, 0x0b, 0x08, 0x0a, and 0x07.
 [ ] Add runtime support for the highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
 
 Remaining test work
