@@ -84,6 +84,10 @@ Remaining runtime work
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 12 rejected AVM2 methods.
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
 
+The next built-in audit target is broader string and collection method coverage;
+unsupported AVM2 opcodes 0xeb, 0xbe, and 0xdb remain explicit diagnostics until
+their producer/stack contracts are identified.
+
 Quality of life work
 --------------------
 [x] Launcher browser preserves SWF GAMES folder organization and shows per-game entries with optional sidecar icons.

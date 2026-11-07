@@ -2966,6 +2966,23 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         result = double(string->indexOf(avmString(args[0])));
                     else if (property == "lastIndexOf" && !args.empty())
                         result = double(string->lastIndexOf(avmString(args[0])));
+                    else if (property == "startsWith" && !args.empty())
+                        result = string->startsWith(avmString(args[0]));
+                    else if (property == "endsWith" && !args.empty())
+                        result = string->endsWith(avmString(args[0]));
+                    else if (property == "concat") {
+                        auto combined = *string;
+                        for (const auto &argument : args)
+                            combined += avmString(argument);
+                        result = std::move(combined);
+                    } else if (property == "slice") {
+                        const auto length = int(string->size());
+                        auto start = args.empty() ? 0 : int(avmNumber(args[0]));
+                        auto end = args.size() > 1 ? int(avmNumber(args[1])) : length;
+                        start = start < 0 ? std::max(0, length + start) : std::min(length, start);
+                        end = end < 0 ? std::max(0, length + end) : std::min(length, end);
+                        result = start < end ? string->mid(start, end - start) : QString();
+                    }
                     else if (property == "split") {
                         const auto separator = args.empty() ? QString() : avmString(args[0]);
                         const auto parts =

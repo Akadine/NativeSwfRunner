@@ -756,6 +756,25 @@ int main(int argc, char **argv) {
             stringBody.code = QByteArray::fromHex("2c0146010048");
             check(nsr::avmString(stringInterpreter.run(stringBody)) == "Bubble Tanks",
                   "String trim method failed");
+            auto stringBuiltins = abc;
+            stringBuiltins.names.resize(2);
+            stringBuiltins.names[1] = "concat";
+            stringBuiltins.strings = {QString(), QString("Bubble"), QString(" Tanks")};
+            nsr::Avm2Interpreter stringBuiltinInterpreter(stringBuiltins);
+            nsr::Body concatBody;
+            concatBody.locals = 1;
+            // "Bubble".concat(" Tanks")
+            concatBody.code = QByteArray::fromHex("2c012c0246010148");
+            check(nsr::avmString(stringBuiltinInterpreter.run(concatBody)) == "Bubble Tanks",
+                  "String concat method failed");
+            auto startsWith = stringBuiltins;
+            startsWith.names[1] = "startsWith";
+            nsr::Avm2Interpreter startsWithInterpreter(startsWith);
+            nsr::Body startsWithBody;
+            startsWithBody.locals = 1;
+            startsWithBody.code = QByteArray::fromHex("2c012c0146010148");
+            check(nsr::avmTruthy(startsWithInterpreter.run(startsWithBody)),
+                  "String startsWith method failed");
             auto textAbc = abc;
             textAbc.names.resize(2);
             textAbc.names[1] = "flash.text::TextField";
