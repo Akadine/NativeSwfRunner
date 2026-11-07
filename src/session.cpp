@@ -28,6 +28,9 @@ void Session::open(const QString &path) {
     logger.info(std::string("game artifact: ") +
                 (artifact.current && artifact.exists ? "current" : "missing or stale") +
                 " (launcher fallback active)");
+    logger.info(std::string("SWF compilation plan: ") +
+                (artifact.codeCurrent ? "validated and available" : "missing or stale") +
+                " (in-memory JIT remains authoritative)");
     auto next = Movie::load(path);
     auto jit = std::make_unique<NativeCompiler>();
     auto result = jit->compile(next->abc);
