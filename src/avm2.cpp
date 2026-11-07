@@ -2173,6 +2173,23 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         // global ACTIVATED flag. Preservation runs are offline, so expose the
         // compatibility state as enabled for every movie.
         global->set("ACTIVATED", true);
+        global->set("isNaN", AvmFunction([](const std::vector<double> &v) {
+            return v.empty() || std::isnan(v.front());
+        }));
+        global->set("isFinite", AvmFunction([](const std::vector<double> &v) {
+            return !v.empty() && std::isfinite(v.front());
+        }));
+        global->set("int", AvmFunction([](const std::vector<double> &v) {
+            if (v.empty() || !std::isfinite(v.front()))
+                return 0.;
+            return std::trunc(v.front());
+        }));
+        global->set("uint", AvmFunction([](const std::vector<double> &v) {
+            if (v.empty() || !std::isfinite(v.front()))
+                return 0.;
+            const auto value = std::fmod(std::trunc(v.front()), 4294967296.);
+            return value < 0. ? value + 4294967296. : value;
+        }));
         global->set("trace", AvmFunction([](const std::vector<double> &) { return 0.; }));
         global->set("getTimer", AvmFunction([this](const std::vector<double> &) {
                         return elapsedSeconds * 1000.;

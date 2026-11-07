@@ -300,6 +300,13 @@ int main(int argc, char **argv) {
             const auto activated = argumentsInterpreter.globalProperty("ACTIVATED");
             check(std::holds_alternative<bool>(activated) && std::get<bool>(activated),
                   "AVM2 compatibility ACTIVATED global was not enabled");
+            check(nsr::avmNumber(nsr::avmCall(argumentsInterpreter.globalProperty("int"), {-2.75})) == -2. &&
+                      nsr::avmNumber(nsr::avmCall(argumentsInterpreter.globalProperty("uint"), {-1.})) ==
+                          4294967295. &&
+                      nsr::avmTruthy(nsr::avmCall(argumentsInterpreter.globalProperty("isNaN"),
+                                                  {std::numeric_limits<double>::quiet_NaN()})) &&
+                      nsr::avmTruthy(nsr::avmCall(argumentsInterpreter.globalProperty("isFinite"), {4.5})),
+                  "AVM2 numeric global built-ins were not installed correctly");
             nsr::Body namespaceBody;
             namespaceBody.locals = 1;
             namespaceBody.code = QByteArray::fromHex("0600242a48");
