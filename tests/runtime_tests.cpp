@@ -1726,6 +1726,8 @@ int main(int argc, char **argv) {
               "Sound demo asset was not decoded");
         s.open(dir + "/sound-timeline-demo.swf");
         check(s.playable && s.movie->frameSounds.value(0).contains(7) &&
+                  s.movie->streamSounds.size() == 1 &&
+                  s.movie->streamSounds.front().data == QByteArray("pcm-stream-block") &&
                   std::any_of(s.movie->assets.cbegin(), s.movie->assets.cend(),
                               [](const nsr::Asset &asset) { return asset.kind == "SoundStream"; }),
               "Timeline sound and stream metadata was not retained");

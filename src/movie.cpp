@@ -538,6 +538,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
         fail("Sprite nesting limit exceeded");
     Timeline timeline;
     Frame frame;
+    std::optional<Sound> streamSound;
     bool end = false;
     while (r.remaining()) {
         auto h = r.u16();
@@ -853,21 +854,29 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
         }
         if (code == 18 || code == 45) { // SoundStreamHead / SoundStreamHead2
             // Keep stream headers loadable even when the platform decoder does
-            // not support the codec. The stream blocks remain optional data.
-            if (t.remaining() >= 4) {
-                t.u8(); // playback sound format/rate/size/type
-                const auto streamFlags = t.u8();
-                t.u16(); // sample count
-                if ((streamFlags >> 4) == 2 && t.remaining() >= 2)
-                    t.u16(); // latency seek for MP3 streams
-            }
-            assets.push_back({0, "SoundStream", code == 45 ? "SoundStreamHead2" : "SoundStreamHead"});
+            // not support the codec. Blocks are collected in order below.
+            if (t.remaining() < 4)
+                fail("Truncated SoundStreamHead");
+            t.u8(); // playback sound format/rate/size/type
+            const auto streamFlags = t.u8();
+            Sound stream;
+            stream.samples = t.u16();
+            stream.rate = 5512.5 * (1 << ((streamFlags >> 2) & 3));
+            stream.bits = (streamFlags & 2) ? 16 : 8;
+            stream.channels = (streamFlags & 1) ? 2 : 1;
+            const auto format = streamFlags >> 4;
+            stream.format = format == 2 ? "MP3" : format == 3 ? "PCM LE"
+                                                               : QString("codec %1").arg(format);
+            if (format == 2 && t.remaining() >= 2)
+                t.u16(); // latency seek
+            streamSound = std::move(stream);
             continue;
         }
         if (code == 19) { // SoundStreamBlock
-            // Blocks are consumed by the audio pipeline when stream support is
-            // enabled; accepting them here keeps unrelated timeline content
-            // playable and avoids a false unsupported-tag failure.
+            // Preserve encoded blocks for the audio pipeline. The stream
+            // decoder can later consume the exact concatenated payload.
+            if (streamSound)
+                streamSound->data.append(t.data);
             continue;
         }
         if (code == 46 || code == 84) {
@@ -1326,6 +1335,12 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
     }
     if (!end)
         fail("Missing nested End tag");
+    if (streamSound) {
+        streamSounds.push_back(std::move(*streamSound));
+        const auto &stream = streamSounds.back();
+        assets.push_back({0, "SoundStream",
+                          QString("%1 · %2 bytes").arg(stream.format).arg(stream.data.size())});
+    }
     return timeline;
 }
 void Movie::validateReferences() {

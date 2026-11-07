@@ -87,6 +87,9 @@ struct Movie {
     QMap<uint16_t, QImage> images;
     QMap<uint16_t, Timeline> sprites;
     QMap<uint16_t, Sound> sounds;
+    // Stream headers and their blocks are retained as a separate ordered
+    // payload. Decoding/scheduling remains an audio-backend concern.
+    QVector<Sound> streamSounds;
     QMap<uint16_t, QString> textAssets;
     QMap<uint16_t, QString> textContent;
     QMap<uint16_t, QString> fontNames;

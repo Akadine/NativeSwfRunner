@@ -197,7 +197,7 @@ sound = tag(14, u16(7) + bytes([0x30]) + u32(4) + bytes([0, 64, 128, 255]))
 (out/'sound-demo.swf').write_bytes(swf(movie(sound + base + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))
 # Timeline sound metadata must remain parseable even when no platform audio
 # backend is present. StartSound's SoundInfo is intentionally minimal here.
-sound_timeline = sound + tag(15, u16(7) + bytes([0])) + tag(45, bytes([0, 0, 1, 0]))
+sound_timeline = sound + tag(15, u16(7) + bytes([0])) + tag(45, bytes([0, 0, 1, 0])) + tag(19, b'pcm-stream-block')
 (out/'sound-timeline-demo.swf').write_bytes(
     swf(movie(sound_timeline + base + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))
 # DefineButtonSound contains four state-transition sound slots. The first
