@@ -39,11 +39,13 @@ Remaining runtime work
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods; prioritize remaining archive opcodes 0x38, 0x39, 0x3d, 0x33, and 0x99.
 [ ] Add runtime support for the highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
+[ ] Persist SWF-specific compiled code in a target- and source-hash-validated artifact; reload the original SWF at worker startup for images, sounds, and other assets.
 
 Remaining test work
 -------------------
 [ ] Add positive and negative Bubble Tanks fixtures/checkpoints for actual projectile collision outcomes, stage transitions, score/health changes, and progress persistence.
 [ ] Add regression fixtures for the next unsupported SWF tags and AVM2 built-ins selected from that matrix.
+[ ] Verify persistent compiled-artifact reuse, source-hash invalidation, target-ABI invalidation, and asset loading from the original SWF.
 
 Validation command
 ------------------

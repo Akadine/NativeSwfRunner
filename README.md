@@ -21,7 +21,7 @@ Use **File → Open SWF**, or drag a local SWF onto the window. Supported movies
 
 ## Compilation and save states
 
-Every open, restart, and state restore creates a new LLVM JIT and compiles supported ActionScript methods directly into memory. No compiled SWF code, generated C++, object files, or compilation cache is written to disk. Closing releases both native code and decoded assets. The application's ordinary CMake build files are separate from runtime SWF compilation.
+The runner is designed to persist the compiled ActionScript artifact between runs. Each artifact is tied to the source SWF SHA-256, target ABI, and compiler identity; a mismatch triggers recompilation. The artifact contains code only. At startup the worker reopens the original SWF and loads its images, sounds, and other resources from that source file. The current implementation still uses the in-memory JIT path while this persistent game-artifact format is completed.
 
 F5 saves state and F8 restores it while the movie is paused. States contain the source path and SHA-256, timeline tick, fractional frame time, speed, resolution, pause state, pause reason, queued input, timers, pending events, deterministic random state, AVM2 heap/display snapshots, retained event targets, and active sound-channel metadata. Unsupported movies can save a `timeline` state while paused, but cannot restore ActionScript gameplay objects. States do not contain compiled code.
 
