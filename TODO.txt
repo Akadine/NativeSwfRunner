@@ -61,6 +61,8 @@ Verified baseline
 [x] AVM2 runtime exposes deterministic numeric global built-ins `isNaN`, `isFinite`, `int`, and `uint` for legacy game startup code.
 [x] AVM2 `Math` exposes `atan`, `asin`, `acos`, and `log10` alongside the existing deterministic numeric built-ins.
 [x] AVM2 global `parseInt` and `parseFloat` preserve string arguments and support explicit radix parsing for legacy startup code.
+[x] Native compilation routes interpreter-supported `iffalse` (0x12), `inclocal` (0x92), and `urshift` (0xa7) methods through the generic executor with positive regression coverage.
+[x] Native compilation routes interpreter-supported `ifge` (0x14) methods through the generic executor with positive regression coverage.
 [x] AVM1 action execution exposes the same `ACTIVATED=true` global and supports bounded Push/GetVariable/SetVariable/If access for legacy purchase-gate checks.
 [x] Uncompressed SoundStream codec variants are normalized to PCM WAV payloads for backend playback; encoded MP3 streams remain decoder-owned.
 [x] MP3 SoundStreamBlock sample-count headers are stripped before backend handoff while the decoded sample count is retained.
@@ -69,16 +71,16 @@ Verified baseline
 [x] Legacy JPEG tables/bitmap tags 6 and 8 are combined and decoded for JPEG1-era assets.
 [x] Archive corpus scanning is repeatable against the user-owned local SWF collection and records malformed inputs, timeouts, capability state, and explicit AVM2 rejection diagnostics without copying binaries into the repository.
 
-Archive scan findings (1,284 local SWFs)
+Archive scan findings (1,308 local SWFs)
 --------------------------------------
-[x] Latest bounded scan: 54 playable, 420 timeline-only, 628 inspect-error, and 182 timeout results; 33 rejected AVM2 methods were reported across four files.
+[x] Latest bounded scan: 56 playable, 423 timeline-only, 637 inspect-error, and 192 timeout results; 22 rejected AVM2 methods were reported across four files.
 [x] Dominant inspect failures are truncated binary inputs (including 109 at byte 14 and 77 at byte 15), invalid SWF headers, length mismatches, and corrupted or oversized bitmap payloads.
-[x] Largest current runtime blockers are PlaceObject3 advanced flags (140 files), timeout-prone startup/probing (182 files), DefineText decode failures (420 files), and unsupported AVM2 opcodes 0xf5, 0xeb, 0xa7, 0x12, 0x9a, 0xbe, 0x92, and 0xdb.
+[x] Largest current runtime blockers are PlaceObject3 advanced flags (144 files), timeout-prone startup/probing (192 files), DefineText decode failures (424 files), and unsupported AVM2 opcodes 0xf5, 0xeb, 0xbe, and 0xdb.
 
 Remaining runtime work
 ----------------------
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
-[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 33 rejected AVM2 methods.
+[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 22 rejected AVM2 methods.
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
 
 Quality of life work

@@ -815,7 +815,13 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
                 // edges. The interpreter already implements signed jump
                 // offsets, so route opcode 0x10 methods there rather than
                 // rejecting otherwise valid Bubble Tanks control flow.
-                const auto interpretedOpcode = reason.contains("Unsupported opcode 0x10") ||
+                const auto interpretedOpcode =
+                    reason.contains("Unsupported opcode 0x10") ||
+                    reason.contains("Unsupported interpreted opcode 0x10") ||
+                    reason.contains("Unsupported opcode 0x12") ||
+                    reason.contains("Unsupported interpreted opcode 0x12") ||
+                    reason.contains("Unsupported opcode 0x14") ||
+                    reason.contains("Unsupported interpreted opcode 0x14") ||
                                                reason.contains("Unsupported opcode 0x20") ||
                                                reason.contains("Unsupported opcode 0x21") ||
                                                reason.contains("Unsupported opcode 0x03") ||
@@ -843,7 +849,11 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
                                                reason.contains("Unsupported opcode 0x46") ||
                                                reason.contains("Unsupported opcode 0x5d") ||
                                                reason.contains("Unsupported opcode 0x60") ||
-                                               reason.contains("Unsupported opcode 0x66");
+                                               reason.contains("Unsupported opcode 0x66") ||
+                                               reason.contains("Unsupported opcode 0x92") ||
+                                               reason.contains("Unsupported interpreted opcode 0x92") ||
+                                               reason.contains("Unsupported opcode 0xa7") ||
+                                               reason.contains("Unsupported interpreted opcode 0xa7");
                 if (interpretedOpcode || nonNumericType(method.result) ||
                     std::any_of(method.params.cbegin(), method.params.cend(), nonNumericType)) {
                     impl->generic[{index, body.method}] = {body, index};

@@ -13,20 +13,20 @@ The scanner recursively finds `.swf` files, runs `--inspect` in an offscreen
 process, applies a per-file timeout, and reports `playable`, `timeline-only`,
 `inspect-error`, or `timeout` without copying or modifying the source files.
 
-The current local archive snapshot contains 1,284 SWFs:
+The current local archive snapshot contains 1,308 SWFs:
 
 | Result | Count |
 | --- | ---: |
-| Playable | 54 |
-| Timeline-only | 420 |
-| Inspect error | 628 |
-| Timeout | 182 |
+| Playable | 56 |
+| Timeline-only | 423 |
+| Inspect error | 637 |
+| Timeout | 192 |
 
-The inspection output included 33 rejected methods across four files. The
-largest current blockers are PlaceObject3 advanced flags (140 files),
-timeout-prone startup/probing (182 files), DefineText decode failures (420
-files), and unsupported AVM2 opcodes 0xf5, 0xeb, 0xa7, 0x12, 0x9a, 0xbe, 0x92,
-and 0xdb. Malformed inputs remain common: truncated binary data, invalid
+The inspection output included 22 rejected methods across four files. The
+largest current blockers are PlaceObject3 advanced flags (144 files),
+timeout-prone startup/probing (192 files), DefineText decode failures (424
+files), and unsupported AVM2 opcodes 0xf5, 0xeb, 0xbe, and 0xdb. Malformed
+inputs remain common: truncated binary data, invalid
 headers, length mismatches, and corrupted bitmap payloads. Counts vary slightly
 with the per-file timeout because some movies probe large or malformed startup
 code. These figures are a compatibility baseline, not a claim that the archive

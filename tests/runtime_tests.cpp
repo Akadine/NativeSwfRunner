@@ -1656,7 +1656,11 @@ int main(int argc, char **argv) {
             QByteArray::fromHex("240124023a29242a48"), // si8
             QByteArray::fromHex("5e0029242a48"), // findproperty
             QByteArray::fromHex("24012402a529242a48"), // lshift/bitwise family
-            QByteArray::fromHex("24012402a82948") // bitand, then return
+            QByteArray::fromHex("24012402a82948"), // bitand, then return
+            QByteArray::fromHex("2712000000242a48"), // iffalse
+            QByteArray::fromHex("2401240214000000242a48"), // ifge
+            QByteArray::fromHex("9201242a48"), // inclocal
+            QByteArray::fromHex("24012402a7242a48") // urshift
         };
         for (size_t coverageIndex = 0; coverageIndex < interpreterCoverage.size(); ++coverageIndex) {
             const auto &code = interpreterCoverage[coverageIndex];
