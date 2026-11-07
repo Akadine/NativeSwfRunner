@@ -13,6 +13,8 @@ cd ~/GithubProjects/NativeSwfRunner
 
 `run.sh` uses the existing `fedora` Distrobox container, where the dependencies are installed. Paths supplied to the runner may be absolute. The game files under `/run/media/Spidey1980/Data/Games` are read without modification.
 
+The optional `SWF GAMES/` directory is a local library and is ignored by Git. Add only SWFs you have permission to use; the project does not redistribute downloaded game files.
+
 Use **File → Open SWF**, or drag a local SWF onto the window. Supported movies start automatically. Space pauses/resumes; N steps a frame; Ctrl+R restarts. Double-click an asset to inspect a shape/bitmap/sprite or preview an MP3 sound. Unsupported games remain paused; **Run → Preview timeline without scripts** is explicitly a preview, not gameplay.
 
 **Options → Render resolution** sets the internal render image independently of the window size. **Options → Speed** controls timeline advancement. **Help** contains a tutorial and About information.
