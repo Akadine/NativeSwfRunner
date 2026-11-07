@@ -1570,6 +1570,16 @@ int main(int argc, char **argv) {
                   "Compilation manifest did not retain SWF method bytecode");
             check(!artifacts.readCompilationPlan(dir + "/avm2-demo.swf").isEmpty(),
                   "Validated compilation plan could not be loaded");
+            // Session startup consumes the validated serialized method bodies
+            // while Movie::load still supplies the original SWF assets.
+            nsr::GameArtifactManager defaultArtifacts;
+            defaultArtifacts.recordCompilation(dir + "/avm2-demo.swf", compilationManifest,
+                                               codeMovie->abc);
+            nsr::Session persistedSession;
+            persistedSession.open(dir + "/avm2-demo.swf");
+            check(persistedSession.compilationPlanLoaded && persistedSession.movie &&
+                      !persistedSession.movie->assets.empty(),
+                  "Session did not reload validated code while retaining SWF assets");
             auto bytecodeTampered = codeObject;
             auto methodArray = bytecodeTampered.value("methods").toArray();
             auto methodObject = methodArray.at(0).toObject();

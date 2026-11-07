@@ -10,7 +10,38 @@
 #include <QSaveFile>
 #include <cmath>
 #include <iterator>
+#include <QJsonArray>
 namespace nsr {
+static bool restoreCompilationPlan(const QJsonObject &plan, std::vector<Abc> &files) {
+    if (plan.isEmpty() || !plan.value("methods").isArray())
+        return false;
+    const auto methods = plan.value("methods").toArray();
+    size_t bodyCount = 0;
+    for (const auto &file : files)
+        bodyCount += file.bodies.size();
+    if (methods.size() != int(bodyCount))
+        return false;
+    for (const auto &value : methods) {
+        const auto object = value.toObject();
+        const auto abc = object.value("abc").toInt(-1);
+        const auto method = object.value("method").toInt(-1);
+        if (abc < 0 || abc >= int(files.size()) || method < 0)
+            return false;
+        auto body = std::find_if(files[size_t(abc)].bodies.begin(), files[size_t(abc)].bodies.end(),
+                                 [method](const Body &candidate) {
+                                     return candidate.method == uint32_t(method);
+                                 });
+        if (body == files[size_t(abc)].bodies.end())
+            return false;
+        const auto encoded = object.value("code").toString();
+        const auto code = QByteArray::fromBase64(encoded.toLatin1());
+        if (encoded.isEmpty() || code.isEmpty())
+            return false;
+        body->code = code;
+    }
+    return true;
+}
+
 QString Session::capabilityState() const {
     if (!movie)
         return "empty";
@@ -32,9 +63,16 @@ void Session::open(const QString &path) {
                 (artifact.codeCurrent ? "validated and available" : "missing or stale") +
                 " (in-memory JIT remains authoritative)");
     auto next = Movie::load(path);
+    auto persistedFiles = next->abc;
+    const auto persistedPlan = artifact.codeCurrent
+                                   ? GameArtifactManager().readCompilationPlan(path)
+                                   : QJsonObject{};
+    const bool loadedPlan = restoreCompilationPlan(persistedPlan, persistedFiles);
+    logger.info(std::string("SWF code artifact: ") +
+                (loadedPlan ? "validated serialized methods loaded" : "fresh method compilation"));
     auto jit = std::make_unique<NativeCompiler>();
-    auto result = jit->compile(next->abc);
-    GameArtifactManager().recordCompilation(path, result, next->abc);
+    auto result = jit->compile(loadedPlan ? persistedFiles : next->abc);
+    GameArtifactManager().recordCompilation(path, result, loadedPlan ? persistedFiles : next->abc);
     bool allowed = next->complete;
     bool avm2StartupReady = true;
     size_t avm2Probed = 0;
@@ -130,6 +168,7 @@ void Session::open(const QString &path) {
     timers.clear();
     compiler = std::move(jit);
     compilation = std::move(result);
+    compilationPlanLoaded = loadedPlan;
     tick = 0;
     fractional = 0;
     // Input state belongs to the loaded movie. Do not carry a held pointer
@@ -162,6 +201,7 @@ void Session::close() {
     timers.clear();
     movie.reset();
     compilation = {};
+    compilationPlanLoaded = false;
     tick = 0;
     fractional = 0;
     paused = true;

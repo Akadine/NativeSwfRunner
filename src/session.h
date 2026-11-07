@@ -22,6 +22,9 @@ class Session {
     double speed = 1;
     QSize resolution{650, 550};
     bool paused = true, playable = false;
+    // True when a validated SWF-specific serialized method plan was loaded
+    // before compiling the current runtime. Assets always come from movie.
+    bool compilationPlanLoaded = false;
     bool focused = true;
     bool pointerPressed = false;
     PauseReason pauseReason = PauseReason::Startup;
