@@ -1806,6 +1806,15 @@ int main(int argc, char **argv) {
                               return event.action == "start" && event.assetId == 7;
                           }),
               "StartSound did not dispatch a timeline sound event");
+        s.open(dir + "/sound-stream-mp3-demo.swf");
+        check(s.playable && s.movie->streamSounds.size() == 1 &&
+                  s.movie->streamSounds.front().format == "MP3" &&
+                  s.movie->streamSounds.front().data ==
+                      QByteArray::fromHex("fffb906473747265616d") &&
+                  nsr::isPlayableSoundFormat(s.movie->streamSounds.front().format) &&
+                  nsr::audioPayload(s.movie->streamSounds.front()) ==
+                      s.movie->streamSounds.front().data,
+              "Non-PCM streamed audio was not preserved for decoder/backend handoff");
         nsr::Session soundStateSession;
         soundStateSession.open(dir + "/sound-timeline-demo.swf");
         soundStateSession.pause();
@@ -1853,6 +1862,7 @@ int main(int argc, char **argv) {
         check(badSound, "Malformed sound demo was accepted");
         s.open(dir + "/unsupported-tag-matrix.swf");
         check(!s.playable && s.movie->warnings.join(" ").contains("Tag 91") &&
+                  s.movie->warnings.join(" ").contains("Tag 999") &&
                   s.movie->warnings.size() <= 16,
               "Unsupported tag matrix was not bounded and explicitly diagnosed");
         s.open(dir + "/display-list-demo.swf");

@@ -42,7 +42,7 @@ Verified baseline
 [x] Runnable manifests resolve the original SWF beside the artifact/state when its recorded path is unavailable.
 [x] Worker launches resolve and hash-check `.nsr-run` inputs before loading original-SWF assets, and report the resolved asset source.
 [x] Worker protocol regression coverage exercises both raw SWF and generated `.nsr-run` launches.
-[x] Generated regression fixtures cover unsupported tag diagnostics, AVM2 built-in compatibility aliases, and PCM streamed payload conversion to WAV.
+[x] Generated regression fixtures cover unsupported tag diagnostics, AVM2 built-in compatibility aliases, and PCM/non-PCM streamed payload handoff to decoder backends.
 
 Archive scan findings (956 local SWFs)
 --------------------------------------
@@ -65,7 +65,7 @@ Remaining runtime work
 Remaining test work
 -------------------
 [ ] Add positive and negative Bubble Tanks fixtures/checkpoints for actual projectile collision outcomes, stage transitions, score/health changes, and progress persistence.
-[ ] Add regression fixtures for remaining unsupported SWF tags and AVM2 built-ins selected from that matrix, including non-PCM streamed-audio decoder/backend behavior.
+[ ] Verify actual non-PCM streamed-audio decoder/backend fallback behavior beyond encoded-payload handoff, including deterministic failure for unavailable codecs.
 [ ] Verify persistent compiled-artifact reuse, source-hash invalidation, target-ABI invalidation, and full asset loading from the original SWF in worker execution.
 
 Validation command

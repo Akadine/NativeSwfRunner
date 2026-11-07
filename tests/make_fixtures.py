@@ -210,8 +210,14 @@ button_sound = sound + tag(17, u16(2) + u16(7) + bytes([0x04]) + u16(2) +
 bad_button_sound = sound + tag(17, u16(2) + u16(7) + bytes([0x08, 33]))
 (out/'bad-button-sound-demo.swf').write_bytes(swf(movie(bad_button_sound)))
 # Recognized but unsupported tag forms remain a bounded negative fixture.
-unsupported_tag_matrix = tag(91, b'')
+unsupported_tag_matrix = (tag(73, b'') + tag(74, b'') + tag(77, b'') +
+                          tag(91, b'') + tag(999, b'future'))
 (out/'unsupported-tag-matrix.swf').write_bytes(swf(movie(unsupported_tag_matrix + tag(1))))
+# Non-PCM stream data remains encoded until the platform decoder takes it.
+# The payload is intentionally short/invalid so tests exercise safe decoder
+# fallback without bundling copyrighted audio.
+mp3_stream = tag(45, bytes([0, 0x20, 1, 0, 0, 0])) + tag(19, b'\xff\xfb\x90\x64stream')
+(out/'sound-stream-mp3-demo.swf').write_bytes(swf(movie(mp3_stream + base + tag(1))))
 sound_multi = (tag(14, u16(8) + bytes([0x30]) + u32(2) + bytes([0, 255])) +
                tag(14, u16(9) + bytes([0x20]) + u32(2) + bytes([0x11, 0x22])))
 (out/'sound-multi-demo.swf').write_bytes(
