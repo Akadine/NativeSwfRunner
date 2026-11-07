@@ -1866,6 +1866,11 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
 QImage Movie::render(uint64_t tick, QSize size, int asset) const {
     if (size.width() < 1 || size.height() < 1 || int64_t(size.width()) * size.height() > 16777216)
         fail("Invalid render resolution");
+    if (placementCacheSourceHash != hash || placementCacheSize != size) {
+        placementBitmapCache.clear();
+        placementCacheSourceHash = hash;
+        placementCacheSize = size;
+    }
     renderBudget = 20000;
     QImage image(size, QImage::Format_ARGB32_Premultiplied);
     auto frameBackground = background;
