@@ -1795,8 +1795,13 @@ int main(int argc, char **argv) {
         {
             const auto repoRoot = QDir(dir).absoluteFilePath("../..");
             const auto bubblePath = QDir(repoRoot).filePath("SWFs/bubble-tanks-tower-d-13734.swf");
+            const auto bubbleLog = nsr::Logger::global().scoped("tests.bubble");
+            const auto bubbleLogPath = qEnvironmentVariable("NSR_TEST_LOG");
+            if (!bubbleLogPath.isEmpty())
+                bubbleLog.setFile(bubbleLogPath.toStdString());
+            bubbleLog.debug("candidate=" + bubblePath.toStdString() +
+                            " exists=" + std::to_string(QFile::exists(bubblePath) ? 1 : 0));
             if (QFile::exists(bubblePath)) {
-                const auto bubbleLog = nsr::Logger::global().scoped("tests.bubble");
                 nsr::Session bubble;
                 bubble.open(bubblePath);
                 bubbleLog.info("opened Bubble Tanks SWF");
@@ -1811,9 +1816,18 @@ int main(int argc, char **argv) {
                                     " children=" + std::to_string((*stage)->childCount()));
                 const auto rootValue = bubble.avm2GlobalProperty(0, "root");
                 if (const auto root = std::get_if<nsr::AvmObjectPtr>(&rootValue);
-                    root && *root)
+                    root && *root) {
                     bubbleLog.debug("root properties=" + (*root)->propertyNames().join(',').toStdString() +
-                                    " children=" + std::to_string((*root)->childCount()));
+                                    " children=" + std::to_string((*root)->childCount()) +
+                                    " currentFrame=" + std::to_string(nsr::avmNumber((*root)->get("currentFrame"))));
+                    for (const auto &name : (*root)->propertyNames()) {
+                        const auto value = (*root)->get(name);
+                        if (std::holds_alternative<double>(value) ||
+                            std::holds_alternative<QString>(value))
+                            bubbleLog.debug("root." + name.toStdString() + "=" +
+                                            nsr::avmString(value).toStdString());
+                    }
+                }
                 check(bubble.movie && bubble.playable, "Bubble Tanks did not open as playable");
                 check(bubble.compilation.rejected < int(bubble.movie->abc.front().bodies.size()),
                       "Bubble Tanks compatibility regression rejected every method");
@@ -1911,6 +1925,8 @@ int main(int argc, char **argv) {
                 check(!bubble.movie->render(bubble.tick, bubble.resolution).isNull(),
                       "Bubble Tanks stage restart render failed");
             }
+            if (!bubbleLogPath.isEmpty())
+                bubbleLog.closeFile();
         }
         s.open(dir + "/clip-action-demo.swf");
         check(s.movie->clipActions.contains(1) &&
@@ -1935,6 +1951,9 @@ int main(int argc, char **argv) {
             check(actionSession.executeActionRecords(navigation) && actionSession.tick == 4 &&
                       !actionSession.paused,
                   "Decoded AVM1 navigation actions did not execute outside frame scripts");
+            const auto reserved = nsr::Movie::decodeActionRecords(QByteArray::fromHex("0100"));
+            check(actionSession.executeActionRecords(reserved),
+                  "Reserved AVM1 button no-op action aborted input processing");
         }
         s.open(dir + "/text-placeholder-demo.swf");
         check(!s.playable && s.paused &&

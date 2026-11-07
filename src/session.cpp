@@ -189,6 +189,8 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records) {
         const auto opcode = record.opcode;
         const auto &payload = record.payload;
         switch (opcode) {
+        case 0x01: // reserved/no-op action emitted by some button records
+            break;
         case 0x04: ++tick; break; // nextFrame
         case 0x05: tick = tick ? tick - 1 : 0; break; // prevFrame
         case 0x06: paused = false; break; // play
