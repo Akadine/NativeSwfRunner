@@ -1,4 +1,5 @@
 #include "movie.h"
+#include "filter.h"
 #include "logger.h"
 #include <QBuffer>
 #include <QCryptographicHash>
@@ -1792,9 +1793,41 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
                                            colorMul.z() * it->colorMul.z());
         const auto combinedAdd = colorAdd + it->colorAdd;
         auto age = t.frames.size() == 1 ? tick : index;
-        if (!it->clipDepth)
-            drawCharacter(p, it->id, age >= it->birth ? age - it->birth : 0, recursion + 1,
-                          combinedMul, combinedAdd);
+        if (!it->clipDepth) {
+            const auto childTick = age >= it->birth ? age - it->birth : 0;
+            if (it->filterCount > 0 && it->filterData.size() >= 2 && p.device()) {
+                const auto filterType = uint8_t(it->filterData.at(1));
+                const auto width = p.device()->width();
+                const auto height = p.device()->height();
+                QImage layer(QSize(width, height), QImage::Format_ARGB32_Premultiplied);
+                layer.fill(Qt::transparent);
+                QPainter layerPainter(&layer);
+                layerPainter.setRenderHint(QPainter::Antialiasing);
+                layerPainter.setRenderHint(QPainter::SmoothPixmapTransform);
+                layerPainter.setTransform(p.transform());
+                layerPainter.setOpacity(p.opacity());
+                drawCharacter(layerPainter, it->id, childTick, recursion + 1,
+                              combinedMul, combinedAdd);
+                layerPainter.end();
+                QImage filtered = layer;
+                if (filterType == 1 && it->filterData.size() >= 6) {
+                    const auto blurX = uint32_t(uint8_t(it->filterData.at(2))) |
+                                       (uint32_t(uint8_t(it->filterData.at(3))) << 8) |
+                                       (uint32_t(uint8_t(it->filterData.at(4))) << 16) |
+                                       (uint32_t(uint8_t(it->filterData.at(5))) << 24);
+                    filtered = renderBlurFilter(layer, std::max(1, int(blurX / 65536u / 2u)));
+                } else if (filterType == 2) {
+                    filtered = renderGlowFilter(layer, QColor(255, 255, 255, 140), 4);
+                } else if (filterType == 0) {
+                    filtered = renderDropShadowFilter(layer, QColor(0, 0, 0, 160), 2, 4);
+                }
+                p.resetTransform();
+                p.setOpacity(1.0);
+                p.drawImage(0, 0, filtered);
+            } else {
+                drawCharacter(p, it->id, childTick, recursion + 1, combinedMul, combinedAdd);
+            }
+        }
         p.restore();
     }
 }
