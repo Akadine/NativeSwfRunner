@@ -301,6 +301,26 @@ int main(int argc, char **argv) {
             storeShortBody.code = QByteArray::fromHex("240a240b3b242a48");
             check(nsr::avmNumber(argumentsInterpreter.run(storeShortBody)) == 42.,
                   "AVM2 si16 domain-memory fallback did not consume its operands");
+            nsr::Body floatScalarLoadBody;
+            floatScalarLoadBody.locals = 1;
+            floatScalarLoadBody.code = QByteArray::fromHex("240a38242a48");
+            check(nsr::avmNumber(argumentsInterpreter.run(floatScalarLoadBody)) == 42.,
+                  "AVM2 lf32 domain-memory fallback did not preserve execution");
+            nsr::Body doubleScalarLoadBody;
+            doubleScalarLoadBody.locals = 1;
+            doubleScalarLoadBody.code = QByteArray::fromHex("240a39242a48");
+            check(nsr::avmNumber(argumentsInterpreter.run(doubleScalarLoadBody)) == 42.,
+                  "AVM2 lf64 domain-memory fallback did not preserve execution");
+            nsr::Body scalarStoreBody;
+            scalarStoreBody.locals = 1;
+            scalarStoreBody.code = QByteArray::fromHex("240a240b3d242a48");
+            check(nsr::avmNumber(argumentsInterpreter.run(scalarStoreBody)) == 42.,
+                  "AVM2 sf32 domain-memory fallback did not consume its operands");
+            nsr::Body decimalBody;
+            decimalBody.locals = 1;
+            decimalBody.code = QByteArray::fromHex("3300242a48");
+            check(nsr::avmNumber(argumentsInterpreter.run(decimalBody)) == 42.,
+                  "AVM2 pushdecimal fallback did not preserve execution");
             nsr::Body deleteDescendantsBody;
             deleteDescendantsBody.locals = 1;
             deleteDescendantsBody.code = QByteArray::fromHex("240a5b00242a48");

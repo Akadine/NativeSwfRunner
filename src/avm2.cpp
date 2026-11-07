@@ -2238,10 +2238,26 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 pop();
                 stack.emplace_back(0.);
                 break;
+            case 0x38: // lf32: domain-memory fallback
+            case 0x39: // lf64: domain-memory fallback
+                pop();
+                stack.emplace_back(0.);
+                break;
             case 0x3b: // si16: domain-memory store fallback
                 pop();
                 pop();
                 break;
+            case 0x3d: // sf32: domain-memory store fallback
+                pop();
+                pop();
+                break;
+            case 0x33: { // pushdecimal: decimal pool is not represented yet
+                Reader reader(body.code.mid(pc));
+                reader.var();
+                pc += reader.pos;
+                stack.emplace_back(0.);
+                break;
+            }
             case 0x5b: { // deldescendants: display-tree descendant deletion is deferred
                 Reader reader(body.code.mid(pc));
                 reader.var();

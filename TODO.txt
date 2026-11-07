@@ -32,12 +32,14 @@ Archive scan findings (956 local SWFs)
 [x] The next scan covered namespace/local and float4 opcodes 0x06, 0x07, 0x08, 0x0a, and 0x0b; the bounded float4 fallback is deterministic until domain memory is implemented.
 [x] Domain-memory and display-tree edge opcodes 0x22, 0x35, 0x3b, and 0x5b now have bounded interpreter fallbacks with regression coverage.
 [x] The follow-up archive scan no longer reports 0x22, 0x35, 0x3b, or 0x5b as unsupported opcodes.
+[x] Scalar domain-memory opcodes 0x38, 0x39, and 0x3d plus the optional decimal constant opcode 0x33 now have deterministic interpreter fallbacks; reserved 0x99 remains explicitly diagnosed.
+[x] The latest 956-file scan reports only reserved opcode 0x99 among the previously observed AVM2 opcode diagnostics.
 [x] Debug opcodes 0x00 and 0x01 now preserve startup execution, with bounded operand consumption for bkptline.
 
 Remaining runtime work
 ----------------------
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
-[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods; prioritize remaining archive opcodes 0x38, 0x39, 0x3d, 0x33, and 0x99.
+[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods; investigate reserved 0x99 only when a valid producer or stack contract is identified.
 [ ] Add runtime support for the highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
 [ ] Persist SWF-specific compiled code in a target- and source-hash-validated artifact; reload the original SWF at worker startup for images, sounds, and other assets.
 
