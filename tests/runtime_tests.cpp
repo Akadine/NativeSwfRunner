@@ -2181,6 +2181,9 @@ int main(int argc, char **argv) {
                   s.movie->timeline.frames.front().value(1).cacheAsBitmap &&
                   s.movie->timeline.frames.front().value(1).blendMode == 2,
               "PlaceObject3 advanced metadata was not retained");
+        s.movie->invalidatePlacementCache();
+        check(!s.movie->render(0, {650, 550}).isNull(),
+              "Placement cache invalidation made the movie unrenderable");
         s.open(dir + "/placeobject3-filter-demo.swf");
         check(s.playable && !s.movie->timeline.frames.empty() &&
                   s.movie->timeline.frames.front().value(1).filterCount == 1 &&

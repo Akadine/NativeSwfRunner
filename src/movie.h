@@ -158,6 +158,13 @@ struct Movie {
     void drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned recursion = 0,
                       QVector3D colorMul = {1, 1, 1}, QVector3D colorAdd = {0, 0, 0}) const;
     QString summary() const;
+    // Runtime/front-end integrations call this after replacing a display
+    // resource or mutating an asset generation that may be cached.
+    void invalidatePlacementCache() const {
+        placementBitmapCache.clear();
+        placementCacheSourceHash.clear();
+        placementCacheSize = {};
+    }
 
   private:
     QSet<uint16_t> defined;
