@@ -1412,6 +1412,17 @@ int main(int argc, char **argv) {
             nsr::avmCall(spriteObject->get("applyFilters"), {2.});
             check(nsr::avmNumber(spriteObject->get("filterCount")) == 2.,
                   "DisplayObject filter state failed");
+            spriteObject->set("cacheAsBitmap", true);
+            auto cacheMatrix = std::make_shared<nsr::AvmObject>();
+            cacheMatrix->set("a", 2.);
+            spriteObject->set("cacheAsBitmapMatrix", cacheMatrix);
+            const auto cachedSnapshot = spriteObject->snapshot();
+            auto restoredSprite = std::make_shared<nsr::AvmObject>();
+            restoredSprite->restoreSnapshot(cachedSnapshot);
+            check(nsr::avmTruthy(restoredSprite->get("cacheAsBitmap")) &&
+                      nsr::avmNumber(std::get<nsr::AvmObjectPtr>(
+                          restoredSprite->get("cacheAsBitmapMatrix"))->get("a")) == 2.,
+                  "DisplayObject cache metadata was not preserved in snapshots");
             spriteObject->set("width", 20.);
             spriteObject->set("height", 10.);
             spriteObject->set("x", 10.);
