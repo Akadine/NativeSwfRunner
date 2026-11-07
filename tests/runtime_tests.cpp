@@ -775,6 +775,26 @@ int main(int argc, char **argv) {
             startsWithBody.code = QByteArray::fromHex("2c012c0146010148");
             check(nsr::avmTruthy(startsWithInterpreter.run(startsWithBody)),
                   "String startsWith method failed");
+            auto array = std::make_shared<nsr::AvmObject>();
+            array->set("length", 3.);
+            array->set("0", 1.);
+            array->set("1", 2.);
+            array->set("2", 3.);
+            auto arrayAbc = abc;
+            arrayAbc.names.resize(2);
+            arrayAbc.names[1] = "map";
+            nsr::Avm2Interpreter arrayInterpreter(arrayAbc);
+            nsr::Body arrayBody;
+            arrayBody.locals = 3;
+            arrayBody.code = QByteArray::fromHex("d1d246010148");
+            auto doubled = nsr::AvmFunction([](const std::vector<double> &values) {
+                return values.empty() ? 0. : values.front() * 2.;
+            });
+            auto mapped = std::get<nsr::AvmObjectPtr>(
+                arrayInterpreter.run(arrayBody, {array, doubled}));
+            check(mapped && nsr::avmNumber(mapped->get("length")) == 3. &&
+                      nsr::avmNumber(mapped->get("1")) == 4.,
+                  "Array map callback method failed");
             auto textAbc = abc;
             textAbc.names.resize(2);
             textAbc.names[1] = "flash.text::TextField";

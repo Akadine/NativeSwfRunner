@@ -3162,6 +3162,34 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                             result = double(i);
                             break;
                         }
+                } else if ((property == "forEach" || property == "map" ||
+                            property == "filter" || property == "some" ||
+                            property == "every") && !args.empty()) {
+                    const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
+                    auto mapped = std::make_shared<AvmObject>();
+                    bool predicate = property == "every";
+                    size_t output = 0;
+                    for (size_t i = 0; i < length; ++i) {
+                        const auto value = (*object)->get(QString::number(i));
+                        const auto callbackResult = invokeAvmCall(
+                            args[0], {value, double(i), AvmValue(*object)});
+                        if (property == "map")
+                            mapped->set(QString::number(output++), callbackResult);
+                        else if (property == "filter" && avmTruthy(callbackResult))
+                            mapped->set(QString::number(output++), value);
+                        else if (property == "some" && avmTruthy(callbackResult)) {
+                            predicate = true;
+                            break;
+                        } else if (property == "every" && !avmTruthy(callbackResult)) {
+                            predicate = false;
+                            break;
+                        }
+                    }
+                    if (property == "map" || property == "filter") {
+                        mapped->set("length", double(output));
+                        result = std::move(mapped);
+                    } else if (property == "some" || property == "every")
+                        result = predicate;
                 } else if (property == "join") {
                     const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
                     const auto separator = args.empty() ? QString(",") : avmString(args[0]);
