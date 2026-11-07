@@ -2202,6 +2202,45 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             const auto value = std::fmod(std::trunc(v.front()), 4294967296.);
             return value < 0. ? value + 4294967296. : value;
         }));
+        global->set("parseInt", std::make_shared<AvmCallable>([](const std::vector<AvmValue> &args) {
+            if (args.empty())
+                return AvmValue(std::numeric_limits<double>::quiet_NaN());
+            auto text = avmString(args.front()).trimmed();
+            int radix = args.size() > 1 ? int(avmNumber(args[1])) : 0;
+            bool negative = false;
+            if (text.startsWith('+') || text.startsWith('-')) {
+                negative = text.startsWith('-');
+                text.remove(0, 1);
+            }
+            if (radix == 0)
+                radix = text.startsWith("0x", Qt::CaseInsensitive) ? 16 : 10;
+            if (radix < 2 || radix > 36)
+                return AvmValue(std::numeric_limits<double>::quiet_NaN());
+            if (radix == 16 && text.startsWith("0x", Qt::CaseInsensitive))
+                text.remove(0, 2);
+            qsizetype count = 0;
+            while (count < text.size()) {
+                const auto digit = text[count].toLatin1();
+                const auto value = digit >= '0' && digit <= '9' ? digit - '0'
+                                   : digit >= 'a' && digit <= 'z' ? digit - 'a' + 10
+                                   : digit >= 'A' && digit <= 'Z' ? digit - 'A' + 10
+                                                                  : -1;
+                if (value < 0 || value >= radix)
+                    break;
+                ++count;
+            }
+            if (!count)
+                return AvmValue(std::numeric_limits<double>::quiet_NaN());
+            const auto value = text.left(count).toLongLong(nullptr, radix);
+            return AvmValue(double(negative ? -value : value));
+        }));
+        global->set("parseFloat", std::make_shared<AvmCallable>([](const std::vector<AvmValue> &args) {
+            if (args.empty())
+                return AvmValue(std::numeric_limits<double>::quiet_NaN());
+            bool ok = false;
+            const auto value = avmString(args.front()).trimmed().toDouble(&ok);
+            return AvmValue(ok ? value : std::numeric_limits<double>::quiet_NaN());
+        }));
         global->set("trace", AvmFunction([](const std::vector<double> &) { return 0.; }));
         global->set("getTimer", AvmFunction([this](const std::vector<double> &) {
                         return elapsedSeconds * 1000.;

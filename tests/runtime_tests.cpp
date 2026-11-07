@@ -307,6 +307,15 @@ int main(int argc, char **argv) {
                                                   {std::numeric_limits<double>::quiet_NaN()})) &&
                       nsr::avmTruthy(nsr::avmCall(argumentsInterpreter.globalProperty("isFinite"), {4.5})),
                   "AVM2 numeric global built-ins were not installed correctly");
+            check(nsr::avmNumber(nsr::avmCall(argumentsInterpreter.globalProperty("parseInt"),
+                                               {QString("-0x2a")})) == -42.,
+                  "AVM2 parseInt hexadecimal parsing failed");
+            check(nsr::avmNumber(nsr::avmCall(argumentsInterpreter.globalProperty("parseInt"),
+                                              {QString("101"), 2.})) == 5.,
+                  "AVM2 parseInt radix parsing failed");
+            check(std::abs(nsr::avmNumber(nsr::avmCall(argumentsInterpreter.globalProperty("parseFloat"),
+                                                        {QString("3.25")})) - 3.25) < 1e-12,
+                  "AVM2 parseFloat parsing failed");
             nsr::Body namespaceBody;
             namespaceBody.locals = 1;
             namespaceBody.code = QByteArray::fromHex("0600242a48");

@@ -60,6 +60,7 @@ Verified baseline
 [x] AVM2 runtime exposes the offline preservation compatibility global `ACTIVATED=true` for archived games that used a site-side purchase gate.
 [x] AVM2 runtime exposes deterministic numeric global built-ins `isNaN`, `isFinite`, `int`, and `uint` for legacy game startup code.
 [x] AVM2 `Math` exposes `atan`, `asin`, `acos`, and `log10` alongside the existing deterministic numeric built-ins.
+[x] AVM2 global `parseInt` and `parseFloat` preserve string arguments and support explicit radix parsing for legacy startup code.
 [x] AVM1 action execution exposes the same `ACTIVATED=true` global and supports bounded Push/GetVariable/SetVariable/If access for legacy purchase-gate checks.
 [x] Uncompressed SoundStream codec variants are normalized to PCM WAV payloads for backend playback; encoded MP3 streams remain decoder-owned.
 [x] MP3 SoundStreamBlock sample-count headers are stripped before backend handoff while the decoded sample count is retained.
