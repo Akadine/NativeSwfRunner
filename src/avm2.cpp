@@ -2324,6 +2324,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             case 0xf0: // bkpt (debugger hint)
             case 0xf1: // nop
                 break;
+            case 0xf5: // undocumented verifypass marker; no stack contract
+                Logger::global().scoped("avm2.compat").debug("ignored verifypass opcode 0xf5");
+                break;
             case 0x06: { // dxns: set default XML namespace
                 Reader reader(body.code.mid(pc));
                 reader.var();

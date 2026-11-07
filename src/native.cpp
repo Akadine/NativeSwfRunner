@@ -853,7 +853,9 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
                                                reason.contains("Unsupported opcode 0x92") ||
                                                reason.contains("Unsupported interpreted opcode 0x92") ||
                                                reason.contains("Unsupported opcode 0xa7") ||
-                                               reason.contains("Unsupported interpreted opcode 0xa7");
+                                               reason.contains("Unsupported interpreted opcode 0xa7") ||
+                                               reason.contains("Unsupported opcode 0xf5") ||
+                                               reason.contains("Unsupported interpreted opcode 0xf5");
                 if (interpretedOpcode || nonNumericType(method.result) ||
                     std::any_of(method.params.cbegin(), method.params.cend(), nonNumericType)) {
                     impl->generic[{index, body.method}] = {body, index};
