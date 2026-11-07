@@ -40,6 +40,7 @@ Verified baseline
 [x] `--inspect` reports the same validated compilation-plan status used by the worker handshake.
 [x] Runnable manifests resolve the original SWF beside the artifact/state when its recorded path is unavailable.
 [x] Worker launches resolve and hash-check `.nsr-run` inputs before loading original-SWF assets, and report the resolved asset source.
+[x] Worker protocol regression coverage exercises both raw SWF and generated `.nsr-run` launches.
 
 Archive scan findings (956 local SWFs)
 --------------------------------------

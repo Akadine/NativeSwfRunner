@@ -3,7 +3,10 @@ set -eu
 runner=$1
 fixture=$2
 output=$(mktemp)
-trap 'rm -f "$output"' EXIT
+manifest_dir=$(mktemp -d)
+manifest="$manifest_dir/game.nsr-run"
+trap 'rm -f "$output"; rm -rf "$manifest_dir"' EXIT
+QT_QPA_PLATFORM=offscreen "$runner" --make-runnable "$fixture" "$manifest" >/dev/null
 run_worker() {
   printf '%s\n' \
     '{"command":"input","event":"key:A","pressed":true}' \
@@ -14,10 +17,10 @@ run_worker() {
     '{"command":"tick","seconds":0.01}' \
     '{"command":"unknown-command"}' \
     '{"command":"quit"}' |
-    QT_QPA_PLATFORM=offscreen "$runner" --worker "$fixture"
+    QT_QPA_PLATFORM=offscreen "$runner" --worker "$1"
 }
-run_worker >"$output"
-run_worker >>"$output"
+run_worker "$fixture" >"$output"
+run_worker "$manifest" >>"$output"
 grep -q '"type":"ready"' "$output"
 grep -q '"capability":"interactive"' "$output"
 grep -q '"compilationPlan":true' "$output"
