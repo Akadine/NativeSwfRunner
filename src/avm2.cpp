@@ -2140,6 +2140,18 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                   return v.size() < 2 ? std::numeric_limits<double>::quiet_NaN()
                                       : std::atan2(v[0], v[1]);
               }));
+    math->set("atan", AvmFunction([](const std::vector<double> &v) {
+                  return v.empty() ? std::numeric_limits<double>::quiet_NaN() : std::atan(v[0]);
+              }));
+    math->set("asin", AvmFunction([](const std::vector<double> &v) {
+                  return v.empty() ? std::numeric_limits<double>::quiet_NaN() : std::asin(v[0]);
+              }));
+    math->set("acos", AvmFunction([](const std::vector<double> &v) {
+                  return v.empty() ? std::numeric_limits<double>::quiet_NaN() : std::acos(v[0]);
+              }));
+    math->set("log10", AvmFunction([](const std::vector<double> &v) {
+                  return v.empty() ? std::numeric_limits<double>::quiet_NaN() : std::log10(v[0]);
+              }));
     math->set("pow", AvmFunction([](const std::vector<double> &v) {
                   return v.size() < 2 ? std::numeric_limits<double>::quiet_NaN()
                                       : std::pow(v[0], v[1]);

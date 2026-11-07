@@ -595,6 +595,15 @@ int main(int argc, char **argv) {
             nsr::Avm2Interpreter mathInterpreter(mathAbc);
             check(nsr::avmNumber(mathInterpreter.run(mathBody)) == 3.,
                   "AVM2 Math builtin dispatch failed");
+            const auto mathObject = std::get<nsr::AvmObjectPtr>(mathInterpreter.globalProperty("Math"));
+            check(std::abs(nsr::avmNumber(nsr::avmCall(mathObject->get("atan"), {1.})) -
+                              std::atan(1.)) < 1e-12 &&
+                      std::abs(nsr::avmNumber(nsr::avmCall(mathObject->get("asin"), {.5})) -
+                              std::asin(.5)) < 1e-12 &&
+                      std::abs(nsr::avmNumber(nsr::avmCall(mathObject->get("acos"), {.5})) -
+                              std::acos(.5)) < 1e-12 &&
+                      nsr::avmNumber(nsr::avmCall(mathObject->get("log10"), {100.})) == 2.,
+                  "AVM2 extended Math built-ins were not installed correctly");
             auto randomAbc = abc;
             randomAbc.names.resize(3);
             randomAbc.names[1] = "Math";
