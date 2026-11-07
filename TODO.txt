@@ -29,6 +29,7 @@ Verified baseline
 [x] DefineButtonSound state-transition sound IDs and bounded SoundInfo timing/loop/envelope decoding, including malformed-tag diagnostics.
 [x] SoundStreamHead/Head2 metadata and ordered SoundStreamBlock payload retention for later backend decoding.
 [x] StartSound timeline records dispatch deterministic launcher sound events on initial and advanced frames.
+[x] Save states serialize and restore pending timeline sound events alongside timers, input, and AVM2 state.
 
 Archive scan findings (956 local SWFs)
 --------------------------------------

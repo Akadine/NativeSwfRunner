@@ -1737,6 +1737,19 @@ int main(int argc, char **argv) {
                               return event.action == "start" && event.assetId == 7;
                           }),
               "StartSound did not dispatch a timeline sound event");
+        nsr::Session soundStateSession;
+        soundStateSession.open(dir + "/sound-timeline-demo.swf");
+        soundStateSession.pause();
+        const auto soundStatePath = tmp.path() + "/timeline-sound.nsstate";
+        soundStateSession.save(soundStatePath);
+        nsr::Session soundStateRestored;
+        soundStateRestored.restore(soundStatePath);
+        const auto restoredSoundEvents = soundStateRestored.takeSoundEvents();
+        check(std::any_of(restoredSoundEvents.cbegin(), restoredSoundEvents.cend(),
+                          [](const nsr::SoundEvent &event) {
+                              return event.action == "start" && event.assetId == 7;
+                          }),
+              "Pending timeline sound event was not restored");
         s.open(dir + "/button-sound-demo.swf");
         check(s.playable && s.movie->buttonSounds.value(2).size() == 4 &&
                   s.movie->buttonSounds.value(2).front() == 7,

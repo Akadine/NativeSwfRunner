@@ -445,6 +445,14 @@ void Session::save(const QString &path) const {
         inputState.append(QJsonObject{{"type", event.type}, {"x", event.x}, {"y", event.y},
                                       {"pressed", event.pressed}, {"modifiers", event.modifiers}});
     state.insert("input", inputState);
+    QJsonArray soundState;
+    for (const auto &event : timelineSoundEvents)
+        soundState.append(QJsonObject{{"action", event.action},
+                                      {"asset", int(event.assetId)},
+                                      {"position", event.position},
+                                      {"volume", event.volume},
+                                      {"pan", event.pan}});
+    state.insert("timelineSounds", soundState);
     state.insert("timers", timers.snapshot());
     QJsonArray avm2State;
     for (const auto &runtime : avm2Runtimes)
@@ -503,6 +511,19 @@ void Session::restore(const QString &path) {
     restored.focused = o["focused"].isBool() ? o["focused"].toBool() : true;
     restored.pointerPressed = o["pointerPressed"].isBool() ? o["pointerPressed"].toBool() : false;
     restored.paused = o["paused"].toBool();
+    restored.timelineSoundEvents.clear();
+    const auto soundState = o.value("timelineSounds").toArray();
+    if (soundState.size() > 1024)
+        fail("Save state contains too many pending sound events");
+    for (const auto &value : soundState) {
+        const auto event = value.toObject();
+        const auto asset = event["asset"].toInt();
+        if (asset < 0 || asset > 65535 || !event["action"].isString())
+            fail("Invalid pending sound event");
+        restored.timelineSoundEvents.push_back(
+            {event["action"].toString(), uint16_t(asset), event["position"].toDouble(),
+             event["volume"].toDouble(1.), event["pan"].toDouble()});
+    }
     for (const auto &value : o.value("input").toArray()) {
         const auto event = value.toObject();
         restored.enqueueInput({event["type"].toString(), event["x"].toInt(), event["y"].toInt(),
