@@ -889,6 +889,17 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             assets.push_back({id, "BinaryData", QString("%1 bytes").arg(binaryData[id].size())});
             continue;
         }
+        if (code == 78) { // DefineScalingGrid
+            if (t.remaining() < 2)
+                fail("Truncated DefineScalingGrid");
+            const auto id = t.u16();
+            if (!defined.contains(id))
+                warning(QString("Scaling grid references undefined character %1").arg(id));
+            const auto grid = t.rect();
+            scalingGrids.insert(id, grid);
+            assets.push_back({id, "ScalingGrid", "nine-slice bounds"});
+            continue;
+        }
         if (code == 77) { // Metadata
             metadata = QString::fromUtf8(t.data);
             assets.push_back({0, "Metadata", QString("%1 bytes").arg(t.data.size())});

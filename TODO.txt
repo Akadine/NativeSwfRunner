@@ -47,6 +47,7 @@ Verified baseline
 [x] Audio backend regression coverage verifies invalid non-PCM payloads terminate with decoder failure or empty completion and never produce fabricated PCM.
 [x] DefineBinaryData resources are retained as opaque loader assets, and SoundStream playback events route encoded stream payloads through the worker/launcher audio backend.
 [x] SceneAndFrameLabelData, Metadata, and DefineFontName tags are retained for timeline navigation and loader/font metadata.
+[x] DefineScalingGrid bounds are parsed and retained for nine-slice-aware display extensions.
 [x] Uncompressed SoundStream codec variants are normalized to PCM WAV payloads for backend playback; encoded MP3 streams remain decoder-owned.
 
 Archive scan findings (956 local SWFs)

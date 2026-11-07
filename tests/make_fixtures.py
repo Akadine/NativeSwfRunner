@@ -227,8 +227,9 @@ scene_labels = tag(86, var(1) + var(0) + var(4) + b'root' +
                    var(1) + var(0) + var(8) + b'gameplay')
 metadata = tag(77, b'<demo version="1"/>')
 font_name = tag(88, u16(5) + b'DemoFont\0copyright\0')
+scaling_grid = tag(78, u16(1) + rect(100, 700, 100, 700))
 (out/'timeline-metadata-demo.swf').write_bytes(
-    swf(movie(scene_labels + metadata + font_name + base + tag(1))))
+    swf(movie(scene_labels + metadata + font_name + base + scaling_grid + tag(1))))
 sound_multi = (tag(14, u16(8) + bytes([0x30]) + u32(2) + bytes([0, 255])) +
                tag(14, u16(9) + bytes([0x20]) + u32(2) + bytes([0x11, 0x22])))
 (out/'sound-multi-demo.swf').write_bytes(
