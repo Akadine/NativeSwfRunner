@@ -280,7 +280,32 @@ int main(int argc, char **argv) {
             floatLoadBody.locals = 1;
             floatLoadBody.code = QByteArray::fromHex("240a0a48");
             check(nsr::avmNumber(argumentsInterpreter.run(floatLoadBody)) == 0.,
-                  "AVM2 lf32 domain-memory fallback was not deterministic");
+                  "AVM2 lf32x4 domain-memory fallback was not deterministic");
+            nsr::Body floatStoreBody;
+            floatStoreBody.locals = 1;
+            floatStoreBody.code = QByteArray::fromHex("240a240b0b242a48");
+            check(nsr::avmNumber(argumentsInterpreter.run(floatStoreBody)) == 42.,
+                  "AVM2 sf32x4 domain-memory fallback did not consume its operands");
+            nsr::Body pushFloatBody;
+            pushFloatBody.locals = 1;
+            pushFloatBody.code = QByteArray::fromHex("2200242a48");
+            check(nsr::avmNumber(argumentsInterpreter.run(pushFloatBody)) == 42.,
+                  "AVM2 pushfloat fallback did not preserve execution");
+            nsr::Body loadByteBody;
+            loadByteBody.locals = 1;
+            loadByteBody.code = QByteArray::fromHex("240a35242a48");
+            check(nsr::avmNumber(argumentsInterpreter.run(loadByteBody)) == 42.,
+                  "AVM2 li8 domain-memory fallback did not preserve execution");
+            nsr::Body storeShortBody;
+            storeShortBody.locals = 1;
+            storeShortBody.code = QByteArray::fromHex("240a240b3b242a48");
+            check(nsr::avmNumber(argumentsInterpreter.run(storeShortBody)) == 42.,
+                  "AVM2 si16 domain-memory fallback did not consume its operands");
+            nsr::Body deleteDescendantsBody;
+            deleteDescendantsBody.locals = 1;
+            deleteDescendantsBody.code = QByteArray::fromHex("240a5b00242a48");
+            check(nsr::avmNumber(argumentsInterpreter.run(deleteDescendantsBody)) == 42.,
+                  "AVM2 deldescendants fallback did not preserve execution");
             nsr::Body activationBody;
             activationBody.locals = 1;
             activationBody.code = QByteArray::fromHex("5747");

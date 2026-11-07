@@ -2219,11 +2219,37 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     locals[index] = std::monostate{};
                 break;
             }
-            case 0x0a: // lf32: domain-memory fallback (no domain memory is exposed yet)
-            case 0x0b: // lf64: domain-memory fallback
+            case 0x0a: // lf32x4: domain-memory fallback (float4 is not represented yet)
                 pop();
                 stack.emplace_back(0.);
                 break;
+            case 0x0b: // sf32x4: discard value and address until float4 memory exists
+                pop();
+                pop();
+                break;
+            case 0x22: { // pushfloat: float pool is unavailable in ABC 46
+                Reader reader(body.code.mid(pc));
+                reader.var();
+                pc += reader.pos;
+                stack.emplace_back(0.);
+                break;
+            }
+            case 0x35: // li8: domain-memory fallback
+                pop();
+                stack.emplace_back(0.);
+                break;
+            case 0x3b: // si16: domain-memory store fallback
+                pop();
+                pop();
+                break;
+            case 0x5b: { // deldescendants: display-tree descendant deletion is deferred
+                Reader reader(body.code.mid(pc));
+                reader.var();
+                pc += reader.pos;
+                if (!stack.empty())
+                    pop();
+                break;
+            }
             case 0x49: { // constructsuper
                 Reader countReader(body.code.mid(pc));
                 const auto count = countReader.var();

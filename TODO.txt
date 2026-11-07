@@ -29,13 +29,15 @@ Archive scan findings (956 local SWFs)
 --------------------------------------
 [x] Most common unsupported tag diagnostics are Tag 45 (320 files), Tag 15 (287), Tag 56 (142), and Tag 17 (93); these remain compatibility targets rather than bundled assets.
 [x] Most common rejected startup opcodes from the initial scan were 0xf1 (575 files) and 0x64 (92 files); both now have interpreter coverage and regression tests, and the follow-up scan no longer reports either opcode.
-[x] The next scan covered namespace/local and low-level float opcodes 0x06, 0x07, 0x08, 0x0a, and 0x0b; the bounded float-load fallback is deterministic until domain memory is implemented.
+[x] The next scan covered namespace/local and float4 opcodes 0x06, 0x07, 0x08, 0x0a, and 0x0b; the bounded float4 fallback is deterministic until domain memory is implemented.
+[x] Domain-memory and display-tree edge opcodes 0x22, 0x35, 0x3b, and 0x5b now have bounded interpreter fallbacks with regression coverage.
+[x] The follow-up archive scan no longer reports 0x22, 0x35, 0x3b, or 0x5b as unsupported opcodes.
 [x] Debug opcodes 0x00 and 0x01 now preserve startup execution, with bounded operand consumption for bkptline.
 
 Remaining runtime work
 ----------------------
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
-[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods; prioritize remaining archive opcodes such as 0x22, 0x35, 0x3b, and 0x5b.
+[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods; prioritize remaining archive opcodes 0x38, 0x39, 0x3d, 0x33, and 0x99.
 [ ] Add runtime support for the highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
 
 Remaining test work
