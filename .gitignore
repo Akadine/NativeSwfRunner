@@ -10,4 +10,7 @@
 *.native
 *.nsr-run
 /.nsr-cache/
+/artifacts/
+*.nsr-artifact
+*.nsr-code
 __pycache__/
