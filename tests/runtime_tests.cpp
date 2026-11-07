@@ -1,4 +1,5 @@
 #include "avm2.h"
+#include "artifact.h"
 #include "audio.h"
 #include "filter.h"
 #include "library.h"
@@ -1543,6 +1544,38 @@ int main(int argc, char **argv) {
             check(bad, "Truncated ABC accepted");
         }
         nsr::Session s;
+        {
+            QTemporaryDir artifactDir;
+            check(artifactDir.isValid(), "Artifact test directory unavailable");
+            nsr::GameArtifactManager artifacts(artifactDir.path());
+            const auto artifact = artifacts.ensure(dir + "/square-C.swf",
+                                                    QCoreApplication::applicationFilePath());
+            check(!artifact.isEmpty() && artifacts.inspect(dir + "/square-C.swf").current,
+                  "Compiled worker artifact was not manifest-validated");
+            const auto copiedSwf = artifactDir.path() + "/source.swf";
+            check(QFile::copy(dir + "/square-C.swf", copiedSwf),
+                  "Could not create mutable artifact source");
+            const auto firstArtifact = artifacts.ensure(copiedSwf,
+                                                        QCoreApplication::applicationFilePath());
+            check(!firstArtifact.isEmpty() && artifacts.inspect(copiedSwf).current,
+                  "Initial source-hash artifact was not current");
+            QFile mutated(copiedSwf);
+            check(mutated.open(QIODevice::Append) && mutated.write("x", 1) == 1,
+                  "Could not mutate artifact source");
+            check(!artifacts.inspect(copiedSwf).current,
+                  "Changed SWF source incorrectly reused the old artifact");
+            const auto secondArtifact = artifacts.ensure(copiedSwf,
+                                                         QCoreApplication::applicationFilePath());
+            check(!secondArtifact.isEmpty() && secondArtifact != firstArtifact &&
+                      artifacts.inspect(copiedSwf).current,
+                  "Changed SWF source did not receive a new artifact");
+            auto manifest = nsr::RunnableManifest::read(
+                artifacts.manifestPath(dir + "/square-C.swf"));
+            manifest.target = "mismatched-target";
+            manifest.write(artifacts.manifestPath(dir + "/square-C.swf"));
+            check(!artifacts.inspect(dir + "/square-C.swf").current,
+                  "Artifact with mismatched target ABI was reused");
+        }
         s.open(dir + "/square-C.swf");
         check(s.playable && s.capabilityState() == "interactive",
               "Simple movie capability was not interactive");

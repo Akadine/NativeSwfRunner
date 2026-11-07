@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QSysInfo>
 
 namespace nsr {
 
@@ -13,12 +14,15 @@ GameArtifactManager::GameArtifactManager(QString root) : cacheRoot(std::move(roo
         cacheRoot = QDir::temp().filePath("NativeSwfRunner/games");
 }
 
-static QString swfHash(const QString &path) {
+static QByteArray swfDigest(const QString &path) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         return {};
-    return QString::fromLatin1(
-        QCryptographicHash::hash(file.readAll(), QCryptographicHash::Sha256).toHex());
+    return QCryptographicHash::hash(file.readAll(), QCryptographicHash::Sha256);
+}
+
+static QString swfHash(const QString &path) {
+    return QString::fromLatin1(swfDigest(path).toHex());
 }
 
 QString GameArtifactManager::artifactPath(const QString &swfPath) const {
@@ -48,7 +52,8 @@ ArtifactInfo GameArtifactManager::inspect(const QString &swfPath) const {
         if (!source.open(QIODevice::ReadOnly))
             return result;
         const auto hash = QCryptographicHash::hash(source.readAll(), QCryptographicHash::Sha256);
-        result.current = manifest.swfSha256 == hash;
+        result.current = result.exists && manifest.swfSha256 == hash &&
+                         manifest.target == QSysInfo::buildAbi() && !manifest.compiler.isEmpty();
     } catch (...) {
         result.current = false;
     }
@@ -71,6 +76,19 @@ QString GameArtifactManager::ensure(const QString &swfPath,
                                           QFileDevice::ExeOwner | QFileDevice::ReadGroup |
                                           QFileDevice::ExeGroup | QFileDevice::ReadOther |
                                           QFileDevice::ExeOther);
+    }
+    const auto digest = swfDigest(swfPath);
+    if (digest.isEmpty())
+        return {};
+    try {
+        RunnableManifest manifest;
+        manifest.swfPath = QFileInfo(swfPath).absoluteFilePath();
+        manifest.swfSha256 = digest;
+        manifest.target = QSysInfo::buildAbi();
+        manifest.compiler = "NativeSwfRunner local worker artifact v1";
+        manifest.write(manifestPath(swfPath));
+    } catch (...) {
+        return {};
     }
     return target;
 }
