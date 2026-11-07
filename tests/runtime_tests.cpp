@@ -246,11 +246,41 @@ int main(int argc, char **argv) {
             nopBody.code = QByteArray::fromHex("f1242a48");
             check(nsr::avmNumber(argumentsInterpreter.run(nopBody)) == 42.,
                   "AVM2 nop opcode did not preserve execution");
+            nsr::Body breakpointBody;
+            breakpointBody.locals = 1;
+            breakpointBody.code = QByteArray::fromHex("00242a48");
+            check(nsr::avmNumber(argumentsInterpreter.run(breakpointBody)) == 42.,
+                  "AVM2 bkpt opcode did not preserve execution");
+            nsr::Body breakpointLineBody;
+            breakpointLineBody.locals = 1;
+            breakpointLineBody.code = QByteArray::fromHex("0101242a48");
+            check(nsr::avmNumber(argumentsInterpreter.run(breakpointLineBody)) == 42.,
+                  "AVM2 bkptline opcode did not consume its line operand");
             nsr::Body globalScopeBody;
             globalScopeBody.locals = 1;
             globalScopeBody.code = QByteArray::fromHex("6448");
             check(std::holds_alternative<nsr::AvmObjectPtr>(argumentsInterpreter.run(globalScopeBody)),
                   "AVM2 getglobalscope did not return the global object");
+            nsr::Body namespaceBody;
+            namespaceBody.locals = 1;
+            namespaceBody.code = QByteArray::fromHex("0600242a48");
+            check(nsr::avmNumber(argumentsInterpreter.run(namespaceBody)) == 42.,
+                  "AVM2 dxns namespace setup did not continue execution");
+            nsr::Body namespaceStackBody;
+            namespaceStackBody.locals = 1;
+            namespaceStackBody.code = QByteArray::fromHex("240107242a48");
+            check(nsr::avmNumber(argumentsInterpreter.run(namespaceStackBody)) == 42.,
+                  "AVM2 dxnslate namespace setup did not consume its value");
+            nsr::Body killBody;
+            killBody.locals = 1;
+            killBody.code = QByteArray::fromHex("0800242a48");
+            check(nsr::avmNumber(argumentsInterpreter.run(killBody)) == 42.,
+                  "AVM2 kill opcode did not continue execution");
+            nsr::Body floatLoadBody;
+            floatLoadBody.locals = 1;
+            floatLoadBody.code = QByteArray::fromHex("240a0a48");
+            check(nsr::avmNumber(argumentsInterpreter.run(floatLoadBody)) == 0.,
+                  "AVM2 lf32 domain-memory fallback was not deterministic");
             nsr::Body activationBody;
             activationBody.locals = 1;
             activationBody.code = QByteArray::fromHex("5747");

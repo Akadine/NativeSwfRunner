@@ -2184,6 +2184,14 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         currentOp = op;
         try {
             switch (op) {
+            case 0x00: // bkpt (debugger hint)
+                break;
+            case 0x01: { // bkptline: consume the encoded source line
+                Reader reader(body.code.mid(pc));
+                reader.var();
+                pc += reader.pos;
+                break;
+            }
             case 0x03: { // throw
                 const auto value = pop();
                 throw AvmThrown(value);
@@ -2193,6 +2201,28 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             case 0x09:
             case 0xf0: // bkpt (debugger hint)
             case 0xf1: // nop
+                break;
+            case 0x06: { // dxns: set default XML namespace
+                Reader reader(body.code.mid(pc));
+                reader.var();
+                pc += reader.pos;
+                break;
+            }
+            case 0x07: // dxnslate: set default XML namespace from the stack
+                pop();
+                break;
+            case 0x08: { // kill: clear a local register
+                Reader reader(body.code.mid(pc));
+                const auto index = reader.var();
+                pc += reader.pos;
+                if (index < locals.size())
+                    locals[index] = std::monostate{};
+                break;
+            }
+            case 0x0a: // lf32: domain-memory fallback (no domain memory is exposed yet)
+            case 0x0b: // lf64: domain-memory fallback
+                pop();
+                stack.emplace_back(0.);
                 break;
             case 0x49: { // constructsuper
                 Reader countReader(body.code.mid(pc));

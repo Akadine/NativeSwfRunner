@@ -17,14 +17,16 @@ The current local archive snapshot contains 956 SWFs:
 
 | Result | Count |
 | --- | ---: |
-| Playable | 21 |
+| Playable | 22 |
 | Timeline-only | 348 |
 | Inspect error | 548 |
-| Timeout | 39 |
+| Timeout | 38 |
 
-The inspection output included 233 rejected methods across the files that
-reported method coverage. The 0xf1 and 0x64 startup-opcode failures from the
-initial scan are no longer present; the next frequent rejected opcodes are
-0x06, 0x0b, 0x08, 0x0a, and 0x07. These figures are a compatibility baseline, not a
-claim that the archive is legally redistributable or that `playable` means a
-game is fully interactive. Re-run the scan after runtime changes.
+The inspection output included 243 rejected methods in this bounded run. The
+0xf1 and 0x64 startup-opcode failures from the initial scan are no longer
+present, the namespace/local/float group is covered as well, and the debug
+opcodes 0x00/0x01 no longer appear. Counts can
+vary slightly with the per-file timeout because some movies probe large or
+malformed startup code. These figures are a compatibility baseline, not a claim
+that the archive is legally redistributable or that `playable` means a game is
+fully interactive. Re-run the scan after runtime changes.
