@@ -82,7 +82,8 @@ ArtifactInfo GameArtifactManager::inspect(const QString &swfPath) const {
             result.codeCurrent = object["format"] == "NativeSwfRunner.compilation" &&
                                  object["version"].toInt() == 1 &&
                                  QByteArray::fromHex(object["sha256"].toString().toLatin1()) == hash &&
-                                 object["target"].toString() == QSysInfo::buildAbi();
+                                 object["target"].toString() == QSysInfo::buildAbi() &&
+                                 object["methods"].isArray();
         } catch (...) {
             result.codeCurrent = false;
         }
@@ -92,6 +93,12 @@ ArtifactInfo GameArtifactManager::inspect(const QString &swfPath) const {
 
 void GameArtifactManager::recordCompilation(const QString &swfPath,
                                             const CompileResult &result) const {
+    recordCompilation(swfPath, result, {});
+}
+
+void GameArtifactManager::recordCompilation(const QString &swfPath,
+                                            const CompileResult &result,
+                                            const std::vector<Abc> &files) const {
     const auto path = codeManifestPath(swfPath);
     const auto digest = swfDigest(swfPath);
     if (path.isEmpty() || digest.isEmpty())
@@ -100,6 +107,12 @@ void GameArtifactManager::recordCompilation(const QString &swfPath,
     QJsonArray diagnostics;
     for (const auto &diagnostic : result.diagnostics)
         diagnostics.append(diagnostic);
+    QJsonArray methods;
+    for (size_t abc = 0; abc < files.size(); ++abc)
+        for (const auto &body : files[abc].bodies)
+            methods.append(QJsonObject{{"abc", int(abc)},
+                                       {"method", int(body.method)},
+                                       {"code", QString::fromLatin1(body.code.toBase64())}});
     QJsonObject object{{"format", "NativeSwfRunner.compilation"},
                        {"version", 1},
                        {"sha256", QString::fromLatin1(digest.toHex())},
@@ -107,7 +120,8 @@ void GameArtifactManager::recordCompilation(const QString &swfPath,
                        {"compiled", result.compiled},
                        {"interpreted", result.interpreted},
                        {"rejected", result.rejected},
-                       {"diagnostics", diagnostics}};
+                       {"diagnostics", diagnostics},
+                       {"methods", methods}};
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly))
         return;

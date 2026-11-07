@@ -21,7 +21,7 @@ Use **File → Open SWF**, or drag a local SWF onto the window. Supported movies
 
 ## Compilation and save states
 
-The runner is designed to persist the compiled ActionScript artifact between runs. Each artifact is tied to the source SWF SHA-256, target ABI, and compiler identity; a mismatch triggers recompilation. The artifact contains code only. At startup the worker reopens the original SWF and loads its images, sounds, and other resources from that source file. The current implementation still uses the in-memory JIT path while this persistent game-artifact format is completed.
+The runner records a source-hash/ABI-validated compilation manifest between runs, including the serialized ABC method bytecode plan and compiler diagnostics. The live worker still uses the in-memory JIT path while reloadable native code is developed. At startup it reopens the original SWF and loads images, sounds, and other resources from that source file.
 
 Compiled artifacts are local cache files and are ignored by Git. They must not be uploaded with the source project or treated as redistributable game assets.
 

@@ -1558,6 +1558,15 @@ int main(int argc, char **argv) {
             artifacts.recordCompilation(dir + "/square-C.swf", compilationManifest);
             check(artifacts.inspect(dir + "/square-C.swf").codeCurrent,
                   "SWF-specific compilation manifest was not source/ABI validated");
+            const auto codeMovie = nsr::Movie::load(dir + "/avm2-demo.swf");
+            artifacts.recordCompilation(dir + "/avm2-demo.swf", compilationManifest,
+                                        codeMovie->abc);
+            QFile codeFile(artifacts.codeManifestPath(dir + "/avm2-demo.swf"));
+            check(codeFile.open(QIODevice::ReadOnly), "Compilation manifest was not written");
+            const auto codeObject = QJsonDocument::fromJson(codeFile.readAll()).object();
+            check(codeObject.value("methods").toArray().size() == int(codeMovie->abc.front().bodies.size()) &&
+                      !codeObject.value("methods").toArray().at(0).toObject()["code"].toString().isEmpty(),
+                  "Compilation manifest did not retain SWF method bytecode");
             const auto copiedSwf = artifactDir.path() + "/source.swf";
             check(QFile::copy(dir + "/square-C.swf", copiedSwf),
                   "Could not create mutable artifact source");

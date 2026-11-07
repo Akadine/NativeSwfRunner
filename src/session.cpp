@@ -31,7 +31,7 @@ void Session::open(const QString &path) {
     auto next = Movie::load(path);
     auto jit = std::make_unique<NativeCompiler>();
     auto result = jit->compile(next->abc);
-    GameArtifactManager().recordCompilation(path, result);
+    GameArtifactManager().recordCompilation(path, result, next->abc);
     bool allowed = next->complete;
     bool avm2StartupReady = true;
     size_t avm2Probed = 0;

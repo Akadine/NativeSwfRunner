@@ -24,6 +24,8 @@ class GameArtifactManager {
     QString manifestPath(const QString &swfPath) const;
     QString codeManifestPath(const QString &swfPath) const;
     void recordCompilation(const QString &swfPath, const CompileResult &result) const;
+    void recordCompilation(const QString &swfPath, const CompileResult &result,
+                           const std::vector<Abc> &files) const;
 
   private:
     QString cacheRoot;
