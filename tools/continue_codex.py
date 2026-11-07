@@ -57,9 +57,9 @@ def send_continue(window: str, dry_run: bool) -> None:
     run("xdotool", "key", "--window", window, "Return")
 
 
-def ocr(window: str, image_path: str) -> str:
+def ocr(window: str, image_path: str, tesseract_command: list[str]) -> str:
     run("import", "-window", window, "-silent", image_path)
-    return run("tesseract", image_path, "stdout", "--psm", "6", capture=True)
+    return run(*tesseract_command, image_path, "stdout", "--psm", "6", capture=True)
 
 
 def main() -> int:
@@ -69,12 +69,21 @@ def main() -> int:
                         help="seconds between OCR checks (default: 2)")
     parser.add_argument("--dry-run", action="store_true",
                         help="show sends without typing into the selected window")
+    parser.add_argument("--container", default="fedora",
+                        help="Distrobox container used when host Tesseract is unavailable")
     args = parser.parse_args()
     if args.interval <= 0:
         parser.error("--interval must be positive")
 
-    for command in ("xdotool", "import", "tesseract"):
+    for command in ("xdotool", "import"):
         require(command)
+    if shutil.which("tesseract"):
+        tesseract_command = ["tesseract"]
+    elif shutil.which("distrobox"):
+        tesseract_command = ["distrobox", "enter", args.container, "--", "tesseract"]
+        print(f"using Tesseract from Distrobox container {args.container!r}", flush=True)
+    else:
+        require("tesseract")
 
     window = args.window or run("xdotool", "selectwindow", capture=True)
     if not window:
@@ -88,7 +97,7 @@ def main() -> int:
         while True:
             time.sleep(args.interval)
             try:
-                text = ocr(window, image_path)
+                text = ocr(window, image_path, tesseract_command)
             except subprocess.CalledProcessError as error:
                 print(f"OCR failed ({error}); retrying", file=sys.stderr, flush=True)
                 continue
