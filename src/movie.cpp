@@ -805,6 +805,42 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             // playback scheduling belongs to Session/audio backends.
             continue;
         }
+        if (code == 17) { // DefineButtonSound
+            const auto buttonId = t.u16();
+            QVector<uint16_t> transitions;
+            transitions.reserve(4);
+            try {
+                for (int state = 0; state < 4; ++state) {
+                    const auto soundId = t.u16();
+                    transitions.push_back(soundId);
+                    if (!soundId)
+                        continue;
+                    if (!sounds.contains(soundId))
+                        warning(QString("DefineButtonSound references undefined sound %1").arg(soundId));
+                    if (!t.remaining())
+                        fail("Truncated DefineButtonSound SoundInfo");
+                    const auto flags = t.u8();
+                    if (flags & 0x01) t.u32(); // inPoint
+                    if (flags & 0x02) t.u32(); // outPoint
+                    if (flags & 0x04) t.u16(); // loopCount
+                    if (flags & 0x08) {
+                        const auto envelopeCount = t.u8();
+                        if (envelopeCount > 32)
+                            fail("DefineButtonSound envelope count exceeds limit");
+                        for (uint8_t i = 0; i < envelopeCount; ++i) {
+                            t.u32(); // envelope position
+                            t.u8();  // left level
+                            t.u8();  // right level
+                        }
+                    }
+                }
+                if (buttonId)
+                    buttonSounds.insert(buttonId, std::move(transitions));
+            } catch (const std::exception &e) {
+                warning(QString("DefineButtonSound %1 decode failed: %2").arg(buttonId).arg(e.what()));
+            }
+            continue;
+        }
         if (code == 56) { // ExportAssets
             const auto count = t.u16();
             for (uint16_t i = 0; i < count; ++i) {

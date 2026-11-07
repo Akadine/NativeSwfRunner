@@ -100,6 +100,10 @@ struct Movie {
     QMap<uint16_t, QByteArray> clipActions;
     QMap<uint16_t, QVector<ActionRecord>> buttonActionRecords;
     QMap<uint16_t, QVector<ClipActionSet>> buttonActionSets;
+    // DefineButtonSound maps the four button state transitions to sound
+    // character IDs. SoundInfo timing/envelope fields are retained by the
+    // timeline/audio layer when it is available.
+    QMap<uint16_t, QVector<uint16_t>> buttonSounds;
     QMap<uint16_t, QVector<ActionRecord>> clipActionRecords;
     QMap<uint16_t, QVector<ClipActionSet>> clipActionSets;
     QMap<uint16_t, double> morphRatios;

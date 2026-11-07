@@ -200,6 +200,14 @@ sound = tag(14, u16(7) + bytes([0x30]) + u32(4) + bytes([0, 64, 128, 255]))
 sound_timeline = sound + tag(15, u16(7) + bytes([0])) + tag(45, bytes([0, 0, 1, 0]))
 (out/'sound-timeline-demo.swf').write_bytes(
     swf(movie(sound_timeline + base + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))
+# DefineButtonSound contains four state-transition sound slots. The first
+# slot below has loop metadata; the remaining slots are empty.
+button_sound = sound + tag(17, u16(2) + u16(7) + bytes([0x04]) + u16(2) +
+                              u16(0) + u16(0) + u16(0))
+(out/'button-sound-demo.swf').write_bytes(
+    swf(movie(button_sound + base + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))
+bad_button_sound = sound + tag(17, u16(2) + u16(7) + bytes([0x08, 33]))
+(out/'bad-button-sound-demo.swf').write_bytes(swf(movie(bad_button_sound)))
 sound_multi = (tag(14, u16(8) + bytes([0x30]) + u32(2) + bytes([0, 255])) +
                tag(14, u16(9) + bytes([0x20]) + u32(2) + bytes([0x11, 0x22])))
 (out/'sound-multi-demo.swf').write_bytes(

@@ -1729,6 +1729,13 @@ int main(int argc, char **argv) {
                   std::any_of(s.movie->assets.cbegin(), s.movie->assets.cend(),
                               [](const nsr::Asset &asset) { return asset.kind == "SoundStream"; }),
               "Timeline sound and stream metadata was not retained");
+        s.open(dir + "/button-sound-demo.swf");
+        check(s.playable && s.movie->buttonSounds.value(2).size() == 4 &&
+                  s.movie->buttonSounds.value(2).front() == 7,
+              "DefineButtonSound state transitions were not decoded");
+        s.open(dir + "/bad-button-sound-demo.swf");
+        check(!s.playable && s.movie->warnings.join(" ").contains("DefineButtonSound"),
+              "Malformed DefineButtonSound was accepted without diagnostics");
         s.open(dir + "/sound-multi-demo.swf");
         check(s.playable && s.movie->sounds.size() == 2 && s.movie->sounds[8].format == "PCM LE" &&
                   s.movie->sounds[8].channels == 1 && s.movie->sounds[8].bits == 8 &&
