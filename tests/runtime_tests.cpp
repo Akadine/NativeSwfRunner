@@ -1907,6 +1907,11 @@ int main(int argc, char **argv) {
                               return event.action == "start" && event.assetId == 7;
                           }),
               "StartSound did not dispatch a timeline sound event");
+        s.open(dir + "/sound-stream-adpcm-demo.swf");
+        check(s.playable && s.movie->streamSounds.size() == 1 &&
+                  s.movie->streamSounds.front().format == "ADPCM" &&
+                  nsr::audioPayload(s.movie->streamSounds.front()).startsWith("RIFF"),
+              "Streamed SWF ADPCM was not decoded to a playable WAV payload");
         s.open(dir + "/sound-stream-mp3-demo.swf");
         check(s.playable && s.movie->streamSounds.size() == 1 &&
                   s.movie->streamSounds.front().format == "MP3" &&

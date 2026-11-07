@@ -206,6 +206,10 @@ sound_adpcm = tag(14, u16(11) + bytes([0x10]) + u32(2) + bytes.fromhex('00000000
 sound_timeline = sound + tag(15, u16(7) + bytes([0])) + tag(45, bytes([0, 0x00, 1, 0])) + tag(19, b'pcm-stream-block')
 (out/'sound-timeline-demo.swf').write_bytes(
     swf(movie(sound_timeline + base + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))
+# Streamed ADPCM uses the same per-block bitstream decoder as DefineSound.
+sound_adpcm_stream = tag(45, bytes([0, 0x10, 2, 0])) + tag(19, bytes.fromhex('00000000'))
+(out/'sound-stream-adpcm-demo.swf').write_bytes(
+    swf(movie(sound_adpcm_stream + base + tag(1))))
 # DefineButtonSound contains four state-transition sound slots. The first
 # slot below has loop metadata; the remaining slots are empty.
 button_sound = sound + tag(17, u16(2) + u16(7) + bytes([0x04]) + u16(2) +
