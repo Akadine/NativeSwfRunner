@@ -2297,6 +2297,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 pop();
                 pop();
                 break;
+            case 0x3a: // si8: domain-memory store fallback
+                pop();
+                pop();
+                break;
             case 0x3d: // sf32: domain-memory store fallback
                 pop();
                 pop();
