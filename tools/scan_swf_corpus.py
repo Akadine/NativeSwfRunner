@@ -16,6 +16,7 @@ from pathlib import Path
 
 NATIVE_RE = re.compile(r"Native methods: (\d+) / interpreted (\d+) / rejected (\d+)")
 PLAYABLE_RE = re.compile(r"^Playable: (yes|no)$", re.MULTILINE)
+CAPABILITY_RE = re.compile(r"^Capability: ([a-z-]+)$", re.MULTILINE)
 SWF_RE = re.compile(r"^SWF (\d+) · (\d+) × (\d+) · ([0-9.]+) FPS$", re.MULTILINE)
 
 
@@ -47,6 +48,7 @@ def inspect(path: Path, runner: Path, timeout: float) -> dict[str, object]:
 
     output = (completed.stdout + completed.stderr).strip()
     playable = PLAYABLE_RE.search(output)
+    capability = CAPABILITY_RE.search(output)
     native = NATIVE_RE.search(output)
     movie = SWF_RE.search(output)
     if completed.returncode != 0 or not playable:
@@ -71,6 +73,8 @@ def inspect(path: Path, runner: Path, timeout: float) -> dict[str, object]:
         result["native"] = int(native.group(1))
         result["interpreted"] = int(native.group(2))
         result["rejected"] = int(native.group(3))
+    if capability:
+        result["capability"] = capability.group(1)
     return result
 
 
@@ -110,6 +114,7 @@ def main() -> int:
             "native",
             "interpreted",
             "rejected",
+            "capability",
         ]
         # DictWriter expects a file-like object; use a tiny adapter to keep the
         # report dependency-free and preserve tabs/newlines in diagnostics-free rows.

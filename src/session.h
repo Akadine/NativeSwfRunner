@@ -25,6 +25,10 @@ class Session {
     bool focused = true;
     bool pointerPressed = false;
     PauseReason pauseReason = PauseReason::Startup;
+    // Stable capability label used by the launcher, worker protocol, and
+    // external corpus scanner. It distinguishes a usable runtime from a
+    // renderable timeline that cannot execute gameplay.
+    QString capabilityState() const;
     void open(const QString &path);
     void close();
     void advance(double seconds);

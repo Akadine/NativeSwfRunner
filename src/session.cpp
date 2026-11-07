@@ -11,6 +11,16 @@
 #include <cmath>
 #include <iterator>
 namespace nsr {
+QString Session::capabilityState() const {
+    if (!movie)
+        return "empty";
+    if (playable)
+        return "interactive";
+    if (movie->complete)
+        return "timeline-only";
+    return "unsupported";
+}
+
 void Session::open(const QString &path) {
     auto logger = Logger::global().scoped("session");
     logger.info("opening " + path.toStdString());

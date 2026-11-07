@@ -1459,7 +1459,8 @@ int main(int argc, char **argv) {
         }
         nsr::Session s;
         s.open(dir + "/square-C.swf");
-        check(s.playable, "Simple movie not playable");
+        check(s.playable && s.capabilityState() == "interactive",
+              "Simple movie capability was not interactive");
         auto image = s.movie->render(0, {650, 550});
         check(image.pixelColor(110, 110) == QColor(55, 201, 235), "Shape fill incorrect");
         check(image.pixelColor(10, 10) == QColor(24, 34, 52), "Background incorrect");
@@ -2153,7 +2154,8 @@ int main(int argc, char **argv) {
         }
         check(duplicate, "Duplicate character accepted");
         s.open(dir + "/unsupported.swf");
-        check(!s.playable && s.paused, "Unsupported tag allowed normal playback");
+        check(!s.playable && s.paused && s.capabilityState() == "unsupported",
+              "Unsupported tag capability was not reported");
         s.save(state);
         auto timelineState = QJsonDocument::fromJson(bytes(state)).object();
         check(timelineState["runtimeState"] == "timeline" &&

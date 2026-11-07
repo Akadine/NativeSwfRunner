@@ -58,6 +58,7 @@ int runWorker(int argc, char **argv) {
                     {"protocol", 2},
                     {"frames", "png-binary"},
                     {"playable", session.playable},
+                    {"capability", session.capabilityState()},
                     {"width", 650},
                     {"height", 550}});
         const auto renderFrame = [&session, &out] {

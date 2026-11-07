@@ -657,7 +657,8 @@ int main(int argc, char **argv) {
             std::cout << s.movie->summary().toStdString()
                       << "\nNative methods: " << s.compilation.compiled << " / interpreted "
                       << s.compilation.interpreted << " / rejected " << s.compilation.rejected
-                      << "\nPlayable: " << (s.playable ? "yes" : "no") << '\n';
+                      << "\nPlayable: " << (s.playable ? "yes" : "no")
+                      << "\nCapability: " << s.capabilityState().toStdString() << '\n';
             for (const auto &line : s.compilation.coverageReport())
                 std::cout << "Coverage: " << line.toStdString() << '\n';
             for (size_t i = 0; i < s.movie->abc.size(); ++i) {
