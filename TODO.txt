@@ -49,6 +49,7 @@ Verified baseline
 [x] SceneAndFrameLabelData, Metadata, and DefineFontName tags are retained for timeline navigation and loader/font metadata.
 [x] DefineScalingGrid bounds are parsed and retained for nine-slice-aware display extensions.
 [x] DefineFontAlignZones and CSMTextSettings metadata are retained for embedded-font and text-rendering compatibility.
+[x] DefineFont4 opaque CFF payloads are retained for loaders, with bounded malformed-tag diagnostics.
 [x] ByteArray supports boolean, signed 16-bit, and signed 32-bit little-endian primitive read/write operations with bounds-safe position tracking.
 [x] Reserved AVM2 opcode 0x99 was audited against the standard opcode tables and remains explicitly rejected until a valid producer/stack contract is identified.
 [x] Uncompressed SoundStream codec variants are normalized to PCM WAV payloads for backend playback; encoded MP3 streams remain decoder-owned.

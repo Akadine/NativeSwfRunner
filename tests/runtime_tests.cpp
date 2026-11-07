@@ -1899,10 +1899,12 @@ int main(int argc, char **argv) {
         }
         check(badSound, "Malformed sound demo was accepted");
         s.open(dir + "/unsupported-tag-matrix.swf");
-        check(!s.playable && s.movie->warnings.join(" ").contains("Tag 91") &&
-                  s.movie->warnings.join(" ").contains("Tag 999") &&
+        check(!s.playable && s.movie->warnings.join(" ").contains("Tag 999") &&
                   s.movie->warnings.size() <= 16,
               "Unsupported tag matrix was not bounded and explicitly diagnosed");
+        s.open(dir + "/bad-font4-demo.swf");
+        check(!s.playable && s.movie->warnings.join(" ").contains("DefineFont4"),
+              "Malformed DefineFont4 was accepted without diagnostics");
         s.open(dir + "/binary-data-demo.swf");
         check(s.playable && s.movie->binaryData.value(42) == QByteArray("embedded-loader-data") &&
                   std::any_of(s.movie->assets.cbegin(), s.movie->assets.cend(),
@@ -1914,7 +1916,8 @@ int main(int argc, char **argv) {
                   s.movie->fontNames.value(5) == "DemoFont" &&
                   s.movie->scalingGrids.value(1).width() > 0 &&
                   s.movie->fontAlignZones.value(1) == QByteArray("align-zones") &&
-                  s.movie->textSettings.value(1) == QByteArray("csm-settings"),
+                  s.movie->textSettings.value(1) == QByteArray("csm-settings") &&
+                  s.movie->font4Data.value(9).contains("cff-data"),
               "Timeline metadata and scene/frame labels were not retained");
         s.open(dir + "/display-list-demo.swf");
         check(s.playable && s.movie->swf.frames == 2, "Display-list demo not playable");

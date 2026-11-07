@@ -960,6 +960,20 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             assets.push_back({id, "TextSettings", "text rendering metadata"});
             continue;
         }
+        if (code == 91) { // DefineFont4
+            if (t.remaining() < 2) {
+                warning("DefineFont4 is truncated");
+                continue;
+            }
+            const auto id = t.u16();
+            claim(id);
+            // CFF/embedded font bytes are intentionally opaque here. Text
+            // layout can use the existing glyph fallback while loaders retain
+            // the original payload for a future CFF renderer.
+            font4Data.insert(id, t.take(t.remaining()));
+            assets.push_back({id, "Font4", "embedded CFF font"});
+            continue;
+        }
         if (code == 46 || code == 84) {
             auto id = t.u16();
             claim(id);

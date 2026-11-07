@@ -51,3 +51,4 @@ tests/make_fixtures.py` to regenerate them.
 - `sound-stream-mp3-demo.swf` checks that non-PCM streamed bytes remain encoded for platform decoder handoff.
 - `binary-data-demo.swf` checks DefineBinaryData retention for local loaders.
 - `timeline-metadata-demo.swf` checks scene/frame labels, Metadata, and DefineFontName retention.
+- `bad-font4-demo.swf` checks bounded diagnostics for truncated DefineFont4 data.

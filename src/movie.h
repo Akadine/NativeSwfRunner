@@ -96,6 +96,7 @@ struct Movie {
     QMap<uint16_t, QString> textContent;
     QMap<uint16_t, QString> fontNames;
     QMap<uint16_t, QByteArray> fontAlignZones;
+    QMap<uint16_t, QByteArray> font4Data;
     QMap<uint16_t, QByteArray> textSettings;
     QString metadata;
     QMap<uint16_t, QVector<uint16_t>> fontGlyphCodes;
