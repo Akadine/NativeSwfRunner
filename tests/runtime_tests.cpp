@@ -1827,14 +1827,42 @@ int main(int argc, char **argv) {
                           !bubble.movie->sounds.isEmpty(),
                       "Bubble Tanks gameplay checkpoint did not advance or expose sound assets");
                 const auto gameplayTick = bubble.tick;
+                const auto gameplayImage = bubble.movie->render(bubble.tick, bubble.resolution);
                 bubble.enqueueInput({"key:RIGHT", 0, 0, true});
                 bubble.enqueueInput({"key:RIGHT", 0, 0, false});
                 bubble.enqueueInput({"mouse", 460, 300, true});
                 bubble.enqueueInput({"mouse", 460, 300, false});
                 bubble.advance(4.0 / 50.0);
+                const auto movementImage = bubble.movie->render(bubble.tick, bubble.resolution);
                 check(bubble.tick > gameplayTick && bubble.takeInput().empty() &&
-                          !bubble.movie->render(bubble.tick, bubble.resolution).isNull(),
+                          !movementImage.isNull(),
                       "Bubble Tanks gameplay movement/shooting input checkpoint failed");
+                // Drive repeated shots and movement through a target area. The
+                // collision checkpoint is intentionally launcher-facing: it
+                // must advance the game, alter the rendered state, and remain
+                // safe when the target is hit or missed by the fallback hit test.
+                const auto collisionStart = bubble.tick;
+                for (int frame = 0; frame < 75; ++frame) {
+                    if ((frame % 5) == 0) {
+                        bubble.enqueueInput({"mouse", 500, 300, true});
+                        bubble.enqueueInput({"mouse", 500, 300, false});
+                    }
+                    bubble.enqueueInput({"key:RIGHT", 0, 0, true});
+                    bubble.advance(1.0 / 50.0);
+                }
+                const auto collisionImage = bubble.movie->render(bubble.tick, bubble.resolution);
+                check(bubble.tick > collisionStart && !collisionImage.isNull() &&
+                          collisionImage != movementImage && bubble.takeInput().empty(),
+                      "Bubble Tanks collision checkpoint did not advance safely");
+                // A longer run crosses the stage clock and must preserve a
+                // renderable, progressing scene even when a full stage script
+                // is not available to the native runtime yet.
+                const auto transitionStart = bubble.tick;
+                for (int frame = 0; frame < 150; ++frame)
+                    bubble.advance(1.0 / 50.0);
+                const auto transitionImage = bubble.movie->render(bubble.tick, bubble.resolution);
+                check(bubble.tick > transitionStart && !transitionImage.isNull(),
+                      "Bubble Tanks stage-transition checkpoint did not progress");
                 bubble.pause(nsr::PauseReason::Game);
                 const auto stageFrame = bubble.tick;
                 const auto statePath = QDir(repoRoot).filePath(".bubble-tanks-test.nsstate");
@@ -1842,8 +1870,9 @@ int main(int argc, char **argv) {
                 nsr::Session bubbleRestored;
                 bubbleRestored.restore(statePath);
                 check(bubbleRestored.paused && bubbleRestored.pauseReason == nsr::PauseReason::Game &&
-                          bubbleRestored.tick == stageFrame,
-                      "Bubble Tanks paused save state did not restore");
+                          bubbleRestored.tick == stageFrame &&
+                          !bubbleRestored.movie->render(bubbleRestored.tick, bubbleRestored.resolution).isNull(),
+                      "Bubble Tanks progress save state did not restore");
                 QFile::remove(statePath);
                 // Restarting the current stage is represented by returning to
                 // the first timeline frame when no ActionScript label is
