@@ -21,7 +21,8 @@ Verified baseline
 
 Remaining runtime work
 ----------------------
-[ ] Reduce Bubble Tanks rejected-method coverage and verify collision, stage transitions, progress, and full gameplay behavior; movement/shooting checkpoints pass.
+[x] Reduce Bubble Tanks rejected-method coverage to zero through interpreter fallback routing.
+[ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
 [x] Execute AVM2 timeline/frame startup actions and bind their event listeners before dispatching launcher input.
 [x] Preserve nested timeline frame scripts and execute active nested scripts during session startup and frame advancement.
 [x] Preserve object-valued arguments and returns through interpreted AVM2 callable closures used by traits and callbacks.

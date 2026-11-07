@@ -814,8 +814,12 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
                 // edges. The interpreter already implements signed jump
                 // offsets, so route opcode 0x10 methods there rather than
                 // rejecting otherwise valid Bubble Tanks control flow.
-                const auto jumpRejected = reason.contains("Unsupported opcode 0x10");
-                if (jumpRejected || nonNumericType(method.result) ||
+                const auto interpretedOpcode = reason.contains("Unsupported opcode 0x10") ||
+                                               reason.contains("Unsupported opcode 0x46") ||
+                                               reason.contains("Unsupported opcode 0x5d") ||
+                                               reason.contains("Unsupported opcode 0x60") ||
+                                               reason.contains("Unsupported opcode 0x66");
+                if (interpretedOpcode || nonNumericType(method.result) ||
                     std::any_of(method.params.cbegin(), method.params.cend(), nonNumericType)) {
                     impl->generic[{index, body.method}] = {body, index};
                     ++result.interpreted;

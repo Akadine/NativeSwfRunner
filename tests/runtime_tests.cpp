@@ -1803,21 +1803,25 @@ int main(int argc, char **argv) {
                       "Bubble Tanks compatibility regression rejected every method");
                 check(bubble.compilation.rejected <= 4390,
                       "Bubble Tanks rejected-method count regressed");
-                check(!bubble.compilation.coverageReport().isEmpty() &&
-                          std::any_of(bubble.compilation.coverageReport().cbegin(),
-                                      bubble.compilation.coverageReport().cend(),
+                const auto coverage = bubble.compilation.coverageReport();
+                check(bubble.compilation.rejected == 0 ||
+                          std::any_of(coverage.cbegin(), coverage.cend(),
                                       [](const QString &line) { return line.startsWith("class:"); }),
                       "Bubble Tanks AVM2 rejection coverage was not reported");
-                const auto coverage = bubble.compilation.coverageReport();
                 check(std::all_of(coverage.cbegin(), coverage.cend(), [](const QString &line) {
                           return line.startsWith("class:") || line.startsWith("error:") ||
                                  line.startsWith("opcode:");
                       }),
                       "Bubble Tanks rejection coverage contains an ungrouped diagnostic");
                 check(std::none_of(coverage.cbegin(), coverage.cend(), [](const QString &line) {
-                          return line.startsWith("error:Unsupported opcode 0x10");
+                          return line.startsWith("error:Unsupported opcode 0x10") ||
+                                 line.startsWith("error:Unsupported opcode 0x46") ||
+                                 line.startsWith("error:Unsupported opcode 0x5D") ||
+                                 line.startsWith("error:Unsupported opcode 0x5d") ||
+                                 line.startsWith("error:Unsupported opcode 0x60") ||
+                                 line.startsWith("error:Unsupported opcode 0x66");
                       }),
-                      "Bubble Tanks opcode 0x10 methods were still rejected");
+                      "Bubble Tanks property and branch methods were still rejected");
                 const auto title = bubble.movie->render(bubble.tick, bubble.resolution);
                 check(!title.isNull() && title.size() == bubble.resolution,
                       "Bubble Tanks title screen did not render");
