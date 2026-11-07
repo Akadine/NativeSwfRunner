@@ -130,6 +130,28 @@ void GameArtifactManager::recordCompilation(const QString &swfPath,
         file.commit();
 }
 
+QJsonObject GameArtifactManager::readCompilationPlan(const QString &swfPath) const {
+    const auto path = codeManifestPath(swfPath);
+    if (path.isEmpty())
+        return {};
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly) || file.size() > 65536)
+        return {};
+    const auto document = QJsonDocument::fromJson(file.readAll());
+    if (!document.isObject())
+        return {};
+    const auto object = document.object();
+    QFile source(swfPath);
+    if (!source.open(QIODevice::ReadOnly))
+        return {};
+    const auto hash = QCryptographicHash::hash(source.readAll(), QCryptographicHash::Sha256);
+    if (object["format"] != "NativeSwfRunner.compilation" || object["version"].toInt() != 1 ||
+        QByteArray::fromHex(object["sha256"].toString().toLatin1()) != hash ||
+        object["target"].toString() != QSysInfo::buildAbi() || !object["methods"].isArray())
+        return {};
+    return object;
+}
+
 QString GameArtifactManager::ensure(const QString &swfPath,
                                     const QString &builderExecutable) const {
     const auto target = artifactPath(swfPath);

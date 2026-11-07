@@ -2,6 +2,7 @@
 
 #include "runnable.h"
 #include "abc.h"
+#include <QJsonObject>
 #include <QString>
 
 namespace nsr {
@@ -26,6 +27,7 @@ class GameArtifactManager {
     void recordCompilation(const QString &swfPath, const CompileResult &result) const;
     void recordCompilation(const QString &swfPath, const CompileResult &result,
                            const std::vector<Abc> &files) const;
+    QJsonObject readCompilationPlan(const QString &swfPath) const;
 
   private:
     QString cacheRoot;

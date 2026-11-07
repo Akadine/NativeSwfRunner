@@ -1567,6 +1567,18 @@ int main(int argc, char **argv) {
             check(codeObject.value("methods").toArray().size() == int(codeMovie->abc.front().bodies.size()) &&
                       !codeObject.value("methods").toArray().at(0).toObject()["code"].toString().isEmpty(),
                   "Compilation manifest did not retain SWF method bytecode");
+            check(!artifacts.readCompilationPlan(dir + "/avm2-demo.swf").isEmpty(),
+                  "Validated compilation plan could not be loaded");
+            auto tampered = codeObject;
+            tampered["sha256"] = QString(64, '0');
+            QFile tamperedFile(artifacts.codeManifestPath(dir + "/avm2-demo.swf"));
+            check(tamperedFile.open(QIODevice::WriteOnly | QIODevice::Truncate),
+                  "Could not tamper compilation manifest");
+            const auto tamperedData = QJsonDocument(tampered).toJson(QJsonDocument::Compact);
+            tamperedFile.write(tamperedData);
+            tamperedFile.close();
+            check(artifacts.readCompilationPlan(dir + "/avm2-demo.swf").isEmpty(),
+                  "Tampered compilation plan was accepted");
             const auto copiedSwf = artifactDir.path() + "/source.swf";
             check(QFile::copy(dir + "/square-C.swf", copiedSwf),
                   "Could not create mutable artifact source");

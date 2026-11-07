@@ -32,6 +32,7 @@ Verified baseline
 [x] Save states serialize and restore pending timeline sound events alongside timers, input, and AVM2 state.
 [x] Local SWF-specific compilation manifests record compile/interpreter/rejection counts and diagnostics, validated by source hash and target ABI.
 [x] Compilation manifests retain each ABC method's serialized bytecode plan while the worker continues to reload the original SWF for assets.
+[x] Artifact consumers can load compilation plans only after source-hash, ABI, format, and method-plan validation; tampered plans are rejected.
 
 Archive scan findings (956 local SWFs)
 --------------------------------------
