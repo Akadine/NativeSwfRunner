@@ -64,6 +64,7 @@ Verified baseline
 [x] Native compilation routes interpreter-supported `iffalse` (0x12), `inclocal` (0x92), and `urshift` (0xa7) methods through the generic executor with positive regression coverage.
 [x] Native compilation routes interpreter-supported `ifge` (0x14) methods through the generic executor with positive regression coverage.
 [x] AVM2 treats undocumented `verifypass` (0xf5) as a non stack-mutating compatibility marker with scoped diagnostics; unknown opcodes remain explicitly rejected.
+[x] AVM2 opcode audit records that corpus bytes `0xeb`, `0xbe`, and `0xdb` are not defined by the standard AVM2 instruction set; they remain explicit diagnostics rather than guessed no-ops.
 [x] AVM1 action execution exposes the same `ACTIVATED=true` global and supports bounded Push/GetVariable/SetVariable/If access for legacy purchase-gate checks.
 [x] Uncompressed SoundStream codec variants are normalized to PCM WAV payloads for backend playback; encoded MP3 streams remain decoder-owned.
 [x] MP3 SoundStreamBlock sample-count headers are stripped before backend handoff while the decoded sample count is retained.
