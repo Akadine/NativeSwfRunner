@@ -198,7 +198,8 @@ sound = tag(14, u16(7) + bytes([0x30]) + u32(4) + bytes([0, 64, 128, 255]))
 (out/'sound-demo.swf').write_bytes(swf(movie(sound + base + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))
 # Timeline sound metadata must remain parseable even when no platform audio
 # backend is present. StartSound's SoundInfo is intentionally minimal here.
-sound_timeline = sound + tag(15, u16(7) + bytes([0])) + tag(45, bytes([0, 0x30, 1, 0])) + tag(19, b'pcm-stream-block')
+# SoundStream format 0 is uncompressed PCM in older SWF producers.
+sound_timeline = sound + tag(15, u16(7) + bytes([0])) + tag(45, bytes([0, 0x00, 1, 0])) + tag(19, b'pcm-stream-block')
 (out/'sound-timeline-demo.swf').write_bytes(
     swf(movie(sound_timeline + base + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))
 # DefineButtonSound contains four state-transition sound slots. The first
@@ -221,6 +222,13 @@ mp3_stream = tag(45, bytes([0, 0x20, 1, 0, 0, 0])) + tag(19, b'\xff\xfb\x90\x64s
 # DefineBinaryData is a common loader resource; retain its opaque bytes.
 binary_data = tag(87, u16(42) + u32(0) + b'embedded-loader-data')
 (out/'binary-data-demo.swf').write_bytes(swf(movie(binary_data + base + tag(1))))
+# Scene/frame labels and metadata are loader-facing timeline resources.
+scene_labels = tag(86, var(1) + var(0) + var(4) + b'root' +
+                   var(1) + var(0) + var(8) + b'gameplay')
+metadata = tag(77, b'<demo version="1"/>')
+font_name = tag(88, u16(5) + b'DemoFont\0copyright\0')
+(out/'timeline-metadata-demo.swf').write_bytes(
+    swf(movie(scene_labels + metadata + font_name + base + tag(1))))
 sound_multi = (tag(14, u16(8) + bytes([0x30]) + u32(2) + bytes([0, 255])) +
                tag(14, u16(9) + bytes([0x20]) + u32(2) + bytes([0x11, 0x22])))
 (out/'sound-multi-demo.swf').write_bytes(

@@ -94,6 +94,7 @@ struct Movie {
     QMap<uint16_t, QString> textAssets;
     QMap<uint16_t, QString> textContent;
     QMap<uint16_t, QString> fontNames;
+    QString metadata;
     QMap<uint16_t, QVector<uint16_t>> fontGlyphCodes;
     QMap<uint16_t, QVector<QPainterPath>> fontGlyphPaths;
     QMap<uint16_t, QVector<uint16_t>> textGlyphs;

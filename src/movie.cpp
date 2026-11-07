@@ -865,7 +865,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             stream.bits = (streamFlags & 2) ? 16 : 8;
             stream.channels = (streamFlags & 1) ? 2 : 1;
             const auto format = streamFlags >> 4;
-            stream.format = format == 2 ? "MP3" : format == 3 ? "PCM LE"
+            stream.format = format == 2 ? "MP3" : (format == 0 || format == 3) ? "PCM LE"
                                                                : QString("codec %1").arg(format);
             if (format == 2 && t.remaining() >= 2)
                 t.u16(); // latency seek
@@ -887,6 +887,46 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             t.u32(); // reserved
             binaryData.insert(id, t.take(t.remaining()));
             assets.push_back({id, "BinaryData", QString("%1 bytes").arg(binaryData[id].size())});
+            continue;
+        }
+        if (code == 77) { // Metadata
+            metadata = QString::fromUtf8(t.data);
+            assets.push_back({0, "Metadata", QString("%1 bytes").arg(t.data.size())});
+            continue;
+        }
+        if (code == 86) { // DefineSceneAndFrameLabelData
+            try {
+                const auto scenes = t.var();
+                if (scenes > 10000)
+                    fail("Unreasonable scene count");
+                for (uint32_t i = 0; i < scenes; ++i) {
+                    t.var();
+                    t.string();
+                }
+                const auto labels = t.var();
+                if (labels > 100000)
+                    fail("Unreasonable frame-label count");
+                for (uint32_t i = 0; i < labels; ++i) {
+                    const auto frame = t.var();
+                    const auto label = t.string();
+                    if (!label.isEmpty() && frame < 1000000000u)
+                        frameLabels.insert(frame, label);
+                }
+                assets.push_back({0, "SceneLabels", QString("%1 labels").arg(labels)});
+            } catch (const std::exception &e) {
+                warning(QString("Scene/frame label data decode failed: %1").arg(e.what()));
+            }
+            continue;
+        }
+        if (code == 88) { // DefineFontName
+            if (t.remaining() < 2)
+                fail("Truncated DefineFontName");
+            const auto id = t.u16();
+            const auto name = t.cstring();
+            t.cstring(); // copyright information
+            if (id && !name.isEmpty())
+                fontNames.insert(id, name);
+            assets.push_back({id, "FontName", name});
             continue;
         }
         if (code == 46 || code == 84) {

@@ -1886,6 +1886,11 @@ int main(int argc, char **argv) {
                   std::any_of(s.movie->assets.cbegin(), s.movie->assets.cend(),
                               [](const nsr::Asset &asset) { return asset.kind == "BinaryData"; }),
               "DefineBinaryData was not retained as a loader resource");
+        s.open(dir + "/timeline-metadata-demo.swf");
+        check(s.playable && s.movie->metadata == "<demo version=\"1\"/>" &&
+                  s.movie->frameLabels.value(0) == "gameplay" &&
+                  s.movie->fontNames.value(5) == "DemoFont",
+              "Timeline metadata and scene/frame labels were not retained");
         s.open(dir + "/display-list-demo.swf");
         check(s.playable && s.movie->swf.frames == 2, "Display-list demo not playable");
         check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235),
