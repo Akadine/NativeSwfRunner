@@ -188,8 +188,18 @@ cleanup_tags = (tag(82, u32(0) + b'cleanup\0' + finally_cleanup_abc()) + base +
 # Metadata and asset fixtures exercise loader behavior without ActionScript.
 symbol_class = tag(76, u16(2) + u16(0) + b'DemoRoot\0' + u16(1) + b'ChildRoot\0') + base
 (out/'symbolclass-demo.swf').write_bytes(swf(movie(symbol_class + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))
+# ExportAssets is linkage metadata used by loaders and libraries. Keep this
+# fixture deliberately small so the parser test also covers the empty-name
+# rejection path without proprietary assets.
+export_assets = tag(56, u16(2) + u16(1) + b'rootShape\0' + u16(999) + b'\0') + base
+(out/'exportassets-demo.swf').write_bytes(swf(movie(export_assets + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))
 sound = tag(14, u16(7) + bytes([0x30]) + u32(4) + bytes([0, 64, 128, 255]))
 (out/'sound-demo.swf').write_bytes(swf(movie(sound + base + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))
+# Timeline sound metadata must remain parseable even when no platform audio
+# backend is present. StartSound's SoundInfo is intentionally minimal here.
+sound_timeline = sound + tag(15, u16(7) + bytes([0])) + tag(45, bytes([0, 0, 1, 0]))
+(out/'sound-timeline-demo.swf').write_bytes(
+    swf(movie(sound_timeline + base + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))
 sound_multi = (tag(14, u16(8) + bytes([0x30]) + u32(2) + bytes([0, 255])) +
                tag(14, u16(9) + bytes([0x20]) + u32(2) + bytes([0x11, 0x22])))
 (out/'sound-multi-demo.swf').write_bytes(

@@ -1562,6 +1562,7 @@ int main(int argc, char **argv) {
             QFile mutated(copiedSwf);
             check(mutated.open(QIODevice::Append) && mutated.write("x", 1) == 1,
                   "Could not mutate artifact source");
+            mutated.close();
             check(!artifacts.inspect(copiedSwf).current,
                   "Changed SWF source incorrectly reused the old artifact");
             const auto secondArtifact = artifacts.ensure(copiedSwf,
@@ -1716,9 +1717,18 @@ int main(int argc, char **argv) {
         check(s.playable && s.movie->documentClass == "DemoRoot" &&
                   s.movie->symbolClasses.value(1) == "ChildRoot",
               "SymbolClass demo metadata was not preserved");
+        s.open(dir + "/exportassets-demo.swf");
+        check(s.playable && s.movie->exports.value(1) == "rootShape" &&
+                  !s.movie->exports.contains(999),
+              "ExportAssets linkage metadata was not preserved safely");
         s.open(dir + "/sound-demo.swf");
         check(s.playable && s.movie->sounds.contains(7) && s.movie->sounds[7].samples == 4,
               "Sound demo asset was not decoded");
+        s.open(dir + "/sound-timeline-demo.swf");
+        check(s.playable && s.movie->frameSounds.value(0).contains(7) &&
+                  std::any_of(s.movie->assets.cbegin(), s.movie->assets.cend(),
+                              [](const nsr::Asset &asset) { return asset.kind == "SoundStream"; }),
+              "Timeline sound and stream metadata was not retained");
         s.open(dir + "/sound-multi-demo.swf");
         check(s.playable && s.movie->sounds.size() == 2 && s.movie->sounds[8].format == "PCM LE" &&
                   s.movie->sounds[8].channels == 1 && s.movie->sounds[8].bits == 8 &&

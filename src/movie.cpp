@@ -795,6 +795,45 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                  QString("%1 · %2 s").arg(s.format).arg(s.samples / s.rate, 0, 'f', 2)});
             continue;
         }
+        if (code == 15) { // StartSound
+            const auto id = t.u16();
+            if (id && sounds.contains(id))
+                frameSounds[uint64_t(timeline.frames.size())].push_back(id);
+            else if (id)
+                warning(QString("StartSound references undefined sound %1").arg(id));
+            // SOUNDINFO is intentionally retained as timeline metadata only;
+            // playback scheduling belongs to Session/audio backends.
+            continue;
+        }
+        if (code == 56) { // ExportAssets
+            const auto count = t.u16();
+            for (uint16_t i = 0; i < count; ++i) {
+                const auto id = t.u16();
+                const auto name = t.cstring();
+                if (id && !name.isEmpty())
+                    exports.insert(id, name);
+            }
+            continue;
+        }
+        if (code == 18 || code == 45) { // SoundStreamHead / SoundStreamHead2
+            // Keep stream headers loadable even when the platform decoder does
+            // not support the codec. The stream blocks remain optional data.
+            if (t.remaining() >= 4) {
+                t.u8(); // playback sound format/rate/size/type
+                const auto streamFlags = t.u8();
+                t.u16(); // sample count
+                if ((streamFlags >> 4) == 2 && t.remaining() >= 2)
+                    t.u16(); // latency seek for MP3 streams
+            }
+            assets.push_back({0, "SoundStream", code == 45 ? "SoundStreamHead2" : "SoundStreamHead"});
+            continue;
+        }
+        if (code == 19) { // SoundStreamBlock
+            // Blocks are consumed by the audio pipeline when stream support is
+            // enabled; accepting them here keeps unrelated timeline content
+            // playable and avoids a false unsupported-tag failure.
+            continue;
+        }
         if (code == 46 || code == 84) {
             auto id = t.u16();
             claim(id);

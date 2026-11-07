@@ -25,6 +25,7 @@ Verified baseline
 [x] A bounded external-corpus scanner inventories local SWFs without copying them into the repository and reports playable, timeline-only, inspect-error, and timeout results.
 [x] Session, worker, and inspection paths report explicit empty, interactive, timeline-only, and unsupported capability states.
 [x] Local artifact manifests validate the source SWF hash, target ABI, and compiler identity before reuse; changed sources receive a new local artifact path.
+[x] ExportAssets linkage metadata, StartSound timeline references, and SoundStreamHead/Block tags are accepted and retained without coupling parsing to an audio backend.
 
 Archive scan findings (956 local SWFs)
 --------------------------------------
@@ -41,7 +42,7 @@ Remaining runtime work
 ----------------------
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods; investigate reserved 0x99 only when a valid producer or stack contract is identified.
-[ ] Add runtime support for the highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
+[ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report (notably DefineButtonSound and full streamed-audio playback).
 [ ] Persist SWF-specific compiled code (rather than only the launcher executable) in the target- and source-hash-validated artifact; reload the original SWF at worker startup for images, sounds, and other assets.
 
 Remaining test work

@@ -118,6 +118,14 @@ struct Movie {
     QStringList warnings;
     QString documentClass;
     QMap<uint16_t, QString> symbolClasses;
+    // ExportAssets names are part of the SWF linkage surface. Keep them even
+    // when no ActionScript class consumes the export so loaders can resolve
+    // local resources without treating the tag as unsupported.
+    QMap<uint16_t, QString> exports;
+    // StartSound records are timeline metadata; the runtime can consume these
+    // at frame dispatch time while the parser remains independent of audio
+    // backends.
+    QMap<uint64_t, QVector<uint16_t>> frameSounds;
     QColor background = Qt::white;
     QMap<uint64_t, QColor> backgroundFrames;
     bool scripts = false, complete = true;

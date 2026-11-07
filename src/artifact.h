@@ -1,5 +1,6 @@
 #pragma once
 
+#include "runnable.h"
 #include <QString>
 
 namespace nsr {
