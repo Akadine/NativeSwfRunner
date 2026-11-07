@@ -1796,8 +1796,24 @@ int main(int argc, char **argv) {
             const auto repoRoot = QDir(dir).absoluteFilePath("../..");
             const auto bubblePath = QDir(repoRoot).filePath("SWFs/bubble-tanks-tower-d-13734.swf");
             if (QFile::exists(bubblePath)) {
+                const auto bubbleLog = nsr::Logger::global().scoped("tests.bubble");
                 nsr::Session bubble;
                 bubble.open(bubblePath);
+                bubbleLog.info("opened Bubble Tanks SWF");
+                bubbleLog.debug("stage value index=" +
+                                std::to_string(bubble.avm2GlobalProperty(0, "stage").index()) +
+                                " root value index=" +
+                                std::to_string(bubble.avm2GlobalProperty(0, "root").index()));
+                const auto stageValue = bubble.avm2GlobalProperty(0, "stage");
+                if (const auto stage = std::get_if<nsr::AvmObjectPtr>(&stageValue);
+                    stage && *stage)
+                    bubbleLog.debug("stage properties=" + (*stage)->propertyNames().join(',').toStdString() +
+                                    " children=" + std::to_string((*stage)->childCount()));
+                const auto rootValue = bubble.avm2GlobalProperty(0, "root");
+                if (const auto root = std::get_if<nsr::AvmObjectPtr>(&rootValue);
+                    root && *root)
+                    bubbleLog.debug("root properties=" + (*root)->propertyNames().join(',').toStdString() +
+                                    " children=" + std::to_string((*root)->childCount()));
                 check(bubble.movie && bubble.playable, "Bubble Tanks did not open as playable");
                 check(bubble.compilation.rejected < int(bubble.movie->abc.front().bodies.size()),
                       "Bubble Tanks compatibility regression rejected every method");
@@ -1836,12 +1852,14 @@ int main(int argc, char **argv) {
                       "Bubble Tanks gameplay checkpoint did not advance or expose sound assets");
                 const auto gameplayTick = bubble.tick;
                 const auto gameplayImage = bubble.movie->render(bubble.tick, bubble.resolution);
+                bubbleLog.debug("gameplay checkpoint tick=" + std::to_string(gameplayTick));
                 bubble.enqueueInput({"key:RIGHT", 0, 0, true});
                 bubble.enqueueInput({"key:RIGHT", 0, 0, false});
                 bubble.enqueueInput({"mouse", 460, 300, true});
                 bubble.enqueueInput({"mouse", 460, 300, false});
                 bubble.advance(4.0 / 50.0);
                 const auto movementImage = bubble.movie->render(bubble.tick, bubble.resolution);
+                bubbleLog.debug("movement/shooting checkpoint tick=" + std::to_string(bubble.tick));
                 check(bubble.tick > gameplayTick && bubble.takeInput().empty() &&
                           !movementImage.isNull(),
                       "Bubble Tanks gameplay movement/shooting input checkpoint failed");
@@ -1859,6 +1877,7 @@ int main(int argc, char **argv) {
                     bubble.advance(1.0 / 50.0);
                 }
                 const auto collisionImage = bubble.movie->render(bubble.tick, bubble.resolution);
+                bubbleLog.debug("collision safety checkpoint tick=" + std::to_string(bubble.tick));
                 check(bubble.tick > collisionStart && !collisionImage.isNull() &&
                           collisionImage != movementImage && bubble.takeInput().empty(),
                       "Bubble Tanks collision checkpoint did not advance safely");
@@ -1869,6 +1888,7 @@ int main(int argc, char **argv) {
                 for (int frame = 0; frame < 150; ++frame)
                     bubble.advance(1.0 / 50.0);
                 const auto transitionImage = bubble.movie->render(bubble.tick, bubble.resolution);
+                bubbleLog.debug("stage clock checkpoint tick=" + std::to_string(bubble.tick));
                 check(bubble.tick > transitionStart && !transitionImage.isNull(),
                       "Bubble Tanks stage-transition checkpoint did not progress");
                 bubble.pause(nsr::PauseReason::Game);
