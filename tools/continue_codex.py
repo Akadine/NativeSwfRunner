@@ -24,6 +24,7 @@ import time
 
 
 DONE = "native swf runner is complete, nothing left to do."
+COMMAND_PREFIX: list[str] = []
 
 
 def require(command: str) -> None:
@@ -40,7 +41,7 @@ def require(command: str) -> None:
 
 def run(*args: str, capture: bool = False, timeout: float | None = None) -> str:
     result = subprocess.run(
-        list(args),
+        COMMAND_PREFIX + list(args),
         check=True,
         text=True,
         stdout=subprocess.PIPE if capture else None,
@@ -74,25 +75,35 @@ def main() -> int:
                         help="show sends without typing into the selected window")
     parser.add_argument("--ocr-command",
                         help="OCR command when Tesseract is not on the host, e.g. 'toolbox run tesseract'")
+    parser.add_argument("--container",
+                        help="run xdotool, ImageMagick, and Tesseract inside this Distrobox")
     args = parser.parse_args()
     if args.interval <= 0:
         parser.error("--interval must be positive")
 
-    for command in ("xdotool", "import"):
-        require(command)
-    if shutil.which("tesseract"):
+    global COMMAND_PREFIX
+    if args.container:
+        if not shutil.which("distrobox"):
+            raise SystemExit("distrobox is required for --container mode")
+        COMMAND_PREFIX = ["distrobox", "enter", "--no-tty", "--name", args.container, "--"]
         tesseract_command = ["tesseract"]
-    elif args.ocr_command:
-        tesseract_command = shlex.split(args.ocr_command)
-        if not tesseract_command:
-            parser.error("--ocr-command must not be empty")
-        print(f"using OCR command: {args.ocr_command}", flush=True)
+        print(f"using tools from Distrobox container {args.container!r}", flush=True)
     else:
-        raise SystemExit(
-            "missing required command: tesseract\n"
-            "On Bazzite, install it with `rpm-ostree install tesseract` and reboot,\n"
-            "or install it in Toolbox and run with --ocr-command 'toolbox run tesseract'."
-        )
+        for command in ("xdotool", "import"):
+            require(command)
+        if shutil.which("tesseract"):
+            tesseract_command = ["tesseract"]
+        elif args.ocr_command:
+            tesseract_command = shlex.split(args.ocr_command)
+            if not tesseract_command:
+                parser.error("--ocr-command must not be empty")
+            print(f"using OCR command: {args.ocr_command}", flush=True)
+        else:
+            raise SystemExit(
+                "missing required command: tesseract\n"
+                "On Bazzite, install it with `rpm-ostree install tesseract` and reboot,\n"
+                "or install it in Toolbox and run with --ocr-command 'toolbox run tesseract'."
+            )
 
     window = args.window or run("xdotool", "selectwindow", capture=True)
     if not window:
