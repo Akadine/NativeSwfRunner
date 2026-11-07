@@ -54,6 +54,7 @@ Verified baseline
 [x] Reserved AVM2 opcode 0x99 was audited against the standard opcode tables and remains explicitly rejected until a valid producer/stack contract is identified.
 [x] Native compilation routes supported AVM2 null/undefined literal methods (0x20/0x21) through the interpreter, with positive regression coverage and rejection diagnostics retained for other methods.
 [x] Native compilation routes additional supported AVM2 interpreter cases (throw, namespace/stack operations, numeric conversion, string lookup, iteration, bitwise operations, domain-memory, decimal, and property lookup operations) through the generic executor, with one positive fixture per opcode family; unsupported methods still emit explicit diagnostics.
+[x] Native compilation routes interpreter-supported `callpropvoid` (0x4f) methods through the generic executor, with callback delivery regression coverage.
 [x] Native/interpreted coverage now routes `nextname` (0x1e) and signed 8-bit domain-memory stores (0x3a) through the generic executor, with positive regression cases; unsupported 0xeb remains explicitly diagnosed.
 [x] Native compilation routes interpreter-supported `dxnslate` (0x07) and `sf32x4` (0x0b) methods through the generic executor, with positive regression cases; unsupported opcode diagnostics remain explicit.
 [x] Native compilation ignores `NEED_ACTIVATION` metadata for methods that do not access an activation scope; methods requiring unsupported activation operations still fall back to the interpreter.

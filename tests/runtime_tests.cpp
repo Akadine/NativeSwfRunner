@@ -1623,6 +1623,26 @@ int main(int argc, char **argv) {
                       std::holds_alternative<std::monostate>(voidJit.invokeValue(0, 1)),
                   "Void AVM2 method did not use the interpreter fallback");
         }
+        {
+            auto callVoid = abc;
+            callVoid.names.resize(2);
+            callVoid.names[1] = "mark";
+            callVoid.bodies[1].locals = 3;
+            callVoid.bodies[1].code = QByteArray::fromHex("d1d24f010147");
+            auto target = std::make_shared<nsr::AvmObject>();
+            int calls = 0;
+            target->set("mark", nsr::AvmFunction([&calls](const std::vector<double> &) {
+                ++calls;
+                return 0.;
+            }));
+            nsr::NativeCompiler jit;
+            const auto result = jit.compile({callVoid});
+            check(result.interpreted == 1 && result.rejected == 0 &&
+                      std::holds_alternative<std::monostate>(
+                          jit.invokeValue(0, 1, {target, 7.})),
+                  "callpropvoid method did not use the interpreter fallback");
+            check(calls == 1, "callpropvoid callback was not delivered");
+        }
         auto comparisons = abc;
         comparisons.bodies[1].code = QByteArray::fromHex("d12405a42402ab48");
         {

@@ -847,6 +847,7 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
                                                reason.contains("Unsupported opcode 0xa8") ||
                                                reason.contains("Unsupported opcode 0x5e") ||
                                                reason.contains("Unsupported opcode 0x46") ||
+                                               reason.contains("Unsupported opcode 0x4f") ||
                                                reason.contains("Unsupported opcode 0x5d") ||
                                                reason.contains("Unsupported opcode 0x60") ||
                                                reason.contains("Unsupported opcode 0x66") ||
