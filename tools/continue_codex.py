@@ -27,7 +27,14 @@ DONE = "native swf runner is complete, nothing left to do."
 
 def require(command: str) -> None:
     if shutil.which(command) is None:
-        raise SystemExit(f"missing required command: {command}")
+        packages = {"tesseract": "tesseract-ocr", "import": "imagemagick",
+                    "xdotool": "xdotool"}
+        package = packages.get(command, command)
+        raise SystemExit(
+            f"missing required command: {command}\n"
+            f"Fedora: sudo dnf install {package}\n"
+            f"Debian/Ubuntu: sudo apt install {package}"
+        )
 
 
 def run(*args: str, capture: bool = False) -> str:
