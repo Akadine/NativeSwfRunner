@@ -50,6 +50,7 @@ Verified baseline
 [x] DefineScalingGrid bounds are parsed and retained for nine-slice-aware display extensions.
 [x] DefineFontAlignZones and CSMTextSettings metadata are retained for embedded-font and text-rendering compatibility.
 [x] ByteArray supports boolean, signed 16-bit, and signed 32-bit little-endian primitive read/write operations with bounds-safe position tracking.
+[x] Reserved AVM2 opcode 0x99 was audited against the standard opcode tables and remains explicitly rejected until a valid producer/stack contract is identified.
 [x] Uncompressed SoundStream codec variants are normalized to PCM WAV payloads for backend playback; encoded MP3 streams remain decoder-owned.
 
 Archive scan findings (968 local SWFs)
@@ -66,7 +67,7 @@ Archive scan findings (968 local SWFs)
 Remaining runtime work
 ----------------------
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
-[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods; investigate reserved 0x99 only when a valid producer or stack contract is identified.
+[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods.
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report, including SWF ADPCM and other non-platform streamed-audio codecs.
 
 Remaining test work

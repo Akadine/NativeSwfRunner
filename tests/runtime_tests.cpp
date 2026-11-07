@@ -1536,6 +1536,20 @@ int main(int argc, char **argv) {
             auto result = jit.compile({unsupported});
             check(result.rejected == 1 && !jit.contains(0, 1), "Unsupported opcode was compiled");
         }
+        // 0x99 is not assigned a standard AVM2 stack contract. Keep it
+        // explicitly rejected until a producer/specification establishes its
+        // operands and result semantics; treating it as an arithmetic alias
+        // would silently corrupt game logic.
+        auto reservedOpcode = abc;
+        reservedOpcode.bodies[1].code = QByteArray::fromHex("242a24019948");
+        bool reservedRejected = false;
+        try {
+            nsr::Avm2Interpreter reservedInterpreter(reservedOpcode);
+            reservedInterpreter.run(reservedOpcode.bodies[1]);
+        } catch (const std::exception &error) {
+            reservedRejected = QString::fromUtf8(error.what()).contains("0x99");
+        }
+        check(reservedRejected, "Reserved AVM2 opcode 0x99 lost its explicit diagnostic");
         auto underflow = abc;
         underflow.bodies[1].code = QByteArray::fromHex("a048");
         {
