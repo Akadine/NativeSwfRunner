@@ -2170,6 +2170,12 @@ int main(int argc, char **argv) {
                   s.movie->timeline.frames.front().value(1).cacheAsBitmap &&
                   s.movie->timeline.frames.front().value(1).blendMode == 2,
               "PlaceObject3 advanced metadata was not retained");
+        s.open(dir + "/placeobject3-filter-demo.swf");
+        check(s.playable && !s.movie->timeline.frames.empty() &&
+                  s.movie->timeline.frames.front().value(1).filterCount == 1 &&
+                  s.movie->timeline.frames.front().value(1).filterData.size() == 11 &&
+                  s.movie->warnings.join(" ").indexOf("Truncated PlaceObject3 filter") < 0,
+              "PlaceObject3 filter payload was not retained safely");
         s.open(dir + "/blend-mode-demo.swf");
         check(s.playable && s.movie->timeline.frames.front().value(2).blendMode == 3 &&
                   s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(51, 71, 51),

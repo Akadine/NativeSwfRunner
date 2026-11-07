@@ -684,9 +684,40 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 if (extendedFlags & 0x08)
                     p.blendMode = t.u8();
                 if (extendedFlags & 0x10) {
+                    const auto filterStart = t.pos;
                     p.filterCount = t.u8();
-                    if (p.filterCount)
-                        warning("PlaceObject3 filter payload is retained only as metadata");
+                    for (unsigned filter = 0; filter < p.filterCount; ++filter) {
+                        const auto type = t.u8();
+                        qsizetype bytes = 0;
+                        switch (type) {
+                        case 0: // DropShadowFilter
+                            bytes = 23;
+                            break;
+                        case 1: // BlurFilter
+                            bytes = 9;
+                            break;
+                        case 2: // GlowFilter
+                            bytes = 15;
+                            break;
+                        case 3: // BevelFilter
+                            bytes = 27;
+                            break;
+                        case 6: // ColorMatrixFilter
+                            bytes = 80;
+                            break;
+                        default:
+                            warning(QString("Unsupported PlaceObject3 filter type %1")
+                                        .arg(type));
+                            filter = p.filterCount;
+                            continue;
+                        }
+                        if (bytes > t.remaining()) {
+                            warning("Truncated PlaceObject3 filter payload");
+                            break;
+                        }
+                        t.take(bytes);
+                    }
+                    p.filterData = t.data.mid(filterStart, t.pos - filterStart);
                 }
                 if (extendedFlags & ~uint8_t(0x1f))
                     warning("Unknown PlaceObject3 advanced flags are not implemented");

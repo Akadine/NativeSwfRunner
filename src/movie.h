@@ -35,6 +35,7 @@ struct Placement {
     bool image = false;
     bool cacheAsBitmap = false;
     uint8_t filterCount = 0;
+    QByteArray filterData;
     uint16_t clipDepth = 0;
     double morphRatio = 0;
     QVector3D colorMul{1, 1, 1};

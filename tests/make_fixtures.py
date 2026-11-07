@@ -311,6 +311,10 @@ place3_metadata = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
                    tag(70, bytes([6, 0x1f]) + u16(1) + u16(1) + matrix(2000, 2000) +
                        b'DemoSprite\0' + bytes([1, 2, 0])) + tag(1))
 (out/'placeobject3-metadata-demo.swf').write_bytes(swf(movie(place3_metadata)))
+place3_filter = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
+                 tag(70, bytes([6, 0x10]) + u16(1) + u16(1) + matrix(2000, 2000) +
+                     bytes([1, 1]) + bytes(9)) + tag(1))
+(out/'placeobject3-filter-demo.swf').write_bytes(swf(movie(place3_filter)))
 blend_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) + tag(32, square(235, 90, 55, 2)) +
               tag(70, bytes([6, 0]) + u16(1) + u16(1) + matrix(2000, 2000)) +
               tag(70, bytes([6, 8]) + u16(2) + u16(2) + matrix(2000, 2000) + bytes([3])) + tag(1))

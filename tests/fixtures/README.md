@@ -13,6 +13,7 @@ tests/make_fixtures.py` to regenerate them.
 - `transform-demo.swf` checks parsed scale and translation matrices.
 - `placeobject3-demo.swf` checks basic PlaceObject3 character placement.
 - `placeobject3-metadata-demo.swf` checks PlaceObject3 class/image/cache/blend metadata.
+- `placeobject3-filter-demo.swf` checks bounded PlaceObject3 blur-filter payload retention.
 - `blend-mode-demo.swf` checks PlaceObject3 blend-mode preservation.
 - `multi-depth-demo.swf` checks independent display depths and selective removal.
 - `alpha-transform-demo.swf` checks PlaceObject2 alpha color transforms.
