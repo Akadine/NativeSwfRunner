@@ -81,7 +81,7 @@ Remaining runtime work
 Quality of life work
 --------------------
 [x] Launcher browser preserves SWF GAMES folder organization and shows per-game entries with optional sidecar icons.
-[ ] Start the built-in browser in SWF GAMES, remember the last folder viewed, and generate title-frame thumbnails when a game has no sidecar icon.
+[x] Built-in browser remembers the last folder viewed and lazily generates a title-frame thumbnail when a game has no sidecar icon.
 
 Remaining test work
 -------------------

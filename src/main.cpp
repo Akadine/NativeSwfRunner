@@ -34,6 +34,7 @@
 #include <QPlainTextEdit>
 #include <QSpinBox>
 #include <QStatusBar>
+#include <QSettings>
 #include <QTimer>
 #include <QToolBar>
 #include <QTreeWidget>
@@ -289,8 +290,13 @@ class Window : public QMainWindow {
         connect(assets, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *item, int) {
             if (!session.movie) {
                 auto path = item->data(0, Qt::UserRole).toString();
-                if (!path.isEmpty())
+                if (!path.isEmpty()) {
+                    if (item->parent())
+                        QSettings().setValue("library/lastFolder",
+                                             item->parent()->text(0));
+                    ensureLibraryThumbnail(item, path);
                     load(path);
+                }
                 return;
             }
             stopSound();
@@ -302,6 +308,10 @@ class Window : public QMainWindow {
                 playSoundPreview(sound);
             }
             refresh();
+        });
+        connect(assets, &QTreeWidget::itemExpanded, this, [](QTreeWidgetItem *item) {
+            if (item && !item->text(0).isEmpty())
+                QSettings().setValue("library/lastFolder", item->text(0));
         });
         auto diagnostics = new QDockWidget("Compatibility and native compilation", this);
         log->setReadOnly(true);
@@ -548,11 +558,12 @@ class Window : public QMainWindow {
         assets->setHeaderLabels({"SWF library", "Location"});
         const auto entries = library.entries();
         QHash<QString, QTreeWidgetItem *> folders;
+        const auto lastFolder = QSettings().value("library/lastFolder", "(root)").toString();
         for (const auto &entry : entries) {
             auto folder = folders.value(entry.folder);
             if (!folder) {
                 folder = new QTreeWidgetItem(assets, {entry.folder, "folder"});
-                folder->setExpanded(true);
+                folder->setExpanded(entry.folder == lastFolder);
                 folders.insert(entry.folder, folder);
             }
             auto item = new QTreeWidgetItem(folder,
@@ -575,6 +586,20 @@ class Window : public QMainWindow {
         if (entries.isEmpty()) {
             auto item = new QTreeWidgetItem(assets, {"No local SWFs found", "Drop files in SWFs/"});
             item->setFlags(item->flags() & ~Qt::ItemIsEnabled);
+        }
+    }
+    void ensureLibraryThumbnail(QTreeWidgetItem *item, const QString &path) {
+        if (!item || !item->icon(0).isNull())
+            return;
+        try {
+            auto movie = Movie::load(path);
+            const auto image = movie->render(0, {96, 72});
+            if (!image.isNull())
+                item->setIcon(0, QIcon(QPixmap::fromImage(
+                    image.scaled(96, 72, Qt::KeepAspectRatio, Qt::SmoothTransformation))));
+        } catch (const std::exception &error) {
+            Logger::global().scoped("library.thumbnail").debug(
+                path.toStdString() + ": " + error.what());
         }
     }
     void populate() {
