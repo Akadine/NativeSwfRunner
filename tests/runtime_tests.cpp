@@ -1568,6 +1568,27 @@ int main(int argc, char **argv) {
                       nsr::avmNumber(jit.invokeValue(0, 1, {})) == 42.,
                   "Interpreter fallback did not retain AVM2 undefined literal semantics");
         }
+        const std::vector<QByteArray> interpreterCoverage = {
+            QByteArray::fromHex("240329"),       // throw
+            QByteArray::fromHex("060029242a48"), // dxns
+            QByteArray::fromHex("080029242a48"), // kill
+            QByteArray::fromHex("24003829242a48"), // lf32 fallback
+            QByteArray::fromHex("24003929242a48"), // lf64 fallback
+            QByteArray::fromHex("2c0029242a48"), // pushstring
+            QByteArray::fromHex("2329242a48"),   // nextvalue
+            QByteArray::fromHex("24012402a529242a48"), // lshift/bitwise family
+            QByteArray::fromHex("24012402a82948") // bitand, then return
+        };
+        for (size_t coverageIndex = 0; coverageIndex < interpreterCoverage.size(); ++coverageIndex) {
+            const auto &code = interpreterCoverage[coverageIndex];
+            auto bodyCoverage = abc;
+            bodyCoverage.bodies[1].code = code;
+            nsr::NativeCompiler jit;
+            const auto result = jit.compile({bodyCoverage});
+            if (!(result.rejected == 0 && jit.contains(0, 1)))
+                throw std::runtime_error("AVM2 interpreter coverage case was still rejected: " +
+                                         std::to_string(coverageIndex));
+        }
         auto underflow = abc;
         underflow.bodies[1].code = QByteArray::fromHex("a048");
         {

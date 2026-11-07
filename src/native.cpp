@@ -816,6 +816,20 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
                 const auto interpretedOpcode = reason.contains("Unsupported opcode 0x10") ||
                                                reason.contains("Unsupported opcode 0x20") ||
                                                reason.contains("Unsupported opcode 0x21") ||
+                                               reason.contains("Unsupported opcode 0x03") ||
+                                               reason.contains("Unsupported opcode 0x04") ||
+                                               reason.contains("Unsupported opcode 0x05") ||
+                                               reason.contains("Unsupported opcode 0x06") ||
+                                               reason.contains("Unsupported opcode 0x08") ||
+                                               reason.contains("Unsupported opcode 0x0c") ||
+                                               reason.contains("Unsupported opcode 0x0d") ||
+                                               reason.contains("Unsupported opcode 0x0e") ||
+                                               reason.contains("Unsupported opcode 0x23") ||
+                                               reason.contains("Unsupported opcode 0x2c") ||
+                                               reason.contains("Unsupported opcode 0x38") ||
+                                               reason.contains("Unsupported opcode 0x39") ||
+                                               reason.contains("Unsupported opcode 0xa5") ||
+                                               reason.contains("Unsupported opcode 0xa8") ||
                                                reason.contains("Unsupported opcode 0x46") ||
                                                reason.contains("Unsupported opcode 0x5d") ||
                                                reason.contains("Unsupported opcode 0x60") ||
