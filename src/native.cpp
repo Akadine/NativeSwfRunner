@@ -813,7 +813,8 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
                 // edges. The interpreter already implements signed jump
                 // offsets, so route opcode 0x10 methods there rather than
                 // rejecting otherwise valid Bubble Tanks control flow.
-                const auto interpretedOpcode = reason.contains("Unsupported opcode 0x10") ||
+                const auto interpretedOpcode = reason.contains("Activation parameters are not implemented") ||
+                                               reason.contains("Unsupported opcode 0x10") ||
                                                reason.contains("Unsupported opcode 0x20") ||
                                                reason.contains("Unsupported opcode 0x21") ||
                                                reason.contains("Unsupported opcode 0x03") ||

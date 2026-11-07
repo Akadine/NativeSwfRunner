@@ -1487,6 +1487,15 @@ int main(int argc, char **argv) {
                   "Numeric exception handler fallback failed");
         }
         {
+            auto activation = abc;
+            activation.methods[1].flags = 0x02; // NEED_ACTIVATION
+            nsr::NativeCompiler jit;
+            const auto result = jit.compile({activation});
+            check(result.rejected == 0 && result.interpreted == 1 &&
+                      jit.invoke(0, 1, {18.5}) == 42.,
+                  "Activation-parameter method was not routed to the interpreter");
+        }
+        {
             auto defaultLocal = abc;
             defaultLocal.methods[1].params.clear();
             defaultLocal.bodies[1].locals = 2;
