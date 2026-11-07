@@ -85,6 +85,7 @@ struct Movie {
     flashlite::Swf swf;
     QMap<uint16_t, Shape> shapes;
     QMap<uint16_t, QImage> images;
+    QMap<uint16_t, QByteArray> binaryData;
     QMap<uint16_t, Timeline> sprites;
     QMap<uint16_t, Sound> sounds;
     // Stream headers and their blocks are retained as a separate ordered

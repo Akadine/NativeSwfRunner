@@ -49,3 +49,4 @@ tests/make_fixtures.py` to regenerate them.
 - `clipped-bitmap-demo.swf` checks bitmap placement under a display-list clip depth.
 - `unsupported-tag-matrix.swf` checks bounded diagnostics for several recognized and unknown unsupported tags.
 - `sound-stream-mp3-demo.swf` checks that non-PCM streamed bytes remain encoded for platform decoder handoff.
+- `binary-data-demo.swf` checks DefineBinaryData retention for local loaders.

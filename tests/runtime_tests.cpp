@@ -1825,6 +1825,12 @@ int main(int argc, char **argv) {
                   nsr::audioPayload(s.movie->streamSounds.front()) ==
                       s.movie->streamSounds.front().data,
               "Non-PCM streamed audio was not preserved for decoder/backend handoff");
+        const auto streamEvents = s.takeSoundEvents();
+        check(std::any_of(streamEvents.cbegin(), streamEvents.cend(),
+                          [](const nsr::SoundEvent &event) {
+                              return event.action == "start" && event.stream;
+                          }),
+              "Streamed audio did not dispatch a backend playback event");
         nsr::Session soundStateSession;
         soundStateSession.open(dir + "/sound-timeline-demo.swf");
         soundStateSession.pause();
@@ -1875,6 +1881,11 @@ int main(int argc, char **argv) {
                   s.movie->warnings.join(" ").contains("Tag 999") &&
                   s.movie->warnings.size() <= 16,
               "Unsupported tag matrix was not bounded and explicitly diagnosed");
+        s.open(dir + "/binary-data-demo.swf");
+        check(s.playable && s.movie->binaryData.value(42) == QByteArray("embedded-loader-data") &&
+                  std::any_of(s.movie->assets.cbegin(), s.movie->assets.cend(),
+                              [](const nsr::Asset &asset) { return asset.kind == "BinaryData"; }),
+              "DefineBinaryData was not retained as a loader resource");
         s.open(dir + "/display-list-demo.swf");
         check(s.playable && s.movie->swf.frames == 2, "Display-list demo not playable");
         check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235),

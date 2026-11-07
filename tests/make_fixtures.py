@@ -218,6 +218,9 @@ unsupported_tag_matrix = (tag(73, b'') + tag(74, b'') + tag(77, b'') +
 # fallback without bundling copyrighted audio.
 mp3_stream = tag(45, bytes([0, 0x20, 1, 0, 0, 0])) + tag(19, b'\xff\xfb\x90\x64stream')
 (out/'sound-stream-mp3-demo.swf').write_bytes(swf(movie(mp3_stream + base + tag(1))))
+# DefineBinaryData is a common loader resource; retain its opaque bytes.
+binary_data = tag(87, u16(42) + u32(0) + b'embedded-loader-data')
+(out/'binary-data-demo.swf').write_bytes(swf(movie(binary_data + base + tag(1))))
 sound_multi = (tag(14, u16(8) + bytes([0x30]) + u32(2) + bytes([0, 255])) +
                tag(14, u16(9) + bytes([0x20]) + u32(2) + bytes([0x11, 0x22])))
 (out/'sound-multi-demo.swf').write_bytes(

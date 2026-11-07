@@ -45,6 +45,7 @@ Verified baseline
 [x] Session regression coverage verifies validated serialized code reuse together with original-SWF asset retention.
 [x] Generated regression fixtures cover unsupported tag diagnostics, AVM2 built-in compatibility aliases, and PCM/non-PCM streamed payload handoff to decoder backends.
 [x] Audio backend regression coverage verifies invalid non-PCM payloads terminate with decoder failure or empty completion and never produce fabricated PCM.
+[x] DefineBinaryData resources are retained as opaque loader assets, and SoundStream playback events route encoded stream payloads through the worker/launcher audio backend.
 
 Archive scan findings (956 local SWFs)
 --------------------------------------
@@ -61,7 +62,7 @@ Remaining runtime work
 ----------------------
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods; investigate reserved 0x99 only when a valid producer or stack contract is identified.
-[ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report, including streamed-audio codec decoding and backend playback.
+[ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report, including non-MP3 streamed-audio codec decoding where platform backends support it.
 
 Remaining test work
 -------------------

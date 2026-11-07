@@ -1,5 +1,6 @@
 #include "session.h"
 #include "artifact.h"
+#include "audio.h"
 #include "avm2.h"
 #include "logger.h"
 #include <QDir>
@@ -232,6 +233,9 @@ void Session::queueFrameSounds(uint64_t frame) {
     for (const auto id : sounds)
         if (movie->sounds.contains(id))
             timelineSoundEvents.push_back({QStringLiteral("start"), id, 0., 1., 0.});
+    if (frame == 0 && !movie->streamSounds.isEmpty() &&
+        isPlayableSoundFormat(movie->streamSounds.front().format))
+        timelineSoundEvents.push_back({QStringLiteral("start"), 0, 0., 1., 0., true});
 }
 void Session::queueButtonSounds(uint16_t buttonId, int transition) {
     if (!movie || transition < 0)
@@ -506,6 +510,7 @@ void Session::save(const QString &path) const {
     for (const auto &event : timelineSoundEvents)
         soundState.append(QJsonObject{{"action", event.action},
                                       {"asset", int(event.assetId)},
+                                      {"stream", event.stream},
                                       {"position", event.position},
                                       {"volume", event.volume},
                                       {"pan", event.pan}});
@@ -579,7 +584,8 @@ void Session::restore(const QString &path) {
             fail("Invalid pending sound event");
         restored.timelineSoundEvents.push_back(
             {event["action"].toString(), uint16_t(asset), event["position"].toDouble(),
-             event["volume"].toDouble(1.), event["pan"].toDouble()});
+             event["volume"].toDouble(1.), event["pan"].toDouble(),
+             event["stream"].toBool(false)});
     }
     for (const auto &value : o.value("input").toArray()) {
         const auto event = value.toObject();

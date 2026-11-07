@@ -879,6 +879,16 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 streamSound->data.append(t.data);
             continue;
         }
+        if (code == 87) { // DefineBinaryData
+            if (t.remaining() < 6)
+                fail("Truncated DefineBinaryData");
+            const auto id = t.u16();
+            claim(id);
+            t.u32(); // reserved
+            binaryData.insert(id, t.take(t.remaining()));
+            assets.push_back({id, "BinaryData", QString("%1 bytes").arg(binaryData[id].size())});
+            continue;
+        }
         if (code == 46 || code == 84) {
             auto id = t.u16();
             claim(id);

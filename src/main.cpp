@@ -366,8 +366,10 @@ class Window : public QMainWindow {
     }
     void handleRuntimeSound(const QJsonObject &event) {
         const auto assetId = event["asset"].toInt();
+        const auto isStream = event["stream"].toBool();
         const auto action = event["action"].toString();
-        if (!session.movie || !session.movie->sounds.contains(assetId))
+        if (!session.movie || (isStream ? session.movie->streamSounds.isEmpty()
+                                       : !session.movie->sounds.contains(assetId)))
             return;
         if (action == "stop") {
             for (auto *channel : runtimeChannels.value(assetId))
@@ -383,7 +385,8 @@ class Window : public QMainWindow {
         }
         if (action != "start")
             return;
-        const auto &sound = session.movie->sounds[assetId];
+        const auto &sound = isStream ? session.movie->streamSounds.front()
+                                     : session.movie->sounds[assetId];
         if (!isPlayableSoundFormat(sound.format))
             return;
         const auto payload = audioPayload(sound);
@@ -391,7 +394,8 @@ class Window : public QMainWindow {
                                                         sound.format == "WAV" ? "runtime.wav" :
                                                         sound.format == "FLAC" ? "runtime.flac" :
                                                         sound.format == "MIDI" ? "runtime.mid" : "runtime.wav"),
-                                           std::clamp(event["volume"].toDouble(1.), 0., 1.), assetId);
+                                           std::clamp(event["volume"].toDouble(1.), 0., 1.),
+                                           isStream ? -1 : assetId);
         if (!channel)
             return;
         connect(channel, &QMediaPlayer::errorOccurred, this,

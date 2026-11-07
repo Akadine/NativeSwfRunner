@@ -29,6 +29,7 @@ struct SoundEvent {
     double position = 0.;
     double volume = 1.;
     double pan = 0.;
+    bool stream = false;
 };
 
 class AvmObject : public std::enable_shared_from_this<AvmObject> {

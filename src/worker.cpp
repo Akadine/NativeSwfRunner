@@ -36,6 +36,7 @@ static void sendSoundEvents(QTextStream &out, Session &session) {
         reply(out, {{"type", "sound"},
                     {"action", event.action},
                     {"asset", int(event.assetId)},
+                    {"stream", event.stream},
                     {"position", event.position},
                     {"volume", event.volume},
                     {"pan", event.pan}});
