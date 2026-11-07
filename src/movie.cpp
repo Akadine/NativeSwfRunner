@@ -67,7 +67,7 @@ static QVector<ClipActionSet> decodeClipActionSets(const QByteArray &bytes) {
     r.u16();
     const auto allFlags = r.u32();
     Q_UNUSED(allFlags);
-    while (r.remaining() >= 4) {
+    while (r.remaining() >= 4 && sets.size() < 256) {
         const auto flags = r.u32();
         if (!flags)
             break;
@@ -84,6 +84,8 @@ static QVector<ClipActionSet> decodeClipActionSets(const QByteArray &bytes) {
         }
         sets.push_back({flags, Movie::decodeActionRecords(actionBytes)});
     }
+    if (sets.size() == 256 && r.remaining() >= 4)
+        fail("ClipAction record limit exceeded");
     return sets;
 }
 static QVector<ClipActionSet> decodeButtonActionSets(const QByteArray &bytes, bool button2) {
@@ -97,9 +99,11 @@ static QVector<ClipActionSet> decodeButtonActionSets(const QByteArray &bytes, bo
     if (start < 3 || start >= bytes.size())
         return sets;
     Reader actions(bytes.mid(start));
-    while (actions.remaining() >= 2) {
+    while (actions.remaining() >= 2 && sets.size() < 256) {
         const auto size = actions.u16();
         if (!size)
+            break;
+        if (size < 2)
             break;
         if (size > uint16_t(actions.remaining()))
             break;
