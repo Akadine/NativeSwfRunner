@@ -1,9 +1,9 @@
 Native SWF Runner roadmap
 =========================
 
-This file tracks work that is still outstanding. Completed historical items were
-removed after the sanity audit; the implementation and test suite remain the
-source of truth for the verified baseline.
+This file tracks work that is still outstanding. Completed items are archived in
+the verified baseline below; the implementation and test suite remain the source
+of truth for that baseline.
 
 Verified baseline
 -----------------
@@ -18,41 +18,25 @@ Verified baseline
 [x] Transient per-run native compilation, launcher/worker protocol, scoped diagnostics, local benchmark mode, and generated AVM1/AVM2 corpus smoke tests.
 [x] Generated corpus includes long AVM1/AVM2 programs, nested timelines, nested frame actions, save-state checkpoints, malformed resources, compressed containers, and 99-fixture smoke coverage.
 [x] Bubble Tanks loads, renders, advances frames, accepts menu, movement/shooting, collision-safety, stage-clock, progress-save, and restart checkpoints, and round-trips launcher save states.
+[x] Bubble Tanks rejected-method coverage is zero through interpreter fallback routing, including opcode 0x10 signed jumps and common property operations.
+[x] AVM2 timeline and nested frame startup actions execute before launcher input; event listeners bind on global, constructed, and unresolved display-target objects.
+[x] Interpreted AVM2 preserves object-valued arguments and returns, callable closures, initialized and uninitialized registers, optional/rest/arguments parameters, numeric thrown values, exception handlers, class initializers, static traits, newactivation scopes, and inherited EventDispatcher methods.
+[x] Runtime regression fixtures cover Bubble Tanks checkpoints, startup listener/input delivery, nested-sprite frame actions, object/register flows, opcode 0x10 branches, and EventDispatcher initialization.
 
 Remaining runtime work
 ----------------------
-[x] Reduce Bubble Tanks rejected-method coverage to zero through interpreter fallback routing.
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
-[x] Execute AVM2 timeline/frame startup actions and bind their event listeners before dispatching launcher input.
-[x] Preserve nested timeline frame scripts and execute active nested scripts during session startup and frame advancement.
-[x] Preserve object-valued arguments and returns through interpreted AVM2 callable closures used by traits and callbacks.
-[x] Initialize unassigned numeric local registers safely in native and interpreted execution.
-[x] Treat uninitialized object locals as undefined while retaining bounds checks for invalid registers.
-[x] Route Bubble Tanks methods rejected by native lowering for opcode 0x10 signed jumps through the AVM2 interpreter fallback.
-[x] Support optional numeric parameters in native and interpreted numeric methods, including omitted trailing values and argument-count validation.
-[x] Support rest/arguments flags for numeric methods while preserving fixed-parameter validation and native execution.
-[x] Allow non-throwing numeric methods with valid exception metadata to use the interpreter fallback.
-[x] Expose per-call object-visible arguments/rest arrays to AVM2 method lexical scope.
-[x] Execute numeric thrown values through their handler tables in the interpreter fallback.
-[x] Run AVM2 class initializers once per runtime, expose static traits, and handle newactivation scopes.
-[x] Create AVM2 function closures for event callbacks and preserve bounded activation-register compatibility.
-[x] Expose inherited EventDispatcher methods on constructed AVM2 instances while retaining full callback arguments.
-[x] Install EventDispatcher methods on the AVM2 global target so startup listeners can bind before document bootstrap.
-[x] Preserve EventDispatcher behavior on unresolved AVM2 lexical/property targets so startup closures can bind before concrete class support exists.
+[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods.
+[ ] Add runtime support for the highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
+[ ] Define and report a per-movie capability state that distinguishes fully interactive execution, timeline-only preview, and paused unsupported execution.
 
 Remaining test work
 -------------------
-[x] Add Bubble Tanks checkpoint coverage for menu input, movement/shooting input, frame advancement, rendering, restart, and paused save-state restoration.
-[x] Expand Bubble Tanks checks into collision-safety, stage-clock transition, and progress-save behavior.
-[x] Add a generated SWF fixture proving AVM2 startup listener registration and launcher input delivery before Bubble Tanks gameplay checks.
-[x] Verify interpreter-level startup listener registration and launcher input delivery with a hand-built AVM2 regression case.
-[x] Keep a Bubble Tanks rejection ceiling and validate that diagnostics remain grouped by class, error, or opcode.
-[x] Add focused AVM2 coverage for object returns, object parameters, callable closures, initialized registers, optional/rest/arguments parameters, and exception handlers.
-[x] Add focused AVM2 coverage for opcode 0x10 branches.
-[x] Add focused AVM2 coverage for object-valued local/register flows.
-[x] Verify global EventDispatcher methods are installed during AVM2 runtime initialization.
-[x] Verify startup listener closures bind and receive input on unresolved AVM2 display-target placeholders.
-[x] Add a generated nested-sprite frame-action fixture and verify its startup action executes.
+[ ] Add positive and negative Bubble Tanks fixtures/checkpoints for actual projectile collision outcomes, stage transitions, score/health changes, and progress persistence.
+[ ] Inventory every local archive SWF and build a generated/open-SWF smoke matrix recording load, render, input, audio, and save-state outcomes by movie.
+[ ] Add a repeatable external-corpus scan that reports parse failures, unsupported tags, rejected methods, and playable/timeline-only status without copying archive binaries into the repository.
+[ ] Add regression fixtures for the next unsupported SWF tags and AVM2 built-ins selected from that matrix.
+[ ] Verify capability-state reporting across playable, timeline-only, malformed, and unsupported movies.
 
 Validation command
 ------------------
