@@ -12,6 +12,7 @@ tests/make_fixtures.py` to regenerate them.
 - `bitmap-suite-demo.swf` checks palette, RGB15, and ARGB lossless bitmap assets together.
 - `transform-demo.swf` checks parsed scale and translation matrices.
 - `placeobject3-demo.swf` checks basic PlaceObject3 character placement.
+- `placeobject3-metadata-demo.swf` checks PlaceObject3 class/image/cache/blend metadata.
 - `blend-mode-demo.swf` checks PlaceObject3 blend-mode preservation.
 - `multi-depth-demo.swf` checks independent display depths and selective removal.
 - `alpha-transform-demo.swf` checks PlaceObject2 alpha color transforms.

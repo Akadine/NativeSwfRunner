@@ -31,6 +31,10 @@ struct Placement {
     QTransform matrix;
     double alpha = 1;
     uint8_t blendMode = 0;
+    QString className;
+    bool image = false;
+    bool cacheAsBitmap = false;
+    uint8_t filterCount = 0;
     uint16_t clipDepth = 0;
     double morphRatio = 0;
     QVector3D colorMul{1, 1, 1};

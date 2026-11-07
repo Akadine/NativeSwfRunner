@@ -671,6 +671,26 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             if (flags & 64) {
                 p.clipDepth = t.u16();
             }
+            if (code == 70 && extendedFlags) {
+                // Preserve the advanced metadata that can be decoded without
+                // coupling placement to a renderer. Some producers append
+                // these fields after the base placement record.
+                if (extendedFlags & 0x01)
+                    p.className = t.cstring();
+                if (extendedFlags & 0x02)
+                    p.image = true;
+                if (extendedFlags & 0x04)
+                    p.cacheAsBitmap = t.u8() != 0;
+                if (extendedFlags & 0x08)
+                    p.blendMode = t.u8();
+                if (extendedFlags & 0x10) {
+                    p.filterCount = t.u8();
+                    if (p.filterCount)
+                        warning("PlaceObject3 filter payload is retained only as metadata");
+                }
+                if (extendedFlags & ~uint8_t(0x1f))
+                    warning("Unknown PlaceObject3 advanced flags are not implemented");
+            }
             if (flags & 128) {
                 scripts = true;
                 clipActions.insert(depth, t.take(t.remaining()));
@@ -684,11 +704,6 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     warning(QString("Clip action decode failed: %1").arg(e.what()));
                 }
             }
-            if (code == 70 && extendedFlags)
-                if (extendedFlags & ~uint8_t(0x08))
-                    warning("Advanced PlaceObject3 flags are not implemented");
-            if (code == 70 && (extendedFlags & 0x08))
-                p.blendMode = t.u8();
             if (!p.id)
                 warning("Placement references an empty depth");
             frame[depth] = p;

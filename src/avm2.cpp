@@ -3091,7 +3091,33 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     if ((*object)->contains(key))
                         clone->set(key, (*object)->get(key));
                 result = std::move(clone);
-            } else if (property == "push") {
+                } else if (property == "concat") {
+                    // Array.concat creates a shallow copy and expands array
+                    // arguments one level, preserving object-valued entries.
+                    const auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
+                    auto concatenated = std::make_shared<AvmObject>();
+                    size_t output = 0;
+                    for (size_t i = 0; i < length; ++i)
+                        concatenated->set(QString::number(output++),
+                                         (*object)->get(QString::number(i)));
+                    for (const auto &argument : args) {
+                        if (std::holds_alternative<AvmObjectPtr>(argument)) {
+                            const auto nested = std::get<AvmObjectPtr>(argument);
+                            const auto nestedLength = nested
+                                                          ? size_t(std::max(0., avmNumber(nested->get("length"))))
+                                                          : 0;
+                            if (nested && nested->contains("length")) {
+                                for (size_t i = 0; i < nestedLength; ++i)
+                                    concatenated->set(QString::number(output++),
+                                                     nested->get(QString::number(i)));
+                                continue;
+                            }
+                        }
+                        concatenated->set(QString::number(output++), argument);
+                    }
+                    concatenated->set("length", double(output));
+                    result = std::move(concatenated);
+                } else if (property == "push") {
                     auto length = size_t(std::max(0., avmNumber((*object)->get("length"))));
                     for (const auto &argument : args)
                         (*object)->set(QString::number(length++), argument);
