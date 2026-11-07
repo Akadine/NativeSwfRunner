@@ -1,6 +1,7 @@
 #pragma once
 
 #include "runnable.h"
+#include "abc.h"
 #include <QString>
 
 namespace nsr {
@@ -8,8 +9,10 @@ namespace nsr {
 struct ArtifactInfo {
     QString executable;
     QString manifest;
+    QString codeManifest;
     bool exists = false;
     bool current = false;
+    bool codeCurrent = false;
 };
 
 class GameArtifactManager {
@@ -19,6 +22,8 @@ class GameArtifactManager {
     QString ensure(const QString &swfPath, const QString &builderExecutable) const;
     QString artifactPath(const QString &swfPath) const;
     QString manifestPath(const QString &swfPath) const;
+    QString codeManifestPath(const QString &swfPath) const;
+    void recordCompilation(const QString &swfPath, const CompileResult &result) const;
 
   private:
     QString cacheRoot;

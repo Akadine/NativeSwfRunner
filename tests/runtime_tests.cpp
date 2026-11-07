@@ -1552,6 +1552,12 @@ int main(int argc, char **argv) {
                                                     QCoreApplication::applicationFilePath());
             check(!artifact.isEmpty() && artifacts.inspect(dir + "/square-C.swf").current,
                   "Compiled worker artifact was not manifest-validated");
+            nsr::CompileResult compilationManifest;
+            compilationManifest.compiled = 3;
+            compilationManifest.interpreted = 1;
+            artifacts.recordCompilation(dir + "/square-C.swf", compilationManifest);
+            check(artifacts.inspect(dir + "/square-C.swf").codeCurrent,
+                  "SWF-specific compilation manifest was not source/ABI validated");
             const auto copiedSwf = artifactDir.path() + "/source.swf";
             check(QFile::copy(dir + "/square-C.swf", copiedSwf),
                   "Could not create mutable artifact source");
@@ -1565,6 +1571,8 @@ int main(int argc, char **argv) {
             mutated.close();
             check(!artifacts.inspect(copiedSwf).current,
                   "Changed SWF source incorrectly reused the old artifact");
+            check(!artifacts.inspect(copiedSwf).codeCurrent,
+                  "Changed SWF source incorrectly reused compilation metadata");
             const auto secondArtifact = artifacts.ensure(copiedSwf,
                                                          QCoreApplication::applicationFilePath());
             check(!secondArtifact.isEmpty() && secondArtifact != firstArtifact &&

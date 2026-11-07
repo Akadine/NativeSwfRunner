@@ -5,6 +5,10 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
 #include <QSysInfo>
 
 namespace nsr {
@@ -41,8 +45,15 @@ QString GameArtifactManager::manifestPath(const QString &swfPath) const {
     return dir.filePath(hash + ".nsr-run");
 }
 
+QString GameArtifactManager::codeManifestPath(const QString &swfPath) const {
+    const auto hash = swfHash(swfPath);
+    if (hash.isEmpty())
+        return {};
+    return QDir(cacheRoot).filePath(hash + ".nsr-code");
+}
+
 ArtifactInfo GameArtifactManager::inspect(const QString &swfPath) const {
-    ArtifactInfo result{artifactPath(swfPath), manifestPath(swfPath)};
+    ArtifactInfo result{artifactPath(swfPath), manifestPath(swfPath), codeManifestPath(swfPath)};
     result.exists = !result.executable.isEmpty() && QFileInfo::exists(result.executable);
     if (!QFileInfo::exists(result.manifest))
         return result;
@@ -57,7 +68,52 @@ ArtifactInfo GameArtifactManager::inspect(const QString &swfPath) const {
     } catch (...) {
         result.current = false;
     }
+    if (QFileInfo::exists(result.codeManifest)) {
+        try {
+            QFile file(result.codeManifest);
+            if (!file.open(QIODevice::ReadOnly) || file.size() > 65536)
+                return result;
+            const auto document = QJsonDocument::fromJson(file.readAll());
+            const auto object = document.object();
+            QFile source(swfPath);
+            if (!source.open(QIODevice::ReadOnly))
+                return result;
+            const auto hash = QCryptographicHash::hash(source.readAll(), QCryptographicHash::Sha256);
+            result.codeCurrent = object["format"] == "NativeSwfRunner.compilation" &&
+                                 object["version"].toInt() == 1 &&
+                                 QByteArray::fromHex(object["sha256"].toString().toLatin1()) == hash &&
+                                 object["target"].toString() == QSysInfo::buildAbi();
+        } catch (...) {
+            result.codeCurrent = false;
+        }
+    }
     return result;
+}
+
+void GameArtifactManager::recordCompilation(const QString &swfPath,
+                                            const CompileResult &result) const {
+    const auto path = codeManifestPath(swfPath);
+    const auto digest = swfDigest(swfPath);
+    if (path.isEmpty() || digest.isEmpty())
+        return;
+    QDir().mkpath(cacheRoot);
+    QJsonArray diagnostics;
+    for (const auto &diagnostic : result.diagnostics)
+        diagnostics.append(diagnostic);
+    QJsonObject object{{"format", "NativeSwfRunner.compilation"},
+                       {"version", 1},
+                       {"sha256", QString::fromLatin1(digest.toHex())},
+                       {"target", QSysInfo::buildAbi()},
+                       {"compiled", result.compiled},
+                       {"interpreted", result.interpreted},
+                       {"rejected", result.rejected},
+                       {"diagnostics", diagnostics}};
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
+        return;
+    const auto data = QJsonDocument(object).toJson(QJsonDocument::Compact);
+    if (file.write(data) == data.size())
+        file.commit();
 }
 
 QString GameArtifactManager::ensure(const QString &swfPath,

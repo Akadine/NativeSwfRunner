@@ -30,6 +30,7 @@ Verified baseline
 [x] SoundStreamHead/Head2 metadata and ordered SoundStreamBlock payload retention for later backend decoding.
 [x] StartSound timeline records dispatch deterministic launcher sound events on initial and advanced frames.
 [x] Save states serialize and restore pending timeline sound events alongside timers, input, and AVM2 state.
+[x] Local SWF-specific compilation manifests record compile/interpreter/rejection counts and diagnostics, validated by source hash and target ABI.
 
 Archive scan findings (956 local SWFs)
 --------------------------------------
@@ -47,7 +48,7 @@ Remaining runtime work
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods; investigate reserved 0x99 only when a valid producer or stack contract is identified.
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report, including streamed-audio codec decoding and backend playback.
-[ ] Persist SWF-specific compiled code (rather than only the launcher executable) in the target- and source-hash-validated artifact; reload the original SWF at worker startup for images, sounds, and other assets.
+[ ] Persist reloadable SWF-specific compiled code (rather than only compilation metadata and the launcher executable) in the target- and source-hash-validated artifact; reload the original SWF at worker startup for images, sounds, and other assets.
 
 Remaining test work
 -------------------
