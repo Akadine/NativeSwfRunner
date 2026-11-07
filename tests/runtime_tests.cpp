@@ -1550,6 +1550,24 @@ int main(int argc, char **argv) {
             reservedRejected = QString::fromUtf8(error.what()).contains("0x99");
         }
         check(reservedRejected, "Reserved AVM2 opcode 0x99 lost its explicit diagnostic");
+        auto nullLiteral = abc;
+        nullLiteral.bodies[1].code = QByteArray::fromHex("2029242a48");
+        {
+            nsr::NativeCompiler jit;
+            const auto result = jit.compile({nullLiteral});
+            check(result.rejected == 0 && result.interpreted == 1 &&
+                      nsr::avmNumber(jit.invokeValue(0, 1, {})) == 42.,
+                  "Interpreter fallback did not retain AVM2 null literal semantics");
+        }
+        auto undefinedLiteral = abc;
+        undefinedLiteral.bodies[1].code = QByteArray::fromHex("2129242a48");
+        {
+            nsr::NativeCompiler jit;
+            const auto result = jit.compile({undefinedLiteral});
+            check(result.rejected == 0 && result.interpreted == 1 &&
+                      nsr::avmNumber(jit.invokeValue(0, 1, {})) == 42.,
+                  "Interpreter fallback did not retain AVM2 undefined literal semantics");
+        }
         auto underflow = abc;
         underflow.bodies[1].code = QByteArray::fromHex("a048");
         {

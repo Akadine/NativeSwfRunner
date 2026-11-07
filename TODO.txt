@@ -52,6 +52,7 @@ Verified baseline
 [x] DefineFont4 opaque CFF payloads are retained for loaders, with bounded malformed-tag diagnostics.
 [x] ByteArray supports boolean, signed 16-bit, and signed 32-bit little-endian primitive read/write operations with bounds-safe position tracking.
 [x] Reserved AVM2 opcode 0x99 was audited against the standard opcode tables and remains explicitly rejected until a valid producer/stack contract is identified.
+[x] Native compilation routes supported AVM2 null/undefined literal methods (0x20/0x21) through the interpreter, with positive regression coverage and rejection diagnostics retained for other methods.
 [x] Uncompressed SoundStream codec variants are normalized to PCM WAV payloads for backend playback; encoded MP3 streams remain decoder-owned.
 [x] MP3 SoundStreamBlock sample-count headers are stripped before backend handoff while the decoded sample count is retained.
 [x] Legacy JPEG tables/bitmap tags 6 and 8 are combined and decoded for JPEG1-era assets.
@@ -59,7 +60,7 @@ Verified baseline
 
 Archive scan findings (994 local SWFs)
 --------------------------------------
-[x] Latest bounded scan: 34 playable, 348 timeline-only, 554 inspect-error, and 58 timeout results; 235 rejected AVM2 methods were reported.
+[x] Latest bounded scan: 34 playable, 351 timeline-only, 556 inspect-error, and 66 timeout results; 235 rejected AVM2 methods were reported.
 [x] Dominant inspect failures are malformed/non-SWF inputs (truncated data, invalid headers, and length mismatches), followed by corrupted or oversized bitmap payloads.
 [x] Largest valid-runtime blockers are AVM2 startup operand-stack underflow/super-property failures, malformed ClipAction records, and legacy PlaceObject3 flag handling.
 
