@@ -51,7 +51,7 @@ Runtime state is available only for features the current interpreter can represe
 
 ## Remaining compatibility work
 
-The remaining compatibility work is concentrated in rejected AVM2 methods, Bubble Tanks gameplay verification, opcode 0x10 coverage, and a larger generated/open-SWF corpus. There is no demonstrated speed advantage over Ruffle yet.
+The remaining compatibility work is concentrated in broader SWF coverage, Bubble Tanks gameplay verification, and a larger generated/open-SWF corpus. There is no demonstrated speed advantage over Ruffle yet.
 
 Bubble Tanks inspection: SWF 10, 650×550, 50 FPS, 883 decoded shapes, 34 bitmaps, 622 sprite definitions, 22 sounds, and 4,416 ABC methods. The current compiler accepts 26 of those methods and interprets the remaining 4,390 through the AVM2 fallback, with no rejected methods. Opcode 0x10 signed jumps and common property operations now use the fallback; collision semantics, stage progression, and full gameplay remain under investigation. Runtime tests cover launcher-facing collision safety, stage-clock progression, progress save/restore, and startup listener/input delivery.
 

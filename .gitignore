@@ -3,3 +3,6 @@
 /swf-inspect
 *.nsstate
 /SWFs/*.swf
+# User-supplied or downloaded movies are never part of the repository.
+/SWF GAMES/*
+!/SWF GAMES/README.md
