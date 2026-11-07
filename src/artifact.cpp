@@ -29,6 +29,23 @@ static QString swfHash(const QString &path) {
     return QString::fromLatin1(swfDigest(path).toHex());
 }
 
+static QByteArray methodPlanDigest(const QJsonArray &methods) {
+    QByteArray bytes;
+    auto appendU32 = [&bytes](uint32_t value) {
+        for (int i = 0; i < 4; ++i)
+            bytes.append(char(value >> (i * 8)));
+    };
+    for (const auto &value : methods) {
+        const auto object = value.toObject();
+        appendU32(uint32_t(object["abc"].toInt(-1)));
+        appendU32(uint32_t(object["method"].toInt(-1)));
+        const auto code = QByteArray::fromBase64(object["code"].toString().toLatin1());
+        appendU32(uint32_t(code.size()));
+        bytes.append(code);
+    }
+    return QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
+}
+
 QString GameArtifactManager::artifactPath(const QString &swfPath) const {
     const auto hash = swfHash(swfPath);
     if (hash.isEmpty())
@@ -113,6 +130,7 @@ void GameArtifactManager::recordCompilation(const QString &swfPath,
             methods.append(QJsonObject{{"abc", int(abc)},
                                        {"method", int(body.method)},
                                        {"code", QString::fromLatin1(body.code.toBase64())}});
+    const auto planHash = methodPlanDigest(methods);
     QJsonObject object{{"format", "NativeSwfRunner.compilation"},
                        {"version", 1},
                        {"sha256", QString::fromLatin1(digest.toHex())},
@@ -121,6 +139,7 @@ void GameArtifactManager::recordCompilation(const QString &swfPath,
                        {"interpreted", result.interpreted},
                        {"rejected", result.rejected},
                        {"diagnostics", diagnostics},
+                       {"codeHash", QString::fromLatin1(planHash.toHex())},
                        {"methods", methods}};
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly))
@@ -147,7 +166,9 @@ QJsonObject GameArtifactManager::readCompilationPlan(const QString &swfPath) con
     const auto hash = QCryptographicHash::hash(source.readAll(), QCryptographicHash::Sha256);
     if (object["format"] != "NativeSwfRunner.compilation" || object["version"].toInt() != 1 ||
         QByteArray::fromHex(object["sha256"].toString().toLatin1()) != hash ||
-        object["target"].toString() != QSysInfo::buildAbi() || !object["methods"].isArray())
+        object["target"].toString() != QSysInfo::buildAbi() || !object["methods"].isArray() ||
+        QByteArray::fromHex(object["codeHash"].toString().toLatin1()) !=
+            methodPlanDigest(object["methods"].toArray()))
         return {};
     return object;
 }

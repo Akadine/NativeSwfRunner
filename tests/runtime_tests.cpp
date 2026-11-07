@@ -1569,6 +1569,22 @@ int main(int argc, char **argv) {
                   "Compilation manifest did not retain SWF method bytecode");
             check(!artifacts.readCompilationPlan(dir + "/avm2-demo.swf").isEmpty(),
                   "Validated compilation plan could not be loaded");
+            auto bytecodeTampered = codeObject;
+            auto methodArray = bytecodeTampered.value("methods").toArray();
+            auto methodObject = methodArray.at(0).toObject();
+            methodObject["code"] = QStringLiteral("AA==");
+            methodArray[0] = methodObject;
+            bytecodeTampered["methods"] = methodArray;
+            QFile bytecodeFile(artifacts.codeManifestPath(dir + "/avm2-demo.swf"));
+            check(bytecodeFile.open(QIODevice::WriteOnly | QIODevice::Truncate),
+                  "Could not tamper serialized method plan");
+            const auto bytecodeData = QJsonDocument(bytecodeTampered).toJson(QJsonDocument::Compact);
+            bytecodeFile.write(bytecodeData);
+            bytecodeFile.close();
+            check(artifacts.readCompilationPlan(dir + "/avm2-demo.swf").isEmpty(),
+                  "Tampered serialized method bytecode was accepted");
+            artifacts.recordCompilation(dir + "/avm2-demo.swf", compilationManifest,
+                                        codeMovie->abc);
             auto tampered = codeObject;
             tampered["sha256"] = QString(64, '0');
             QFile tamperedFile(artifacts.codeManifestPath(dir + "/avm2-demo.swf"));

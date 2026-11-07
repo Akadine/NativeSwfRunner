@@ -35,6 +35,7 @@ Verified baseline
 [x] Artifact consumers can load compilation plans only after source-hash, ABI, format, and method-plan validation; tampered plans are rejected.
 [x] The launcher-side artifact API exposes validated compilation-plan reads for future reusable native/runtime loading.
 [x] Session startup reports validated compilation-plan availability while preserving in-memory JIT execution as the authoritative fallback.
+[x] Compilation-plan method bytecode is covered by a deterministic digest; altered serialized code is rejected even when the source hash is unchanged.
 
 Archive scan findings (956 local SWFs)
 --------------------------------------
