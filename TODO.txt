@@ -57,6 +57,7 @@ Verified baseline
 [x] Native/interpreted coverage now routes `nextname` (0x1e) and signed 8-bit domain-memory stores (0x3a) through the generic executor, with positive regression cases; unsupported 0xeb remains explicitly diagnosed.
 [x] Native compilation routes interpreter-supported `dxnslate` (0x07) and `sf32x4` (0x0b) methods through the generic executor, with positive regression cases; unsupported opcode diagnostics remain explicit.
 [x] Native compilation ignores `NEED_ACTIVATION` metadata for methods that do not access an activation scope; methods requiring unsupported activation operations still fall back to the interpreter.
+[x] AVM2 runtime exposes the offline preservation compatibility global `ACTIVATED=true` for archived games that used a site-side purchase gate.
 [x] Uncompressed SoundStream codec variants are normalized to PCM WAV payloads for backend playback; encoded MP3 streams remain decoder-owned.
 [x] MP3 SoundStreamBlock sample-count headers are stripped before backend handoff while the decoded sample count is retained.
 [x] SWF ADPCM (format 1) streams and DefineSound payloads are decoded to bounded 16-bit PCM/WAV, with malformed/truncated payloads rejected safely.

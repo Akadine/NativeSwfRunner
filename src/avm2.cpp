@@ -2169,6 +2169,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         auto json = std::make_shared<AvmObject>();
         json->set("__json", true);
         global->set("JSON", std::move(json));
+        // Many archived games used a site-side purchase gate represented by a
+        // global ACTIVATED flag. Preservation runs are offline, so expose the
+        // compatibility state as enabled for every movie.
+        global->set("ACTIVATED", true);
         global->set("trace", AvmFunction([](const std::vector<double> &) { return 0.; }));
         global->set("getTimer", AvmFunction([this](const std::vector<double> &) {
                         return elapsedSeconds * 1000.;

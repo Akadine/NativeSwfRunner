@@ -293,6 +293,9 @@ int main(int argc, char **argv) {
             globalScopeBody.code = QByteArray::fromHex("6448");
             check(std::holds_alternative<nsr::AvmObjectPtr>(argumentsInterpreter.run(globalScopeBody)),
                   "AVM2 getglobalscope did not return the global object");
+            const auto activated = argumentsInterpreter.globalProperty("ACTIVATED");
+            check(std::holds_alternative<bool>(activated) && std::get<bool>(activated),
+                  "AVM2 compatibility ACTIVATED global was not enabled");
             nsr::Body namespaceBody;
             namespaceBody.locals = 1;
             namespaceBody.code = QByteArray::fromHex("0600242a48");
