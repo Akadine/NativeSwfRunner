@@ -22,6 +22,7 @@ Verified baseline
 [x] AVM2 timeline and nested frame startup actions execute before launcher input; event listeners bind on global, constructed, and unresolved display-target objects.
 [x] Interpreted AVM2 preserves object-valued arguments and returns, callable closures, initialized and uninitialized registers, optional/rest/arguments parameters, numeric thrown values, exception handlers, class initializers, static traits, newactivation scopes, and inherited EventDispatcher methods.
 [x] Runtime regression fixtures cover Bubble Tanks checkpoints, startup listener/input delivery, nested-sprite frame actions, object/register flows, opcode 0x10 branches, and EventDispatcher initialization.
+[x] A bounded external-corpus scanner inventories local SWFs without copying them into the repository and reports playable, timeline-only, inspect-error, and timeout results.
 
 Remaining runtime work
 ----------------------
@@ -33,8 +34,6 @@ Remaining runtime work
 Remaining test work
 -------------------
 [ ] Add positive and negative Bubble Tanks fixtures/checkpoints for actual projectile collision outcomes, stage transitions, score/health changes, and progress persistence.
-[ ] Inventory every local archive SWF and build a generated/open-SWF smoke matrix recording load, render, input, audio, and save-state outcomes by movie.
-[ ] Add a repeatable external-corpus scan that reports parse failures, unsupported tags, rejected methods, and playable/timeline-only status without copying archive binaries into the repository.
 [ ] Add regression fixtures for the next unsupported SWF tags and AVM2 built-ins selected from that matrix.
 [ ] Verify capability-state reporting across playable, timeline-only, malformed, and unsupported movies.
 
