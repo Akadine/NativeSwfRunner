@@ -80,7 +80,8 @@ Remaining runtime work
 
 Quality of life work
 --------------------
-[ ] In the launcher/runner when listing games, the browser should retain the folders in SWF GAMES as organizational. inside each of thm the user should be presented with icons for the games. Some game have thier icon packaged, if not fallback is title screen image.
+[x] Launcher browser preserves SWF GAMES folder organization and shows per-game entries with optional sidecar icons.
+[ ] Start the built-in browser in SWF GAMES, remember the last folder viewed, and generate title-frame thumbnails when a game has no sidecar icon.
 
 Remaining test work
 -------------------

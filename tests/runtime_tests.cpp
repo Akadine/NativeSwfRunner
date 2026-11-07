@@ -140,6 +140,10 @@ int main(int argc, char **argv) {
         check(libraryFiles.size() == 2 && libraryFiles[0].endsWith("Alpha.SWF") &&
                   libraryFiles[1].endsWith("zeta.swf"),
               "SWF library discovery mismatch");
+        const auto libraryEntries = library.entries();
+        check(libraryEntries.size() == 2 && libraryEntries[0].folder == "(root)" &&
+                  libraryEntries[1].folder == "nested",
+              "SWF library folder grouping mismatch");
         {
             nsr::TimerScheduler timers;
             int oneShot = 0, repeating = 0;

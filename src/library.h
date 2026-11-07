@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QStringList>
+#include <QVector>
 
 namespace nsr {
 
@@ -8,9 +9,14 @@ namespace nsr {
 // A different front end can reuse this class or provide its own source of movie paths.
 class SwfLibrary {
   public:
+    struct Entry {
+        QString path;
+        QString folder;
+    };
     SwfLibrary(QString currentDirectory, QString applicationDirectory);
 
     QStringList directories() const;
+    QVector<Entry> entries() const;
     QStringList files() const;
 
   private:

@@ -546,12 +546,33 @@ class Window : public QMainWindow {
     void showLibrary() {
         assets->clear();
         assets->setHeaderLabels({"SWF library", "Location"});
-        const auto files = library.files();
-        for (const auto &path : files) {
-            auto item = new QTreeWidgetItem(assets, {QFileInfo(path).completeBaseName(), path});
-            item->setData(0, Qt::UserRole, path);
+        const auto entries = library.entries();
+        QHash<QString, QTreeWidgetItem *> folders;
+        for (const auto &entry : entries) {
+            auto folder = folders.value(entry.folder);
+            if (!folder) {
+                folder = new QTreeWidgetItem(assets, {entry.folder, "folder"});
+                folder->setExpanded(true);
+                folders.insert(entry.folder, folder);
+            }
+            auto item = new QTreeWidgetItem(folder,
+                                            {QFileInfo(entry.path).completeBaseName(), entry.path});
+            item->setData(0, Qt::UserRole, entry.path);
+            // Prefer an explicitly supplied sidecar icon. The title-frame
+            // thumbnail fallback is generated when the movie is opened, so
+            // browsing a large archive does not parse every SWF at startup.
+            const auto info = QFileInfo(entry.path);
+            const QStringList iconCandidates = {
+                info.path() + "/" + info.completeBaseName() + ".png",
+                info.path() + "/" + info.completeBaseName() + ".jpg",
+                info.path() + "/icon.png"};
+            for (const auto &iconPath : iconCandidates)
+                if (QFileInfo::exists(iconPath)) {
+                    item->setIcon(0, QIcon(iconPath));
+                    break;
+                }
         }
-        if (files.isEmpty()) {
+        if (entries.isEmpty()) {
             auto item = new QTreeWidgetItem(assets, {"No local SWFs found", "Drop files in SWFs/"});
             item->setFlags(item->flags() & ~Qt::ItemIsEnabled);
         }
