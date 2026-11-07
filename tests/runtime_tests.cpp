@@ -2118,6 +2118,12 @@ int main(int argc, char **argv) {
         s.open(dir + "/frame-script-demo.swf");
         check(s.playable && s.tick == 1 && !s.paused,
               "Supported frame script did not execute at startup");
+        const auto activationCopy = nsr::Movie::decodeActionRecords(
+            QByteArray::fromHex("96060000434f505900960b0000414354495641544544001c1d00"));
+        check(s.executeActionRecords(activationCopy) &&
+                  std::holds_alternative<bool>(s.avm1GlobalProperty("COPY")) &&
+                  std::get<bool>(s.avm1GlobalProperty("COPY")),
+              "AVM1 ACTIVATED global was not readable through GetVariable/SetVariable");
         s.open(dir + "/empty-timeline-demo.swf");
         check(s.playable && s.movie->shapes.empty(), "Empty timeline demo was not playable");
         check(s.movie->render(0, {650, 550}).pixelColor(10, 10) == QColor(12, 34, 56),

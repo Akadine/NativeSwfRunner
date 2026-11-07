@@ -177,6 +177,8 @@ void Session::open(const QString &path) {
     // button transition in the new movie and deliver stale launcher input.
     pointerPressed = false;
     input.clear();
+    avm1Globals.clear();
+    avm1Globals.insert(QStringLiteral("ACTIVATED"), true);
     playable = allowed;
     paused = !allowed;
     pauseReason = allowed ? PauseReason::Runner : PauseReason::Unsupported;
@@ -209,12 +211,16 @@ void Session::close() {
     pauseReason = PauseReason::Startup;
     playable = false;
     pointerPressed = false;
+    avm1Globals.clear();
     timelineSoundEvents.clear();
 }
 AvmValue Session::avm2GlobalProperty(size_t runtime, const QString &name) const {
     if (runtime >= avm2Runtimes.size() || !avm2Runtimes[runtime])
         return std::monostate{};
     return avm2Runtimes[runtime]->globalProperty(name);
+}
+AvmValue Session::avm1GlobalProperty(const QString &name) const {
+    return avm1Globals.value(name, AvmValue(std::monostate{}));
 }
 std::vector<SoundEvent> Session::takeSoundEvents() {
     std::vector<SoundEvent> events = std::move(timelineSoundEvents);
@@ -265,6 +271,28 @@ bool Session::runFrameScript(uint64_t frame) {
 }
 bool Session::executeActionRecords(const QVector<ActionRecord> &records) {
     qsizetype index = 0;
+    std::vector<AvmValue> stack;
+    const auto pop = [&]() {
+        if (stack.empty())
+            throw std::runtime_error("AVM1 stack underflow");
+        auto value = stack.back();
+        stack.pop_back();
+        return value;
+    };
+    const auto branch = [&records, &index](const ActionRecord &record) {
+        if (record.payload.size() != 2)
+            throw std::runtime_error("AVM1 malformed branch action");
+        const auto offset = int16_t(uint16_t(uint8_t(record.payload[0])) |
+                                    (uint16_t(uint8_t(record.payload[1])) << 8));
+        const auto target = int64_t(record.offset) + 3 + record.payload.size() + offset;
+        const auto targetIt = std::find_if(records.cbegin(), records.cend(),
+                                           [target](const ActionRecord &candidate) {
+                                               return candidate.offset == target;
+                                           });
+        if (target < 0 || targetIt == records.cend())
+            throw std::runtime_error("AVM1 branch target is outside action block");
+        index = targetIt - records.cbegin();
+    };
     while (index < records.size()) {
         const auto &record = records[index];
         const auto opcode = record.opcode;
@@ -276,6 +304,53 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records) {
         case 0x05: tick = tick ? tick - 1 : 0; break; // prevFrame
         case 0x06: paused = false; break; // play
         case 0x07: paused = true; pauseReason = PauseReason::Game; break; // stop
+        case 0x17: pop(); break; // pop
+        case 0x1c: { // getVariable
+            const auto name = avmString(pop());
+            stack.push_back(avm1Globals.value(name, AvmValue(std::monostate{})));
+            break;
+        }
+        case 0x1d: { // setVariable
+            const auto value = pop();
+            avm1Globals.insert(avmString(pop()), value);
+            break;
+        }
+        case 0x96: { // push
+            qsizetype pos = 0;
+            while (pos < payload.size()) {
+                const auto type = uint8_t(payload[pos++]);
+                if (type == 0) {
+                    const auto end = payload.indexOf('\0', pos);
+                    if (end < 0) return false;
+                    stack.push_back(QString::fromUtf8(payload.constData() + pos, end - pos));
+                    pos = end + 1;
+                } else if (type == 2) {
+                    stack.push_back(nullptr);
+                } else if (type == 3) {
+                    stack.push_back(std::monostate{});
+                } else if (type == 5) {
+                    if (pos >= payload.size()) return false;
+                    stack.push_back(bool(payload[pos++] != 0));
+                } else if (type == 7) {
+                    if (pos + 4 > payload.size()) return false;
+                    uint32_t value = uint8_t(payload[pos]) |
+                                     (uint32_t(uint8_t(payload[pos + 1])) << 8) |
+                                     (uint32_t(uint8_t(payload[pos + 2])) << 16) |
+                                     (uint32_t(uint8_t(payload[pos + 3])) << 24);
+                    pos += 4;
+                    stack.push_back(double(int32_t(value)));
+                } else {
+                    return false;
+                }
+            }
+            break;
+        }
+        case 0x9d: // if
+            if (avmTruthy(pop())) {
+                branch(record);
+                continue;
+            }
+            break;
         case 0x81:
             if (payload.size() != 2)
                 return false;
@@ -283,23 +358,8 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records) {
             fractional = 0;
             break;
         case 0x99: // branch always, relative to the next action
-            if (payload.size() != 2)
-                return false;
-            {
-                const auto offset = int16_t(uint16_t(uint8_t(payload[0])) |
-                                            (uint16_t(uint8_t(payload[1])) << 8));
-                const auto nextOffset = int64_t(record.offset) + 3 + payload.size();
-                const auto target = nextOffset + offset;
-                auto targetIt = std::find_if(records.cbegin(), records.cend(),
-                                             [target](const ActionRecord &candidate) {
-                                                 return candidate.offset == target;
-                                             });
-                if (target < 0 || targetIt == records.cend())
-                    return false;
-                index = targetIt - records.cbegin();
-                continue;
-            }
-            break;
+            branch(record);
+            continue;
         default:
             Logger::global().scoped("avm1").debug("unsupported frame action " +
                                                    std::to_string(opcode));

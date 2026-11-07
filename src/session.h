@@ -66,6 +66,7 @@ class Session {
     void save(const QString &path) const;
     void restore(const QString &path);
     AvmValue avm2GlobalProperty(size_t runtime, const QString &name) const;
+    AvmValue avm1GlobalProperty(const QString &name) const;
     std::vector<SoundEvent> takeSoundEvents();
     // Execute the portable subset of AVM1 records used by frame, clip, and
     // button actions. Event binding supplies the record group at dispatch time.
@@ -77,6 +78,7 @@ class Session {
     void queueButtonSounds(uint16_t buttonId, int transition);
     double fractional = 0;
     std::deque<InputEvent> input;
+    QHash<QString, AvmValue> avm1Globals;
     std::vector<std::unique_ptr<Avm2Interpreter>> avm2Runtimes;
     std::vector<SoundEvent> timelineSoundEvents;
     TimerScheduler timers;
