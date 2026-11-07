@@ -1585,6 +1585,22 @@ int main(int argc, char **argv) {
                   "Tampered serialized method bytecode was accepted");
             artifacts.recordCompilation(dir + "/avm2-demo.swf", compilationManifest,
                                         codeMovie->abc);
+            QTemporaryDir besideDir;
+            check(besideDir.isValid(), "Runnable sidecar directory unavailable");
+            const auto besideSwf = besideDir.path() + "/movie.swf";
+            const auto besideManifest = besideDir.path() + "/movie.nsr-run";
+            check(QFile::copy(dir + "/square-C.swf", besideSwf),
+                  "Could not create runnable sidecar SWF");
+            nsr::RunnableManifest sidecar;
+            sidecar.swfPath = "movie.swf";
+            sidecar.swfSha256 = QCryptographicHash::hash(bytes(dir + "/square-C.swf"),
+                                                         QCryptographicHash::Sha256);
+            sidecar.target = QSysInfo::buildAbi();
+            sidecar.compiler = "test";
+            sidecar.write(besideManifest);
+            const auto loadedSidecar = nsr::RunnableManifest::read(besideManifest);
+            check(loadedSidecar.resolveSwf(besideManifest) == besideSwf,
+                  "Runnable manifest did not resolve its sidecar original SWF");
             auto tampered = codeObject;
             tampered["sha256"] = QString(64, '0');
             QFile tamperedFile(artifacts.codeManifestPath(dir + "/avm2-demo.swf"));
