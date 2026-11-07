@@ -47,3 +47,5 @@ tests/make_fixtures.py` to regenerate them.
 - `edit-text-demo.swf` checks printable DefineEditText content extraction.
 - `event-display-demo.swf` combines button metadata with a rendered display target.
 - `clipped-bitmap-demo.swf` checks bitmap placement under a display-list clip depth.
+- `unsupported-tag-matrix.swf` checks bounded diagnostics for several recognized and unknown unsupported tags.
+- `sound-stream-mp3-demo.swf` checks that non-PCM streamed bytes remain encoded for platform decoder handoff.

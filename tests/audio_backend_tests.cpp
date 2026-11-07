@@ -50,6 +50,41 @@ int main(int argc, char **argv) {
     loop.exec();
     if (failed || !decoded)
         return 1;
+    // A non-PCM SWF stream is handed to the platform decoder unchanged.  An
+    // unavailable or rejected codec must terminate without manufacturing PCM.
+    QBuffer mp3Source;
+    mp3Source.setData(QByteArray::fromHex("fffb906473747265616d"));
+    if (!mp3Source.open(QIODevice::ReadOnly))
+        return 1;
+    QAudioDecoder mp3Decoder;
+    QEventLoop mp3Loop;
+    QTimer mp3Timeout;
+    mp3Timeout.setSingleShot(true);
+    mp3Timeout.setInterval(2000);
+    bool mp3Decoded = false;
+    bool mp3Terminal = false;
+    QObject::connect(&mp3Decoder, &QAudioDecoder::bufferReady, [&] {
+        const auto buffer = mp3Decoder.read();
+        if (buffer.isValid() && buffer.sampleCount() > 0)
+            mp3Decoded = true;
+    });
+    QObject::connect(&mp3Decoder, &QAudioDecoder::finished, [&] {
+        mp3Terminal = true;
+        mp3Loop.quit();
+    });
+    QObject::connect(&mp3Decoder,
+                     static_cast<void (QAudioDecoder::*)(QAudioDecoder::Error)>(&QAudioDecoder::error),
+                     [&](QAudioDecoder::Error) {
+                         mp3Terminal = true;
+                         mp3Loop.quit();
+                     });
+    QObject::connect(&mp3Timeout, &QTimer::timeout, &mp3Loop, &QEventLoop::quit);
+    mp3Decoder.setSourceDevice(&mp3Source);
+    mp3Decoder.start();
+    mp3Timeout.start();
+    mp3Loop.exec();
+    if (!mp3Terminal || mp3Decoded)
+        return 1;
     nsr::Sound flac;
     flac.format = "FLAC";
     flac.data = QByteArray("fLaC\0container-probe");
