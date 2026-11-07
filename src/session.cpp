@@ -143,6 +143,9 @@ void Session::open(const QString &path) {
         paused = true;
         pauseReason = PauseReason::Unsupported;
     }
+    timelineSoundEvents.clear();
+    if (allowed)
+        queueFrameSounds(0);
     logger.info("compiled native=" + std::to_string(compilation.compiled) +
                 " interpreted=" + std::to_string(compilation.interpreted) +
                 " rejected=" + std::to_string(compilation.rejected) +
@@ -161,6 +164,7 @@ void Session::close() {
     pauseReason = PauseReason::Startup;
     playable = false;
     pointerPressed = false;
+    timelineSoundEvents.clear();
 }
 AvmValue Session::avm2GlobalProperty(size_t runtime, const QString &name) const {
     if (runtime >= avm2Runtimes.size() || !avm2Runtimes[runtime])
@@ -168,13 +172,22 @@ AvmValue Session::avm2GlobalProperty(size_t runtime, const QString &name) const 
     return avm2Runtimes[runtime]->globalProperty(name);
 }
 std::vector<SoundEvent> Session::takeSoundEvents() {
-    std::vector<SoundEvent> events;
+    std::vector<SoundEvent> events = std::move(timelineSoundEvents);
+    timelineSoundEvents.clear();
     for (const auto &runtime : avm2Runtimes) {
         auto runtimeEvents = runtime->takeSoundEvents();
         events.insert(events.end(), std::make_move_iterator(runtimeEvents.begin()),
                       std::make_move_iterator(runtimeEvents.end()));
     }
     return events;
+}
+void Session::queueFrameSounds(uint64_t frame) {
+    if (!movie)
+        return;
+    const auto sounds = movie->frameSounds.value(frame);
+    for (const auto id : sounds)
+        if (movie->sounds.contains(id))
+            timelineSoundEvents.push_back({QStringLiteral("start"), id, 0., 1., 0.});
 }
 bool Session::runFrameScript(uint64_t frame) {
     if (!movie)
@@ -352,6 +365,7 @@ void Session::advance(double seconds) {
     fractional -= frames;
     for (uint64_t frame = 0; frame < frames; ++frame) {
         ++tick;
+        queueFrameSounds(tick);
         if (!runFrameScript(tick)) {
             paused = true;
             pauseReason = PauseReason::Unsupported;
@@ -389,6 +403,7 @@ bool Session::gotoLabel(const QString &label, bool play) {
         return false;
     tick = *frame;
     fractional = 0;
+    queueFrameSounds(tick);
     paused = !play;
     pauseReason = PauseReason::Runner;
     Logger::global().scoped("session.timeline").debug(

@@ -28,6 +28,7 @@ Verified baseline
 [x] ExportAssets linkage metadata, StartSound timeline references, and SoundStreamHead/Block tags are accepted and retained without coupling parsing to an audio backend.
 [x] DefineButtonSound state-transition sound IDs and bounded SoundInfo timing/loop/envelope decoding, including malformed-tag diagnostics.
 [x] SoundStreamHead/Head2 metadata and ordered SoundStreamBlock payload retention for later backend decoding.
+[x] StartSound timeline records dispatch deterministic launcher sound events on initial and advanced frames.
 
 Archive scan findings (956 local SWFs)
 --------------------------------------
@@ -44,13 +45,13 @@ Remaining runtime work
 ----------------------
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods; investigate reserved 0x99 only when a valid producer or stack contract is identified.
-[ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report, including streamed-audio codec decoding and frame-synchronized playback.
+[ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report, including streamed-audio codec decoding and backend playback.
 [ ] Persist SWF-specific compiled code (rather than only the launcher executable) in the target- and source-hash-validated artifact; reload the original SWF at worker startup for images, sounds, and other assets.
 
 Remaining test work
 -------------------
 [ ] Add positive and negative Bubble Tanks fixtures/checkpoints for actual projectile collision outcomes, stage transitions, score/health changes, and progress persistence.
-[ ] Add regression fixtures for remaining unsupported SWF tags and AVM2 built-ins selected from that matrix, including streamed-audio decoder/playback behavior.
+[ ] Add regression fixtures for remaining unsupported SWF tags and AVM2 built-ins selected from that matrix, including streamed-audio decoder/backend behavior.
 [ ] Verify persistent compiled-artifact reuse, source-hash invalidation, target-ABI invalidation, and asset loading from the original SWF.
 
 Validation command

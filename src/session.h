@@ -70,9 +70,11 @@ class Session {
 
   private:
     bool runFrameScript(uint64_t frame);
+    void queueFrameSounds(uint64_t frame);
     double fractional = 0;
     std::deque<InputEvent> input;
     std::vector<std::unique_ptr<Avm2Interpreter>> avm2Runtimes;
+    std::vector<SoundEvent> timelineSoundEvents;
     TimerScheduler timers;
 };
 } // namespace nsr

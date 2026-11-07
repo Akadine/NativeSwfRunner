@@ -1731,6 +1731,12 @@ int main(int argc, char **argv) {
                   std::any_of(s.movie->assets.cbegin(), s.movie->assets.cend(),
                               [](const nsr::Asset &asset) { return asset.kind == "SoundStream"; }),
               "Timeline sound and stream metadata was not retained");
+        const auto timelineSoundEvents = s.takeSoundEvents();
+        check(std::any_of(timelineSoundEvents.cbegin(), timelineSoundEvents.cend(),
+                          [](const nsr::SoundEvent &event) {
+                              return event.action == "start" && event.assetId == 7;
+                          }),
+              "StartSound did not dispatch a timeline sound event");
         s.open(dir + "/button-sound-demo.swf");
         check(s.playable && s.movie->buttonSounds.value(2).size() == 4 &&
                   s.movie->buttonSounds.value(2).front() == 7,
