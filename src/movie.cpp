@@ -12,6 +12,19 @@
 #include <cmath>
 #include <functional>
 namespace nsr {
+static QString soundFormatName(uint8_t format) {
+    switch (format) {
+    case 0: return QStringLiteral("PCM LE");
+    case 1: return QStringLiteral("ADPCM");
+    case 2: return QStringLiteral("MP3");
+    case 3: return QStringLiteral("PCM LE");
+    case 6: return QStringLiteral("Nellymoser 16k");
+    case 7: return QStringLiteral("Nellymoser 8k");
+    case 11: return QStringLiteral("Speex");
+    default: return QStringLiteral("codec %1").arg(format);
+    }
+}
+
 QVector<ActionRecord> Movie::decodeActionRecords(const QByteArray &bytes) {
     QVector<ActionRecord> records;
     qsizetype pos = 0;
@@ -794,9 +807,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             s.bits = (flags & 2) ? 16 : 8;
             s.channels = (flags & 1) ? 2 : 1;
             s.data = t.take(t.remaining());
-            s.format = format == 2   ? "MP3"
-                       : format == 3 ? "PCM LE"
-                                     : QString("codec %1").arg(format);
+            s.format = soundFormatName(format);
             if (format == 2) {
                 if (s.data.size() < 2)
                     fail("Truncated MP3 sound");
@@ -877,8 +888,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             stream.bits = (streamFlags & 2) ? 16 : 8;
             stream.channels = (streamFlags & 1) ? 2 : 1;
             const auto format = streamFlags >> 4;
-            stream.format = format == 2 ? "MP3" : (format == 0 || format == 3) ? "PCM LE"
-                                                               : QString("codec %1").arg(format);
+            stream.format = soundFormatName(format);
             if (format == 2 && t.remaining() >= 2)
                 t.u16(); // latency seek
             streamSound = std::move(stream);

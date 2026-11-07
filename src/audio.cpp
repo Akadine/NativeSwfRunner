@@ -1,18 +1,124 @@
 #include "audio.h"
 
 #include <algorithm>
+#include <array>
+#include <cstdint>
+
+namespace {
+class BitReader {
+public:
+    explicit BitReader(const QByteArray &bytes)
+        : data(reinterpret_cast<const uint8_t *>(bytes.constData())), bits(bytes.size() * 8) {}
+    int remaining() const { return bits - position; }
+    uint32_t get(unsigned count) {
+        if (count > 24 || position + int(count) > bits)
+            return 0;
+        uint32_t value = 0;
+        for (unsigned i = 0; i < count; ++i)
+            value = (value << 1) | ((data[(position + int(i)) >> 3] >> (7 - ((position + int(i)) & 7))) & 1);
+        position += int(count);
+        return value;
+    }
+    int32_t signedBits(unsigned count) {
+        const auto value = get(count);
+        if (count == 0 || !(value & (uint32_t(1) << (count - 1))))
+            return int32_t(value);
+        return int32_t(value) - (int32_t(1) << count);
+    }
+private:
+    const uint8_t *data = nullptr;
+    int bits = 0;
+    int position = 0;
+};
+constexpr std::array<int, 89> kAdpcmSteps = {
+    7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,
+    73,80,88,97,107,118,130,143,157,173,190,209,230,253,279,307,337,371,408,
+    449,494,544,598,658,724,796,876,963,1060,1166,1282,1411,1552,1707,1878,
+    2066,2272,2499,2749,3024,3327,3660,4026,4428,4871,5358,5894,6484,7132,
+    7845,8630,9493,10442,11487,12635,13899,15289,16818,18500,20350,22385,
+    24623,27086,29794,32767};
+constexpr std::array<int, 16> kAdpcmIndex2 = {-1,2,-1,2,0,0,0,0,0,0,0,0,0,0,0,0};
+constexpr std::array<int, 16> kAdpcmIndex3 = {-1,-1,1,2,-1,-1,1,2,0,0,0,0,0,0,0,0};
+constexpr std::array<int, 16> kAdpcmIndex4 = {-1,-1,-1,-1,2,4,6,8,0,0,0,0,0,0,0,0};
+constexpr std::array<int, 16> kAdpcmIndex5 = {-1,-1,-1,-1,-1,-1,-1,-1,1,2,4,6,8,10,13,16};
+} // namespace
 
 namespace nsr {
 
 bool isPlayableSoundFormat(const QString &format) {
-    return format == QStringLiteral("MP3") || format == QStringLiteral("PCM LE") ||
+    return format == QStringLiteral("ADPCM") || format == QStringLiteral("MP3") ||
+           format == QStringLiteral("PCM LE") ||
            format == QStringLiteral("WAV") || format == QStringLiteral("FLAC") ||
            format == QStringLiteral("MIDI");
+}
+
+QByteArray decodeSwfAdpcm(const Sound &sound) {
+    if (sound.data.isEmpty() || sound.channels == 0 || sound.channels > 2)
+        return {};
+    BitReader reader(sound.data);
+    if (reader.remaining() < 2)
+        return {};
+    const int bitsPerCode = int(reader.get(2)) + 2;
+    const int signMask = 1 << (bitsPerCode - 1);
+    const auto &indexTable = bitsPerCode == 2 ? kAdpcmIndex2
+                              : bitsPerCode == 3 ? kAdpcmIndex3
+                              : bitsPerCode == 4 ? kAdpcmIndex4 : kAdpcmIndex5;
+    const int channels = sound.channels;
+    QVector<int16_t> samples;
+    const qsizetype expected = sound.samples ? qsizetype(sound.samples) * channels : -1;
+    constexpr qsizetype maxSamples = 4 * 1024 * 1024;
+    while (reader.remaining() >= 22 * channels &&
+           (expected < 0 || samples.size() < expected) && samples.size() < maxSamples) {
+        std::array<int, 2> predictor{};
+        std::array<int, 2> stepIndex{};
+        for (int channel = 0; channel < channels; ++channel) {
+            predictor[channel] = std::clamp(reader.signedBits(16), -32768, 32767);
+            stepIndex[channel] = std::clamp(int(reader.get(6)), 0, 88);
+            samples.push_back(int16_t(predictor[channel]));
+        }
+        while (reader.remaining() >= bitsPerCode * channels &&
+               (expected < 0 || samples.size() < expected) && samples.size() < maxSamples) {
+            for (int channel = 0; channel < channels; ++channel) {
+                const auto code = int(reader.get(unsigned(bitsPerCode)));
+                auto step = kAdpcmSteps[stepIndex[channel]];
+                int difference = 0;
+                for (int mask = 1 << (bitsPerCode - 2); mask; mask >>= 1) {
+                    if (code & mask)
+                        difference += step;
+                    step >>= 1;
+                }
+                difference += step;
+                predictor[channel] += (code & signMask) ? -difference : difference;
+                predictor[channel] = std::clamp(predictor[channel], -32768, 32767);
+                stepIndex[channel] = std::clamp(stepIndex[channel] + indexTable[code & (signMask - 1)], 0, 88);
+                samples.push_back(int16_t(predictor[channel]));
+                if (expected >= 0 && samples.size() >= expected)
+                    break;
+            }
+        }
+    }
+    if (samples.isEmpty() || (expected >= 0 && samples.size() < expected))
+        return {};
+    QByteArray pcm;
+    pcm.resize(samples.size() * 2);
+    for (qsizetype i = 0; i < samples.size(); ++i) {
+        const auto sample = uint16_t(samples[i]);
+        pcm[2 * i] = char(sample & 0xff);
+        pcm[2 * i + 1] = char(sample >> 8);
+    }
+    return pcm;
 }
 
 QByteArray audioPayload(const Sound &sound) {
     if (sound.format == QStringLiteral("PCM LE"))
         return makePcmWave(sound);
+    if (sound.format == QStringLiteral("ADPCM")) {
+        auto decoded = sound;
+        decoded.bits = 16;
+        decoded.data = decodeSwfAdpcm(sound);
+        decoded.format = QStringLiteral("PCM LE");
+        return makePcmWave(decoded);
+    }
     if (sound.format == QStringLiteral("MP3") || sound.format == QStringLiteral("WAV") ||
         sound.format == QStringLiteral("FLAC") || sound.format == QStringLiteral("MIDI"))
         return sound.data;

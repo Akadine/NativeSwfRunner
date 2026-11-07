@@ -196,6 +196,10 @@ export_assets = tag(56, u16(2) + u16(1) + b'rootShape\0' + u16(999) + b'\0') + b
 (out/'exportassets-demo.swf').write_bytes(swf(movie(export_assets + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))
 sound = tag(14, u16(7) + bytes([0x30]) + u32(4) + bytes([0, 64, 128, 255]))
 (out/'sound-demo.swf').write_bytes(swf(movie(sound + base + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))
+# SWF ADPCM format 1: 2-bit codes, zero predictor/index, and one zero delta.
+sound_adpcm = tag(14, u16(11) + bytes([0x10]) + u32(2) + bytes.fromhex('00000000'))
+(out/'sound-adpcm-demo.swf').write_bytes(
+    swf(movie(sound_adpcm + base + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))
 # Timeline sound metadata must remain parseable even when no platform audio
 # backend is present. StartSound's SoundInfo is intentionally minimal here.
 # SoundStream format 0 is uncompressed PCM in older SWF producers.
@@ -240,7 +244,7 @@ sound_multi = (tag(14, u16(8) + bytes([0x30]) + u32(2) + bytes([0, 255])) +
     swf(movie(sound_multi + base + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))
 # Unsupported SWF sound format remains loadable and is surfaced by name for
 # the launcher/backend instead of being treated as PCM.
-unsupported_sound = tag(14, u16(13) + bytes([0x10]) + u32(2) + bytes([0x12, 0x34]))
+unsupported_sound = tag(14, u16(13) + bytes([0x40]) + u32(2) + bytes([0x12, 0x34]))
 (out/'sound-unsupported-demo.swf').write_bytes(
     swf(movie(unsupported_sound + base + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1))))
 bad_sound = tag(14, u16(10) + bytes([0x20]) + u32(1) + bytes([0xff]))

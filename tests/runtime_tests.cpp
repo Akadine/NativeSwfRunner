@@ -45,6 +45,7 @@ int main(int argc, char **argv) {
             pcm.bits = 24;
             check(nsr::makePcmWave(pcm).isEmpty(), "Invalid PCM metadata was accepted");
             check(nsr::isPlayableSoundFormat("MP3") && nsr::isPlayableSoundFormat("PCM LE") &&
+                      nsr::isPlayableSoundFormat("ADPCM") &&
                       nsr::isPlayableSoundFormat("WAV") && nsr::isPlayableSoundFormat("FLAC") &&
                       nsr::isPlayableSoundFormat("MIDI") && !nsr::isPlayableSoundFormat("codec 1"),
                   "Sound codec classification failed");
@@ -57,6 +58,27 @@ int main(int argc, char **argv) {
             container.data = QByteArray("RIFFdemo");
             check(nsr::audioPayload(container) == container.data,
                   "WAV container payload was rewritten");
+            nsr::Sound adpcm;
+            adpcm.format = "ADPCM";
+            adpcm.rate = 8000.;
+            adpcm.bits = 16;
+            adpcm.channels = 1;
+            adpcm.samples = 2;
+            // 2-bit SWF ADPCM: code width, zero predictor, zero step index,
+            // and one zero delta. The decoder must ignore byte padding using
+            // the declared sample count.
+            adpcm.data = QByteArray::fromHex("00000000");
+            const auto decodedAdpcm = nsr::decodeSwfAdpcm(adpcm);
+            if (!(decodedAdpcm.size() == 4 && decodedAdpcm == QByteArray::fromHex("00000300") &&
+                  nsr::audioPayload(adpcm).startsWith("RIFF")))
+                throw std::runtime_error("SWF ADPCM decoding failed: bytes=" +
+                                         std::to_string(decodedAdpcm.size()) +
+                                         " payload=" +
+                                         std::to_string(nsr::audioPayload(adpcm).size()) +
+                                         " hex=" + decodedAdpcm.toHex().toStdString());
+            adpcm.data = QByteArray::fromHex("00");
+            check(nsr::decodeSwfAdpcm(adpcm).isEmpty() && nsr::audioPayload(adpcm).isEmpty(),
+                  "Malformed SWF ADPCM was accepted");
         }
         {
             QImage source(8, 8, QImage::Format_ARGB32_Premultiplied);
@@ -1866,6 +1888,10 @@ int main(int argc, char **argv) {
         s.open(dir + "/sound-demo.swf");
         check(s.playable && s.movie->sounds.contains(7) && s.movie->sounds[7].samples == 4,
               "Sound demo asset was not decoded");
+        s.open(dir + "/sound-adpcm-demo.swf");
+        check(s.playable && s.movie->sounds.value(11).format == "ADPCM" &&
+                  nsr::audioPayload(s.movie->sounds.value(11)).startsWith("RIFF"),
+              "SWF ADPCM sound was not decoded to a playable WAV payload");
         s.open(dir + "/sound-timeline-demo.swf");
         check(s.playable && s.movie->frameSounds.value(0).contains(7) &&
                   s.movie->streamSounds.size() == 1 &&
@@ -1932,7 +1958,7 @@ int main(int argc, char **argv) {
                   s.movie->sounds[9].format == "MP3",
               "Multi-sound demo formats were not preserved");
         s.open(dir + "/sound-unsupported-demo.swf");
-        check(s.playable && s.movie->sounds.value(13).format == "codec 1" &&
+        check(s.playable && s.movie->sounds.value(13).format == "codec 4" &&
                   s.movie->sounds.value(13).data.size() == 2,
               "Unsupported sound codec was not classified safely");
         bool badSound = false;

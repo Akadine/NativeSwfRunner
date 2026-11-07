@@ -48,7 +48,7 @@ Runtime state is available only for features the current interpreter can represe
   shell routes records to the diagnostics dock and status bar; **Options → Write log file…**
   enables an optional file sink. The FlashLite library remains independent of this logger.
 - Vector shape definitions 1–4, solid/gradient fills, basic strokes, JPEG/PNG/GIF bitmap tags, JPEG alpha, lossless bitmap tags, nested sprites, basic placement/removal, and alpha transforms.
-- Sound definition extraction, local asset lookup, playback scheduling, looping, completion callbacks, channel position, transforms, concurrent runtime channels, and launcher MP3/PCM preview mixing. Broader codec backend support remains pending.
+- Sound definition extraction, local asset lookup, playback scheduling, looping, completion callbacks, channel position, transforms, concurrent runtime channels, SWF ADPCM-to-WAV decoding, and launcher MP3/PCM preview mixing. Nellymoser/Speex remain backend-dependent and are surfaced with explicit codec names.
 - ABC structural parsing and a small native compiler for straight-line numeric methods, stack/local operations, constants, and arithmetic. Unsupported bytecode is rejected explicitly; it is never silently treated as a no-op or run through another player's interpreter.
 - AVM2 rejection coverage grouped by opcode and owning class is shown in the diagnostics pane and `--inspect` output. The interpreter also handles aligned `lookupswitch` control flow with bounded execution.
 - Bounds/resource checks, unsupported-feature reporting, and regression tests.
