@@ -53,22 +53,22 @@ Verified baseline
 [x] ByteArray supports boolean, signed 16-bit, and signed 32-bit little-endian primitive read/write operations with bounds-safe position tracking.
 [x] Reserved AVM2 opcode 0x99 was audited against the standard opcode tables and remains explicitly rejected until a valid producer/stack contract is identified.
 [x] Native compilation routes supported AVM2 null/undefined literal methods (0x20/0x21) through the interpreter, with positive regression coverage and rejection diagnostics retained for other methods.
-[x] Native compilation routes additional supported AVM2 interpreter cases (throw, namespace/stack operations, numeric conversion, string lookup, iteration, and bitwise operations) through the generic executor, with one positive fixture per opcode family; unsupported methods still emit explicit diagnostics.
+[x] Native compilation routes additional supported AVM2 interpreter cases (throw, namespace/stack operations, numeric conversion, string lookup, iteration, bitwise operations, domain-memory, decimal, and property lookup operations) through the generic executor, with one positive fixture per opcode family; unsupported methods still emit explicit diagnostics.
 [x] Uncompressed SoundStream codec variants are normalized to PCM WAV payloads for backend playback; encoded MP3 streams remain decoder-owned.
 [x] MP3 SoundStreamBlock sample-count headers are stripped before backend handoff while the decoded sample count is retained.
 [x] Legacy JPEG tables/bitmap tags 6 and 8 are combined and decoded for JPEG1-era assets.
 [x] Historical archive scans covered the previously observed AVM2 opcode groups (0x00/0x01, 0x06/0x07/0x08/0x0a/0x0b, 0x22/0x35/0x38/0x39/0x3b/0x3d/0x5b/0x64/0xf1); only reserved 0x99 remains explicitly diagnosed.
 
-Archive scan findings (1,025 local SWFs)
+Archive scan findings (1,030 local SWFs)
 --------------------------------------
-[x] Latest bounded scan: 35 playable, 356 timeline-only, 561 inspect-error, and 73 timeout results; 33 rejected AVM2 methods were reported after expanded interpreter fallback coverage.
+[x] Latest bounded scan: 37 playable, 359 timeline-only, 561 inspect-error, and 73 timeout results; 1 rejected AVM2 method was reported after expanded interpreter fallback coverage.
 [x] Dominant inspect failures are malformed/non-SWF inputs (truncated data, invalid headers, and length mismatches), followed by corrupted or oversized bitmap payloads.
 [x] Largest valid-runtime blockers are AVM2 startup operand-stack underflow/super-property failures, malformed ClipAction records, and legacy PlaceObject3 flag handling.
 
 Remaining runtime work
 ----------------------
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
-[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 33 rejected AVM2 methods.
+[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 1 rejected AVM2 method.
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report, including SWF ADPCM and other non-platform streamed-audio codecs.
 
 Remaining test work

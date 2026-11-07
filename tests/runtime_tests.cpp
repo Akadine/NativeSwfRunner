@@ -1572,10 +1572,14 @@ int main(int argc, char **argv) {
             QByteArray::fromHex("240329"),       // throw
             QByteArray::fromHex("060029242a48"), // dxns
             QByteArray::fromHex("080029242a48"), // kill
+            QByteArray::fromHex("0a29242a48"),   // lf32x4 fallback
             QByteArray::fromHex("24003829242a48"), // lf32 fallback
             QByteArray::fromHex("24003929242a48"), // lf64 fallback
             QByteArray::fromHex("2c0029242a48"), // pushstring
             QByteArray::fromHex("2329242a48"),   // nextvalue
+            QByteArray::fromHex("330029242a48"), // pushdecimal
+            QByteArray::fromHex("3d29242a48"),   // sf32 fallback
+            QByteArray::fromHex("5e0029242a48"), // findproperty
             QByteArray::fromHex("24012402a529242a48"), // lshift/bitwise family
             QByteArray::fromHex("24012402a82948") // bitand, then return
         };
