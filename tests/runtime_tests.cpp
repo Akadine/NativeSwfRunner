@@ -1602,7 +1602,9 @@ int main(int argc, char **argv) {
             QByteArray::fromHex("240329"),       // throw
             QByteArray::fromHex("060029242a48"), // dxns
             QByteArray::fromHex("080029242a48"), // kill
+            QByteArray::fromHex("240007242a48"), // dxnslate
             QByteArray::fromHex("0a29242a48"),   // lf32x4 fallback
+            QByteArray::fromHex("240124020b242a48"), // sf32x4
             QByteArray::fromHex("240124021e29242a48"), // nextname
             QByteArray::fromHex("24003829242a48"), // lf32 fallback
             QByteArray::fromHex("24003929242a48"), // lf64 fallback

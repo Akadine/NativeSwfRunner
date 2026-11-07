@@ -55,16 +55,17 @@ Verified baseline
 [x] Native compilation routes supported AVM2 null/undefined literal methods (0x20/0x21) through the interpreter, with positive regression coverage and rejection diagnostics retained for other methods.
 [x] Native compilation routes additional supported AVM2 interpreter cases (throw, namespace/stack operations, numeric conversion, string lookup, iteration, bitwise operations, domain-memory, decimal, and property lookup operations) through the generic executor, with one positive fixture per opcode family; unsupported methods still emit explicit diagnostics.
 [x] Native/interpreted coverage now routes `nextname` (0x1e) and signed 8-bit domain-memory stores (0x3a) through the generic executor, with positive regression cases; unsupported 0xeb remains explicitly diagnosed.
+[x] Native compilation routes interpreter-supported `dxnslate` (0x07) and `sf32x4` (0x0b) methods through the generic executor, with positive regression cases; unsupported opcode diagnostics remain explicit.
 [x] Uncompressed SoundStream codec variants are normalized to PCM WAV payloads for backend playback; encoded MP3 streams remain decoder-owned.
 [x] MP3 SoundStreamBlock sample-count headers are stripped before backend handoff while the decoded sample count is retained.
 [x] SWF ADPCM (format 1) streams and DefineSound payloads are decoded to bounded 16-bit PCM/WAV, with malformed/truncated payloads rejected safely.
 [x] Nellymoser and Speex stream IDs are named explicitly and handed to platform backends with codec-specific source extensions; backend rejection remains diagnosable instead of being mistaken for PCM.
 [x] Legacy JPEG tables/bitmap tags 6 and 8 are combined and decoded for JPEG1-era assets.
-[x] Historical archive scans covered the previously observed AVM2 opcode groups (0x00/0x01, 0x06/0x07/0x08/0x0a/0x0b, 0x22/0x35/0x38/0x39/0x3b/0x3d/0x5b/0x64/0xf1); only reserved 0x99 remains explicitly diagnosed.
+[x] Historical archive scans covered the previously observed AVM2 opcode groups (0x00/0x01, 0x06/0x07/0x08/0x0a/0x0b, 0x22/0x35/0x38/0x39/0x3b/0x3d/0x5b/0x64/0xf1); reserved 0x99 and unknown 0xeb remain explicitly diagnosed.
 
-Archive scan findings (1,078 local SWFs)
+Archive scan findings (1,125 local SWFs)
 --------------------------------------
-[x] Latest bounded scan: 37 playable, 373 timeline-only, 572 inspect-error, and 96 timeout results; 8 rejected AVM2 methods were reported after the next AVM2 coverage pass.
+[x] Latest bounded scan: 40 playable, 386 timeline-only, 589 inspect-error, and 110 timeout results; 8 rejected AVM2 methods were reported after the next AVM2 coverage pass.
 [x] Dominant inspect failures are malformed/non-SWF inputs (truncated data, invalid headers, and length mismatches), followed by corrupted or oversized bitmap payloads.
 [x] Largest valid-runtime blockers are AVM2 startup operand-stack underflow/super-property failures, malformed ClipAction records, and legacy PlaceObject3 flag handling.
 
