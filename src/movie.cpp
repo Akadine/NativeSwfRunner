@@ -633,6 +633,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             unsigned flags = 0;
             uint8_t extendedFlags = 0;
             uint16_t id = 0, depth = 0;
+            QString className;
             if (code == 4) {
                 id = t.u16();
                 depth = t.u16();
@@ -643,10 +644,14 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     extendedFlags = t.u8();
                 depth = t.u16();
                 move = flags & 1;
+                if (code == 70 && ((extendedFlags & 0x02) ||
+                                   ((extendedFlags & 0x01) && (flags & 2))))
+                    className = t.cstring();
                 if (flags & 2)
                     id = t.u16();
             }
             Placement p = move ? frame.value(depth) : Placement{};
+            p.className = className;
             if (flags & 2) {
                 p.id = id;
                 p.birth = timeline.frames.size();
@@ -677,8 +682,6 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 // these fields after the base placement record.
                 if (extendedFlags & 0x01)
                     p.image = true;
-                if (extendedFlags & 0x02)
-                    p.className = t.cstring();
                 if (extendedFlags & 0x04)
                     p.cacheAsBitmap = t.u8() != 0;
                 if (extendedFlags & 0x08)
