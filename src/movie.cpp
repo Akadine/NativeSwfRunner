@@ -1795,21 +1795,42 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
         auto age = t.frames.size() == 1 ? tick : index;
         if (!it->clipDepth) {
             const auto childTick = age >= it->birth ? age - it->birth : 0;
-            if (it->filterCount > 0 && it->filterData.size() >= 2 && p.device()) {
-                const auto filterType = uint8_t(it->filterData.at(1));
+            if ((it->filterCount > 0 || it->cacheAsBitmap) && p.device()) {
+                const auto filterType = it->filterData.size() >= 2
+                                            ? uint8_t(it->filterData.at(1))
+                                            : uint8_t(255);
                 const auto width = p.device()->width();
                 const auto height = p.device()->height();
-                QImage layer(QSize(width, height), QImage::Format_ARGB32_Premultiplied);
-                layer.fill(Qt::transparent);
-                QPainter layerPainter(&layer);
-                layerPainter.setRenderHint(QPainter::Antialiasing);
-                layerPainter.setRenderHint(QPainter::SmoothPixmapTransform);
-                layerPainter.setTransform(p.transform());
-                layerPainter.setOpacity(p.opacity());
-                drawCharacter(layerPainter, it->id, childTick, recursion + 1,
-                              combinedMul, combinedAdd);
-                layerPainter.end();
-                QImage filtered = layer;
+                const quint64 cacheKey = (quint64(it.key()) << 48) ^
+                                         (quint64(it->id) << 32) ^ childTick;
+                const auto transformKey = qHash(QStringLiteral("%1,%2,%3,%4,%5,%6,%7")
+                                                    .arg(p.transform().m11())
+                                                    .arg(p.transform().m12())
+                                                    .arg(p.transform().m21())
+                                                    .arg(p.transform().m22())
+                                                    .arg(p.transform().dx())
+                                                    .arg(p.transform().dy())
+                                                    .arg(p.opacity()));
+                const auto keyedCache = cacheKey ^ (quint64(transformKey) << 1);
+                QImage filtered;
+                const auto cached = it->cacheAsBitmap
+                                        ? placementBitmapCache.constFind(keyedCache)
+                                        : placementBitmapCache.cend();
+                if (cached != placementBitmapCache.cend() &&
+                    cached->size() == QSize(width, height)) {
+                    filtered = *cached;
+                } else {
+                    QImage layer(QSize(width, height), QImage::Format_ARGB32_Premultiplied);
+                    layer.fill(Qt::transparent);
+                    QPainter layerPainter(&layer);
+                    layerPainter.setRenderHint(QPainter::Antialiasing);
+                    layerPainter.setRenderHint(QPainter::SmoothPixmapTransform);
+                    layerPainter.setTransform(p.transform());
+                    layerPainter.setOpacity(p.opacity());
+                    drawCharacter(layerPainter, it->id, childTick, recursion + 1,
+                                  combinedMul, combinedAdd);
+                    layerPainter.end();
+                    filtered = layer;
                 if (filterType == 1 && it->filterData.size() >= 6) {
                     const auto blurX = uint32_t(uint8_t(it->filterData.at(2))) |
                                        (uint32_t(uint8_t(it->filterData.at(3))) << 8) |
@@ -1825,6 +1846,12 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
                     // parameterized rendering; use a bounded blur fallback so
                     // they still affect the display instead of disappearing.
                     filtered = renderBlurFilter(layer, 4);
+                }
+                    if (it->cacheAsBitmap) {
+                        if (placementBitmapCache.size() >= 16)
+                            placementBitmapCache.erase(placementBitmapCache.begin());
+                        placementBitmapCache.insert(keyedCache, filtered);
+                    }
                 }
                 p.resetTransform();
                 p.setOpacity(1.0);
