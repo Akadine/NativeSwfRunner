@@ -72,18 +72,18 @@ QString GameArtifactManager::codeManifestPath(const QString &swfPath) const {
 ArtifactInfo GameArtifactManager::inspect(const QString &swfPath) const {
     ArtifactInfo result{artifactPath(swfPath), manifestPath(swfPath), codeManifestPath(swfPath)};
     result.exists = !result.executable.isEmpty() && QFileInfo::exists(result.executable);
-    if (!QFileInfo::exists(result.manifest))
-        return result;
-    try {
-        const auto manifest = RunnableManifest::read(result.manifest);
-        QFile source(swfPath);
-        if (!source.open(QIODevice::ReadOnly))
-            return result;
-        const auto hash = QCryptographicHash::hash(source.readAll(), QCryptographicHash::Sha256);
-        result.current = result.exists && manifest.swfSha256 == hash &&
-                         manifest.target == QSysInfo::buildAbi() && !manifest.compiler.isEmpty();
-    } catch (...) {
-        result.current = false;
+    if (QFileInfo::exists(result.manifest)) {
+        try {
+            const auto manifest = RunnableManifest::read(result.manifest);
+            QFile source(swfPath);
+            if (source.open(QIODevice::ReadOnly)) {
+                const auto hash = QCryptographicHash::hash(source.readAll(), QCryptographicHash::Sha256);
+                result.current = result.exists && manifest.swfSha256 == hash &&
+                                 manifest.target == QSysInfo::buildAbi() && !manifest.compiler.isEmpty();
+            }
+        } catch (...) {
+            result.current = false;
+        }
     }
     if (QFileInfo::exists(result.codeManifest)) {
         try {

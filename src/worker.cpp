@@ -1,5 +1,6 @@
 #include "worker.h"
 
+#include "artifact.h"
 #include "logger.h"
 #include "session.h"
 #include <QBuffer>
@@ -53,12 +54,14 @@ int runWorker(int argc, char **argv) {
         });
         Session session;
         session.open(QString::fromLocal8Bit(argv[2]));
+        const auto artifact = GameArtifactManager().inspect(QString::fromLocal8Bit(argv[2]));
         QTextStream in(stdin), out(stdout);
         reply(out, {{"type", "ready"},
                     {"protocol", 2},
                     {"frames", "png-binary"},
                     {"playable", session.playable},
                     {"capability", session.capabilityState()},
+                    {"compilationPlan", artifact.codeCurrent},
                     {"width", 650},
                     {"height", 550}});
         const auto renderFrame = [&session, &out] {
