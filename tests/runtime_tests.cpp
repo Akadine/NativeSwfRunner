@@ -1814,6 +1814,10 @@ int main(int argc, char **argv) {
                                  line.startsWith("opcode:");
                       }),
                       "Bubble Tanks rejection coverage contains an ungrouped diagnostic");
+                check(std::none_of(coverage.cbegin(), coverage.cend(), [](const QString &line) {
+                          return line.startsWith("error:Unsupported opcode 0x10");
+                      }),
+                      "Bubble Tanks opcode 0x10 methods were still rejected");
                 const auto title = bubble.movie->render(bubble.tick, bubble.resolution);
                 check(!title.isNull() && title.size() == bubble.resolution,
                       "Bubble Tanks title screen did not render");

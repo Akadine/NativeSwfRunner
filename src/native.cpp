@@ -806,17 +806,22 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
                 // executable through the full AVM2 interpreter instead of
                 // treating a type mismatch as an unavailable method.
                 const auto &method = a.methods.at(body.method);
+                const auto reason = QString::fromUtf8(e.what());
                 const auto nonNumericType = [&](uint32_t type) {
                     return type >= a.names.size() || a.names[type] != "Number";
                 };
-                if (nonNumericType(method.result) ||
+                // LLVM lowering does not need to model arbitrary control-flow
+                // edges. The interpreter already implements signed jump
+                // offsets, so route opcode 0x10 methods there rather than
+                // rejecting otherwise valid Bubble Tanks control flow.
+                const auto jumpRejected = reason.contains("Unsupported opcode 0x10");
+                if (jumpRejected || nonNumericType(method.result) ||
                     std::any_of(method.params.cbegin(), method.params.cend(), nonNumericType)) {
                     impl->generic[{index, body.method}] = {body, index};
                     ++result.interpreted;
                     continue;
                 }
                 ++result.rejected;
-                const auto reason = QString::fromUtf8(e.what());
                 auto opcodeGroup = QString();
                 const auto opcodeMarker = QStringLiteral("Unsupported AVM2 opcode 0x");
                 const auto opcodeAt = reason.indexOf(opcodeMarker);
