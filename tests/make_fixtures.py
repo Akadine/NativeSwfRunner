@@ -211,8 +211,7 @@ button_sound = sound + tag(17, u16(2) + u16(7) + bytes([0x04]) + u16(2) +
 bad_button_sound = sound + tag(17, u16(2) + u16(7) + bytes([0x08, 33]))
 (out/'bad-button-sound-demo.swf').write_bytes(swf(movie(bad_button_sound)))
 # Recognized but unsupported tag forms remain a bounded negative fixture.
-unsupported_tag_matrix = (tag(73, b'') + tag(74, b'') + tag(77, b'') +
-                          tag(91, b'') + tag(999, b'future'))
+unsupported_tag_matrix = tag(91, b'') + tag(999, b'future')
 (out/'unsupported-tag-matrix.swf').write_bytes(swf(movie(unsupported_tag_matrix + tag(1))))
 # Non-PCM stream data remains encoded until the platform decoder takes it.
 # The payload is intentionally short/invalid so tests exercise safe decoder
@@ -228,8 +227,11 @@ scene_labels = tag(86, var(1) + var(0) + var(4) + b'root' +
 metadata = tag(77, b'<demo version="1"/>')
 font_name = tag(88, u16(5) + b'DemoFont\0copyright\0')
 scaling_grid = tag(78, u16(1) + rect(100, 700, 100, 700))
+font_align = tag(73, u16(1) + b'align-zones')
+csm_settings = tag(74, u16(1) + b'csm-settings')
 (out/'timeline-metadata-demo.swf').write_bytes(
-    swf(movie(scene_labels + metadata + font_name + base + scaling_grid + tag(1))))
+    swf(movie(scene_labels + metadata + font_name + base + scaling_grid + font_align +
+             csm_settings + tag(1))))
 sound_multi = (tag(14, u16(8) + bytes([0x30]) + u32(2) + bytes([0, 255])) +
                tag(14, u16(9) + bytes([0x20]) + u32(2) + bytes([0x11, 0x22])))
 (out/'sound-multi-demo.swf').write_bytes(

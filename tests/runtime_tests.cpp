@@ -1890,7 +1890,9 @@ int main(int argc, char **argv) {
         check(s.playable && s.movie->metadata == "<demo version=\"1\"/>" &&
                   s.movie->frameLabels.value(0) == "gameplay" &&
                   s.movie->fontNames.value(5) == "DemoFont" &&
-                  s.movie->scalingGrids.value(1).width() > 0,
+                  s.movie->scalingGrids.value(1).width() > 0 &&
+                  s.movie->fontAlignZones.value(1) == QByteArray("align-zones") &&
+                  s.movie->textSettings.value(1) == QByteArray("csm-settings"),
               "Timeline metadata and scene/frame labels were not retained");
         s.open(dir + "/display-list-demo.swf");
         check(s.playable && s.movie->swf.frames == 2, "Display-list demo not playable");

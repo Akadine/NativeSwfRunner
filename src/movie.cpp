@@ -940,6 +940,26 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             assets.push_back({id, "FontName", name});
             continue;
         }
+        if (code == 73) { // DefineFontAlignZones
+            if (t.remaining() < 2)
+                fail("Truncated DefineFontAlignZones");
+            const auto id = t.u16();
+            if (!defined.contains(id))
+                warning(QString("Font align zones reference undefined character %1").arg(id));
+            fontAlignZones.insert(id, t.take(t.remaining()));
+            assets.push_back({id, "FontAlignZones", "font alignment metadata"});
+            continue;
+        }
+        if (code == 74) { // CSMTextSettings
+            if (t.remaining() < 2)
+                fail("Truncated CSMTextSettings");
+            const auto id = t.u16();
+            if (!defined.contains(id))
+                warning(QString("Text settings reference undefined character %1").arg(id));
+            textSettings.insert(id, t.take(t.remaining()));
+            assets.push_back({id, "TextSettings", "text rendering metadata"});
+            continue;
+        }
         if (code == 46 || code == 84) {
             auto id = t.u16();
             claim(id);
