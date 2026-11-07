@@ -86,6 +86,7 @@ struct Movie {
     QMap<uint16_t, Shape> shapes;
     QMap<uint16_t, QImage> images;
     QMap<uint16_t, QByteArray> binaryData;
+    QByteArray jpegTables;
     QMap<uint16_t, QRectF> scalingGrids;
     QMap<uint16_t, Timeline> sprites;
     QMap<uint16_t, Sound> sounds;

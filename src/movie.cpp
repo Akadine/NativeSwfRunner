@@ -713,14 +713,26 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             }
             continue;
         }
-        if (code == 21 || code == 35 || code == 90) {
+        if (code == 8) { // JPEGTables
+            jpegTables = t.data;
+            assets.push_back({0, "JPEGTables", QString("%1 bytes").arg(t.data.size())});
+            continue;
+        }
+        if (code == 6 || code == 21 || code == 35 || code == 90) {
             auto id = t.u16();
             claim(id);
             try {
-                uint32_t imageLength = code == 21 ? t.remaining() : t.u32();
+                uint32_t imageLength = (code == 6 || code == 21) ? t.remaining() : t.u32();
                 if (code == 90 && t.u16())
                     warning("JPEG deblocking is not implemented");
                 auto encoded = t.take(imageLength);
+                if (code == 6 && !jpegTables.isEmpty()) {
+                    if (jpegTables.endsWith(QByteArray::fromHex("ffd9")))
+                        jpegTables.chop(2);
+                    if (encoded.startsWith(QByteArray::fromHex("ffd8")))
+                        encoded.remove(0, 2);
+                    encoded.prepend(jpegTables);
+                }
                 if (encoded.startsWith(QByteArray::fromHex("ffd9ffd8")))
                     encoded.remove(0, 2);
                 QBuffer buffer(&encoded);
