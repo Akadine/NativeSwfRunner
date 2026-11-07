@@ -676,9 +676,9 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 // coupling placement to a renderer. Some producers append
                 // these fields after the base placement record.
                 if (extendedFlags & 0x01)
-                    p.className = t.cstring();
-                if (extendedFlags & 0x02)
                     p.image = true;
+                if (extendedFlags & 0x02)
+                    p.className = t.cstring();
                 if (extendedFlags & 0x04)
                     p.cacheAsBitmap = t.u8() != 0;
                 if (extendedFlags & 0x08)
@@ -702,6 +702,18 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                         case 3: // BevelFilter
                             bytes = 27;
                             break;
+                        case 4: // GradientGlowFilter
+                        case 7: { // GradientBevelFilter
+                            const auto colors = t.u8();
+                            bytes = 19 + qsizetype(colors) * 5;
+                            break;
+                        }
+                        case 5: { // ConvolutionFilter
+                            const auto matrixX = t.u8();
+                            const auto matrixY = t.u8();
+                            bytes = 13 + qsizetype(matrixX) * matrixY * 4;
+                            break;
+                        }
                         case 6: // ColorMatrixFilter
                             bytes = 80;
                             break;

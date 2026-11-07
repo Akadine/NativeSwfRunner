@@ -315,6 +315,12 @@ place3_filter = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
                  tag(70, bytes([6, 0x10]) + u16(1) + u16(1) + matrix(2000, 2000) +
                      bytes([1, 1]) + bytes(9)) + tag(1))
 (out/'placeobject3-filter-demo.swf').write_bytes(swf(movie(place3_filter)))
+gradient_filter = bytes([4, 1]) + bytes(4) + bytes([128]) + bytes(16) + bytes(2) + bytes([0])
+convolution_filter = bytes([5, 1, 1]) + bytes(8) + bytes(4) + bytes(4) + bytes([0])
+place3_variable_filters = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
+                           tag(70, bytes([6, 0x10]) + u16(1) + u16(1) + matrix(2000, 2000) +
+                               bytes([2]) + gradient_filter + convolution_filter) + tag(1))
+(out/'placeobject3-variable-filters-demo.swf').write_bytes(swf(movie(place3_variable_filters)))
 blend_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) + tag(32, square(235, 90, 55, 2)) +
               tag(70, bytes([6, 0]) + u16(1) + u16(1) + matrix(2000, 2000)) +
               tag(70, bytes([6, 8]) + u16(2) + u16(2) + matrix(2000, 2000) + bytes([3])) + tag(1))
