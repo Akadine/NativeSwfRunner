@@ -162,6 +162,7 @@ struct Movie {
   private:
     QSet<uint16_t> defined;
     mutable unsigned renderBudget = 0;
+    mutable QHash<quint64, QImage> placementBitmapCache;
     void claim(uint16_t id) {
         if (!id || defined.contains(id))
             fail("Duplicate or zero character ID");
