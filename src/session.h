@@ -71,6 +71,7 @@ class Session {
   private:
     bool runFrameScript(uint64_t frame);
     void queueFrameSounds(uint64_t frame);
+    void queueButtonSounds(uint16_t buttonId, int transition);
     double fractional = 0;
     std::deque<InputEvent> input;
     std::vector<std::unique_ptr<Avm2Interpreter>> avm2Runtimes;

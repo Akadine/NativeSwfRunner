@@ -1816,6 +1816,15 @@ int main(int argc, char **argv) {
         check(s.playable && s.movie->buttonSounds.value(2).size() == 4 &&
                   s.movie->buttonSounds.value(2).front() == 7,
               "DefineButtonSound state transitions were not decoded");
+        s.takeSoundEvents();
+        s.enqueueInput({"mouse", 10, 10, true, 0});
+        s.advance(.01);
+        const auto buttonSoundEvents = s.takeSoundEvents();
+        check(std::any_of(buttonSoundEvents.cbegin(), buttonSoundEvents.cend(),
+                          [](const nsr::SoundEvent &event) {
+                              return event.action == "start" && event.assetId == 7;
+                          }),
+              "Button sound transition did not dispatch a sound event");
         s.open(dir + "/bad-button-sound-demo.swf");
         check(!s.playable && s.movie->warnings.join(" ").contains("DefineButtonSound"),
               "Malformed DefineButtonSound was accepted without diagnostics");

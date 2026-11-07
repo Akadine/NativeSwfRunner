@@ -193,6 +193,16 @@ void Session::queueFrameSounds(uint64_t frame) {
         if (movie->sounds.contains(id))
             timelineSoundEvents.push_back({QStringLiteral("start"), id, 0., 1., 0.});
 }
+void Session::queueButtonSounds(uint16_t buttonId, int transition) {
+    if (!movie || transition < 0)
+        return;
+    const auto sounds = movie->buttonSounds.value(buttonId);
+    if (transition >= sounds.size())
+        return;
+    const auto soundId = sounds[transition];
+    if (soundId && movie->sounds.contains(soundId))
+        timelineSoundEvents.push_back({QStringLiteral("start"), soundId, 0., 1., 0.});
+}
 bool Session::runFrameScript(uint64_t frame) {
     if (!movie)
         return true;
@@ -318,6 +328,9 @@ void Session::advance(double seconds) {
                 const bool trigger = transition;
                 if (trigger) {
                     const auto buttonMask = event.pressed ? 8u : 4u;
+                    for (auto it = movie->buttonSounds.cbegin();
+                         it != movie->buttonSounds.cend(); ++it)
+                        queueButtonSounds(it.key(), event.pressed ? 0 : 2);
                     for (auto it = movie->buttonActionSets.cbegin();
                         it != movie->buttonActionSets.cend(); ++it) {
                         for (const auto &set : it.value()) {
