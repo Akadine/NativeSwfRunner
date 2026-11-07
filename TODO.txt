@@ -74,17 +74,19 @@ Verified baseline
 [x] Nellymoser and Speex stream IDs are named explicitly and handed to platform backends with codec-specific source extensions; backend rejection remains diagnosable instead of being mistaken for PCM.
 [x] Legacy JPEG tables/bitmap tags 6 and 8 are combined and decoded for JPEG1-era assets.
 [x] Archive corpus scanning is repeatable against the user-owned local SWF collection and records malformed inputs, timeouts, capability state, and explicit AVM2 rejection diagnostics without copying binaries into the repository.
+[x] Superseded archive snapshot: the prior 1,324-file scan recorded 58 playable, 428 timeline-only, 639 inspect-error, 199 timeout results, and 12 rejected AVM2 methods across three files.
 
-Archive scan findings (1,324 local SWFs)
+Archive scan findings (1,373 local SWFs)
 --------------------------------------
-[x] Latest bounded scan: 58 playable, 428 timeline-only, 639 inspect-error, and 199 timeout results; 12 rejected AVM2 methods were reported across three files.
-[x] Dominant inspect failures are truncated binary inputs (including 109 at byte 14 and 77 at byte 15), invalid SWF headers, length mismatches, and corrupted or oversized bitmap payloads.
-[x] Largest current runtime blockers are PlaceObject3 advanced flags (150 files), timeout-prone startup/probing (199 files), DefineText decode failures (431 files), and unsupported AVM2 opcodes 0xeb, 0xbe, and 0xdb.
+[x] Latest bounded scan: 1,373 files yielded 92 playable, 444 timeline-only, 666 inspect-error, and 171 timeout results; 35 rejected AVM2 methods were reported across eight files.
+[x] Dominant inspect failures remain malformed or truncated external inputs, including 109 truncations at byte 14 and 94 at byte 15; these are source-file failures rather than runtime blockers.
+[x] The largest actionable runtime blockers are PlaceObject3 advanced flags (193 files), partial button behavior (467), static-text fallback (472), editable-text fallback/input (418), clip-action decode failures (146), morph fallback diagnostics (494), and timeout-prone startup/probing (171).
+[x] The remaining rejected-method/opcode cases are sparse: opcode 0x9a appears six times, 0xe6 five times, 0xeb five times, 0xb9 four times, and 0x4f three times; undefined opcode bytes remain explicit diagnostics.
 
 Remaining runtime work
 ----------------------
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
-[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 12 rejected AVM2 methods.
+[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 35 rejected AVM2 methods.
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
 
 The next built-in audit target is broader string and collection method coverage;
