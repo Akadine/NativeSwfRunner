@@ -1820,6 +1820,11 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
                     filtered = renderGlowFilter(layer, QColor(255, 255, 255, 140), 4);
                 } else if (filterType == 0) {
                     filtered = renderDropShadowFilter(layer, QColor(0, 0, 0, 160), 2, 4);
+                } else if (filterType >= 4 && filterType <= 7) {
+                    // Variable filters retain their full payload for future
+                    // parameterized rendering; use a bounded blur fallback so
+                    // they still affect the display instead of disappearing.
+                    filtered = renderBlurFilter(layer, 4);
                 }
                 p.resetTransform();
                 p.setOpacity(1.0);
