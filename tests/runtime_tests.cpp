@@ -1841,6 +1841,7 @@ int main(int argc, char **argv) {
         s.open(dir + "/sound-stream-mp3-demo.swf");
         check(s.playable && s.movie->streamSounds.size() == 1 &&
                   s.movie->streamSounds.front().format == "MP3" &&
+                  s.movie->streamSounds.front().samples == 1152 &&
                   s.movie->streamSounds.front().data ==
                       QByteArray::fromHex("fffb906473747265616d") &&
                   nsr::isPlayableSoundFormat(s.movie->streamSounds.front().format) &&

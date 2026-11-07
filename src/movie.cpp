@@ -875,8 +875,21 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
         if (code == 19) { // SoundStreamBlock
             // Preserve encoded blocks for the audio pipeline. The stream
             // decoder can later consume the exact concatenated payload.
-            if (streamSound)
-                streamSound->data.append(t.data);
+            if (streamSound) {
+                if (streamSound->format == "MP3") {
+                    if (t.data.size() < 2) {
+                        warning("SoundStreamBlock MP3 sample count is truncated");
+                        continue;
+                    }
+                    // Each MP3 stream block begins with SampleCount; it is
+                    // container metadata, not part of the MP3 frame bytes.
+                    streamSound->samples = uint16_t(uint8_t(t.data[0])) |
+                                           (uint16_t(uint8_t(t.data[1])) << 8);
+                    streamSound->data.append(t.data.mid(2));
+                } else {
+                    streamSound->data.append(t.data);
+                }
+            }
             continue;
         }
         if (code == 87) { // DefineBinaryData

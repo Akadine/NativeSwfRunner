@@ -53,6 +53,7 @@ Verified baseline
 [x] ByteArray supports boolean, signed 16-bit, and signed 32-bit little-endian primitive read/write operations with bounds-safe position tracking.
 [x] Reserved AVM2 opcode 0x99 was audited against the standard opcode tables and remains explicitly rejected until a valid producer/stack contract is identified.
 [x] Uncompressed SoundStream codec variants are normalized to PCM WAV payloads for backend playback; encoded MP3 streams remain decoder-owned.
+[x] MP3 SoundStreamBlock sample-count headers are stripped before backend handoff while the decoded sample count is retained.
 
 Archive scan findings (968 local SWFs)
 --------------------------------------
