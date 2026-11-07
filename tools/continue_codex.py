@@ -51,6 +51,15 @@ def run(*args: str, capture: bool = False, timeout: float | None = None) -> str:
     return result.stdout.strip() if capture else ""
 
 
+def run_checked(*args: str, capture: bool = False, timeout: float | None = None) -> str:
+    try:
+        return run(*args, capture=capture, timeout=timeout)
+    except subprocess.CalledProcessError as error:
+        detail = (error.stderr or error.stdout or "").strip()
+        suffix = f": {detail}" if detail else ""
+        raise SystemExit(f"command failed: {' '.join(COMMAND_PREFIX + list(args))}{suffix}")
+
+
 def send_continue(window: str, dry_run: bool) -> None:
     print("sending Continue", flush=True)
     if dry_run:
@@ -105,7 +114,9 @@ def main() -> int:
                 "or install it in Toolbox and run with --ocr-command 'toolbox run tesseract'."
             )
 
-    window = args.window or run("xdotool", "selectwindow", capture=True)
+    if not os.environ.get("DISPLAY"):
+        raise SystemExit("DISPLAY is not set; xdotool requires an X11 display (Wayland is unsupported)")
+    window = args.window or run_checked("xdotool", "selectwindow", capture=True)
     if not window:
         raise SystemExit("no window selected")
     print(f"controlling X11 window {window}; press Ctrl-C to stop", flush=True)
