@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import os
 import shutil
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -37,13 +38,14 @@ def require(command: str) -> None:
         )
 
 
-def run(*args: str, capture: bool = False) -> str:
+def run(*args: str, capture: bool = False, timeout: float | None = None) -> str:
     result = subprocess.run(
         list(args),
         check=True,
         text=True,
         stdout=subprocess.PIPE if capture else None,
         stderr=subprocess.PIPE if capture else None,
+        timeout=timeout,
     )
     return result.stdout.strip() if capture else ""
 
@@ -59,7 +61,8 @@ def send_continue(window: str, dry_run: bool) -> None:
 
 def ocr(window: str, image_path: str, tesseract_command: list[str]) -> str:
     run("import", "-window", window, "-silent", image_path)
-    return run(*tesseract_command, image_path, "stdout", "--psm", "6", capture=True)
+    return run(*tesseract_command, image_path, "stdout", "--psm", "6", capture=True,
+               timeout=30)
 
 
 def main() -> int:
@@ -69,8 +72,8 @@ def main() -> int:
                         help="seconds between OCR checks (default: 2)")
     parser.add_argument("--dry-run", action="store_true",
                         help="show sends without typing into the selected window")
-    parser.add_argument("--container", default="fedora",
-                        help="Distrobox container used when host Tesseract is unavailable")
+    parser.add_argument("--ocr-command",
+                        help="OCR command when Tesseract is not on the host, e.g. 'toolbox run tesseract'")
     args = parser.parse_args()
     if args.interval <= 0:
         parser.error("--interval must be positive")
@@ -79,11 +82,17 @@ def main() -> int:
         require(command)
     if shutil.which("tesseract"):
         tesseract_command = ["tesseract"]
-    elif shutil.which("distrobox"):
-        tesseract_command = ["distrobox", "enter", args.container, "--", "tesseract"]
-        print(f"using Tesseract from Distrobox container {args.container!r}", flush=True)
+    elif args.ocr_command:
+        tesseract_command = shlex.split(args.ocr_command)
+        if not tesseract_command:
+            parser.error("--ocr-command must not be empty")
+        print(f"using OCR command: {args.ocr_command}", flush=True)
     else:
-        require("tesseract")
+        raise SystemExit(
+            "missing required command: tesseract\n"
+            "On Bazzite, install it with `rpm-ostree install tesseract` and reboot,\n"
+            "or install it in Toolbox and run with --ocr-command 'toolbox run tesseract'."
+        )
 
     window = args.window or run("xdotool", "selectwindow", capture=True)
     if not window:
@@ -98,7 +107,7 @@ def main() -> int:
             time.sleep(args.interval)
             try:
                 text = ocr(window, image_path, tesseract_command)
-            except subprocess.CalledProcessError as error:
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
                 print(f"OCR failed ({error}); retrying", file=sys.stderr, flush=True)
                 continue
             normalized = " ".join(text.lower().split())
