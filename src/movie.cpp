@@ -1217,7 +1217,9 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 warning(QString("DefineText %1 decode failed: %2").arg(id).arg(e.what()));
             }
             assets.push_back({id, "Text", textContent.value(id)});
-            warning("Static text rendering uses glyph fallback when outlines are unavailable");
+            if (textGlyphs.value(id).isEmpty() ||
+                fontGlyphPaths.value(textFontIds.value(id)).isEmpty())
+                warning("Static text rendering uses glyph fallback when outlines are unavailable");
             continue;
         }
         if (code == 7 || code == 34 || code == 11 || code == 33 || code == 37) {

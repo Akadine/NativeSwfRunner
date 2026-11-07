@@ -75,19 +75,27 @@ Verified baseline
 [x] Legacy JPEG tables/bitmap tags 6 and 8 are combined and decoded for JPEG1-era assets.
 [x] Archive corpus scanning is repeatable against the user-owned local SWF collection and records malformed inputs, timeouts, capability state, and explicit AVM2 rejection diagnostics without copying binaries into the repository.
 [x] Superseded archive snapshot: the prior 1,324-file scan recorded 58 playable, 428 timeline-only, 639 inspect-error, 199 timeout results, and 12 rejected AVM2 methods across three files.
+[x] Superseded archive snapshot: the prior 1,373-file scan recorded 92 playable, 444 timeline-only, 666 inspect-error, 171 timeout results, and 35 rejected AVM2 methods across eight files.
 
-Archive scan findings (1,373 local SWFs)
+Archive scan findings (1,392 local SWFs)
 --------------------------------------
-[x] Latest bounded scan: 1,373 files yielded 92 playable, 444 timeline-only, 666 inspect-error, and 171 timeout results; 35 rejected AVM2 methods were reported across eight files.
-[x] Dominant inspect failures remain malformed or truncated external inputs, including 109 truncations at byte 14 and 94 at byte 15; these are source-file failures rather than runtime blockers.
-[x] The largest actionable runtime blockers are PlaceObject3 advanced flags (193 files), partial button behavior (467), static-text fallback (472), editable-text fallback/input (418), clip-action decode failures (146), morph fallback diagnostics (494), and timeout-prone startup/probing (171).
-[x] The remaining rejected-method/opcode cases are sparse: opcode 0x9a appears six times, 0xe6 five times, 0xeb five times, 0xb9 four times, and 0x4f three times; undefined opcode bytes remain explicit diagnostics.
+[x] Latest bounded scan: 1,392 files yielded 107 playable, 453 timeline-only, 675 inspect-error, and 157 timeout results; 123 rejected AVM2 methods were reported across twelve files.
+[x] Dominant inspect failures remain malformed or truncated external inputs, including invalid SWF headers and truncated binary data; these are source-file failures rather than runtime blockers.
+[x] The largest actionable runtime blockers are morph fallback diagnostics (512 files), static-text fallback (489), partial button behavior (483), editable-text fallback/input (435), PlaceObject3 advanced flags (208), clip-action decode failures (149), and timeout-prone startup/probing (157).
+[x] The rejected-method/opcode matrix is retained in scanner diagnostics; the most frequent reported bytes are 0x4c, 0x9a, 0x13, 0x96, 0xbe, and 0xe2, while undefined opcode bytes remain explicit diagnostics.
 
 Remaining runtime work
 ----------------------
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
-[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 35 rejected AVM2 methods.
+[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 123 rejected AVM2 methods.
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
+[ ] Complete DefineButton state placement, hit-state targeting, visual transitions, and conditioned ActionScript behavior (483 scan hits).
+[ ] Complete static DefineText rendering and fallback diagnostics for assets without embedded glyph outlines (489 scan hits).
+[ ] Complete DefineEditText rendering, selection, focus, and keyboard input semantics (435 scan hits).
+[ ] Implement PlaceObject3 advanced flags, including filter lists, bitmap cache metadata, class/image metadata, and safe ordering (208 scan hits).
+[ ] Harden ClipAction and button-action decoding for truncated and producer-specific records (149 scan hits).
+[ ] Complete morph rendering fallback for unsupported fill styles and edge topology (512 scan hits).
+[ ] Reduce startup/probe timeout failures through bounded lazy execution and per-method budgets (157 scan hits).
 
 The next built-in audit target is broader string and collection method coverage;
 unsupported AVM2 opcodes 0xeb, 0xbe, and 0xdb remain explicit diagnostics until
