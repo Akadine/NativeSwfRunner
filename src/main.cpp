@@ -654,11 +654,14 @@ int main(int argc, char **argv) {
         try {
             Session s;
             s.open(QString::fromLocal8Bit(argv[2]));
+            const auto artifact = GameArtifactManager().inspect(QString::fromLocal8Bit(argv[2]));
             std::cout << s.movie->summary().toStdString()
                       << "\nNative methods: " << s.compilation.compiled << " / interpreted "
                       << s.compilation.interpreted << " / rejected " << s.compilation.rejected
                       << "\nPlayable: " << (s.playable ? "yes" : "no")
                       << "\nCapability: " << s.capabilityState().toStdString() << '\n';
+            std::cout << "Compilation plan: " << (artifact.codeCurrent ? "validated" : "missing/stale")
+                      << '\n';
             for (const auto &line : s.compilation.coverageReport())
                 std::cout << "Coverage: " << line.toStdString() << '\n';
             for (size_t i = 0; i < s.movie->abc.size(); ++i) {

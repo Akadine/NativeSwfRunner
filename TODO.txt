@@ -37,6 +37,7 @@ Verified baseline
 [x] Session startup reports validated compilation-plan availability while preserving in-memory JIT execution as the authoritative fallback.
 [x] Compilation-plan method bytecode is covered by a deterministic digest; altered serialized code is rejected even when the source hash is unchanged.
 [x] Worker ready handshakes expose compilation-plan validity so the launcher can distinguish cached plans from fresh fallback compilation.
+[x] `--inspect` reports the same validated compilation-plan status used by the worker handshake.
 
 Archive scan findings (956 local SWFs)
 --------------------------------------
