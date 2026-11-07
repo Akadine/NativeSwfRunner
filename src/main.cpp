@@ -41,6 +41,12 @@
 #include <iostream>
 #include <map>
 using namespace nsr;
+static QUrl audioSourceUrl(const QString &format, const QString &prefix) {
+    const auto suffix = format == "MP3" ? "mp3" : format == "WAV" || format == "ADPCM" ? "wav" :
+                        format == "FLAC" ? "flac" : format == "MIDI" ? "mid" :
+                        format.startsWith("Nellymoser") ? "nelly" : format == "Speex" ? "spx" : "wav";
+    return QUrl(prefix + "." + suffix);
+}
 class Window : public QMainWindow {
     Session session;
     SwfLibrary library{QDir::currentPath(), QCoreApplication::applicationDirPath()};
@@ -390,10 +396,7 @@ class Window : public QMainWindow {
         if (!isPlayableSoundFormat(sound.format))
             return;
         const auto payload = audioPayload(sound);
-        auto *channel = createAudioPlayer(payload, QUrl(sound.format == "MP3" ? "runtime.mp3" :
-                                                        sound.format == "WAV" ? "runtime.wav" :
-                                                        sound.format == "FLAC" ? "runtime.flac" :
-                                                        sound.format == "MIDI" ? "runtime.mid" : "runtime.wav"),
+        auto *channel = createAudioPlayer(payload, audioSourceUrl(sound.format, "runtime"),
                                            std::clamp(event["volume"].toDouble(1.), 0., 1.),
                                            isStream ? -1 : assetId);
         if (!channel)
@@ -483,11 +486,7 @@ class Window : public QMainWindow {
             log->appendPlainText("Audio preview: unsupported SWF codec " + sound.format);
             return;
         }
-        const auto isMp3 = sound.format == "MP3";
-        auto *channel = createAudioPlayer(audioPayload(sound), QUrl(isMp3 ? "memory.mp3" :
-                                                                     sound.format == "WAV" ? "memory.wav" :
-                                                                     sound.format == "FLAC" ? "memory.flac" :
-                                                                     sound.format == "MIDI" ? "memory.mid" : "memory.wav"),
+        auto *channel = createAudioPlayer(audioPayload(sound), audioSourceUrl(sound.format, "memory"),
                                           .65);
         if (!channel)
             return;

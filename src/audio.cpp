@@ -49,7 +49,8 @@ bool isPlayableSoundFormat(const QString &format) {
     return format == QStringLiteral("ADPCM") || format == QStringLiteral("MP3") ||
            format == QStringLiteral("PCM LE") ||
            format == QStringLiteral("WAV") || format == QStringLiteral("FLAC") ||
-           format == QStringLiteral("MIDI");
+           format == QStringLiteral("MIDI") || format == QStringLiteral("Nellymoser 16k") ||
+           format == QStringLiteral("Nellymoser 8k") || format == QStringLiteral("Speex");
 }
 
 QByteArray decodeSwfAdpcm(const Sound &sound) {
@@ -121,6 +122,9 @@ QByteArray audioPayload(const Sound &sound) {
     }
     if (sound.format == QStringLiteral("MP3") || sound.format == QStringLiteral("WAV") ||
         sound.format == QStringLiteral("FLAC") || sound.format == QStringLiteral("MIDI"))
+        return sound.data;
+    if (sound.format == QStringLiteral("Nellymoser 16k") ||
+        sound.format == QStringLiteral("Nellymoser 8k") || sound.format == QStringLiteral("Speex"))
         return sound.data;
     return {};
 }

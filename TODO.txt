@@ -58,7 +58,7 @@ Verified baseline
 [x] Uncompressed SoundStream codec variants are normalized to PCM WAV payloads for backend playback; encoded MP3 streams remain decoder-owned.
 [x] MP3 SoundStreamBlock sample-count headers are stripped before backend handoff while the decoded sample count is retained.
 [x] SWF ADPCM (format 1) streams and DefineSound payloads are decoded to bounded 16-bit PCM/WAV, with malformed/truncated payloads rejected safely.
-[x] Nellymoser and Speex stream IDs are named explicitly during parsing so platform/backend rejection remains diagnosable instead of being mistaken for PCM.
+[x] Nellymoser and Speex stream IDs are named explicitly and handed to platform backends with codec-specific source extensions; backend rejection remains diagnosable instead of being mistaken for PCM.
 [x] Legacy JPEG tables/bitmap tags 6 and 8 are combined and decoded for JPEG1-era assets.
 [x] Historical archive scans covered the previously observed AVM2 opcode groups (0x00/0x01, 0x06/0x07/0x08/0x0a/0x0b, 0x22/0x35/0x38/0x39/0x3b/0x3d/0x5b/0x64/0xf1); only reserved 0x99 remains explicitly diagnosed.
 
@@ -72,7 +72,7 @@ Remaining runtime work
 ----------------------
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 8 rejected AVM2 methods.
-[ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report, including backend-specific Nellymoser/Speex decoding where a platform codec is available.
+[ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
 
 Remaining test work
 -------------------

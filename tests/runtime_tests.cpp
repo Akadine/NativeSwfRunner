@@ -47,7 +47,11 @@ int main(int argc, char **argv) {
             check(nsr::isPlayableSoundFormat("MP3") && nsr::isPlayableSoundFormat("PCM LE") &&
                       nsr::isPlayableSoundFormat("ADPCM") &&
                       nsr::isPlayableSoundFormat("WAV") && nsr::isPlayableSoundFormat("FLAC") &&
-                      nsr::isPlayableSoundFormat("MIDI") && !nsr::isPlayableSoundFormat("codec 1"),
+                      nsr::isPlayableSoundFormat("MIDI") &&
+                      nsr::isPlayableSoundFormat("Nellymoser 16k") &&
+                      nsr::isPlayableSoundFormat("Nellymoser 8k") &&
+                      nsr::isPlayableSoundFormat("Speex") &&
+                      !nsr::isPlayableSoundFormat("codec 1"),
                   "Sound codec classification failed");
             nsr::Sound container;
             container.format = "FLAC";
@@ -58,6 +62,10 @@ int main(int argc, char **argv) {
             container.data = QByteArray("RIFFdemo");
             check(nsr::audioPayload(container) == container.data,
                   "WAV container payload was rewritten");
+            container.format = "Speex";
+            container.data = QByteArray("speex-payload");
+            check(nsr::audioPayload(container) == container.data,
+                  "Backend-dependent Speex payload was not preserved");
             nsr::Sound adpcm;
             adpcm.format = "ADPCM";
             adpcm.rate = 8000.;
