@@ -1491,9 +1491,9 @@ int main(int argc, char **argv) {
             activation.methods[1].flags = 0x02; // NEED_ACTIVATION
             nsr::NativeCompiler jit;
             const auto result = jit.compile({activation});
-            check(result.rejected == 0 && result.interpreted == 1 &&
+            check(result.rejected == 0 && result.compiled == 2 && result.interpreted == 0 &&
                       jit.invoke(0, 1, {18.5}) == 42.,
-                  "Activation-parameter method was not routed to the interpreter");
+                  "NEED_ACTIVATION metadata incorrectly blocked native execution");
         }
         {
             auto defaultLocal = abc;

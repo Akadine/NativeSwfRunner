@@ -529,8 +529,10 @@ static llvm::Function *lower(const Abc &a, const Body &body, llvm::Module &mod,
     const auto &m = a.methods.at(body.method);
     if (body.exceptions)
         fail("Exception handling is not implemented");
-    if (m.flags & 0x02)
-        fail("Activation parameters are not implemented");
+    // NEED_ACTIVATION describes an optional activation scope. Numeric methods
+    // that never access that scope remain valid for the compact native ABI;
+    // methods that do use unsupported activation operations will still fall
+    // back through the interpreter when lowering encounters them.
     if ((m.flags & 0x08) && m.optional.size() > m.params.size())
         fail("Invalid optional parameter table");
     auto result = a.names.at(m.result);
@@ -813,8 +815,7 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
                 // edges. The interpreter already implements signed jump
                 // offsets, so route opcode 0x10 methods there rather than
                 // rejecting otherwise valid Bubble Tanks control flow.
-                const auto interpretedOpcode = reason.contains("Activation parameters are not implemented") ||
-                                               reason.contains("Unsupported opcode 0x10") ||
+                const auto interpretedOpcode = reason.contains("Unsupported opcode 0x10") ||
                                                reason.contains("Unsupported opcode 0x20") ||
                                                reason.contains("Unsupported opcode 0x21") ||
                                                reason.contains("Unsupported opcode 0x03") ||
