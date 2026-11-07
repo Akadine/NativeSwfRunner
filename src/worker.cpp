@@ -2,11 +2,14 @@
 
 #include "artifact.h"
 #include "logger.h"
+#include "runnable.h"
 #include "session.h"
 #include <QBuffer>
 #include <QCoreApplication>
 #include <QDataStream>
 #include <QFile>
+#include <QCryptographicHash>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTextStream>
@@ -52,9 +55,22 @@ int runWorker(int argc, char **argv) {
             error << ' ' << QString::fromStdString(record.message) << '\n';
             error.flush();
         });
+        auto sourcePath = QString::fromLocal8Bit(argv[2]);
+        if (QFileInfo(sourcePath).suffix().compare("nsr-run", Qt::CaseInsensitive) == 0) {
+            const auto manifest = RunnableManifest::read(sourcePath);
+            sourcePath = manifest.resolveSwf(sourcePath);
+            if (sourcePath.isEmpty())
+                fail("The runnable's original SWF is missing; place it beside the manifest.");
+            QFile source(sourcePath);
+            if (!source.open(QIODevice::ReadOnly))
+                fail(source.errorString());
+            const auto hash = QCryptographicHash::hash(source.readAll(), QCryptographicHash::Sha256);
+            if (hash != manifest.swfSha256)
+                fail("The runnable's original SWF has changed.");
+        }
         Session session;
-        session.open(QString::fromLocal8Bit(argv[2]));
-        const auto artifact = GameArtifactManager().inspect(QString::fromLocal8Bit(argv[2]));
+        session.open(sourcePath);
+        const auto artifact = GameArtifactManager().inspect(sourcePath);
         QTextStream in(stdin), out(stdout);
         reply(out, {{"type", "ready"},
                     {"protocol", 2},
@@ -62,6 +78,7 @@ int runWorker(int argc, char **argv) {
                     {"playable", session.playable},
                     {"capability", session.capabilityState()},
                     {"compilationPlan", artifact.codeCurrent},
+                    {"assetSource", sourcePath},
                     {"width", 650},
                     {"height", 550}});
         const auto renderFrame = [&session, &out] {

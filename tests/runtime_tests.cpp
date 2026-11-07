@@ -7,6 +7,7 @@
 #include "session.h"
 #include "timer.h"
 #include <QApplication>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
