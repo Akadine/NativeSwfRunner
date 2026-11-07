@@ -13,20 +13,20 @@ The scanner recursively finds `.swf` files, runs `--inspect` in an offscreen
 process, applies a per-file timeout, and reports `playable`, `timeline-only`,
 `inspect-error`, or `timeout` without copying or modifying the source files.
 
-The current local archive snapshot contains 1,392 SWFs:
+The current local archive snapshot contains 1,469 SWFs:
 
 | Result | Count |
 | --- | ---: |
-| Playable | 107 |
-| Timeline-only | 453 |
-| Inspect error | 675 |
-| Timeout | 157 |
+| Playable | 119 |
+| Timeline-only | 464 |
+| Inspect error | 748 |
+| Timeout | 139 |
 
-The inspection output included 123 rejected methods across twelve files. The
-largest actionable blockers are morph fallback diagnostics (512 files),
-static-text fallback (489), partial button behavior (483), editable-text
-fallback/input (435), PlaceObject3 advanced flags (208), clip-action decode
-failures (149), and timeout-prone startup/probing (157). The most frequent
+The inspection output included 203 rejected methods across fifteen files. The
+largest actionable blockers are morph fallback diagnostics (531 files),
+partial button behavior (532), static-text fallback (504), editable-text
+fallback/input (449), clip-action decode failures (153), PlaceObject3 advanced
+flags (4), and timeout-prone startup/probing (139). The most frequent
 rejected opcode bytes are 0x4c, 0x9a, 0x13, 0x96, 0xbe, and 0xe2; undefined
 opcode bytes remain explicit diagnostics. Malformed inputs remain common: truncated binary
 data, invalid headers, length mismatches, and corrupted bitmap payloads. Counts vary slightly
