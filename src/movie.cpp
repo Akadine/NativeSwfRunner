@@ -60,33 +60,48 @@ static QByteArray recoverActionSuffix(const QByteArray &bytes) {
     return bytes;
 }
 static QVector<ClipActionSet> decodeClipActionSets(const QByteArray &bytes) {
-    QVector<ClipActionSet> sets;
     if (bytes.size() < 6)
-        return sets;
-    Reader r(bytes);
-    r.u16();
-    const auto allFlags = r.u32();
-    Q_UNUSED(allFlags);
-    while (r.remaining() >= 4 && sets.size() < 256) {
-        const auto flags = r.u32();
-        if (!flags)
-            break;
-        if (r.remaining() < 4)
-            break;
-        const auto size = r.u32();
-        if (size > uint32_t(r.remaining()))
-            fail("Truncated ClipAction record");
-        auto actionBytes = r.take(size);
-        if (flags & (1u << 8)) {
-            if (actionBytes.isEmpty())
-                continue;
-            actionBytes.remove(0, 1);
+        return {};
+    const auto decode = [&bytes](bool shortFlags) {
+        QVector<ClipActionSet> sets;
+        Reader r(bytes);
+        r.u16();
+        if (shortFlags)
+            r.u16();
+        else
+            r.u32();
+        while (r.remaining() >= (shortFlags ? 2 : 4) && sets.size() < 256) {
+            const auto flags = shortFlags ? uint32_t(r.u16()) : r.u32();
+            if (!flags)
+                break;
+            if (r.remaining() < 4)
+                break;
+            const auto size = r.u32();
+            if (size > uint32_t(r.remaining()))
+                fail("Truncated ClipAction record");
+            auto actionBytes = r.take(size);
+            const auto keyPress = shortFlags ? 0x80u : (1u << 8);
+            if (flags & keyPress) {
+                if (actionBytes.isEmpty())
+                    continue;
+                actionBytes.remove(0, 1);
+            }
+            sets.push_back({flags, Movie::decodeActionRecords(actionBytes)});
         }
-        sets.push_back({flags, Movie::decodeActionRecords(actionBytes)});
+        if (sets.size() == 256 && r.remaining() >= (shortFlags ? 2 : 4))
+            fail("ClipAction record limit exceeded");
+        return sets;
+    };
+    try {
+        auto sets = decode(false);
+        if (!sets.isEmpty() && std::any_of(sets.cbegin(), sets.cend(),
+                                           [](const ClipActionSet &set) {
+                                               return !set.records.isEmpty();
+                                           }))
+            return sets;
+    } catch (...) {
     }
-    if (sets.size() == 256 && r.remaining() >= 4)
-        fail("ClipAction record limit exceeded");
-    return sets;
+    return decode(true);
 }
 static QVector<ClipActionSet> decodeButtonActionSets(const QByteArray &bytes, bool button2) {
     QVector<ClipActionSet> sets;
@@ -746,10 +761,21 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 scripts = true;
                 clipActions.insert(depth, t.take(t.remaining()));
                 try {
-                    clipActionRecords.insert(depth, decodeActionRecords(clipActions.value(depth)));
                     auto decodedSets = decodeClipActionSets(clipActions.value(depth));
+                    QVector<ActionRecord> records;
+                    try {
+                        records = decodeActionRecords(clipActions.value(depth));
+                    } catch (...) {
+                        // CLIPACTIONS wraps the action stream in flags and
+                        // record lengths; retain the decoded per-event body
+                        // even when the wrapper is not directly executable.
+                    }
+                    if (!records.isEmpty())
+                        clipActionRecords.insert(depth, records);
+                    else if (!decodedSets.isEmpty())
+                        clipActionRecords.insert(depth, decodedSets.front().records);
                     if (decodedSets.isEmpty())
-                        decodedSets.push_back({64u, clipActionRecords.value(depth)});
+                        decodedSets.push_back({64u, records});
                     clipActionSets.insert(depth, std::move(decodedSets));
                 } catch (const std::exception &e) {
                     warning(QString("Clip action decode failed: %1").arg(e.what()));

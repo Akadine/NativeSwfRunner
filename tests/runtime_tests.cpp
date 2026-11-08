@@ -2495,6 +2495,10 @@ int main(int argc, char **argv) {
                   s.movie->clipActionRecords.value(1).size() == 1 &&
                   s.movie->clipActionRecords.value(1).front().opcode == 6,
               "ClipAction payload was not preserved");
+        s.open(dir + "/clip-action-short-flags-demo.swf");
+        check(s.movie->clipActionRecords.value(1).size() == 1 &&
+                  s.movie->clipActionRecords.value(1).front().opcode == 6,
+              "Legacy short ClipAction flags were not decoded");
         {
             const auto records = nsr::Movie::decodeActionRecords(QByteArray::fromHex("06079902000100"));
             check(records.size() == 3 && records[0].opcode == 6 && records[1].opcode == 7 &&

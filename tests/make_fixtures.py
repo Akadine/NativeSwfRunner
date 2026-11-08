@@ -462,6 +462,10 @@ button2_condition = tag(34, u16(22) + bytes([0, 0, 0, 4, 0, 1, 0, 6, 0, 0, 0])) 
 # opaque here; execution is a later runtime feature.
 clip_action = tag(9, bytes([24, 34, 52])) + tag(26, bytes([128]) + u16(1) + bytes([6, 0])) + tag(1)
 (out/'clip-action-demo.swf').write_bytes(swf(movie(clip_action)))
+clip_action_short_flags = (tag(9, bytes([24, 34, 52])) +
+                           tag(26, bytes([128]) + u16(1) + u16(0) + u16(0x80) +
+                               u16(0x80) + u32(2) + bytes([65, 6]) + u16(0)) + tag(1))
+(out/'clip-action-short-flags-demo.swf').write_bytes(swf(movie(clip_action_short_flags)))
 text_demo = tag(9, bytes([24, 34, 52])) + tag(11, u16(30) + b"Static Demo\0") + tag(1)
 (out/'text-placeholder-demo.swf').write_bytes(swf(movie(text_demo)))
 # Editable text payload with a printable NUL-terminated field value.
