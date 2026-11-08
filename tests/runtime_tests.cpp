@@ -277,6 +277,17 @@ int main(int argc, char **argv) {
             jumpBody.code = QByteArray::fromHex("242a1003000024002948");
             check(nsr::avmNumber(argumentsInterpreter.run(jumpBody)) == 42.,
                   "AVM2 opcode 0x10 branch did not reach its target");
+            nsr::Body budgetBody;
+            budgetBody.locals = 1;
+            budgetBody.code = QByteArray::fromHex("10fcffff");
+            bool budgetRejected = false;
+            try {
+                argumentsInterpreter.run(budgetBody, {}, {}, 8);
+            } catch (const std::exception &error) {
+                budgetRejected = std::string(error.what()).find("instruction budget") !=
+                                 std::string::npos;
+            }
+            check(budgetRejected, "AVM2 per-method instruction budget did not stop a loop");
             nsr::Body nopBody;
             nopBody.locals = 1;
             nopBody.code = QByteArray::fromHex("f1242a48");

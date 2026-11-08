@@ -591,7 +591,7 @@ static int32_t branchOffset(const QByteArray &code, qsizetype &pc) {
 }
 
 AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &args,
-                              AvmObjectPtr receiver) const {
+                              AvmObjectPtr receiver, uint64_t instructionBudget) const {
     // The parser records the number of exception entries, but the compact
     // runtime does not yet expose their handler ranges. Execute the normal
     // path instead of rejecting the whole method up front; this is valid for
@@ -2299,7 +2299,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
     qsizetype pc = 0;
     uint64_t instructions = 0;
     while (pc < body.code.size()) {
-        if (++instructions > 1000000)
+        if (++instructions > instructionBudget)
             fail("AVM2 instruction budget exceeded");
         const auto instructionStart = pc;
         const auto op = uint8_t(body.code[pc++]);

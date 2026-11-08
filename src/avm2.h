@@ -104,7 +104,7 @@ class Avm2Interpreter {
     explicit Avm2Interpreter(const Abc &abc) : abc(abc) {}
 
     AvmValue run(const Body &body, const std::vector<AvmValue> &args = {},
-                 AvmObjectPtr receiver = {}) const;
+                 AvmObjectPtr receiver = {}, uint64_t instructionBudget = 1000000) const;
     size_t dispatchGlobalEvent(const QString &event,
                                const std::vector<double> &arguments = {}) const;
     size_t dispatchPointerEvent(const QString &event, double x, double y,

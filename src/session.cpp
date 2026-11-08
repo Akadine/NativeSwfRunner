@@ -77,6 +77,8 @@ void Session::open(const QString &path) {
     bool allowed = next->complete;
     bool avm2StartupReady = true;
     size_t avm2Probed = 0;
+    size_t avm2StartupMethods = 0;
+    constexpr size_t avm2StartupBudget = 256;
     std::vector<std::unique_ptr<Avm2Interpreter>> nextAvm2Runtimes;
     nextAvm2Runtimes.reserve(next->abc.size());
     for (const auto &abc : next->abc)
@@ -103,6 +105,11 @@ void Session::open(const QString &path) {
                 // Class-heavy SWFs use AVM2. Probe every script initializer through the
                 // generic runtime before allowing the movie into the live window.
                 for (auto method : abc.scripts) {
+                    if (avm2StartupMethods++ >= avm2StartupBudget) {
+                        avm2StartupReady = false;
+                        logger.debug("AVM2 startup probe budget exhausted; remaining methods deferred");
+                        break;
+                    }
                     auto body = std::find_if(
                         abc.bodies.begin(), abc.bodies.end(),
                         [method](const Body &candidate) { return candidate.method == method; });
@@ -111,7 +118,11 @@ void Session::open(const QString &path) {
                         continue;
                     }
                     try {
-                        nextAvm2Runtimes[i]->run(*body);
+                        // Startup probes must never monopolize launcher discovery. A
+                        // normal event callback keeps the full interpreter budget;
+                        // load-time probes use a smaller per-method cap and can fall
+                        // back to the explicit unsupported diagnostic below.
+                        nextAvm2Runtimes[i]->run(*body, {}, {}, 100000);
                         ++avm2Probed;
                     } catch (const std::exception &error) {
                         avm2StartupReady = false;
