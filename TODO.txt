@@ -87,6 +87,7 @@ Verified baseline
 [x] Native compilation routes interpreter-supported `ifge` (0x14) methods through the generic executor with positive regression coverage.
 [x] AVM2 opcode 0x9a legacy `add` is interpreted with string/number coercion and routed away from native rejection, with regression coverage.
 [x] Legacy arithmetic opcodes 0x9a-0x9f now share native numeric lowering where valid, while preserving interpreter coercion and integer semantics.
+[x] AVM2 bitwise arithmetic opcodes 0xa6, 0xa9, and 0xaa route through the interpreter fallback with explicit diagnostics and regression coverage.
 [x] AVM2 opcode 0x9b legacy `subtract` is supported by the interpreter and native numeric lowering, with regression coverage.
 [x] AVM2 opcodes 0x9c/0x9d legacy `multiply`/`divide` are supported by the interpreter and native numeric lowering, with regression coverage.
 [x] AVM2 opcodes 0x9e/0x9f integer `add_i`/`subtract_i` are routed through interpreter/native coverage with regression tests.

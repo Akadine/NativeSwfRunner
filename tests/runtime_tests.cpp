@@ -298,6 +298,15 @@ int main(int argc, char **argv) {
             legacyAddBody.code = QByteArray::fromHex("242a242b9f48");
             check(nsr::avmNumber(argumentsInterpreter.run(legacyAddBody)) == -1.,
                   "AVM2 opcode 0x9f integer subtract did not execute");
+            legacyAddBody.code = QByteArray::fromHex("24082401a648");
+            check(nsr::avmNumber(argumentsInterpreter.run(legacyAddBody)) == 4.,
+                  "AVM2 opcode 0xa6 right shift did not execute");
+            legacyAddBody.code = QByteArray::fromHex("24052403a948");
+            check(nsr::avmNumber(argumentsInterpreter.run(legacyAddBody)) == 7.,
+                  "AVM2 opcode 0xa9 bitwise or did not execute");
+            legacyAddBody.code = QByteArray::fromHex("24052403aa48");
+            check(nsr::avmNumber(argumentsInterpreter.run(legacyAddBody)) == 6.,
+                  "AVM2 opcode 0xaa bitwise xor did not execute");
             nsr::Body budgetBody;
             budgetBody.locals = 1;
             budgetBody.code = QByteArray::fromHex("10fcffff");
