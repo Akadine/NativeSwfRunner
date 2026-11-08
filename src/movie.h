@@ -1,5 +1,6 @@
 #pragma once
 #include "abc.h"
+#include "text_editor.h"
 #include <QBrush>
 #include <QImage>
 #include <QMap>
@@ -111,7 +112,7 @@ struct Movie {
     QMap<uint16_t, QString> textAssets;
     QMap<uint16_t, QString> textContent;
     QSet<uint16_t> editableTextAssets;
-    QMap<uint16_t, int> editableTextCursors;
+    QMap<uint16_t, TextEditor> editableTextEditors;
     QMap<uint16_t, QString> fontNames;
     QMap<uint16_t, QByteArray> fontAlignZones;
     QMap<uint16_t, QByteArray> font4Data;

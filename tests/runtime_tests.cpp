@@ -2817,6 +2817,16 @@ int main(int argc, char **argv) {
         s.advance(0.0);
         check(s.movie->textContent.value(31) == "Bubble Tans",
               "Editable text cursor navigation did not affect backspace");
+        s.enqueueInput({"key:35", 0, 0, true});
+        s.enqueueInput({"key:45", 0, 0, true});
+        s.enqueueInput({"key:33", 0, 0, true});
+        s.advance(0.0);
+        check(s.movie->textContent.value(31) == "Bubble Tans!",
+              "Editable text insert mode did not overwrite at the cursor");
+        s.enqueueInput({"key:13", 0, 0, true});
+        s.advance(0.0);
+        check(s.movie->textContent.value(31).isEmpty(),
+              "Editable text Enter did not submit and clear the field");
         s.open(dir + "/event-display-demo.swf");
         check(s.movie->buttonActionRecords.value(40).size() == 1 &&
                   !s.movie->render(0, {650, 550}).isNull(),

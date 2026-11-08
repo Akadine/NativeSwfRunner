@@ -62,6 +62,7 @@ Verified baseline
 [x] Movie exposes a reusable missingTextGlyphCount helper so static rendering diagnostics and future editable-text paths share identical per-glyph availability rules.
 [x] DefineEditText fields are tracked as editable assets and accept focused printable, Enter, and Backspace key input through Session, with regression coverage for content mutation.
 [x] Editable text maintains a field-local cursor and supports left/right/home/end navigation plus delete/backspace editing without coupling input to display rendering.
+[x] Reusable TextEditor component now provides insert/overwrite mode, printable and space insertion, Enter submission/clear behavior, and cursor-safe editing for DefineEditText fields.
 
 Archive scan findings (2,124 local SWFs)
 --------------------------------------
