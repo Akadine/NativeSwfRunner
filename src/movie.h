@@ -166,6 +166,10 @@ struct Movie {
     size_t decodedBytes = 0, placements = 0, geometryRecords = 0;
     static std::unique_ptr<Movie> load(const QString &path);
     QImage render(uint64_t tick, QSize size, int asset = -1) const;
+    // Resolve a decoded button state without coupling display/input code to
+    // SWF record layout. State masks use up=1, over=2, down=4.
+    uint16_t buttonStateCharacter(uint16_t buttonId, uint8_t stateMask) const;
+    uint16_t buttonHitCharacter(uint16_t buttonId) const;
     QVector<QByteArray> frameScriptsAt(uint64_t frame) const;
     std::optional<uint64_t> frameForLabel(const QString &label) const;
     void drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recursion = 0,

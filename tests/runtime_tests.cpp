@@ -2334,6 +2334,10 @@ int main(int argc, char **argv) {
                   s.movie->buttonRecords.value(41).front().characterId == 1 &&
                   s.movie->buttonActionRecords.value(41).size() == 1,
               "DefineButton state records or trailing actions were not decoded");
+        check(s.movie->buttonStateCharacter(41, 1) == 1 &&
+                  s.movie->buttonStateCharacter(41, 4) == 1 &&
+                  s.movie->buttonHitCharacter(41) == 1,
+              "DefineButton state selection did not provide safe up/down/hit fallbacks");
         s.open(dir + "/button-state-truncated-demo.swf");
         check(s.movie->buttonRecords.value(42).isEmpty() && s.movie->buttonAssets.contains(42),
               "Truncated DefineButton state records were not rejected safely");

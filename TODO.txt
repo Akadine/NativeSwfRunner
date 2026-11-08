@@ -43,6 +43,7 @@ Verified baseline
 [x] Corpus scanning is repeatable without copying user SWFs into the repository and records capability, malformed-input, timeout, and rejected-method diagnostics.
 [x] ProductInfo (tag 41) and DebugID (tag 63) metadata are retained as optional producer/debug assets without unsupported-tag warnings, with a generated fixture regression test.
 [x] DefineButton and DefineButton2 state character records now decode bounded state flags, character IDs, depths, matrices, and trailing action offsets; malformed/filter-bearing records retain the existing safe action fallback, with positive and negative fixture coverage.
+[x] Movie exposes reusable DefineButton up/over/down state selection and hit-state lookup with deterministic fallback behavior, covered by the state-record fixture.
 
 Archive scan findings (2,025 local SWFs)
 --------------------------------------
@@ -56,7 +57,7 @@ Remaining runtime work
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 56 rejected AVM2 methods in the latest scan.
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
-[ ] Complete DefineButton state placement, hit-state targeting, visual transitions, and conditioned ActionScript behavior (532 scan hits; state-record decoding is now covered).
+[ ] Complete DefineButton state placement, hit-state targeting, visual transitions, and conditioned ActionScript behavior (532 scan hits; parsing and state selection are now covered).
 [ ] Complete static DefineText rendering and fallback diagnostics for assets without embedded glyph outlines (504 scan hits).
 [ ] Complete DefineEditText rendering, selection, focus, and keyboard input semantics (449 scan hits).
 [ ] Harden ClipAction and button-action decoding for remaining producer-specific condition masks (153 scan hits).
@@ -93,9 +94,9 @@ Follow these instructions each run:
 Next Step
 ---------
 The next runtime target is applying decoded DefineButton state records to hit
-testing and visual transitions, starting with a reusable state-selection helper
-and conditioned state transitions; preserve explicit diagnostics while keeping
-AVM2 rejected-method diagnostics unchanged.
+testing and visual transitions, wiring the reusable state selector into display
+targeting and conditioned transitions while preserving explicit diagnostics and
+AVM2 rejected-method diagnostics.
 
 Validation command
 ------------------

@@ -13,6 +13,28 @@
 #include <cmath>
 #include <functional>
 namespace nsr {
+uint16_t Movie::buttonStateCharacter(uint16_t buttonId, uint8_t stateMask) const {
+    const auto records = buttonRecords.value(buttonId);
+    if (records.isEmpty())
+        return 0;
+    for (const auto &record : records)
+        if ((record.stateFlags & stateMask) && record.characterId)
+            return record.characterId;
+    if (stateMask != 1)
+        for (const auto &record : records)
+            if ((record.stateFlags & 1u) && record.characterId)
+                return record.characterId;
+    return records.front().characterId;
+}
+
+uint16_t Movie::buttonHitCharacter(uint16_t buttonId) const {
+    const auto records = buttonRecords.value(buttonId);
+    for (const auto &record : records)
+        if ((record.stateFlags & 8u) && record.characterId)
+            return record.characterId;
+    return 0;
+}
+
 static QString soundFormatName(uint8_t format) {
     switch (format) {
     case 0: return QStringLiteral("PCM LE");
