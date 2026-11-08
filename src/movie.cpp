@@ -1687,6 +1687,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 const auto advanceBits = t.u8();
                 uint16_t fontId = 0;
                 QString content;
+                QColor textColor(230, 210, 255);
+                bool hasTextColor = false;
                 QVector<uint16_t> glyphs;
                 QVector<int> advances;
                 while (t.remaining()) {
@@ -1695,8 +1697,10 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                         break;
                     if (flags & 8)
                         fontId = t.u16();
-                    if (flags & 4)
-                        color(t, true);
+                    if (flags & 4) {
+                        textColor = color(t, true);
+                        hasTextColor = true;
+                    }
                     if (flags & 1)
                         t.u16();
                     if (flags & 2)
@@ -1724,6 +1728,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 }
                 if (!content.isEmpty())
                     textContent.insert(id, content);
+                if (hasTextColor)
+                    textColors.insert(id, textColor);
             } catch (const std::exception &e) {
                 warning(QString("DefineText %1 decode failed: %2").arg(id).arg(e.what()));
             }
@@ -2214,6 +2220,8 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
         QFont fallbackFont(embeddedFont, isText ? 11 : 9);
         fallbackFont.setStyleHint(QFont::SansSerif);
         p.setFont(fallbackFont);
+        if (isText)
+            p.setPen(textColors.value(id, QColor(230, 210, 255)));
         auto morph = morphBounds.constFind(id);
         if (morph != morphBounds.cend()) {
             const auto ratio = std::clamp(morphRatios.value(id, 0.), 0., 1.);

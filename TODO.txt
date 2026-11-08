@@ -53,6 +53,7 @@ Archive scan findings (4,187 local SWFs)
 [x] The refreshed matrix's remaining single Tag 1002 producer payload is now retained through the same bounded opaque-tag path; unknown tags outside the observed set remain explicit.
 [x] Static text fallback selects the DefineFontName associated with each text field's font ID, preserving embedded font identity when outline paths are incomplete.
 [x] Missing glyphs inside otherwise usable embedded fonts receive bounded deterministic outline placeholders, while fields without glyph tables retain system-font fallback.
+[x] DefineText records retain their first explicit text color and apply it to embedded and synthetic glyph outlines during fallback rendering.
 
 Remaining runtime work
 ----------------------
@@ -60,7 +61,7 @@ Remaining runtime work
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 4 rejected AVM2 methods in the latest scan.
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
 [x] Wire the opt-in bounded resolver backend into URLLoader, URLStream, and Loader while preserving local-first behavior and explicit offline diagnostics.
-[ ] Improve synthetic glyph outlines with measured advance and style metadata from DefineText records.
+[ ] Retain additional DefineText style records such as font height, spacing, and alignment for synthetic outlines.
 [x] Harden ClipAction and button-action decoding for producer-specific condition masks; the fresh scan reported 0 explicit ClipAction decode failures (the remaining 722 partial-button diagnostics are broader behavior coverage, not condition decoding).
 [x] Add bounded interpolation for morph bitmap/gradient styles mixed with additional fills, selecting bitmap palettes only for matching edge styles and falling back to interpolated colors for other fills.
 [x] Diagnose and recover incomplete morph edge streams with a bounded 64-byte resynchronization window, without treating valid bounds as a full render.
@@ -88,6 +89,7 @@ Remaining test work
 [x] Add positive opaque-tag fixtures for observed producer tags 253 and 1002 while preserving negative unknown-tag coverage.
 [x] Exercise font-specific static text fallback through the embedded-font rendering fixtures.
 [x] Exercise missing embedded-glyph outline synthesis through the embedded-font-missing-glyph fixture.
+[x] Exercise styled DefineText rendering through the existing static and embedded-font fixtures.
 
 Quality of life work
 --------------------
@@ -113,8 +115,8 @@ Follow these instructions each run:
 
 Next Step
 ---------
-The next runtime target is improving synthetic glyph outlines with measured
-advance and style metadata from DefineText records.
+The next runtime target is retaining additional DefineText style records such
+as font height, spacing, and alignment for synthetic outlines.
 
 Validation command
 ------------------
