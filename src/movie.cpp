@@ -2083,6 +2083,7 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
             qreal penX = 6;
             const qreal baseline = 18;
             const auto advances = textAdvances.value(id);
+            const auto contentChars = content;
             for (int i = 0; i < embeddedGlyphs.size(); ++i) {
                 const auto glyph = embeddedGlyphs[i];
                 if (glyph < embeddedPaths.size() && !embeddedPaths[int(glyph)].isEmpty()) {
@@ -2090,6 +2091,11 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                     transform.translate(penX, baseline);
                     transform.scale(1.0, 1.0);
                     glyphRun.addPath(transform.map(embeddedPaths[int(glyph)]));
+                } else if (i < contentChars.size()) {
+                    // Preserve the run position when one glyph is absent
+                    // from an otherwise usable embedded font.
+                    glyphRun.addText(QPointF(penX, baseline), fallbackFont,
+                                     QString(contentChars.at(i)));
                 }
                 if (i < advances.size())
                     penX += advances[i] / 20.0;

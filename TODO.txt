@@ -57,6 +57,7 @@ Verified baseline
 [x] DefineFont2 glyph outline recovery retries the bounded producer-specific offset-table convention when canonical offsets fail, with a positive alternate-offset fixture and malformed-offset diagnostics retained.
 [x] Static DefineText fallback diagnostics now identify the text and font character IDs, making malformed or missing embedded outlines actionable without changing fallback rendering.
 [x] Static DefineText now checks each referenced glyph outline, so a partially valid embedded font still reports missing individual glyphs; the missing-glyph fixture verifies safe replacement rendering and asset-specific diagnostics.
+[x] Static DefineText mixed runs retain embedded outlines for available glyphs and draw fallback glyphs only for missing entries, preserving advances and avoiding dropped characters.
 
 Archive scan findings (2,124 local SWFs)
 --------------------------------------
