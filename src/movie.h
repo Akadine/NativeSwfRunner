@@ -3,6 +3,7 @@
 #include "text_editor.h"
 #include <QBrush>
 #include <QImage>
+#include <QJsonObject>
 #include <QMap>
 #include <QPainter>
 #include <QPainterPath>
@@ -97,6 +98,8 @@ struct Movie {
     unsigned missingTextGlyphCount(uint16_t textId) const;
     bool applyEditableKey(int key, int modifiers = 0);
     QString takeEditableSubmission();
+    QJsonObject editableTextState() const;
+    void restoreEditableTextState(const QJsonObject &state);
     uint16_t editableTextAtPoint(uint64_t tick, QPointF point, QSize size) const;
     void setEditableTextTarget(uint16_t id) const { editableTextTarget = id; }
     QString path;

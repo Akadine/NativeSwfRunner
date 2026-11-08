@@ -626,6 +626,7 @@ void Session::save(const QString &path) const {
                                       {"pan", event.pan}});
     state.insert("timelineSounds", soundState);
     state.insert("timers", timers.snapshot());
+    state.insert("editableText", movie->editableTextState());
     QJsonArray avm2State;
     for (const auto &runtime : avm2Runtimes)
         avm2State.append(runtime->snapshot());
@@ -683,6 +684,7 @@ void Session::restore(const QString &path) {
     restored.focused = o["focused"].isBool() ? o["focused"].toBool() : true;
     restored.pointerPressed = o["pointerPressed"].isBool() ? o["pointerPressed"].toBool() : false;
     restored.paused = o["paused"].toBool();
+    restored.movie->restoreEditableTextState(o.value("editableText").toObject());
     restored.timelineSoundEvents.clear();
     const auto soundState = o.value("timelineSounds").toArray();
     if (soundState.size() > 1024)

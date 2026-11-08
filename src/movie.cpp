@@ -803,6 +803,24 @@ QString Movie::takeEditableSubmission() {
     return editor->takeSubmission();
 }
 
+QJsonObject Movie::editableTextState() const {
+    QJsonObject state;
+    for (auto it = editableTextEditors.cbegin(); it != editableTextEditors.cend(); ++it)
+        state.insert(QString::number(it.key()), it.value().value());
+    return state;
+}
+
+void Movie::restoreEditableTextState(const QJsonObject &state) {
+    for (auto it = state.begin(); it != state.end(); ++it) {
+        bool ok = false;
+        const auto id = it.key().toUShort(&ok);
+        if (!ok || !editableTextEditors.contains(id) || !it.value().isString())
+            continue;
+        editableTextEditors[id].setValue(it.value().toString());
+        textContent.insert(id, editableTextEditors[id].value());
+    }
+}
+
 uint16_t Movie::editableTextAtPoint(uint64_t tick, QPointF point, QSize size) const {
     if (size.isEmpty() || timeline.frames.empty())
         return 0;
