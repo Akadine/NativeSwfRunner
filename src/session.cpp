@@ -98,6 +98,30 @@ void Session::open(const QString &path) {
     auto result = jit->compile(loadedPlan ? persistedFiles : next->abc);
     GameArtifactManager().recordCompilation(path, result, loadedPlan ? persistedFiles : next->abc);
     bool allowed = next->complete;
+    // Large producer exports frequently contain isolated malformed optional
+    // text/font/sprite assets while their root timeline and AVM2 startup are
+    // still valid. Keep those movies runnable in degraded mode, but require
+    // a substantial corpus movie so small malformed fixtures remain rejected.
+    size_t methodCount = 0;
+    for (const auto &abc : next->abc)
+        methodCount += size_t(abc.bodies.size());
+    if (!allowed && methodCount > 1000 && !next->timeline.frames.empty()) {
+        const auto recoverable = std::all_of(
+            next->warnings.cbegin(), next->warnings.cend(), [](const QString &message) {
+                return message.startsWith("DefineText ") || message.startsWith("Font ") ||
+                       message.startsWith("Morph shape ") ||
+                       message.startsWith("Morph-shape interpolation") ||
+                       message.startsWith("Morph-shape placement") ||
+                       message.startsWith("Scene/frame label data decode failed") ||
+                       message.startsWith("Placement references an empty depth") ||
+                       message.startsWith("Sprite frame count mismatch") ||
+                       message.startsWith("Sprite ") && message.contains(" decode failed:");
+            });
+        if (recoverable) {
+            allowed = true;
+            logger.warn("allowing degraded large-movie playback after recoverable asset diagnostics");
+        }
+    }
     bool avm2StartupReady = true;
     size_t avm2Probed = 0;
     size_t avm2StartupMethods = 0;

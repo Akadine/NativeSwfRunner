@@ -851,6 +851,8 @@ std::unique_ptr<Movie> Movie::loadBytes(const QByteArray &bytes, QString virtual
     r.rect();
     r.u16();
     r.u16();
+    logger.debug("timeline tag stream starts at byte " + std::to_string(r.pos) +
+                 " of " + std::to_string(r.data.size()));
     movie->timeline = movie->parseTags(r, 0);
     movie->resolveStaticTextGlyphs();
     movie->validateReferences();
@@ -1322,8 +1324,26 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             auto id = t.u16();
             claim(id);
             auto count = t.u16();
-            auto sprite = parseTags(t, recursion + 1);
-            if (sprite.frames.size() != count)
+            Timeline sprite;
+            bool spriteDecoded = true;
+            try {
+                sprite = parseTags(t, recursion + 1);
+            } catch (const std::exception &e) {
+                const auto error = QString::fromUtf8(e.what());
+                if (error.contains("Sprite nesting limit exceeded") ||
+                    error.contains("Unterminated string"))
+                    throw;
+                // Keep the containing movie loadable when a producer emits a
+                // malformed nested sprite. The tag payload is already
+                // bounded, so dropping only this sprite cannot desynchronize
+                // the parent timeline; retain a scoped diagnostic for repair.
+                spriteDecoded = false;
+                warning("Sprite " + QString::number(id) + " decode failed: " +
+                        QString::fromUtf8(e.what()));
+                Logger::global().scoped("movie.sprite").warn(
+                    "sprite " + std::to_string(id) + " decode failed: " + e.what());
+            }
+            if (spriteDecoded && sprite.frames.size() != count)
                 warning("Sprite frame count mismatch");
             sprites[id] = std::move(sprite);
             assets.push_back({id, "Sprite", QString::number(count) + " frames"});

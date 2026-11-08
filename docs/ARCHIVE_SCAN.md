@@ -17,18 +17,18 @@ The latest completed local snapshot contains 4,589 SWFs:
 
 | Result | Count |
 | --- | ---: |
-| Playable | 233 |
-| Timeline-only | 869 |
-| Inspect error | 2,532 |
-| Timeout | 955 |
+| Playable | 303 |
+| Timeline-only | 933 |
+| Inspect error | 1,992 |
+| Timeout | 1,361 |
 
 The 1.5-second bounded scan found one rejected AVM2 method for a malformed
 variable integer; its byte offset is reported. Undefined and unsupported
 opcodes remain explicit diagnostics. No explicit ClipAction decode failures
-remain. Static DefineText, valid DefineEditText fields, and bounded empty
-Button2 placeholders emit no partial implementation warnings. Current
-capability signals are 0 partial-button files and 0 bounded missing-embedded-
-glyph files. Malformed headers, truncation,
+remain. Static DefineText, valid DefineEditText fields, bounded empty Button2
+placeholders, and large-movie degraded nested-sprite recovery emit no partial
+implementation warnings. Current capability signals are 0 partial-button files
+and 0 bounded missing-embedded-glyph files. Malformed headers, truncation,
 length mismatches, corrupted bitmap payloads, and timeout-sensitive startup
 probes remain common in the external archive.
 
