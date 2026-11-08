@@ -65,7 +65,8 @@ Remaining runtime work
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 4 rejected AVM2 methods in the latest scan.
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
 [x] Wire the opt-in bounded resolver backend into URLLoader, URLStream, and Loader while preserving local-first behavior and explicit offline diagnostics.
-[ ] Verify the refreshed archive after the completed DefineText fallback and style work.
+[x] Verify the refreshed archive after the completed DefineText fallback and style work; the bounded pass remains at 140 playable, 750 timeline-only, 2,190 inspect-error, and 1,212 timeout results.
+[ ] Complete remaining Button2 state and script behavior identified by the refreshed archive diagnostics (740 partial-button files).
 [x] Harden ClipAction and button-action decoding for producer-specific condition masks; the fresh scan reported 0 explicit ClipAction decode failures (the remaining 722 partial-button diagnostics are broader behavior coverage, not condition decoding).
 [x] Add bounded interpolation for morph bitmap/gradient styles mixed with additional fills, selecting bitmap palettes only for matching edge styles and falling back to interpolated colors for other fills.
 [x] Diagnose and recover incomplete morph edge streams with a bounded 64-byte resynchronization window, without treating valid bounds as a full render.
@@ -97,6 +98,7 @@ Remaining test work
 [x] Verify DefineText font-height retention and scaled fallback rendering with the embedded-font fixture.
 [x] Verify DefineText offset-aware fallback rendering through the existing static and embedded-font fixtures.
 [x] Verify per-glyph advance spacing and retained CSM/alignment metadata through the embedded-font and timeline-metadata fixtures.
+[ ] Add positive and negative Button2 fixtures covering state-specific script actions, condition masks, and state transitions.
 
 Quality of life work
 --------------------
@@ -122,8 +124,9 @@ Follow these instructions each run:
 
 Next Step
 ---------
-The next runtime target is rescanning the archive after the completed DefineText
-fallback and style work, then selecting the next highest-impact diagnostic.
+The next runtime target is completing remaining Button2 state and script behavior
+identified by the refreshed archive diagnostics, with positive and negative
+fixtures for state-specific actions and transitions.
 
 Validation command
 ------------------
