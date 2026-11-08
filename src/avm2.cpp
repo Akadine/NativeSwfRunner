@@ -2746,12 +2746,15 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 break;
             }
             case 0x6b: { // deletepropertylate
-                const auto name = avmString(pop());
+                const auto key = pop();
+                const auto name = avmString(key);
                 const auto receiver = pop();
                 const auto object = std::get_if<AvmObjectPtr>(&receiver);
                 if (!object || !*object)
                     fail("AVM2 deletepropertylate receiver is not an object");
                 (*object)->remove(name);
+                (*object)->removeDictionaryValue(key);
+                (*object)->removeDictionaryValue(AvmValue(name));
                 stack.emplace_back(true);
                 break;
             }

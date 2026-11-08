@@ -311,6 +311,10 @@ int main(int argc, char **argv) {
             latePropertyBody.code = QByteArray::fromHex("d124006bd148");
             interpreter.run(latePropertyBody, {nsr::AvmValue(lateObject)});
             check(!lateObject->contains("0"), "AVM2 opcode 0x6b deletepropertylate did not execute");
+            lateObject->setDictionaryValue(nsr::AvmValue(0.), 7.);
+            interpreter.run(latePropertyBody, {nsr::AvmValue(lateObject)});
+            check(!lateObject->containsDictionaryValue(nsr::AvmValue(0.)),
+                  "AVM2 opcode 0x6b did not delete a typed Dictionary entry");
             auto arguments = abc;
             arguments.names.push_back("arguments");
             arguments.names.push_back("length");
