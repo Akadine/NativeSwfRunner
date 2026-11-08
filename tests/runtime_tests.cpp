@@ -3008,6 +3008,7 @@ int main(int argc, char **argv) {
                   s.movie->fontGlyphCodes.value(50).value(0) == 65 &&
                   s.movie->textGlyphs.value(51).value(0) == 0 &&
                   s.movie->textFontHeights.value(51) > 0. &&
+                  s.movie->textAdvances.value(51).size() == 1 &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "Embedded DefineFont2 glyph outlines were not mapped into DefineText");
         s.open(dir + "/embedded-font-wide-demo.swf");

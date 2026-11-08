@@ -12,6 +12,7 @@ Verified baseline
 [x] Native compilation handles valid numeric methods; interpreted fallback covers object/void signatures, documented edge opcodes, debug markers, domain memory, Dictionary/property operations, and producer aliases including `declocal_i`/`declocal`.
 [x] AVM2 `checkfilter` producer opcode `0x8a` is treated as a bounded stack-preserving compatibility marker with interpreter fallback coverage.
 [x] Display-list behavior covers nested sprites, buttons, hit testing, state transitions, ClipAction/Button2 conditions, text editing, focus/selection, Tab traversal, Unicode input, field flags, and local asset loading.
+[x] DefineText fallback is complete for embedded glyph mapping, font identity, colors, font heights, offsets, per-glyph advances, and bounded missing-glyph outlines; CSM/font alignment metadata is retained for future backend-specific layout.
 [x] ClipAction/Button2 decoding preserves raw condition flags and key codes, retries producer-specific offsets, and dispatches lifecycle, keyboard, rollover, press, and release aliases through logger-backed paths.
 [x] Startup inspection and session initialization use lazy bounded probing: 256 methods maximum and 100,000 interpreter instructions per method, with context-dependent callbacks deferred.
 [x] Save states restore session/timeline settings, AVM heaps/display state, timers, pending events, input, random state, event targets, editable text, and sound metadata.
@@ -41,11 +42,11 @@ Verified baseline
 [x] Generated fixtures and runtime tests cover malformed/compressed resources, AVM1/AVM2, display/input/events/buttons/text/images/sound/filters/assets, morphs, save states, streamed payloads, and Bubble Tanks checkpoints.
 [x] Corpus scanning is repeatable without copying user SWFs into the repository and records capability, malformed-input, timeout, and rejected-method diagnostics.
 
-Archive scan findings (4,187 local SWFs)
+Archive scan findings (4,292 local SWFs)
 ----------------------------------------
-[x] Latest bounded scan of the complete local archive: 4,187 files yielded 133 playable, 728 timeline-only, 2,132 inspect-error, and 1,194 timeout results; 4 rejected AVM2 methods were reported across two files that exposed method diagnostics. This used a 1.5-second per-file timeout and 32 workers; counts vary with scheduling.
+[x] Latest bounded scan of the complete local archive: 4,292 files yielded 140 playable, 750 timeline-only, 2,190 inspect-error, and 1,212 timeout results; 4 rejected AVM2 methods were reported across two files that exposed method diagnostics. This used a 1.5-second per-file timeout and 32 workers; counts vary with scheduling.
 [x] Dominant inspect failures remain malformed or truncated external inputs, including invalid SWF headers and truncated binary data; these are source-file failures rather than runtime blockers.
-[x] The latest scan identifies morph fallback (788 files), static text glyph fallback (750), partial button behavior (720), and 23 actionable startup-probe diagnostics as the largest current diagnostics; the 1.5-second bounded pass timed out on 1,194 files.
+[x] The latest scan identifies morph fallback (811 files), static text glyph fallback (772), partial button behavior (740), and 32 actionable startup-probe diagnostics as the largest current diagnostics; the 1.5-second bounded pass timed out on 1,212 files.
 [x] The rejected-method/opcode matrix is retained in scanner diagnostics; remaining rejects are kept explicit for operand-stack underflows and producer-specific or undefined opcode bytes.
 [x] The previous Tag 60/61 video warnings are resolved in the parser; a corpus sample now retains stream metadata and frame payloads without reporting those tags as unsupported.
 [x] ImportAssets2 (Tag 57) is parsed as local linkage metadata; its former unsupported-tag warning is removed while unresolved external assets remain explicit.
@@ -56,6 +57,7 @@ Archive scan findings (4,187 local SWFs)
 [x] DefineText records retain their first explicit text color and apply it to embedded and synthetic glyph outlines during fallback rendering.
 [x] DefineText font heights are retained in twips and applied to fallback font size and synthetic outline height with bounded limits.
 [x] DefineText record X/Y offsets are retained in twips and applied to embedded and synthetic glyph-run placement.
+[x] DefineText spacing is retained through per-glyph advances, while CSM text settings and alignment-zone payloads remain available as opaque metadata; static DefineText has no independent alignment field to decode.
 
 Remaining runtime work
 ----------------------
@@ -63,11 +65,11 @@ Remaining runtime work
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 4 rejected AVM2 methods in the latest scan.
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
 [x] Wire the opt-in bounded resolver backend into URLLoader, URLStream, and Loader while preserving local-first behavior and explicit offline diagnostics.
-[ ] Retain DefineText alignment and spacing metadata where producer records expose it.
+[ ] Verify the refreshed archive after the completed DefineText fallback and style work.
 [x] Harden ClipAction and button-action decoding for producer-specific condition masks; the fresh scan reported 0 explicit ClipAction decode failures (the remaining 722 partial-button diagnostics are broader behavior coverage, not condition decoding).
 [x] Add bounded interpolation for morph bitmap/gradient styles mixed with additional fills, selecting bitmap palettes only for matching edge styles and falling back to interpolated colors for other fills.
 [x] Diagnose and recover incomplete morph edge streams with a bounded 64-byte resynchronization window, without treating valid bounds as a full render.
-[x] Reduce startup/probe timeout failures through bounded lazy execution, a 256-method startup cap, and a 100,000-instruction per-method probe budget (23 actionable startup-probe diagnostics remain in the latest corpus pass).
+[x] Reduce startup/probe timeout failures through bounded lazy execution, a 256-method startup cap, and a 100,000-instruction per-method probe budget (32 actionable startup-probe diagnostics remain in the latest corpus pass).
 
 Remaining test work
 -------------------
@@ -94,6 +96,7 @@ Remaining test work
 [x] Exercise styled DefineText rendering through the existing static and embedded-font fixtures.
 [x] Verify DefineText font-height retention and scaled fallback rendering with the embedded-font fixture.
 [x] Verify DefineText offset-aware fallback rendering through the existing static and embedded-font fixtures.
+[x] Verify per-glyph advance spacing and retained CSM/alignment metadata through the embedded-font and timeline-metadata fixtures.
 
 Quality of life work
 --------------------
@@ -119,8 +122,8 @@ Follow these instructions each run:
 
 Next Step
 ---------
-The next runtime target is retaining DefineText alignment and spacing metadata
-where producer records expose it.
+The next runtime target is rescanning the archive after the completed DefineText
+fallback and style work, then selecting the next highest-impact diagnostic.
 
 Validation command
 ------------------
