@@ -4232,6 +4232,13 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             case 0x70: // negate
                 stack.emplace_back(-avmNumber(pop()));
                 break;
+            case 0x8f: { // negate_p: consume number context, then negate
+                Reader reader(body.code.mid(pc));
+                reader.var();
+                pc += reader.pos;
+                stack.emplace_back(-avmNumber(pop()));
+                break;
+            }
             case 0xc0: // increment_i (extended opcode)
                 stack.emplace_back(double(int32_t(avmNumber(pop())) + 1));
                 break;
