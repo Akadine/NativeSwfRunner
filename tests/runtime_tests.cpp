@@ -3113,7 +3113,7 @@ int main(int argc, char **argv) {
               "Missing embedded font glyph was not replaced safely");
         s.open(dir + "/edit-text-demo.swf");
         check(s.movie->textContent.value(31) == "Bubble Tanks" &&
-                  s.movie->warnings.join(" ").contains("EditText rendering"),
+                  !s.movie->warnings.join(" ").contains("EditText rendering"),
               "Editable text fixture content was not extracted");
         check(s.movie->editableTextAtPoint(0, {110, 110}, {650, 550}) == 31,
               "Editable text bounds were not available for hit testing");

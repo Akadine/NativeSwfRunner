@@ -17,19 +17,19 @@ The current local archive snapshot contains 4,589 SWFs:
 
 | Result | Count |
 | --- | ---: |
-| Playable | 241 |
-| Timeline-only | 907 |
-| Inspect error | 2,516 |
-| Timeout | 925 |
+| Playable | 173 |
+| Timeline-only | 797 |
+| Inspect error | 2,363 |
+| Timeout | 1,256 |
 
 The latest 1.5-second scan included one rejected method in one file for a malformed
 variable integer (the decoder now reports its offending byte offset). Exception-bearing methods and comparison-branch opcode 0x13 methods
 now route through the bounded interpreter and no longer appear as rejects. It also found no explicit
-ClipAction decode failures; 591 files still report the broader partial-button
-capability diagnostic; DoInitAction support removed the prior ActionScript 1/2 script warning cluster.
+ClipAction decode failures; 473 files still report the broader partial-button
+capability diagnostic; valid DefineEditText fields no longer emit the former partial rendering/input warning. DoInitAction support removed the prior ActionScript 1/2 script warning cluster.
 The latest diagnostic inventory identified morph/static-text fallback, partial
-button behavior (591) and 27 actionable startup-probe diagnostics as the largest
-current areas; malformed variable-integer input
+button behavior (473) and static-text fallback (747) as the largest current
+areas; EditText fallback diagnostics are now 0; malformed variable-integer input
 is the only remaining rejected-method diagnostic. The scanner retains
 per-file rejected-method and opcode diagnostics; malformed inputs remain common:
 truncated binary data, invalid headers, length mismatches, and corrupted bitmap

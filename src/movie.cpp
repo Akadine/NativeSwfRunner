@@ -1926,7 +1926,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                               code == 7 || code == 34 ? "button state character"
                               : code == 37             ? "editable text field"
                                                         : "static text field"});
-            if (code == 37)
+            if (code == 37 && !editableTextBounds.contains(id))
                 warning("EditText rendering and input are partially implemented");
             else if (code != 7 && code != 34)
                 warning("Static text rendering is partially implemented");
