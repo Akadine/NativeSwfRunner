@@ -264,6 +264,18 @@ int main(int argc, char **argv) {
             extendedIntegerBody.code = QByteArray::fromHex("2402e348");
             check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 2.,
                   "AVM2 opcode 0xe3 convert_u did not execute");
+            extendedIntegerBody.code = QByteArray::fromHex("2402e248");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 2.,
+                  "AVM2 opcode 0xe2 convert_i did not execute");
+            extendedIntegerBody.code = QByteArray::fromHex("2402e448");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 2.,
+                  "AVM2 opcode 0xe4 convert_d did not execute");
+            extendedIntegerBody.code = QByteArray::fromHex("2402e548");
+            check(nsr::avmTruthy(interpreter.run(extendedIntegerBody)),
+                  "AVM2 opcode 0xe5 convert_b did not execute");
+            extendedIntegerBody.code = QByteArray::fromHex("242adf48");
+            check(nsr::avmString(interpreter.run(extendedIntegerBody)) == "42",
+                  "AVM2 opcode 0xdf convert_s did not execute");
             extendedIntegerBody.code = QByteArray::fromHex("d848");
             check(std::holds_alternative<nsr::AvmObjectPtr>(interpreter.run(extendedIntegerBody)),
                   "AVM2 opcode 0xd8 getglobalscope did not execute");

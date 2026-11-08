@@ -16,6 +16,7 @@ Verified baseline
 [x] AVM2 `inclocal_i` (0xc2) is implemented with bounded integer register semantics and regression coverage.
 [x] AVM2 extended integer opcodes 0xc0-0xc7 (increment/decrement, local inc/dec, negate, add/subtract/multiply) execute with bounded int32 semantics and regression coverage.
 [x] AVM2 wide scope/slot and conversion opcodes 0xd8-0xde, 0xe3, and 0xe6 share the validated scope, slot, and conversion paths with regression coverage.
+[x] AVM2 conversion aliases 0xdf and 0xe2-0xe5 share the validated string, integer, unsigned, double, and boolean conversion paths with regression coverage.
 [x] AVM2 opcode 0x96 `not` routes through the interpreter fallback with positive compiler/runtime coverage.
 [x] Undefined or ambiguous AVM2 bytes remain explicitly rejected, including audited 0xeb, 0xbe, 0xdb, and reserved 0x99; undocumented verifypass is handled as a compatibility marker.
 [x] Display-list runtime supports nested sprites, buttons, text/editable-text state, input targeting, focus/tab behavior, event listeners, ClipAction/Button2 condition decoding, and offline local Loader/URLLoader behavior.
@@ -29,12 +30,12 @@ Verified baseline
 [x] Generated fixtures and runtime tests cover malformed resources, compressed containers, AVM1/AVM2 programs, nested timelines/actions, save states, events/buttons/text/images/sound/input/display/filter/asset-loading behavior, streamed payloads, morph cases, and Bubble Tanks checkpoints.
 [x] Corpus scanning is repeatable without copying user SWFs into the repository and records capability, malformed-input, timeout, and rejected-method diagnostics.
 
-Archive scan findings (1,946 local SWFs)
+Archive scan findings (1,965 local SWFs)
 --------------------------------------
-[x] Latest bounded scan after the extended integer opcode addition: 1,946 files yielded 121 playable, 500 timeline-only, 1,128 inspect-error, and 197 timeout results; 65 rejected AVM2 methods were reported across the files that exposed method diagnostics.
+[x] Latest bounded scan after the conversion-opcode addition: 1,965 files yielded 120 playable, 504 timeline-only, 1,137 inspect-error, and 204 timeout results; 48 rejected AVM2 methods were reported across the files that exposed method diagnostics.
 [x] Dominant inspect failures remain malformed or truncated external inputs, including invalid SWF headers and truncated binary data; these are source-file failures rather than runtime blockers.
 [x] The latest scan still identifies morph fallback (535 files), partial button behavior (540), editable-text fallback/input (447), and PlaceObject3 advanced flags (4) as the largest actionable diagnostics; timeout-prone startup/probing affected 195 files under the three-second scan budget.
-[x] The rejected-method/opcode matrix is retained in scanner diagnostics; 26 remaining rejections were operand-stack underflows, while the most frequent explicit opcode failures were 0xc2, 0xd9, 0xe6, 0xeb, and 0xe3; undefined opcode bytes remain explicit diagnostics.
+[x] The rejected-method/opcode matrix is retained in scanner diagnostics; remaining rejects are kept explicit for operand-stack underflows and producer-specific or undefined opcode bytes.
 
 Remaining runtime work
 ----------------------
@@ -61,7 +62,7 @@ Quality of life work
 
 Unsupported Opcodes
 -------------------
-Unsupported AVM2 opcodes 0xeb, 0xbe, and 0xdb remain explicit diagnostics until
+Unsupported AVM2 opcodes 0xeb and 0xbe remain explicit diagnostics until
 their producer/stack contracts are identified. More opcodes to be added here as found.
 
 Developement Instructions

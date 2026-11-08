@@ -13,16 +13,16 @@ The scanner recursively finds `.swf` files, runs `--inspect` in an offscreen
 process, applies a per-file timeout, and reports `playable`, `timeline-only`,
 `inspect-error`, or `timeout` without copying or modifying the source files.
 
-The current local archive snapshot contains 1,946 SWFs:
+The current local archive snapshot contains 1,965 SWFs:
 
 | Result | Count |
 | --- | ---: |
-| Playable | 121 |
-| Timeline-only | 500 |
-| Inspect error | 1,128 |
-| Timeout | 197 |
+| Playable | 120 |
+| Timeline-only | 504 |
+| Inspect error | 1,137 |
+| Timeout | 204 |
 
-The latest three-second scan included 65 rejected methods across the files that
+The latest three-second scan included 48 rejected methods across the files that
 exposed method diagnostics.
 The largest actionable diagnostics were morph fallback (535 files), partial
 button behavior (540), editable-text fallback/input (447), and PlaceObject3

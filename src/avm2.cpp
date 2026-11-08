@@ -3873,7 +3873,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 stack.push_back(local(index));
                 break;
             }
-            case 0x73: { // convert_i
+            case 0xdf: { // convert_s (wide opcode spelling)
+                stack.emplace_back(avmString(pop()));
+                break;
+            }
+            case 0x73:   // convert_i
+            case 0xe2: { // convert_i (wide opcode spelling)
                 stack.emplace_back(double(int32_t(avmNumber(pop()))));
                 break;
             }
@@ -3883,9 +3888,11 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 break;
             }
             case 0x75: // convert_d
+            case 0xe4: // convert_d (wide opcode spelling)
                 stack.emplace_back(avmNumber(pop()));
                 break;
             case 0x76: // convert_b
+            case 0xe5: // convert_b (wide opcode spelling)
                 stack.emplace_back(avmTruthy(pop()));
                 break;
             case 0x77: // convert_o
