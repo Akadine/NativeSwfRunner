@@ -3224,7 +3224,8 @@ int main(int argc, char **argv) {
         s.advance(0.0);
         check(s.tick == 3, "Keyboard release did not execute the SWF key-up action");
         s.open(dir + "/button-input-event-demo.swf");
-        check(s.playable && !s.paused && s.movie->buttonActionSets.value(23).size() == 1,
+        check(s.playable && !s.paused && s.movie->buttonActionSets.value(23).size() == 1 &&
+                  !s.movie->warnings.join(" ").contains("Button behavior is partially implemented"),
               "Button input fixture was not parsed");
         s.resume();
         s.enqueueInput({"mouse", 10, 10, true});

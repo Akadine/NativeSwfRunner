@@ -1940,7 +1940,10 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 // dispatched by Session. Keep the capability warning only for
                 // genuinely incomplete button payloads so archive diagnostics
                 // distinguish unsupported behavior from ordinary buttons.
-                if (states.isEmpty())
+                const auto hasActionRecords = std::any_of(
+                    buttonActionSets.value(id).cbegin(), buttonActionSets.value(id).cend(),
+                    [](const ClipActionSet &set) { return !set.records.isEmpty(); });
+                if (states.isEmpty() && (code == 7 || !hasActionRecords))
                     warning("Button behavior is partially implemented");
             }
             assets.push_back({id, kind,
