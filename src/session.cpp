@@ -123,7 +123,7 @@ void Session::open(const QString &path) {
     for (const auto &runtime : nextAvm2Runtimes)
         runtime->setNetworkFallbackEnabled(allowNetwork);
     if (next->scripts) {
-        if (next->abc.empty() && next->frameScriptsAt(0).isEmpty())
+        if (next->abc.empty() && next->frameScriptsAt(0).isEmpty() && next->initActions.isEmpty())
             allowed = false;
         for (size_t i = 0; i < next->abc.size(); ++i) {
             auto &abc = next->abc[i];
@@ -231,6 +231,25 @@ void Session::open(const QString &path) {
     playable = allowed;
     paused = !allowed;
     pauseReason = allowed ? PauseReason::Runner : PauseReason::Unsupported;
+    if (allowed) {
+        for (auto it = movie->initActions.cbegin(); it != movie->initActions.cend(); ++it) {
+            try {
+                const auto records = Movie::decodeActionRecords(it.value());
+                if (!executeActionRecords(records))
+                    throw std::runtime_error("DoInitAction execution stopped");
+            } catch (const std::exception &error) {
+                Logger::global().scoped("avm1.init").debug(
+                    "DoInitAction for sprite " + std::to_string(it.key()) +
+                    " rejected: " + error.what());
+                if (!movie->warnings.contains("DoInitAction execution is partially implemented"))
+                    movie->warnings << "DoInitAction execution is partially implemented";
+                playable = false;
+                paused = true;
+                pauseReason = PauseReason::Unsupported;
+                break;
+            }
+        }
+    }
     if (allowed && !dispatchClipActions(128u) && !movie->warnings.contains("Unsupported load ClipAction"))
         movie->warnings << "Unsupported load ClipAction";
     if (allowed && !dispatchClipActions(0x4000u) && !movie->warnings.contains("Unsupported initialize ClipAction"))

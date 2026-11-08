@@ -16,6 +16,7 @@ Verified baseline
 [x] DefineText fallback is complete for embedded glyph mapping, font identity, colors, font heights, offsets, per-glyph advances, and bounded missing-glyph outlines; CSM/font alignment metadata is retained for future backend-specific layout.
 [x] ClipAction/Button2 decoding preserves raw condition flags and key codes, retries producer-specific offsets, and dispatches lifecycle, keyboard, rollover, press, and release aliases through logger-backed paths.
 [x] Button capability diagnostics are emitted only for incomplete button payloads; fully decoded state records no longer inflate archive partial-behavior counts.
+[x] DoInitAction (SWF tag 59) records are retained per target sprite and execute once through the bounded AVM1 startup path.
 [x] Button2 state-specific action dispatch is covered by a generated fixture with distinct press and release handlers and deterministic timeline transitions.
 [x] Button2 pointer capture retains the pressed target through an outside release and persists the bounded target in save-state data.
 [x] Button2 rollover and rollout handlers are dispatched from hit-area enter/leave transitions with deterministic timeline effects.
@@ -51,9 +52,9 @@ Verified baseline
 
 Archive scan findings (4,589 local SWFs)
 ----------------------------------------
-[x] Latest bounded scan of the complete local archive: 4,589 files yielded 240 playable, 899 timeline-only, 2,514 inspect-error, and 936 timeout results; 1 rejected AVM2 method remains in one file for a malformed variable integer; the bounded decoder reports the offending byte offset. Exception-bearing methods and comparison branch opcode 0x13 methods now route through the interpreter. This used a 1.5-second per-file timeout and 16 workers; counts vary with scheduling.
+[x] Latest bounded scan of the complete local archive: 4,589 files yielded 243 playable, 906 timeline-only, 2,509 inspect-error, and 931 timeout results; 1 rejected AVM2 method remains in one file for a malformed variable integer; the bounded decoder reports the offending byte offset. Exception-bearing methods and comparison branch opcode 0x13 methods now route through the interpreter. This used a 1.5-second per-file timeout and 16 workers; counts vary with scheduling.
 [x] Dominant inspect failures remain malformed or truncated external inputs, including invalid SWF headers and truncated binary data; these are source-file failures rather than runtime blockers.
-[x] The latest scan identifies morph/static-text fallback and partial button behavior (895 files), ActionScript 1/2 button scripts (195 files), and edit-text fallback (857 files) as the largest current diagnostics; 27 startup-probe diagnostics remain and the 1.5-second bounded pass timed out on 936 files. The only remaining rejected-method diagnostic is an explicit malformed variable integer in z-rox; opcode 0x13 no longer rejects methods.
+[x] The latest scan identifies morph/static-text fallback and partial button behavior (896 files) and edit-text fallback (856 files) as the largest current diagnostics; 27 startup-probe diagnostics remain and the 1.5-second bounded pass timed out on 936 files. The only remaining rejected-method diagnostic is an explicit malformed variable integer in z-rox; opcode 0x13 no longer rejects methods.
 [x] The rejected-method/opcode matrix is retained in scanner diagnostics; remaining rejects are kept explicit for operand-stack underflows and producer-specific or undefined opcode bytes.
 [x] The previous Tag 60/61 video warnings are resolved in the parser; a corpus sample now retains stream metadata and frame payloads without reporting those tags as unsupported.
 [x] ImportAssets2 (Tag 57) is parsed as local linkage metadata; its former unsupported-tag warning is removed while unresolved external assets remain explicit.
@@ -70,10 +71,9 @@ Remaining runtime work
 ----------------------
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for the 1 rejected AVM2 method in the latest scan; exception-bearing methods and conditional opcode 0x13 now route to the interpreter, while the malformed variable integer remains explicit.
-[ ] Complete remaining ActionScript 1/2 button-script behavior identified by the archive, preserving bounded execution and explicit diagnostics.
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
 [x] Wire the opt-in bounded resolver backend into URLLoader, URLStream, and Loader while preserving local-first behavior and explicit offline diagnostics.
-[x] Complete the remaining producer-specific Button2 transition behavior identified by the refreshed archive diagnostics: decoded conditions now distinguish rollover, rollout, over-button release, and outside release while pointer capture retains the pressed target; 895 files still report the broader partial-button capability diagnostic.
+[x] Complete the remaining producer-specific Button2 transition behavior identified by the refreshed archive diagnostics: decoded conditions now distinguish rollover, rollout, over-button release, and outside release while pointer capture retains the pressed target; 896 files still report the broader partial-button capability diagnostic.
 [x] Harden ClipAction and button-action decoding for producer-specific condition masks; the fresh scan reported 0 explicit ClipAction decode failures (the remaining 722 partial-button diagnostics are broader behavior coverage, not condition decoding).
 [x] Add bounded interpolation for morph bitmap/gradient styles mixed with additional fills, selecting bitmap palettes only for matching edge styles and falling back to interpolated colors for other fills.
 [x] Diagnose and recover incomplete morph edge streams with a bounded 64-byte resynchronization window, without treating valid bounds as a full render.
@@ -108,6 +108,7 @@ Remaining test work
 [x] Add positive and negative Button2 fixtures covering state-specific script actions, condition masks, and state transitions.
 [x] Add AVM2 regression coverage for exception-bearing object methods and comparison-branch opcode 0x13 interpreter fallback.
 [x] Add regression coverage proving complete button records do not emit a partial-behavior warning while malformed button payloads remain diagnosed.
+[x] Add a generated DoInitAction fixture proving one-time AVM1 startup execution and correct startup classification.
 [x] Add a malformed variable-integer regression proving oversized encodings are rejected at a bounded byte offset.
 
 Quality of life work
@@ -134,7 +135,7 @@ Follow these instructions each run:
 
 Next Step
 ---------
-The next runtime target is completing the remaining bounded ActionScript 1/2 button-script behavior reported by the archive, with positive and negative fixtures.
+The next runtime target is reducing the remaining incomplete-button payload diagnostics, starting with producer-specific records that still lack decodable state or action data.
 
 Validation command
 ------------------

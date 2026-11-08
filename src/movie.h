@@ -192,6 +192,9 @@ struct Movie {
     QMap<uint64_t, QString> frameLabels;
     QSet<uint64_t> frameAnchors;
     QMap<uint64_t, QByteArray> frameScripts;
+    // DoInitAction records are keyed by their target sprite. They execute
+    // once when the movie is opened, before frame input is delivered.
+    QMap<uint16_t, QByteArray> initActions;
     std::vector<Abc> abc;
     std::vector<Asset> assets;
     QStringList warnings;

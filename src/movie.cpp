@@ -995,8 +995,15 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 timeline.frameScripts.insert(uint64_t(timeline.frames.size()), t.data);
                 if (!recursion)
                     frameScripts.insert(uint64_t(timeline.frames.size()), t.data);
-            } else
-                warning("Button scripts (ActionScript 1/2) are partially implemented");
+            } else {
+                // DoInitAction begins with the target sprite character ID;
+                // retain the bounded action payload for one-time startup
+                // execution instead of misclassifying it as button behavior.
+                if (t.remaining() < 2)
+                    fail("Truncated DoInitAction");
+                const auto target = t.u16();
+                initActions.insert(target, t.take(t.remaining()));
+            }
             continue;
         }
         if (code == 82 || code == 72) {

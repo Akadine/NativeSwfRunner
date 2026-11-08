@@ -2759,6 +2759,11 @@ int main(int argc, char **argv) {
         s.open(dir + "/frame-script-demo.swf");
         check(s.playable && s.tick == 1 && !s.paused,
               "Supported frame script did not execute at startup");
+        s.open(dir + "/init-action-demo.swf");
+        check(s.playable && s.movie->initActions.contains(3) && s.paused &&
+                  s.pauseReason == nsr::PauseReason::Game &&
+                  !s.movie->warnings.join(" ").contains("Button scripts"),
+              "DoInitAction startup behavior was not executed or was misclassified");
         const auto activationCopy = nsr::Movie::decodeActionRecords(
             QByteArray::fromHex("96060000434f505900960b0000414354495641544544001c1d00"));
         check(s.executeActionRecords(activationCopy) &&
