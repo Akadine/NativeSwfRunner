@@ -300,6 +300,17 @@ int main(int argc, char **argv) {
             extendedIntegerBody.code = QByteArray::fromHex("242a8848");
             check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 42.,
                   "AVM2 opcode 0x88 coerce_u did not execute");
+            nsr::Body latePropertyBody;
+            latePropertyBody.locals = 2;
+            latePropertyBody.code = QByteArray::fromHex("d12400240769d148");
+            auto lateObject = std::make_shared<nsr::AvmObject>();
+            const auto lateResult = interpreter.run(latePropertyBody, {nsr::AvmValue(lateObject)});
+            check(std::get<nsr::AvmObjectPtr>(lateResult) == lateObject &&
+                      nsr::avmNumber(lateObject->get("0")) == 7.,
+                  "AVM2 opcode 0x69 setpropertylate did not execute");
+            latePropertyBody.code = QByteArray::fromHex("d124006bd148");
+            interpreter.run(latePropertyBody, {nsr::AvmValue(lateObject)});
+            check(!lateObject->contains("0"), "AVM2 opcode 0x6b deletepropertylate did not execute");
             auto arguments = abc;
             arguments.names.push_back("arguments");
             arguments.names.push_back("length");

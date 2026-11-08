@@ -2712,6 +2712,16 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 stack.emplace_back(true);
                 break;
             }
+            case 0x6b: { // deletepropertylate
+                const auto name = avmString(pop());
+                const auto receiver = pop();
+                const auto object = std::get_if<AvmObjectPtr>(&receiver);
+                if (!object || !*object)
+                    fail("AVM2 deletepropertylate receiver is not an object");
+                (*object)->remove(name);
+                stack.emplace_back(true);
+                break;
+            }
             case 0x61:   // setproperty
             case 0x68: { // initproperty
                 Reader reader(body.code.mid(pc));
@@ -2736,6 +2746,16 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     (*object)->set("textWidth", double(text.size() * 8));
                     (*object)->set("textHeight", double(text.count('\n') + 1) * 16.);
                 }
+                break;
+            }
+            case 0x69: { // setpropertylate
+                const auto value = pop();
+                const auto name = avmString(pop());
+                const auto receiver = pop();
+                const auto object = std::get_if<AvmObjectPtr>(&receiver);
+                if (!object || !*object)
+                    fail("AVM2 setpropertylate receiver is not an object");
+                (*object)->set(name, std::move(value));
                 break;
             }
             case 0x6c:   // getslot

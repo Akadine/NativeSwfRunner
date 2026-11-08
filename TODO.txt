@@ -19,6 +19,7 @@ Verified baseline
 [x] AVM2 conversion aliases 0xdf and 0xe2-0xe5 share the validated string, integer, unsigned, double, and boolean conversion paths with regression coverage.
 [x] AVM2 `getouterscope` (0x67), `checkfilter` (0x78), and `astypelate` (0x87) have bounded interpreter semantics and regression coverage.
 [x] AVM2 coercion aliases 0x81-0x85 and 0x88-0x89 use bounded boolean, integer, numeric, string, unsigned, and identity semantics with regression coverage.
+[x] AVM2 late-bound `setpropertylate` (0x69) and `deletepropertylate` (0x6b) use object/name/value stack semantics with regression coverage.
 [x] AVM2 opcode 0x96 `not` routes through the interpreter fallback with positive compiler/runtime coverage.
 [x] Undefined or ambiguous AVM2 bytes remain explicitly rejected, including audited 0xeb, 0xbe, 0xdb, and reserved 0x99; undocumented verifypass is handled as a compatibility marker.
 [x] Display-list runtime supports nested sprites, buttons, text/editable-text state, input targeting, focus/tab behavior, event listeners, ClipAction/Button2 condition decoding, and offline local Loader/URLLoader behavior.
