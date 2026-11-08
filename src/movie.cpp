@@ -2208,8 +2208,9 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
         const auto isText = kind == "Text" || kind == "EditText";
         p.setBrush(isText ? QColor(25, 35, 48, 235) : QColor(90, 45, 120, 180));
         p.setPen(QColor(230, 210, 255));
-        const auto embeddedFont = fontNames.isEmpty() ? QStringLiteral("Sans Serif")
-                                                       : fontNames.first();
+        const auto fontId = textFontIds.value(id, 0);
+        const auto embeddedFont = fontNames.value(
+            fontId, fontNames.isEmpty() ? QStringLiteral("Sans Serif") : fontNames.first());
         QFont fallbackFont(embeddedFont, isText ? 11 : 9);
         fallbackFont.setStyleHint(QFont::SansSerif);
         p.setFont(fallbackFont);
