@@ -4282,6 +4282,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             case 0x93:   // declocal
             case 0x94:   // declocal (standard spelling)
             case 0xeb:   // declocal_i (producer spelling)
+            case 0xed:   // declocal (wide producer spelling)
             case 0xc2:   // inclocal_i (standard extended opcode)
             case 0xc3: { // declocal_i
                 Reader reader(body.code.mid(pc));
