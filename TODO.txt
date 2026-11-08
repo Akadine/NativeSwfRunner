@@ -48,6 +48,7 @@ Verified baseline
 [x] Movie stores per-button visual state masks independently of SWF parsing, invalidates placement caches on changes, and preserves safe up-state fallback behavior.
 [x] Session mouse move/press/release input drives deterministic over/down/up visual masks for decoded buttons while the display hit-test tree is unavailable; the fallback is covered by renderer tests.
 [x] Root-display button hit testing maps launcher coordinates through the SWF view transform, checks hit-state bounds in depth order, and updates only the targeted button's visual mask with miss-to-up behavior.
+[x] Button hit testing recurses through nested sprite timelines with bounded depth, inverse placement transforms, and nested fixture coverage.
 
 Archive scan findings (2,025 local SWFs)
 --------------------------------------
@@ -61,7 +62,7 @@ Remaining runtime work
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 56 rejected AVM2 methods in the latest scan.
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
-[ ] Complete DefineButton state placement, nested concrete hit-state targeting, visual transitions, and conditioned ActionScript behavior (532 scan hits; root hit testing and deterministic fallback are covered).
+[ ] Complete DefineButton state placement, nested concrete hit-state targeting, visual transitions, and conditioned ActionScript behavior (532 scan hits; root/nested hit testing and deterministic fallback are covered).
 [ ] Complete static DefineText rendering and fallback diagnostics for assets without embedded glyph outlines (504 scan hits).
 [ ] Complete DefineEditText rendering, selection, focus, and keyboard input semantics (449 scan hits).
 [ ] Harden ClipAction and button-action decoding for remaining producer-specific condition masks (153 scan hits).
@@ -97,9 +98,9 @@ Follow these instructions each run:
 
 Next Step
 ---------
-The next runtime target is extending button hit testing through nested sprites
-and applying conditioned state transitions/actions while preserving explicit
-diagnostics and AVM2 rejected-method diagnostics.
+The next runtime target is applying conditioned button state transitions and
+actions to the concrete hit target while preserving explicit diagnostics and
+AVM2 rejected-method diagnostics.
 
 Validation command
 ------------------

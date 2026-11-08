@@ -65,19 +65,33 @@ uint16_t Movie::buttonAtPoint(uint64_t tick, QPointF point, QSize size) const {
     const auto localPoint = view.inverted(&valid).map(point);
     if (!valid)
         return 0;
-    const auto &frame = timeline.frames[size_t(tick % timeline.frames.size())];
-    for (auto it = frame.cend(); it != frame.cbegin();) {
-        --it;
-        if (!buttonAssets.contains(it->id))
-            continue;
-        const auto hitId = buttonHitCharacter(it->id);
-        const auto shape = shapes.constFind(hitId);
-        if (shape == shapes.cend())
-            continue;
-        if (it->matrix.mapRect(shape->bounds).contains(localPoint))
-            return it->id;
-    }
-    return 0;
+    std::function<uint16_t(const Timeline &, uint64_t, QPointF, unsigned)> hit =
+        [&](const Timeline &timeline, uint64_t frameTick, QPointF query, unsigned depth) {
+            if (depth > 32 || timeline.frames.empty())
+                return uint16_t(0);
+            const auto &frame = timeline.frames[size_t(frameTick % timeline.frames.size())];
+            for (auto it = frame.cend(); it != frame.cbegin();) {
+                --it;
+                if (buttonAssets.contains(it->id)) {
+                    const auto hitId = buttonHitCharacter(it->id);
+                    const auto shape = shapes.constFind(hitId);
+                    if (shape != shapes.cend() && it->matrix.mapRect(shape->bounds).contains(query))
+                        return it->id;
+                }
+                const auto sprite = sprites.constFind(it->id);
+                if (sprite == sprites.cend())
+                    continue;
+                bool invertible = false;
+                const auto childQuery = it->matrix.inverted(&invertible).map(query);
+                if (!invertible)
+                    continue;
+                const auto age = frameTick >= it->birth ? frameTick - it->birth : 0;
+                if (const auto nested = hit(*sprite, age, childQuery, depth + 1))
+                    return nested;
+            }
+            return uint16_t(0);
+        };
+    return hit(timeline, tick, localPoint, 0);
 }
 
 static QString soundFormatName(uint8_t format) {

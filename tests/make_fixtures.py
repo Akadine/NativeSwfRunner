@@ -659,4 +659,9 @@ button_state = u16(41) + bytes([0x09]) + u16(1) + u16(1) + matrix(0, 0) + bytes(
               tag(26, bytes([6]) + u16(1) + u16(41) + matrix(2000, 2000)) + tag(1))))
 (out/'button-state-truncated-demo.swf').write_bytes(
     swf(movie(tag(7, u16(42) + bytes([0x09, 1])) + tag(1))))
+nested_button_sprite = tag(39, u16(70) + u16(1) +
+                           tag(26, bytes([6]) + u16(1) + u16(41) + matrix(0, 0)) + tag(1) + tag(0))
+(out/'button-state-nested-demo.swf').write_bytes(
+    swf(movie(tag(32, square()) + tag(7, button_state) + nested_button_sprite +
+              tag(26, bytes([6]) + u16(1) + u16(70) + matrix(2000, 2000)) + tag(1))))
 print('Generated', len(list(out.iterdir())), 'fixtures in', out)
