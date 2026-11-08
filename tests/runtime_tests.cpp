@@ -285,6 +285,13 @@ int main(int argc, char **argv) {
             legacyAddBody.code = QByteArray::fromHex("242a242b9b48");
             check(nsr::avmNumber(argumentsInterpreter.run(legacyAddBody)) == -1.,
                   "AVM2 opcode 0x9b legacy subtract did not execute");
+            legacyAddBody.code = QByteArray::fromHex("242a242b9c48");
+            check(nsr::avmNumber(argumentsInterpreter.run(legacyAddBody)) == 1806.,
+                  "AVM2 opcode 0x9c legacy multiply did not execute");
+            legacyAddBody.code = QByteArray::fromHex("242a242b9d48");
+            check(std::abs(nsr::avmNumber(argumentsInterpreter.run(legacyAddBody)) -
+                           (42. / 43.)) < 1e-12,
+                  "AVM2 opcode 0x9d legacy divide did not execute");
             nsr::Body budgetBody;
             budgetBody.locals = 1;
             budgetBody.code = QByteArray::fromHex("10fcffff");

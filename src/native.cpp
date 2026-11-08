@@ -683,6 +683,8 @@ static llvm::Function *lower(const Abc &a, const Body &body, llvm::Module &mod,
                 push(ir.CreateFSub(pop(), constant(1)));
                 break;
             case 0x9b:
+            case 0x9c:
+            case 0x9d:
             case 0xa0:
             case 0xa1:
             case 0xa2:
@@ -693,9 +695,9 @@ static llvm::Function *lower(const Abc &a, const Body &body, llvm::Module &mod,
                     push(ir.CreateFAdd(lhs, rhs));
                 else if (op == 0x9b || op == 0xa1)
                     push(ir.CreateFSub(lhs, rhs));
-                else if (op == 0xa2)
+                else if (op == 0x9c || op == 0xa2)
                     push(ir.CreateFMul(lhs, rhs));
-                else if (op == 0xa3)
+                else if (op == 0x9d || op == 0xa3)
                     push(ir.CreateFDiv(lhs, rhs));
                 else
                     push(ir.CreateFRem(lhs, rhs));
@@ -821,6 +823,10 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
                     reason.contains("Unsupported interpreted opcode 0x9a") ||
                     reason.contains("Unsupported opcode 0x9b") ||
                     reason.contains("Unsupported interpreted opcode 0x9b") ||
+                    reason.contains("Unsupported opcode 0x9c") ||
+                    reason.contains("Unsupported interpreted opcode 0x9c") ||
+                    reason.contains("Unsupported opcode 0x9d") ||
+                    reason.contains("Unsupported interpreted opcode 0x9d") ||
                     reason.contains("Unsupported opcode 0x10") ||
                     reason.contains("Unsupported interpreted opcode 0x10") ||
                     reason.contains("Unsupported opcode 0x12") ||
