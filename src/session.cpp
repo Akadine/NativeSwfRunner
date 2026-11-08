@@ -412,7 +412,7 @@ void Session::advance(double seconds) {
                 if (event.pressed && movie) {
                     bool parsed = false;
                     const auto key = event.type.mid(4).toInt(&parsed);
-                    if (parsed && movie->applyEditableKey(key))
+                    if (parsed && movie->applyEditableKey(key, event.modifiers))
                         Logger::global().scoped("session.text").debug(
                             "applied editable key " + std::to_string(key));
                 }

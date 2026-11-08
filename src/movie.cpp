@@ -774,23 +774,41 @@ unsigned Movie::missingTextGlyphCount(uint16_t textId) const {
     return missing;
 }
 
-bool Movie::applyEditableKey(int key) {
+bool Movie::applyEditableKey(int key, int modifiers) {
     if (editableTextAssets.isEmpty())
         return false;
     const auto id = *editableTextAssets.cbegin();
     auto value = textContent.value(id);
-    if (key == 8) {
-        if (value.isEmpty())
-            return true;
-        value.chop(1);
+    const auto length = int(value.size());
+    auto cursor = std::clamp(editableTextCursors.value(id, length), 0, length);
+    if (key == 37) {
+        cursor = std::max(0, cursor - 1);
+    } else if (key == 39) {
+        cursor = std::min(length, cursor + 1);
+    } else if (key == 36) {
+        cursor = 0;
+    } else if (key == 35) {
+        cursor = length;
+    } else if (key == 8) {
+        if (cursor > 0) {
+            value.remove(cursor - 1, 1);
+            --cursor;
+        }
+    } else if (key == 46) {
+        if (cursor < length)
+            value.remove(cursor, 1);
     } else if (key == 13) {
-        value.append('\n');
+        value.insert(cursor, '\n');
+        ++cursor;
     } else if (key >= 32 && key <= 126) {
-        value.append(QChar(ushort(key)));
+        value.insert(cursor, QChar(ushort(key)));
+        ++cursor;
     } else {
         return false;
     }
+    Q_UNUSED(modifiers);
     textContent.insert(id, value);
+    editableTextCursors.insert(id, cursor);
     invalidatePlacementCache();
     return true;
 }

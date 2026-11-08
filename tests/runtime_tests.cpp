@@ -2812,6 +2812,11 @@ int main(int argc, char **argv) {
         s.advance(0.0);
         check(s.movie->textContent.value(31) == "Bubble Tanks",
               "Editable text backspace did not update content");
+        s.enqueueInput({"key:37", 0, 0, true});
+        s.enqueueInput({"key:8", 0, 0, true});
+        s.advance(0.0);
+        check(s.movie->textContent.value(31) == "Bubble Tans",
+              "Editable text cursor navigation did not affect backspace");
         s.open(dir + "/event-display-demo.swf");
         check(s.movie->buttonActionRecords.value(40).size() == 1 &&
                   !s.movie->render(0, {650, 550}).isNull(),
