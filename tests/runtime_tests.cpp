@@ -1897,6 +1897,11 @@ int main(int argc, char **argv) {
             QByteArray::fromHex("20430000"), // callmethod dispatch path
             QByteArray::fromHex("5f0029242a48"), // finddef lookup path
             QByteArray::fromHex("20530048"), // applytype with no parameters
+            QByteArray::fromHex("2401e048"), // esc_xelem
+            QByteArray::fromHex("2401e148"), // esc_xattr
+            QByteArray::fromHex("24015048"), // sxi1
+            QByteArray::fromHex("24ff5148"), // sxi8
+            QByteArray::fromHex("24ff5248"), // sxi16
             QByteArray::fromHex("24012402a7242a48"), // urshift
             QByteArray::fromHex("d0f52947") // verifypass compatibility marker
         };

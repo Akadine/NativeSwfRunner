@@ -3962,7 +3962,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             case 0x77: // convert_o
             case 0xe6: // convert_o (wide opcode spelling)
                 break;
+            case 0xe0: // esc_xelem (wide opcode spelling)
+            case 0xe1: // esc_xattr (wide opcode spelling)
+                stack.emplace_back(avmString(pop()));
+                break;
             case 0x78: // checkfilter
+            case 0xe7: // checkfilter (wide opcode spelling)
                 break;
             case 0x87: { // astypelate
                 const auto type = pop();
@@ -4126,6 +4131,15 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                         : AvmValue(value + delta);
                 break;
             }
+            case 0x50: // sxi1
+                stack.emplace_back(double(int32_t(avmNumber(pop())) & 1));
+                break;
+            case 0x51: // sxi8
+                stack.emplace_back(double(int8_t(uint8_t(int32_t(avmNumber(pop()))))));
+                break;
+            case 0x52: // sxi16
+                stack.emplace_back(double(int16_t(uint16_t(int32_t(avmNumber(pop()))))));
+                break;
             case 0x96: // not
                 stack.emplace_back(!avmTruthy(pop()));
                 break;
