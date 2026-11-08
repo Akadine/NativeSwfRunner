@@ -30,6 +30,7 @@ Verified baseline
 [x] PlaceObject3 surface and visibility flags are decoded, retained, visibility is honored by display rendering and hit testing; reserved bits remain diagnosed.
 [x] Button2 records with unknown producer filter kinds retain their decoded state geometry and stop at an opaque bounded filter tail; known filters continue through the normal parser.
 [x] Button2 filter-list overflow, invalid convolution dimensions, and truncated known filter payloads now preserve the decoded state header and stop at an opaque bounded tail.
+[x] Oversized Button2 gradient color tables now preserve the decoded state header and stop at an opaque bounded tail.
 [x] Save states restore timeline/session settings, AVM heaps, display state, timers, pending events, input, random state, event targets, editable text, and sound metadata.
 [x] Generated fixtures and regression tests cover parsing, AVM1/AVM2, display/input/events/buttons/text/images/sound/filters/assets, morphs, save states, streamed payloads, resolver behavior, and Bubble Tanks launcher checkpoints.
 [x] Bubble Tanks regression discovery follows the reorganized local `SWF GAMES/Bubble Tanks` archive path, with the legacy `SWFs` path retained as a fallback.
@@ -70,6 +71,7 @@ Remaining test work
 [x] Add a PlaceObject3 surface/visibility fixture and regression assertion.
 [x] Add a Button2 unknown-filter fixture and regression assertion.
 [x] Add a Button2 filter-overflow fixture and regression assertion.
+[x] Add a Button2 color-table overflow fixture and regression assertion.
 [ ] Add regression fixtures for each newly supported AVM2 method, SWF tag, built-in, and startup/probe recovery.
 [x] Rescan the complete local archive after nested-label recovery; the snapshot retained 76 unterminated-string diagnostics and 732 bounded root-recovery diagnostics for follow-up.
 [ ] Rescan the complete local archive after each subsequent runtime cluster and update this section's counts.

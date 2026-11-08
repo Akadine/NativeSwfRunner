@@ -319,8 +319,12 @@ static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool b
                         bytes = 29; // bevel
                     else if (kind == 4 || kind == 5) {
                         const auto colors = r.u8();
-                        if (colors > 32)
-                            fail("button filter color count exceeds bound");
+                        if (colors > 32) {
+                            Logger::global().scoped("movie.button").debug(
+                                "button filter color count exceeds bound; retaining opaque tail");
+                            records.push_back(record);
+                            return records;
+                        }
                         bytes = 22 + qsizetype(colors) * 5;
                     } else if (kind == 6) {
                         const auto columns = r.u8();

@@ -556,6 +556,12 @@ button2_filter_overflow = (bytes([0x1f]) + u16(1) + u16(1) + matrix(0, 0) + byte
               tag(34, u16(105) + bytes([0]) + u16(len(button2_filter_overflow)) +
                   button2_filter_overflow + u16(0)) +
               tag(26, bytes([6]) + u16(1) + u16(105) + matrix(2000, 2000)) + tag(1))))
+button2_color_overflow = (bytes([0x1f]) + u16(1) + u16(1) + matrix(0, 0) + bytes([1, 4, 33]))
+(out/'button2-color-overflow-demo.swf').write_bytes(
+    swf(movie(tag(32, square()) +
+              tag(34, u16(106) + bytes([0]) + u16(len(button2_color_overflow)) +
+                  button2_color_overflow + u16(0)) +
+              tag(26, bytes([6]) + u16(1) + u16(106) + matrix(2000, 2000)) + tag(1))))
 # A producer-specific truncated tail must not discard a valid preceding state.
 button2_partial_tail = (tag(34, u16(102) + bytes([0]) +
                              u16(len(button2_state_record) + 1) +

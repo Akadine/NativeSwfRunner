@@ -2643,6 +2643,10 @@ int main(int argc, char **argv) {
         check(s.movie->buttonRecords.value(105).size() == 1 &&
                   s.movie->buttonHitCharacter(105) == 1,
               "Button2 filter-list overflow discarded a valid state record");
+        s.open(dir + "/button2-color-overflow-demo.swf");
+        check(s.movie->buttonRecords.value(106).size() == 1 &&
+                  s.movie->buttonHitCharacter(106) == 1,
+              "Button2 color-table overflow discarded a valid state record");
         s.open(dir + "/button2-partial-tail-demo.swf");
         check(s.movie->buttonRecords.value(102).size() == 1 &&
                   s.movie->buttonHitCharacter(102) == 1,
