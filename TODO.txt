@@ -55,6 +55,7 @@ Verified baseline
 [x] Button2 conditioned action records preserve encoded order, so multiple matching transitions execute deterministically in source order; a two-record ordering fixture covers this behavior.
 [x] DefineText glyph runs are retained and resolved after the complete tag stream, so embedded DefineFont/DefineFontInfo metadata that appears later still supplies character codes; a late-definition fixture covers the ordering edge case.
 [x] DefineFont2 glyph outline recovery retries the bounded producer-specific offset-table convention when canonical offsets fail, with a positive alternate-offset fixture and malformed-offset diagnostics retained.
+[x] Static DefineText fallback diagnostics now identify the text and font character IDs, making malformed or missing embedded outlines actionable without changing fallback rendering.
 
 Archive scan findings (2,124 local SWFs)
 --------------------------------------
@@ -106,7 +107,7 @@ Next Step
 ---------
 The next runtime target is reducing static DefineText glyph fallback in the
 archive by recovering additional malformed glyph shape streams while
-preserving explicit diagnostics for fonts that remain invalid.
+preserving explicit, asset-specific diagnostics for fonts that remain invalid.
 
 Validation command
 ------------------

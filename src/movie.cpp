@@ -1513,7 +1513,10 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             assets.push_back({id, "Text", textContent.value(id)});
             if (textGlyphs.value(id).isEmpty() ||
                 fontGlyphPaths.value(textFontIds.value(id)).isEmpty())
-                warning("Static text rendering uses glyph fallback when outlines are unavailable");
+                warning(QString("Static text rendering uses glyph fallback when outlines are unavailable "
+                                "(text %1, font %2)")
+                            .arg(id)
+                            .arg(textFontIds.value(id)));
             continue;
         }
         if (code == 7 || code == 34 || code == 11 || code == 33 || code == 37) {
@@ -1679,7 +1682,22 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 }
                 try {
                     Reader glyphReader(t.data.mid(begin, next - begin));
-                    paths.push_back(parseGlyphPath(glyphReader));
+                    auto path = parseGlyphPath(glyphReader);
+                    if (path.isEmpty()) {
+                        const auto alternateBegin = offsetTableStart + qsizetype(offsets[i]);
+                        const auto alternateNext = i + 1 < glyphCount
+                                                       ? offsetTableStart + qsizetype(offsets[i + 1])
+                                                       : codeTableA;
+                        if (alternateBegin >= shapeBase && alternateBegin <= alternateNext &&
+                            alternateNext <= t.data.size()) {
+                            Reader alternate(t.data.mid(alternateBegin,
+                                                         alternateNext - alternateBegin));
+                            auto alternatePath = parseGlyphPath(alternate);
+                            if (!alternatePath.isEmpty())
+                                path = std::move(alternatePath);
+                        }
+                    }
+                    paths.push_back(std::move(path));
                 } catch (const std::exception &e) {
                     // A few exporters encode glyph offsets relative to the
                     // offset-table start instead of the shape-table start.
