@@ -53,6 +53,7 @@ Verified baseline
 [x] DefineEditText fields with valid bounds render through the native fallback and accept focus, keyboard, Unicode, multiline, password, read-only, max-length, selection, submission, and save-state input; incomplete fields retain explicit diagnostics.
 [x] Static DefineText fields render through embedded outlines, bounded missing-glyph outlines, or host-font fallback without a false partial-implementation warning; embedded-font omissions remain explicit diagnostics.
 [x] Legacy and Button2 records remain usable when producers omit the trailing record terminator or encode a zero action offset; action-only payloads retain bounded diagnostics.
+[x] Button2 keyboard condition matches now drive down/up visual states on key press/release while preserving filtered action dispatch.
 
 Archive scan findings (4,589 local SWFs)
 ----------------------------------------
@@ -120,6 +121,7 @@ Remaining test work
 [x] Add EditText rendering/input regression coverage, including valid-field warning suppression and malformed-field diagnostics.
 [x] Add static DefineText regression coverage proving content retention, fallback rendering, and suppression of the obsolete partial-rendering warning.
 [x] Add legacy unterminated-record and zero-offset Button2 regression coverage while retaining action-only negative behavior.
+[x] Add Button2 keyboard visual-state regression coverage for matching key conditions.
 
 Quality of life work
 --------------------

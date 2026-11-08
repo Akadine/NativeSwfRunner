@@ -3242,6 +3242,15 @@ int main(int argc, char **argv) {
                   s.movie->buttonActionSets.value(24).front().keyCode == 65 &&
                   s.movie->buttonActionSets.value(24).front().conditionFlags != 0,
               "DefineButton2 key condition mask or key code was not decoded");
+        s.resume();
+        s.enqueueInput({"key:65", 0, 0, true});
+        s.advance(0.0);
+        check(s.movie->buttonVisualState(24) == 4,
+              "DefineButton2 key press did not select the down visual state");
+        s.enqueueInput({"key:65", 0, 0, false});
+        s.advance(0.0);
+        check(s.movie->buttonVisualState(24) == 1,
+              "DefineButton2 key release did not restore the up visual state");
         s.open(dir + "/button2-rollover-condition-demo.swf");
         check(!s.movie->buttonActionSets.value(25).isEmpty() &&
                   (s.movie->buttonActionSets.value(25).front().eventFlags & 16u),

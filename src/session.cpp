@@ -608,18 +608,23 @@ void Session::advance(double seconds) {
             if (event.type.startsWith("key:") && movie) {
                 bool parsed = false;
                 const auto keyCode = event.type.mid(4).toInt(&parsed);
-                if (parsed && event.pressed)
+                if (parsed)
                     for (auto it = movie->buttonActionSets.cbegin();
-                         it != movie->buttonActionSets.cend(); ++it)
+                         it != movie->buttonActionSets.cend(); ++it) {
+                        bool matched = false;
                         for (const auto &set : it.value()) {
                             if (!buttonConditionMatches(set, 2u) ||
                                 (set.keyCode >= 0 && set.keyCode != keyCode))
                                 continue;
-                            if (!executeActionRecords(set.records))
+                            matched = true;
+                            if (event.pressed && !executeActionRecords(set.records))
                                 Logger::global().scoped("avm1.button").debug(
                                     "key button action execution stopped for asset " +
                                     std::to_string(it.key()));
                         }
+                        if (matched)
+                            movie->setButtonVisualState(it.key(), event.pressed ? 4 : 1);
+                    }
             }
             for (const auto &runtime : avm2Runtimes) {
                 const std::vector<double> args{double(event.x), double(event.y),

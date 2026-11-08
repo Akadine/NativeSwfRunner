@@ -221,6 +221,7 @@ struct Movie {
     uint16_t buttonStateCharacter(uint16_t buttonId, uint8_t stateMask) const;
     uint16_t buttonHitCharacter(uint16_t buttonId) const;
     void setButtonVisualState(uint16_t buttonId, uint8_t stateMask) const;
+    uint8_t buttonVisualState(uint16_t buttonId) const { return buttonVisualStates.value(buttonId, 1); }
     void setAllButtonVisualStates(uint8_t stateMask) const;
     uint16_t buttonAtPoint(uint64_t tick, QPointF point, QSize size) const;
     QVector<QByteArray> frameScriptsAt(uint64_t frame) const;
