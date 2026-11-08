@@ -9,6 +9,7 @@ Verified baseline
 -----------------
 [x] SWF parsing and rendering cover bounded FWS/CWS/ZWS input, nested timelines, masks, transforms, blend modes, bitmap/JPEG assets, gradients, morphs, fonts, static/editable text, metadata, malformed-input recovery, and fallback diagnostics.
 [x] AVM1 and AVM2 execution provide bounded interpreter coverage for control flow, calls, scopes, traits/inheritance, exceptions, events, frame startup, timers, collections, JSON/XML, display APIs, numeric/conversion/comparison operations, callback dispatch, and offline legacy navigation/network/timeline synchronization actions. Native compilation is retained for valid numeric methods; interpreted fallback and explicit diagnostics cover unsupported signatures and undefined opcodes.
+[x] AVM1 `StoreRegister` (0x87) and register-valued `Push` entries are bounded to 256 slots, with constant-pool/strict-mode compatibility no-ops and regression coverage.
 [x] AVM2 `in` (0xb4) has a positive object-property regression covering its object/name stack order; the wide compatibility alias remains covered.
 [x] AVM2 `in` checks both ordinary properties and typed Dictionary keys, preserving the original key value before string coercion with regression coverage.
 [x] AVM2 `deletepropertylate` removes ordinary properties and matching typed Dictionary entries, with regression coverage.

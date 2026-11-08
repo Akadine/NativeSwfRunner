@@ -283,6 +283,7 @@ bool Session::runFrameScript(uint64_t frame) {
 bool Session::executeActionRecords(const QVector<ActionRecord> &records) {
     qsizetype index = 0;
     std::vector<AvmValue> stack;
+    std::vector<AvmValue> registers(256);
     const auto pop = [&]() {
         if (stack.empty())
             throw std::runtime_error("AVM1 stack underflow");
@@ -350,6 +351,10 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records) {
                                      (uint32_t(uint8_t(payload[pos + 3])) << 24);
                     pos += 4;
                     stack.push_back(double(int32_t(value)));
+                } else if (type == 4) {
+                    if (pos >= payload.size())
+                        return false;
+                    stack.push_back(registers[uint8_t(payload[pos++])]);
                 } else {
                     return false;
                 }
@@ -367,6 +372,14 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records) {
                 return false;
             tick = uint64_t(uint8_t(payload[0])) | (uint64_t(uint8_t(payload[1])) << 8);
             fractional = 0;
+            break;
+        case 0x87: // storeRegister: retain the value on the stack per AVM1
+            if (payload.size() != 1 || stack.empty())
+                return false;
+            registers[uint8_t(payload[0])] = stack.back();
+            break;
+        case 0x88: // constantPool: literal pool is not needed by this subset
+        case 0x89: // strictMode: execution is always strict and bounded here
             break;
         case 0x83: // getURL: preserve offline behavior without network access
             Logger::global().scoped("avm1").debug("ignored offline GetURL action");

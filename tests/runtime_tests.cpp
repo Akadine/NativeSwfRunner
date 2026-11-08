@@ -2778,6 +2778,15 @@ int main(int argc, char **argv) {
                       nsr::ActionRecord{0x8a, QByteArrayLiteral("\0\0\0")},
                       nsr::ActionRecord{0x8d, QByteArrayLiteral("\0")}}),
                   "Offline AVM1 navigation/network synchronization actions were rejected");
+            nsr::ActionRecord pushNumber{0x96, QByteArray::fromHex("072a000000")};
+            nsr::ActionRecord storeRegister{0x87, QByteArray::fromHex("03")};
+            nsr::ActionRecord pushName{0x96, QByteArrayLiteral("\0REG\0")};
+            nsr::ActionRecord pushRegister{0x96, QByteArray::fromHex("0403")};
+            nsr::ActionRecord setVariable{0x1d, QByteArray{}};
+            check(actionSession.executeActionRecords(
+                      {pushNumber, storeRegister, pushName, pushRegister, setVariable}) &&
+                      nsr::avmNumber(actionSession.avm1GlobalProperty("REG")) == 42.,
+                  "AVM1 StoreRegister/Push register actions were rejected");
         }
         s.open(dir + "/text-placeholder-demo.swf");
         check(!s.playable && s.paused &&
