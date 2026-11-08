@@ -4229,6 +4229,30 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     stack.emplace_back(std::fmod(avmNumber(lhs), avmNumber(rhs)));
                 break;
             }
+            case 0xb5:
+            case 0xb6:
+            case 0xb7:
+            case 0xb8:
+            case 0xb9: { // ES4 numeric operations with number context
+                Reader reader(body.code.mid(pc));
+                reader.var();
+                pc += reader.pos;
+                const auto rhs = avmNumber(pop());
+                const auto lhs = avmNumber(pop());
+                double value = 0.;
+                if (op == 0xb5)
+                    value = lhs + rhs;
+                else if (op == 0xb6)
+                    value = lhs - rhs;
+                else if (op == 0xb7)
+                    value = lhs * rhs;
+                else if (op == 0xb8)
+                    value = lhs / rhs;
+                else
+                    value = std::fmod(lhs, rhs);
+                stack.emplace_back(value);
+                break;
+            }
             case 0x70: // negate
                 stack.emplace_back(-avmNumber(pop()));
                 break;

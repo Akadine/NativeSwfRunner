@@ -1937,6 +1937,11 @@ int main(int argc, char **argv) {
             QByteArray::fromHex("f20048"), // bkptline metadata
             QByteArray::fromHex("f348"), // timestamp metadata marker
             QByteArray::fromHex("24008f0048"), // negate_p number-context fallback
+            QByteArray::fromHex("24012402b50048"), // add_p
+            QByteArray::fromHex("24012402b60048"), // subtract_p
+            QByteArray::fromHex("24012402b70048"), // multiply_p
+            QByteArray::fromHex("24012402b80048"), // divide_p
+            QByteArray::fromHex("24012402b90048"), // modulo_p
             QByteArray::fromHex("9401d148"), // standard declocal
             QByteArray::fromHex("242a9548"), // typeof
             QByteArray::fromHex("204b0000"), // callsuperid dispatch path

@@ -17,6 +17,7 @@ Verified baseline
 [x] AVM2 `debugline` (0xf0), `debugfile` (0xf1), and `bkptline` (0xf2) now consume metadata operands safely with interpreter fallback coverage.
 [x] AVM2 `timestamp` (0xf3) debugger marker now executes as a bounded no-op with interpreter fallback coverage.
 [x] AVM2 `negate_p` (0x8f) now consumes its number-context operand and negates the stack value with interpreter fallback coverage.
+[x] AVM2 ES4 numeric `add_p` through `modulo_p` (0xb5–0xb9) now consume number-context operands and execute bounded arithmetic with interpreter fallback coverage.
 [x] AVM1 `StoreRegister` (0x87) and register-valued `Push` entries are bounded to 256 slots, with constant-pool/strict-mode compatibility no-ops and regression coverage.
 [x] AVM2 `in` (0xb4) has a positive object-property regression covering its object/name stack order; the wide compatibility alias remains covered.
 [x] AVM2 `in` checks both ordinary properties and typed Dictionary keys, preserving the original key value before string coercion with regression coverage.
