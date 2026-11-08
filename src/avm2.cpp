@@ -3978,7 +3978,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             case 0x92:   // inclocal
             case 0x93:   // declocal
             case 0x94:   // inclocal_i
-            case 0x95: { // declocal_i
+            case 0x95:   // declocal_i
+            case 0xc2: { // inclocal_i (standard extended opcode)
                 Reader reader(body.code.mid(pc));
                 const auto index = reader.var();
                 pc += reader.pos;
@@ -3990,7 +3991,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                              .arg(locals.size()));
                 const auto value = avmNumber(local(index));
                 const auto integer = op >= 0x94;
-                const auto delta = (op == 0x92 || op == 0x94) ? 1. : -1.;
+                const auto delta = (op == 0x92 || op == 0x94 || op == 0xc2) ? 1. : -1.;
                 locals[index] = integer ? AvmValue(double(int32_t(value) + int32_t(delta)))
                                         : AvmValue(value + delta);
                 break;

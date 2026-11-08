@@ -885,13 +885,13 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
                 // Keep the fallback matrix aligned with the interpreter's
                 // implemented opcode cases. These operations are valid AVM2
                 // but are intentionally outside the compact LLVM lowering.
-                static constexpr std::array<uint8_t, 52> interpreterOnly = {
+                static constexpr std::array<uint8_t, 53> interpreterOnly = {
                     0x04, 0x05, 0x06, 0x07, 0x08, 0x0a, 0x0b, 0x1b, 0x1c, 0x1d,
                     0x1f, 0x20, 0x21, 0x22, 0x23, 0x2c, 0x32, 0x33, 0x35, 0x38,
                     0x39, 0x3a, 0x3b, 0x3d, 0x40, 0x41, 0x42, 0x45, 0x49, 0x4a,
                     0x4e, 0x55, 0x56, 0x57, 0x58, 0x5b, 0x5d, 0x5e, 0x60, 0x61,
                     0x64, 0x65, 0x68, 0x6a, 0x6c, 0x6d, 0x6e, 0x6f, 0x77, 0x86,
-                    0x92, 0x94};
+                    0x92, 0x94, 0xc2};
                 bool interpreterOnlyOpcode = false;
                 const auto opcodeMarkerPos = reason.indexOf("opcode 0x");
                 if (opcodeMarkerPos >= 0) {

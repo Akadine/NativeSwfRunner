@@ -298,6 +298,11 @@ int main(int argc, char **argv) {
             legacyAddBody.code = QByteArray::fromHex("242a242b9f48");
             check(nsr::avmNumber(argumentsInterpreter.run(legacyAddBody)) == -1.,
                   "AVM2 opcode 0x9f integer subtract did not execute");
+            nsr::Body incrementLocalBody;
+            incrementLocalBody.locals = 2;
+            incrementLocalBody.code = QByteArray::fromHex("c201d148");
+            check(nsr::avmNumber(argumentsInterpreter.run(incrementLocalBody, {3.})) == 4.,
+                  "AVM2 opcode 0xc2 inclocal_i did not execute");
             legacyAddBody.code = QByteArray::fromHex("24082401a648");
             check(nsr::avmNumber(argumentsInterpreter.run(legacyAddBody)) == 4.,
                   "AVM2 opcode 0xa6 right shift did not execute");
