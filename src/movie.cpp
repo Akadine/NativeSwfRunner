@@ -778,6 +778,8 @@ bool Movie::applyEditableKey(int key, int modifiers) {
     Q_UNUSED(modifiers);
     if (editableTextAssets.isEmpty())
         return false;
+    if (!editableTextTarget && !editableTextBounds.isEmpty())
+        return false;
     const auto id = editableTextTarget && editableTextAssets.contains(editableTextTarget)
                         ? editableTextTarget
                         : *editableTextAssets.cbegin();
@@ -794,6 +796,8 @@ bool Movie::applyEditableKey(int key, int modifiers) {
 bool Movie::applyEditableText(const QString &value) {
     if (editableTextAssets.isEmpty())
         return false;
+    if (!editableTextTarget && !editableTextBounds.isEmpty())
+        return {};
     const auto id = editableTextTarget && editableTextAssets.contains(editableTextTarget)
                         ? editableTextTarget
                         : *editableTextAssets.cbegin();
@@ -807,6 +811,8 @@ bool Movie::applyEditableText(const QString &value) {
 
 QString Movie::takeEditableSubmission() {
     if (editableTextAssets.isEmpty())
+        return {};
+    if (!editableTextTarget && !editableTextBounds.isEmpty())
         return {};
     const auto id = editableTextTarget && editableTextAssets.contains(editableTextTarget)
                         ? editableTextTarget

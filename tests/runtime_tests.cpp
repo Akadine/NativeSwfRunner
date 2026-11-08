@@ -2846,6 +2846,7 @@ int main(int argc, char **argv) {
               "Editable text submission was not retained for runtime consumers");
         s.open(dir + "/edit-text-demo.swf");
         s.resume();
+        s.enqueueInput({"mouse", 110, 110, true});
         s.enqueueInput({"text:é界", 0, 0, true});
         s.advance(0.0);
         check(s.movie->textContent.value(31) == "Bubble Tanksé界",
