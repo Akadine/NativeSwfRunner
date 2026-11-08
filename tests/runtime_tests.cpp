@@ -2871,7 +2871,9 @@ int main(int argc, char **argv) {
               "Recoverable morph edge padding was not decoded as a contour");
         s.open(dir + "/morph-malformed-edge-demo.swf");
         check(!s.playable && s.paused &&
-                  s.movie->warnings.join(" ").contains("Morph-shape interpolation unavailable"),
+                  s.movie->warnings.join(" ").contains("Morph-shape interpolation unavailable") &&
+                  s.movie->morphBounds.contains(20) &&
+                  s.movie->assets.back().detail == "bounds fallback",
               "Malformed morph edge offset was not diagnosed safely");
         s.open(dir + "/interactive-placeholder-demo.swf");
         check(!s.playable && s.paused &&

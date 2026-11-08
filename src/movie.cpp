@@ -1774,6 +1774,13 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 if (!morphEdges.contains(id))
                     warning("Morph-shape interpolation uses bounds fallback; edge interpolation remains limited");
             } catch (const std::exception &e) {
+                // The bounds and character identity are still valid even
+                // when one edge stream is malformed. Preserve a placeholder
+                // asset so placements can render through the deterministic
+                // bounds fallback while retaining the hard diagnostic.
+                placeholders.insert(id);
+                textAssets.insert(id, QStringLiteral("MorphShape"));
+                assets.push_back({id, "MorphShape", "bounds fallback"});
                 warning(QString("Morph-shape interpolation unavailable for %1: %2")
                             .arg(id)
                             .arg(e.what()));
