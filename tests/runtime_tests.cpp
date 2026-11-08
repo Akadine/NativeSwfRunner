@@ -2803,6 +2803,15 @@ int main(int argc, char **argv) {
         check(s.movie->textContent.value(31) == "Bubble Tanks" &&
                   s.movie->warnings.join(" ").contains("EditText rendering"),
               "Editable text fixture content was not extracted");
+        s.resume();
+        s.enqueueInput({"key:33", 0, 0, true});
+        s.advance(0.0);
+        check(s.movie->textContent.value(31) == "Bubble Tanks!",
+              "Editable text did not accept printable focused input");
+        s.enqueueInput({"key:8", 0, 0, true});
+        s.advance(0.0);
+        check(s.movie->textContent.value(31) == "Bubble Tanks",
+              "Editable text backspace did not update content");
         s.open(dir + "/event-display-demo.swf");
         check(s.movie->buttonActionRecords.value(40).size() == 1 &&
                   !s.movie->render(0, {650, 550}).isNull(),

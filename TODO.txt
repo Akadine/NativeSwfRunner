@@ -60,6 +60,7 @@ Verified baseline
 [x] Static DefineText mixed runs retain embedded outlines for available glyphs and draw fallback glyphs only for missing entries, preserving advances and avoiding dropped characters.
 [x] Static DefineText fallback diagnostics now include the number of missing glyphs per text/font asset, making partial embedded-font failures measurable without changing rendering behavior.
 [x] Movie exposes a reusable missingTextGlyphCount helper so static rendering diagnostics and future editable-text paths share identical per-glyph availability rules.
+[x] DefineEditText fields are tracked as editable assets and accept focused printable, Enter, and Backspace key input through Session, with regression coverage for content mutation.
 
 Archive scan findings (2,124 local SWFs)
 --------------------------------------
@@ -109,9 +110,8 @@ Follow these instructions each run:
 
 Next Step
 ---------
-The next runtime target is reducing static DefineText glyph fallback in the
-archive by recovering additional malformed glyph shape streams while
-preserving explicit, asset-specific diagnostics for fonts that remain invalid.
+The next runtime target is completing DefineEditText focus, selection, and
+field-specific keyboard semantics beyond the initial focused text mutation.
 
 Validation command
 ------------------

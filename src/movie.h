@@ -94,6 +94,7 @@ struct Movie {
     static QVector<ActionRecord> decodeActionRecords(const QByteArray &bytes);
     void resolveStaticTextGlyphs();
     unsigned missingTextGlyphCount(uint16_t textId) const;
+    bool applyEditableKey(int key);
     QString path;
     QByteArray hash;
     flashlite::Swf swf;
@@ -109,6 +110,7 @@ struct Movie {
     QVector<Sound> streamSounds;
     QMap<uint16_t, QString> textAssets;
     QMap<uint16_t, QString> textContent;
+    QSet<uint16_t> editableTextAssets;
     QMap<uint16_t, QString> fontNames;
     QMap<uint16_t, QByteArray> fontAlignZones;
     QMap<uint16_t, QByteArray> font4Data;

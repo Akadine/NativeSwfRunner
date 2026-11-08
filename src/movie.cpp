@@ -774,6 +774,27 @@ unsigned Movie::missingTextGlyphCount(uint16_t textId) const {
     return missing;
 }
 
+bool Movie::applyEditableKey(int key) {
+    if (editableTextAssets.isEmpty())
+        return false;
+    const auto id = *editableTextAssets.cbegin();
+    auto value = textContent.value(id);
+    if (key == 8) {
+        if (value.isEmpty())
+            return true;
+        value.chop(1);
+    } else if (key == 13) {
+        value.append('\n');
+    } else if (key >= 32 && key <= 126) {
+        value.append(QChar(ushort(key)));
+    } else {
+        return false;
+    }
+    textContent.insert(id, value);
+    invalidatePlacementCache();
+    return true;
+}
+
 Timeline Movie::parseTags(Reader &r, unsigned recursion) {
     if (recursion > 64)
         fail("Sprite nesting limit exceeded");
@@ -1541,6 +1562,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                                                    : "Text";
             textAssets.insert(id, QString::fromLatin1(kind));
             if (code == 37) {
+                editableTextAssets.insert(id);
                 // DefineEditText stores its optional initial text as a
                 // NUL-terminated UTF-8 string near the end of the tag. Keep
                 // printable candidates so editable fields render useful
