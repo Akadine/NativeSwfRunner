@@ -1879,7 +1879,9 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 if (hasTextOffset)
                     textOffsets.insert(id, textOffset);
             } catch (const std::exception &e) {
-                warning(QString("DefineText %1 decode failed: %2").arg(id).arg(e.what()));
+                Logger::global().scoped("movie.text").warn(
+                    "DefineText " + std::to_string(id) + " decode failed: " +
+                    std::string(e.what()));
             }
             assets.push_back({id, "Text", textContent.value(id)});
             // Missing embedded outlines receive bounded deterministic paths in

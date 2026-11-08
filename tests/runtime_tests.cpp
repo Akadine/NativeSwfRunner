@@ -3118,6 +3118,9 @@ int main(int argc, char **argv) {
                   !s.movie->textContent.value(51).contains(QChar(0x25a1)) &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "DefineText preceding its embedded font was not resolved after parsing");
+        s.open(dir + "/text-truncated-fallback-demo.swf");
+        check(s.playable && !s.movie->render(0, {650, 550}).isNull(),
+              "Truncated DefineText did not use bounded fallback rendering");
         s.open(dir + "/embedded-font-alternate-offset-demo.swf");
         check(s.movie->fontGlyphPaths.value(54).size() == 1 &&
                   !s.movie->fontGlyphPaths.value(54).value(0).isEmpty() &&

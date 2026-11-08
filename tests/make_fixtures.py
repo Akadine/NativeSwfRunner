@@ -663,6 +663,10 @@ missing_text = (u16(63) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([1, 8, 8
 (out/'embedded-font-late-definition-demo.swf').write_bytes(
     swf(movie(tag(11, define_text) + tag(48, define_font2) +
            tag(26, bytes([6]) + u16(1) + u16(51) + matrix(2000, 2000)) + tag(1))))
+# A truncated DefineText payload keeps its character identity and remains
+# renderable through the bounded fallback path instead of aborting the movie.
+(out/'text-truncated-fallback-demo.swf').write_bytes(
+    swf(movie(tag(11, define_text[:-2]) + tag(1))))
 # Display/event fixture combines a button tag with nested display content.
 event_display_demo = (tag(9, bytes([24, 34, 52])) + tag(7, u16(40) + bytes([6, 0])) +
                       tag(32, square()) + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))

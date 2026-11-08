@@ -17,17 +17,18 @@ The latest completed local snapshot contains 4,589 SWFs:
 
 | Result | Count |
 | --- | ---: |
-| Playable | 333 |
-| Timeline-only | 906 |
-| Inspect error | 1,993 |
-| Timeout | 1,357 |
+| Playable | 334 |
+| Timeline-only | 895 |
+| Inspect error | 1,985 |
+| Timeout | 1,375 |
 
 The 1.5-second bounded scan found one rejected AVM2 method for a malformed
 variable integer; its byte offset is reported. Undefined and unsupported
 opcodes remain explicit diagnostics. No explicit ClipAction decode failures
 remain. Static DefineText, valid DefineEditText fields, bounded empty Button2
 placeholders, and large-movie degraded nested-sprite recovery emit no partial
-implementation warnings. Unsupported morph fill styles now retain edge topology
+implementation warnings. Malformed DefineText payloads use bounded fallback
+rendering with scoped diagnostics. Unsupported morph fill styles now retain edge topology
 with deterministic solid fallback palettes. Large AVM2 movies also use bounded
 fallback rendering
 for unresolved display/bitmap references and invalid optional bitmap payloads.
