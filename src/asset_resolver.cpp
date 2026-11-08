@@ -62,13 +62,31 @@ AssetResolveResult AssetResolver::resolve(const QString &requested, const QStrin
         if (fetcher)
             data = fetcher(candidate, options, error);
         else if (!candidate.remote) {
-            QFile file(candidate.location);
-            if (!file.open(QIODevice::ReadOnly)) {
-                error = file.errorString();
-            } else if (file.size() > options.maxBytes) {
-                error = QStringLiteral("resource exceeds size limit");
+            if (options.enforceAssetRoot && !assetRoot.isEmpty()) {
+                const auto root = QDir(assetRoot).absolutePath();
+                const auto filePath = QFileInfo(candidate.location).absoluteFilePath();
+                const auto prefix = root.endsWith(QDir::separator()) ? root : root + QDir::separator();
+                if (filePath != root && !filePath.startsWith(prefix)) {
+                    error = QStringLiteral("resource escapes asset root");
+                } else {
+                    QFile file(candidate.location);
+                    if (!file.open(QIODevice::ReadOnly)) {
+                        error = file.errorString();
+                    } else if (file.size() > options.maxBytes) {
+                        error = QStringLiteral("resource exceeds size limit");
+                    } else {
+                        data = file.readAll();
+                    }
+                }
             } else {
-                data = file.readAll();
+                QFile file(candidate.location);
+                if (!file.open(QIODevice::ReadOnly)) {
+                    error = file.errorString();
+                } else if (file.size() > options.maxBytes) {
+                    error = QStringLiteral("resource exceeds size limit");
+                } else {
+                    data = file.readAll();
+                }
             }
         } else {
             QNetworkAccessManager manager;

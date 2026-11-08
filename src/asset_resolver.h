@@ -20,6 +20,7 @@ struct AssetResolveOptions {
     int maxRedirects = 3;
     bool useCache = false;
     QString cacheDirectory;
+    bool enforceAssetRoot = false;
 };
 struct AssetResolveResult {
     bool ok = false;

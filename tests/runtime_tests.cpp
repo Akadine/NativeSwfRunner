@@ -46,6 +46,12 @@ int main(int argc, char **argv) {
             check(local.size() == 1 && !local.front().remote &&
                       local.front().location == "/tmp/movie/data/config.json",
                   "Local asset candidate planning failed");
+            nsr::AssetResolveOptions rootOptions;
+            rootOptions.enforceAssetRoot = true;
+            const auto escaped = nsr::AssetResolver::resolve("/etc/passwd", "/tmp/movie",
+                                                              rootOptions);
+            check(!escaped.ok && escaped.error.contains("resource escapes asset root"),
+                  "Asset resolver allowed a path outside the SWF root");
             const auto disabled = nsr::AssetResolver::resolve(
                 "https://game.example/assets/config.json", "/tmp/movie");
             check(!disabled.ok && disabled.error == "network fallback disabled" &&
@@ -1390,6 +1396,7 @@ int main(int argc, char **argv) {
             nestedContent->set("scaleX", .5);
             nestedContent->set("scaleY", .75);
             nestedContent->set("alpha", .5);
+            nestedContent->set("depth", -4.);
             nestedContent->set("clipX", 2.);
             nestedContent->set("clipY", 3.);
             nestedContent->set("clipWidth", 20.);
@@ -1398,6 +1405,7 @@ int main(int argc, char **argv) {
             check(nestedFrames.size() == 1 && nestedFrames.front().x == 4. &&
                       nestedFrames.front().y == 6. && nestedFrames.front().scaleX == .5 &&
                       nestedFrames.front().scaleY == .75 && nestedFrames.front().alpha == .5 &&
+                      nestedFrames.front().depth == -4 &&
                       nestedFrames.front().clip.width() == 20.,
                   "Nested Loader placement and clipping state was not retained");
             const auto nestedState = localDisplayLoaderInterpreter.snapshot();

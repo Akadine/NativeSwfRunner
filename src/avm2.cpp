@@ -970,6 +970,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 if (path.startsWith("http://") || path.startsWith("https://")) {
                     AssetResolveOptions options;
                     options.allowNetwork = networkFallbackEnabled;
+                    options.enforceAssetRoot = true;
                     const auto resolved = AssetResolver::resolve(path, assetRoot, options);
                     if (resolved.ok) {
                         stream->set("data", QString::fromUtf8(resolved.data));
@@ -1501,6 +1502,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 if (path.startsWith("http://") || path.startsWith("https://")) {
                     AssetResolveOptions options;
                     options.allowNetwork = networkFallbackEnabled;
+                    options.enforceAssetRoot = true;
                     const auto resolved = AssetResolver::resolve(path, assetRoot, options);
                     if (resolved.ok) {
                         loader->set("data", QString::fromUtf8(resolved.data));
@@ -1605,6 +1607,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 auto path = avmString(loader->get("url"));
                 AssetResolveOptions options;
                 options.allowNetwork = networkFallbackEnabled;
+                options.enforceAssetRoot = true;
                 const auto resolved = AssetResolver::resolve(path, assetRoot, options);
                 if (resolved.ok) {
                     const auto payload = AssetResolver::inspectSwfPayload(resolved.data);
@@ -1634,6 +1637,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     content->set("scaleX", 1.);
                     content->set("scaleY", 1.);
                     content->set("alpha", 1.);
+                    content->set("depth", double(nestedMovies.size()));
                     content->set("clipX", 0.);
                     content->set("clipY", 0.);
                     content->set("clipWidth", 0.);
@@ -4851,6 +4855,7 @@ QVector<NestedMovieFrame> Avm2Interpreter::nestedMovieFrames(uint64_t tick, QSiz
             frame.scaleX = std::clamp(avmNumber(target->get("scaleX")), .01, 16.);
             frame.scaleY = std::clamp(avmNumber(target->get("scaleY")), .01, 16.);
             frame.alpha = std::clamp(avmNumber(target->get("alpha")), 0., 1.);
+            frame.depth = std::clamp(int(avmNumber(target->get("depth"))), -100000, 100000);
             const auto cw = std::max(0., avmNumber(target->get("clipWidth")));
             const auto ch = std::max(0., avmNumber(target->get("clipHeight")));
             if (cw > 0. && ch > 0.)
@@ -4861,6 +4866,10 @@ QVector<NestedMovieFrame> Avm2Interpreter::nestedMovieFrames(uint64_t tick, QSiz
         }
         frames.push_back(std::move(frame));
     }
+    std::stable_sort(frames.begin(), frames.end(), [](const NestedMovieFrame &a,
+                                                       const NestedMovieFrame &b) {
+        return a.depth < b.depth;
+    });
     return frames;
 }
 

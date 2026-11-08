@@ -41,6 +41,7 @@ struct NestedMovieFrame {
     double scaleX = 1;
     double scaleY = 1;
     double alpha = 1;
+    int depth = 0;
     QRectF clip;
 };
 
