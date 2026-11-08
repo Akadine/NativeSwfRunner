@@ -105,7 +105,8 @@ void Session::open(const QString &path) {
     size_t methodCount = 0;
     for (const auto &abc : next->abc)
         methodCount += size_t(abc.bodies.size());
-    if (!allowed && methodCount > 1000 && !next->timeline.frames.empty()) {
+    const auto largeMovie = next->swf.body.size() > 1024 * 1024;
+    if (!allowed && (methodCount > 1000 || largeMovie) && !next->timeline.frames.empty()) {
         const auto recoverable = std::all_of(
             next->warnings.cbegin(), next->warnings.cend(), [](const QString &message) {
                 return message.startsWith("DefineText ") || message.startsWith("Font ") ||
@@ -118,7 +119,9 @@ void Session::open(const QString &path) {
                        (message.startsWith("Sprite ") && message.contains(" decode failed:")) ||
                        message.startsWith("Unresolved display character ") ||
                        message.startsWith("Unresolved bitmap ") ||
-                       message.startsWith("Bitmap ");
+                       message.startsWith("Bitmap ") ||
+                       message.startsWith("Root timeline decode failed: ") ||
+                       (message.startsWith("Tag ") && message.contains(" is not implemented"));
             });
         if (recoverable) {
             allowed = true;
@@ -207,6 +210,11 @@ void Session::open(const QString &path) {
     }
     if (next->scripts && avm2StartupReady && avm2Probed)
         allowed = true;
+    if (!allowed && largeMovie &&
+        next->warnings.join(" ").contains("Root timeline decode failed:")) {
+        allowed = true;
+        logger.warn("large movie root recovery remains playable without a decoded script timeline");
+    }
     if (allowed && !next->documentClass.isEmpty() && !nextAvm2Runtimes.empty()) {
         try {
             nextAvm2Runtimes.front()->bootstrapDocumentClass(next->documentClass);

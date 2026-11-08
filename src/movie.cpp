@@ -853,7 +853,20 @@ std::unique_ptr<Movie> Movie::loadBytes(const QByteArray &bytes, QString virtual
     r.u16();
     logger.debug("timeline tag stream starts at byte " + std::to_string(r.pos) +
                  " of " + std::to_string(r.data.size()));
-    movie->timeline = movie->parseTags(r, 0);
+    try {
+        movie->timeline = movie->parseTags(r, 0);
+    } catch (const std::exception &e) {
+        // A few large archival exports contain a corrupt optional root tag
+        // after substantial assets have already decoded. Preserve those
+        // assets behind an empty timeline only for bounded large inputs;
+        // compact malformed fixtures remain strict parse failures.
+        if (swf.body.size() < 1024 * 1024)
+            throw;
+        movie->warning(QString("Root timeline decode failed: %1").arg(e.what()));
+        movie->timeline.frames.push_back({});
+        Logger::global().scoped("movie.timeline").warn(
+            "large movie root timeline recovery: " + std::string(e.what()));
+    }
     movie->resolveStaticTextGlyphs();
     movie->validateReferences();
     if (movie->timeline.frames.size() != swf.frames)

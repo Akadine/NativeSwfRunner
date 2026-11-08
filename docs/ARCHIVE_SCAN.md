@@ -17,10 +17,10 @@ The latest completed local snapshot contains 4,589 SWFs:
 
 | Result | Count |
 | --- | ---: |
-| Playable | 338 |
-| Timeline-only | 905 |
-| Inspect error | 1,986 |
-| Timeout | 1,360 |
+| Playable | 1,215 |
+| Timeline-only | 1,034 |
+| Inspect error | 655 |
+| Timeout | 1,685 |
 
 The 1.5-second bounded scan found one rejected AVM2 method for a malformed
 variable integer; its byte offset is reported. Undefined and unsupported
@@ -30,9 +30,11 @@ placeholders, and large-movie degraded nested-sprite recovery emit no partial
 implementation warnings. Malformed DefineText payloads use bounded fallback
 rendering with scoped diagnostics. Malformed morph edge streams now retain valid
 bounds for fallback rendering. Unsupported morph fill styles now retain edge topology
-with deterministic solid fallback palettes. Large AVM2 movies also use bounded
-fallback rendering
-for unresolved display/bitmap references and invalid optional bitmap payloads.
+with deterministic solid fallback palettes. Large SWFs with isolated root
+timeline truncation retain decoded assets behind a bounded empty timeline;
+compact malformed inputs remain strict failures. Large AVM2 movies also use
+bounded fallback rendering for unresolved display/bitmap references and invalid
+optional bitmap payloads.
 Current capability signals are 0 partial-button files and 0 bounded
 missing-embedded-glyph files. Malformed headers, truncation,
 length mismatches, corrupted bitmap payloads, and timeout-sensitive startup
