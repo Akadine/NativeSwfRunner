@@ -72,6 +72,8 @@ uint16_t Movie::buttonAtPoint(uint64_t tick, QPointF point, QSize size) const {
             const auto &frame = timeline.frames[size_t(frameTick % timeline.frames.size())];
             for (auto it = frame.cend(); it != frame.cbegin();) {
                 --it;
+                if (!it->visible)
+                    continue;
                 if (buttonAssets.contains(it->id)) {
                     const auto hitId = buttonHitCharacter(it->id);
                     const auto shape = shapes.constFind(hitId);
