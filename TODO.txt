@@ -72,6 +72,7 @@ Verified baseline
 [x] Editable save states also preserve each field's cursor position and insert/overwrite mode, with backward-compatible value-only restoration.
 [x] Editable save states preserve the focused field target so restored keyboard input continues in the same DefineEditText instance.
 [x] DefineEditText accepts text payload input events for multi-character and Unicode insertion, routed through the reusable TextEditor.
+[x] Editable save states preserve pending Enter submissions in addition to field values, cursor positions, and editing mode.
 
 Archive scan findings (2,124 local SWFs)
 --------------------------------------

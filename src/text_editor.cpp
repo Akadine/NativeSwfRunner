@@ -8,7 +8,8 @@ void TextEditor::setValue(QString value) {
     cursorPosition = std::clamp(cursorPosition, 0, int(text.size()));
 }
 QJsonObject TextEditor::state() const {
-    return {{"value", text}, {"cursor", cursorPosition}, {"insert", overwrite}};
+    return {{"value", text}, {"cursor", cursorPosition}, {"insert", overwrite},
+            {"submission", submission}};
 }
 void TextEditor::restoreState(const QJsonObject &state) {
     if (state.value("value").isString())
@@ -16,6 +17,7 @@ void TextEditor::restoreState(const QJsonObject &state) {
     cursorPosition = std::clamp(state.value("cursor").toInt(text.size()), 0, int(text.size()));
     selectionAnchor = cursorPosition;
     overwrite = state.value("insert").toBool(false);
+    submission = state.value("submission").toString();
 }
 bool TextEditor::insertText(const QString &value) {
     if (value.isEmpty())
