@@ -55,6 +55,7 @@ Archive scan findings (4,187 local SWFs)
 [x] Missing glyphs inside otherwise usable embedded fonts receive bounded deterministic outline placeholders, while fields without glyph tables retain system-font fallback.
 [x] DefineText records retain their first explicit text color and apply it to embedded and synthetic glyph outlines during fallback rendering.
 [x] DefineText font heights are retained in twips and applied to fallback font size and synthetic outline height with bounded limits.
+[x] DefineText record X/Y offsets are retained in twips and applied to embedded and synthetic glyph-run placement.
 
 Remaining runtime work
 ----------------------
@@ -62,7 +63,7 @@ Remaining runtime work
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 4 rejected AVM2 methods in the latest scan.
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
 [x] Wire the opt-in bounded resolver backend into URLLoader, URLStream, and Loader while preserving local-first behavior and explicit offline diagnostics.
-[ ] Retain additional DefineText style records such as spacing and alignment for synthetic outlines.
+[ ] Retain DefineText alignment and spacing metadata where producer records expose it.
 [x] Harden ClipAction and button-action decoding for producer-specific condition masks; the fresh scan reported 0 explicit ClipAction decode failures (the remaining 722 partial-button diagnostics are broader behavior coverage, not condition decoding).
 [x] Add bounded interpolation for morph bitmap/gradient styles mixed with additional fills, selecting bitmap palettes only for matching edge styles and falling back to interpolated colors for other fills.
 [x] Diagnose and recover incomplete morph edge streams with a bounded 64-byte resynchronization window, without treating valid bounds as a full render.
@@ -92,6 +93,7 @@ Remaining test work
 [x] Exercise missing embedded-glyph outline synthesis through the embedded-font-missing-glyph fixture.
 [x] Exercise styled DefineText rendering through the existing static and embedded-font fixtures.
 [x] Verify DefineText font-height retention and scaled fallback rendering with the embedded-font fixture.
+[x] Verify DefineText offset-aware fallback rendering through the existing static and embedded-font fixtures.
 
 Quality of life work
 --------------------
@@ -117,8 +119,8 @@ Follow these instructions each run:
 
 Next Step
 ---------
-The next runtime target is retaining additional DefineText style records such
-as spacing and alignment for synthetic outlines.
+The next runtime target is retaining DefineText alignment and spacing metadata
+where producer records expose it.
 
 Validation command
 ------------------

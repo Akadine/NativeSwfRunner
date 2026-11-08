@@ -1691,6 +1691,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 bool hasTextColor = false;
                 double fontHeight = 11.;
                 bool hasFontHeight = false;
+                QPointF textOffset;
+                bool hasTextOffset = false;
                 QVector<uint16_t> glyphs;
                 QVector<int> advances;
                 while (t.remaining()) {
@@ -1703,10 +1705,14 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                         textColor = color(t, true);
                         hasTextColor = true;
                     }
-                    if (flags & 1)
-                        t.u16();
-                    if (flags & 2)
-                        t.u16();
+                    if (flags & 1) {
+                        textOffset.setX(double(int16_t(t.u16())) / 20.);
+                        hasTextOffset = true;
+                    }
+                    if (flags & 2) {
+                        textOffset.setY(double(int16_t(t.u16())) / 20.);
+                        hasTextOffset = true;
+                    }
                     if (flags & 8) {
                         fontHeight = std::max(1., double(t.u16()) / 20.);
                         hasFontHeight = true;
@@ -1736,6 +1742,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     textColors.insert(id, textColor);
                 if (hasFontHeight)
                     textFontHeights.insert(id, fontHeight);
+                if (hasTextOffset)
+                    textOffsets.insert(id, textOffset);
             } catch (const std::exception &e) {
                 warning(QString("DefineText %1 decode failed: %2").arg(id).arg(e.what()));
             }
@@ -2342,8 +2350,8 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
             // those coordinates and this transform places the run in the
             // same local fallback box used by the display renderer.
             QPainterPath glyphRun;
-            qreal penX = 6;
-            const qreal baseline = 18;
+            qreal penX = 6 + textOffsets.value(id).x();
+            const qreal baseline = 18 + textOffsets.value(id).y();
             const auto advances = textAdvances.value(id);
             const auto contentChars = content;
             for (int i = 0; i < embeddedGlyphs.size(); ++i) {
