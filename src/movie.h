@@ -194,6 +194,7 @@ struct Movie {
     // when no ActionScript class consumes the export so loaders can resolve
     // local resources without treating the tag as unsupported.
     QMap<uint16_t, QString> exports;
+    QMap<QString, QMap<uint16_t, QString>> imports;
     // StartSound records are timeline metadata; the runtime can consume these
     // at frame dispatch time while the parser remains independent of audio
     // backends.

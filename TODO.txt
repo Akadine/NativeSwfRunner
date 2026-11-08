@@ -17,6 +17,7 @@ Verified baseline
 [x] Save states restore session/timeline settings, AVM heaps/display state, timers, pending events, input, random state, event targets, editable text, and sound metadata.
 [x] Audio covers PCM/WAV, MP3 handoff, ADPCM conversion, concurrent channels/transforms, streamed metadata, supported Nellymoser/Speex backends, deterministic WAV fallback, and codec diagnostics; FLAC/MIDI remain deferred.
 [x] DefineVideoStream and VideoFrame metadata are retained with bounded dimensions, frame counts, and payload storage for future codec backends; unsupported video codecs remain explicit backend diagnostics.
+[x] ImportAssets2 linkage URLs and symbol names are retained for local loaders with bounded records; no remote fetch is attempted.
 [x] Bubble Tanks opens, renders, advances, accepts launcher/menu/movement/shooting input, and passes collision-safety, stage-clock, progress-save, restart, and launcher save-state checkpoints; full gameplay semantics remain outstanding.
 [x] Launcher/worker protocol, transient compilation, validated reloadable artifacts, original-SWF asset rebinding, scoped logging, inspection, benchmarking, and capability states are implemented.
 [x] PlaceObject3 metadata, filters, cache invalidation, class/image/blend ordering, AVM1 compatibility behavior, and front-end invalidation hooks are implemented.
@@ -30,6 +31,7 @@ Archive scan findings (3,745 local SWFs)
 [x] The latest scan identifies morph fallback (698 files), static text glyph fallback (661), editable-text fallback/input (594), and partial button behavior (634) as the largest actionable rendering diagnostics; the 1.5-second bounded pass timed out on 1,037 files.
 [x] The rejected-method/opcode matrix is retained in scanner diagnostics; remaining rejects are kept explicit for operand-stack underflows and producer-specific or undefined opcode bytes.
 [x] The previous Tag 60/61 video warnings are resolved in the parser; a corpus sample now retains stream metadata and frame payloads without reporting those tags as unsupported.
+[x] ImportAssets2 (Tag 57) is parsed as local linkage metadata; its former unsupported-tag warning is removed while unresolved external assets remain explicit.
 
 Remaining runtime work
 ----------------------

@@ -1027,6 +1027,25 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                                   .arg(stream.frames).arg(stream.codec)});
             continue;
         }
+        if (code == 57) { // ImportAssets2: retain local linkage metadata
+            const auto url = t.cstring();
+            if (t.remaining() < 4)
+                fail("Truncated ImportAssets2");
+            t.u16(); // reserved
+            const auto count = t.u16();
+            auto &entries = imports[url];
+            for (uint16_t i = 0; i < count; ++i) {
+                if (t.remaining() < 2)
+                    fail("Truncated ImportAssets2 character ID");
+                const auto id = t.u16();
+                const auto name = t.cstring();
+                if (id && !name.isEmpty())
+                    entries.insert(id, name);
+            }
+            assets.push_back({0, "ImportAssets2",
+                              QString("%1 symbols · %2").arg(entries.size()).arg(url)});
+            continue;
+        }
         if (code == 61) { // VideoFrame
             if (t.remaining() < 4)
                 fail("Truncated VideoFrame");

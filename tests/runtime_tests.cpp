@@ -2319,6 +2319,11 @@ int main(int argc, char **argv) {
                   !s.movie->warnings.join(" ").contains("Tag 60") &&
                   !s.movie->warnings.join(" ").contains("Tag 61"),
               "DefineVideoStream/VideoFrame metadata was not retained safely");
+        s.open(dir + "/import-assets2-demo.swf");
+        check(s.playable && s.movie->imports.value("local-library.swf").value(81) ==
+                                      "ImportedShape" &&
+                  !s.movie->warnings.join(" ").contains("Tag 57"),
+              "ImportAssets2 linkage metadata was not retained safely");
         s.open(dir + "/sound-stream-mp3-demo.swf");
         check(s.playable && s.movie->streamSounds.size() == 1 &&
                   s.movie->streamSounds.front().format == "MP3" &&

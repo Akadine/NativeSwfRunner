@@ -216,6 +216,10 @@ video_stream = tag(60, u16(80) + u16(1) + u16(16) + u16(16) + bytes([0x08, 2]))
 video_frame = tag(61, u16(80) + u16(0) + b'video-frame-payload')
 (out/'video-stream-demo.swf').write_bytes(
     swf(movie(video_stream + video_frame + base + tag(1))))
+import_assets2 = tag(57, b'local-library.swf\0' + u16(0) + u16(1) +
+                     u16(81) + b'ImportedShape\0')
+(out/'import-assets2-demo.swf').write_bytes(
+    swf(movie(import_assets2 + base + tag(1))))
 # DefineButtonSound contains four state-transition sound slots. The first
 # slot below has loop metadata; the remaining slots are empty.
 button_sound = sound + tag(17, u16(2) + u16(7) + bytes([0x04]) + u16(2) +
