@@ -394,6 +394,7 @@ void Session::advance(double seconds) {
             .scoped("session.input")
             .debug("dispatching " + std::to_string(frameInput.size()) + " input events");
         for (const auto &event : frameInput) {
+            uint16_t buttonTarget = 0;
             QString name;
             QString secondary;
             if (event.type == "mouse") {
@@ -417,9 +418,11 @@ void Session::advance(double seconds) {
             const auto pointerEvent = event.type == "mouse" || event.type == "mousemove";
             if (pointerEvent && movie) {
                 movie->setAllButtonVisualStates(1);
-                const auto target = movie->buttonAtPoint(tick, {event.x, event.y}, resolution);
-                if (target)
-                    movie->setButtonVisualState(target, event.type == "mousemove"
+                buttonTarget = movie->buttonAtPoint(tick,
+                                                    QPointF(double(event.x), double(event.y)),
+                                                    resolution);
+                if (buttonTarget)
+                    movie->setButtonVisualState(buttonTarget, event.type == "mousemove"
                                                           ? 2
                                                           : (event.pressed ? 4 : 2));
             }
@@ -453,9 +456,12 @@ void Session::advance(double seconds) {
                     const auto buttonMask = event.pressed ? 8u : 4u;
                     for (auto it = movie->buttonSounds.cbegin();
                          it != movie->buttonSounds.cend(); ++it)
+                        if (!buttonTarget || it.key() == buttonTarget)
                         queueButtonSounds(it.key(), event.pressed ? 0 : 2);
                     for (auto it = movie->buttonActionSets.cbegin();
-                        it != movie->buttonActionSets.cend(); ++it) {
+                         it != movie->buttonActionSets.cend(); ++it) {
+                        if (buttonTarget && it.key() != buttonTarget)
+                            continue;
                         for (const auto &set : it.value()) {
                             if (!(set.eventFlags & buttonMask))
                                 continue;
