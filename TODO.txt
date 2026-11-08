@@ -13,6 +13,7 @@ Verified baseline
 [x] AVM2 documented `newcatch` (0x5a) now creates a bounded catch-scope object and routes native compilation through the interpreter with regression coverage.
 [x] AVM2 documented `debug` (0xef) now consumes debugger metadata safely as a runtime no-op with regression coverage.
 [x] AVM2 float-family opcodes `convert_f` (0x79), `unplus` (0x7a), and `convert_f4` (0x7b) now preserve bounded stack behavior with interpreter fallback coverage.
+[x] AVM2 `pushfloat4` (0x54) now consumes its pool index and supplies a bounded scalar fallback with regression coverage.
 [x] AVM1 `StoreRegister` (0x87) and register-valued `Push` entries are bounded to 256 slots, with constant-pool/strict-mode compatibility no-ops and regression coverage.
 [x] AVM2 `in` (0xb4) has a positive object-property regression covering its object/name stack order; the wide compatibility alias remains covered.
 [x] AVM2 `in` checks both ordinary properties and typed Dictionary keys, preserving the original key value before string coercion with regression coverage.
@@ -26,9 +27,9 @@ Verified baseline
 [x] Generated fixtures and runtime tests cover malformed/compressed resources, AVM1/AVM2 programs, display/input/events/buttons/text/images/sound/filters/assets, morphs, save states, streamed payloads, and Bubble Tanks checkpoints.
 [x] Corpus scanning is repeatable without copying user SWFs into the repository and records capability, malformed-input, timeout, and rejected-method diagnostics.
 
-Archive scan findings (3,443 local SWFs)
+Archive scan findings (3,537 local SWFs)
 ----------------------------------------
-[x] Latest bounded scan of the complete local archive: 3,443 files yielded 244 playable, 792 timeline-only, 1,938 inspect-error, and 469 timeout results; 254 rejected AVM2 methods were reported across 46 files that exposed method diagnostics. This used a three-second per-file timeout and 16 workers; counts vary with scheduling.
+[x] Latest bounded scan of the complete local archive: 3,537 files yielded 245 playable, 803 timeline-only, 1,985 inspect-error, and 504 timeout results; 244 rejected AVM2 methods were reported across 47 files that exposed method diagnostics. This used a three-second per-file timeout and 16 workers; counts vary with scheduling.
 [x] Dominant inspect failures remain malformed or truncated external inputs, including invalid SWF headers and truncated binary data; these are source-file failures rather than runtime blockers.
 [x] The latest scan identifies static text glyph fallback (553 files), partial button behavior (544), editable-text fallback/input (489), and morph fallback (27 current diagnostic records) as the largest actionable rendering diagnostics; timeout-prone startup/probing affected 231 files under the three-second scan budget.
 [x] The rejected-method/opcode matrix is retained in scanner diagnostics; remaining rejects are kept explicit for operand-stack underflows and producer-specific or undefined opcode bytes.

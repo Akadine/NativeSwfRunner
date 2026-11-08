@@ -2922,6 +2922,13 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 stack.push_back(std::move(base));
                 break;
             }
+            case 0x54: { // pushfloat4: float4 pool is unavailable in this runtime
+                Reader reader(body.code.mid(pc));
+                reader.var();
+                pc += reader.pos;
+                stack.emplace_back(0.);
+                break;
+            }
             case 0x65:   // getscopeobject
             case 0x67:   // getouterscope (shared scope model)
             case 0xd9: { // getscopeobject (wide opcode spelling)

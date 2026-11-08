@@ -1931,6 +1931,7 @@ int main(int argc, char **argv) {
             QByteArray::fromHex("24007948"), // convert_f
             QByteArray::fromHex("24007a48"), // unplus
             QByteArray::fromHex("24007b48"), // convert_f4 fallback
+            QByteArray::fromHex("540048"), // pushfloat4 fallback
             QByteArray::fromHex("9401d148"), // standard declocal
             QByteArray::fromHex("242a9548"), // typeof
             QByteArray::fromHex("204b0000"), // callsuperid dispatch path
