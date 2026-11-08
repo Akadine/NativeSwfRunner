@@ -140,6 +140,17 @@ static bool numericProgram(const Abc &a, const Body &body) {
             pop();
             push();
             break;
+        case 0x79:
+        case 0x7a:
+        case 0x7b:
+            pop();
+            push();
+            break;
+        case 0x8f:
+            r.var();
+            pop();
+            push();
+            break;
         case 0x0c:
         case 0x0d:
         case 0x0e:
@@ -177,6 +188,10 @@ static bool numericProgram(const Abc &a, const Body &body) {
         case 0x2d:
         case 0x2e:
         case 0x2f:
+            r.var();
+            push();
+            break;
+        case 0x54:
             r.var();
             push();
             break;
@@ -390,6 +405,13 @@ static double interpret(const NumericProgram &program, const std::vector<double>
             if (i >= program.doubles.size())
                 fail("Invalid double constant");
             stack.push_back(program.doubles[i]);
+            break;
+        }
+        case 0x54: {
+            Reader r(body.code.mid(pc));
+            r.var();
+            pc += r.pos;
+            stack.push_back(0.);
             break;
         }
         case 0x62: {
@@ -695,11 +717,23 @@ static llvm::Function *lower(const Abc &a, const Body &body, llvm::Module &mod,
             case 0x82:   // coerce_a
             case 0x83:   // coerce_i
             case 0x85:   // coerce_s
-            case 0x8a: { // coerce_o
+        case 0x8a: { // coerce_o
                 auto v = pop();
                 push(v);
-                break;
-            } // numeric values already represented as double
+            break;
+        } // numeric values already represented as double
+        case 0x79:
+        case 0x7a:
+        case 0x7b:
+            stack.push_back(pop());
+            break;
+        case 0x8f: {
+            Reader contextReader(body.code.mid(pc));
+            contextReader.var();
+            pc += contextReader.pos;
+            stack.push_back(-pop());
+            break;
+        }
             case 0x90:
                 push(ir.CreateFNeg(pop()));
                 break;
