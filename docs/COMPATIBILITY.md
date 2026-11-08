@@ -6,6 +6,12 @@ The acceptance target is the user's Bubble Tanks SWF, followed by a varied SWF c
 
 Keep FlashLite independent from the application. Extract upstream components with their dependencies understood, adapting runtime-facing operations to small explicit interfaces. Avoid linking the full upstream player as a hidden fallback. Keep source provenance, notices, and tests beside every extraction.
 
+## Future VM boundary
+
+This project targets AVM1 and AVM2 compatibility for SWF preservation. AVM3
+work is intentionally outside this runner and is reserved for the separate
+CCVM project, meaning **Crawford/Codex Virtual Machine**.
+
 The current extracted boundary covers compressed input and lossless bitmaps. ABC and display-runtime extraction still needs investigation. Upstream `parsing/tags` depends on `RootMovieClip`, `ApplicationDomain`, `ASObject`, and display classes, so copying it wholesale would import substantial runtime behavior. Reusing upstream class/event semantics may ultimately be necessary for broad compatibility; reducing those components must be measured against regression tests rather than source-file count.
 
 ## Next compatibility milestones
