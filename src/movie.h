@@ -170,6 +170,7 @@ struct Movie {
     // SWF record layout. State masks use up=1, over=2, down=4.
     uint16_t buttonStateCharacter(uint16_t buttonId, uint8_t stateMask) const;
     uint16_t buttonHitCharacter(uint16_t buttonId) const;
+    void setButtonVisualState(uint16_t buttonId, uint8_t stateMask) const;
     QVector<QByteArray> frameScriptsAt(uint64_t frame) const;
     std::optional<uint64_t> frameForLabel(const QString &label) const;
     void drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recursion = 0,
@@ -189,6 +190,7 @@ struct Movie {
     QSet<uint16_t> defined;
     mutable unsigned renderBudget = 0;
     mutable QHash<quint64, QImage> placementBitmapCache;
+    mutable QHash<uint16_t, uint8_t> buttonVisualStates;
     mutable QByteArray placementCacheSourceHash;
     mutable QSize placementCacheSize;
     void claim(uint16_t id) {

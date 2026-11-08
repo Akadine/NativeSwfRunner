@@ -35,6 +35,15 @@ uint16_t Movie::buttonHitCharacter(uint16_t buttonId) const {
     return 0;
 }
 
+void Movie::setButtonVisualState(uint16_t buttonId, uint8_t stateMask) const {
+    if (!buttonAssets.contains(buttonId))
+        return;
+    if (!(stateMask & 0x07u))
+        stateMask = 1;
+    buttonVisualStates.insert(buttonId, stateMask & 0x07u);
+    invalidatePlacementCache();
+}
+
 static QString soundFormatName(uint8_t format) {
     switch (format) {
     case 0: return QStringLiteral("PCM LE");
@@ -1781,7 +1790,7 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
         return;
     --renderBudget;
     if (buttonAssets.contains(id)) {
-        const auto stateId = buttonStateCharacter(id, 1);
+        const auto stateId = buttonStateCharacter(id, buttonVisualStates.value(id, 1));
         if (stateId && stateId != id) {
             drawCharacter(p, stateId, tick, recursion + 1, colorMul, colorAdd);
             return;
