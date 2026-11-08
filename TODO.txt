@@ -17,6 +17,7 @@ Verified baseline
 [x] AVM2 extended integer opcodes 0xc0-0xc7 (increment/decrement, local inc/dec, negate, add/subtract/multiply) execute with bounded int32 semantics and regression coverage.
 [x] AVM2 wide scope/slot and conversion opcodes 0xd8-0xde, 0xe3, and 0xe6 share the validated scope, slot, and conversion paths with regression coverage.
 [x] AVM2 conversion aliases 0xdf and 0xe2-0xe5 share the validated string, integer, unsigned, double, and boolean conversion paths with regression coverage.
+[x] AVM2 `getouterscope` (0x67), `checkfilter` (0x78), and `astypelate` (0x87) have bounded interpreter semantics and regression coverage.
 [x] AVM2 opcode 0x96 `not` routes through the interpreter fallback with positive compiler/runtime coverage.
 [x] Undefined or ambiguous AVM2 bytes remain explicitly rejected, including audited 0xeb, 0xbe, 0xdb, and reserved 0x99; undocumented verifypass is handled as a compatibility marker.
 [x] Display-list runtime supports nested sprites, buttons, text/editable-text state, input targeting, focus/tab behavior, event listeners, ClipAction/Button2 condition decoding, and offline local Loader/URLLoader behavior.

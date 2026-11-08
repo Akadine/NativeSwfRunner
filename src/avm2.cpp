@@ -2820,6 +2820,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 break;
             }
             case 0x65:   // getscopeobject
+            case 0x67:   // getouterscope (shared scope model)
             case 0xd9: { // getscopeobject (wide opcode spelling)
                 Reader reader(body.code.mid(pc));
                 const auto index = reader.var();
@@ -3898,6 +3899,15 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             case 0x77: // convert_o
             case 0xe6: // convert_o (wide opcode spelling)
                 break;
+            case 0x78: // checkfilter
+                break;
+            case 0x87: { // astypelate
+                const auto type = pop();
+                const auto value = pop();
+                stack.push_back(std::holds_alternative<std::monostate>(type) ?
+                                    AvmValue(std::nullptr_t{}) : value);
+                break;
+            }
             case 0x80:   // coerce
             case 0x82:   // coerce_a
             case 0x86: { // astype

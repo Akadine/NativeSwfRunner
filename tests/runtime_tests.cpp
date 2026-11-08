@@ -279,6 +279,12 @@ int main(int argc, char **argv) {
             extendedIntegerBody.code = QByteArray::fromHex("d848");
             check(std::holds_alternative<nsr::AvmObjectPtr>(interpreter.run(extendedIntegerBody)),
                   "AVM2 opcode 0xd8 getglobalscope did not execute");
+            extendedIntegerBody.code = QByteArray::fromHex("670048");
+            check(std::holds_alternative<nsr::AvmObjectPtr>(interpreter.run(extendedIntegerBody)),
+                  "AVM2 opcode 0x67 getouterscope did not execute");
+            extendedIntegerBody.code = QByteArray::fromHex("2478242a48");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 42.,
+                  "AVM2 opcode 0x78 checkfilter did not execute");
             auto arguments = abc;
             arguments.names.push_back("arguments");
             arguments.names.push_back("length");
