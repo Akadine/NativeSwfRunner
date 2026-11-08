@@ -3064,11 +3064,11 @@ int main(int argc, char **argv) {
                   "AVM1 StoreRegister/Push register actions were rejected");
         }
         s.open(dir + "/text-placeholder-demo.swf");
-        check(!s.playable && s.paused &&
-                  s.movie->warnings.join(" ").contains("Static text rendering") &&
+        check(!s.movie->textContent.value(30).isEmpty() &&
                   s.movie->textContent.value(30) == "Static Demo" &&
+                  !s.movie->warnings.join(" ").contains("Static text rendering") &&
                   !s.movie->render(0, {650, 550}).isNull(),
-              "Text placeholder demo content was not retained");
+              "Static DefineText fallback rendering or diagnostics failed");
         s.open(dir + "/embedded-font-text-demo.swf");
         check(s.movie->fontGlyphPaths.value(50).size() == 1 &&
                   s.movie->fontGlyphCodes.value(50).value(0) == 65 &&

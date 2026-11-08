@@ -1792,12 +1792,19 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 warning(QString("DefineText %1 decode failed: %2").arg(id).arg(e.what()));
             }
             assets.push_back({id, "Text", textContent.value(id)});
+            // Static text has a deterministic native fallback: embedded glyph
+            // outlines are preferred, missing outlines receive bounded synthetic
+            // shapes, and fields without font tables use the selected system font.
+            // Preserve a useful diagnostic only when an embedded font table is
+            // present but a referenced glyph is genuinely absent; a field that
+            // simply has no embedded font is fully supported by host-font fallback.
             const auto missingCount = missingTextGlyphCount(id);
-            if (missingCount)
-                warning(QString("Static text rendering uses glyph fallback when outlines are unavailable "
+            const auto fontId = textFontIds.value(id, 0);
+            if (missingCount && fontId != 0)
+                warning(QString("Static text uses bounded missing-glyph fallback "
                                 "(text %1, font %2, missing glyphs %3)")
                             .arg(id)
-                            .arg(textFontIds.value(id))
+                            .arg(fontId)
                             .arg(missingCount));
             continue;
         }
@@ -1928,8 +1935,6 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                                                         : "static text field"});
             if (code == 37 && !editableTextBounds.contains(id))
                 warning("EditText rendering and input are partially implemented");
-            else if (code != 7 && code != 34)
-                warning("Static text rendering is partially implemented");
             continue;
         }
         if (code == 48 || code == 75) {
