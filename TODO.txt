@@ -22,6 +22,7 @@ Verified baseline
 [x] Large SWFs with malformed nested frame-label strings recover the containing sprite through bounded degraded playback; compact malformed label fixtures remain strict failures.
 [x] Audio supports PCM/WAV, MP3 handoff, ADPCM, concurrent channels/transforms, streamed metadata, supported Nellymoser/Speex backends, and deterministic WAV fallback; FLAC/MIDI remain deferred.
 [x] Video metadata, opaque producer tags, PlaceObject3 metadata, cache invalidation, morph interpolation/recovery, scoped logging, launcher/worker protocol, transient compilation, and reloadable source-validated artifacts are implemented.
+[x] Legacy PathsArePostScript (tag 25) metadata is accepted as a harmless producer tag without false unsupported-capability diagnostics.
 [x] Save states restore timeline/session settings, AVM heaps, display state, timers, pending events, input, random state, event targets, editable text, and sound metadata.
 [x] Generated fixtures and regression tests cover parsing, AVM1/AVM2, display/input/events/buttons/text/images/sound/filters/assets, morphs, save states, streamed payloads, resolver behavior, and Bubble Tanks launcher checkpoints.
 [x] Bubble Tanks regression discovery follows the reorganized local `SWF GAMES/Bubble Tanks` archive path, with the legacy `SWFs` path retained as a fallback.
@@ -39,7 +40,7 @@ Remaining runtime work
 [ ] Recover any newly identified malformed/state-less Button records only when a bounded, unambiguous structure is available; retain diagnostics for genuinely malformed payloads.
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, score/health, progress, and gameplay beyond launcher-facing safety checkpoints.
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and local archive while retaining explicit diagnostics for the one malformed rejected method and unsupported opcodes.
-[ ] Add runtime support for the highest-impact unsupported SWF tags and built-ins identified by refreshed corpus diagnostics.
+[ ] Add runtime support for the highest-impact unsupported SWF tags and built-ins identified by refreshed corpus diagnostics; tag 25 is now covered.
 [ ] Reduce bounded startup/probe diagnostics and timeout-sensitive archive failures without weakening execution caps.
 [ ] Reassess deferred FLAC/MIDI support only as a separate audio project.
 
@@ -53,6 +54,7 @@ Remaining test work
 [x] Add a regression assertion for malformed morph bounds fallback rendering.
 [x] Verify representative large-movie root timeline recovery while retaining strict compact malformed fixtures.
 [x] Add a large-movie malformed nested-label fixture and verify degraded recovery while compact malformed labels remain rejected.
+[x] Add a producer-tag fixture covering legacy PathsArePostScript metadata.
 [ ] Add regression fixtures for each newly supported AVM2 method, SWF tag, built-in, and startup/probe recovery.
 [x] Rescan the complete local archive after nested-label recovery; the snapshot retained 76 unterminated-string diagnostics and 732 bounded root-recovery diagnostics for follow-up.
 [ ] Rescan the complete local archive after each subsequent runtime cluster and update this section's counts.

@@ -2219,6 +2219,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             assets.push_back({0, "DebugID", QString("%1 bytes").arg(t.data.size())});
             break;
         case 24:
+        case 25: // PathsArePostScript: legacy producer metadata
         case 43:
         case 58:
         case 64:

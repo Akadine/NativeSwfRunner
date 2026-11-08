@@ -3461,6 +3461,7 @@ int main(int argc, char **argv) {
               "Unsupported tag capability was not reported");
         s.open(dir + "/opaque-tag-demo.swf");
         check(s.playable && s.movie->opaqueTags.value(253).size() == 1 &&
+                  !s.movie->warnings.contains("Tag 25 is not implemented") &&
                   !s.movie->assets.empty() && s.movie->assets.back().kind == "OpaqueTag",
               "Bounded producer metadata tag was not retained safely");
         s.open(dir + "/opaque-high-tag-demo.swf");

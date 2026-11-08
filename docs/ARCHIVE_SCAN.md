@@ -35,6 +35,8 @@ timeline truncation retain decoded assets behind a bounded empty timeline;
 compact malformed inputs remain strict failures. Large AVM2 movies also use
 bounded fallback rendering for unresolved display/bitmap references and invalid
 optional bitmap payloads.
+Legacy PathsArePostScript (tag 25) is accepted as harmless producer metadata,
+avoiding a false unsupported-capability diagnostic.
 Large SWFs with malformed nested frame-label strings recover the containing
 sprite through bounded degraded playback; compact malformed label fixtures remain
 strict failures. This snapshot retained 76 unterminated-string diagnostics and
