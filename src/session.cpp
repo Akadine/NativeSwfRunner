@@ -115,7 +115,10 @@ void Session::open(const QString &path) {
                        message.startsWith("Scene/frame label data decode failed") ||
                        message.startsWith("Placement references an empty depth") ||
                        message.startsWith("Sprite frame count mismatch") ||
-                       message.startsWith("Sprite ") && message.contains(" decode failed:");
+                       (message.startsWith("Sprite ") && message.contains(" decode failed:")) ||
+                       message.startsWith("Unresolved display character ") ||
+                       message.startsWith("Unresolved bitmap ") ||
+                       message.startsWith("Bitmap ");
             });
         if (recoverable) {
             allowed = true;

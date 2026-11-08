@@ -14,6 +14,7 @@ Verified baseline
 [x] Button records recover producer variants including missing terminators, zero action offsets, under-reported Button2 record regions, and filter-list failures; valid state headers survive truncated matrices with bounded identity-transform fallback, while unsupported filter payloads remain opaque.
 [x] DoInitAction, frame scripts, nested Loader movies, local asset resolution, offline URL diagnostics, resolver candidate planning, and bounded nested event scopes are implemented.
 [x] Large AVM2 movies with isolated malformed nested sprites or optional text/font metadata enter bounded degraded playback; deep nesting and malformed label structures remain hard failures.
+[x] Large AVM2 movies also tolerate unresolved display/bitmap references and invalid optional bitmap payloads through bounded fallback rendering while preserving diagnostics.
 [x] Audio supports PCM/WAV, MP3 handoff, ADPCM, concurrent channels/transforms, streamed metadata, supported Nellymoser/Speex backends, and deterministic WAV fallback; FLAC/MIDI remain deferred.
 [x] Video metadata, opaque producer tags, PlaceObject3 metadata, cache invalidation, morph interpolation/recovery, scoped logging, launcher/worker protocol, transient compilation, and reloadable source-validated artifacts are implemented.
 [x] Save states restore timeline/session settings, AVM heaps, display state, timers, pending events, input, random state, event targets, editable text, and sound metadata.
@@ -23,7 +24,7 @@ Verified baseline
 
 Archive scan findings (4,589 local SWFs)
 ----------------------------------------
-[x] Latest completed bounded scan: 303 playable, 933 timeline-only, 1,992 inspect-error, and 1,361 timeout results. Counts vary with the 1.5-second timeout and worker scheduling.
+[x] Latest completed bounded scan: 331 playable, 911 timeline-only, 1,990 inspect-error, and 1,357 timeout results. Counts vary with the 1.5-second timeout and worker scheduling.
 [x] One malformed variable-integer AVM2 method remains explicitly rejected with its byte offset; undefined/unsupported opcodes remain explicit diagnostics.
 [x] Static-text, EditText, and Button partial-implementation diagnostics are 0 after bounded empty Button2 placeholder recovery; malformed/truncated inputs and bounded startup/probe diagnostics remain.
 [x] No explicit ClipAction decode failures remain; producer tags 57, 60/61, 253, and 1002 are retained through bounded metadata paths.
@@ -62,7 +63,7 @@ Development Instructions
 
 Next Step
 ---------
-Address the highest-impact malformed/tag diagnostics surfaced by the refreshed archive scan, then rescan.
+Address the remaining high-frequency morph-shape and malformed DefineText diagnostics surfaced by the refreshed archive scan, then rescan.
 
 Validation command
 ------------------
