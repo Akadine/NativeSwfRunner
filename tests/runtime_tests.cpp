@@ -2311,6 +2311,11 @@ int main(int argc, char **argv) {
               "Styled morph edge pairs were not retained");
         check(s.movie->morphFillColors.contains(15),
               "Styled morph fill colors were not retained");
+        check(s.movie->morphEdgeStyles.contains(15) &&
+                  !s.movie->morphEdgeStyles.value(15).first.isEmpty() &&
+                  s.movie->morphEdgeStyles.value(15).first.front() == 1 &&
+                  s.movie->morphFillPalettes.value(15).first.size() == 1,
+              "Morph edge fill-style selections were not retained");
         check(!s.movie->render(0, {650, 550}).isNull(),
               "Styled morph render failed");
         s.open(dir + "/morph-gradient-demo.swf");

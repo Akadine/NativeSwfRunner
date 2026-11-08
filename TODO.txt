@@ -64,6 +64,25 @@ Verified baseline
 [x] AVM2 global `parseInt` and `parseFloat` preserve string arguments and support explicit radix parsing for legacy startup code.
 [x] AVM2 Array compatibility supports callback-driven `map`, `filter`, `forEach`, `some`, and `every` methods through the generic interpreter call bridge.
 [x] AVM2 Array compatibility supports callback-driven `reduce`/`reduceRight` and reverse lookup with `lastIndexOf`, including bounded empty-array diagnostics.
+[x] AVM2 Array compatibility supports shallow `concat` with one-level array flattening and object-valued entries.
+[x] PlaceObject3 retains class/image/cache/blend metadata with a generated regression fixture; filter payload decoding remains pending.
+[x] PlaceObject3 retains bounded DropShadow, Blur, Glow, Bevel, and ColorMatrix filter payloads with truncated/unknown diagnostics.
+[x] PlaceObject3 retains variable GradientGlow/GradientBevel and Convolution filter payloads with bounded length checks.
+[x] PlaceObject3 decodes standard class-name placement ordering, including image-plus-character class records, with regression coverage.
+[x] PlaceObject3 Blur, Glow, and DropShadow filters are applied through the reusable renderer filter helpers; unsupported retained filters remain visible in diagnostics.
+[x] Variable PlaceObject3 filters receive a bounded visual blur fallback while retaining their decoded payloads for parameterized rendering.
+[x] DisplayObject cacheAsBitmap and cacheAsBitmapMatrix metadata round-trip through AVM2 display snapshots.
+[x] Native PlaceObject3 cacheAsBitmap placements reuse bounded rendered layers keyed by depth, character, frame, and render size.
+[x] Native placement bitmap caches invalidate when the source hash or render resolution changes.
+[x] Native/front-end integrations can explicitly invalidate placement caches after mutable asset or display-list replacement.
+[x] ClipAction and button-action decoders enforce bounded record counts and reject undersized action records without unsafe length underflow.
+[x] ClipAction decoding accepts legacy 16-bit event-flag records with keypress payload stripping and bounded fallback to the 32-bit format.
+[x] ClipAction wrappers retain valid per-event action bodies even when the outer wrapper is not directly executable as an ActionRecord stream.
+[x] Button2 condition wrappers are decoded from the raw payload before direct-action recovery, preserving state masks when tails are malformed.
+[x] ClipAction decoding preserves valid preceding handlers when a later record declares a truncated payload.
+[x] Button2 key-press condition masks are retained separately from mouse transition masks.
+[x] Morph parsing consumes and bounds every fill-style record, preserving edge-stream alignment for multiple fills.
+[x] Morph edge style-change records retain per-edge fill indices for both start/end streams, with bounded resampling and palette selection in the fallback renderer.
 [x] Native compilation routes interpreter-supported `iffalse` (0x12), `inclocal` (0x92), and `urshift` (0xa7) methods through the generic executor with positive regression coverage.
 [x] Native compilation routes interpreter-supported `ifge` (0x14) methods through the generic executor with positive regression coverage.
 [x] AVM2 treats undocumented `verifypass` (0xf5) as a non stack-mutating compatibility marker with scoped diagnostics; unknown opcodes remain explicitly rejected.
@@ -78,41 +97,56 @@ Verified baseline
 [x] Superseded archive snapshot: the prior 1,324-file scan recorded 58 playable, 428 timeline-only, 639 inspect-error, 199 timeout results, and 12 rejected AVM2 methods across three files.
 [x] Superseded archive snapshot: the prior 1,373-file scan recorded 92 playable, 444 timeline-only, 666 inspect-error, 171 timeout results, and 35 rejected AVM2 methods across eight files.
 
-Archive scan findings (1,392 local SWFs)
+Archive scan findings (1,469 local SWFs)
 --------------------------------------
-[x] Latest bounded scan: 1,392 files yielded 107 playable, 453 timeline-only, 675 inspect-error, and 157 timeout results; 123 rejected AVM2 methods were reported across twelve files.
+[x] Latest bounded scan: 1,469 files yielded 119 playable, 464 timeline-only, 748 inspect-error, and 139 timeout results; 203 rejected AVM2 methods were reported across fifteen files.
 [x] Dominant inspect failures remain malformed or truncated external inputs, including invalid SWF headers and truncated binary data; these are source-file failures rather than runtime blockers.
-[x] The largest actionable runtime blockers are morph fallback diagnostics (512 files), static-text fallback (489), partial button behavior (483), editable-text fallback/input (435), PlaceObject3 advanced flags (208), clip-action decode failures (149), and timeout-prone startup/probing (157).
+[x] The largest actionable runtime blockers are morph fallback diagnostics (531 files), partial button behavior (532), static-text fallback (504), editable-text fallback/input (449), clip-action decode failures (153), PlaceObject3 advanced flags (4), and timeout-prone startup/probing (139).
 [x] The rejected-method/opcode matrix is retained in scanner diagnostics; the most frequent reported bytes are 0x4c, 0x9a, 0x13, 0x96, 0xbe, and 0xe2, while undefined opcode bytes remain explicit diagnostics.
 
 Remaining runtime work
 ----------------------
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
-[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 123 rejected AVM2 methods.
+[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 203 rejected AVM2 methods.
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
-[ ] Complete DefineButton state placement, hit-state targeting, visual transitions, and conditioned ActionScript behavior (483 scan hits).
-[ ] Complete static DefineText rendering and fallback diagnostics for assets without embedded glyph outlines (489 scan hits).
-[ ] Complete DefineEditText rendering, selection, focus, and keyboard input semantics (435 scan hits).
-[ ] Implement PlaceObject3 advanced flags, including filter lists, bitmap cache metadata, class/image metadata, and safe ordering (208 scan hits).
-[ ] Harden ClipAction and button-action decoding for truncated and producer-specific records (149 scan hits).
-[ ] Complete morph rendering fallback for unsupported fill styles and edge topology (512 scan hits).
-[ ] Support multiple morph fill-style records while preserving per-edge style selection.
+[ ] Complete DefineButton state placement, hit-state targeting, visual transitions, and conditioned ActionScript behavior (532 scan hits).
+[ ] Complete static DefineText rendering and fallback diagnostics for assets without embedded glyph outlines (504 scan hits).
+[ ] Complete DefineEditText rendering, selection, focus, and keyboard input semantics (449 scan hits).
+[ ] Harden ClipAction and button-action decoding for remaining producer-specific condition masks (153 scan hits).
+[ ] Complete morph rendering fallback for unsupported fill styles and edge topology (531 scan hits).
 [ ] Add bounded interpolation for morph bitmap/gradient styles mixed with additional fills.
 [ ] Diagnose and recover incomplete morph edge streams without treating valid bounds as a full render.
-[ ] Reduce startup/probe timeout failures through bounded lazy execution and per-method budgets (157 scan hits).
+[ ] Reduce startup/probe timeout failures through bounded lazy execution and per-method budgets (139 scan hits).
 
-The next built-in audit target is broader string and collection method coverage;
-unsupported AVM2 opcodes 0xeb, 0xbe, and 0xdb remain explicit diagnostics until
-their producer/stack contracts are identified.
+Remaining test work
+-------------------
+[ ] Add positive and negative Bubble Tanks fixtures/checkpoints for actual projectile collision outcomes, stage transitions, score/health changes, and progress persistence.
 
 Quality of life work
 --------------------
 [x] Launcher browser preserves SWF GAMES folder organization and shows per-game entries with optional sidecar icons.
 [x] Built-in browser remembers the last folder viewed and lazily generates a title-frame thumbnail when a game has no sidecar icon.
 
-Remaining test work
+Unsupported Opcodes
 -------------------
-[ ] Add positive and negative Bubble Tanks fixtures/checkpoints for actual projectile collision outcomes, stage transitions, score/health changes, and progress persistence.
+Unsupported AVM2 opcodes 0xeb, 0xbe, and 0xdb remain explicit diagnostics until
+their producer/stack contracts are identified. More opcodes to be added here as found.
+
+Developement Instructions
+-------------------------
+Follow these instructions each run:
+1) Continue with Next Step.
+2) Be dry, make small reusable parts.
+3) Test each addition with fixtures.
+4) Check the SWF GAMES Archive for improvements.
+5) Update each section of the TODO and the Next Step.
+6) If project is completed with nothing left to do, emit "NativeSwfRunner is complete, nothing left to do."
+7) Go back to #1
+
+Next Step
+---------
+The next runtime target is bounded interpolation for morph bitmap/gradient
+styles mixed with additional fill records.
 
 Validation command
 ------------------

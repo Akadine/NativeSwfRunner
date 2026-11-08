@@ -404,7 +404,8 @@ def styled_morph_edges(points):
     x0,y0=points[0]
     # style-change record: fill0=1, then one fill-bit index
     b=Bits(); b.put(1,4); b.put(0,4)
-    n=max(abs(x0).bit_length()+1,abs(y0).bit_length()+1); b.put(n,5); b.put(x0,n); b.put(y0,n)
+    n=max(abs(x0).bit_length()+1,abs(y0).bit_length()+1)
+    b.put(0,1); b.put(3,5); b.put(n,5); b.put(x0,n); b.put(y0,n); b.put(1,1)
     px,py=x0,y0
     for x,y in points[1:]:
         dx,dy=x-px,y-py; n=max(abs(dx).bit_length()+1,abs(dy).bit_length()+1)

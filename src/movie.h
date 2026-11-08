@@ -124,6 +124,8 @@ struct Movie {
     QMap<uint16_t, double> morphRatios;
     QMap<uint16_t, QPair<QRectF, QRectF>> morphBounds;
     QMap<uint16_t, QPair<QVector<QPointF>, QVector<QPointF>>> morphEdges;
+    QMap<uint16_t, QPair<QVector<uint32_t>, QVector<uint32_t>>> morphEdgeStyles;
+    QMap<uint16_t, QPair<QVector<QColor>, QVector<QColor>>> morphFillPalettes;
     QMap<uint16_t, QPair<QColor, QColor>> morphFillColors;
     QMap<uint16_t, MorphBitmapStyle> morphBitmapStyles;
     QMap<uint16_t, MorphLineStyle> morphLineStyles;

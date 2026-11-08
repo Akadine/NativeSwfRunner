@@ -147,8 +147,10 @@ static QVector<ClipActionSet> decodeButtonActionSets(const QByteArray &bytes, bo
     }
     return sets;
 }
-static QVector<QPointF> parseMorphEdges(Reader &r) {
+static QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles = nullptr) {
     QVector<QPointF> points;
+    QVector<uint32_t> *edgeStyles = styles;
+    uint32_t fillStyle = 0;
     const auto fillBits = r.ub(4);
     const auto lineBits = r.ub(4);
     QPointF point;
@@ -162,8 +164,12 @@ static QVector<QPointF> parseMorphEdges(Reader &r) {
                 point = {double(r.sb(n)), double(r.sb(n))};
                 points.push_back(point);
             }
-            if (flags & 2) r.ub(fillBits);
-            if (flags & 4) r.ub(fillBits);
+            if (flags & 2) fillStyle = fillBits ? r.ub(fillBits) : 0;
+            if (flags & 4) {
+                const auto other = fillBits ? r.ub(fillBits) : 0;
+                if (!(flags & 2))
+                    fillStyle = other;
+            }
             if (flags & 8) r.ub(lineBits);
             if (flags & 16) {
                 r.align();
@@ -185,9 +191,27 @@ static QVector<QPointF> parseMorphEdges(Reader &r) {
         }
         point += QPointF(dx, dy);
         points.push_back(point);
+        if (edgeStyles)
+            edgeStyles->push_back(fillStyle);
     }
     r.align();
     return points;
+}
+static QVector<uint32_t> resampleMorphStyles(const QVector<uint32_t> &styles, int count) {
+    QVector<uint32_t> result;
+    if (count <= 0)
+        return result;
+    result.reserve(count);
+    if (styles.isEmpty()) {
+        result.fill(0, count);
+        return result;
+    }
+    for (int i = 0; i < count; ++i) {
+        const auto index = std::min(int(styles.size()) - 1,
+                                    int((qint64(i) * styles.size()) / count));
+        result.push_back(styles[index]);
+    }
+    return result;
 }
 static QVector<QPointF> resampleMorphPath(const QVector<QPointF> &path, int count, bool closed) {
     if (path.isEmpty() || count <= 0 || path.size() == count)
@@ -1116,11 +1140,17 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 const auto edgeBase = t.pos;
                 QColor startFill, endFill;
                 const auto fillCount = t.u8();
+                QVector<QColor> startPalette;
+                QVector<QColor> endPalette;
+                startPalette.reserve(fillCount);
+                endPalette.reserve(fillCount);
                 for (uint8_t fillIndex = 0; fillIndex < fillCount; ++fillIndex) {
                     const auto fillType = t.u8();
                     if (fillType == 0) {
                         const auto a = color(t, true);
                         const auto b = color(t, true);
+                        startPalette.push_back(a);
+                        endPalette.push_back(b);
                         if (!fillIndex) {
                             startFill = a;
                             endFill = b;
@@ -1144,6 +1174,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                             t.u16();
                         if (gradientCount && !fillIndex)
                             morphFillColors.insert(id, {firstStart, firstEnd});
+                        startPalette.push_back(firstStart.isValid() ? firstStart : QColor(120, 80, 180, 180));
+                        endPalette.push_back(firstEnd.isValid() ? firstEnd : QColor(120, 80, 180, 180));
                         Q_UNUSED(startMatrix);
                         Q_UNUSED(endMatrix);
                     } else if (fillType >= 0x40 && fillType <= 0x43) {
@@ -1155,12 +1187,16 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                         bitmap.end = b;
                         if (!fillIndex)
                             morphBitmapStyles.insert(id, bitmap);
+                        startPalette.push_back(QColor(120, 80, 180, 180));
+                        endPalette.push_back(QColor(120, 80, 180, 180));
                     } else {
                         warning(QString("Morph shape %1 uses unsupported fill style %2")
                                     .arg(id)
                                     .arg(fillType));
                     }
                 }
+                if (!startPalette.isEmpty())
+                    morphFillPalettes.insert(id, {startPalette, endPalette});
                 const auto lineCount = t.u8();
                 MorphLineStyle lineStyle;
                 // Skip morph line styles when present. This keeps the edge
@@ -1180,14 +1216,17 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 }
                 if (lineCount)
                     morphLineStyles.insert(id, lineStyle);
-                auto startEdges = parseMorphEdges(t);
+                QVector<uint32_t> startStyles;
+                auto startEdges = parseMorphEdges(t, &startStyles);
                 if (startEdges.size() < 3) {
                     for (qsizetype scan = t.pos; scan + 2 < t.data.size() && scan < t.pos + 16;
                          ++scan) {
                         Reader candidate(t.data.mid(scan));
-                        auto recovered = parseMorphEdges(candidate);
+                        QVector<uint32_t> recoveredStyles;
+                        auto recovered = parseMorphEdges(candidate, &recoveredStyles);
                         if (recovered.size() >= 3) {
                             startEdges = std::move(recovered);
+                            startStyles = std::move(recoveredStyles);
                             break;
                         }
                     }
@@ -1195,14 +1234,17 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 const auto endPos = edgeBase + offset;
                 if (endPos >= 0 && endPos < t.data.size()) {
                     Reader endReader(t.data.mid(endPos));
-                    auto endEdges = parseMorphEdges(endReader);
+                    QVector<uint32_t> endStyles;
+                    auto endEdges = parseMorphEdges(endReader, &endStyles);
                     if (endEdges.size() < 3) {
                         for (qsizetype scan = endPos; scan + 2 < t.data.size() && scan < endPos + 16;
                              ++scan) {
                             Reader candidate(t.data.mid(scan));
-                            auto recovered = parseMorphEdges(candidate);
+                            QVector<uint32_t> recoveredStyles;
+                            auto recovered = parseMorphEdges(candidate, &recoveredStyles);
                             if (recovered.size() >= 3) {
                                 endEdges = std::move(recovered);
+                                endStyles = std::move(recoveredStyles);
                                 break;
                             }
                         }
@@ -1214,6 +1256,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                         };
                         morphEdges.insert(id, {resampleMorphPath(startEdges, count, closed(startEdges)),
                                                resampleMorphPath(endEdges, count, closed(endEdges))});
+                        morphEdgeStyles.insert(id, {resampleMorphStyles(startStyles, count),
+                                                    resampleMorphStyles(endStyles, count)});
                     } else {
                         warning(QString("Morph shape %1 edge topology is incomplete at %2")
                                     .arg(id)
@@ -1712,8 +1756,22 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                                        (a.y() + (b.y() - a.y()) * ratio) / 20.);
                 }
                 auto fill = QColor(120, 80, 180, 180);
-                if (morphFillColors.contains(id)) {
-                    const auto colors = morphFillColors.value(id);
+                if (morphFillPalettes.contains(id)) {
+                    const auto palettes = morphFillPalettes.value(id);
+                    const auto selections = morphEdgeStyles.value(id).first;
+                    int selected = 0;
+                    if (!selections.isEmpty()) {
+                        QMap<uint32_t, int> counts;
+                        for (const auto style : selections)
+                            ++counts[style];
+                        for (auto it = counts.cbegin(); it != counts.cend(); ++it)
+                            if (it.value() > counts.value(uint32_t(selected)))
+                                selected = int(it.key());
+                    }
+                    selected = std::clamp(selected, 0,
+                                          std::max(0, int(palettes.first.size()) - 1));
+                    const auto colors = qMakePair(palettes.first.value(selected),
+                                                  palettes.second.value(selected));
                     auto mix = [ratio](int a, int b) { return int(std::round(a + (b - a) * ratio)); };
                     fill = QColor(mix(colors.first.red(), colors.second.red()),
                                   mix(colors.first.green(), colors.second.green()),
