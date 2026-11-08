@@ -4274,7 +4274,19 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 stack.emplace_back(lhs.index() == rhs.index() && avmString(lhs) == avmString(rhs));
                 break;
             }
-            case 0xae:   // in
+            case 0xad:   // less than
+            case 0xae:   // less than or equal
+            case 0xaf:   // greater than
+            case 0xb0: { // greater than or equal
+                const auto rhs = avmNumber(pop()), lhs = avmNumber(pop());
+                const auto result = op == 0xad   ? lhs < rhs
+                                    : op == 0xae ? lhs <= rhs
+                                    : op == 0xaf ? lhs > rhs
+                                                 : lhs >= rhs;
+                stack.emplace_back(result);
+                break;
+            }
+            case 0xb4:   // in
             case 0xea: { // in (wide opcode spelling)
                 const auto objectValue = pop();
                 const auto name = avmString(pop());

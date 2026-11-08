@@ -1930,6 +1930,10 @@ int main(int argc, char **argv) {
             QByteArray::fromHex("20e80048"), // wide istype
             QByteArray::fromHex("2020b148"), // instanceof
             QByteArray::fromHex("24012402a7242a48"), // urshift
+            QByteArray::fromHex("24012402ad48"), // less than
+            QByteArray::fromHex("24012402ae48"), // less than or equal
+            QByteArray::fromHex("24012402af48"), // greater than
+            QByteArray::fromHex("24012402b048"), // greater than or equal
             QByteArray::fromHex("d0f52947") // verifypass compatibility marker
         };
         for (size_t coverageIndex = 0; coverageIndex < interpreterCoverage.size(); ++coverageIndex) {
