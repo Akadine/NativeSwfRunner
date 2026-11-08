@@ -3934,16 +3934,17 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 stack.emplace_back(double(op == 0x9e ? lhs + rhs : lhs - rhs));
                 break;
             }
+            case 0x9a: // add (legacy producer spelling)
             case 0xa0:
             case 0xa1:
             case 0xa2:
             case 0xa3:
             case 0xa4: {
                 auto rhs = pop(), lhs = pop();
-                if (op == 0xa0 &&
+                if ((op == 0x9a || op == 0xa0) &&
                     (std::holds_alternative<QString>(lhs) || std::holds_alternative<QString>(rhs)))
                     stack.emplace_back(avmString(lhs) + avmString(rhs));
-                else if (op == 0xa0)
+                else if (op == 0x9a || op == 0xa0)
                     stack.emplace_back(avmNumber(lhs) + avmNumber(rhs));
                 else if (op == 0xa1)
                     stack.emplace_back(avmNumber(lhs) - avmNumber(rhs));

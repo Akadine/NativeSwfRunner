@@ -85,6 +85,7 @@ Verified baseline
 [x] Morph edge style-change records retain per-edge fill indices for both start/end streams, with bounded resampling and palette selection in the fallback renderer.
 [x] Native compilation routes interpreter-supported `iffalse` (0x12), `inclocal` (0x92), and `urshift` (0xa7) methods through the generic executor with positive regression coverage.
 [x] Native compilation routes interpreter-supported `ifge` (0x14) methods through the generic executor with positive regression coverage.
+[x] AVM2 opcode 0x9a legacy `add` is interpreted with string/number coercion and routed away from native rejection, with regression coverage.
 [x] AVM2 treats undocumented `verifypass` (0xf5) as a non stack-mutating compatibility marker with scoped diagnostics; unknown opcodes remain explicitly rejected.
 [x] AVM2 opcode audit records that corpus bytes `0xeb`, `0xbe`, and `0xdb` are not defined by the standard AVM2 instruction set; they remain explicit diagnostics rather than guessed no-ops.
 [x] AVM1 action execution exposes the same `ACTIVATED=true` global and supports bounded Push/GetVariable/SetVariable/If access for legacy purchase-gate checks.

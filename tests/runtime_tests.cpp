@@ -277,6 +277,11 @@ int main(int argc, char **argv) {
             jumpBody.code = QByteArray::fromHex("242a1003000024002948");
             check(nsr::avmNumber(argumentsInterpreter.run(jumpBody)) == 42.,
                   "AVM2 opcode 0x10 branch did not reach its target");
+            nsr::Body legacyAddBody;
+            legacyAddBody.locals = 1;
+            legacyAddBody.code = QByteArray::fromHex("242a242b9a48");
+            check(nsr::avmNumber(argumentsInterpreter.run(legacyAddBody)) == 85.,
+                  "AVM2 opcode 0x9a legacy add did not execute");
             nsr::Body budgetBody;
             budgetBody.locals = 1;
             budgetBody.code = QByteArray::fromHex("10fcffff");
