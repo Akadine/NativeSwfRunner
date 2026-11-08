@@ -43,6 +43,8 @@ Nested sprite SetBackgroundColor changes are retained in the Timeline model,
 so they no longer produce a false "not implemented" warning.
 Bitmap-filled stroke styles now retain their bitmap ID and transform and use a
 decoded bitmap brush during rendering when available.
+PlaceObject3 surface and visibility flags are decoded and visibility is honored;
+reserved advanced bits continue to emit explicit diagnostics.
 Large SWFs with malformed nested frame-label strings recover the containing
 sprite through bounded degraded playback; compact malformed label fixtures remain
 strict failures. This snapshot retained 76 unterminated-string diagnostics and

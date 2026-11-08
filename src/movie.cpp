@@ -1300,7 +1300,11 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     }
                     p.filterData = t.data.mid(filterStart, t.pos - filterStart);
                 }
-                if (extendedFlags & ~uint8_t(0x1f))
+                if (extendedFlags & 0x20)
+                    p.surface = t.u8() != 0;
+                if (extendedFlags & 0x40)
+                    p.visible = t.u8() != 0;
+                if (extendedFlags & 0x80)
                     warning("Unknown PlaceObject3 advanced flags are not implemented");
             }
             if (flags & 128) {
@@ -2585,6 +2589,8 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
     auto index = tick % t.frames.size();
     auto &frame = t.frames[index];
     for (auto it = frame.begin(); it != frame.end(); ++it) {
+        if (!it->visible)
+            continue;
         p.save();
         p.setCompositionMode(blendMode(it->blendMode));
         if (it->clipDepth == 0) {

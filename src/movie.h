@@ -37,6 +37,8 @@ struct Placement {
     QString className;
     bool image = false;
     bool cacheAsBitmap = false;
+    bool surface = false;
+    bool visible = true;
     uint8_t filterCount = 0;
     QByteArray filterData;
     uint16_t clipDepth = 0;
