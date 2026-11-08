@@ -737,12 +737,33 @@ std::unique_ptr<Movie> Movie::load(const QString &path) {
     r.u16();
     r.u16();
     movie->timeline = movie->parseTags(r, 0);
+    movie->resolveStaticTextGlyphs();
     movie->validateReferences();
     if (movie->timeline.frames.size() != swf.frames)
         movie->warning("Root frame count differs from the SWF header");
     logger.info("loaded " + movie->summary().toStdString());
     return movie;
 }
+
+void Movie::resolveStaticTextGlyphs() {
+    // DefineText may legally precede DefineFontInfo or a font definition in
+    // an otherwise valid tag stream.  Rebuild its character text after all
+    // tags have been parsed so the fallback renderer does not permanently
+    // retain replacement squares simply because metadata arrived later.
+    for (auto it = textGlyphs.cbegin(); it != textGlyphs.cend(); ++it) {
+        const auto fontId = textFontIds.value(it.key(), 0);
+        const auto codes = fontGlyphCodes.value(fontId);
+        if (codes.isEmpty())
+            continue;
+        QString content;
+        content.reserve(it.value().size());
+        for (const auto glyph : it.value())
+            content.append(glyph < codes.size() ? QChar(codes[int(glyph)]) : QChar(0x25A1));
+        if (!content.isEmpty())
+            textContent.insert(it.key(), content);
+    }
+}
+
 Timeline Movie::parseTags(Reader &r, unsigned recursion) {
     if (recursion > 64)
         fail("Sprite nesting limit exceeded");

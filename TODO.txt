@@ -53,6 +53,7 @@ Verified baseline
 [x] Button2 rollover/rollout condition masks are retained and dispatched on concrete pointer-target changes, with generated rollover-condition fixture coverage.
 [x] Button2 condition decoding now covers the remaining idle/over/down/out transition bits with explicit press/release/rollover/rollout masks, while preserving legacy condition-1 press compatibility; rollout fixture coverage is included.
 [x] Button2 conditioned action records preserve encoded order, so multiple matching transitions execute deterministically in source order; a two-record ordering fixture covers this behavior.
+[x] DefineText glyph runs are retained and resolved after the complete tag stream, so embedded DefineFont/DefineFontInfo metadata that appears later still supplies character codes; a late-definition fixture covers the ordering edge case.
 
 Archive scan findings (2,124 local SWFs)
 --------------------------------------
@@ -103,8 +104,8 @@ Follow these instructions each run:
 Next Step
 ---------
 The next runtime target is reducing static DefineText glyph fallback in the
-archive by improving embedded glyph-outline recovery and preserving explicit
-diagnostics for fonts that remain malformed.
+archive by recovering more malformed or producer-specific embedded glyph
+outlines while preserving explicit diagnostics for fonts that remain invalid.
 
 Validation command
 ------------------

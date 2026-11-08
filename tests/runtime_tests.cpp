@@ -2779,6 +2779,12 @@ int main(int argc, char **argv) {
                   s.movie->textGlyphs.value(61).value(0) == 0 &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "Legacy DefineFont glyph outline mapping failed");
+        s.open(dir + "/embedded-font-late-definition-demo.swf");
+        check(s.movie->fontGlyphCodes.value(50).value(0) == 65 &&
+                  s.movie->textContent.value(51) == "A" &&
+                  !s.movie->textContent.value(51).contains(QChar(0x25a1)) &&
+                  !s.movie->render(0, {650, 550}).isNull(),
+              "DefineText preceding its embedded font was not resolved after parsing");
         s.open(dir + "/embedded-font-malformed-demo.swf");
         check(!s.playable && s.paused && s.movie->warnings.join(" ").contains("invalid DefineFont offset"),
               "Malformed DefineFont offset table was not diagnosed safely");
