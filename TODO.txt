@@ -21,6 +21,7 @@ Verified baseline
 [x] AVM2 coercion aliases 0x81-0x85 and 0x88-0x89 use bounded boolean, integer, numeric, string, unsigned, and identity semantics with regression coverage.
 [x] AVM2 late-bound `setpropertylate` (0x69) and `deletepropertylate` (0x6b) use object/name/value stack semantics with regression coverage.
 [x] AVM2 `callstatic` (0x44) resolves method bodies by method id with bounded receiver/argument forwarding, and `callmethod` (0x43) dispatches numeric method slots through the interpreter fallback.
+[x] AVM2 `finddef` (0x5f) reuses lexical lookup and `applytype` (0x53) consumes encoded type parameters while retaining the base type, with regression coverage.
 [x] AVM2 opcode 0x96 `not` routes through the interpreter fallback with positive compiler/runtime coverage.
 [x] Undefined or ambiguous AVM2 bytes remain explicitly rejected, including audited 0xeb, 0xbe, and reserved 0x99; documented scope/slot byte 0xdb is implemented, and undocumented verifypass is handled as a compatibility marker.
 [x] Display-list runtime supports nested sprites, buttons, text/editable-text state, input targeting, focus/tab behavior, event listeners, ClipAction/Button2 condition decoding, and offline local Loader/URLLoader behavior.

@@ -1895,6 +1895,8 @@ int main(int argc, char **argv) {
             QByteArray::fromHex("24022403c548"), // extended add_i
             QByteArray::fromHex("20440100"), // callstatic dispatch path
             QByteArray::fromHex("20430000"), // callmethod dispatch path
+            QByteArray::fromHex("5f0029242a48"), // finddef lookup path
+            QByteArray::fromHex("20530048"), // applytype with no parameters
             QByteArray::fromHex("24012402a7242a48"), // urshift
             QByteArray::fromHex("d0f52947") // verifypass compatibility marker
         };

@@ -2799,6 +2799,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 global->set("slot" + QString::number(slot), pop());
                 break;
             }
+            case 0x5f:   // finddef
             case 0x60: { // getlex
                 Reader reader(body.code.mid(pc));
                 const auto index = reader.var();
@@ -2837,6 +2838,16 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     result = placeholder;
                 }
                 stack.push_back(std::move(result));
+                break;
+            }
+            case 0x53: { // applytype
+                Reader reader(body.code.mid(pc));
+                const auto count = reader.var();
+                pc += reader.pos;
+                for (uint32_t i = 0; i < count; ++i)
+                    pop();
+                const auto base = pop();
+                stack.push_back(std::move(base));
                 break;
             }
             case 0x65:   // getscopeobject
