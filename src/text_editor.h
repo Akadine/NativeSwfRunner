@@ -7,6 +7,7 @@ class TextEditor {
   public:
     explicit TextEditor(QString value = {});
     bool handleKey(int key, int modifiers = 0);
+    bool insertText(const QString &value);
     QString takeSubmission();
     const QString &value() const { return text; }
     int cursor() const { return cursorPosition; }

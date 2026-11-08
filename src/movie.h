@@ -97,6 +97,7 @@ struct Movie {
     void resolveStaticTextGlyphs();
     unsigned missingTextGlyphCount(uint16_t textId) const;
     bool applyEditableKey(int key, int modifiers = 0);
+    bool applyEditableText(const QString &value);
     QString takeEditableSubmission();
     QJsonObject editableTextState() const;
     void restoreEditableTextState(const QJsonObject &state);

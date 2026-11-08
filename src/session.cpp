@@ -419,6 +419,12 @@ void Session::advance(double seconds) {
                 }
                 name = event.pressed ? "keyDown" : "keyUp";
                 secondary = event.pressed ? "KeyboardEvent.KEY_DOWN" : "KeyboardEvent.KEY_UP";
+            } else if (event.type.startsWith("text:")) {
+                if (!focused)
+                    continue;
+                if (movie && movie->applyEditableText(event.type.mid(5)))
+                    Logger::global().scoped("session.text").debug("applied text input payload");
+                name = "textInput";
             } else {
                 name = event.type;
             }

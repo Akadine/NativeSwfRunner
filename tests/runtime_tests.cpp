@@ -2844,6 +2844,12 @@ int main(int argc, char **argv) {
               "Editable text Enter did not submit and clear the field");
         check(s.movie->takeEditableSubmission() == "X",
               "Editable text submission was not retained for runtime consumers");
+        s.open(dir + "/edit-text-demo.swf");
+        s.resume();
+        s.enqueueInput({"text:é界", 0, 0, true});
+        s.advance(0.0);
+        check(s.movie->textContent.value(31) == "Bubble Tanksé界",
+              "Editable text payload input did not preserve Unicode content");
         s.open(dir + "/event-display-demo.swf");
         check(s.movie->buttonActionRecords.value(40).size() == 1 &&
                   !s.movie->render(0, {650, 550}).isNull(),

@@ -17,6 +17,22 @@ void TextEditor::restoreState(const QJsonObject &state) {
     selectionAnchor = cursorPosition;
     overwrite = state.value("insert").toBool(false);
 }
+bool TextEditor::insertText(const QString &value) {
+    if (value.isEmpty())
+        return false;
+    if (hasSelection()) {
+        const auto begin = std::min(selectionAnchor, cursorPosition);
+        text.remove(begin, std::abs(selectionAnchor - cursorPosition));
+        cursorPosition = begin;
+    }
+    if (overwrite && cursorPosition < int(text.size()))
+        text.replace(cursorPosition, std::min(value.size(), text.size() - cursorPosition), value);
+    else
+        text.insert(cursorPosition, value);
+    cursorPosition += value.size();
+    selectionAnchor = cursorPosition;
+    return true;
+}
 bool TextEditor::handleKey(int key, int modifiers) {
     const auto length = int(text.size());
     const bool shift = modifiers & 0x02000000;

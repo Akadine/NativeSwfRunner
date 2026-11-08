@@ -791,6 +791,20 @@ bool Movie::applyEditableKey(int key, int modifiers) {
     return true;
 }
 
+bool Movie::applyEditableText(const QString &value) {
+    if (editableTextAssets.isEmpty())
+        return false;
+    const auto id = editableTextTarget && editableTextAssets.contains(editableTextTarget)
+                        ? editableTextTarget
+                        : *editableTextAssets.cbegin();
+    auto editor = editableTextEditors.find(id);
+    if (editor == editableTextEditors.end() || !editor->insertText(value))
+        return false;
+    textContent.insert(id, editor->value());
+    invalidatePlacementCache();
+    return true;
+}
+
 QString Movie::takeEditableSubmission() {
     if (editableTextAssets.isEmpty())
         return {};
