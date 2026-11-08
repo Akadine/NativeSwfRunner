@@ -8,6 +8,8 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QTimer>
+#include <QCryptographicHash>
+#include <QSaveFile>
 
 namespace nsr {
 QVector<AssetCandidate> AssetResolver::plan(const QString &requested, const QString &assetRoot) {
@@ -69,28 +71,72 @@ AssetResolveResult AssetResolver::resolve(const QString &requested, const QStrin
             }
         } else {
             QNetworkAccessManager manager;
-            QNetworkRequest request{QUrl(candidate.location)};
-            request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
-                                 QNetworkRequest::NoLessSafeRedirectPolicy);
-            auto *reply = manager.get(request);
-            QEventLoop loop;
-            QTimer timer;
-            timer.setSingleShot(true);
-            QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-            QObject::connect(&timer, &QTimer::timeout, &loop, &QEventLoop::quit);
-            timer.start(std::max(1, options.timeoutMs));
-            loop.exec();
-            if (!reply->isFinished()) {
-                reply->abort();
-                error = QStringLiteral("request timed out");
-            } else if (reply->error() != QNetworkReply::NoError) {
-                error = reply->errorString();
-            } else if (reply->bytesAvailable() > options.maxBytes) {
-                error = QStringLiteral("resource exceeds size limit");
-            } else {
-                data = reply->readAll();
+            const auto cachePath = [&]() {
+                if (!options.useCache || options.cacheDirectory.isEmpty())
+                    return QString();
+                const auto key = QCryptographicHash::hash(candidate.location.toUtf8(),
+                                                          QCryptographicHash::Sha256)
+                                     .toHex();
+                return QDir(options.cacheDirectory).filePath(QString::fromLatin1(key) + ".bin");
+            }();
+            if (!cachePath.isEmpty()) {
+                QFile cached(cachePath);
+                if (cached.open(QIODevice::ReadOnly) && cached.size() <= options.maxBytes) {
+                    data = cached.readAll();
+                    result.ok = true;
+                    result.data = std::move(data);
+                    result.source = candidate.source + QStringLiteral("-cache");
+                    result.error.clear();
+                    return result;
+                }
             }
-            reply->deleteLater();
+            QUrl location(candidate.location);
+            int redirects = 0;
+            while (true) {
+                QNetworkRequest request{location};
+                request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                                     QNetworkRequest::ManualRedirectPolicy);
+                auto *reply = manager.get(request);
+                QEventLoop loop;
+                QTimer timer;
+                timer.setSingleShot(true);
+                QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+                QObject::connect(&timer, &QTimer::timeout, &loop, &QEventLoop::quit);
+                timer.start(std::max(1, options.timeoutMs));
+                loop.exec();
+                if (!reply->isFinished()) {
+                    reply->abort();
+                    error = QStringLiteral("request timed out");
+                    reply->deleteLater();
+                    break;
+                }
+                const auto redirect = reply->attribute(QNetworkRequest::RedirectionTargetAttribute);
+                if (redirect.isValid() && redirect.toUrl().isValid()) {
+                    if (redirects++ >= std::max(0, options.maxRedirects)) {
+                        error = QStringLiteral("redirect limit exceeded");
+                        reply->deleteLater();
+                        break;
+                    }
+                    location = location.resolved(redirect.toUrl());
+                    reply->deleteLater();
+                    continue;
+                }
+                if (reply->error() != QNetworkReply::NoError) {
+                    error = reply->errorString();
+                } else if (reply->bytesAvailable() > options.maxBytes) {
+                    error = QStringLiteral("resource exceeds size limit");
+                } else {
+                    data = reply->readAll();
+                }
+                reply->deleteLater();
+                break;
+            }
+            if (error.isEmpty() && !cachePath.isEmpty()) {
+                QDir().mkpath(options.cacheDirectory);
+                QSaveFile cached(cachePath);
+                if (cached.open(QIODevice::WriteOnly) && cached.write(data) == data.size())
+                    cached.commit();
+            }
         }
         if (!error.isEmpty()) {
             result.error = candidate.source + ": " + error;

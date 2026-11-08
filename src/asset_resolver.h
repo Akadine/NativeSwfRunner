@@ -17,6 +17,9 @@ struct AssetResolveOptions {
     bool allowNetwork = false;
     int timeoutMs = 3000;
     qint64 maxBytes = 16 * 1024 * 1024;
+    int maxRedirects = 3;
+    bool useCache = false;
+    QString cacheDirectory;
 };
 struct AssetResolveResult {
     bool ok = false;

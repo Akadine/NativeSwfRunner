@@ -53,16 +53,22 @@ int main(int argc, char **argv) {
                   "Network fallback was not disabled deterministically");
             nsr::AssetResolveOptions options;
             options.allowNetwork = true;
+            options.maxRedirects = 2;
+            options.useCache = true;
+            options.cacheDirectory = "/tmp/nsr-test-cache";
+            bool sawBounds = false;
             const auto injected = nsr::AssetResolver::resolve(
                 "https://game.example/assets/config.json", "/tmp/movie", options,
-                [](const nsr::AssetCandidate &candidate, const nsr::AssetResolveOptions &,
+                [&sawBounds](const nsr::AssetCandidate &candidate, const nsr::AssetResolveOptions &seen,
                    QString &error) {
+                    sawBounds = seen.maxRedirects == 2 && seen.useCache &&
+                                seen.cacheDirectory == "/tmp/nsr-test-cache";
                     if (candidate.source == "wayback-replay")
                         return QByteArray("archived-config");
                     error = "not found";
                     return QByteArray();
                 });
-            check(injected.ok && injected.source == "wayback-replay" &&
+            check(injected.ok && sawBounds && injected.source == "wayback-replay" &&
                       injected.data == QByteArray("archived-config") && injected.attempts.size() == 3,
                   "Injected archive resolver fallback failed");
         }
