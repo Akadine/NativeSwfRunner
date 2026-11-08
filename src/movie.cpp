@@ -1513,14 +1513,21 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             assets.push_back({id, "Text", textContent.value(id)});
             const auto glyphs = textGlyphs.value(id);
             const auto paths = fontGlyphPaths.value(textFontIds.value(id));
+            unsigned missingCount = 0;
             bool missingGlyph = glyphs.isEmpty() || paths.isEmpty();
+            if (missingGlyph && glyphs.isEmpty())
+                missingCount = 1;
             for (const auto glyph : glyphs)
-                missingGlyph |= glyph >= paths.size() || paths.value(int(glyph)).isEmpty();
+                if (glyph >= paths.size() || paths.value(int(glyph)).isEmpty()) {
+                    missingGlyph = true;
+                    ++missingCount;
+                }
             if (missingGlyph)
                 warning(QString("Static text rendering uses glyph fallback when outlines are unavailable "
-                                "(text %1, font %2)")
+                                "(text %1, font %2, missing glyphs %3)")
                             .arg(id)
-                            .arg(textFontIds.value(id)));
+                            .arg(textFontIds.value(id))
+                            .arg(missingCount));
             continue;
         }
         if (code == 7 || code == 34 || code == 11 || code == 33 || code == 37) {
