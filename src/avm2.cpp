@@ -2403,12 +2403,29 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 stack.emplace_back(0.);
                 break;
             }
-            case 0x59: { // getdescendants: display-tree descendant lookup is deferred
+            case 0x59: { // getdescendants
                 Reader reader(body.code.mid(pc));
-                reader.var();
+                const auto index = reader.var();
                 pc += reader.pos;
-                if (!stack.empty())
-                    pop();
+                const auto receiver = pop();
+                const auto result = std::make_shared<AvmObject>();
+                const auto wanted = index < abc.names.size() ? avmPropertyName(abc.names[index]) : QString();
+                size_t found = 0;
+                std::function<void(const AvmObjectPtr &)> visit = [&](const AvmObjectPtr &object) {
+                    if (!object)
+                        return;
+                    for (size_t i = 0; i < object->childCount(); ++i) {
+                        const auto child = object->childAt(i);
+                        const auto childName = avmString(child->get("name"));
+                        if (wanted.isEmpty() || wanted == "*" || wanted == childName)
+                            result->set(QString::number(found++), child);
+                        visit(child);
+                    }
+                };
+                if (const auto object = std::get_if<AvmObjectPtr>(&receiver))
+                    visit(*object);
+                result->set("length", double(found));
+                stack.emplace_back(result);
                 break;
             }
             case 0x49: { // constructsuper

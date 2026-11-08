@@ -1897,6 +1897,7 @@ int main(int argc, char **argv) {
             QByteArray::fromHex("20430000"), // callmethod dispatch path
             QByteArray::fromHex("5f0029242a48"), // finddef lookup path
             QByteArray::fromHex("5c0029242a48"), // findpropglobal lookup path
+            QByteArray::fromHex("20590048"), // getdescendants fallback
             QByteArray::fromHex("20530048"), // applytype with no parameters
             QByteArray::fromHex("2401e048"), // esc_xelem
             QByteArray::fromHex("2401e148"), // esc_xattr
