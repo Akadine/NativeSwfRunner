@@ -3936,6 +3936,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 break;
             }
             case 0x9a: // add (legacy producer spelling)
+            case 0x9b: // subtract (legacy producer spelling)
             case 0xa0:
             case 0xa1:
             case 0xa2:
@@ -3947,7 +3948,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     stack.emplace_back(avmString(lhs) + avmString(rhs));
                 else if (op == 0x9a || op == 0xa0)
                     stack.emplace_back(avmNumber(lhs) + avmNumber(rhs));
-                else if (op == 0xa1)
+                else if (op == 0x9b || op == 0xa1)
                     stack.emplace_back(avmNumber(lhs) - avmNumber(rhs));
                 else if (op == 0xa2)
                     stack.emplace_back(avmNumber(lhs) * avmNumber(rhs));

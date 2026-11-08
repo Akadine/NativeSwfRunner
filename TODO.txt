@@ -86,6 +86,7 @@ Verified baseline
 [x] Native compilation routes interpreter-supported `iffalse` (0x12), `inclocal` (0x92), and `urshift` (0xa7) methods through the generic executor with positive regression coverage.
 [x] Native compilation routes interpreter-supported `ifge` (0x14) methods through the generic executor with positive regression coverage.
 [x] AVM2 opcode 0x9a legacy `add` is interpreted with string/number coercion and routed away from native rejection, with regression coverage.
+[x] AVM2 opcode 0x9b legacy `subtract` is supported by the interpreter and native numeric lowering, with regression coverage.
 [x] AVM2 `callproplex` (0x4c) shares the bounded local-object property-call bridge with `callproperty`, including interpreter fallback routing and regression coverage.
 [x] AVM2 treats undocumented `verifypass` (0xf5) as a non stack-mutating compatibility marker with scoped diagnostics; unknown opcodes remain explicitly rejected.
 [x] AVM2 opcode audit records that corpus bytes `0xeb`, `0xbe`, and `0xdb` are not defined by the standard AVM2 instruction set; they remain explicit diagnostics rather than guessed no-ops.

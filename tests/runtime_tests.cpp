@@ -282,6 +282,9 @@ int main(int argc, char **argv) {
             legacyAddBody.code = QByteArray::fromHex("242a242b9a48");
             check(nsr::avmNumber(argumentsInterpreter.run(legacyAddBody)) == 85.,
                   "AVM2 opcode 0x9a legacy add did not execute");
+            legacyAddBody.code = QByteArray::fromHex("242a242b9b48");
+            check(nsr::avmNumber(argumentsInterpreter.run(legacyAddBody)) == -1.,
+                  "AVM2 opcode 0x9b legacy subtract did not execute");
             nsr::Body budgetBody;
             budgetBody.locals = 1;
             budgetBody.code = QByteArray::fromHex("10fcffff");
