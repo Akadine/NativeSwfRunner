@@ -7,77 +7,16 @@ of truth for that baseline.
 
 Verified baseline
 -----------------
-[x] SWF FWS/CWS/ZWS parsing is bounded and diagnostic, with nested timelines, masks, transforms, blend modes, lossless/JPEG assets, fonts, text glyph mapping, metadata, scaling grids, and malformed-input recovery.
-[x] Morph shapes retain multiple fills, per-edge style indices, bitmap/gradient palettes, unequal/open topology resampling, bounded edge-stream recovery, and clipped fallback rendering.
-[x] AVM2 has broad interpreter coverage for control flow, calls, namespaces, traits, inheritance, interfaces, exceptions, activation/register/argument behavior, EventDispatcher, frame startup, timers, JSON/XML, collections, built-ins, and deterministic state.
-[x] Native compilation covers valid numeric methods; object/void/non-Number signatures and unsupported-but-interpretable methods route through the AVM2 fallback with explicit diagnostics. Legacy arithmetic 0x9a-0x9f, callproplex 0x4c, and selected bitwise operations have regression coverage.
-[x] AVM2 `newfunction` (0x40) methods route through the interpreter fallback with callback regression coverage.
-[x] Native fallback routing now recognizes the remaining implemented interpreter opcode cases as a bounded matrix, reducing accidental rejection while preserving explicit diagnostics for unknown/undefined bytes.
-[x] AVM2 `inclocal_i` (0xc2) is implemented with bounded integer register semantics and regression coverage.
-[x] AVM2 extended integer opcodes 0xc0-0xc7 (increment/decrement, local inc/dec, negate, add/subtract/multiply) execute with bounded int32 semantics and regression coverage.
-[x] AVM2 wide scope/slot and conversion opcodes 0xd8-0xde, 0xe3, and 0xe6 share the validated scope, slot, and conversion paths with regression coverage.
-[x] AVM2 conversion aliases 0xdf and 0xe2-0xe5 share the validated string, integer, unsigned, double, and boolean conversion paths with regression coverage.
-[x] AVM2 `getouterscope` (0x67), `checkfilter` (0x78), and `astypelate` (0x87) have bounded interpreter semantics and regression coverage.
-[x] AVM2 coercion aliases 0x81-0x85 and 0x88-0x89 use bounded boolean, integer, numeric, string, unsigned, and identity semantics with regression coverage.
-[x] AVM2 late-bound `setpropertylate` (0x69) and `deletepropertylate` (0x6b) use object/name/value stack semantics with regression coverage.
-[x] AVM2 `callstatic` (0x44) resolves method bodies by method id with bounded receiver/argument forwarding, and `callmethod` (0x43) dispatches numeric method slots through the interpreter fallback.
-[x] AVM2 `finddef` (0x5f) reuses lexical lookup and `applytype` (0x53) consumes encoded type parameters while retaining the base type, with regression coverage.
-[x] AVM2 defined extended aliases `esc_xelem`/`esc_xattr` (0xe0/0xe1), `checkfilter` (0xe7), and sign extension (0x50-0x52) execute with bounded conversions and regression coverage; undocumented 0x8c-0x8e remain rejected.
-[x] AVM2 domain-memory/literal edge cases `li16`/`li32` (0x36/0x37), `si32` (0x3c), `pushnamespace` (0x31), and `pushdnan` (0x34) use bounded fallback values and regression coverage.
-[x] AVM2 `instanceof`/`istype`/`istypelate` (0xb1-0xb3), wide type aliases (0xe8/e9), and wide `in` (0xea) use bounded object/type checks with regression coverage.
-[x] AVM2 `findpropglobalstrict`/`findpropglobal` (0x5b/0x5c) now use the validated property lookup path; 0x59 is reserved for bounded `getdescendants` fallback.
-[x] AVM2 `getdescendants` (0x59) now traverses nested display objects with bounded name filtering and array-style results, with compiler/runtime coverage.
-[x] AVM2 standard `typeof` (0x95) and `declocal` (0x94) dispatch correctly; integer local decrement remains `declocal_i` (0xc3), with regression coverage.
-[x] AVM2 numeric comparison opcodes `lessthan`/`lessequals`/`greaterthan`/`greaterequals` (0xad-0xb0) execute in the interpreter, while `in` uses its standard 0xb4 form and retains the wide compatibility alias.
-[x] AVM2 numeric method dispatch aliases `callsuperid` (0x4b) and `callinterface` (0x4d) reuse bounded method-slot invocation with compiler/runtime coverage, including direct callback dispatch.
-[x] AVM2 opcode 0x96 `not` routes through the interpreter fallback with positive compiler/runtime coverage.
-[x] Undefined or ambiguous AVM2 bytes remain explicitly rejected, including audited 0xeb, 0xbe, and reserved 0x99; documented scope/slot byte 0xdb is implemented, and undocumented verifypass is handled as a compatibility marker.
-[x] Display-list runtime supports nested sprites, buttons, text/editable-text state, input targeting, focus/tab behavior, event listeners, ClipAction/Button2 condition decoding, and offline local Loader/URLLoader behavior.
-[x] Save states restore timeline/session settings, AVM2 heap/display snapshots, timers, pending events, input, random state, retained event targets, and sound-channel metadata/events.
-[x] Sound paths cover PCM/WAV, MP3 handoff, ADPCM conversion, concurrent channels/transforms, streamed audio metadata, Nellymoser/Speex backend handoff, deterministic WAV fallback, and diagnosable codec failure; FLAC/MIDI remain deferred.
-[x] Bubble Tanks loads, renders, advances, accepts menu/movement/shooting input, and passes collision-safety, stage-clock, progress-save, restart, and launcher save-state checkpoints; full gameplay semantics remain outstanding.
-[x] Launcher/worker protocol, transient per-run compilation, validated reloadable code artifacts, original-SWF asset rebinding, scoped logging, inspection, benchmark mode, and capability states are implemented.
-[x] Artifact validation checks source hash, target ABI, compiler identity, format, method plans, and bytecode digests; stale/tampered artifacts are rejected safely.
-[x] AVM1 supports bounded legacy action execution, including ACTIVATED=true compatibility and Push/GetVariable/SetVariable/If behavior.
-[x] PlaceObject3 metadata, filter payloads, cache flags, class/image/blend ordering, bounded visual filters, cache reuse/invalidation, and front-end invalidation hooks are implemented.
-[x] Generated fixtures and runtime tests cover malformed resources, compressed containers, AVM1/AVM2 programs, nested timelines/actions, save states, events/buttons/text/images/sound/input/display/filter/asset-loading behavior, streamed payloads, morph cases, and Bubble Tanks checkpoints.
+[x] SWF parsing and rendering cover bounded FWS/CWS/ZWS input, nested timelines, masks, transforms, blend modes, bitmap/JPEG assets, gradients, morphs, fonts, static/editable text, metadata, malformed-input recovery, and fallback diagnostics.
+[x] AVM1 and AVM2 execution provide bounded interpreter coverage for control flow, calls, scopes, traits/inheritance, exceptions, events, frame startup, timers, collections, JSON/XML, display APIs, numeric/conversion/comparison operations, and callback dispatch. Native compilation is retained for valid numeric methods; interpreted fallback and explicit diagnostics cover unsupported signatures and undefined opcodes.
+[x] Display-list behavior covers nested sprites, buttons, hit testing, state transitions, ClipAction/Button2 conditions, text editing, focus/selection, Tab traversal, Unicode input, read-only/password/max-length fields, and offline local asset loading.
+[x] Save states restore session/timeline settings, AVM heaps and display state, timers, pending events, input, random state, event targets, editable text state, and sound-channel metadata.
+[x] Audio covers PCM/WAV, MP3 handoff, ADPCM conversion, concurrent channels/transforms, streamed metadata, supported Nellymoser/Speex backends, deterministic WAV fallback, and codec diagnostics; FLAC/MIDI remain deferred.
+[x] Bubble Tanks opens, renders, advances, accepts launcher/menu/movement/shooting input, and passes collision-safety, stage-clock, progress-save, restart, and launcher save-state checkpoints; full gameplay semantics remain outstanding.
+[x] Launcher/worker protocol, transient compilation, source/target-validated reloadable artifacts, original-SWF asset rebinding, scoped logging, inspection, benchmark mode, and capability states are implemented.
+[x] PlaceObject3 metadata, filters, cache invalidation, class/image/blend ordering, AVM1 compatibility behavior, and front-end invalidation hooks are implemented.
+[x] Generated fixtures and runtime tests cover malformed/compressed resources, AVM1/AVM2 programs, display/input/events/buttons/text/images/sound/filters/assets, morphs, save states, streamed payloads, and Bubble Tanks checkpoints.
 [x] Corpus scanning is repeatable without copying user SWFs into the repository and records capability, malformed-input, timeout, and rejected-method diagnostics.
-[x] ProductInfo (tag 41) and DebugID (tag 63) metadata are retained as optional producer/debug assets without unsupported-tag warnings, with a generated fixture regression test.
-[x] DefineButton and DefineButton2 state character records now decode bounded state flags, character IDs, depths, matrices, and trailing action offsets; malformed/filter-bearing records retain the existing safe action fallback, with positive and negative fixture coverage.
-[x] Movie exposes reusable DefineButton up/over/down state selection and hit-state lookup with deterministic fallback behavior, covered by the state-record fixture.
-[x] Button instances render their selected up-state child artwork through the reusable selector, with a pixel regression covering a real DefineButton placement.
-[x] Movie stores per-button visual state masks independently of SWF parsing, invalidates placement caches on changes, and preserves safe up-state fallback behavior.
-[x] Session mouse move/press/release input drives deterministic over/down/up visual masks for decoded buttons while the display hit-test tree is unavailable; the fallback is covered by renderer tests.
-[x] Root-display button hit testing maps launcher coordinates through the SWF view transform, checks hit-state bounds in depth order, and updates only the targeted button's visual mask with miss-to-up behavior.
-[x] Button hit testing recurses through nested sprite timelines with bounded depth, inverse placement transforms, and nested fixture coverage.
-[x] Session button sounds and conditioned mouse down/up actions now target the concrete hit button when one is available, while preserving the legacy fallback for SWFs without display placements.
-[x] Button2 rollover/rollout condition masks are retained and dispatched on concrete pointer-target changes, with generated rollover-condition fixture coverage.
-[x] Button2 condition decoding now covers the remaining idle/over/down/out transition bits with explicit press/release/rollover/rollout masks, while preserving legacy condition-1 press compatibility; rollout fixture coverage is included.
-[x] Button2 conditioned action records preserve encoded order, so multiple matching transitions execute deterministically in source order; a two-record ordering fixture covers this behavior.
-[x] DefineText glyph runs are retained and resolved after the complete tag stream, so embedded DefineFont/DefineFontInfo metadata that appears later still supplies character codes; a late-definition fixture covers the ordering edge case.
-[x] DefineFont2 glyph outline recovery retries the bounded producer-specific offset-table convention when canonical offsets fail, with a positive alternate-offset fixture and malformed-offset diagnostics retained.
-[x] Static DefineText fallback diagnostics now identify the text and font character IDs, making malformed or missing embedded outlines actionable without changing fallback rendering.
-[x] Static DefineText now checks each referenced glyph outline, so a partially valid embedded font still reports missing individual glyphs; the missing-glyph fixture verifies safe replacement rendering and asset-specific diagnostics.
-[x] Static DefineText mixed runs retain embedded outlines for available glyphs and draw fallback glyphs only for missing entries, preserving advances and avoiding dropped characters.
-[x] Static DefineText fallback diagnostics now include the number of missing glyphs per text/font asset, making partial embedded-font failures measurable without changing rendering behavior.
-[x] Movie exposes a reusable missingTextGlyphCount helper so static rendering diagnostics and future editable-text paths share identical per-glyph availability rules.
-[x] DefineEditText fields are tracked as editable assets and accept focused printable, Enter, and Backspace key input through Session, with regression coverage for content mutation.
-[x] Editable text maintains a field-local cursor and supports left/right/home/end navigation plus delete/backspace editing without coupling input to display rendering.
-[x] Reusable TextEditor component now provides insert/overwrite mode, printable and space insertion, Enter submission/clear behavior, and cursor-safe editing for DefineEditText fields.
-[x] DefineEditText Enter submissions are retained through Movie::takeEditableSubmission for runtime consumers while the field clears for continued input.
-[x] DefineEditText bounds are retained and hit-tested through the display transform; mouse presses select the field target used by subsequent keyboard edits, with fixture coverage.
-[x] The selected DefineEditText renders a reusable caret at the editor cursor position, keeping visual focus feedback in the display layer without changing text input semantics.
-[x] TextEditor supports Ctrl+A selection and replacement/deletion of the active field, with focused runtime fixture coverage.
-[x] TextEditor supports Shift-based selection extension with arrows and replacement by printable input, preserving cursor and anchor state.
-[x] Editable field values are included in save states and restored against the original SWF, keeping text edits available after reload.
-[x] Editable save states also preserve each field's cursor position and insert/overwrite mode, with backward-compatible value-only restoration.
-[x] Editable save states preserve the focused field target so restored keyboard input continues in the same DefineEditText instance.
-[x] DefineEditText accepts text payload input events for multi-character and Unicode insertion, routed through the reusable TextEditor.
-[x] Editable save states preserve pending Enter submissions in addition to field values, cursor positions, and editing mode.
-[x] Placed editable fields select a concrete keyboard target on mouse press; unplaced legacy fields retain deterministic first-field fallback.
-[x] DefineEditText multiline flags are retained; multiline fields insert a newline on Enter while single-line fields keep submission behavior, with fixture coverage.
-[x] DefineEditText Tab and Shift+Tab traversal follows placed field order and keeps keyboard edits on the focused field, with a two-field fixture.
-[x] DefineEditText password and read-only flags are enforced, password values are masked only at render time, and max-length fields bound text insertion with fixture coverage.
 
 Archive scan findings (2,124 local SWFs)
 --------------------------------------
