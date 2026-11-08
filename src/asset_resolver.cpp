@@ -10,6 +10,7 @@
 #include <QTimer>
 #include <QCryptographicHash>
 #include <QSaveFile>
+#include <flashlite/swf.h>
 
 namespace nsr {
 QVector<AssetCandidate> AssetResolver::plan(const QString &requested, const QString &assetRoot) {
@@ -151,5 +152,30 @@ AssetResolveResult AssetResolver::resolve(const QString &requested, const QStrin
     if (result.error.isEmpty())
         result.error = QStringLiteral("no candidate succeeded");
     return result;
+}
+
+SwfPayloadInfo AssetResolver::inspectSwfPayload(const QByteArray &payload) {
+    SwfPayloadInfo info;
+    if (payload.size() < 8)
+        return info;
+    const auto signature = payload.left(3);
+    if (signature != "FWS" && signature != "CWS" && signature != "ZWS")
+        return info;
+    info.isSwf = true;
+    info.sourceHash = QString::fromLatin1(
+        QCryptographicHash::hash(payload, QCryptographicHash::Sha256).toHex());
+    try {
+        const auto *begin = reinterpret_cast<const uint8_t *>(payload.constData());
+        const auto parsed = flashlite::Swf::parse(
+            std::span<const uint8_t>(begin, size_t(payload.size())));
+        info.valid = true;
+        info.version = parsed.version;
+        info.frames = parsed.frames;
+        info.width = parsed.width;
+        info.height = parsed.height;
+    } catch (const std::exception &e) {
+        info.error = QString::fromUtf8(e.what());
+    }
+    return info;
 }
 } // namespace nsr

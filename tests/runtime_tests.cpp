@@ -168,6 +168,15 @@ int main(int argc, char **argv) {
                   "Event object listener dispatch failed");
         }
         QString dir = QString::fromLocal8Bit(argv[1]);
+        {
+            const auto swfInfo = nsr::AssetResolver::inspectSwfPayload(bytes(dir + "/square-C.swf"));
+            check(swfInfo.isSwf && swfInfo.valid && swfInfo.version == 13 && swfInfo.frames == 1 &&
+                      !swfInfo.sourceHash.isEmpty(),
+                  "Fetched SWF payload inspection failed");
+            const auto badSwf = nsr::AssetResolver::inspectSwfPayload(bytes(dir + "/truncated.swf"));
+            check(badSwf.isSwf && !badSwf.valid && !badSwf.error.isEmpty(),
+                  "Malformed fetched SWF payload was accepted");
+        }
         QTemporaryDir libraryRoot;
         check(libraryRoot.isValid(), "Temporary SWF library unavailable");
         QDir(libraryRoot.path()).mkpath("SWFs/nested");

@@ -28,6 +28,16 @@ struct AssetResolveResult {
     QString error;
     QStringList attempts;
 };
+struct SwfPayloadInfo {
+    bool isSwf = false;
+    bool valid = false;
+    int version = 0;
+    int frames = 0;
+    double width = 0;
+    double height = 0;
+    QString sourceHash;
+    QString error;
+};
 
 // Plans deterministic local and preservation-archive candidates without
 // performing network I/O. A future opt-in fetcher can consume this plan while
@@ -39,6 +49,7 @@ class AssetResolver {
     using Fetcher = std::function<QByteArray(const AssetCandidate &, const AssetResolveOptions &, QString &)>;
     static AssetResolveResult resolve(const QString &requested, const QString &assetRoot,
                                       AssetResolveOptions options = {}, Fetcher fetcher = {});
+    static SwfPayloadInfo inspectSwfPayload(const QByteArray &payload);
 };
 
 } // namespace nsr

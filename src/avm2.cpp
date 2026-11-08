@@ -1592,10 +1592,29 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 options.allowNetwork = networkFallbackEnabled;
                 const auto resolved = AssetResolver::resolve(path, assetRoot, options);
                 if (resolved.ok) {
+                    const auto payload = AssetResolver::inspectSwfPayload(resolved.data);
+                    if (payload.isSwf && !payload.valid) {
+                        const auto error = QStringLiteral("invalid SWF payload: ") + payload.error;
+                        info->set("bytesLoaded", 0.);
+                        info->set("bytesTotal", 0.);
+                        info->set("error", error);
+                        info->dispatchEvent("ioError");
+                        loader->dispatchEvent("ioError");
+                        return 0.;
+                    }
                     auto content = std::make_shared<AvmObject>();
                     content->set("url", path);
                     content->set("bytesLoaded", double(resolved.data.size()));
                     content->set("bytesTotal", double(resolved.data.size()));
+                    content->set("sourceHash", payload.sourceHash);
+                    content->set("contentType", payload.isSwf ? QStringLiteral("application/x-shockwave-flash")
+                                                               : QStringLiteral("application/octet-stream"));
+                    if (payload.isSwf) {
+                        content->set("swfVersion", double(payload.version));
+                        content->set("frames", double(payload.frames));
+                        content->set("width", payload.width);
+                        content->set("height", payload.height);
+                    }
                     loader->set("content", content);
                     info->set("content", content);
                     info->set("url", path);
