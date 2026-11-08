@@ -4291,7 +4291,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 const auto objectValue = pop();
                 const auto name = avmString(pop());
                 const auto object = std::get_if<AvmObjectPtr>(&objectValue);
-                stack.emplace_back(object && *object && (*object)->contains(name));
+                stack.emplace_back(object && *object &&
+                                   ((*object)->contains(name) ||
+                                    (*object)->containsDictionaryValue(AvmValue(name))));
                 break;
             }
             default:
