@@ -3196,6 +3196,32 @@ int main(int argc, char **argv) {
         s.enqueueInput({"mouse", 10, 10, false});
         s.advance(0.0);
         check(s.tick == 0, "DefineButton2 release action did not reverse the timeline");
+        s.open(dir + "/button2-hover-actions-demo.swf");
+        s.resolution = {650, 550};
+        check(s.movie->buttonActionSets.value(100).size() == 2 &&
+                  (s.movie->buttonActionSets.value(100)[0].eventFlags & 16u) &&
+                  (s.movie->buttonActionSets.value(100)[1].eventFlags & 32u) &&
+                  s.movie->buttonActionSets.value(100)[0].records.size() == 1 &&
+                  s.movie->buttonActionSets.value(100)[0].records.front().opcode == 4 &&
+                  s.movie->buttonActionSets.value(100)[1].records.size() == 1 &&
+                  s.movie->buttonActionSets.value(100)[1].records.front().opcode == 5 &&
+                  s.movie->buttonAtPoint(0, {110, 110}, {650, 550}) == 100,
+              "DefineButton2 rollover/rollout actions were not decoded");
+        s.resume();
+        s.enqueueInput({"mousemove", 10, 10, false});
+        s.advance(0.0);
+        check(s.pointerButtonTarget == 0,
+              "DefineButton2 outside move unexpectedly selected a target");
+        check(s.movie->buttonAtPoint(0, {110, 110}, {650, 550}) == 100,
+              "DefineButton2 rollover hit target changed after an outside move");
+        s.enqueueInput({"mousemove", 110, 110, false});
+        s.advance(0.0);
+        check(s.pointerButtonTarget == 100,
+              "DefineButton2 rollover did not retain the entered target");
+        check(s.tick == 1, "DefineButton2 rollover action did not advance the timeline");
+        s.enqueueInput({"mousemove", 10, 10, false});
+        s.advance(0.0);
+        check(s.tick == 0, "DefineButton2 rollout action did not reverse the timeline");
         bool badBitmap = false;
         try {
             s.open(dir + "/bad-bitmap-demo.swf");
