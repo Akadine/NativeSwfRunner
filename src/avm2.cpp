@@ -967,8 +967,23 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             stream->set("load", AvmFunction([this, stream](const std::vector<double> &) {
                 auto path = avmString(stream->get("url"));
                 if (path.startsWith("http://") || path.startsWith("https://")) {
-                    const auto candidates = AssetResolver::plan(path, assetRoot);
-                    const auto message = AssetResolver::diagnostic(path, candidates);
+                    AssetResolveOptions options;
+                    options.allowNetwork = networkFallbackEnabled;
+                    const auto resolved = AssetResolver::resolve(path, assetRoot, options);
+                    if (resolved.ok) {
+                        stream->set("data", QString::fromUtf8(resolved.data));
+                        stream->set("position", 0.);
+                        stream->set("bytesAvailable", double(resolved.data.size()));
+                        stream->set("bytesTotal", double(resolved.data.size()));
+                        stream->set("connected", true);
+                        stream->set("statusCode", QStringLiteral("URLStream.Load.Complete"));
+                        stream->set("statusLevel", QStringLiteral("status"));
+                        stream->set("source", resolved.source);
+                        stream->dispatchEvent("complete");
+                        return 0.;
+                    }
+                    const auto message = resolved.error + QStringLiteral("; attempted ") +
+                                         resolved.attempts.join(QStringLiteral(", "));
                     Logger::global().scoped("network").warn(message.toStdString());
                     stream->set("connected", false);
                     stream->set("bytesAvailable", 0.);
@@ -1483,8 +1498,22 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             loader->set("load", AvmFunction([this, loader](const std::vector<double> &) {
                 auto path = avmString(loader->get("url"));
                 if (path.startsWith("http://") || path.startsWith("https://")) {
-                    const auto candidates = AssetResolver::plan(path, assetRoot);
-                    const auto message = AssetResolver::diagnostic(path, candidates);
+                    AssetResolveOptions options;
+                    options.allowNetwork = networkFallbackEnabled;
+                    const auto resolved = AssetResolver::resolve(path, assetRoot, options);
+                    if (resolved.ok) {
+                        loader->set("data", QString::fromUtf8(resolved.data));
+                        loader->set("bytesLoaded", double(resolved.data.size()));
+                        loader->set("bytesTotal", double(resolved.data.size()));
+                        loader->set("status", 200.);
+                        loader->set("connected", true);
+                        loader->set("error", QString());
+                        loader->set("source", resolved.source);
+                        loader->dispatchEvent("complete");
+                        return 0.;
+                    }
+                    const auto message = resolved.error + QStringLiteral("; attempted ") +
+                                         resolved.attempts.join(QStringLiteral(", "));
                     Logger::global().scoped("network").warn(message.toStdString());
                     loader->set("bytesLoaded", 0.);
                     loader->set("bytesTotal", 0.);
@@ -1559,24 +1588,27 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             }));
             loader->set("load", AvmFunction([this, loader, info](const std::vector<double> &) {
                 auto path = avmString(loader->get("url"));
-                if (!QDir::isAbsolutePath(path) && !assetRoot.isEmpty())
-                    path = QDir(assetRoot).filePath(path);
-                QFile file(path);
-                if (file.open(QIODevice::ReadOnly)) {
+                AssetResolveOptions options;
+                options.allowNetwork = networkFallbackEnabled;
+                const auto resolved = AssetResolver::resolve(path, assetRoot, options);
+                if (resolved.ok) {
                     auto content = std::make_shared<AvmObject>();
                     content->set("url", path);
-                    content->set("bytesLoaded", double(file.size()));
-                    content->set("bytesTotal", double(file.size()));
+                    content->set("bytesLoaded", double(resolved.data.size()));
+                    content->set("bytesTotal", double(resolved.data.size()));
                     loader->set("content", content);
                     info->set("content", content);
                     info->set("url", path);
-                    info->set("bytesLoaded", double(file.size()));
-                    info->set("bytesTotal", double(file.size()));
+                    info->set("bytesLoaded", double(resolved.data.size()));
+                    info->set("bytesTotal", double(resolved.data.size()));
+                    info->set("source", resolved.source);
                     info->dispatchEvent("complete");
                     loader->dispatchEvent("complete");
                 } else {
                     info->set("bytesLoaded", 0.);
                     info->set("bytesTotal", 0.);
+                    info->set("error", resolved.error + QStringLiteral("; attempted ") +
+                                           resolved.attempts.join(QStringLiteral(", ")));
                     info->dispatchEvent("ioError");
                     loader->dispatchEvent("ioError");
                 }

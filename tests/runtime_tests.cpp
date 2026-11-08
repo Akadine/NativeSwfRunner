@@ -1289,6 +1289,11 @@ int main(int argc, char **argv) {
             check(nsr::avmNumber(loader->get("status")) == 404. &&
                       nsr::avmString(loader->get("error")) == "local resource not found",
                   "URLLoader local failure status was not retained");
+            loader->set("url", QString("https://example.invalid/remote.json"));
+            nsr::avmCall(loader->get("load"), {});
+            check(nsr::avmString(loader->get("error")).contains("wayback-replay") &&
+                      nsr::avmNumber(loader->get("status")) == 0.,
+                  "URLLoader archive candidates were not exposed on offline failure");
             QFile localResource(libraryRoot.path() + "/loader-resource.txt");
             check(localResource.open(QIODevice::WriteOnly), "Cannot create local URLLoader fixture");
             localResource.write("offline fixture");
@@ -1418,6 +1423,8 @@ int main(int argc, char **argv) {
             check(streamErrors == 1 && !nsr::avmTruthy(urlStream->get("connected")) &&
                       nsr::avmString(urlStream->get("statusCode")) == "URLStream.Load.Failed",
                   "URLStream offline failure behavior failed");
+            check(nsr::avmString(urlStream->get("error")).contains("internet-archive-availability"),
+                  "URLStream archive candidates were not exposed on offline failure");
             mediaAbc.names[1] = "flash.events::StatusEvent";
             nsr::Avm2Interpreter statusInterpreter(mediaAbc);
             auto status = std::get<nsr::AvmObjectPtr>(statusInterpreter.run(timerBody));

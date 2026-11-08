@@ -116,6 +116,9 @@ void Session::open(const QString &path) {
     const auto assetRoot = QFileInfo(path).absolutePath();
     for (const auto &runtime : nextAvm2Runtimes)
         runtime->setAssetRoot(assetRoot);
+    const auto allowNetwork = qEnvironmentVariable("NSR_ALLOW_NETWORK") == QStringLiteral("1");
+    for (const auto &runtime : nextAvm2Runtimes)
+        runtime->setNetworkFallbackEnabled(allowNetwork);
     if (next->scripts) {
         if (next->abc.empty() && next->frameScriptsAt(0).isEmpty())
             allowed = false;
