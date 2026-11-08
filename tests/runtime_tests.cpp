@@ -1724,6 +1724,17 @@ int main(int argc, char **argv) {
                   "Non-throwing numeric exception metadata was rejected");
         }
         {
+            auto catchScope = abc;
+            catchScope.bodies[1].code = QByteArray::fromHex("5a0048");
+            catchScope.bodies[1].exceptions = 1;
+            catchScope.bodies[1].handlers = {{0, 3, 3, 0, 0}};
+            nsr::Avm2Interpreter interpreter(catchScope);
+            const auto value = interpreter.run(catchScope.bodies[1], {18.5});
+            const auto object = std::get_if<nsr::AvmObjectPtr>(&value);
+            check(object && *object && nsr::avmNumber((*object)->get("target")) == 3.,
+                  "newcatch did not materialize bounded catch scope");
+        }
+        {
             auto thrown = abc;
             thrown.bodies[1].code = QByteArray::fromHex("24020329242a48");
             thrown.bodies[1].exceptions = 1;
@@ -1915,6 +1926,7 @@ int main(int argc, char **argv) {
             QByteArray::fromHex("5f0029242a48"), // finddef lookup path
             QByteArray::fromHex("5c0029242a48"), // findpropglobal lookup path
             QByteArray::fromHex("20590048"), // getdescendants fallback
+            QByteArray::fromHex("5a0048"), // newcatch scope fallback
             QByteArray::fromHex("9401d148"), // standard declocal
             QByteArray::fromHex("242a9548"), // typeof
             QByteArray::fromHex("204b0000"), // callsuperid dispatch path

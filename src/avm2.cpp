@@ -2429,6 +2429,26 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 stack.emplace_back(result);
                 break;
             }
+            case 0x5a: { // newcatch: create a bounded catch-scope object
+                Reader reader(body.code.mid(pc));
+                const auto index = reader.var();
+                pc += reader.pos;
+                if (index >= body.handlers.size())
+                    fail(QString("AVM2 newcatch index out of bounds (%1/%2")
+                             .arg(index)
+                             .arg(body.handlers.size()));
+                const auto &handler = body.handlers[index];
+                auto scope = std::make_shared<AvmObject>();
+                scope->set("from", double(handler.from));
+                scope->set("to", double(handler.to));
+                scope->set("target", double(handler.target));
+                if (handler.type < abc.names.size())
+                    scope->set("type", avmPropertyName(abc.names[handler.type]));
+                if (handler.name < abc.names.size())
+                    scope->set("name", avmPropertyName(abc.names[handler.name]));
+                stack.emplace_back(scope);
+                break;
+            }
             case 0x49: { // constructsuper
                 Reader countReader(body.code.mid(pc));
                 const auto count = countReader.var();
