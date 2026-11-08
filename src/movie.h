@@ -107,6 +107,7 @@ struct Asset {
     QString detail;
 };
 struct Movie {
+    static constexpr qsizetype kDegradedRecoveryBytes = 256 * 1024;
     static QVector<ActionRecord> decodeActionRecords(const QByteArray &bytes);
     void resolveStaticTextGlyphs();
     unsigned missingTextGlyphCount(uint16_t textId) const;

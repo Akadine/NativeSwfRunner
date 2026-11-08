@@ -860,7 +860,7 @@ std::unique_ptr<Movie> Movie::loadBytes(const QByteArray &bytes, QString virtual
         // after substantial assets have already decoded. Preserve those
         // assets behind an empty timeline only for bounded large inputs;
         // compact malformed fixtures remain strict parse failures.
-        if (swf.body.size() < 1024 * 1024)
+        if (swf.body.size() < kDegradedRecoveryBytes)
             throw;
         movie->warning(QString("Root timeline decode failed: %1").arg(e.what()));
         movie->timeline.frames.push_back({});
@@ -1344,7 +1344,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             } catch (const std::exception &e) {
                 const auto error = QString::fromUtf8(e.what());
                 if (error.contains("Sprite nesting limit exceeded") ||
-                    (error.contains("Unterminated string") && swf.body.size() < 1024 * 1024))
+                    (error.contains("Unterminated string") && swf.body.size() < kDegradedRecoveryBytes))
                     throw;
                 // Keep the containing movie loadable when a producer emits a
                 // malformed nested sprite. The tag payload is already

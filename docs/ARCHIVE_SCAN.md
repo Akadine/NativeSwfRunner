@@ -43,6 +43,9 @@ Large SWFs with malformed nested frame-label strings recover the containing
 sprite through bounded degraded playback; compact malformed label fixtures remain
 strict failures. This snapshot retained 76 unterminated-string diagnostics and
 732 bounded root-recovery diagnostics for follow-up.
+The same recovery policy now applies at a shared 256 KiB body threshold; a
+spot check of `color-link-a-pix-volume-1.swf` (421 KiB) reaches interactive
+degraded playback after its malformed optional text data is reported.
 Current capability signals are 0 partial-button files and 0 bounded
 missing-embedded-glyph files. Malformed headers, truncation,
 length mismatches, corrupted bitmap payloads, and timeout-sensitive startup

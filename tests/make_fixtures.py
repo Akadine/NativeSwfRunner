@@ -756,6 +756,10 @@ large_bad_sprite_label = (tag(1002, b'producer-metadata' * 900) * 80 +
                           bad_sprite_label + tag(1))
 (out/'large-bad-sprite-label-demo.swf').write_bytes(
     swf(movie(large_bad_sprite_label)))
+medium_bad_sprite_label = (tag(1002, b'producer-metadata' * 900) * 20 +
+                           bad_sprite_label + tag(1))
+(out/'medium-bad-sprite-label-demo.swf').write_bytes(
+    swf(movie(medium_bad_sprite_label)))
 # A one-frame parent must not freeze an animated child.
 child=tag(26,bytes([6])+u16(1)+u16(1)+matrix(0,0))+tag(1)+tag(26,bytes([5])+u16(1)+matrix(2000,0))+tag(1)+tag(0)
 sprite=tag(39,u16(2)+u16(2)+child)

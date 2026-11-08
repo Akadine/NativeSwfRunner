@@ -105,7 +105,7 @@ void Session::open(const QString &path) {
     size_t methodCount = 0;
     for (const auto &abc : next->abc)
         methodCount += size_t(abc.bodies.size());
-    const auto largeMovie = next->swf.body.size() > 1024 * 1024;
+    const auto largeMovie = next->swf.body.size() > Movie::kDegradedRecoveryBytes;
     if (!allowed && (methodCount > 1000 || largeMovie) && !next->timeline.frames.empty()) {
         const auto recoverable = std::all_of(
             next->warnings.cbegin(), next->warnings.cend(), [](const QString &message) {

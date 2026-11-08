@@ -3422,6 +3422,9 @@ int main(int argc, char **argv) {
         s.open(dir + "/large-bad-sprite-label-demo.swf");
         check(s.playable && s.movie && s.movie->timeline.frames.size() >= 1,
               "Large malformed nested sprite label did not enter bounded recovery");
+        s.open(dir + "/medium-bad-sprite-label-demo.swf");
+        check(s.playable && s.movie && s.movie->timeline.frames.size() >= 1,
+              "Medium malformed nested sprite label did not enter bounded recovery");
         bool badSymbolClass = false;
         try {
             s.open(dir + "/bad-symbolclass-demo.swf");

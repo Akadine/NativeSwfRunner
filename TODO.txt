@@ -20,6 +20,7 @@ Verified baseline
 [x] Malformed morph edge streams retain valid bounds and character identity for deterministic bounds fallback rendering while preserving hard diagnostics.
 [x] Large SWFs with an isolated root timeline truncation retain decoded assets behind a bounded empty timeline; compact malformed inputs remain strict failures.
 [x] Large SWFs with malformed nested frame-label strings recover the containing sprite through bounded degraded playback; compact malformed label fixtures remain strict failures.
+[x] The shared bounded degraded-recovery threshold is 256 KiB, covering medium archival exports while keeping compact malformed fixtures strict.
 [x] Audio supports PCM/WAV, MP3 handoff, ADPCM, concurrent channels/transforms, streamed metadata, supported Nellymoser/Speex backends, and deterministic WAV fallback; FLAC/MIDI remain deferred.
 [x] Video metadata, opaque producer tags, PlaceObject3 metadata, cache invalidation, morph interpolation/recovery, scoped logging, launcher/worker protocol, transient compilation, and reloadable source-validated artifacts are implemented.
 [x] Legacy PathsArePostScript (tag 25) metadata is accepted as a harmless producer tag without false unsupported-capability diagnostics.
@@ -31,7 +32,7 @@ Verified baseline
 
 Archive scan findings (4,589 local SWFs)
 ----------------------------------------
-[x] Latest bounded scan snapshot: 871 playable, 920 timeline-only, 619 inspect-error, and 2,179 timeout results across 4,589 files; counts vary substantially with timeout and worker scheduling.
+[x] Latest bounded scan snapshot: 871 playable, 920 timeline-only, 619 inspect-error, and 2,179 timeout results across 4,589 files; counts vary substantially with timeout and worker scheduling. A follow-up spot check now recovers medium `color-link-a-pix-volume-1.swf` through the 256 KiB threshold.
 [x] One malformed variable-integer AVM2 method remains explicitly rejected with its byte offset; undefined/unsupported opcodes remain explicit diagnostics.
 [x] Static-text, EditText, and Button partial-implementation diagnostics are 0 after bounded empty Button2 placeholder recovery; malformed/truncated inputs and bounded startup/probe diagnostics remain.
 [x] No explicit ClipAction decode failures remain; producer tags 57, 60/61, 253, and 1002 are retained through bounded metadata paths.
@@ -55,6 +56,7 @@ Remaining test work
 [x] Add a regression assertion for malformed morph bounds fallback rendering.
 [x] Verify representative large-movie root timeline recovery while retaining strict compact malformed fixtures.
 [x] Add a large-movie malformed nested-label fixture and verify degraded recovery while compact malformed labels remain rejected.
+[x] Add a medium-movie malformed nested-label fixture and verify the shared 256 KiB recovery threshold.
 [x] Add a producer-tag fixture covering legacy PathsArePostScript metadata.
 [x] Add a producer-tag fixture covering EnableTelemetry metadata.
 [ ] Add regression fixtures for each newly supported AVM2 method, SWF tag, built-in, and startup/probe recovery.
