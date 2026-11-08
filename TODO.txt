@@ -19,9 +19,9 @@ Verified baseline
 [x] Generated fixtures and runtime tests cover malformed/compressed resources, AVM1/AVM2 programs, display/input/events/buttons/text/images/sound/filters/assets, morphs, save states, streamed payloads, and Bubble Tanks checkpoints.
 [x] Corpus scanning is repeatable without copying user SWFs into the repository and records capability, malformed-input, timeout, and rejected-method diagnostics.
 
-Archive scan findings (2,124 local SWFs)
---------------------------------------
-[x] Latest bounded scan after the button-input changes: 2,124 files yielded 134 playable, 530 timeline-only, 1,229 inspect-error, and 231 timeout results; 98 rejected AVM2 methods were reported across 19 files that exposed method diagnostics. Counts vary with the timeout budget and startup scheduling.
+Archive scan findings (3,443 local SWFs)
+----------------------------------------
+[x] Latest bounded scan of the complete local archive: 3,443 files yielded 244 playable, 792 timeline-only, 1,938 inspect-error, and 469 timeout results; 254 rejected AVM2 methods were reported across 46 files that exposed method diagnostics. This used a three-second per-file timeout and 16 workers; counts vary with scheduling.
 [x] Dominant inspect failures remain malformed or truncated external inputs, including invalid SWF headers and truncated binary data; these are source-file failures rather than runtime blockers.
 [x] The latest scan identifies static text glyph fallback (553 files), partial button behavior (544), editable-text fallback/input (489), and morph fallback (27 current diagnostic records) as the largest actionable rendering diagnostics; timeout-prone startup/probing affected 231 files under the three-second scan budget.
 [x] The rejected-method/opcode matrix is retained in scanner diagnostics; remaining rejects are kept explicit for operand-stack underflows and producer-specific or undefined opcode bytes.
