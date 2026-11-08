@@ -2772,6 +2772,10 @@ int main(int argc, char **argv) {
             const auto reserved = nsr::Movie::decodeActionRecords(QByteArray::fromHex("0100"));
             check(actionSession.executeActionRecords(reserved),
                   "Reserved AVM1 button no-op action aborted input processing");
+            check(actionSession.executeActionRecords({
+                      nsr::ActionRecord{0x83, QByteArrayLiteral("https://example.invalid\0")},
+                      nsr::ActionRecord{0x8b, QByteArrayLiteral("_blank\0")}}),
+                  "Offline AVM1 GetURL/SetTarget actions were rejected");
         }
         s.open(dir + "/text-placeholder-demo.swf");
         check(!s.playable && s.paused &&

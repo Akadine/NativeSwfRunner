@@ -368,6 +368,20 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records) {
             tick = uint64_t(uint8_t(payload[0])) | (uint64_t(uint8_t(payload[1])) << 8);
             fractional = 0;
             break;
+        case 0x83: // getURL: preserve offline behavior without network access
+            Logger::global().scoped("avm1").debug("ignored offline GetURL action");
+            break;
+        case 0x8b: // setTarget: display targets are resolved by the native tree
+            Logger::global().scoped("avm1").debug("ignored legacy SetTarget action");
+            break;
+        case 0x8c: { // gotoLabel
+            const auto labelEnd = payload.indexOf('\0');
+            const auto label = QString::fromUtf8(payload.constData(),
+                                                 labelEnd < 0 ? payload.size() : labelEnd);
+            if (movie && !label.isEmpty())
+                gotoLabel(label, false);
+            break;
+        }
         case 0x99: // branch always, relative to the next action
             branch(record);
             continue;
