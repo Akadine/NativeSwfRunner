@@ -147,6 +147,49 @@ static QVector<ClipActionSet> decodeButtonActionSets(const QByteArray &bytes, bo
     }
     return sets;
 }
+static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool button2,
+                                                 qsizetype *actionStart) {
+    QVector<ButtonRecord> records;
+    if (actionStart)
+        *actionStart = -1;
+    try {
+        Reader r(bytes);
+        qsizetype start = 0;
+        uint16_t actionOffset = 0;
+        if (button2) {
+            if (r.remaining() < 3)
+                return records;
+            r.u8(); // reserved/trackAsMenu
+            actionOffset = r.u16();
+            start = 3;
+        }
+        while (r.remaining()) {
+            const auto flags = r.u8();
+            if (!flags) {
+                if (actionStart)
+                    *actionStart = button2 ? (start + qsizetype(actionOffset)) : r.pos;
+                return records;
+            }
+            if (r.remaining() < 4)
+                return {};
+            ButtonRecord record;
+            record.stateFlags = flags;
+            record.characterId = r.u16();
+            record.depth = r.u16();
+            record.matrix = r.matrix();
+            if (button2 && (flags & 0x20))
+                record.blendMode = r.u8();
+            if (button2 && (flags & 0x10))
+                return {};
+            records.push_back(record);
+            if (records.size() >= 256)
+                return {};
+        }
+    } catch (...) {
+        return {};
+    }
+    return {};
+}
 static QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles = nullptr) {
     QVector<QPointF> points;
     QVector<uint32_t> *edgeStyles = styles;
@@ -1431,7 +1474,14 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             if (code == 7 || code == 34)
                 buttonAssets.insert(id);
             if (code == 7 || code == 34) {
-                const auto rawActions = t.take(t.remaining());
+                const auto buttonBody = t.take(t.remaining());
+                qsizetype actionStart = -1;
+                const auto states = decodeButtonRecords(buttonBody, code == 34, &actionStart);
+                if (!states.isEmpty())
+                    buttonRecords.insert(id, states);
+                const auto rawActions = actionStart >= 0 && actionStart <= buttonBody.size()
+                                            ? buttonBody.mid(actionStart)
+                                            : buttonBody;
                 buttonActions.insert(id, recoverActionSuffix(rawActions));
                 try {
                     auto conditioned = decodeButtonActionSets(rawActions, code == 34);

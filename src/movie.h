@@ -42,6 +42,13 @@ struct Placement {
     QVector3D colorAdd{0, 0, 0};
     uint64_t birth = 0;
 };
+struct ButtonRecord {
+    uint8_t stateFlags = 0;
+    uint16_t characterId = 0;
+    uint16_t depth = 0;
+    QTransform matrix;
+    uint8_t blendMode = 0;
+};
 using Frame = QMap<uint16_t, Placement>;
 struct Timeline {
     std::vector<Frame> frames;
@@ -115,6 +122,7 @@ struct Movie {
     QMap<uint16_t, QVector<int>> textAdvances;
     QMap<uint16_t, uint16_t> textFontIds;
     QSet<uint16_t> buttonAssets;
+    QMap<uint16_t, QVector<ButtonRecord>> buttonRecords;
     QMap<uint16_t, QByteArray> buttonActions;
     QMap<uint16_t, QByteArray> clipActions;
     QMap<uint16_t, QVector<ActionRecord>> buttonActionRecords;
