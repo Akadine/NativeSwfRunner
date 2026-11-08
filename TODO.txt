@@ -25,6 +25,7 @@ Verified baseline
 [x] Resolver network requests enforce explicit redirect limits and optional SHA-256 keyed cache files under a caller-provided isolated directory.
 [x] Loader validates fetched FWS/CWS/ZWS payloads through FlashLite, exposes source hashes and SWF metadata, and rejects malformed SWF payloads before content events.
 [x] Movie::loadBytes provides a byte-backed nested parse path; Loader validates and summarizes fetched SWFs without writing them into the user archive.
+[x] Loader retains bounded nested Movie payloads, releases them on unload/unloadAndStop, and restores them from interpreter snapshots without refetching.
 [x] URLLoader, URLStream, and Loader use AssetResolver for local-first loading and expose source/error diagnostics; network fallback remains opt-in through `NSR_ALLOW_NETWORK=1`.
 [x] PlaceObject3 metadata, filters, cache invalidation, class/image/blend ordering, AVM1 compatibility behavior, and front-end invalidation hooks are implemented.
 [x] Generated fixtures and runtime tests cover malformed/compressed resources, AVM1/AVM2, display/input/events/buttons/text/images/sound/filters/assets, morphs, save states, streamed payloads, and Bubble Tanks checkpoints.
@@ -45,7 +46,7 @@ Remaining runtime work
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 4 rejected AVM2 methods in the latest scan.
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
 [x] Wire the opt-in bounded resolver backend into URLLoader, URLStream, and Loader while preserving local-first behavior and explicit offline diagnostics.
-[ ] Retain validated remote Loader Movies in a nested runtime/session object with source-hash and asset-root isolation across unload and save-state boundaries.
+[ ] Bind retained nested Loader Movies to display-list/input/session routing and enforce source-root isolation for their external resources.
 [x] Harden ClipAction and button-action decoding for producer-specific condition masks; the fresh scan reported 0 explicit ClipAction decode failures (the remaining 634 partial-button diagnostics are broader behavior coverage, not condition decoding).
 [x] Add bounded interpolation for morph bitmap/gradient styles mixed with additional fills, selecting bitmap palettes only for matching edge styles and falling back to interpolated colors for other fills.
 [x] Diagnose and recover incomplete morph edge streams with a bounded 64-byte resynchronization window, without treating valid bounds as a full render.
@@ -59,6 +60,7 @@ Remaining test work
 [x] Exercise resolver timeout/size/redirect/cache options through injected fetcher bounds tests without contacting external services.
 [x] Add valid and malformed SWF payload inspection tests covering version, frame count, dimensions, and source hashing.
 [x] Add byte-backed nested Movie tests covering virtual source paths, matching source hashes, and fallback rendering.
+[x] Add Loader regression coverage for nested Movie retention, unload release, and interpreter snapshot restoration.
 
 Quality of life work
 --------------------
@@ -84,8 +86,8 @@ Follow these instructions each run:
 
 Next Step
 ---------
-The next runtime target is retaining validated remote Loader Movies in a
-nested runtime/session object across unload and save-state boundaries.
+The next runtime target is binding retained nested Loader Movies to
+display-list/input/session routing with isolated external resource roots.
 
 Validation command
 ------------------

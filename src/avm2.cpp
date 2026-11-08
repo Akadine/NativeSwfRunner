@@ -1566,14 +1566,18 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             loader->set("content", std::monostate{});
             loader->set("url", QString());
             loader->set("contentLoaderInfo", info);
-            loader->set("unload", AvmFunction([loader, info](const std::vector<double> &) {
+            loader->set("unload", AvmFunction([this, loader, info](const std::vector<double> &) {
                 loader->set("content", std::monostate{});
                 info->set("content", std::monostate{});
+                nestedMovies.clear();
+                nestedMoviePayloads.clear();
                 return 0.;
             }));
-            loader->set("unloadAndStop", AvmFunction([loader, info](const std::vector<double> &) {
+            loader->set("unloadAndStop", AvmFunction([this, loader, info](const std::vector<double> &) {
                 loader->set("content", std::monostate{});
                 info->set("content", std::monostate{});
+                nestedMovies.clear();
+                nestedMoviePayloads.clear();
                 return 0.;
             }));
             loader->set("loadBytes", AvmFunction([loader, info](const std::vector<double> &v) {
@@ -1616,9 +1620,13 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         content->set("width", payload.width);
                         content->set("height", payload.height);
                         try {
-                            const auto nested = Movie::loadBytes(resolved.data, path);
-                            content->set("nestedMovieReady", nested->complete);
-                            content->set("nestedSummary", nested->summary());
+                            auto nested = Movie::loadBytes(resolved.data, path);
+                            const auto nestedPtr = std::shared_ptr<Movie>(nested.release());
+                            nestedMovies.push_back(nestedPtr);
+                            nestedMoviePayloads.push_back(resolved.data);
+                            content->set("nestedMovieIndex", double(nestedMovies.size() - 1));
+                            content->set("nestedMovieReady", nestedPtr->complete);
+                            content->set("nestedSummary", nestedPtr->summary());
                         } catch (const std::exception &e) {
                             info->set("error", QStringLiteral("nested SWF parse failed: ") +
                                            QString::fromUtf8(e.what()));
@@ -4709,6 +4717,17 @@ QJsonObject Avm2Interpreter::snapshot() const {
     for (const auto &target : eventTargets)
         targets.append(target ? target->snapshot() : QJsonObject{});
     result.insert("eventTargets", targets);
+    QJsonArray nested;
+    qint64 nestedBytes = 0;
+    for (int i = 0; i < nestedMovies.size() && i < nestedMoviePayloads.size(); ++i) {
+        const auto &payload = nestedMoviePayloads[i];
+        if (payload.size() > 1024 * 1024 || nestedBytes + payload.size() > 2 * 1024 * 1024)
+            continue;
+        nested.append(QJsonObject{{"source", nestedMovies[i] ? nestedMovies[i]->path : QString()},
+                                  {"payload", QString::fromLatin1(payload.toBase64())}});
+        nestedBytes += payload.size();
+    }
+    result.insert("nestedMovies", nested);
     return result;
 }
 
@@ -4742,6 +4761,21 @@ void Avm2Interpreter::restoreSnapshot(const QJsonObject &snapshot) const {
         for (int i = 0; i < targets.size() && i < int(eventTargets.size()); ++i)
             if (eventTargets[size_t(i)])
                 eventTargets[size_t(i)]->restoreSnapshot(targets[i].toObject());
+        nestedMovies.clear();
+        nestedMoviePayloads.clear();
+        for (const auto &value : snapshot.value("nestedMovies").toArray()) {
+            const auto object = value.toObject();
+            const auto payload = QByteArray::fromBase64(object.value("payload").toString().toLatin1());
+            if (payload.isEmpty() || payload.size() > 1024 * 1024)
+                continue;
+            try {
+                auto nested = Movie::loadBytes(payload, object.value("source").toString());
+                nestedMoviePayloads.push_back(payload);
+                nestedMovies.push_back(std::shared_ptr<Movie>(nested.release()));
+            } catch (...) {
+                Logger::global().scoped("loader").warn("nested Movie restore failed");
+            }
+        }
     } else {
         globalState->restoreSnapshot(snapshot);
     }

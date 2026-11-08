@@ -1365,6 +1365,24 @@ int main(int argc, char **argv) {
             check(loaderCompletions == 1 && localInfo->contains("content") &&
                       nsr::avmNumber(localInfo->get("bytesLoaded")) == 15.,
                   "Loader local-file success path failed");
+            QFile nestedResource(libraryRoot.path() + "/nested.swf");
+            check(nestedResource.open(QIODevice::WriteOnly), "Cannot create nested SWF fixture");
+            nestedResource.write(bytes(dir + "/square-C.swf"));
+            nestedResource.close();
+            localDisplayLoader->set("url", QString("nested.swf"));
+            nsr::avmCall(localDisplayLoader->get("load"), {});
+            const auto nestedContent = std::get<nsr::AvmObjectPtr>(localInfo->get("content"));
+            check(localDisplayLoaderInterpreter.nestedMovieCount() == 1 && nestedContent &&
+                      nsr::avmTruthy(nestedContent->get("nestedMovieReady")) &&
+                      !nsr::avmString(nestedContent->get("sourceHash")).isEmpty(),
+                  "Loader did not retain a validated nested Movie");
+            const auto nestedState = localDisplayLoaderInterpreter.snapshot();
+            nsr::avmCall(localDisplayLoader->get("unloadAndStop"), {});
+            check(localDisplayLoaderInterpreter.nestedMovieCount() == 0,
+                  "Loader unload did not release nested Movie state");
+            localDisplayLoaderInterpreter.restoreSnapshot(nestedState);
+            check(localDisplayLoaderInterpreter.nestedMovieCount() == 1,
+                  "Nested Movie state was not restored");
             netAbc.names[1] = "flash.net::LocalConnection";
             nsr::Avm2Interpreter connectionInterpreter(netAbc);
             auto connection = std::get<nsr::AvmObjectPtr>(connectionInterpreter.run(timerBody));

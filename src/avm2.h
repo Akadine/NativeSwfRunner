@@ -14,6 +14,8 @@
 
 namespace nsr {
 
+class Movie;
+
 class AvmCallable {
   public:
     using Callback = std::function<AvmValue(const std::vector<AvmValue> &)>;
@@ -120,6 +122,7 @@ class Avm2Interpreter {
     std::vector<SoundEvent> takeSoundEvents() const;
     void setAssetRoot(QString root) const;
     void setNetworkFallbackEnabled(bool enabled) const { networkFallbackEnabled = enabled; }
+    size_t nestedMovieCount() const { return nestedMovies.size(); }
     std::optional<uint64_t> takeFrameRequest() const {
         auto request = requestedFrame;
         requestedFrame.reset();
@@ -147,6 +150,8 @@ class Avm2Interpreter {
     mutable std::deque<SoundEvent> soundEvents;
     mutable QString assetRoot;
     mutable bool networkFallbackEnabled = false;
+    mutable QVector<std::shared_ptr<Movie>> nestedMovies;
+    mutable QVector<QByteArray> nestedMoviePayloads;
     mutable double elapsedSeconds = 0.;
     mutable uint64_t randomState = 0x9e3779b97f4a7c15ULL;
     struct PendingEvent {
