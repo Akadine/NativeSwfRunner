@@ -26,6 +26,7 @@ Verified baseline
 [x] AVM2 `in` (0xb4) has a positive object-property regression covering its object/name stack order; the wide compatibility alias remains covered.
 [x] AVM2 `in` checks both ordinary properties and typed Dictionary keys, preserving the original key value before string coercion with regression coverage.
 [x] AVM2 `deletepropertylate` removes ordinary properties and matching typed Dictionary entries, with regression coverage.
+[x] AVM2 producer-spelled `declocal_i` (0xeb) now shares bounded local-register semantics with the standard aliases and interpreter fallback coverage.
 [x] Display-list behavior covers nested sprites, buttons, hit testing, state transitions, ClipAction/Button2 conditions, text editing, focus/selection, Tab traversal, Unicode input, read-only/password/max-length fields, and offline local asset loading.
 [x] ClipAction and Button2 key-press conditions retain their encoded key code and filter dispatch by the incoming key value; non-key conditions preserve existing masks.
 [x] ClipAction lifecycle masks for load, initialize, and construct now dispatch through a reusable session path before frame-script startup.
@@ -67,7 +68,7 @@ Quality of life work
 
 Unsupported Opcodes
 -------------------
-Unsupported AVM2 opcodes 0x8c–0x8e, 0xeb and 0xbe remain explicit diagnostics until
+Unsupported AVM2 opcodes 0x8c–0x8e and 0xbe remain explicit diagnostics until
 their producer/stack contracts are identified. More opcodes to be added here as found.
 
 Developement Instructions
