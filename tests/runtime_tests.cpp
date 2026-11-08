@@ -1980,6 +1980,14 @@ int main(int argc, char **argv) {
                                          std::to_string(coverageIndex));
         }
         {
+            nsr::Body breakpoint;
+            breakpoint.locals = 1;
+            breakpoint.code = QByteArray::fromHex("24000148");
+            nsr::Avm2Interpreter interpreter(abc);
+            check(nsr::avmNumber(interpreter.run(breakpoint, {})) == 0.,
+                  "AVM2 bkpt incorrectly consumed a following operand");
+        }
+        {
             auto inObject = std::make_shared<nsr::AvmObject>();
             inObject->setDictionaryValue(nsr::AvmValue(0.), 1.);
             nsr::Body inBody;
