@@ -1382,13 +1382,22 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             if (code == 7 || code == 34)
                 buttonAssets.insert(id);
             if (code == 7 || code == 34) {
-                buttonActions.insert(id, recoverActionSuffix(t.take(t.remaining())));
+                const auto rawActions = t.take(t.remaining());
+                buttonActions.insert(id, recoverActionSuffix(rawActions));
                 try {
-                    buttonActionRecords.insert(id, decodeActionRecords(buttonActions.value(id)));
-                    auto conditioned = decodeButtonActionSets(buttonActions.value(id), code == 34);
+                    auto conditioned = decodeButtonActionSets(rawActions, code == 34);
+                    QVector<ActionRecord> records;
+                    try {
+                        records = decodeActionRecords(buttonActions.value(id));
+                    } catch (...) {
+                    }
+                    if (!records.isEmpty())
+                        buttonActionRecords.insert(id, records);
+                    else if (!conditioned.isEmpty())
+                        buttonActionRecords.insert(id, conditioned.front().records);
                     if (conditioned.isEmpty())
                         conditioned.push_back({code == 34 ? 8u : 4u,
-                                              buttonActionRecords.value(id)});
+                                              records});
                     buttonActionSets.insert(id, std::move(conditioned));
                 } catch (const std::exception &e) {
                     warning(QString("Button action decode failed: %1").arg(e.what()));
