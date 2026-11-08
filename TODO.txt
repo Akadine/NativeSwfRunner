@@ -7,102 +7,21 @@ of truth for that baseline.
 
 Verified baseline
 -----------------
-[x] SWF FWS/CWS/ZWS parsing, bounded tag/resource handling, lossless bitmap decoding, nested timelines, masks, transforms, blend modes, and diagnostics.
-[x] Embedded DefineFont/DefineFont2/3 glyph outlines, glyph-code tables, DefineText mapping, and bounded malformed-font diagnostics.
-[x] Morph bounds, styled fills, gradient/bitmap fills, unequal/open edge topology resampling, and clipped gradient/bitmap display-list rendering.
-[x] AVM2 interpreter coverage for core calls, control flow, namespaces, traits, inheritance, interfaces, exceptions, built-ins, frame actions, and deterministic random state.
-[x] Route rejected object/void and non-Number signature methods through the AVM2 interpreter while retaining native compilation for valid numeric methods.
-[x] Display-list input targeting, event propagation, focus/tab handling, editable text state, button states, local Loader/URLLoader behavior, SharedObject persistence, and offline failure behavior.
-[x] Runtime save states for timeline/session settings, AVM2 heap/display snapshots, timers, pending events, input, random state, retained event targets, and active sound-channel metadata.
-[x] Sound playback and fallback coverage for MP3 and PCM/WAV, including launcher bridging, concurrent channels, transforms, and deterministic WAV conversion; FLAC/MIDI remain deferred.
-[x] Transient per-run native compilation, launcher/worker protocol, scoped diagnostics, local benchmark mode, and generated AVM1/AVM2 corpus smoke tests.
-[x] Generated corpus includes long AVM1/AVM2 programs, nested timelines, nested frame actions, save-state checkpoints, malformed resources, compressed containers, and 99-fixture smoke coverage.
-[x] Bubble Tanks loads, renders, advances frames, accepts menu, movement/shooting, collision-safety, stage-clock, progress-save, and restart checkpoints, and round-trips launcher save states.
-[x] Bubble Tanks rejected-method coverage is zero through interpreter fallback routing, including opcode 0x10 signed jumps and common property operations.
-[x] AVM2 timeline and nested frame startup actions execute before launcher input; event listeners bind on global, constructed, and unresolved display-target objects.
-[x] Interpreted AVM2 preserves object-valued arguments and returns, callable closures, initialized and uninitialized registers, optional/rest/arguments parameters, numeric thrown values, exception handlers, class initializers, static traits, newactivation scopes, and inherited EventDispatcher methods.
-[x] Runtime regression fixtures cover Bubble Tanks checkpoints, startup listener/input delivery, nested-sprite frame actions, object/register flows, opcode 0x10 branches, and EventDispatcher initialization.
-[x] A bounded external-corpus scanner inventories local SWFs without copying them into the repository and reports playable, timeline-only, inspect-error, and timeout results.
-[x] Session, worker, and inspection paths report explicit empty, interactive, timeline-only, and unsupported capability states.
-[x] Local artifact manifests validate the source SWF hash, target ABI, and compiler identity before reuse; changed sources receive a new local artifact path.
-[x] ExportAssets linkage metadata, StartSound timeline references, and SoundStreamHead/Block tags are accepted and retained without coupling parsing to an audio backend.
-[x] DefineButtonSound state-transition sound IDs and bounded SoundInfo timing/loop/envelope decoding, including malformed-tag diagnostics.
-[x] SoundStreamHead/Head2 metadata and ordered SoundStreamBlock payload retention for later backend decoding.
-[x] StartSound timeline records dispatch deterministic launcher sound events on initial and advanced frames.
-[x] DefineButtonSound transitions dispatch sound events on mouse state changes while preserving backend-independent timing.
-[x] Save states serialize and restore pending timeline sound events alongside timers, input, and AVM2 state.
-[x] Local SWF-specific compilation manifests record compile/interpreter/rejection counts and diagnostics, validated by source hash and target ABI.
-[x] Compilation artifacts retain reloadable serialized ABC method bodies; sessions validate and load them before compiling while reloading the original SWF for assets.
-[x] Artifact consumers can load compilation plans only after source-hash, ABI, format, and method-plan validation; tampered plans are rejected.
-[x] The launcher-side artifact API exposes validated compilation-plan reads for future reusable native/runtime loading.
-[x] Session startup reports validated compilation-plan availability while preserving in-memory JIT execution as the authoritative fallback.
-[x] Compilation-plan method bytecode is covered by a deterministic digest; altered serialized code is rejected even when the source hash is unchanged.
-[x] Worker ready handshakes expose compilation-plan validity so the launcher can distinguish cached plans from fresh fallback compilation.
-[x] `--inspect` reports the same validated compilation-plan status used by the worker handshake.
-[x] Runnable manifests resolve the original SWF beside the artifact/state when its recorded path is unavailable.
-[x] Worker launches resolve and hash-check `.nsr-run` inputs before loading original-SWF assets, and report the resolved asset source.
-[x] Worker protocol regression coverage exercises both raw SWF and generated `.nsr-run` launches.
-[x] Session regression coverage verifies validated serialized code reuse together with original-SWF asset retention.
-[x] Generated regression fixtures cover unsupported tag diagnostics, AVM2 built-in compatibility aliases, and PCM/non-PCM streamed payload handoff to decoder backends.
-[x] Audio backend regression coverage verifies invalid non-PCM payloads terminate with decoder failure or empty completion and never produce fabricated PCM.
-[x] DefineBinaryData resources are retained as opaque loader assets, and SoundStream playback events route encoded stream payloads through the worker/launcher audio backend.
-[x] SceneAndFrameLabelData, Metadata, and DefineFontName tags are retained for timeline navigation and loader/font metadata.
-[x] DefineScalingGrid bounds are parsed and retained for nine-slice-aware display extensions.
-[x] DefineFontAlignZones and CSMTextSettings metadata are retained for embedded-font and text-rendering compatibility.
-[x] DefineFont4 opaque CFF payloads are retained for loaders, with bounded malformed-tag diagnostics.
-[x] ByteArray supports boolean, signed 16-bit, and signed 32-bit little-endian primitive read/write operations with bounds-safe position tracking.
-[x] Reserved AVM2 opcode 0x99 was audited against the standard opcode tables and remains explicitly rejected until a valid producer/stack contract is identified.
-[x] Native compilation routes supported AVM2 null/undefined literal methods (0x20/0x21) through the interpreter, with positive regression coverage and rejection diagnostics retained for other methods.
-[x] Native compilation routes additional supported AVM2 interpreter cases (throw, namespace/stack operations, numeric conversion, string lookup, iteration, bitwise operations, domain-memory, decimal, and property lookup operations) through the generic executor, with one positive fixture per opcode family; unsupported methods still emit explicit diagnostics.
-[x] Native compilation routes interpreter-supported `callpropvoid` (0x4f) methods through the generic executor, with callback delivery regression coverage.
-[x] Native/interpreted coverage now routes `nextname` (0x1e) and signed 8-bit domain-memory stores (0x3a) through the generic executor, with positive regression cases; unsupported 0xeb remains explicitly diagnosed.
-[x] Native compilation routes interpreter-supported `dxnslate` (0x07) and `sf32x4` (0x0b) methods through the generic executor, with positive regression cases; unsupported opcode diagnostics remain explicit.
-[x] Native compilation ignores `NEED_ACTIVATION` metadata for methods that do not access an activation scope; methods requiring unsupported activation operations still fall back to the interpreter.
-[x] AVM2 runtime exposes the offline preservation compatibility global `ACTIVATED=true` for archived games that used a site-side purchase gate.
-[x] AVM2 runtime exposes deterministic numeric global built-ins `isNaN`, `isFinite`, `int`, and `uint` for legacy game startup code.
-[x] AVM2 `Math` exposes `atan`, `asin`, `acos`, and `log10` alongside the existing deterministic numeric built-ins.
-[x] AVM2 global `parseInt` and `parseFloat` preserve string arguments and support explicit radix parsing for legacy startup code.
-[x] AVM2 Array compatibility supports callback-driven `map`, `filter`, `forEach`, `some`, and `every` methods through the generic interpreter call bridge.
-[x] AVM2 Array compatibility supports callback-driven `reduce`/`reduceRight` and reverse lookup with `lastIndexOf`, including bounded empty-array diagnostics.
-[x] AVM2 Array compatibility supports shallow `concat` with one-level array flattening and object-valued entries.
-[x] PlaceObject3 retains class/image/cache/blend metadata with a generated regression fixture; filter payload decoding remains pending.
-[x] PlaceObject3 retains bounded DropShadow, Blur, Glow, Bevel, and ColorMatrix filter payloads with truncated/unknown diagnostics.
-[x] PlaceObject3 retains variable GradientGlow/GradientBevel and Convolution filter payloads with bounded length checks.
-[x] PlaceObject3 decodes standard class-name placement ordering, including image-plus-character class records, with regression coverage.
-[x] PlaceObject3 Blur, Glow, and DropShadow filters are applied through the reusable renderer filter helpers; unsupported retained filters remain visible in diagnostics.
-[x] Variable PlaceObject3 filters receive a bounded visual blur fallback while retaining their decoded payloads for parameterized rendering.
-[x] DisplayObject cacheAsBitmap and cacheAsBitmapMatrix metadata round-trip through AVM2 display snapshots.
-[x] Native PlaceObject3 cacheAsBitmap placements reuse bounded rendered layers keyed by depth, character, frame, and render size.
-[x] Native placement bitmap caches invalidate when the source hash or render resolution changes.
-[x] Native/front-end integrations can explicitly invalidate placement caches after mutable asset or display-list replacement.
-[x] ClipAction and button-action decoders enforce bounded record counts and reject undersized action records without unsafe length underflow.
-[x] ClipAction decoding accepts legacy 16-bit event-flag records with keypress payload stripping and bounded fallback to the 32-bit format.
-[x] ClipAction wrappers retain valid per-event action bodies even when the outer wrapper is not directly executable as an ActionRecord stream.
-[x] Button2 condition wrappers are decoded from the raw payload before direct-action recovery, preserving state masks when tails are malformed.
-[x] ClipAction decoding preserves valid preceding handlers when a later record declares a truncated payload.
-[x] Button2 key-press condition masks are retained separately from mouse transition masks.
-[x] Morph parsing consumes and bounds every fill-style record, preserving edge-stream alignment for multiple fills.
-[x] Morph edge style-change records retain per-edge fill indices for both start/end streams, with bounded resampling and palette selection in the fallback renderer.
-[x] Native compilation routes interpreter-supported `iffalse` (0x12), `inclocal` (0x92), and `urshift` (0xa7) methods through the generic executor with positive regression coverage.
-[x] Native compilation routes interpreter-supported `ifge` (0x14) methods through the generic executor with positive regression coverage.
-[x] AVM2 opcode 0x9a legacy `add` is interpreted with string/number coercion and routed away from native rejection, with regression coverage.
-[x] Legacy arithmetic opcodes 0x9a-0x9f now share native numeric lowering where valid, while preserving interpreter coercion and integer semantics.
-[x] AVM2 bitwise arithmetic opcodes 0xa6, 0xa9, and 0xaa route through the interpreter fallback with explicit diagnostics and regression coverage.
-[x] AVM2 opcode 0x9b legacy `subtract` is supported by the interpreter and native numeric lowering, with regression coverage.
-[x] AVM2 opcodes 0x9c/0x9d legacy `multiply`/`divide` are supported by the interpreter and native numeric lowering, with regression coverage.
-[x] AVM2 opcodes 0x9e/0x9f integer `add_i`/`subtract_i` are routed through interpreter/native coverage with regression tests.
-[x] AVM2 `callproplex` (0x4c) shares the bounded local-object property-call bridge with `callproperty`, including interpreter fallback routing and regression coverage.
-[x] AVM2 treats undocumented `verifypass` (0xf5) as a non stack-mutating compatibility marker with scoped diagnostics; unknown opcodes remain explicitly rejected.
-[x] AVM2 opcode audit records that corpus bytes `0xeb`, `0xbe`, and `0xdb` are not defined by the standard AVM2 instruction set; they remain explicit diagnostics rather than guessed no-ops.
-[x] AVM1 action execution exposes the same `ACTIVATED=true` global and supports bounded Push/GetVariable/SetVariable/If access for legacy purchase-gate checks.
-[x] Uncompressed SoundStream codec variants are normalized to PCM WAV payloads for backend playback; encoded MP3 streams remain decoder-owned.
-[x] MP3 SoundStreamBlock sample-count headers are stripped before backend handoff while the decoded sample count is retained.
-[x] SWF ADPCM (format 1) streams and DefineSound payloads are decoded to bounded 16-bit PCM/WAV, with malformed/truncated payloads rejected safely.
-[x] Nellymoser and Speex stream IDs are named explicitly and handed to platform backends with codec-specific source extensions; backend rejection remains diagnosable instead of being mistaken for PCM.
-[x] Legacy JPEG tables/bitmap tags 6 and 8 are combined and decoded for JPEG1-era assets.
-[x] Archive corpus scanning is repeatable against the user-owned local SWF collection and records malformed inputs, timeouts, capability state, and explicit AVM2 rejection diagnostics without copying binaries into the repository.
-[x] Superseded archive snapshot: the prior 1,324-file scan recorded 58 playable, 428 timeline-only, 639 inspect-error, 199 timeout results, and 12 rejected AVM2 methods across three files.
-[x] Superseded archive snapshot: the prior 1,373-file scan recorded 92 playable, 444 timeline-only, 666 inspect-error, 171 timeout results, and 35 rejected AVM2 methods across eight files.
+[x] SWF FWS/CWS/ZWS parsing is bounded and diagnostic, with nested timelines, masks, transforms, blend modes, lossless/JPEG assets, fonts, text glyph mapping, metadata, scaling grids, and malformed-input recovery.
+[x] Morph shapes retain multiple fills, per-edge style indices, bitmap/gradient palettes, unequal/open topology resampling, bounded edge-stream recovery, and clipped fallback rendering.
+[x] AVM2 has broad interpreter coverage for control flow, calls, namespaces, traits, inheritance, interfaces, exceptions, activation/register/argument behavior, EventDispatcher, frame startup, timers, JSON/XML, collections, built-ins, and deterministic state.
+[x] Native compilation covers valid numeric methods; object/void/non-Number signatures and unsupported-but-interpretable methods route through the AVM2 fallback with explicit diagnostics. Legacy arithmetic 0x9a-0x9f, callproplex 0x4c, and selected bitwise operations have regression coverage.
+[x] Undefined or ambiguous AVM2 bytes remain explicitly rejected, including audited 0xeb, 0xbe, 0xdb, and reserved 0x99; undocumented verifypass is handled as a compatibility marker.
+[x] Display-list runtime supports nested sprites, buttons, text/editable-text state, input targeting, focus/tab behavior, event listeners, ClipAction/Button2 condition decoding, and offline local Loader/URLLoader behavior.
+[x] Save states restore timeline/session settings, AVM2 heap/display snapshots, timers, pending events, input, random state, retained event targets, and sound-channel metadata/events.
+[x] Sound paths cover PCM/WAV, MP3 handoff, ADPCM conversion, concurrent channels/transforms, streamed audio metadata, Nellymoser/Speex backend handoff, deterministic WAV fallback, and diagnosable codec failure; FLAC/MIDI remain deferred.
+[x] Bubble Tanks loads, renders, advances, accepts menu/movement/shooting input, and passes collision-safety, stage-clock, progress-save, restart, and launcher save-state checkpoints; full gameplay semantics remain outstanding.
+[x] Launcher/worker protocol, transient per-run compilation, validated reloadable code artifacts, original-SWF asset rebinding, scoped logging, inspection, benchmark mode, and capability states are implemented.
+[x] Artifact validation checks source hash, target ABI, compiler identity, format, method plans, and bytecode digests; stale/tampered artifacts are rejected safely.
+[x] AVM1 supports bounded legacy action execution, including ACTIVATED=true compatibility and Push/GetVariable/SetVariable/If behavior.
+[x] PlaceObject3 metadata, filter payloads, cache flags, class/image/blend ordering, bounded visual filters, cache reuse/invalidation, and front-end invalidation hooks are implemented.
+[x] Generated fixtures and runtime tests cover malformed resources, compressed containers, AVM1/AVM2 programs, nested timelines/actions, save states, events/buttons/text/images/sound/input/display/filter/asset-loading behavior, streamed payloads, morph cases, and Bubble Tanks checkpoints.
+[x] Corpus scanning is repeatable without copying user SWFs into the repository and records capability, malformed-input, timeout, and rejected-method diagnostics.
 
 Archive scan findings (1,469 local SWFs)
 --------------------------------------
