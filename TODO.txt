@@ -54,11 +54,11 @@ Verified baseline
 [x] Button2 condition decoding now covers the remaining idle/over/down/out transition bits with explicit press/release/rollover/rollout masks, while preserving legacy condition-1 press compatibility; rollout fixture coverage is included.
 [x] Button2 conditioned action records preserve encoded order, so multiple matching transitions execute deterministically in source order; a two-record ordering fixture covers this behavior.
 
-Archive scan findings (2,025 local SWFs)
+Archive scan findings (2,124 local SWFs)
 --------------------------------------
-[x] Latest bounded scan after the metadata-tag addition: 2,025 files yielded 125 playable, 510 timeline-only, 1,171 inspect-error, and 219 timeout results; 56 rejected AVM2 methods were reported across the files that exposed method diagnostics. Counts vary with the timeout budget and startup scheduling.
+[x] Latest bounded scan after the button-input changes: 2,124 files yielded 134 playable, 530 timeline-only, 1,229 inspect-error, and 231 timeout results; 98 rejected AVM2 methods were reported across 19 files that exposed method diagnostics. Counts vary with the timeout budget and startup scheduling.
 [x] Dominant inspect failures remain malformed or truncated external inputs, including invalid SWF headers and truncated binary data; these are source-file failures rather than runtime blockers.
-[x] The latest scan still identifies morph fallback (535 files), partial button behavior (540), editable-text fallback/input (447), and PlaceObject3 advanced flags (4) as the largest actionable diagnostics; timeout-prone startup/probing affected 207 files under the three-second scan budget.
+[x] The latest scan identifies static text glyph fallback (553 files), partial button behavior (544), editable-text fallback/input (489), and morph fallback (27 current diagnostic records) as the largest actionable rendering diagnostics; timeout-prone startup/probing affected 231 files under the three-second scan budget.
 [x] The rejected-method/opcode matrix is retained in scanner diagnostics; remaining rejects are kept explicit for operand-stack underflows and producer-specific or undefined opcode bytes.
 
 Remaining runtime work
@@ -102,9 +102,9 @@ Follow these instructions each run:
 
 Next Step
 ---------
-The next runtime target is rechecking the SWF archive after the button-input
-changes and addressing any remaining high-frequency button or text blockers
-while preserving explicit AVM2 rejected-method reporting.
+The next runtime target is reducing static DefineText glyph fallback in the
+archive by improving embedded glyph-outline recovery and preserving explicit
+diagnostics for fonts that remain malformed.
 
 Validation command
 ------------------
