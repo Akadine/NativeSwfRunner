@@ -2230,6 +2230,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
         case 77:
         case 86:
         case 88:
+        case 93: // EnableTelemetry: optional producer/runtime metadata
         case 255:
             break;
         case 253:
