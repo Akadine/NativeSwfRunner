@@ -2888,16 +2888,24 @@ int main(int argc, char **argv) {
         // deterministic fixture suite.
         {
             const auto repoRoot = QDir(dir).absoluteFilePath("../..");
-            const auto bubblePath = QDir(repoRoot).filePath("SWFs/bubble-tanks-tower-d-13734.swf");
+            const QStringList bubbleCandidates = {
+                QDir(repoRoot).filePath("SWF GAMES/Bubble Tanks/bubble-tanks-tower-d-13734.swf"),
+                QDir(repoRoot).filePath("SWFs/bubble-tanks-tower-d-13734.swf")};
+            const auto bubblePath = std::find_if(
+                bubbleCandidates.cbegin(), bubbleCandidates.cend(),
+                [](const QString &candidate) { return QFile::exists(candidate); });
             const auto bubbleLog = nsr::Logger::global().scoped("tests.bubble");
             const auto bubbleLogPath = qEnvironmentVariable("NSR_TEST_LOG");
             if (!bubbleLogPath.isEmpty())
                 bubbleLog.setFile(bubbleLogPath.toStdString());
-            bubbleLog.debug("candidate=" + bubblePath.toStdString() +
-                            " exists=" + std::to_string(QFile::exists(bubblePath) ? 1 : 0));
-            if (QFile::exists(bubblePath)) {
+            bubbleLog.debug("candidate=" + (bubblePath == bubbleCandidates.cend()
+                                                  ? QString("<none>")
+                                                  : *bubblePath)
+                                .toStdString() +
+                            " exists=" + std::to_string(bubblePath != bubbleCandidates.cend() ? 1 : 0));
+            if (bubblePath != bubbleCandidates.cend()) {
                 nsr::Session bubble;
-                bubble.open(bubblePath);
+                bubble.open(*bubblePath);
                 bubbleLog.info("opened Bubble Tanks SWF");
                 bubbleLog.debug("stage value index=" +
                                 std::to_string(bubble.avm2GlobalProperty(0, "stage").index()) +

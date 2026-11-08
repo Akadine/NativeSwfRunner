@@ -17,6 +17,7 @@ Verified baseline
 [x] Video metadata, opaque producer tags, PlaceObject3 metadata, cache invalidation, morph interpolation/recovery, scoped logging, launcher/worker protocol, transient compilation, and reloadable source-validated artifacts are implemented.
 [x] Save states restore timeline/session settings, AVM heaps, display state, timers, pending events, input, random state, event targets, editable text, and sound metadata.
 [x] Generated fixtures and regression tests cover parsing, AVM1/AVM2, display/input/events/buttons/text/images/sound/filters/assets, morphs, save states, streamed payloads, resolver behavior, and Bubble Tanks launcher checkpoints.
+[x] Bubble Tanks regression discovery follows the reorganized local `SWF GAMES/Bubble Tanks` archive path, with the legacy `SWFs` path retained as a fallback.
 [x] Corpus scanning is repeatable against user-provided SWFs without copying them into the repository; SWF archives and generated artifacts remain local-only.
 
 Archive scan findings (4,589 local SWFs)
@@ -39,7 +40,7 @@ Remaining test work
 -------------------
 [x] Add positive and negative fixtures for empty, malformed, truncated, and unterminated button variants.
 [x] Add embedded-font coverage for missing glyph table/outline encodings and verify deterministic fallback rendering.
-[ ] Add Bubble Tanks projectile collision, stage transition, score/health, and progress persistence checkpoints.
+[ ] Add Bubble Tanks projectile collision, stage transition, score/health, and progress persistence checkpoints beyond the launcher-facing safety checks.
 [ ] Add regression fixtures for each newly supported AVM2 method, SWF tag, built-in, and startup/probe recovery.
 [ ] Rescan the complete local archive after each runtime cluster and update this section's counts.
 
