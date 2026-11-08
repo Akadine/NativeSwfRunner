@@ -72,6 +72,7 @@ class Session {
     // Execute the portable subset of AVM1 records used by frame, clip, and
     // button actions. Event binding supplies the record group at dispatch time.
     bool executeActionRecords(const QVector<ActionRecord> &records);
+    bool dispatchClipActions(uint32_t mask, int keyCode = -1);
 
   private:
     bool runFrameScript(uint64_t frame);

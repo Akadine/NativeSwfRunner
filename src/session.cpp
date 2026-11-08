@@ -193,6 +193,12 @@ void Session::open(const QString &path) {
     playable = allowed;
     paused = !allowed;
     pauseReason = allowed ? PauseReason::Runner : PauseReason::Unsupported;
+    if (allowed && !dispatchClipActions(128u) && !movie->warnings.contains("Unsupported load ClipAction"))
+        movie->warnings << "Unsupported load ClipAction";
+    if (allowed && !dispatchClipActions(0x4000u) && !movie->warnings.contains("Unsupported initialize ClipAction"))
+        movie->warnings << "Unsupported initialize ClipAction";
+    if (allowed && !dispatchClipActions(0x10000u) && !movie->warnings.contains("Unsupported construct ClipAction"))
+        movie->warnings << "Unsupported construct ClipAction";
     if (allowed && !runFrameScript(0)) {
         if (!movie->warnings.contains("Unsupported frame-script action"))
             movie->warnings << "Unsupported frame-script action";
@@ -410,6 +416,22 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records) {
         ++index;
     }
     return true;
+}
+bool Session::dispatchClipActions(uint32_t mask, int keyCode) {
+    if (!movie)
+        return true;
+    bool complete = true;
+    for (auto it = movie->clipActionSets.cbegin(); it != movie->clipActionSets.cend(); ++it)
+        for (const auto &set : it.value()) {
+            if (!(set.eventFlags & mask) || (set.keyCode >= 0 && set.keyCode != keyCode))
+                continue;
+            if (executeActionRecords(set.records))
+                continue;
+            complete = false;
+            Logger::global().scoped("avm1.clip").debug(
+                "clip action execution stopped at depth " + std::to_string(it.key()));
+        }
+    return complete;
 }
 void Session::advance(double seconds) {
     if (!movie || paused)
