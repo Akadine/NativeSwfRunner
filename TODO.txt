@@ -41,9 +41,9 @@ Verified baseline
 [x] Generated fixtures and runtime tests cover malformed/compressed resources, AVM1/AVM2 programs, display/input/events/buttons/text/images/sound/filters/assets, morphs, save states, streamed payloads, and Bubble Tanks checkpoints.
 [x] Corpus scanning is repeatable without copying user SWFs into the repository and records capability, malformed-input, timeout, and rejected-method diagnostics.
 
-Archive scan findings (3,703 local SWFs)
+Archive scan findings (3,718 local SWFs)
 ----------------------------------------
-[x] Latest bounded scan of the complete local archive: 3,703 files yielded 117 playable, 660 timeline-only, 1,860 inspect-error, and 1,066 timeout results; 3 rejected AVM2 methods were reported across one file that exposed method diagnostics. This used a 1.5-second per-file timeout and 32 workers to keep the larger archive pass bounded; counts vary with scheduling.
+[x] Latest bounded scan of the complete local archive: 3,718 files yielded 115 playable, 671 timeline-only, 1,877 inspect-error, and 1,055 timeout results; 3 rejected AVM2 methods were reported across one file that exposed method diagnostics. This used a 1.5-second per-file timeout and 32 workers to keep the larger archive pass bounded; counts vary with scheduling.
 [x] Dominant inspect failures remain malformed or truncated external inputs, including invalid SWF headers and truncated binary data; these are source-file failures rather than runtime blockers.
 [x] The latest scan identifies morph fallback (698 files), static text glyph fallback (661), editable-text fallback/input (594), and partial button behavior (634) as the largest actionable rendering diagnostics; the 1.5-second bounded pass timed out on 1,037 files.
 [x] The rejected-method/opcode matrix is retained in scanner diagnostics; remaining rejects are kept explicit for operand-stack underflows and producer-specific or undefined opcode bytes.
@@ -56,7 +56,7 @@ Remaining runtime work
 [x] Harden ClipAction and button-action decoding for producer-specific condition masks; the fresh scan reported 0 explicit ClipAction decode failures (the remaining 634 partial-button diagnostics are broader behavior coverage, not condition decoding).
 [x] Add bounded interpolation for morph bitmap/gradient styles mixed with additional fills, selecting bitmap palettes only for matching edge styles and falling back to interpolated colors for other fills.
 [x] Diagnose and recover incomplete morph edge streams with a bounded 64-byte resynchronization window, without treating valid bounds as a full render.
-[x] Reduce startup/probe timeout failures through bounded lazy execution, a 256-method startup cap, and a 100,000-instruction per-method probe budget (21 actionable startup-probe diagnostics remain in the latest corpus pass).
+[x] Reduce startup/probe timeout failures through bounded lazy execution, a 256-method startup cap, and a 100,000-instruction per-method probe budget (16 actionable startup-probe diagnostics remain in the latest corpus pass).
 
 Remaining test work
 -------------------

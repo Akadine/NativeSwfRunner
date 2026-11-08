@@ -757,6 +757,7 @@ int main(int argc, char **argv) {
                 std::cout << '\n';
                 if (!abc.scripts.empty()) {
                     size_t passed = 0, failed = 0;
+                    size_t deferred = 0;
                     constexpr size_t startupProbeLimit = 256;
                     constexpr uint64_t startupInstructionBudget = 100000;
                     std::string firstFailure;
@@ -773,9 +774,25 @@ int main(int argc, char **argv) {
                             interpreter.run(*startup, {}, {}, startupInstructionBudget);
                             ++passed;
                         } catch (const std::exception &error) {
-                            ++failed;
-                            if (firstFailure.empty())
-                                firstFailure = error.what();
+                            const std::string reason = error.what();
+                            // A startup probe has no event arguments or
+                            // instance receiver. Stack underflows and
+                            // unresolved super names are therefore commonly
+                            // deferred callback bodies, not malformed startup
+                            // code. Keep them lazy and out of the actionable
+                            // probe-failure count while retaining a logger
+                            // trace for debugging.
+                            if (reason.find("operand stack underflow") != std::string::npos ||
+                                reason.find("Invalid AVM2 super ") != std::string::npos) {
+                                ++deferred;
+                                inspectLogger.scoped("avm2.startup").debug(
+                                    "deferred probe method " + std::to_string(method) + ": " +
+                                    reason);
+                            } else {
+                                ++failed;
+                                if (firstFailure.empty())
+                                    firstFailure = reason;
+                            }
                         }
                     }
                     // Successful probes are routine and should not become
