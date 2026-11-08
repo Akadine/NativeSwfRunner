@@ -2338,6 +2338,8 @@ int main(int argc, char **argv) {
                   s.movie->buttonStateCharacter(41, 4) == 1 &&
                   s.movie->buttonHitCharacter(41) == 1,
               "DefineButton state selection did not provide safe up/down/hit fallbacks");
+        check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235),
+              "DefineButton up-state artwork was not rendered through the state selector");
         s.open(dir + "/button-state-truncated-demo.swf");
         check(s.movie->buttonRecords.value(42).isEmpty() && s.movie->buttonAssets.contains(42),
               "Truncated DefineButton state records were not rejected safely");

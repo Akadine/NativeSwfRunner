@@ -44,6 +44,7 @@ Verified baseline
 [x] ProductInfo (tag 41) and DebugID (tag 63) metadata are retained as optional producer/debug assets without unsupported-tag warnings, with a generated fixture regression test.
 [x] DefineButton and DefineButton2 state character records now decode bounded state flags, character IDs, depths, matrices, and trailing action offsets; malformed/filter-bearing records retain the existing safe action fallback, with positive and negative fixture coverage.
 [x] Movie exposes reusable DefineButton up/over/down state selection and hit-state lookup with deterministic fallback behavior, covered by the state-record fixture.
+[x] Button instances render their selected up-state child artwork through the reusable selector, with a pixel regression covering a real DefineButton placement.
 
 Archive scan findings (2,025 local SWFs)
 --------------------------------------
@@ -94,9 +95,9 @@ Follow these instructions each run:
 Next Step
 ---------
 The next runtime target is applying decoded DefineButton state records to hit
-testing and visual transitions, wiring the reusable state selector into display
-targeting and conditioned transitions while preserving explicit diagnostics and
-AVM2 rejected-method diagnostics.
+testing and visual transitions, wiring over/down selection into display input
+targeting while preserving explicit diagnostics and AVM2 rejected-method
+diagnostics.
 
 Validation command
 ------------------

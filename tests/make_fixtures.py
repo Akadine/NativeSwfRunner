@@ -656,7 +656,7 @@ product_debug = tag(41, b'producer\0version\0') + tag(63, bytes(range(16))) + ta
 button_state = u16(41) + bytes([0x09]) + u16(1) + u16(1) + matrix(0, 0) + bytes([0, 7, 0])
 (out/'button-state-record-demo.swf').write_bytes(
     swf(movie(tag(32, square()) + tag(7, button_state) +
-              tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))
+              tag(26, bytes([6]) + u16(1) + u16(41) + matrix(2000, 2000)) + tag(1))))
 (out/'button-state-truncated-demo.swf').write_bytes(
     swf(movie(tag(7, u16(42) + bytes([0x09, 1])) + tag(1))))
 print('Generated', len(list(out.iterdir())), 'fixtures in', out)

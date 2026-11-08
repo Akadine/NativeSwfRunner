@@ -1780,6 +1780,13 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
     if (recursion > 64 || !renderBudget)
         return;
     --renderBudget;
+    if (buttonAssets.contains(id)) {
+        const auto stateId = buttonStateCharacter(id, 1);
+        if (stateId && stateId != id) {
+            drawCharacter(p, stateId, tick, recursion + 1, colorMul, colorAdd);
+            return;
+        }
+    }
     auto shape = shapes.constFind(id);
     auto bitmap = images.constFind(id);
     auto sprite = sprites.constFind(id);
