@@ -1376,6 +1376,15 @@ int main(int argc, char **argv) {
                       nsr::avmTruthy(nestedContent->get("nestedMovieReady")) &&
                       !nsr::avmString(nestedContent->get("sourceHash")).isEmpty(),
                   "Loader did not retain a validated nested Movie");
+            bool nestedPointerEvent = false;
+            nestedContent->addEventListener("mouseDown", [&nestedPointerEvent](const std::vector<double> &) {
+                nestedPointerEvent = true;
+                return 0.;
+            });
+            localDisplayLoaderInterpreter.dispatchPointerEvent("mouseDown", 2., 2.);
+            check(nestedPointerEvent && nsr::avmString(nestedContent->get("sourceRoot")) ==
+                                           libraryRoot.path(),
+                  "Nested Loader content was not routed as an isolated display target");
             const auto nestedState = localDisplayLoaderInterpreter.snapshot();
             nsr::avmCall(localDisplayLoader->get("unloadAndStop"), {});
             check(localDisplayLoaderInterpreter.nestedMovieCount() == 0,

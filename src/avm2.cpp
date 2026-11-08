@@ -1567,6 +1567,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             loader->set("url", QString());
             loader->set("contentLoaderInfo", info);
             loader->set("unload", AvmFunction([this, loader, info](const std::vector<double> &) {
+                const auto oldContent = std::get_if<AvmObjectPtr>(&loader->get("content"));
+                if (oldContent && *oldContent)
+                    eventTargets.erase(std::remove(eventTargets.begin(), eventTargets.end(), *oldContent),
+                                       eventTargets.end());
                 loader->set("content", std::monostate{});
                 info->set("content", std::monostate{});
                 nestedMovies.clear();
@@ -1574,6 +1578,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 return 0.;
             }));
             loader->set("unloadAndStop", AvmFunction([this, loader, info](const std::vector<double> &) {
+                const auto oldContent = std::get_if<AvmObjectPtr>(&loader->get("content"));
+                if (oldContent && *oldContent)
+                    eventTargets.erase(std::remove(eventTargets.begin(), eventTargets.end(), *oldContent),
+                                       eventTargets.end());
                 loader->set("content", std::monostate{});
                 info->set("content", std::monostate{});
                 nestedMovies.clear();
@@ -1612,6 +1620,11 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     content->set("bytesLoaded", double(resolved.data.size()));
                     content->set("bytesTotal", double(resolved.data.size()));
                     content->set("sourceHash", payload.sourceHash);
+                    content->set("sourceRoot", resolved.source == "local"
+                                                   ? QFileInfo(path).absolutePath()
+                                                   : resolved.source);
+                    content->set("visible", true);
+                    content->set("mouseEnabled", true);
                     content->set("contentType", payload.isSwf ? QStringLiteral("application/x-shockwave-flash")
                                                                : QStringLiteral("application/octet-stream"));
                     if (payload.isSwf) {
@@ -1619,6 +1632,14 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         content->set("frames", double(payload.frames));
                         content->set("width", payload.width);
                         content->set("height", payload.height);
+                        content->set("hitTestPoint", AvmFunction([content](const std::vector<double> &v) {
+                            if (v.size() < 2)
+                                return 0.;
+                            return (v[0] >= 0. && v[1] >= 0. && v[0] < avmNumber(content->get("width")) &&
+                                    v[1] < avmNumber(content->get("height")))
+                                       ? 1.
+                                       : 0.;
+                        }));
                         try {
                             auto nested = Movie::loadBytes(resolved.data, path);
                             const auto nestedPtr = std::shared_ptr<Movie>(nested.release());
@@ -1627,6 +1648,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                             content->set("nestedMovieIndex", double(nestedMovies.size() - 1));
                             content->set("nestedMovieReady", nestedPtr->complete);
                             content->set("nestedSummary", nestedPtr->summary());
+                            eventTargets.push_back(content);
                         } catch (const std::exception &e) {
                             info->set("error", QStringLiteral("nested SWF parse failed: ") +
                                            QString::fromUtf8(e.what()));
@@ -4761,6 +4783,16 @@ void Avm2Interpreter::restoreSnapshot(const QJsonObject &snapshot) const {
         for (int i = 0; i < targets.size() && i < int(eventTargets.size()); ++i)
             if (eventTargets[size_t(i)])
                 eventTargets[size_t(i)]->restoreSnapshot(targets[i].toObject());
+        QVector<AvmObjectPtr> restoredContents;
+        for (const auto &target : eventTargets) {
+            if (!target)
+                continue;
+            const auto content = std::get_if<AvmObjectPtr>(&target->get("content"));
+            if (content && *content && !eventTargets.contains(*content))
+                restoredContents.push_back(*content);
+        }
+        for (const auto &content : restoredContents)
+            eventTargets.push_back(content);
         nestedMovies.clear();
         nestedMoviePayloads.clear();
         for (const auto &value : snapshot.value("nestedMovies").toArray()) {
