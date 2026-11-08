@@ -292,6 +292,12 @@ int main(int argc, char **argv) {
             check(std::abs(nsr::avmNumber(argumentsInterpreter.run(legacyAddBody)) -
                            (42. / 43.)) < 1e-12,
                   "AVM2 opcode 0x9d legacy divide did not execute");
+            legacyAddBody.code = QByteArray::fromHex("242a242b9e48");
+            check(nsr::avmNumber(argumentsInterpreter.run(legacyAddBody)) == 85.,
+                  "AVM2 opcode 0x9e integer add did not execute");
+            legacyAddBody.code = QByteArray::fromHex("242a242b9f48");
+            check(nsr::avmNumber(argumentsInterpreter.run(legacyAddBody)) == -1.,
+                  "AVM2 opcode 0x9f integer subtract did not execute");
             nsr::Body budgetBody;
             budgetBody.locals = 1;
             budgetBody.code = QByteArray::fromHex("10fcffff");
