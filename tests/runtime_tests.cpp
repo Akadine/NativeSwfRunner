@@ -2645,6 +2645,11 @@ int main(int argc, char **argv) {
         s.open(dir + "/button-state-truncated-demo.swf");
         check(s.movie->buttonRecords.value(42).isEmpty() && s.movie->buttonAssets.contains(42),
               "Truncated DefineButton state records were not rejected safely");
+        s.open(dir + "/button-state-unterminated-demo.swf");
+        check(s.movie->buttonRecords.value(43).size() == 1 &&
+                  s.movie->buttonHitCharacter(43) == 1 &&
+                  !s.movie->warnings.join(" ").contains("Button behavior is partially implemented"),
+              "Unterminated legacy DefineButton state was discarded");
         s.open(dir + "/display-list-demo.swf");
         check(s.playable && s.movie->swf.frames == 2, "Display-list demo not playable");
         check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235),
@@ -3219,7 +3224,7 @@ int main(int argc, char **argv) {
         s.advance(0.0);
         check(s.tick == 3, "Keyboard release did not execute the SWF key-up action");
         s.open(dir + "/button-input-event-demo.swf");
-        check(!s.playable && s.paused && s.movie->buttonActionSets.value(23).size() == 1,
+        check(s.playable && !s.paused && s.movie->buttonActionSets.value(23).size() == 1,
               "Button input fixture was not parsed");
         s.resume();
         s.enqueueInput({"mouse", 10, 10, true});

@@ -254,24 +254,28 @@ static QVector<ClipActionSet> decodeButtonActionSets(const QByteArray &bytes, bo
 static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool button2,
                                                  qsizetype *actionStart) {
     QVector<ButtonRecord> records;
+    uint16_t actionOffset = 0;
     if (actionStart)
         *actionStart = -1;
     try {
         Reader r(bytes);
-        uint16_t actionOffset = 0;
         if (button2) {
             if (r.remaining() < 3)
                 return records;
             r.u8(); // reserved/trackAsMenu
             actionOffset = r.u16();
             if (!actionOffset) {
+                // A number of exporters encode the record list immediately
+                // after the offset field and leave the offset as zero. Parse
+                // that bounded remainder instead of discarding the button.
                 if (actionStart)
                     *actionStart = 3;
-                return records;
+                r = Reader(bytes.mid(3));
+            } else {
+                if (actionOffset > uint16_t(r.remaining()))
+                    return {};
+                r = Reader(r.take(actionOffset));
             }
-            if (actionOffset > uint16_t(r.remaining()))
-                return {};
-            r = Reader(r.take(actionOffset));
         }
         while (r.remaining()) {
             const auto flags = r.u8();
@@ -333,7 +337,17 @@ static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool b
             std::string("button record decode rejected: ") + error.what());
         return records;
     }
-    return button2 ? records : QVector<ButtonRecord>{};
+    // Some legacy producers omit the zero record terminator when the tag
+    // ends immediately after the final state. Preserve the records already
+    // decoded instead of discarding the whole button. For a zero-offset
+    // Button2, require a hit-test state before accepting the bounded fallback;
+    // action-only payloads otherwise resemble a malformed record header.
+    if (button2 && actionOffset == 0 &&
+        !std::any_of(records.cbegin(), records.cend(), [](const ButtonRecord &record) {
+            return (record.stateFlags & 8u) != 0;
+        }))
+        return {};
+    return records;
 }
 static QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles = nullptr) {
     QVector<QPointF> points;
