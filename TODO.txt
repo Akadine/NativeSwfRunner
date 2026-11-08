@@ -27,6 +27,7 @@ Verified baseline
 [x] AVM2 `instanceof`/`istype`/`istypelate` (0xb1-0xb3), wide type aliases (0xe8/e9), and wide `in` (0xea) use bounded object/type checks with regression coverage.
 [x] AVM2 `findpropglobalstrict`/`findpropglobal` (0x5b/0x5c) now use the validated property lookup path; 0x59 is reserved for bounded `getdescendants` fallback.
 [x] AVM2 `getdescendants` (0x59) now traverses nested display objects with bounded name filtering and array-style results, with compiler/runtime coverage.
+[x] AVM2 standard `typeof` (0x95) and `declocal` (0x94) dispatch correctly; integer local decrement remains `declocal_i` (0xc3), with regression coverage.
 [x] AVM2 opcode 0x96 `not` routes through the interpreter fallback with positive compiler/runtime coverage.
 [x] Undefined or ambiguous AVM2 bytes remain explicitly rejected, including audited 0xeb, 0xbe, and reserved 0x99; documented scope/slot byte 0xdb is implemented, and undocumented verifypass is handled as a compatibility marker.
 [x] Display-list runtime supports nested sprites, buttons, text/editable-text state, input targeting, focus/tab behavior, event listeners, ClipAction/Button2 condition decoding, and offline local Loader/URLLoader behavior.
