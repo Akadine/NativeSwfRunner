@@ -1871,6 +1871,19 @@ int main(int argc, char **argv) {
                       nsr::avmNumber(jit.invokeValue(0, 1, {})) == 42.,
                   "Interpreter fallback did not retain AVM2 undefined literal semantics");
         }
+        {
+            auto dispatchObject = std::make_shared<nsr::AvmObject>();
+            dispatchObject->set("method0", nsr::AvmFunction([](const std::vector<double> &) {
+                return 123.;
+            }));
+            nsr::Body interfaceCall;
+            interfaceCall.locals = 2;
+            interfaceCall.code = QByteArray::fromHex("d124004d000148");
+            nsr::Avm2Interpreter dispatchInterpreter(abc);
+            check(nsr::avmNumber(dispatchInterpreter.run(interfaceCall,
+                                                          {nsr::AvmValue(dispatchObject)})) == 123.,
+                  "AVM2 callinterface method-slot dispatch failed");
+        }
         const std::vector<QByteArray> interpreterCoverage = {
             QByteArray::fromHex("240329"),       // throw
             QByteArray::fromHex("060029242a48"), // dxns
