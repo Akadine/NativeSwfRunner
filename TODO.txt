@@ -65,6 +65,7 @@ Verified baseline
 [x] Reusable TextEditor component now provides insert/overwrite mode, printable and space insertion, Enter submission/clear behavior, and cursor-safe editing for DefineEditText fields.
 [x] DefineEditText Enter submissions are retained through Movie::takeEditableSubmission for runtime consumers while the field clears for continued input.
 [x] DefineEditText bounds are retained and hit-tested through the display transform; mouse presses select the field target used by subsequent keyboard edits, with fixture coverage.
+[x] The selected DefineEditText renders a reusable caret at the editor cursor position, keeping visual focus feedback in the display layer without changing text input semantics.
 
 Archive scan findings (2,124 local SWFs)
 --------------------------------------

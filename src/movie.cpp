@@ -2180,6 +2180,14 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
             p.drawText(QRectF(6, 4, 228, isText ? 48 : 24),
                        Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, displayText);
         }
+        if (kind == QStringLiteral("EditText") && editableTextTarget == id &&
+            editableTextEditors.contains(id)) {
+            const auto cursor = editableTextEditors.value(id).cursor();
+            const auto prefix = content.left(std::clamp(cursor, 0, int(content.size())));
+            const auto x = 6. + QFontMetricsF(fallbackFont).horizontalAdvance(prefix);
+            p.setPen(QPen(QColor(255, 240, 120), 1.5));
+            p.drawLine(QPointF(x, 5), QPointF(x, 25));
+        }
         p.restore();
     }
 }
