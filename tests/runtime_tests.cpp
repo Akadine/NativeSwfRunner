@@ -2613,6 +2613,8 @@ int main(int argc, char **argv) {
                   s.movie->buttonRecords.value(41).front().characterId == 1 &&
                   s.movie->buttonActionRecords.value(41).size() == 1,
               "DefineButton state records or trailing actions were not decoded");
+        check(!s.movie->warnings.join(" ").contains("Button behavior is partially implemented"),
+              "Complete button records still emitted a partial-behavior warning");
         check(s.movie->buttonStateCharacter(41, 1) == 1 &&
                   s.movie->buttonStateCharacter(41, 4) == 1 &&
                   s.movie->buttonHitCharacter(41) == 1,

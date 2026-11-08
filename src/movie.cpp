@@ -1873,14 +1873,22 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 } catch (const std::exception &e) {
                     warning(QString("Button action decode failed: %1").arg(e.what()));
                 }
+                // Button records and action conditions are now retained and
+                // dispatched by Session. Keep the capability warning only for
+                // genuinely incomplete button payloads so archive diagnostics
+                // distinguish unsupported behavior from ordinary buttons.
+                if (states.isEmpty() ||
+                    (!rawActions.isEmpty() && buttonActionSets.value(id).isEmpty()))
+                    warning("Button behavior is partially implemented");
             }
             assets.push_back({id, kind,
                               code == 7 || code == 34 ? "button state character"
                               : code == 37             ? "editable text field"
                                                         : "static text field"});
-            warning(code == 37                 ? "EditText rendering and input are partially implemented"
-                    : code == 7 || code == 34  ? "Button behavior is partially implemented"
-                    : "Static text rendering is partially implemented");
+            if (code == 37)
+                warning("EditText rendering and input are partially implemented");
+            else if (code != 7 && code != 34)
+                warning("Static text rendering is partially implemented");
             continue;
         }
         if (code == 48 || code == 75) {
