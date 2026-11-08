@@ -17,18 +17,20 @@ The current local archive snapshot contains 4,589 SWFs:
 
 | Result | Count |
 | --- | ---: |
-| Playable | 147 |
-| Timeline-only | 759 |
-| Inspect error | 2,316 |
-| Timeout | 1,367 |
+| Playable | 236 |
+| Timeline-only | 904 |
+| Inspect error | 2,515 |
+| Timeout | 934 |
 
-The latest 1.5-second scan included 1 rejected method in one file that exposed
-method diagnostics and 27 actionable startup-probe diagnostics. It also found no explicit
+The latest 1.5-second scan included one rejected method in one file for a malformed
+variable integer. Exception-bearing methods and comparison-branch opcode 0x13 methods
+now route through the bounded interpreter and no longer appear as rejects. It also found no explicit
 ClipAction decode failures; 753 files still report the broader partial-button
 capability diagnostic.
 The latest diagnostic inventory identified morph/static-text fallback, partial
-button behavior (753), and 27 actionable
-startup-probe diagnostics as the largest current areas. The scanner retains
+button behavior (753), and 27 actionable startup-probe diagnostics as the largest
+current areas; malformed variable-integer input is the only remaining rejected-method
+diagnostic. The scanner retains
 per-file rejected-method and opcode diagnostics; malformed inputs remain common:
 truncated binary data, invalid headers, length mismatches, and corrupted bitmap
 payloads. Counts vary with the per-file timeout because some movies probe large

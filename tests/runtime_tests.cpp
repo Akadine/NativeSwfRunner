@@ -1868,6 +1868,24 @@ int main(int argc, char **argv) {
                   "Non-throwing numeric exception metadata was rejected");
         }
         {
+            auto objectException = abc;
+            objectException.names.push_back("Object");
+            const auto objectType = uint32_t(objectException.names.size() - 1);
+            objectException.methods[1].result = objectType;
+            objectException.methods[1].params = {objectType};
+            objectException.bodies[1].locals = 2;
+            objectException.bodies[1].code = QByteArray::fromHex("d148");
+            objectException.bodies[1].exceptions = 1;
+            objectException.bodies[1].handlers = {{0, 2, 2, 0, 0}};
+            auto value = std::make_shared<nsr::AvmObject>();
+            nsr::NativeCompiler jit;
+            const auto result = jit.compile({objectException});
+            const auto returned = jit.invokeValue(0, 1, {value});
+            check(result.rejected == 0 && result.interpreted == 1 &&
+                      std::get<nsr::AvmObjectPtr>(returned) == value,
+                  "Object AVM2 method with exception metadata was rejected");
+        }
+        {
             auto catchScope = abc;
             catchScope.bodies[1].code = QByteArray::fromHex("5a0048");
             catchScope.bodies[1].exceptions = 1;
@@ -1969,6 +1987,16 @@ int main(int argc, char **argv) {
             auto result = jit.compile({branched});
             check(result.interpreted == 1 && jit.invoke(0, 1, {18.5}) == 42.,
                   "Numeric branch interpreter failed");
+        }
+        {
+            auto comparedBranch = abc;
+            // pushbyte 1; pushbyte 1; ifeq (zero offset); pushbyte 42; return.
+            comparedBranch.bodies[1].code = QByteArray::fromHex("2401240113000000242a48");
+            nsr::NativeCompiler jit;
+            const auto result = jit.compile({comparedBranch});
+            check(result.interpreted == 1 && result.rejected == 0 &&
+                      jit.invoke(0, 1, {18.5}) == 42.,
+                  "AVM2 ifeq interpreter fallback failed");
         }
         {
             nsr::Body conditional;

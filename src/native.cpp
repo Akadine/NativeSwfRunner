@@ -889,6 +889,12 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
                 // treating a type mismatch as an unavailable method.
                 const auto &method = a.methods.at(body.method);
                 const auto reason = QString::fromUtf8(e.what());
+                // Exception tables are fully handled by the bounded AVM2
+                // interpreter, while native lowering intentionally has no
+                // landing-pad ABI. Preserve valid methods through generic
+                // interpretation instead of counting them as rejected.
+                const auto interpreterOnlyReason =
+                    reason.contains("Exception handling is not implemented");
                 const auto nonNumericType = [&](uint32_t type) {
                     return type >= a.names.size() || a.names[type] != "Number";
                 };
@@ -915,6 +921,8 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
                     reason.contains("Unsupported interpreted opcode 0x10") ||
                     reason.contains("Unsupported opcode 0x12") ||
                     reason.contains("Unsupported interpreted opcode 0x12") ||
+                    reason.contains("Unsupported opcode 0x13") ||
+                    reason.contains("Unsupported interpreted opcode 0x13") ||
                     reason.contains("Unsupported opcode 0x14") ||
                     reason.contains("Unsupported interpreted opcode 0x14") ||
                                                reason.contains("Unsupported opcode 0x20") ||
@@ -1004,7 +1012,7 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
                                                             interpreterOnly.end(), opcode) !=
                                                    interpreterOnly.end();
                 }
-                if (interpretedOpcode || interpreterOnlyOpcode || nonNumericType(method.result) ||
+                if (interpreterOnlyReason || interpretedOpcode || interpreterOnlyOpcode || nonNumericType(method.result) ||
                     std::any_of(method.params.cbegin(), method.params.cend(), nonNumericType)) {
                     impl->generic[{index, body.method}] = {body, index};
                     ++result.interpreted;
