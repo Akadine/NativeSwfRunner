@@ -335,6 +335,26 @@ static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool b
     } catch (const std::exception &error) {
         Logger::global().scoped("movie.button").warn(
             std::string("button record decode rejected: ") + error.what());
+        // If filter-list decoding failed after a valid state header, preserve
+        // that state with its transform and leave the optional filter payload
+        // opaque. This keeps the button usable while the renderer safely
+        // ignores producer-specific filter bytes.
+        if (button2 && records.isEmpty() && bytes.size() >= 5) {
+            try {
+                Reader fallback(bytes.mid(5));
+                const auto flags = fallback.u8();
+                if (flags) {
+                    ButtonRecord record;
+                    record.stateFlags = flags;
+                    record.characterId = fallback.u16();
+                    record.depth = fallback.u16();
+                    record.matrix = fallback.matrix();
+                    if (record.characterId && record.depth)
+                        records.push_back(record);
+                }
+            } catch (...) {
+            }
+        }
         // A few exporters under-report the record region in Button2. If the
         // first record failed before anything was recovered, retry once with
         // the bounded remainder as the record region. The guard prevents a
@@ -1956,7 +1976,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     buttonActionSets.value(id).cbegin(), buttonActionSets.value(id).cend(),
                     [](const ClipActionSet &set) { return !set.records.isEmpty(); });
                 if (states.isEmpty() && (code == 7 || !hasActionRecords))
-                    warning("Button behavior is partially implemented");
+                    warning(QString("Button behavior is partially implemented (button %1, no recoverable state/action)")
+                                .arg(id));
             }
             assets.push_back({id, kind,
                               code == 7 || code == 34 ? "button state character"

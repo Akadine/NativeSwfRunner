@@ -55,12 +55,13 @@ Verified baseline
 [x] Legacy and Button2 records remain usable when producers omit the trailing record terminator or encode a zero action offset; action-only payloads retain bounded diagnostics.
 [x] Button2 keyboard condition matches now drive down/up visual states on key press/release while preserving filtered action dispatch.
 [x] Button2 record decoding retries one bounded tag-remainder interpretation for producer offsets that under-report the record region; same-size retries are rejected.
+[x] Button2 filter-list decode failures preserve a valid state header and transform while leaving unsupported filter payloads opaque.
 
 Archive scan findings (4,589 local SWFs)
 ----------------------------------------
-[x] Latest bounded scan of the complete local archive: 4,589 files yielded 236 playable, 893 timeline-only, 2,510 inspect-error, and 950 timeout results; 1 rejected AVM2 method remains in one file for a malformed variable integer; the bounded decoder reports the offending byte offset. Exception-bearing methods and comparison branch opcode 0x13 methods now route through the interpreter. This used a 1.5-second per-file timeout and 16 workers; counts vary with scheduling.
+[x] Latest bounded scan of the complete local archive: 4,589 files yielded 236 playable, 891 timeline-only, 2,508 inspect-error, and 954 timeout results; 1 rejected AVM2 method remains in one file for a malformed variable integer; the bounded decoder reports the offending byte offset. Exception-bearing methods and comparison branch opcode 0x13 methods now route through the interpreter. This used a 1.5-second per-file timeout and 16 workers; counts vary with scheduling.
 [x] Dominant inspect failures remain malformed or truncated external inputs, including invalid SWF headers and truncated binary data; these are source-file failures rather than runtime blockers.
-[x] The latest scan identifies partial button behavior (33 files), bounded missing-glyph fallback (350 files), and bounded startup/probe diagnostics as the largest current runtime signals; static-text and EditText partial-implementation diagnostics are now 0, while the 1.5-second bounded pass timed out on 939 files. The only remaining rejected-method diagnostic is an explicit malformed variable integer in z-rox; opcode 0x13 no longer rejects methods.
+[x] The latest scan identifies partial button behavior (34 files), bounded missing-glyph fallback (353 files), and bounded startup/probe diagnostics as the largest current runtime signals; static-text and EditText partial-implementation diagnostics are now 0, while the 1.5-second bounded pass timed out on 939 files. The only remaining rejected-method diagnostic is an explicit malformed variable integer in z-rox; opcode 0x13 no longer rejects methods.
 [x] The rejected-method/opcode matrix is retained in scanner diagnostics; remaining rejects are kept explicit for operand-stack underflows and producer-specific or undefined opcode bytes.
 [x] The previous Tag 60/61 video warnings are resolved in the parser; a corpus sample now retains stream metadata and frame payloads without reporting those tags as unsupported.
 [x] ImportAssets2 (Tag 57) is parsed as local linkage metadata; its former unsupported-tag warning is removed while unresolved external assets remain explicit.
@@ -81,8 +82,8 @@ Remaining runtime work
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for the 1 rejected AVM2 method in the latest scan; exception-bearing methods and conditional opcode 0x13 now route to the interpreter, while the malformed variable integer remains explicit.
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
 [x] Wire the opt-in bounded resolver backend into URLLoader, URLStream, and Loader while preserving local-first behavior and explicit offline diagnostics.
-[x] Complete the remaining producer-specific Button2 transition behavior identified by the refreshed archive diagnostics: decoded conditions now distinguish rollover, rollout, over-button release, and outside release while pointer capture retains the pressed target; 33 files still report the broader partial-button capability diagnostic.
-[x] Harden ClipAction and button-action decoding for producer-specific condition masks; the fresh scan reported 0 explicit ClipAction decode failures (the remaining 33 partial-button diagnostics are broader behavior coverage, not condition decoding).
+[x] Complete the remaining producer-specific Button2 transition behavior identified by the refreshed archive diagnostics: decoded conditions now distinguish rollover, rollout, over-button release, and outside release while pointer capture retains the pressed target; 34 files still report the broader partial-button capability diagnostic.
+[x] Harden ClipAction and button-action decoding for producer-specific condition masks; the fresh scan reported 0 explicit ClipAction decode failures (the remaining 34 partial-button diagnostics are broader behavior coverage, not condition decoding).
 [x] Add bounded interpolation for morph bitmap/gradient styles mixed with additional fills, selecting bitmap palettes only for matching edge styles and falling back to interpolated colors for other fills.
 [x] Diagnose and recover incomplete morph edge streams with a bounded 64-byte resynchronization window, without treating valid bounds as a full render.
 [x] Reduce startup/probe timeout failures through bounded lazy execution, a 256-method startup cap, and a 100,000-instruction per-method probe budget (32 actionable startup-probe diagnostics remain in the latest corpus pass).
@@ -148,7 +149,7 @@ Follow these instructions each run:
 
 Next Step
 ---------
-The next runtime target is the remaining 33 malformed/state-less button diagnostics and 350 bounded missing embedded-glyph cases, while preserving the completed static-text and EditText coverage.
+The next runtime target is the remaining 34 malformed/state-less button diagnostics and 353 bounded missing embedded-glyph cases, while preserving the completed static-text and EditText coverage.
 
 Validation command
 ------------------
