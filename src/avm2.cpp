@@ -4906,10 +4906,15 @@ QJsonObject Avm2Interpreter::nestedMovieProvenance(size_t index) const {
     if (index >= size_t(nestedMovies.size()) || !nestedMovies[int(index)])
         return {};
     const auto &movie = nestedMovies[int(index)];
+    const QUrl sourceUrl(movie->path);
+    const auto assetRoot = (sourceUrl.isValid() &&
+                            (sourceUrl.scheme() == "http" || sourceUrl.scheme() == "https"))
+                               ? sourceUrl.adjusted(QUrl::RemoveFilename).toString()
+                               : QFileInfo(movie->path).absolutePath();
     return QJsonObject{{"index", int(index)},
                        {"source", movie->path},
                        {"sourceHash", QString::fromLatin1(movie->hash.toHex())},
-                       {"assetRoot", QFileInfo(movie->path).absolutePath()}};
+                       {"assetRoot", assetRoot}};
 }
 
 AssetResolveResult Avm2Interpreter::resolveNestedAsset(size_t index, const QString &requested,
