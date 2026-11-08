@@ -1868,6 +1868,17 @@ int main(int argc, char **argv) {
             reservedRejected = QString::fromUtf8(error.what()).contains("0x99");
         }
         check(reservedRejected, "Reserved AVM2 opcode 0x99 lost its explicit diagnostic");
+        auto producerReserved = abc;
+        producerReserved.bodies[1].code = QByteArray::fromHex("8b48");
+        bool producerReservedRejected = false;
+        try {
+            nsr::Avm2Interpreter producerInterpreter(producerReserved);
+            producerInterpreter.run(producerReserved.bodies[1]);
+        } catch (const std::exception &error) {
+            producerReservedRejected = QString::fromUtf8(error.what()).contains("0x8b");
+        }
+        check(producerReservedRejected,
+              "Producer-specific AVM2 opcode 0x8b lost its explicit diagnostic");
         auto nullLiteral = abc;
         nullLiteral.bodies[1].code = QByteArray::fromHex("2029242a48");
         {

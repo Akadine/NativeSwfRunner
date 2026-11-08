@@ -50,8 +50,9 @@ Quality of life work
 
 Unsupported Opcodes
 -------------------
-Unsupported AVM2 opcodes 0x8c–0x8e and 0xbe remain explicit diagnostics until
-their producer/stack contracts are identified. More opcodes to be added here as found.
+Unsupported AVM2 opcodes 0x8b–0x8e, 0xbe, 0xcb, 0xcd, 0xcf, 0xee, 0xf4,
+0xf6, and 0xfe remain explicit diagnostics until a producer and stack contract
+are identified. More opcodes are added here as the archive exposes them.
 
 Developement Instructions
 -------------------------
