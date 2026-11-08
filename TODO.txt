@@ -42,7 +42,7 @@ Verified baseline
 [x] Generated fixtures and runtime tests cover malformed resources, compressed containers, AVM1/AVM2 programs, nested timelines/actions, save states, events/buttons/text/images/sound/input/display/filter/asset-loading behavior, streamed payloads, morph cases, and Bubble Tanks checkpoints.
 [x] Corpus scanning is repeatable without copying user SWFs into the repository and records capability, malformed-input, timeout, and rejected-method diagnostics.
 [x] ProductInfo (tag 41) and DebugID (tag 63) metadata are retained as optional producer/debug assets without unsupported-tag warnings, with a generated fixture regression test.
-[x] DefineButton and DefineButton2 state character records now decode bounded state flags, character IDs, depths, matrices, and trailing action offsets; malformed/filter-bearing records retain the existing safe action fallback, with positive fixture coverage.
+[x] DefineButton and DefineButton2 state character records now decode bounded state flags, character IDs, depths, matrices, and trailing action offsets; malformed/filter-bearing records retain the existing safe action fallback, with positive and negative fixture coverage.
 
 Archive scan findings (2,025 local SWFs)
 --------------------------------------
@@ -94,8 +94,8 @@ Next Step
 ---------
 The next runtime target is applying decoded DefineButton state records to hit
 testing and visual transitions, starting with a reusable state-selection helper
-and a negative fixture for truncated/filter-bearing records; preserve explicit
-diagnostics while keeping AVM2 rejected-method diagnostics unchanged.
+and conditioned state transitions; preserve explicit diagnostics while keeping
+AVM2 rejected-method diagnostics unchanged.
 
 Validation command
 ------------------
