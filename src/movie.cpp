@@ -2046,6 +2046,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
         case 255:
             break;
         case 253:
+        case 1002:
             if (t.data.size() <= 1024 * 1024) {
                 opaqueTags[code].push_back(t.data);
                 assets.push_back({0, QStringLiteral("OpaqueTag"),

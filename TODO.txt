@@ -50,6 +50,7 @@ Archive scan findings (4,187 local SWFs)
 [x] The previous Tag 60/61 video warnings are resolved in the parser; a corpus sample now retains stream metadata and frame payloads without reporting those tags as unsupported.
 [x] ImportAssets2 (Tag 57) is parsed as local linkage metadata; its former unsupported-tag warning is removed while unresolved external assets remain explicit.
 [x] Bounded producer Tag 253 payloads are retained as opaque metadata; the refreshed archive scan reports 0 remaining Tag 253 unsupported-tag diagnostics.
+[x] The refreshed matrix's remaining single Tag 1002 producer payload is now retained through the same bounded opaque-tag path; unknown tags outside the observed set remain explicit.
 
 Remaining runtime work
 ----------------------
@@ -57,7 +58,7 @@ Remaining runtime work
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 4 rejected AVM2 methods in the latest scan.
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
 [x] Wire the opt-in bounded resolver backend into URLLoader, URLStream, and Loader while preserving local-first behavior and explicit offline diagnostics.
-[ ] Add remaining high-impact SWF tags and built-ins from the refreshed archive matrix.
+[ ] Reduce static-text glyph fallback for valid embedded fonts whose outline tables are incomplete.
 [x] Harden ClipAction and button-action decoding for producer-specific condition masks; the fresh scan reported 0 explicit ClipAction decode failures (the remaining 722 partial-button diagnostics are broader behavior coverage, not condition decoding).
 [x] Add bounded interpolation for morph bitmap/gradient styles mixed with additional fills, selecting bitmap palettes only for matching edge styles and falling back to interpolated colors for other fills.
 [x] Diagnose and recover incomplete morph edge streams with a bounded 64-byte resynchronization window, without treating valid bounds as a full render.
@@ -82,6 +83,7 @@ Remaining test work
 [x] Add nested child first-frame listener and timeline-advance regression coverage.
 [x] Add bounded nested AVM1 frame-script execution and invalid-child negative coverage.
 [x] Add nested producer-action coverage using the nested-frame-action fixture, including scoped navigation and offline behavior.
+[x] Add positive opaque-tag fixtures for observed producer tags 253 and 1002 while preserving negative unknown-tag coverage.
 
 Quality of life work
 --------------------
@@ -107,8 +109,8 @@ Follow these instructions each run:
 
 Next Step
 ---------
-The next runtime target is adding remaining high-impact SWF tags and built-ins
-from the refreshed archive matrix.
+The next runtime target is reducing static-text glyph fallback for valid
+embedded fonts whose outline tables are incomplete.
 
 Validation command
 ------------------

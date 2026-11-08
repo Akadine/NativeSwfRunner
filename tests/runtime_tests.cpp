@@ -3316,6 +3316,9 @@ int main(int argc, char **argv) {
         check(s.playable && s.movie->opaqueTags.value(253).size() == 1 &&
                   !s.movie->assets.empty() && s.movie->assets.back().kind == "OpaqueTag",
               "Bounded producer metadata tag was not retained safely");
+        s.open(dir + "/opaque-high-tag-demo.swf");
+        check(s.playable && s.movie->opaqueTags.value(1002).size() == 1,
+              "Bounded high producer metadata tag was not retained safely");
         s.open(dir + "/unsupported.swf");
         s.save(state);
         auto timelineState = QJsonDocument::fromJson(bytes(state)).object();
