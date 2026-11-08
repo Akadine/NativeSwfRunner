@@ -21,14 +21,14 @@ Verified baseline
 
 Archive scan findings (4,589 local SWFs)
 ----------------------------------------
-[x] Latest completed bounded scan: 234 playable, 864 timeline-only, 2,519 inspect-error, and 972 timeout results. Counts vary with the 1.5-second timeout and worker scheduling.
+[x] Latest completed bounded scan: 233 playable, 869 timeline-only, 2,532 inspect-error, and 955 timeout results. Counts vary with the 1.5-second timeout and worker scheduling.
 [x] One malformed variable-integer AVM2 method remains explicitly rejected with its byte offset; undefined/unsupported opcodes remain explicit diagnostics.
-[x] Static-text and EditText partial-implementation diagnostics are 0. Remaining capability signals are 7 partial-button files, 0 bounded missing-embedded-glyph files, malformed/truncated inputs, and bounded startup/probe diagnostics.
+[x] Static-text, EditText, and Button partial-implementation diagnostics are 0 after bounded empty Button2 placeholder recovery; malformed/truncated inputs and bounded startup/probe diagnostics remain.
 [x] No explicit ClipAction decode failures remain; producer tags 57, 60/61, 253, and 1002 are retained through bounded metadata paths.
 
 Remaining runtime work
 ----------------------
-[ ] Recover the remaining 7 malformed/state-less Button records only when a bounded, unambiguous structure is available; retain diagnostics for genuinely malformed payloads.
+[ ] Recover any newly identified malformed/state-less Button records only when a bounded, unambiguous structure is available; retain diagnostics for genuinely malformed payloads.
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay beyond launcher-facing safety checkpoints.
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and local archive while retaining explicit diagnostics for the one malformed rejected method and unsupported opcodes.
 [ ] Add runtime support for the highest-impact unsupported SWF tags and built-ins identified by refreshed corpus diagnostics.
@@ -37,7 +37,7 @@ Remaining runtime work
 
 Remaining test work
 -------------------
-[ ] Add positive and negative fixtures for the remaining malformed/state-less button variants.
+[x] Add positive and negative fixtures for empty, malformed, truncated, and unterminated button variants.
 [x] Add embedded-font coverage for missing glyph table/outline encodings and verify deterministic fallback rendering.
 [ ] Add Bubble Tanks projectile collision, stage transition, score/health, and progress persistence checkpoints.
 [ ] Add regression fixtures for each newly supported AVM2 method, SWF tag, built-in, and startup/probe recovery.
@@ -60,7 +60,7 @@ Development Instructions
 
 Next Step
 ---------
-Recover the next bounded malformed Button variant, then address missing embedded glyph table/outline encodings.
+Rescan after the next runtime cluster, then address the highest-impact malformed/tag diagnostics.
 
 Validation command
 ------------------

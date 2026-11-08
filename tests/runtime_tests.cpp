@@ -2639,6 +2639,10 @@ int main(int argc, char **argv) {
         check(s.movie->buttonRecords.value(102).size() == 1 &&
                   s.movie->buttonHitCharacter(102) == 1,
               "Button2 valid state was discarded with a malformed trailing record");
+        s.open(dir + "/button2-empty-demo.swf");
+        check(s.movie->buttonAssets.contains(103) &&
+                  !s.movie->warnings.join(" ").contains("Button behavior is partially implemented"),
+              "Valid empty Button2 placeholder was reported as partial behavior");
         s.open(dir + "/button-state-nested-demo.swf");
         check(s.movie->buttonAtPoint(0, {110, 110}, {650, 550}) == 41,
               "Nested DefineButton hit-state bounds did not recurse through sprites");

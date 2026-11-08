@@ -537,6 +537,8 @@ button2_partial_tail = (tag(34, u16(102) + bytes([0]) +
                              u16(len(button2_state_record) + 1) +
                              button2_state_record + bytes([0xff])) + tag(1))
 (out/'button2-partial-tail-demo.swf').write_bytes(swf(movie(button2_partial_tail)))
+button2_empty = tag(34, u16(103) + bytes([0, 0, 0, 0])) + tag(1)
+(out/'button2-empty-demo.swf').write_bytes(swf(movie(button2_empty)))
 # Button2 rollover/rollout actions exercise hover transitions independently of
 # press capture. Entering the hit area advances; leaving it goes back one frame.
 button2_hover_actions = (u16(100) + bytes([0]) + u16(len(button2_state_record)) +

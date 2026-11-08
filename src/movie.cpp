@@ -1982,7 +1982,12 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 const auto hasActionRecords = std::any_of(
                     buttonActionSets.value(id).cbegin(), buttonActionSets.value(id).cend(),
                     [](const ClipActionSet &set) { return !set.records.isEmpty(); });
-                if (states.isEmpty() && (code == 7 || !hasActionRecords))
+                // Button2 permits an empty record/action body. Several
+                // producers emit the four-byte header (reserved, zero action
+                // offset, zero record terminator) for placeholder buttons.
+                const auto emptyButton2 = code == 34 && buttonBody.size() == 4 &&
+                                           buttonBody == QByteArray(4, '\0');
+                if (states.isEmpty() && !emptyButton2 && (code == 7 || !hasActionRecords))
                     warning(QString("Button behavior is partially implemented (button %1, no recoverable state/action)")
                                 .arg(id));
             }
