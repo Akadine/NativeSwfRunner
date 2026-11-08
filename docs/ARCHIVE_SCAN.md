@@ -13,20 +13,21 @@ The scanner recursively finds `.swf` files, runs `--inspect` in an offscreen
 process, applies a per-file timeout, and reports `playable`, `timeline-only`,
 `inspect-error`, or `timeout` without copying or modifying the source files.
 
-The current local archive snapshot contains 1,900 SWFs:
+The current local archive snapshot contains 1,915 SWFs:
 
 | Result | Count |
 | --- | ---: |
-| Playable | 119 |
-| Timeline-only | 487 |
-| Inspect error | 1,103 |
-| Timeout | 191 |
+| Playable | 118 |
+| Timeline-only | 490 |
+| Inspect error | 1,112 |
+| Timeout | 195 |
 
-The latest three-second scan included 88 rejected methods across seventeen files.
+The latest three-second scan included 72 rejected methods across fourteen files.
 The largest actionable diagnostics were morph fallback (535 files), partial
 button behavior (540), editable-text fallback/input (447), and PlaceObject3
-advanced flags (4); 191 files reached the scan timeout. The most frequent
-rejected opcode bytes in this scan were 0x40, 0xc2, 0x13, 0xd9, 0xe6, and 0xeb;
+advanced flags (4); 195 files reached the scan timeout. Twenty-six remaining
+rejections were operand-stack underflows. The most frequent explicit rejected
+opcode bytes in this scan were 0xc2, 0xd9, 0xe6, 0xeb, and 0xe3;
 undefined opcode bytes remain explicit diagnostics. Malformed inputs remain common:
 truncated binary data, invalid headers, length mismatches, and corrupted bitmap
 payloads. Counts vary with the per-file timeout because some movies probe large
