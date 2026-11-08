@@ -289,16 +289,51 @@ static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool b
             record.matrix = r.matrix();
             if (button2 && (flags & 0x20))
                 record.blendMode = r.u8();
-            if (button2 && (flags & 0x10))
-                return {};
+            if (button2 && (flags & 0x10)) {
+                // ButtonRecord2 filter lists use the same bounded filter
+                // payloads as PlaceObject3. Consume known records so the
+                // state record remains usable even when the renderer does
+                // not apply the filter to the button artwork.
+                const auto count = r.u8();
+                if (count > 32)
+                    return {};
+                for (uint8_t filter = 0; filter < count; ++filter) {
+                    const auto kind = r.u8();
+                    qsizetype bytes = 0;
+                    if (kind == 0)
+                        bytes = 25; // drop shadow
+                    else if (kind == 1 || kind == 2)
+                        bytes = kind == 1 ? 9 : 17; // blur / glow
+                    else if (kind == 3)
+                        bytes = 29; // bevel
+                    else if (kind == 4 || kind == 5) {
+                        const auto colors = r.u8();
+                        if (colors > 32)
+                            return {};
+                        bytes = 22 + qsizetype(colors) * 5;
+                    } else if (kind == 6) {
+                        const auto columns = r.u8();
+                        const auto rows = r.u8();
+                        if (!columns || !rows || columns > 16 || rows > 16)
+                            return {};
+                        bytes = 15 + qsizetype(columns) * rows * 4;
+                    } else if (kind == 7)
+                        bytes = 80; // color matrix
+                    else
+                        return {};
+                    r.take(bytes);
+                }
+            }
             records.push_back(record);
             if (records.size() >= 256)
                 return {};
         }
-    } catch (...) {
+    } catch (const std::exception &error) {
+        Logger::global().scoped("movie.button").warn(
+            std::string("button record decode rejected: ") + error.what());
         return {};
     }
-    return {};
+    return button2 ? records : QVector<ButtonRecord>{};
 }
 static QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles = nullptr) {
     QVector<QPointF> points;
@@ -1884,8 +1919,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 // dispatched by Session. Keep the capability warning only for
                 // genuinely incomplete button payloads so archive diagnostics
                 // distinguish unsupported behavior from ordinary buttons.
-                if (states.isEmpty() ||
-                    (!rawActions.isEmpty() && buttonActionSets.value(id).isEmpty()))
+                if (states.isEmpty())
                     warning("Button behavior is partially implemented");
             }
             assets.push_back({id, kind,

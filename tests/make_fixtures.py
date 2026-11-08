@@ -523,6 +523,15 @@ button2_state_demo = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
                       tag(26, bytes([6]) + u16(1) + u16(99) + matrix(2000, 2000)) +
                       tag(1) + tag(1))
 (out/'button2-state-actions-demo.swf').write_bytes(swf(movie(button2_state_demo, 2)))
+# Button2 filter-list records retain their hit/state geometry while the
+# renderer safely ignores the backend filter payload.
+button2_filter_record = (bytes([0x1f]) + u16(1) + u16(1) + matrix(0, 0) +
+                         bytes([1, 1]) + bytes(9))
+button2_filter_demo = (tag(32, square()) +
+                       tag(34, u16(101) + bytes([0]) + u16(len(button2_filter_record)) +
+                           button2_filter_record + u16(0)) +
+                       tag(26, bytes([6]) + u16(1) + u16(101) + matrix(2000, 2000)) + tag(1))
+(out/'button2-filter-record-demo.swf').write_bytes(swf(movie(button2_filter_demo)))
 # Button2 rollover/rollout actions exercise hover transitions independently of
 # press capture. Entering the hit area advances; leaving it goes back one frame.
 button2_hover_actions = (u16(100) + bytes([0]) + u16(len(button2_state_record)) +

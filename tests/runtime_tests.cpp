@@ -2630,6 +2630,11 @@ int main(int argc, char **argv) {
         check(s.movie->buttonAtPoint(0, {110, 110}, {650, 550}) == 41 &&
                   s.movie->buttonAtPoint(0, {10, 10}, {650, 550}) == 0,
               "DefineButton hit-state bounds did not map display coordinates safely");
+        s.open(dir + "/button2-filter-record-demo.swf");
+        check(s.movie->buttonRecords.value(101).size() == 1 &&
+                  s.movie->buttonHitCharacter(101) == 1 &&
+                  !s.movie->warnings.join(" ").contains("Button behavior is partially implemented"),
+              "Button2 filter-list state record was not decoded safely");
         s.open(dir + "/button-state-nested-demo.swf");
         check(s.movie->buttonAtPoint(0, {110, 110}, {650, 550}) == 41,
               "Nested DefineButton hit-state bounds did not recurse through sprites");
