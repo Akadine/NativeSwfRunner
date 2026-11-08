@@ -140,6 +140,7 @@ class Avm2Interpreter {
     }
     QVector<NestedMovieFrame> nestedMovieFrames(uint64_t tick, QSize size) const;
     void advanceNestedTimelines(uint64_t tick) const;
+    bool executeNestedFrameScripts(size_t index, uint64_t frame) const;
     size_t dispatchNestedEvent(size_t index, const QString &event,
                                const std::vector<double> &arguments = {}) const;
     QJsonObject nestedMovieProvenance(size_t index) const;

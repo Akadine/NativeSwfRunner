@@ -1431,6 +1431,9 @@ int main(int argc, char **argv) {
             });
             localDisplayLoaderInterpreter.advanceNestedTimelines(0);
             check(nestedFrameEvent, "Nested child timeline did not emit its first enterFrame event");
+            check(localDisplayLoaderInterpreter.executeNestedFrameScripts(0, 0) &&
+                      !localDisplayLoaderInterpreter.executeNestedFrameScripts(99, 0),
+                  "Nested AVM1 frame-script scope did not remain bounded");
             const auto nestedProvenance = localDisplayLoaderInterpreter.nestedMovieProvenance(0);
             check(nestedProvenance.value("source").toString().endsWith("/nested.swf") &&
                       !nestedProvenance.value("sourceHash").toString().isEmpty() &&

@@ -4927,8 +4927,109 @@ void Avm2Interpreter::advanceNestedTimelines(uint64_t tick) const {
                     if (runtime)
                         runtime->dispatchGlobalEvent("frameScript", {double(frame),
                                                                        double(scripts.size())});
+            executeNestedFrameScripts(size_t(index), frame);
         }
     }
+}
+
+bool Avm2Interpreter::executeNestedFrameScripts(size_t index, uint64_t frame) const {
+    auto logger = Logger::global().scoped("avm1.nested");
+    if (index >= size_t(nestedMovies.size()) || !nestedMovies[int(index)])
+        return false;
+    const auto scripts = nestedMovies[int(index)]->frameScriptsAt(frame);
+    QHash<QString, AvmValue> globals;
+    for (const auto &bytes : scripts) {
+        QVector<ActionRecord> records;
+        try {
+            records = Movie::decodeActionRecords(bytes);
+        } catch (const std::exception &e) {
+            logger.warn(std::string("nested action decode failed: ") + e.what());
+            return false;
+        }
+        qsizetype pc = 0;
+        std::vector<AvmValue> stack;
+        std::vector<AvmValue> registers(256);
+        const auto pop = [&]() -> AvmValue {
+            if (stack.empty())
+                throw std::runtime_error("nested AVM1 stack underflow");
+            auto value = stack.back();
+            stack.pop_back();
+            return value;
+        };
+        const auto branch = [&records, &pc](const ActionRecord &record) {
+            if (record.payload.size() != 2)
+                throw std::runtime_error("nested AVM1 malformed branch");
+            const auto offset = int16_t(uint16_t(uint8_t(record.payload[0])) |
+                                        (uint16_t(uint8_t(record.payload[1])) << 8));
+            const auto target = int64_t(record.offset) + 3 + record.payload.size() + offset;
+            const auto targetIt = std::find_if(records.cbegin(), records.cend(),
+                                               [target](const ActionRecord &candidate) {
+                                                   return candidate.offset == target;
+                                               });
+            if (targetIt == records.cend())
+                throw std::runtime_error("nested AVM1 branch target outside action block");
+            pc = targetIt - records.cbegin();
+        };
+        try {
+            while (pc < records.size()) {
+                const auto &record = records[pc];
+                switch (record.opcode) {
+                case 0x01: break;
+                case 0x04: ++frame; break;
+                case 0x05: frame = frame ? frame - 1 : 0; break;
+                case 0x06: break; // child playback is driven by the parent tick
+                case 0x07: break; // child pause is represented by its timeline state
+                case 0x17: pop(); break;
+                case 0x1c: stack.push_back(globals.value(avmString(pop()))); break;
+                case 0x1d: { const auto value = pop(); globals.insert(avmString(pop()), value); break; }
+                case 0x96: {
+                    qsizetype pos = 0;
+                    while (pos < record.payload.size()) {
+                        const auto type = uint8_t(record.payload[pos++]);
+                        if (type == 0) {
+                            const auto end = record.payload.indexOf('\0', pos);
+                            if (end < 0) throw std::runtime_error("nested AVM1 unterminated string");
+                            stack.push_back(QString::fromUtf8(record.payload.constData() + pos, end - pos));
+                            pos = end + 1;
+                        } else if (type == 2) stack.push_back(nullptr);
+                        else if (type == 3) stack.push_back(std::monostate{});
+                        else if (type == 5) {
+                            if (pos >= record.payload.size()) throw std::runtime_error("nested AVM1 bool");
+                            stack.push_back(bool(record.payload[pos++] != 0));
+                        } else if (type == 7) {
+                            if (pos + 4 > record.payload.size()) throw std::runtime_error("nested AVM1 integer");
+                            const auto value = uint32_t(uint8_t(record.payload[pos])) |
+                                               (uint32_t(uint8_t(record.payload[pos + 1])) << 8) |
+                                               (uint32_t(uint8_t(record.payload[pos + 2])) << 16) |
+                                               (uint32_t(uint8_t(record.payload[pos + 3])) << 24);
+                            pos += 4;
+                            stack.push_back(double(int32_t(value)));
+                        } else if (type == 4) {
+                            if (pos >= record.payload.size()) throw std::runtime_error("nested AVM1 register");
+                            stack.push_back(registers[uint8_t(record.payload[pos++])]);
+                        } else throw std::runtime_error("nested AVM1 push type unsupported");
+                    }
+                    break;
+                }
+                case 0x87:
+                    if (record.payload.size() != 1 || stack.empty()) throw std::runtime_error("nested AVM1 register store");
+                    registers[uint8_t(record.payload[0])] = stack.back();
+                    break;
+                case 0x9d: if (avmTruthy(pop())) { branch(record); continue; } break;
+                case 0x99: branch(record); continue;
+                case 0x88: case 0x89: break;
+                default:
+                    logger.debug("unsupported nested frame action " + std::to_string(record.opcode));
+                    return false;
+                }
+                ++pc;
+            }
+        } catch (const std::exception &e) {
+            logger.warn(std::string("nested frame action stopped: ") + e.what());
+            return false;
+        }
+    }
+    return true;
 }
 
 QVector<NestedMovieFrame> Avm2Interpreter::nestedMovieFrames(uint64_t tick, QSize size) const {
