@@ -2359,16 +2359,32 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 stack.emplace_back(0.);
                 break;
             }
+            case 0x31: { // pushnamespace: namespace pool is represented as a string
+                Reader reader(body.code.mid(pc));
+                reader.var();
+                pc += reader.pos;
+                stack.emplace_back(QString());
+                break;
+            }
+            case 0x34: // pushdnan: decimal NaN fallback
+                stack.emplace_back(std::numeric_limits<double>::quiet_NaN());
+                break;
             case 0x35: // li8: domain-memory fallback
                 pop();
                 stack.emplace_back(0.);
                 break;
+            case 0x36: // li16: domain-memory fallback
+            case 0x37: // li32: domain-memory fallback
             case 0x38: // lf32: domain-memory fallback
             case 0x39: // lf64: domain-memory fallback
                 pop();
                 stack.emplace_back(0.);
                 break;
             case 0x3b: // si16: domain-memory store fallback
+                pop();
+                pop();
+                break;
+            case 0x3c: // si32: domain-memory store fallback
                 pop();
                 pop();
                 break;

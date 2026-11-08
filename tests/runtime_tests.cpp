@@ -1902,6 +1902,11 @@ int main(int argc, char **argv) {
             QByteArray::fromHex("24015048"), // sxi1
             QByteArray::fromHex("24ff5148"), // sxi8
             QByteArray::fromHex("24ff5248"), // sxi16
+            QByteArray::fromHex("310048"), // pushnamespace
+            QByteArray::fromHex("3448"), // pushdnan
+            QByteArray::fromHex("24013648"), // li16
+            QByteArray::fromHex("24013748"), // li32
+            QByteArray::fromHex("240124013c48"), // si32
             QByteArray::fromHex("24012402a7242a48"), // urshift
             QByteArray::fromHex("d0f52947") // verifypass compatibility marker
         };
