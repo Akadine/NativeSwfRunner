@@ -86,6 +86,10 @@ struct ActionRecord {
 struct ClipActionSet {
     uint32_t eventFlags = 0;
     int keyCode = -1;
+    // Button2 producers occasionally use aliases or retain transition bits
+    // that are not represented by the session's semantic masks. Preserve the
+    // original condition so dispatch can make a lossless decision.
+    uint16_t conditionFlags = 0;
     QVector<ActionRecord> records;
 };
 struct Asset {

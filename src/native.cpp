@@ -549,14 +549,6 @@ static double interpret(const NumericProgram &program, const std::vector<double>
                 fail("Invalid numeric return stack");
             return value;
         }
-        case 0xf0:
-        case 0xf1:
-        case 0xf2: {
-            Reader r(body.code.mid(pc));
-            r.var();
-            pc += r.pos;
-            break;
-        }
         case 0xf3:
             break;
         case 0xef: {
@@ -750,13 +742,11 @@ static llvm::Function *lower(const Abc &a, const Body &body, llvm::Module &mod,
         case 0x79:
         case 0x7a:
         case 0x7b:
-            stack.push_back(pop());
+            push(pop());
             break;
         case 0x8f: {
-            Reader contextReader(body.code.mid(pc));
-            contextReader.var();
-            pc += contextReader.pos;
-            stack.push_back(-pop());
+            r.var();
+            push(ir.CreateFNeg(pop()));
             break;
         }
             case 0x90:
@@ -827,9 +817,7 @@ static llvm::Function *lower(const Abc &a, const Body &body, llvm::Module &mod,
                 returned = true;
                 break;
             }
-            case 0xf0: // bkpt (debugger hint)
             case 0x01: // bkpt (debugger hint)
-            case 0xf1: // nop
                 break;
             case 0xef:
                 r.u8();
@@ -988,7 +976,7 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
                 // Keep the fallback matrix aligned with the interpreter's
                 // implemented opcode cases. These operations are valid AVM2
                 // but are intentionally outside the compact LLVM lowering.
-                static constexpr std::array<uint8_t, 127> interpreterOnly = {
+                static constexpr auto interpreterOnly = {
                     0x04, 0x05, 0x06, 0x07, 0x08, 0x0a, 0x0b, 0x1b, 0x1c, 0x1d,
                     0x1f, 0x20, 0x21, 0x22, 0x23, 0x2c, 0x32, 0x33, 0x35, 0x38,
                     0x39, 0x3a, 0x3b, 0x3d, 0x40, 0x41, 0x42, 0x45, 0x49, 0x4a,
@@ -1005,9 +993,9 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
                 if (opcodeMarkerPos >= 0) {
                     bool ok = false;
                     const auto opcode = reason.mid(opcodeMarkerPos + 9, 2).toUInt(&ok, 16);
-                    interpreterOnlyOpcode = ok && std::find(interpreterOnly.cbegin(),
-                                                            interpreterOnly.cend(), opcode) !=
-                                                   interpreterOnly.cend();
+                    interpreterOnlyOpcode = ok && std::find(interpreterOnly.begin(),
+                                                            interpreterOnly.end(), opcode) !=
+                                                   interpreterOnly.end();
                 }
                 if (interpretedOpcode || interpreterOnlyOpcode || nonNumericType(method.result) ||
                     std::any_of(method.params.cbegin(), method.params.cend(), nonNumericType)) {

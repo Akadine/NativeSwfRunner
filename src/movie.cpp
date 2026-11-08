@@ -169,7 +169,7 @@ static QVector<ClipActionSet> decodeClipActionSets(const QByteArray &bytes) {
                 keyCode = uint8_t(actionBytes.front());
                 actionBytes.remove(0, 1);
             }
-            sets.push_back({flags, keyCode, Movie::decodeActionRecords(actionBytes)});
+            sets.push_back({flags, keyCode, 0, Movie::decodeActionRecords(actionBytes)});
         }
         if (sets.size() == 256 && r.remaining() >= (shortFlags ? 2 : 4))
             fail("ClipAction record limit exceeded");
@@ -193,11 +193,12 @@ static QVector<ClipActionSet> decodeButtonActionSets(const QByteArray &bytes, bo
     Reader r(bytes);
     r.u8();
     const auto offset = r.u16();
-    const auto start = 3 + qsizetype(offset);
-    if (start < 3 || start >= bytes.size())
-        return sets;
-    Reader actions(bytes.mid(start));
-    while (actions.remaining() >= 2 && sets.size() < 256) {
+    const auto parseAt = [&bytes](qsizetype start) {
+        QVector<ClipActionSet> parsed;
+        if (start < 3 || start >= bytes.size())
+            return parsed;
+        Reader actions(bytes.mid(start));
+        while (actions.remaining() >= 2 && parsed.size() < 256) {
         const auto size = actions.u16();
         if (!size)
             break;
@@ -230,9 +231,21 @@ static QVector<ClipActionSet> decodeButtonActionSets(const QByteArray &bytes, bo
         if (!mask)
             mask = 4u;
         try {
-            sets.push_back({mask, keyCode, Movie::decodeActionRecords(payload)});
+            parsed.push_back({mask, keyCode, condition, Movie::decodeActionRecords(payload)});
         } catch (...) {
         }
+        }
+        return parsed;
+    };
+    // The offset is defined relative to the button-record header, but a few
+    // exporters count from the first record or from the end of the offset
+    // field. Try those bounded interpretations and retain the richest parse.
+    const QVector<qsizetype> starts = {3 + qsizetype(offset), 5 + qsizetype(offset),
+                                       qsizetype(offset)};
+    for (const auto start : starts) {
+        const auto candidate = parseAt(start);
+        if (candidate.size() > sets.size())
+            sets = candidate;
     }
     return sets;
 }
@@ -1119,7 +1132,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     else if (!decodedSets.isEmpty())
                         clipActionRecords.insert(depth, decodedSets.front().records);
                     if (decodedSets.isEmpty())
-                        decodedSets.push_back({64u, records});
+                        decodedSets.push_back({64u, -1, 0, records});
                     clipActionSets.insert(depth, std::move(decodedSets));
                 } catch (const std::exception &e) {
                     warning(QString("Clip action decode failed: %1").arg(e.what()));
@@ -1775,7 +1788,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     else if (!conditioned.isEmpty())
                         buttonActionRecords.insert(id, conditioned.front().records);
                     if (conditioned.isEmpty())
-                        conditioned.push_back({code == 34 ? 8u : 4u, -1, records});
+                        conditioned.push_back({code == 34 ? 8u : 4u, -1, 0, records});
                     buttonActionSets.insert(id, std::move(conditioned));
                 } catch (const std::exception &e) {
                     warning(QString("Button action decode failed: %1").arg(e.what()));

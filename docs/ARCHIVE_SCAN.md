@@ -13,21 +13,22 @@ The scanner recursively finds `.swf` files, runs `--inspect` in an offscreen
 process, applies a per-file timeout, and reports `playable`, `timeline-only`,
 `inspect-error`, or `timeout` without copying or modifying the source files.
 
-The current local archive snapshot contains 3,537 SWFs:
+The current local archive snapshot contains 3,640 SWFs:
 
 | Result | Count |
 | --- | ---: |
-| Playable | 245 |
-| Timeline-only | 803 |
-| Inspect error | 1,985 |
-| Timeout | 504 |
+| Playable | 110 |
+| Timeline-only | 659 |
+| Inspect error | 1,834 |
+| Timeout | 1,037 |
 
-The latest three-second scan included 244 rejected methods across 47 files that
-exposed method diagnostics.
-The earlier diagnostic inventory identified morph fallback, partial button
-behavior, editable-text fallback/input, and PlaceObject3 advanced flags as the
-largest actionable areas. The scanner retains per-file rejected-method and
-opcode diagnostics; malformed inputs remain common:
+The latest 1.5-second scan included 56 rejected methods across 13 files that
+exposed method diagnostics. It also found no explicit ClipAction decode failures;
+634 files still report the broader partial-button capability diagnostic.
+The latest diagnostic inventory identified morph fallback (698 files), static
+text glyph fallback (661), editable-text fallback/input (594), and partial
+button behavior (634) as the largest actionable areas. The scanner retains
+per-file rejected-method and opcode diagnostics; malformed inputs remain common:
 truncated binary data, invalid headers, length mismatches, and corrupted bitmap
 payloads. Counts vary with the per-file timeout because some movies probe large
 or malformed startup code. These figures are a compatibility baseline, not a claim that the archive

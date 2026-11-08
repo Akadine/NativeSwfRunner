@@ -2317,8 +2317,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             }
             case 0x02:
             case 0x09:
-            case 0xf0: // bkpt (debugger hint)
-            case 0xf1: // nop
+            case 0xf0: // legacy producer breakpoint/debugline marker
+            case 0xf1: // legacy producer nop/debugfile marker
                 break;
             case 0xef: { // debug: consume debugger metadata without changing runtime state
                 if (pc >= body.code.size())
@@ -2335,8 +2335,6 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 pc += extraReader.pos;
                 break;
             }
-            case 0xf0: // debugline: consume source line metadata
-            case 0xf1: // debugfile: consume source file metadata
             case 0xf2: { // bkptline: consume source line breakpoint metadata
                 Reader reader(body.code.mid(pc));
                 reader.var();

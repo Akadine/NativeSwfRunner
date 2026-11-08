@@ -13,6 +13,26 @@
 #include <iterator>
 #include <QJsonArray>
 namespace nsr {
+static bool buttonConditionMatches(const ClipActionSet &set, uint32_t mask) {
+    if (set.eventFlags & mask)
+        return true;
+    const auto condition = set.conditionFlags;
+    if (!condition)
+        return false;
+    if (mask == 2u)
+        return (condition & 0xff00u) != 0;
+    // Keep the raw ButtonCondAction transitions available for producers that
+    // use aliases not represented by the normalized dispatch mask.
+    if (mask == 16u)
+        return (condition & (0x0001u | 0x0020u | 0x0080u)) != 0;
+    if (mask == 32u)
+        return (condition & (0x0002u | 0x0010u)) != 0;
+    if (mask == 8u)
+        return (condition & (0x0004u | 0x0020u)) != 0;
+    if (mask == 4u)
+        return (condition & (0x0008u | 0x0040u)) != 0;
+    return false;
+}
 static bool restoreCompilationPlan(const QJsonObject &plan, std::vector<Abc> &files) {
     if (plan.isEmpty() || !plan.value("methods").isArray())
         return false;
@@ -423,7 +443,7 @@ bool Session::dispatchClipActions(uint32_t mask, int keyCode) {
     bool complete = true;
     for (auto it = movie->clipActionSets.cbegin(); it != movie->clipActionSets.cend(); ++it)
         for (const auto &set : it.value()) {
-            if (!(set.eventFlags & mask) || (set.keyCode >= 0 && set.keyCode != keyCode))
+            if (!buttonConditionMatches(set, mask) || (set.keyCode >= 0 && set.keyCode != keyCode))
                 continue;
             if (executeActionRecords(set.records))
                 continue;
@@ -501,7 +521,7 @@ void Session::advance(double seconds) {
                             return;
                         const auto sets = movie->buttonActionSets.value(id);
                         for (const auto &set : sets)
-                            if ((set.eventFlags & mask) &&
+                            if (buttonConditionMatches(set, mask) &&
                                 (set.keyCode < 0 || set.keyCode == event.x) &&
                                 executeActionRecords(set.records))
                                 break;
@@ -527,7 +547,7 @@ void Session::advance(double seconds) {
                     for (auto it = movie->buttonActionSets.cbegin();
                          it != movie->buttonActionSets.cend(); ++it)
                         for (const auto &set : it.value()) {
-                            if (!(set.eventFlags & 2u) ||
+                            if (!buttonConditionMatches(set, 2u) ||
                                 (set.keyCode >= 0 && set.keyCode != keyCode))
                                 continue;
                             if (!executeActionRecords(set.records))
@@ -573,7 +593,7 @@ void Session::advance(double seconds) {
                         if (buttonTarget && it.key() != buttonTarget)
                             continue;
                         for (const auto &set : it.value()) {
-                            if (!(set.eventFlags & buttonMask) ||
+                            if (!buttonConditionMatches(set, buttonMask) ||
                                 (set.keyCode >= 0 && set.keyCode != event.x))
                                 continue;
                             if (executeActionRecords(set.records))
