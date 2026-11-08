@@ -1936,6 +1936,7 @@ int main(int argc, char **argv) {
             QByteArray::fromHex("f10048"), // debugfile metadata
             QByteArray::fromHex("f20048"), // bkptline metadata
             QByteArray::fromHex("f348"), // timestamp metadata marker
+            QByteArray::fromHex("24000148"), // bkpt without an operand
             QByteArray::fromHex("24008f0048"), // negate_p number-context fallback
             QByteArray::fromHex("24012402b50048"), // add_p
             QByteArray::fromHex("24012402b60048"), // subtract_p

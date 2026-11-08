@@ -81,6 +81,7 @@ static bool numericProgram(const Abc &a, const Body &body) {
                     stack = 1; // handler entry receives the thrown value
         switch (r.u8()) {
         case 0x02:
+        case 0x01:
         case 0x09:
             break;
         case 0x26:
@@ -827,6 +828,7 @@ static llvm::Function *lower(const Abc &a, const Body &body, llvm::Module &mod,
                 break;
             }
             case 0xf0: // bkpt (debugger hint)
+            case 0x01: // bkpt (debugger hint)
             case 0xf1: // nop
                 break;
             case 0xef:

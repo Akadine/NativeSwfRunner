@@ -2308,12 +2308,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             switch (op) {
             case 0x00: // bkpt (debugger hint)
                 break;
-            case 0x01: { // bkptline: consume the encoded source line
-                Reader reader(body.code.mid(pc));
-                reader.var();
-                pc += reader.pos;
+            case 0x01: // bkpt: debugger breakpoint marker, no operands
                 break;
-            }
             case 0x03: { // throw
                 const auto value = pop();
                 throw AvmThrown(value);
