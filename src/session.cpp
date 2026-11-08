@@ -412,7 +412,11 @@ void Session::advance(double seconds) {
                 if (event.pressed && movie) {
                     bool parsed = false;
                     const auto key = event.type.mid(4).toInt(&parsed);
-                    if (parsed && movie->applyEditableKey(key, event.modifiers)) {
+                    if (parsed && key == 9) {
+                        movie->focusEditableText(tick, event.modifiers & 0x02000000);
+                        Logger::global().scoped("session.text").debug(
+                            "advanced editable focus");
+                    } else if (parsed && movie->applyEditableKey(key, event.modifiers)) {
                         Logger::global().scoped("session.text").debug(
                             "applied editable key " + std::to_string(key));
                     }

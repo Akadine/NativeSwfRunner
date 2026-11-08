@@ -865,6 +865,30 @@ uint16_t Movie::editableTextAtPoint(uint64_t tick, QPointF point, QSize size) co
     return 0;
 }
 
+bool Movie::focusEditableText(uint64_t tick, bool backwards) const {
+    if (editableTextAssets.isEmpty())
+        return false;
+    QVector<uint16_t> order;
+    if (!timeline.frames.empty()) {
+        const auto &frame = timeline.frames[size_t(tick % timeline.frames.size())];
+        for (auto it = frame.cbegin(); it != frame.cend(); ++it)
+            if (editableTextAssets.contains(it->id) && !order.contains(it->id))
+                order.push_back(it->id);
+    }
+    for (const auto id : editableTextAssets)
+        if (!order.contains(id))
+            order.push_back(id);
+    if (order.isEmpty())
+        return false;
+    auto index = order.indexOf(editableTextTarget);
+    if (index < 0)
+        index = backwards ? 0 : -1;
+    index = backwards ? (index - 1 + order.size()) % order.size()
+                      : (index + 1) % order.size();
+    editableTextTarget = order.at(index);
+    return true;
+}
+
 Timeline Movie::parseTags(Reader &r, unsigned recursion) {
     if (recursion > 64)
         fail("Sprite nesting limit exceeded");
@@ -1642,7 +1666,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 } catch (const std::exception &e) {
                     warning(QString("EditText %1 bounds decode failed: %2").arg(id).arg(e.what()));
                 }
-                editableTextMultiline.insert(id, (editFlags & 0x20u) != 0);
+                editableTextMultiline.insert(id, (editFlags & (0x2000u | 0x20u)) != 0);
                 // DefineEditText stores its optional initial text as a
                 // NUL-terminated UTF-8 string near the end of the tag. Keep
                 // printable candidates so editable fields render useful

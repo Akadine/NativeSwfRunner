@@ -2852,12 +2852,28 @@ int main(int argc, char **argv) {
         check(s.movie->textContent.value(31) == "Bubble Tanksé界",
               "Editable text payload input did not preserve Unicode content");
         s.open(dir + "/edit-text-multiline-demo.swf");
+        check(s.movie->editableTextMultiline.value(32),
+              "Multiline DefineEditText flag was not decoded");
         s.resume();
-        s.enqueueInput({"mouse", 110, 110, true});
-        s.enqueueInput({"key:13", 0, 0, true});
-        s.advance(0.0);
+        s.movie->setEditableTextTarget(32);
+        check(s.movie->applyEditableKey(13), "Multiline DefineEditText rejected Enter");
         check(s.movie->textContent.value(32) == "Line\n",
               "Multiline DefineEditText did not insert a newline on Enter");
+        s.open(dir + "/edit-text-focus-demo.swf");
+        s.resume();
+        s.movie->setEditableTextTarget(33);
+        s.enqueueInput({"key:9", 0, 0, true});
+        s.advance(0.0);
+        check(s.movie->editableTextTargetId() == 34,
+              "Tab did not advance editable focus in placement order");
+        s.enqueueInput({"key:9", 0, 0, true, 0x02000000});
+        s.advance(0.0);
+        check(s.movie->editableTextTargetId() == 33,
+              "Shift+Tab did not reverse editable focus");
+        s.enqueueInput({"key:88", 0, 0, true});
+        s.advance(0.0);
+        check(s.movie->textContent.value(33) == "FirstX",
+              "Keyboard input did not follow the focused editable field");
         s.open(dir + "/event-display-demo.swf");
         check(s.movie->buttonActionRecords.value(40).size() == 1 &&
                   !s.movie->render(0, {650, 550}).isNull(),

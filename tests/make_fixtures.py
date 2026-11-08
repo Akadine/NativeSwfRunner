@@ -520,6 +520,12 @@ edit_text_multiline_demo = (tag(9, bytes([24, 34, 52])) +
                             tag(37, u16(32) + rect(0, 1000, 0, 600) + u16(0x20) + b'Line\0') +
                             tag(26, bytes([6]) + u16(1) + u16(32) + matrix(2000, 2000)) + tag(1))
 (out/'edit-text-multiline-demo.swf').write_bytes(swf(movie(edit_text_multiline_demo)))
+edit_text_focus_demo = (tag(9, bytes([24, 34, 52])) +
+                        tag(37, u16(33) + rect(0, 1000, 0, 400) + u16(0) + b'First\0') +
+                        tag(37, u16(34) + rect(0, 1000, 0, 400) + u16(0) + b'Second\0') +
+                        tag(26, bytes([6]) + u16(1) + u16(33) + matrix(1000, 1000)) +
+                        tag(26, bytes([6]) + u16(2) + u16(34) + matrix(3000, 1000)) + tag(1))
+(out/'edit-text-focus-demo.swf').write_bytes(swf(movie(edit_text_focus_demo)))
 # Embedded DefineFont2 outline plus a DefineText run that references glyph 0.
 # The glyph is a small closed triangle, encoded in the SWF shape bit stream;
 # this verifies that rendering does not require a host/system font.

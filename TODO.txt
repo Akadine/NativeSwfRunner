@@ -75,6 +75,7 @@ Verified baseline
 [x] Editable save states preserve pending Enter submissions in addition to field values, cursor positions, and editing mode.
 [x] Placed editable fields select a concrete keyboard target on mouse press; unplaced legacy fields retain deterministic first-field fallback.
 [x] DefineEditText multiline flags are retained; multiline fields insert a newline on Enter while single-line fields keep submission behavior, with fixture coverage.
+[x] DefineEditText Tab and Shift+Tab traversal follows placed field order and keeps keyboard edits on the focused field, with a two-field fixture.
 
 Archive scan findings (2,124 local SWFs)
 --------------------------------------
@@ -88,11 +89,7 @@ Remaining runtime work
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 56 rejected AVM2 methods in the latest scan.
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
-[ ] Complete DefineButton state placement, nested concrete hit-state targeting, visual transitions, and conditioned ActionScript behavior (532 scan hits; root/nested hit testing, mouse transitions, and rollover/rollout dispatch are covered).
-[ ] Complete static DefineText rendering and fallback diagnostics for assets without embedded glyph outlines (504 scan hits).
-[ ] Complete DefineEditText rendering, selection, focus, and keyboard input semantics (449 scan hits).
 [ ] Harden ClipAction and button-action decoding for remaining producer-specific condition masks (153 scan hits).
-[ ] Complete morph rendering fallback for unsupported fill styles and edge topology (531 scan hits).
 [x] Add bounded interpolation for morph bitmap/gradient styles mixed with additional fills, selecting bitmap palettes only for matching edge styles and falling back to interpolated colors for other fills.
 [x] Diagnose and recover incomplete morph edge streams with a bounded 64-byte resynchronization window, without treating valid bounds as a full render.
 [x] Reduce startup/probe timeout failures through bounded lazy execution, a 256-method startup cap, and a 100,000-instruction per-method probe budget (139 scan hits remain corpus diagnostics).
@@ -124,8 +121,9 @@ Follow these instructions each run:
 
 Next Step
 ---------
-The next runtime target is completing DefineEditText focus, selection, and
-field-specific keyboard semantics beyond the initial focused text mutation.
+The next runtime target is expanding AVM2 native/interpreted coverage against
+the generated corpus while retaining explicit diagnostics for unsupported
+methods and adding a focused fixture for each newly supported behavior.
 
 Validation command
 ------------------

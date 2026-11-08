@@ -102,6 +102,7 @@ struct Movie {
     QJsonObject editableTextState() const;
     void restoreEditableTextState(const QJsonObject &state);
     uint16_t editableTextAtPoint(uint64_t tick, QPointF point, QSize size) const;
+    bool focusEditableText(uint64_t tick, bool backwards = false) const;
     void setEditableTextTarget(uint16_t id) const { editableTextTarget = id; }
     uint16_t editableTextTargetId() const { return editableTextTarget; }
     QString path;
