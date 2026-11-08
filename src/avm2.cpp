@@ -4045,6 +4045,15 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             case 0x78: // checkfilter
             case 0xe7: // checkfilter (wide opcode spelling)
                 break;
+            case 0x79: // convert_f: bounded numeric conversion
+                stack.emplace_back(avmNumber(pop()));
+                break;
+            case 0x7a: // unplus: unary numeric plus
+                stack.emplace_back(avmNumber(pop()));
+                break;
+            case 0x7b: // convert_f4: float4 unavailable; preserve scalar value
+                stack.emplace_back(pop());
+                break;
             case 0x87: { // astypelate
                 const auto type = pop();
                 const auto value = pop();

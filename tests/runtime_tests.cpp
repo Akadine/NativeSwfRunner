@@ -1928,6 +1928,9 @@ int main(int argc, char **argv) {
             QByteArray::fromHex("20590048"), // getdescendants fallback
             QByteArray::fromHex("5a0048"), // newcatch scope fallback
             QByteArray::fromHex("2400ef00000048"), // debug metadata no-op
+            QByteArray::fromHex("24007948"), // convert_f
+            QByteArray::fromHex("24007a48"), // unplus
+            QByteArray::fromHex("24007b48"), // convert_f4 fallback
             QByteArray::fromHex("9401d148"), // standard declocal
             QByteArray::fromHex("242a9548"), // typeof
             QByteArray::fromHex("204b0000"), // callsuperid dispatch path
