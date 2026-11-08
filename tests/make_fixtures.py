@@ -513,9 +513,13 @@ text_demo = tag(9, bytes([24, 34, 52])) + tag(11, u16(30) + b"Static Demo\0") + 
 (out/'text-placeholder-demo.swf').write_bytes(swf(movie(text_demo)))
 # Editable text payload with a printable NUL-terminated field value.
 edit_text_demo = (tag(9, bytes([24, 34, 52])) +
-                  tag(37, u16(31) + rect(0, 1000, 0, 400) + b'Bubble Tanks\0') +
+                  tag(37, u16(31) + rect(0, 1000, 0, 400) + u16(0) + b'Bubble Tanks\0') +
                   tag(26, bytes([6]) + u16(1) + u16(31) + matrix(2000, 2000)) + tag(1))
 (out/'edit-text-demo.swf').write_bytes(swf(movie(edit_text_demo)))
+edit_text_multiline_demo = (tag(9, bytes([24, 34, 52])) +
+                            tag(37, u16(32) + rect(0, 1000, 0, 600) + u16(0x20) + b'Line\0') +
+                            tag(26, bytes([6]) + u16(1) + u16(32) + matrix(2000, 2000)) + tag(1))
+(out/'edit-text-multiline-demo.swf').write_bytes(swf(movie(edit_text_multiline_demo)))
 # Embedded DefineFont2 outline plus a DefineText run that references glyph 0.
 # The glyph is a small closed triangle, encoded in the SWF shape bit stream;
 # this verifies that rendering does not require a host/system font.

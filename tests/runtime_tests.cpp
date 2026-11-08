@@ -2851,6 +2851,13 @@ int main(int argc, char **argv) {
         s.advance(0.0);
         check(s.movie->textContent.value(31) == "Bubble Tanksé界",
               "Editable text payload input did not preserve Unicode content");
+        s.open(dir + "/edit-text-multiline-demo.swf");
+        s.resume();
+        s.enqueueInput({"mouse", 110, 110, true});
+        s.enqueueInput({"key:13", 0, 0, true});
+        s.advance(0.0);
+        check(s.movie->textContent.value(32) == "Line\n",
+              "Multiline DefineEditText did not insert a newline on Enter");
         s.open(dir + "/event-display-demo.swf");
         check(s.movie->buttonActionRecords.value(40).size() == 1 &&
                   !s.movie->render(0, {650, 550}).isNull(),

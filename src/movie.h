@@ -121,6 +121,7 @@ struct Movie {
     QMap<uint16_t, QString> textContent;
     QSet<uint16_t> editableTextAssets;
     QMap<uint16_t, QRectF> editableTextBounds;
+    QMap<uint16_t, bool> editableTextMultiline;
     QMap<uint16_t, TextEditor> editableTextEditors;
     mutable uint16_t editableTextTarget = 0;
     QMap<uint16_t, QString> fontNames;

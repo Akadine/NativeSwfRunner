@@ -73,7 +73,8 @@ Verified baseline
 [x] Editable save states preserve the focused field target so restored keyboard input continues in the same DefineEditText instance.
 [x] DefineEditText accepts text payload input events for multi-character and Unicode insertion, routed through the reusable TextEditor.
 [x] Editable save states preserve pending Enter submissions in addition to field values, cursor positions, and editing mode.
-[x] Placed editable fields now reject keyboard/text input after an outside click clears their target; unplaced legacy fields retain deterministic first-field fallback.
+[x] Placed editable fields select a concrete keyboard target on mouse press; unplaced legacy fields retain deterministic first-field fallback.
+[x] DefineEditText multiline flags are retained; multiline fields insert a newline on Enter while single-line fields keep submission behavior, with fixture coverage.
 
 Archive scan findings (2,124 local SWFs)
 --------------------------------------

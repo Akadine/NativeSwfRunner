@@ -778,8 +778,6 @@ bool Movie::applyEditableKey(int key, int modifiers) {
     Q_UNUSED(modifiers);
     if (editableTextAssets.isEmpty())
         return false;
-    if (!editableTextTarget && !editableTextBounds.isEmpty())
-        return false;
     const auto id = editableTextTarget && editableTextAssets.contains(editableTextTarget)
                         ? editableTextTarget
                         : *editableTextAssets.cbegin();
@@ -796,8 +794,6 @@ bool Movie::applyEditableKey(int key, int modifiers) {
 bool Movie::applyEditableText(const QString &value) {
     if (editableTextAssets.isEmpty())
         return false;
-    if (!editableTextTarget && !editableTextBounds.isEmpty())
-        return {};
     const auto id = editableTextTarget && editableTextAssets.contains(editableTextTarget)
                         ? editableTextTarget
                         : *editableTextAssets.cbegin();
@@ -811,8 +807,6 @@ bool Movie::applyEditableText(const QString &value) {
 
 QString Movie::takeEditableSubmission() {
     if (editableTextAssets.isEmpty())
-        return {};
-    if (!editableTextTarget && !editableTextBounds.isEmpty())
         return {};
     const auto id = editableTextTarget && editableTextAssets.contains(editableTextTarget)
                         ? editableTextTarget
@@ -1639,12 +1633,16 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             textAssets.insert(id, QString::fromLatin1(kind));
             if (code == 37) {
                 editableTextAssets.insert(id);
+                uint16_t editFlags = 0;
                 try {
                     if (t.remaining() >= 2)
                         editableTextBounds.insert(id, t.rect());
+                    if (t.remaining() >= 2)
+                        editFlags = t.u16();
                 } catch (const std::exception &e) {
                     warning(QString("EditText %1 bounds decode failed: %2").arg(id).arg(e.what()));
                 }
+                editableTextMultiline.insert(id, (editFlags & 0x20u) != 0);
                 // DefineEditText stores its optional initial text as a
                 // NUL-terminated UTF-8 string near the end of the tag. Keep
                 // printable candidates so editable fields render useful
@@ -1665,6 +1663,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 if (!candidate.isEmpty())
                     textContent.insert(id, candidate);
                 editableTextEditors.insert(id, TextEditor(textContent.value(id)));
+                editableTextEditors[id].setSubmitOnEnter(!editableTextMultiline.value(id));
             } else if (code == 11 || code == 33) {
                 QString candidate;
                 for (qsizetype start = 0; start < t.data.size();) {

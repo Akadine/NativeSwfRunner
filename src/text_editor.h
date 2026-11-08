@@ -14,6 +14,7 @@ class TextEditor {
     bool insertMode() const { return overwrite; }
     bool hasSelection() const { return selectionAnchor != cursorPosition; }
     void setValue(QString value);
+    void setSubmitOnEnter(bool value) { submitOnEnter = value; }
     QJsonObject state() const;
     void restoreState(const QJsonObject &state);
 
@@ -21,6 +22,7 @@ class TextEditor {
     QString text;
     int cursorPosition = 0;
     bool overwrite = false;
+    bool submitOnEnter = true;
     int selectionAnchor = 0;
     QString submission;
 };
