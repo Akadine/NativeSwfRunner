@@ -649,4 +649,7 @@ sprite=tag(39,u16(2)+u16(2)+child)
 cycle=tag(39,u16(2)+u16(1)+tag(26,bytes([6])+u16(1)+u16(2)+matrix(0,0))+tag(1)+tag(0))
 (out/'cyclic-sprite.swf').write_bytes(swf(movie(cycle+tag(26,bytes([6])+u16(1)+u16(2)+matrix(0,0))+tag(1))))
 (out/'duplicate-character.swf').write_bytes(swf(movie(tag(32,square())+tag(32,square())+tag(1))))
+# Optional producer/debug tags are metadata, not unsupported runtime content.
+product_debug = tag(41, b'producer\0version\0') + tag(63, bytes(range(16))) + tag(1)
+(out/'producer-debug-metadata-demo.swf').write_bytes(swf(movie(product_debug)))
 print('Generated', len(list(out.iterdir())), 'fixtures in', out)

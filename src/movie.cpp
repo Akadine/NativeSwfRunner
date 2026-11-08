@@ -1577,6 +1577,14 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             continue;
         }
         switch (code) {
+        case 41: // ProductInfo: producer/version/timestamp metadata
+            productInfo = t.data;
+            assets.push_back({0, "ProductInfo", QString("%1 bytes").arg(t.data.size())});
+            break;
+        case 63: // DebugID: UUID assigned by the compiler/debugger
+            debugId = t.data;
+            assets.push_back({0, "DebugID", QString("%1 bytes").arg(t.data.size())});
+            break;
         case 24:
         case 43:
         case 58:

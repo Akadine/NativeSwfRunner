@@ -105,6 +105,10 @@ struct Movie {
     QMap<uint16_t, QByteArray> font4Data;
     QMap<uint16_t, QByteArray> textSettings;
     QString metadata;
+    // Producer/debug metadata is retained so these optional tags do not
+    // become false-positive unsupported-tag diagnostics.
+    QByteArray productInfo;
+    QByteArray debugId;
     QMap<uint16_t, QVector<uint16_t>> fontGlyphCodes;
     QMap<uint16_t, QVector<QPainterPath>> fontGlyphPaths;
     QMap<uint16_t, QVector<uint16_t>> textGlyphs;

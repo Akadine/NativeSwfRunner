@@ -41,10 +41,11 @@ Verified baseline
 [x] PlaceObject3 metadata, filter payloads, cache flags, class/image/blend ordering, bounded visual filters, cache reuse/invalidation, and front-end invalidation hooks are implemented.
 [x] Generated fixtures and runtime tests cover malformed resources, compressed containers, AVM1/AVM2 programs, nested timelines/actions, save states, events/buttons/text/images/sound/input/display/filter/asset-loading behavior, streamed payloads, morph cases, and Bubble Tanks checkpoints.
 [x] Corpus scanning is repeatable without copying user SWFs into the repository and records capability, malformed-input, timeout, and rejected-method diagnostics.
+[x] ProductInfo (tag 41) and DebugID (tag 63) metadata are retained as optional producer/debug assets without unsupported-tag warnings, with a generated fixture regression test.
 
-Archive scan findings (2,014 local SWFs)
+Archive scan findings (2,025 local SWFs)
 --------------------------------------
-[x] Latest bounded scan after the dispatch-alias addition: 2,014 files yielded 128 playable, 511 timeline-only, 1,162 inspect-error, and 213 timeout results; 59 rejected AVM2 methods were reported across the files that exposed method diagnostics. The archive grew by twenty-six files since the previous snapshot.
+[x] Latest bounded scan after the metadata-tag addition: 2,025 files yielded 125 playable, 510 timeline-only, 1,171 inspect-error, and 219 timeout results; 56 rejected AVM2 methods were reported across the files that exposed method diagnostics. Counts vary with the timeout budget and startup scheduling.
 [x] Dominant inspect failures remain malformed or truncated external inputs, including invalid SWF headers and truncated binary data; these are source-file failures rather than runtime blockers.
 [x] The latest scan still identifies morph fallback (535 files), partial button behavior (540), editable-text fallback/input (447), and PlaceObject3 advanced flags (4) as the largest actionable diagnostics; timeout-prone startup/probing affected 207 files under the three-second scan budget.
 [x] The rejected-method/opcode matrix is retained in scanner diagnostics; remaining rejects are kept explicit for operand-stack underflows and producer-specific or undefined opcode bytes.
@@ -52,7 +53,7 @@ Archive scan findings (2,014 local SWFs)
 Remaining runtime work
 ----------------------
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
-[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 59 rejected AVM2 methods in the latest scan.
+[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 56 rejected AVM2 methods in the latest scan.
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
 [ ] Complete DefineButton state placement, hit-state targeting, visual transitions, and conditioned ActionScript behavior (532 scan hits).
 [ ] Complete static DefineText rendering and fallback diagnostics for assets without embedded glyph outlines (504 scan hits).
@@ -90,9 +91,10 @@ Follow these instructions each run:
 
 Next Step
 ---------
-The next runtime target is expanding AVM2 native/interpreted coverage against
-the generated corpus and local SWF archive, starting with the remaining
-high-frequency rejected methods while preserving explicit diagnostics.
+The next runtime target is completing DefineButton state placement and hit-state
+transitions, starting with a reusable parser for state character records and a
+positive/negative fixture pair; preserve explicit diagnostics for malformed
+records while keeping AVM2 rejected-method diagnostics unchanged.
 
 Validation command
 ------------------

@@ -2321,6 +2321,13 @@ int main(int argc, char **argv) {
                   s.movie->textSettings.value(1) == QByteArray("csm-settings") &&
                   s.movie->font4Data.value(9).contains("cff-data"),
               "Timeline metadata and scene/frame labels were not retained");
+        s.open(dir + "/producer-debug-metadata-demo.swf");
+        check(s.playable && s.movie->productInfo == QByteArray("producer\0version\0") &&
+                  s.movie->debugId == QByteArray::fromRawData("\0\1\2\3\4\5\6\7\10\11\12\13\14\15\16\17", 16),
+              "ProductInfo/DebugID metadata tags were not retained");
+        check(!s.movie->warnings.join(" ").contains("Tag 41") &&
+                  !s.movie->warnings.join(" ").contains("Tag 63"),
+              "Recognized producer/debug metadata still emitted unsupported-tag diagnostics");
         s.open(dir + "/display-list-demo.swf");
         check(s.playable && s.movie->swf.frames == 2, "Display-list demo not playable");
         check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235),
