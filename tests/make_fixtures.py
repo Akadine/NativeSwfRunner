@@ -415,6 +415,13 @@ end_morph=morph_edges([(0,0),(1200,0),(900,1000),(-200,700)])
 morph_payload=u16(14)+rect(0,800,0,800)+rect(-200,1200,0,1000)+u32(2+len(start_morph))+bytes([0,0])+start_morph+end_morph
 morph_interp=(tag(46,morph_payload)+tag(26,bytes([6])+u16(14)+u16(1)+matrix(2000,2000)+u16(32768))+tag(1))
 (out/'morph-interpolate-demo.swf').write_bytes(swf(movie(morph_interp)))
+multi_fill_styles = bytes([2, 0, 255, 0, 0, 255, 0, 0, 255, 0, 255, 0, 0, 255])
+multi_fill_payload = (u16(18) + rect(0, 800, 0, 800) + rect(0, 800, 0, 800) +
+                      u32(2 + len(start_morph)) + multi_fill_styles + bytes([0]) +
+                      start_morph + start_morph)
+(out/'morph-multiple-fills-demo.swf').write_bytes(
+    swf(movie(tag(46, multi_fill_payload) + tag(26, bytes([22]) + u16(1) + u16(18) +
+                   matrix(2000, 2000) + u16(32768)) + tag(1))))
 styled_start=styled_morph_edges([(0,0),(800,0),(800,800),(0,800)])
 styled_end=styled_morph_edges([(0,0),(1200,0),(900,1000),(-200,700)])
 styled_payload=u16(15)+rect(0,800,0,800)+rect(-200,1200,0,1000)+u32(11+len(styled_start))+bytes([1,0,255,0,0,255,0,0,255,255,0])+styled_start+styled_end
@@ -458,6 +465,8 @@ interactive_demo = (tag(9, bytes([24, 34, 52])) + tag(7, u16(20) + bytes([6, 7, 
 (out/'interactive-placeholder-demo.swf').write_bytes(swf(movie(interactive_demo)))
 button2_condition = tag(34, u16(22) + bytes([0, 0, 0, 4, 0, 1, 0, 6, 0, 0, 0])) + tag(1)
 (out/'button2-condition-demo.swf').write_bytes(swf(movie(button2_condition)))
+button2_key_condition = tag(34, u16(24) + bytes([0, 0, 0, 5, 0, 0x40, 1, 65, 6, 0, 0, 0])) + tag(1)
+(out/'button2-key-condition-demo.swf').write_bytes(swf(movie(button2_key_condition)))
 # PlaceObject2 clip-action payload preservation. The payload is intentionally
 # opaque here; execution is a later runtime feature.
 clip_action = tag(9, bytes([24, 34, 52])) + tag(26, bytes([128]) + u16(1) + bytes([6, 0])) + tag(1)

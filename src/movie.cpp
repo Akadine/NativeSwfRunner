@@ -128,6 +128,10 @@ static QVector<ClipActionSet> decodeButtonActionSets(const QByteArray &bytes, bo
             if (!payload.isEmpty())
                 payload.remove(0, 1); // keyPress condition carries a key code.
         uint32_t mask = 0;
+        // Button2 stores a key-press code in the high byte of the condition;
+        // retain the key-down dispatch mask after removing that code.
+        if (condition & 0xff00)
+            mask |= 2u;
         if (condition & (0x0001 | 0x0010))
             mask |= 8u;
         if (condition & (0x0002 | 0x0004 | 0x0008 | 0x0020 | 0x0040))
@@ -1112,12 +1116,16 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 const auto edgeBase = t.pos;
                 QColor startFill, endFill;
                 const auto fillCount = t.u8();
-                if (fillCount > 0) {
+                for (uint8_t fillIndex = 0; fillIndex < fillCount; ++fillIndex) {
                     const auto fillType = t.u8();
-                if (fillType == 0) {
-                        startFill = color(t, true);
-                        endFill = color(t, true);
-                        morphFillColors.insert(id, {startFill, endFill});
+                    if (fillType == 0) {
+                        const auto a = color(t, true);
+                        const auto b = color(t, true);
+                        if (!fillIndex) {
+                            startFill = a;
+                            endFill = b;
+                            morphFillColors.insert(id, {startFill, endFill});
+                        }
                     } else if (fillType == 0x10 || fillType == 0x12 || fillType == 0x13) {
                         const auto startMatrix = t.matrix();
                         const auto endMatrix = t.matrix();
@@ -1134,7 +1142,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                         }
                         if (fillType == 0x13)
                             t.u16();
-                        if (gradientCount)
+                        if (gradientCount && !fillIndex)
                             morphFillColors.insert(id, {firstStart, firstEnd});
                         Q_UNUSED(startMatrix);
                         Q_UNUSED(endMatrix);
@@ -1145,14 +1153,13 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                         const auto b = t.matrix();
                         bitmap.start = a;
                         bitmap.end = b;
-                        morphBitmapStyles.insert(id, bitmap);
+                        if (!fillIndex)
+                            morphBitmapStyles.insert(id, bitmap);
                     } else {
                         warning(QString("Morph shape %1 uses unsupported fill style %2")
                                     .arg(id)
                                     .arg(fillType));
                     }
-                    for (uint8_t i = 1; i < fillCount; ++i)
-                        warning(QString("Morph shape %1 has additional fill styles").arg(id));
                 }
                 const auto lineCount = t.u8();
                 MorphLineStyle lineStyle;

@@ -2299,6 +2299,11 @@ int main(int argc, char **argv) {
                       s.movie->morphEdges.value(14).second.size() &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "Morph edge pairs were not decoded");
+        s.open(dir + "/morph-multiple-fills-demo.swf");
+        check(s.movie->morphEdges.value(18).first.size() >= 3 &&
+                  s.movie->warnings.join(" ").indexOf("additional fill styles") < 0 &&
+                  !s.movie->render(0, {650, 550}).isNull(),
+              "Multiple morph fill styles were not consumed safely");
         s.open(dir + "/morph-styled-demo.swf");
         check(s.movie->morphEdges.value(15).first.size() >= 3 &&
                   s.movie->morphEdges.value(15).first.size() ==
@@ -2594,6 +2599,10 @@ int main(int argc, char **argv) {
         check(!s.movie->buttonActionSets.value(22).isEmpty() &&
                   (s.movie->buttonActionSets.value(22).front().eventFlags & 8u),
               "DefineButton2 condition mask was not decoded");
+        s.open(dir + "/button2-key-condition-demo.swf");
+        check(!s.movie->buttonActionSets.value(24).isEmpty() &&
+                  (s.movie->buttonActionSets.value(24).front().eventFlags & 2u),
+              "DefineButton2 key condition mask was not decoded");
         bool badBitmap = false;
         try {
             s.open(dir + "/bad-bitmap-demo.swf");

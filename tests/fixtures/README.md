@@ -24,10 +24,12 @@ tests/make_fixtures.py` to regenerate them.
 - `empty-timeline-demo.swf` checks valid background-only movies.
 - `bad-placement-demo.swf` checks rejection of truncated display-list records.
 - `morph-demo.swf` checks explicit handling of unsupported morph shapes.
+- `morph-multiple-fills-demo.swf` checks decoding and alignment of multiple morph fill styles.
 - `interactive-placeholder-demo.swf` checks Button action payload and EditText compatibility warnings.
 - `clip-action-demo.swf` checks opaque PlaceObject2 ClipAction payload preservation.
 - `clip-action-short-flags-demo.swf` checks legacy 16-bit ClipAction event flags.
 - `clip-action-truncated-tail-demo.swf` checks recovery of valid handlers before a truncated tail.
+- `button2-key-condition-demo.swf` checks Button2 key-press condition masks.
 - `text-placeholder-demo.swf` checks static text compatibility warnings.
 - `bad-bitmap-demo.swf` checks rejection of corrupted lossless bitmap data.
 - `bad-jpeg-demo.swf` checks rejection of malformed JPEG image data.
