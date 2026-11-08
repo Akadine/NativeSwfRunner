@@ -205,6 +205,15 @@ static bool numericProgram(const Abc &a, const Body &body) {
             break;
         case 0xf0:
         case 0xf1:
+        case 0xf2:
+            r.var();
+            break;
+        case 0xf3:
+            break;
+        case 0xef:
+            r.u8();
+            r.var();
+            r.u8();
             r.var();
             break;
         case 0xd0:
@@ -539,14 +548,29 @@ static double interpret(const NumericProgram &program, const std::vector<double>
                 fail("Invalid numeric return stack");
             return value;
         }
-        case 0xf0: {
+        case 0xf0:
+        case 0xf1:
+        case 0xf2: {
             Reader r(body.code.mid(pc));
+            r.var();
             pc += r.pos;
             break;
         }
-        case 0xf1: {
-            Reader r(body.code.mid(pc));
-            pc += r.pos;
+        case 0xf3:
+            break;
+        case 0xef: {
+            if (pc >= body.code.size())
+                fail("Truncated numeric debug instruction");
+            ++pc;
+            Reader indexReader(body.code.mid(pc));
+            indexReader.var();
+            pc += indexReader.pos;
+            if (pc >= body.code.size())
+                fail("Truncated numeric debug register");
+            ++pc;
+            Reader extraReader(body.code.mid(pc));
+            extraReader.var();
+            pc += extraReader.pos;
             break;
         }
         default:

@@ -20,6 +20,7 @@ Verified baseline
 [x] AVM2 ES4 numeric `add_p` through `modulo_p` (0xb5–0xb9) now consume number-context operands and execute bounded arithmetic with interpreter fallback coverage.
 [x] Numeric methods using AVM2 `*_p` arithmetic now retain the compact numeric interpreter path for lower-overhead execution.
 [x] Numeric methods using bounded `pushfloat4`, float conversions, and `negate_p` fallbacks now retain compact numeric interpretation when their signatures are valid.
+[x] Compact numeric interpretation now consumes AVM2 debug/debugline/debugfile/bkptline/timestamp markers with correct operand widths.
 [x] AVM1 `StoreRegister` (0x87) and register-valued `Push` entries are bounded to 256 slots, with constant-pool/strict-mode compatibility no-ops and regression coverage.
 [x] AVM2 `in` (0xb4) has a positive object-property regression covering its object/name stack order; the wide compatibility alias remains covered.
 [x] AVM2 `in` checks both ordinary properties and typed Dictionary keys, preserving the original key value before string coercion with regression coverage.
