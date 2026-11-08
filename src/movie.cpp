@@ -806,7 +806,7 @@ QString Movie::takeEditableSubmission() {
 QJsonObject Movie::editableTextState() const {
     QJsonObject state;
     for (auto it = editableTextEditors.cbegin(); it != editableTextEditors.cend(); ++it)
-        state.insert(QString::number(it.key()), it.value().value());
+        state.insert(QString::number(it.key()), it.value().state());
     return state;
 }
 
@@ -814,9 +814,14 @@ void Movie::restoreEditableTextState(const QJsonObject &state) {
     for (auto it = state.begin(); it != state.end(); ++it) {
         bool ok = false;
         const auto id = it.key().toUShort(&ok);
-        if (!ok || !editableTextEditors.contains(id) || !it.value().isString())
+        if (!ok || !editableTextEditors.contains(id))
             continue;
-        editableTextEditors[id].setValue(it.value().toString());
+        if (it.value().isString())
+            editableTextEditors[id].setValue(it.value().toString());
+        else if (it.value().isObject())
+            editableTextEditors[id].restoreState(it.value().toObject());
+        else
+            continue;
         textContent.insert(id, editableTextEditors[id].value());
     }
 }

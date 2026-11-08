@@ -1,5 +1,6 @@
 #pragma once
 #include <QString>
+#include <QJsonObject>
 
 namespace nsr {
 class TextEditor {
@@ -12,6 +13,8 @@ class TextEditor {
     bool insertMode() const { return overwrite; }
     bool hasSelection() const { return selectionAnchor != cursorPosition; }
     void setValue(QString value);
+    QJsonObject state() const;
+    void restoreState(const QJsonObject &state);
 
   private:
     QString text;
