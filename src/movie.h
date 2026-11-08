@@ -163,6 +163,7 @@ struct Movie {
     QMap<uint16_t, QVector<uint16_t>> textGlyphs;
     QMap<uint16_t, QVector<int>> textAdvances;
     QMap<uint16_t, QColor> textColors;
+    QMap<uint16_t, double> textFontHeights;
     QMap<uint16_t, uint16_t> textFontIds;
     QSet<uint16_t> buttonAssets;
     QMap<uint16_t, QVector<ButtonRecord>> buttonRecords;

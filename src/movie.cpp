@@ -1689,6 +1689,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 QString content;
                 QColor textColor(230, 210, 255);
                 bool hasTextColor = false;
+                double fontHeight = 11.;
+                bool hasFontHeight = false;
                 QVector<uint16_t> glyphs;
                 QVector<int> advances;
                 while (t.remaining()) {
@@ -1705,8 +1707,10 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                         t.u16();
                     if (flags & 2)
                         t.u16();
-                    if (flags & 8)
-                        t.u16();
+                    if (flags & 8) {
+                        fontHeight = std::max(1., double(t.u16()) / 20.);
+                        hasFontHeight = true;
+                    }
                     const auto count = t.u8();
                     const auto codes = fontGlyphCodes.value(fontId);
                     for (uint8_t i = 0; i < count; ++i) {
@@ -1730,6 +1734,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     textContent.insert(id, content);
                 if (hasTextColor)
                     textColors.insert(id, textColor);
+                if (hasFontHeight)
+                    textFontHeights.insert(id, fontHeight);
             } catch (const std::exception &e) {
                 warning(QString("DefineText %1 decode failed: %2").arg(id).arg(e.what()));
             }
@@ -2217,7 +2223,10 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
         const auto fontId = textFontIds.value(id, 0);
         const auto embeddedFont = fontNames.value(
             fontId, fontNames.isEmpty() ? QStringLiteral("Sans Serif") : fontNames.first());
-        QFont fallbackFont(embeddedFont, isText ? 11 : 9);
+        const auto declaredHeight = textFontHeights.value(id, isText ? 11. : 9.);
+        QFont fallbackFont(embeddedFont,
+                           std::clamp(int(std::lround(declaredHeight)), isText ? 6 : 7,
+                                      isText ? 96 : 48));
         fallbackFont.setStyleHint(QFont::SansSerif);
         p.setFont(fallbackFont);
         if (isText)
@@ -2351,7 +2360,9 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                     // the normal system-font path remains available when no
                     // embedded glyph table exists at all.
                     const auto advance = i < advances.size() ? std::abs(advances[i] / 20.0) : 8.;
-                    glyphRun.addRect(QRectF(penX, baseline - 12., std::max(2., advance * .7), 12.));
+                    const auto outlineHeight = std::clamp(declaredHeight, 6., 96.);
+                    glyphRun.addRect(QRectF(penX, baseline - outlineHeight,
+                                            std::max(2., advance * .7), outlineHeight));
                 }
                 if (i < advances.size())
                     penX += advances[i] / 20.0;
