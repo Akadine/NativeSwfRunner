@@ -102,6 +102,7 @@ struct Movie {
     void restoreEditableTextState(const QJsonObject &state);
     uint16_t editableTextAtPoint(uint64_t tick, QPointF point, QSize size) const;
     void setEditableTextTarget(uint16_t id) const { editableTextTarget = id; }
+    uint16_t editableTextTargetId() const { return editableTextTarget; }
     QString path;
     QByteArray hash;
     flashlite::Swf swf;

@@ -70,6 +70,7 @@ Verified baseline
 [x] TextEditor supports Shift-based selection extension with arrows and replacement by printable input, preserving cursor and anchor state.
 [x] Editable field values are included in save states and restored against the original SWF, keeping text edits available after reload.
 [x] Editable save states also preserve each field's cursor position and insert/overwrite mode, with backward-compatible value-only restoration.
+[x] Editable save states preserve the focused field target so restored keyboard input continues in the same DefineEditText instance.
 
 Archive scan findings (2,124 local SWFs)
 --------------------------------------
