@@ -303,6 +303,7 @@ static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool b
                 const auto count = r.u8();
                 if (count > 32)
                     fail("button filter list exceeds bound");
+                bool opaqueFilterTail = false;
                 for (uint8_t filter = 0; filter < count; ++filter) {
                     const auto kind = r.u8();
                     qsizetype bytes = 0;
@@ -325,10 +326,18 @@ static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool b
                         bytes = 15 + qsizetype(columns) * rows * 4;
                     } else if (kind == 7)
                         bytes = 80; // color matrix
-                    else
-                        fail("unsupported button filter kind");
+                    else {
+                        Logger::global().scoped("movie.button").debug(
+                            "unsupported button filter kind retained as opaque tail");
+                        opaqueFilterTail = true;
+                        break;
+                    }
                     r.take(bytes);
                 }
+                records.push_back(record);
+                if (opaqueFilterTail)
+                    return records;
+                continue;
             }
             records.push_back(record);
             if (records.size() >= 256)

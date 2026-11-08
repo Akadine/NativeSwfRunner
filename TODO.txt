@@ -28,6 +28,7 @@ Verified baseline
 [x] Nested sprite SetBackgroundColor changes are retained in each reusable Timeline instead of being reported as unimplemented.
 [x] Bitmap-filled stroke styles retain their fill metadata and apply the decoded bitmap brush during rendering when the asset is available.
 [x] PlaceObject3 surface and visibility flags are decoded, retained, visibility is honored by display rendering and hit testing; reserved bits remain diagnosed.
+[x] Button2 records with unknown producer filter kinds retain their decoded state geometry and stop at an opaque bounded filter tail; known filters continue through the normal parser.
 [x] Save states restore timeline/session settings, AVM heaps, display state, timers, pending events, input, random state, event targets, editable text, and sound metadata.
 [x] Generated fixtures and regression tests cover parsing, AVM1/AVM2, display/input/events/buttons/text/images/sound/filters/assets, morphs, save states, streamed payloads, resolver behavior, and Bubble Tanks launcher checkpoints.
 [x] Bubble Tanks regression discovery follows the reorganized local `SWF GAMES/Bubble Tanks` archive path, with the legacy `SWFs` path retained as a fallback.
@@ -43,7 +44,7 @@ Archive scan findings (4,589 local SWFs)
 Remaining runtime work
 ----------------------
 [ ] Recover any newly identified malformed/state-less Button records only when a bounded, unambiguous structure is available; retain diagnostics for genuinely malformed payloads.
-[ ] Archive sample follow-up: producer-specific Button filter kinds are the dominant remaining button diagnostic; preserve their bounded state records while retaining explicit filter diagnostics.
+[ ] Archive sample follow-up: producer-specific Button filter kinds remain the dominant diagnostic cluster; broaden opaque-tail recovery to additional malformed filter-list variants while retaining bounded state records.
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, score/health, progress, and gameplay beyond launcher-facing safety checkpoints.
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and local archive while retaining explicit diagnostics for the one malformed rejected method and unsupported opcodes.
 [ ] Add runtime support for the highest-impact unsupported SWF tags and built-ins identified by refreshed corpus diagnostics; tags 25 and 93 are now covered.
@@ -66,6 +67,7 @@ Remaining test work
 [x] Add a nested-sprite background-change fixture and regression assertion.
 [x] Spot-check the three archive movies that previously emitted bitmap-stroke diagnostics; they now load without that false warning.
 [x] Add a PlaceObject3 surface/visibility fixture and regression assertion.
+[x] Add a Button2 unknown-filter fixture and regression assertion.
 [ ] Add regression fixtures for each newly supported AVM2 method, SWF tag, built-in, and startup/probe recovery.
 [x] Rescan the complete local archive after nested-label recovery; the snapshot retained 76 unterminated-string diagnostics and 732 bounded root-recovery diagnostics for follow-up.
 [ ] Rescan the complete local archive after each subsequent runtime cluster and update this section's counts.

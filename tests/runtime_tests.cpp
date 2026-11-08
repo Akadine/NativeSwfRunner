@@ -2635,6 +2635,10 @@ int main(int argc, char **argv) {
                   s.movie->buttonHitCharacter(101) == 1 &&
                   !s.movie->warnings.join(" ").contains("Button behavior is partially implemented"),
               "Button2 filter-list state record was not decoded safely");
+        s.open(dir + "/button2-unknown-filter-demo.swf");
+        check(s.movie->buttonRecords.value(104).size() == 1 &&
+                  s.movie->buttonHitCharacter(104) == 1,
+              "Button2 unknown filter tail discarded a valid state record");
         s.open(dir + "/button2-partial-tail-demo.swf");
         check(s.movie->buttonRecords.value(102).size() == 1 &&
                   s.movie->buttonHitCharacter(102) == 1,

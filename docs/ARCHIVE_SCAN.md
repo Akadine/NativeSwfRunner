@@ -50,6 +50,8 @@ decoded bitmap brush during rendering when available.
 PlaceObject3 surface and visibility flags are decoded and visibility is honored by
 display rendering and hit testing;
 reserved advanced bits continue to emit explicit diagnostics.
+Button2 records with unknown producer filter kinds now retain their decoded state
+geometry and stop at an opaque bounded filter tail.
 Large SWFs with malformed nested frame-label strings recover the containing
 sprite through bounded degraded playback; compact malformed label fixtures remain
 strict failures. This snapshot retained 76 unterminated-string diagnostics and
