@@ -784,7 +784,7 @@ bool Movie::applyEditableKey(int key, int modifiers) {
     auto editor = editableTextEditors.find(id);
     if (editor == editableTextEditors.end())
         return false;
-    if (!editor->handleKey(key))
+    if (!editor->handleKey(key, modifiers))
         return false;
     textContent.insert(id, editor->value());
     invalidatePlacementCache();

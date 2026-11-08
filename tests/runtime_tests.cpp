@@ -2827,11 +2827,16 @@ int main(int argc, char **argv) {
         s.advance(0.0);
         check(s.movie->textContent.value(31) == "Bubble Tans!",
               "Editable text insert mode did not overwrite at the cursor");
+        s.enqueueInput({"key:65", 0, 0, true, 0x04000000});
+        s.enqueueInput({"key:88", 0, 0, true});
+        s.advance(0.0);
+        check(s.movie->textContent.value(31) == "X",
+              "Editable text select-all replacement did not update content");
         s.enqueueInput({"key:13", 0, 0, true});
         s.advance(0.0);
         check(s.movie->textContent.value(31).isEmpty(),
               "Editable text Enter did not submit and clear the field");
-        check(s.movie->takeEditableSubmission() == "Bubble Tans!",
+        check(s.movie->takeEditableSubmission() == "X",
               "Editable text submission was not retained for runtime consumers");
         s.open(dir + "/event-display-demo.swf");
         check(s.movie->buttonActionRecords.value(40).size() == 1 &&
