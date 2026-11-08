@@ -238,6 +238,29 @@ int main(int argc, char **argv) {
             nsr::Avm2Interpreter interpreter(abc);
             check(nsr::avmNumber(interpreter.run(body, {18.5})) == 42.,
                   "AVM2 basic interpreter failed");
+            nsr::Body extendedIntegerBody;
+            extendedIntegerBody.locals = 2;
+            extendedIntegerBody.code = QByteArray::fromHex("2402c048");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 3.,
+                  "AVM2 opcode 0xc0 increment_i did not execute");
+            extendedIntegerBody.code = QByteArray::fromHex("2402c148");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 1.,
+                  "AVM2 opcode 0xc1 decrement_i did not execute");
+            extendedIntegerBody.code = QByteArray::fromHex("c301d148");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody, {3.})) == 2.,
+                  "AVM2 opcode 0xc3 declocal_i did not execute");
+            extendedIntegerBody.code = QByteArray::fromHex("2402c448");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == -2.,
+                  "AVM2 opcode 0xc4 negate_i did not execute");
+            extendedIntegerBody.code = QByteArray::fromHex("24022403c548");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 5.,
+                  "AVM2 opcode 0xc5 add_i did not execute");
+            extendedIntegerBody.code = QByteArray::fromHex("24052402c648");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 3.,
+                  "AVM2 opcode 0xc6 subtract_i did not execute");
+            extendedIntegerBody.code = QByteArray::fromHex("24032404c748");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 12.,
+                  "AVM2 opcode 0xc7 multiply_i did not execute");
             auto arguments = abc;
             arguments.names.push_back("arguments");
             arguments.names.push_back("length");
@@ -1819,6 +1842,7 @@ int main(int argc, char **argv) {
             QByteArray::fromHex("2712000000242a48"), // iffalse
             QByteArray::fromHex("2401240214000000242a48"), // ifge
             QByteArray::fromHex("9201242a48"), // inclocal
+            QByteArray::fromHex("24022403c548"), // extended add_i
             QByteArray::fromHex("24012402a7242a48"), // urshift
             QByteArray::fromHex("d0f52947") // verifypass compatibility marker
         };

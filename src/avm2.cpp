@@ -3935,6 +3935,21 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 stack.emplace_back(double(op == 0x9e ? lhs + rhs : lhs - rhs));
                 break;
             }
+            case 0xc5:   // add_i (extended opcode)
+            case 0xc6:   // subtract_i
+            case 0xc7: { // multiply_i
+                const auto rhs = int32_t(avmNumber(pop()));
+                const auto lhs = int32_t(avmNumber(pop()));
+                int32_t value = 0;
+                if (op == 0xc5)
+                    value = lhs + rhs;
+                else if (op == 0xc6)
+                    value = lhs - rhs;
+                else
+                    value = lhs * rhs;
+                stack.emplace_back(double(value));
+                break;
+            }
             case 0x9a: // add (legacy producer spelling)
             case 0x9b: // subtract (legacy producer spelling)
             case 0x9c: // multiply (legacy producer spelling)
@@ -3963,6 +3978,15 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             case 0x70: // negate
                 stack.emplace_back(-avmNumber(pop()));
                 break;
+            case 0xc0: // increment_i (extended opcode)
+                stack.emplace_back(double(int32_t(avmNumber(pop())) + 1));
+                break;
+            case 0xc1: // decrement_i
+                stack.emplace_back(double(int32_t(avmNumber(pop())) - 1));
+                break;
+            case 0xc4: // negate_i
+                stack.emplace_back(double(-int32_t(avmNumber(pop()))));
+                break;
             case 0x71: // increment
                 stack.emplace_back(avmNumber(pop()) + 1.);
                 break;
@@ -3979,7 +4003,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             case 0x93:   // declocal
             case 0x94:   // inclocal_i
             case 0x95:   // declocal_i
-            case 0xc2: { // inclocal_i (standard extended opcode)
+            case 0xc2:   // inclocal_i (standard extended opcode)
+            case 0xc3: { // declocal_i
                 Reader reader(body.code.mid(pc));
                 const auto index = reader.var();
                 pc += reader.pos;
