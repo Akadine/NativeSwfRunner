@@ -1578,6 +1578,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 info->set("content", std::monostate{});
                 nestedMovies.clear();
                 nestedMoviePayloads.clear();
+                nestedRuntimes.clear();
                 return 0.;
             }));
             loader->set("unloadAndStop", AvmFunction([this, loader, info](const std::vector<double> &) {
@@ -1590,6 +1591,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 info->set("content", std::monostate{});
                 nestedMovies.clear();
                 nestedMoviePayloads.clear();
+                nestedRuntimes.clear();
                 return 0.;
             }));
             loader->set("loadBytes", AvmFunction([loader, info](const std::vector<double> &v) {
@@ -1676,6 +1678,20 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                             const auto nestedPtr = std::shared_ptr<Movie>(nested.release());
                             nestedMovies.push_back(nestedPtr);
                             nestedMoviePayloads.push_back(resolved.data);
+                            QVector<std::shared_ptr<Avm2Interpreter>> childRuntimes;
+                            for (const auto &childAbc : nestedPtr->abc) {
+                                auto childRuntime = std::make_shared<Avm2Interpreter>(childAbc);
+                                if (!childAbc.bodies.empty()) {
+                                    try {
+                                        childRuntime->run(childAbc.bodies.front(), {}, {}, 100000);
+                                    } catch (const std::exception &e) {
+                                        Logger::global().scoped("avm2.nested").warn(
+                                            "child startup deferred: " + std::string(e.what()));
+                                    }
+                                }
+                                childRuntimes.push_back(std::move(childRuntime));
+                            }
+                            nestedRuntimes.push_back(std::move(childRuntimes));
                             content->set("nestedMovieIndex", double(nestedMovies.size() - 1));
                             content->set("nestedMovieReady", nestedPtr->complete);
                             content->set("nestedSummary", nestedPtr->summary());
@@ -4776,8 +4792,16 @@ QJsonObject Avm2Interpreter::snapshot() const {
         const auto &payload = nestedMoviePayloads[i];
         if (payload.size() > 1024 * 1024 || nestedBytes + payload.size() > 2 * 1024 * 1024)
             continue;
-        nested.append(QJsonObject{{"source", nestedMovies[i] ? nestedMovies[i]->path : QString()},
-                                  {"payload", QString::fromLatin1(payload.toBase64())}});
+        QJsonObject childState{{"source", nestedMovies[i] ? nestedMovies[i]->path : QString()},
+                               {"payload", QString::fromLatin1(payload.toBase64())}};
+        if (i < nestedRuntimes.size()) {
+            QJsonArray runtimes;
+            for (const auto &runtime : nestedRuntimes[i])
+                if (runtime)
+                    runtimes.append(runtime->snapshot());
+            childState.insert("runtimes", runtimes);
+        }
+        nested.append(std::move(childState));
         nestedBytes += payload.size();
     }
     result.insert("nestedMovies", nested);
@@ -4827,6 +4851,7 @@ void Avm2Interpreter::restoreSnapshot(const QJsonObject &snapshot) const {
             eventTargets.push_back(content);
         nestedMovies.clear();
         nestedMoviePayloads.clear();
+        nestedRuntimes.clear();
         for (const auto &value : snapshot.value("nestedMovies").toArray()) {
             const auto object = value.toObject();
             const auto payload = QByteArray::fromBase64(object.value("payload").toString().toLatin1());
@@ -4835,7 +4860,26 @@ void Avm2Interpreter::restoreSnapshot(const QJsonObject &snapshot) const {
             try {
                 auto nested = Movie::loadBytes(payload, object.value("source").toString());
                 nestedMoviePayloads.push_back(payload);
-                nestedMovies.push_back(std::shared_ptr<Movie>(nested.release()));
+                auto nestedPtr = std::shared_ptr<Movie>(nested.release());
+                nestedMovies.push_back(nestedPtr);
+                QVector<std::shared_ptr<Avm2Interpreter>> childRuntimes;
+                for (const auto &childAbc : nestedPtr->abc) {
+                    auto childRuntime = std::make_shared<Avm2Interpreter>(childAbc);
+                    if (!childAbc.bodies.empty()) {
+                        try {
+                            childRuntime->run(childAbc.bodies.front(), {}, {}, 100000);
+                        } catch (const std::exception &e) {
+                            Logger::global().scoped("avm2.nested").warn(
+                                "child restore startup deferred: " + std::string(e.what()));
+                        }
+                    }
+                    childRuntimes.push_back(std::move(childRuntime));
+                }
+                const auto runtimeSnapshots = object.value("runtimes").toArray();
+                for (int i = 0; i < runtimeSnapshots.size() && i < childRuntimes.size(); ++i)
+                    if (childRuntimes[i])
+                        childRuntimes[i]->restoreSnapshot(runtimeSnapshots[i].toObject());
+                nestedRuntimes.push_back(std::move(childRuntimes));
             } catch (...) {
                 Logger::global().scoped("loader").warn("nested Movie restore failed");
             }
@@ -4890,16 +4934,21 @@ size_t Avm2Interpreter::dispatchNestedEvent(size_t index, const QString &event,
         logger.warn("nested event rejected: unavailable child scope");
         return 0;
     }
+    size_t delivered = 0;
+    if (index < size_t(nestedRuntimes.size()))
+        for (const auto &runtime : nestedRuntimes[int(index)])
+            if (runtime)
+                delivered += runtime->dispatchGlobalEvent(event, arguments);
     for (const auto &target : eventTargets) {
         if (!target || int(avmNumber(target->get("nestedMovieIndex"))) != int(index))
             continue;
-        const auto delivered = target->dispatchEvent(event, arguments);
+        delivered += target->dispatchEvent(event, arguments);
         logger.info("nested event dispatched: child=" + std::to_string(index) +
                     " event=" + event.toStdString());
         return delivered;
     }
     logger.warn("nested event rejected: child target unavailable");
-    return 0;
+    return delivered;
 }
 
 QJsonObject Avm2Interpreter::nestedMovieProvenance(size_t index) const {
@@ -4914,7 +4963,11 @@ QJsonObject Avm2Interpreter::nestedMovieProvenance(size_t index) const {
     return QJsonObject{{"index", int(index)},
                        {"source", movie->path},
                        {"sourceHash", QString::fromLatin1(movie->hash.toHex())},
-                       {"assetRoot", assetRoot}};
+                       {"assetRoot", assetRoot},
+                       {"abcCount", int(movie->abc.size())},
+                       {"runtimeCount", int(nestedRuntimes.size() > index
+                                                 ? nestedRuntimes[int(index)].size()
+                                                 : 0)}};
 }
 
 AssetResolveResult Avm2Interpreter::resolveNestedAsset(size_t index, const QString &requested,

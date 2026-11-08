@@ -1426,7 +1426,9 @@ int main(int argc, char **argv) {
                   "Nested child event scope did not dispatch to its retained target");
             const auto nestedProvenance = localDisplayLoaderInterpreter.nestedMovieProvenance(0);
             check(nestedProvenance.value("source").toString().endsWith("/nested.swf") &&
-                      !nestedProvenance.value("sourceHash").toString().isEmpty(),
+                      !nestedProvenance.value("sourceHash").toString().isEmpty() &&
+                      nestedProvenance.value("abcCount").toInt() ==
+                          nestedProvenance.value("runtimeCount").toInt(),
                   "Nested child provenance was not retained");
             const auto nestedState = localDisplayLoaderInterpreter.snapshot();
             nsr::avmCall(localDisplayLoader->get("unloadAndStop"), {});

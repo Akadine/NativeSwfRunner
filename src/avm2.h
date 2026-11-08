@@ -135,6 +135,9 @@ class Avm2Interpreter {
     void setAssetRoot(QString root) const;
     void setNetworkFallbackEnabled(bool enabled) const { networkFallbackEnabled = enabled; }
     size_t nestedMovieCount() const { return nestedMovies.size(); }
+    size_t nestedRuntimeCount(size_t index) const {
+        return index < size_t(nestedRuntimes.size()) ? nestedRuntimes[int(index)].size() : 0;
+    }
     QVector<NestedMovieFrame> nestedMovieFrames(uint64_t tick, QSize size) const;
     size_t dispatchNestedEvent(size_t index, const QString &event,
                                const std::vector<double> &arguments = {}) const;
@@ -170,6 +173,10 @@ class Avm2Interpreter {
     mutable bool networkFallbackEnabled = false;
     mutable QVector<std::shared_ptr<Movie>> nestedMovies;
     mutable QVector<QByteArray> nestedMoviePayloads;
+    // Each nested SWF owns an independent AVM2 heap/event scope when its ABC
+    // startup data is available. The parent only routes explicitly scoped
+    // events into these runtimes.
+    mutable QVector<QVector<std::shared_ptr<Avm2Interpreter>>> nestedRuntimes;
     mutable double elapsedSeconds = 0.;
     mutable uint64_t randomState = 0x9e3779b97f4a7c15ULL;
     struct PendingEvent {
