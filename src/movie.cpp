@@ -2337,10 +2337,13 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                     transform.scale(1.0, 1.0);
                     glyphRun.addPath(transform.map(embeddedPaths[int(glyph)]));
                 } else if (i < contentChars.size()) {
-                    // Preserve the run position when one glyph is absent
-                    // from an otherwise usable embedded font.
-                    glyphRun.addText(QPointF(penX, baseline), fallbackFont,
-                                     QString(contentChars.at(i)));
+                    // Preserve the run position with a bounded outline when
+                    // one glyph is absent from an otherwise usable embedded
+                    // font. This keeps rendering deterministic across hosts;
+                    // the normal system-font path remains available when no
+                    // embedded glyph table exists at all.
+                    const auto advance = i < advances.size() ? std::abs(advances[i] / 20.0) : 8.;
+                    glyphRun.addRect(QRectF(penX, baseline - 12., std::max(2., advance * .7), 12.));
                 }
                 if (i < advances.size())
                     penX += advances[i] / 20.0;
