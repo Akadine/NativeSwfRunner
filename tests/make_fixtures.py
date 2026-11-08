@@ -514,7 +514,7 @@ button2_state_record = bytes([0x0f]) + u16(1) + u16(1) + matrix(0, 0) + bytes([0
 button2_state_actions = (u16(99) + bytes([0]) + u16(len(button2_state_record)) +
                          button2_state_record +
                          u16(4) + u16(0x0004) + bytes([4, 0]) +
-                         u16(4) + u16(0x0008) + bytes([5, 0]) + u16(0))
+                         u16(4) + u16(0x0040) + bytes([5, 0]) + u16(0))
 button2_state_demo = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
                       tag(34, button2_state_actions) +
                       tag(26, bytes([6]) + u16(1) + u16(99) + matrix(2000, 2000)) +

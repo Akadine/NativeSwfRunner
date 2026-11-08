@@ -3184,9 +3184,10 @@ int main(int argc, char **argv) {
                   s.movie->buttonActionSets.value(27)[1].records.front().opcode == 7,
               "DefineButton2 condition record ordering was not preserved");
         s.open(dir + "/button2-state-actions-demo.swf");
+        s.resolution = {650, 550};
         check(s.movie->buttonActionSets.value(99).size() == 2 &&
                   (s.movie->buttonActionSets.value(99)[0].eventFlags & 8u) &&
-                  (s.movie->buttonActionSets.value(99)[1].eventFlags & 4u) &&
+                  (s.movie->buttonActionSets.value(99)[1].eventFlags & 128u) &&
                   s.movie->buttonAtPoint(0, {110, 110}, {650, 550}) == 99,
               "DefineButton2 state-specific action fixture was not decoded");
         s.resume();

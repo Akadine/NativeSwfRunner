@@ -31,7 +31,9 @@ static bool buttonConditionMatches(const ClipActionSet &set, uint32_t mask) {
     if (mask == 8u)
         return (condition & (0x0004u | 0x0020u)) != 0;
     if (mask == 4u)
-        return (condition & (0x0008u | 0x0040u)) != 0;
+        return (condition & 0x0008u) != 0;
+    if (mask == 128u)
+        return (condition & 0x0040u) != 0;
     return false;
 }
 static bool restoreCompilationPlan(const QJsonObject &plan, std::vector<Abc> &files) {
@@ -630,7 +632,10 @@ void Session::advance(double seconds) {
                 }
                 const bool trigger = transition;
                 if (trigger) {
-                    const auto buttonMask = event.pressed ? 8u : 4u;
+                    const auto buttonMask = event.pressed
+                                                 ? 8u
+                                                 : (buttonTarget == pressedButtonTarget ? 4u
+                                                                                        : 128u);
                     const auto actionTarget = event.pressed
                                                   ? buttonTarget
                                                   : (pressedButtonTarget ? pressedButtonTarget
