@@ -1935,6 +1935,7 @@ int main(int argc, char **argv) {
             QByteArray::fromHex("f00048"), // debugline metadata
             QByteArray::fromHex("f10048"), // debugfile metadata
             QByteArray::fromHex("f20048"), // bkptline metadata
+            QByteArray::fromHex("f348"), // timestamp metadata marker
             QByteArray::fromHex("9401d148"), // standard declocal
             QByteArray::fromHex("242a9548"), // typeof
             QByteArray::fromHex("204b0000"), // callsuperid dispatch path

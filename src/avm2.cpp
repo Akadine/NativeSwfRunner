@@ -2347,6 +2347,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 pc += reader.pos;
                 break;
             }
+            case 0xf3: // timestamp: debugger timing marker, no runtime stack effect
+                break;
             case 0xf5: // undocumented verifypass marker; no stack contract
                 Logger::global().scoped("avm2.compat").debug("ignored verifypass opcode 0xf5");
                 break;
