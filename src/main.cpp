@@ -749,8 +749,12 @@ int main(int argc, char **argv) {
                 std::cout << '\n';
                 if (!abc.scripts.empty()) {
                     size_t passed = 0, failed = 0;
+                    constexpr size_t startupProbeLimit = 256;
+                    constexpr uint64_t startupInstructionBudget = 100000;
                     std::string firstFailure;
                     for (auto method : abc.scripts) {
+                        if (passed + failed >= startupProbeLimit)
+                            break;
                         auto startup = std::find_if(
                             abc.bodies.begin(), abc.bodies.end(),
                             [method](const Body &candidate) { return candidate.method == method; });
@@ -758,7 +762,7 @@ int main(int argc, char **argv) {
                             continue;
                         try {
                             Avm2Interpreter interpreter(abc);
-                            interpreter.run(*startup);
+                            interpreter.run(*startup, {}, {}, startupInstructionBudget);
                             ++passed;
                         } catch (const std::exception &error) {
                             ++failed;
@@ -767,7 +771,8 @@ int main(int argc, char **argv) {
                         }
                     }
                     std::cout << "  AVM2 startup probes: " << passed << " completed, " << failed
-                              << " failed";
+                              << " failed (limit " << startupProbeLimit << ", budget "
+                              << startupInstructionBudget << ")";
                     if (!firstFailure.empty())
                         std::cout << " (first: " << firstFailure << ')';
                     std::cout << '\n';

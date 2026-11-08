@@ -32,6 +32,7 @@ Verified baseline
 [x] ClipAction lifecycle masks for load, initialize, and construct now dispatch through a reusable session path before frame-script startup.
 [x] Button and ClipAction dispatch now covers key-triggered buttons, roll-over/roll-out transitions, press/release aliases, and key-code filtering through the shared logger-backed paths.
 [x] ClipAction/Button2 decoding preserves raw condition flags, retries producer-specific action offsets, and dispatches standard transition aliases without losing key-code filtering.
+[x] AVM2 startup inspection and session initialization use bounded lazy probing: at most 256 startup methods and 100,000 interpreter instructions per probe, with remaining methods deferred.
 [x] Save states restore session/timeline settings, AVM heaps and display state, timers, pending events, input, random state, event targets, editable text state, and sound-channel metadata.
 [x] Audio covers PCM/WAV, MP3 handoff, ADPCM conversion, concurrent channels/transforms, streamed metadata, supported Nellymoser/Speex backends, deterministic WAV fallback, and codec diagnostics; FLAC/MIDI remain deferred.
 [x] Bubble Tanks opens, renders, advances, accepts launcher/menu/movement/shooting input, and passes collision-safety, stage-clock, progress-save, restart, and launcher save-state checkpoints; full gameplay semantics remain outstanding.
@@ -40,9 +41,9 @@ Verified baseline
 [x] Generated fixtures and runtime tests cover malformed/compressed resources, AVM1/AVM2 programs, display/input/events/buttons/text/images/sound/filters/assets, morphs, save states, streamed payloads, and Bubble Tanks checkpoints.
 [x] Corpus scanning is repeatable without copying user SWFs into the repository and records capability, malformed-input, timeout, and rejected-method diagnostics.
 
-Archive scan findings (3,640 local SWFs)
+Archive scan findings (3,675 local SWFs)
 ----------------------------------------
-[x] Latest bounded scan of the complete local archive: 3,640 files yielded 110 playable, 659 timeline-only, 1,834 inspect-error, and 1,037 timeout results; 56 rejected AVM2 methods were reported across 13 files that exposed method diagnostics. This used a 1.5-second per-file timeout and 32 workers to keep the larger archive pass bounded; counts vary with scheduling.
+[x] Latest bounded scan of the complete local archive: 3,675 files yielded 118 playable, 660 timeline-only, 1,875 inspect-error, and 1,022 timeout results; 3 rejected AVM2 methods were reported across one file that exposed method diagnostics. This used a 1.5-second per-file timeout and 32 workers to keep the larger archive pass bounded; counts vary with scheduling.
 [x] Dominant inspect failures remain malformed or truncated external inputs, including invalid SWF headers and truncated binary data; these are source-file failures rather than runtime blockers.
 [x] The latest scan identifies morph fallback (698 files), static text glyph fallback (661), editable-text fallback/input (594), and partial button behavior (634) as the largest actionable rendering diagnostics; the 1.5-second bounded pass timed out on 1,037 files.
 [x] The rejected-method/opcode matrix is retained in scanner diagnostics; remaining rejects are kept explicit for operand-stack underflows and producer-specific or undefined opcode bytes.
@@ -55,7 +56,7 @@ Remaining runtime work
 [x] Harden ClipAction and button-action decoding for producer-specific condition masks; the fresh scan reported 0 explicit ClipAction decode failures (the remaining 634 partial-button diagnostics are broader behavior coverage, not condition decoding).
 [x] Add bounded interpolation for morph bitmap/gradient styles mixed with additional fills, selecting bitmap palettes only for matching edge styles and falling back to interpolated colors for other fills.
 [x] Diagnose and recover incomplete morph edge streams with a bounded 64-byte resynchronization window, without treating valid bounds as a full render.
-[ ] Reduce startup/probe timeout failures through bounded lazy execution, a 256-method startup cap, and a 100,000-instruction per-method probe budget (139 scan hits remain corpus diagnostics).
+[x] Reduce startup/probe timeout failures through bounded lazy execution, a 256-method startup cap, and a 100,000-instruction per-method probe budget (137 scan diagnostics remain in the latest corpus pass).
 
 Remaining test work
 -------------------

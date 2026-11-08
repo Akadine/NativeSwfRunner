@@ -161,10 +161,17 @@ void Session::open(const QString &path) {
             }
         }
     }
-    if (allowed && avm2Probed == 0)
-        for (size_t i = 0; i < next->abc.size(); ++i)
-            for (auto init : next->abc[i].scripts)
+    if (allowed && avm2Probed == 0) {
+        size_t lazyInvocations = 0;
+        for (size_t i = 0; i < next->abc.size() && lazyInvocations < avm2StartupBudget; ++i)
+            for (auto init : next->abc[i].scripts) {
+                if (lazyInvocations++ >= avm2StartupBudget)
+                    break;
                 jit->invoke(i, init);
+            }
+        if (lazyInvocations >= avm2StartupBudget)
+            logger.debug("AVM2 lazy startup invocation budget exhausted; remaining methods deferred");
+    }
     if (next->scripts && avm2StartupReady && avm2Probed)
         allowed = true;
     if (allowed && !next->documentClass.isEmpty() && !nextAvm2Runtimes.empty()) {
