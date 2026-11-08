@@ -3909,13 +3909,30 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 break;
             }
             case 0x80:   // coerce
-            case 0x82:   // coerce_a
             case 0x86: { // astype
                 Reader coercionReader(body.code.mid(pc));
                 coercionReader.var();
                 pc += coercionReader.pos;
                 break;
             }
+            case 0x81: // coerce_b
+                stack.emplace_back(avmTruthy(pop()));
+                break;
+            case 0x82: // coerce_a
+            case 0x89: // coerce_o
+                break;
+            case 0x83: // coerce_i
+                stack.emplace_back(double(int32_t(avmNumber(pop()))));
+                break;
+            case 0x84: // coerce_d
+                stack.emplace_back(avmNumber(pop()));
+                break;
+            case 0x85: // coerce_s
+                stack.emplace_back(avmString(pop()));
+                break;
+            case 0x88: // coerce_u
+                stack.emplace_back(double(uint32_t(avmNumber(pop()))));
+                break;
             case 0x63: {
                 Reader reader(body.code.mid(pc));
                 const auto index = reader.var();

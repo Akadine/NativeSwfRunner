@@ -285,6 +285,21 @@ int main(int argc, char **argv) {
             extendedIntegerBody.code = QByteArray::fromHex("2478242a48");
             check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 42.,
                   "AVM2 opcode 0x78 checkfilter did not execute");
+            extendedIntegerBody.code = QByteArray::fromHex("24018148");
+            check(nsr::avmTruthy(interpreter.run(extendedIntegerBody)),
+                  "AVM2 opcode 0x81 coerce_b did not execute");
+            extendedIntegerBody.code = QByteArray::fromHex("242a8348");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 42.,
+                  "AVM2 opcode 0x83 coerce_i did not execute");
+            extendedIntegerBody.code = QByteArray::fromHex("242a8448");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 42.,
+                  "AVM2 opcode 0x84 coerce_d did not execute");
+            extendedIntegerBody.code = QByteArray::fromHex("242a8548");
+            check(nsr::avmString(interpreter.run(extendedIntegerBody)) == "42",
+                  "AVM2 opcode 0x85 coerce_s did not execute");
+            extendedIntegerBody.code = QByteArray::fromHex("242a8848");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 42.,
+                  "AVM2 opcode 0x88 coerce_u did not execute");
             auto arguments = abc;
             arguments.names.push_back("arguments");
             arguments.names.push_back("length");
