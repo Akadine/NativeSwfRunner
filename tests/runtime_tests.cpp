@@ -1,6 +1,7 @@
 #include "avm2.h"
 #include "artifact.h"
 #include "audio.h"
+#include "asset_resolver.h"
 #include "filter.h"
 #include "library.h"
 #include "logger.h"
@@ -31,6 +32,40 @@ int main(int argc, char **argv) {
     try {
         if (argc != 2)
             return 2;
+        {
+            const auto candidates = nsr::AssetResolver::plan(
+                "https://game.example/assets/config.json", "/tmp/movie");
+            check(candidates.size() == 3 && candidates[0].source == "original" &&
+                      candidates[1].source == "internet-archive-availability" &&
+                      candidates[2].source == "wayback-replay" &&
+                      nsr::AssetResolver::diagnostic("https://game.example/assets/config.json",
+                                                     candidates)
+                          .contains("attempted original="),
+                  "Preservation archive asset candidate planning failed");
+            const auto local = nsr::AssetResolver::plan("data/config.json", "/tmp/movie");
+            check(local.size() == 1 && !local.front().remote &&
+                      local.front().location == "/tmp/movie/data/config.json",
+                  "Local asset candidate planning failed");
+            const auto disabled = nsr::AssetResolver::resolve(
+                "https://game.example/assets/config.json", "/tmp/movie");
+            check(!disabled.ok && disabled.error == "network fallback disabled" &&
+                      disabled.attempts.size() == 3,
+                  "Network fallback was not disabled deterministically");
+            nsr::AssetResolveOptions options;
+            options.allowNetwork = true;
+            const auto injected = nsr::AssetResolver::resolve(
+                "https://game.example/assets/config.json", "/tmp/movie", options,
+                [](const nsr::AssetCandidate &candidate, const nsr::AssetResolveOptions &,
+                   QString &error) {
+                    if (candidate.source == "wayback-replay")
+                        return QByteArray("archived-config");
+                    error = "not found";
+                    return QByteArray();
+                });
+            check(injected.ok && injected.source == "wayback-replay" &&
+                      injected.data == QByteArray("archived-config") && injected.attempts.size() == 3,
+                  "Injected archive resolver fallback failed");
+        }
         {
             nsr::Sound pcm;
             pcm.rate = 11025.;

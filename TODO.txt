@@ -20,6 +20,8 @@ Verified baseline
 [x] ImportAssets2 linkage URLs and symbol names are retained for local loaders with bounded records; no remote fetch is attempted.
 [x] Bubble Tanks opens, renders, advances, accepts launcher/menu/movement/shooting input, and passes collision-safety, stage-clock, progress-save, restart, and launcher save-state checkpoints; full gameplay semantics remain outstanding.
 [x] Launcher/worker protocol, transient compilation, validated reloadable artifacts, original-SWF asset rebinding, scoped logging, inspection, benchmarking, and capability states are implemented.
+[x] URLLoader/URLStream failures produce scoped provenance diagnostics with local, original-site, Internet Archive, and Wayback candidate locations; planning is deterministic and performs no implicit network access.
+[x] AssetResolver provides opt-in, bounded candidate fetching with injectable fetchers, a 3-second default timeout, a 16 MiB size cap, and deterministic attempt/error reporting.
 [x] PlaceObject3 metadata, filters, cache invalidation, class/image/blend ordering, AVM1 compatibility behavior, and front-end invalidation hooks are implemented.
 [x] Generated fixtures and runtime tests cover malformed/compressed resources, AVM1/AVM2, display/input/events/buttons/text/images/sound/filters/assets, morphs, save states, streamed payloads, and Bubble Tanks checkpoints.
 [x] Corpus scanning is repeatable without copying user SWFs into the repository and records capability, malformed-input, timeout, and rejected-method diagnostics.
@@ -38,6 +40,7 @@ Remaining runtime work
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 4 rejected AVM2 methods in the latest scan.
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
+[ ] Wire the opt-in bounded resolver backend into URLLoader, URLStream, and Loader while preserving local-first behavior and explicit offline diagnostics.
 [x] Harden ClipAction and button-action decoding for producer-specific condition masks; the fresh scan reported 0 explicit ClipAction decode failures (the remaining 634 partial-button diagnostics are broader behavior coverage, not condition decoding).
 [x] Add bounded interpolation for morph bitmap/gradient styles mixed with additional fills, selecting bitmap palettes only for matching edge styles and falling back to interpolated colors for other fills.
 [x] Diagnose and recover incomplete morph edge streams with a bounded 64-byte resynchronization window, without treating valid bounds as a full render.
@@ -46,6 +49,8 @@ Remaining runtime work
 Remaining test work
 -------------------
 [ ] Add positive and negative Bubble Tanks fixtures/checkpoints for actual projectile collision outcomes, stage transitions, score/health changes, and progress persistence.
+[x] Add resolver planning tests for local sibling assets and original/Internet Archive/Wayback candidate ordering; keep network fetch tests injectable and offline.
+[x] Add injected resolver fallback tests proving original-site failure proceeds to an archived candidate without real network access.
 
 Quality of life work
 --------------------
@@ -71,9 +76,9 @@ Follow these instructions each run:
 
 Next Step
 ---------
-The next runtime target is expanding AVM2 native/interpreted coverage against
-the generated corpus while retaining explicit diagnostics for unsupported
-methods and adding a focused fixture for each newly supported behavior.
+The next runtime target is wiring the bounded resolver into URLLoader,
+URLStream, and Loader, retaining local-first behavior and deterministic
+offline diagnostics.
 
 Validation command
 ------------------

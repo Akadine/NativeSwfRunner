@@ -1,4 +1,5 @@
 #include "avm2.h"
+#include "asset_resolver.h"
 #include "audio.h"
 #include "logger.h"
 
@@ -966,11 +967,15 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             stream->set("load", AvmFunction([this, stream](const std::vector<double> &) {
                 auto path = avmString(stream->get("url"));
                 if (path.startsWith("http://") || path.startsWith("https://")) {
+                    const auto candidates = AssetResolver::plan(path, assetRoot);
+                    const auto message = AssetResolver::diagnostic(path, candidates);
+                    Logger::global().scoped("network").warn(message.toStdString());
                     stream->set("connected", false);
                     stream->set("bytesAvailable", 0.);
                     stream->set("bytesTotal", 0.);
                     stream->set("statusCode", QStringLiteral("URLStream.Load.Failed"));
                     stream->set("statusLevel", QStringLiteral("error"));
+                    stream->set("error", message);
                     stream->dispatchEvent("ioError");
                     return 0.;
                 }
@@ -1478,11 +1483,14 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             loader->set("load", AvmFunction([this, loader](const std::vector<double> &) {
                 auto path = avmString(loader->get("url"));
                 if (path.startsWith("http://") || path.startsWith("https://")) {
+                    const auto candidates = AssetResolver::plan(path, assetRoot);
+                    const auto message = AssetResolver::diagnostic(path, candidates);
+                    Logger::global().scoped("network").warn(message.toStdString());
                     loader->set("bytesLoaded", 0.);
                     loader->set("bytesTotal", 0.);
                     loader->set("status", 0.);
                     loader->set("connected", false);
-                    loader->set("error", QStringLiteral("offline URL blocked"));
+                    loader->set("error", message);
                     loader->dispatchEvent("ioError");
                     return 0.;
                 }
