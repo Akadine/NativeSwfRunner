@@ -14,6 +14,7 @@ Verified baseline
 [x] Display-list behavior covers nested sprites, buttons, hit testing, state transitions, ClipAction/Button2 conditions, text editing, focus/selection, Tab traversal, Unicode input, field flags, and local asset loading.
 [x] DefineText fallback is complete for embedded glyph mapping, font identity, colors, font heights, offsets, per-glyph advances, and bounded missing-glyph outlines; CSM/font alignment metadata is retained for future backend-specific layout.
 [x] ClipAction/Button2 decoding preserves raw condition flags and key codes, retries producer-specific offsets, and dispatches lifecycle, keyboard, rollover, press, and release aliases through logger-backed paths.
+[x] Button2 state-specific action dispatch is covered by a generated fixture with distinct press and release handlers and deterministic timeline transitions.
 [x] Startup inspection and session initialization use lazy bounded probing: 256 methods maximum and 100,000 interpreter instructions per method, with context-dependent callbacks deferred.
 [x] Save states restore session/timeline settings, AVM heaps/display state, timers, pending events, input, random state, event targets, editable text, and sound metadata.
 [x] Audio covers PCM/WAV, MP3 handoff, ADPCM conversion, concurrent channels/transforms, streamed metadata, supported Nellymoser/Speex backends, deterministic WAV fallback, and codec diagnostics; FLAC/MIDI remain deferred.
@@ -98,7 +99,7 @@ Remaining test work
 [x] Verify DefineText font-height retention and scaled fallback rendering with the embedded-font fixture.
 [x] Verify DefineText offset-aware fallback rendering through the existing static and embedded-font fixtures.
 [x] Verify per-glyph advance spacing and retained CSM/alignment metadata through the embedded-font and timeline-metadata fixtures.
-[ ] Add positive and negative Button2 fixtures covering state-specific script actions, condition masks, and state transitions.
+[x] Add positive and negative Button2 fixtures covering state-specific script actions, condition masks, and state transitions.
 
 Quality of life work
 --------------------

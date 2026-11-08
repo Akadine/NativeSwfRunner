@@ -508,6 +508,18 @@ button2_ordered_conditions = tag(34, u16(27) + bytes([
     4, 0, 8, 0, 7, 0,
     0, 0])) + tag(1)
 (out/'button2-ordered-conditions-demo.swf').write_bytes(swf(movie(button2_ordered_conditions)))
+# Button2 state-specific actions: the same hit target has distinct press and
+# release handlers so Session input can prove condition filtering and ordering.
+button2_state_record = bytes([0x0f]) + u16(1) + u16(1) + matrix(0, 0) + bytes([0])
+button2_state_actions = (u16(99) + bytes([0]) + u16(len(button2_state_record)) +
+                         button2_state_record +
+                         u16(4) + u16(0x0004) + bytes([4, 0]) +
+                         u16(4) + u16(0x0008) + bytes([5, 0]) + u16(0))
+button2_state_demo = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
+                      tag(34, button2_state_actions) +
+                      tag(26, bytes([6]) + u16(1) + u16(99) + matrix(2000, 2000)) +
+                      tag(1) + tag(1))
+(out/'button2-state-actions-demo.swf').write_bytes(swf(movie(button2_state_demo, 2)))
 # PlaceObject2 clip-action payload preservation. The payload is intentionally
 # opaque here; execution is a later runtime feature.
 clip_action = tag(9, bytes([24, 34, 52])) + tag(26, bytes([128]) + u16(1) + bytes([6, 0])) + tag(1)

@@ -3183,6 +3183,19 @@ int main(int argc, char **argv) {
                   s.movie->buttonActionSets.value(27)[0].records.front().opcode == 6 &&
                   s.movie->buttonActionSets.value(27)[1].records.front().opcode == 7,
               "DefineButton2 condition record ordering was not preserved");
+        s.open(dir + "/button2-state-actions-demo.swf");
+        check(s.movie->buttonActionSets.value(99).size() == 2 &&
+                  (s.movie->buttonActionSets.value(99)[0].eventFlags & 8u) &&
+                  (s.movie->buttonActionSets.value(99)[1].eventFlags & 4u) &&
+                  s.movie->buttonAtPoint(0, {110, 110}, {650, 550}) == 99,
+              "DefineButton2 state-specific action fixture was not decoded");
+        s.resume();
+        s.enqueueInput({"mouse", 110, 110, true});
+        s.advance(0.0);
+        check(s.tick == 1, "DefineButton2 press action did not advance the timeline");
+        s.enqueueInput({"mouse", 110, 110, false});
+        s.advance(0.0);
+        check(s.tick == 0, "DefineButton2 release action did not reverse the timeline");
         bool badBitmap = false;
         try {
             s.open(dir + "/bad-bitmap-demo.swf");
