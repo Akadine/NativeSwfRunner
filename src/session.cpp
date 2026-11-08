@@ -508,6 +508,10 @@ void Session::advance(double seconds) {
                     };
                     dispatchButtonMask(pointerButtonTarget, 32u);
                     dispatchButtonMask(buttonTarget, 16u);
+                    if (pointerButtonTarget)
+                        dispatchClipActions(0x200u); // rollOut
+                    if (buttonTarget)
+                        dispatchClipActions(0x400u); // rollOver
                 }
                 if (event.type == "mousemove")
                     pointerButtonTarget = buttonTarget;
@@ -515,6 +519,22 @@ void Session::advance(double seconds) {
                     movie->setButtonVisualState(buttonTarget, event.type == "mousemove"
                                                           ? 2
                                                           : (event.pressed ? 4 : 2));
+            }
+            if (event.type.startsWith("key:") && movie) {
+                bool parsed = false;
+                const auto keyCode = event.type.mid(4).toInt(&parsed);
+                if (parsed && event.pressed)
+                    for (auto it = movie->buttonActionSets.cbegin();
+                         it != movie->buttonActionSets.cend(); ++it)
+                        for (const auto &set : it.value()) {
+                            if (!(set.eventFlags & 2u) ||
+                                (set.keyCode >= 0 && set.keyCode != keyCode))
+                                continue;
+                            if (!executeActionRecords(set.records))
+                                Logger::global().scoped("avm1.button").debug(
+                                    "key button action execution stopped for asset " +
+                                    std::to_string(it.key()));
+                        }
             }
             for (const auto &runtime : avm2Runtimes) {
                 const std::vector<double> args{double(event.x), double(event.y),
@@ -569,21 +589,17 @@ void Session::advance(double seconds) {
             if (movie) {
                 uint32_t clipMask = 0;
                 if (event.type == "mouse")
-                    clipMask = event.pressed ? 8u : 4u;
+                    clipMask = event.pressed ? (8u | 0x2000u) : (4u | 0x1000u);
                 else if (event.type == "mousemove")
                     clipMask = 16u;
                 else if (event.type.startsWith("key:"))
                     clipMask = event.pressed ? 2u : 1u;
                 if (clipMask) {
-                    for (auto it = movie->clipActionSets.cbegin();
-                         it != movie->clipActionSets.cend(); ++it)
-                        for (const auto &set : it.value())
-                            if ((set.eventFlags & clipMask) &&
-                                (set.keyCode < 0 || set.keyCode == event.x) &&
-                                !executeActionRecords(set.records))
-                                Logger::global().scoped("avm1.clip").debug(
-                                    "conditioned clip action rejected at depth " +
-                                    std::to_string(it.key()));
+                    bool parsed = false;
+                    const auto keyCode = event.type.startsWith("key:")
+                                             ? event.type.mid(4).toInt(&parsed)
+                                             : -1;
+                    dispatchClipActions(clipMask, parsed ? keyCode : -1);
                 }
             }
         }
