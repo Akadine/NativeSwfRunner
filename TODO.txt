@@ -24,17 +24,17 @@ Verified baseline
 [x] Generated fixtures and runtime tests cover malformed resources, compressed containers, AVM1/AVM2 programs, nested timelines/actions, save states, events/buttons/text/images/sound/input/display/filter/asset-loading behavior, streamed payloads, morph cases, and Bubble Tanks checkpoints.
 [x] Corpus scanning is repeatable without copying user SWFs into the repository and records capability, malformed-input, timeout, and rejected-method diagnostics.
 
-Archive scan findings (1,469 local SWFs)
+Archive scan findings (1,900 local SWFs)
 --------------------------------------
-[x] Latest bounded scan: 1,469 files yielded 119 playable, 464 timeline-only, 748 inspect-error, and 139 timeout results; 203 rejected AVM2 methods were reported across fifteen files.
+[x] Latest bounded scan: 1,900 files yielded 119 playable, 487 timeline-only, 1,103 inspect-error, and 191 timeout results; 88 rejected AVM2 methods were reported across seventeen files.
 [x] Dominant inspect failures remain malformed or truncated external inputs, including invalid SWF headers and truncated binary data; these are source-file failures rather than runtime blockers.
-[x] The largest actionable runtime blockers are morph fallback diagnostics (531 files), partial button behavior (532), static-text fallback (504), editable-text fallback/input (449), clip-action decode failures (153), PlaceObject3 advanced flags (4), and timeout-prone startup/probing (139).
-[x] The rejected-method/opcode matrix is retained in scanner diagnostics; the most frequent reported bytes are 0x4c, 0x9a, 0x13, 0x96, 0xbe, and 0xe2, while undefined opcode bytes remain explicit diagnostics.
+[x] The latest scan still identifies morph fallback (535 files), partial button behavior (540), editable-text fallback/input (447), and PlaceObject3 advanced flags (4) as the largest actionable diagnostics; timeout-prone startup/probing affected 191 files under the three-second scan budget.
+[x] The rejected-method/opcode matrix is retained in scanner diagnostics; the latest bounded sample most frequently reported 0x40, 0xc2, 0x13, 0xd9, 0xe6, and 0xeb, while undefined opcode bytes remain explicit diagnostics.
 
 Remaining runtime work
 ----------------------
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
-[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 203 rejected AVM2 methods.
+[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 88 rejected AVM2 methods in the latest scan.
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
 [ ] Complete DefineButton state placement, hit-state targeting, visual transitions, and conditioned ActionScript behavior (532 scan hits).
 [ ] Complete static DefineText rendering and fallback diagnostics for assets without embedded glyph outlines (504 scan hits).
