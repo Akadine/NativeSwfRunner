@@ -126,6 +126,10 @@ struct Movie {
     QMap<uint16_t, Shape> shapes;
     QMap<uint16_t, QImage> images;
     QMap<uint16_t, QByteArray> binaryData;
+    // Unknown producer metadata is retained when it is bounded and otherwise
+    // harmless, allowing future tags to survive a load without being treated
+    // as executable display content.
+    QMap<uint16_t, QVector<QByteArray>> opaqueTags;
     QByteArray jpegTables;
     QMap<uint16_t, QRectF> scalingGrids;
     QMap<uint16_t, Timeline> sprites;

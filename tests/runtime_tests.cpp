@@ -3312,6 +3312,11 @@ int main(int argc, char **argv) {
         s.open(dir + "/unsupported.swf");
         check(!s.playable && s.paused && s.capabilityState() == "unsupported",
               "Unsupported tag capability was not reported");
+        s.open(dir + "/opaque-tag-demo.swf");
+        check(s.playable && s.movie->opaqueTags.value(253).size() == 1 &&
+                  !s.movie->assets.empty() && s.movie->assets.back().kind == "OpaqueTag",
+              "Bounded producer metadata tag was not retained safely");
+        s.open(dir + "/unsupported.swf");
         s.save(state);
         auto timelineState = QJsonDocument::fromJson(bytes(state)).object();
         check(timelineState["runtimeState"] == "timeline" &&

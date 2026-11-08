@@ -282,6 +282,7 @@ nested_frame_action = tag(39, u16(3) + u16(1) + tag(12, bytes([7, 0])) +
     swf(movie(base + nested_frame_action +
               tag(26, bytes([6]) + u16(1) + u16(3) + matrix(2000, 2000)) + tag(1))))
 (out/'unsupported.swf').write_bytes(swf(movie(tag(999,b'future')+tag(1))))
+(out/'opaque-tag-demo.swf').write_bytes(swf(movie(tag(253, b'producer-metadata') + tag(1))))
 (out/'truncated.swf').write_bytes(swf(static,b'C')[:-4])
 (out/'truncated-fws.swf').write_bytes(swf(static,b'F')[:-4])
 (out/'truncated-zws.swf').write_bytes(swf(static,b'Z')[:-4])

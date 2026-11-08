@@ -2045,6 +2045,15 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
         case 88:
         case 255:
             break;
+        case 253:
+            if (t.data.size() <= 1024 * 1024) {
+                opaqueTags[code].push_back(t.data);
+                assets.push_back({0, QStringLiteral("OpaqueTag"),
+                                  QStringLiteral("Tag %1 · %2 bytes").arg(code).arg(t.data.size())});
+            } else {
+                warning(QString("Tag %1 exceeds opaque metadata limit").arg(code));
+            }
+            break;
         case 76: { // SymbolClass
             const auto count = t.u16();
             for (uint16_t i = 0; i < count; ++i) {
