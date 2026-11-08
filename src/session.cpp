@@ -415,6 +415,15 @@ void Session::advance(double seconds) {
             }
             size_t delivered = 0;
             const auto pointerEvent = event.type == "mouse" || event.type == "mousemove";
+            if (pointerEvent && movie) {
+                // Until the display hit-test tree is available, keep the
+                // state transition deterministic for all decoded buttons.
+                // The renderer can later replace this fallback with the
+                // concrete hit target without changing button state storage.
+                movie->setAllButtonVisualStates(event.type == "mousemove"
+                                                    ? 2
+                                                    : (event.pressed ? 4 : 1));
+            }
             for (const auto &runtime : avm2Runtimes) {
                 const std::vector<double> args{double(event.x), double(event.y),
                                                event.pressed ? 1. : 0., double(event.modifiers)};

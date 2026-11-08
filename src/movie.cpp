@@ -44,6 +44,11 @@ void Movie::setButtonVisualState(uint16_t buttonId, uint8_t stateMask) const {
     invalidatePlacementCache();
 }
 
+void Movie::setAllButtonVisualStates(uint8_t stateMask) const {
+    for (const auto buttonId : buttonAssets)
+        setButtonVisualState(buttonId, stateMask);
+}
+
 static QString soundFormatName(uint8_t format) {
     switch (format) {
     case 0: return QStringLiteral("PCM LE");
