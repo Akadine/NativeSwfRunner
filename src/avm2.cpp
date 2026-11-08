@@ -2339,6 +2339,14 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 pc += extraReader.pos;
                 break;
             }
+            case 0xf0: // debugline: consume source line metadata
+            case 0xf1: // debugfile: consume source file metadata
+            case 0xf2: { // bkptline: consume source line breakpoint metadata
+                Reader reader(body.code.mid(pc));
+                reader.var();
+                pc += reader.pos;
+                break;
+            }
             case 0xf5: // undocumented verifypass marker; no stack contract
                 Logger::global().scoped("avm2.compat").debug("ignored verifypass opcode 0xf5");
                 break;

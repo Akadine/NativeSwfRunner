@@ -14,6 +14,7 @@ Verified baseline
 [x] AVM2 documented `debug` (0xef) now consumes debugger metadata safely as a runtime no-op with regression coverage.
 [x] AVM2 float-family opcodes `convert_f` (0x79), `unplus` (0x7a), and `convert_f4` (0x7b) now preserve bounded stack behavior with interpreter fallback coverage.
 [x] AVM2 `pushfloat4` (0x54) now consumes its pool index and supplies a bounded scalar fallback with regression coverage.
+[x] AVM2 `debugline` (0xf0), `debugfile` (0xf1), and `bkptline` (0xf2) now consume metadata operands safely with interpreter fallback coverage.
 [x] AVM1 `StoreRegister` (0x87) and register-valued `Push` entries are bounded to 256 slots, with constant-pool/strict-mode compatibility no-ops and regression coverage.
 [x] AVM2 `in` (0xb4) has a positive object-property regression covering its object/name stack order; the wide compatibility alias remains covered.
 [x] AVM2 `in` checks both ordinary properties and typed Dictionary keys, preserving the original key value before string coercion with regression coverage.
