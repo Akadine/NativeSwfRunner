@@ -3527,6 +3527,38 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     stack.push_back(std::move(result));
                 break;
             }
+            case 0x43:   // callmethod
+            case 0x44: { // callstatic
+                Reader methodReader(body.code.mid(pc));
+                const auto methodIndex = methodReader.var();
+                pc += methodReader.pos;
+                Reader countReader(body.code.mid(pc));
+                const auto count = countReader.var();
+                pc += countReader.pos;
+                std::vector<AvmValue> args(count);
+                for (auto it = args.rbegin(); it != args.rend(); ++it)
+                    *it = pop();
+                const auto receiver = pop();
+                AvmValue result = std::monostate{};
+                if (op == 0x44) {
+                    const auto target = std::find_if(abc.bodies.cbegin(), abc.bodies.cend(),
+                                                    [methodIndex](const Body &candidate) {
+                                                        return candidate.method == methodIndex;
+                                                    });
+                    if (target == abc.bodies.cend())
+                        fail("AVM2 callstatic method index out of bounds");
+                    std::vector<AvmValue> callArgs;
+                    callArgs.reserve(args.size() + 1);
+                    callArgs.push_back(receiver);
+                    callArgs.insert(callArgs.end(), args.begin(), args.end());
+                    result = run(*target, callArgs);
+                } else if (const auto object = std::get_if<AvmObjectPtr>(&receiver);
+                           object && *object) {
+                    result = invokeAvmCall((*object)->get("method" + QString::number(methodIndex)), args);
+                }
+                stack.push_back(std::move(result));
+                break;
+            }
             case 0x4a: { // constructprop
                 Reader reader(body.code.mid(pc));
                 const auto index = reader.var();

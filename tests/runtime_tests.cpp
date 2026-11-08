@@ -1893,6 +1893,8 @@ int main(int argc, char **argv) {
             QByteArray::fromHex("2401240214000000242a48"), // ifge
             QByteArray::fromHex("9201242a48"), // inclocal
             QByteArray::fromHex("24022403c548"), // extended add_i
+            QByteArray::fromHex("20440100"), // callstatic dispatch path
+            QByteArray::fromHex("20430000"), // callmethod dispatch path
             QByteArray::fromHex("24012402a7242a48"), // urshift
             QByteArray::fromHex("d0f52947") // verifypass compatibility marker
         };
