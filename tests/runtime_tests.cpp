@@ -1712,6 +1712,15 @@ int main(int argc, char **argv) {
             check(result.compiled == 2 && jit.invoke(0, 1, {18.5}) == 0.,
                   "Numeric modulo/comparison lowering failed");
         }
+        {
+            auto logicalNot = abc;
+            logicalNot.bodies[1].code = QByteArray::fromHex("24009648");
+            nsr::NativeCompiler jit;
+            const auto result = jit.compile({logicalNot});
+            check(result.interpreted == 1 && result.rejected == 0 &&
+                      jit.invoke(0, 1) == 1.,
+                  "AVM2 not opcode did not use the interpreter fallback");
+        }
         auto branched = abc;
         branched.bodies[1].code = QByteArray::fromHex("242a1000000048");
         {
