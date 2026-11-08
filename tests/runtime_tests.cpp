@@ -2992,8 +2992,9 @@ int main(int argc, char **argv) {
               "DefineButton2 condition mask was not decoded");
         s.open(dir + "/button2-key-condition-demo.swf");
         check(!s.movie->buttonActionSets.value(24).isEmpty() &&
-                  (s.movie->buttonActionSets.value(24).front().eventFlags & 2u),
-              "DefineButton2 key condition mask was not decoded");
+                  (s.movie->buttonActionSets.value(24).front().eventFlags & 2u) &&
+                  s.movie->buttonActionSets.value(24).front().keyCode == 65,
+              "DefineButton2 key condition mask or key code was not decoded");
         s.open(dir + "/button2-rollover-condition-demo.swf");
         check(!s.movie->buttonActionSets.value(25).isEmpty() &&
                   (s.movie->buttonActionSets.value(25).front().eventFlags & 16u),

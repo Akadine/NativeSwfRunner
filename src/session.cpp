@@ -479,7 +479,9 @@ void Session::advance(double seconds) {
                             return;
                         const auto sets = movie->buttonActionSets.value(id);
                         for (const auto &set : sets)
-                            if ((set.eventFlags & mask) && executeActionRecords(set.records))
+                            if ((set.eventFlags & mask) &&
+                                (set.keyCode < 0 || set.keyCode == event.x) &&
+                                executeActionRecords(set.records))
                                 break;
                     };
                     dispatchButtonMask(pointerButtonTarget, 32u);
@@ -529,7 +531,8 @@ void Session::advance(double seconds) {
                         if (buttonTarget && it.key() != buttonTarget)
                             continue;
                         for (const auto &set : it.value()) {
-                            if (!(set.eventFlags & buttonMask))
+                            if (!(set.eventFlags & buttonMask) ||
+                                (set.keyCode >= 0 && set.keyCode != event.x))
                                 continue;
                             if (executeActionRecords(set.records))
                                 continue;
@@ -553,7 +556,9 @@ void Session::advance(double seconds) {
                     for (auto it = movie->clipActionSets.cbegin();
                          it != movie->clipActionSets.cend(); ++it)
                         for (const auto &set : it.value())
-                            if ((set.eventFlags & clipMask) && !executeActionRecords(set.records))
+                            if ((set.eventFlags & clipMask) &&
+                                (set.keyCode < 0 || set.keyCode == event.x) &&
+                                !executeActionRecords(set.records))
                                 Logger::global().scoped("avm1.clip").debug(
                                     "conditioned clip action rejected at depth " +
                                     std::to_string(it.key()));

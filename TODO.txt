@@ -27,6 +27,7 @@ Verified baseline
 [x] AVM2 `in` checks both ordinary properties and typed Dictionary keys, preserving the original key value before string coercion with regression coverage.
 [x] AVM2 `deletepropertylate` removes ordinary properties and matching typed Dictionary entries, with regression coverage.
 [x] Display-list behavior covers nested sprites, buttons, hit testing, state transitions, ClipAction/Button2 conditions, text editing, focus/selection, Tab traversal, Unicode input, read-only/password/max-length fields, and offline local asset loading.
+[x] ClipAction and Button2 key-press conditions retain their encoded key code and filter dispatch by the incoming key value; non-key conditions preserve existing masks.
 [x] Save states restore session/timeline settings, AVM heaps and display state, timers, pending events, input, random state, event targets, editable text state, and sound-channel metadata.
 [x] Audio covers PCM/WAV, MP3 handoff, ADPCM conversion, concurrent channels/transforms, streamed metadata, supported Nellymoser/Speex backends, deterministic WAV fallback, and codec diagnostics; FLAC/MIDI remain deferred.
 [x] Bubble Tanks opens, renders, advances, accepts launcher/menu/movement/shooting input, and passes collision-safety, stage-clock, progress-save, restart, and launcher save-state checkpoints; full gameplay semantics remain outstanding.

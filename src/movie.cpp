@@ -162,12 +162,14 @@ static QVector<ClipActionSet> decodeClipActionSets(const QByteArray &bytes) {
                 break; // retain valid handlers decoded before a bad tail
             auto actionBytes = r.take(size);
             const auto keyPress = shortFlags ? 0x80u : (1u << 8);
+            int keyCode = -1;
             if (flags & keyPress) {
                 if (actionBytes.isEmpty())
                     continue;
+                keyCode = uint8_t(actionBytes.front());
                 actionBytes.remove(0, 1);
             }
-            sets.push_back({flags, Movie::decodeActionRecords(actionBytes)});
+            sets.push_back({flags, keyCode, Movie::decodeActionRecords(actionBytes)});
         }
         if (sets.size() == 256 && r.remaining() >= (shortFlags ? 2 : 4))
             fail("ClipAction record limit exceeded");
@@ -205,9 +207,13 @@ static QVector<ClipActionSet> decodeButtonActionSets(const QByteArray &bytes, bo
             break;
         const auto condition = actions.u16();
         auto payload = actions.take(size - 2);
+        int keyCode = -1;
         if (condition & 0xff00)
             if (!payload.isEmpty())
-                payload.remove(0, 1); // keyPress condition carries a key code.
+                {
+                    keyCode = uint8_t(payload.front());
+                    payload.remove(0, 1); // keyPress condition carries a key code.
+                }
         uint32_t mask = 0;
         // Button2 stores a key-press code in the high byte of the condition;
         // retain the key-down dispatch mask after removing that code.
@@ -224,7 +230,7 @@ static QVector<ClipActionSet> decodeButtonActionSets(const QByteArray &bytes, bo
         if (!mask)
             mask = 4u;
         try {
-            sets.push_back({mask, Movie::decodeActionRecords(payload)});
+            sets.push_back({mask, keyCode, Movie::decodeActionRecords(payload)});
         } catch (...) {
         }
     }
@@ -1769,8 +1775,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     else if (!conditioned.isEmpty())
                         buttonActionRecords.insert(id, conditioned.front().records);
                     if (conditioned.isEmpty())
-                        conditioned.push_back({code == 34 ? 8u : 4u,
-                                              records});
+                        conditioned.push_back({code == 34 ? 8u : 4u, -1, records});
                     buttonActionSets.insert(id, std::move(conditioned));
                 } catch (const std::exception &e) {
                     warning(QString("Button action decode failed: %1").arg(e.what()));

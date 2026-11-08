@@ -85,6 +85,7 @@ struct ActionRecord {
 };
 struct ClipActionSet {
     uint32_t eventFlags = 0;
+    int keyCode = -1;
     QVector<ActionRecord> records;
 };
 struct Asset {
