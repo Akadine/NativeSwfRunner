@@ -4289,10 +4289,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             case 0xb4:   // in
             case 0xea: { // in (wide opcode spelling)
                 const auto objectValue = pop();
-                const auto name = avmString(pop());
+                const auto key = pop();
+                const auto name = avmString(key);
                 const auto object = std::get_if<AvmObjectPtr>(&objectValue);
                 stack.emplace_back(object && *object &&
                                    ((*object)->contains(name) ||
+                                    (*object)->containsDictionaryValue(key) ||
                                     (*object)->containsDictionaryValue(AvmValue(name))));
                 break;
             }

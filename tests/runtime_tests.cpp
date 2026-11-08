@@ -1948,7 +1948,7 @@ int main(int argc, char **argv) {
         }
         {
             auto inObject = std::make_shared<nsr::AvmObject>();
-            inObject->setDictionaryValue(nsr::AvmValue(QStringLiteral("0")), 1.);
+            inObject->setDictionaryValue(nsr::AvmValue(0.), 1.);
             nsr::Body inBody;
             inBody.locals = 1;
             // This runtime's bounded in path consumes the property name then
