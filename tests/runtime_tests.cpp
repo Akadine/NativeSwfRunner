@@ -1416,6 +1416,18 @@ int main(int argc, char **argv) {
                 0, "nested-data.txt");
             check(nestedAssetResult.ok && nestedAssetResult.data == QByteArray("nested asset"),
                   "Nested asset lookup did not use the retained Movie source root");
+            bool nestedScopedEvent = false;
+            nestedContent->addEventListener("childEvent", [&nestedScopedEvent](const std::vector<double> &) {
+                nestedScopedEvent = true;
+                return 0.;
+            });
+            check(localDisplayLoaderInterpreter.dispatchNestedEvent(0, "childEvent") == 1 &&
+                      nestedScopedEvent,
+                  "Nested child event scope did not dispatch to its retained target");
+            const auto nestedProvenance = localDisplayLoaderInterpreter.nestedMovieProvenance(0);
+            check(nestedProvenance.value("source").toString().endsWith("/nested.swf") &&
+                      !nestedProvenance.value("sourceHash").toString().isEmpty(),
+                  "Nested child provenance was not retained");
             const auto nestedState = localDisplayLoaderInterpreter.snapshot();
             nsr::avmCall(localDisplayLoader->get("unloadAndStop"), {});
             check(localDisplayLoaderInterpreter.nestedMovieCount() == 0,

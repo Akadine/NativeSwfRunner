@@ -4883,6 +4883,35 @@ QVector<NestedMovieFrame> Avm2Interpreter::nestedMovieFrames(uint64_t tick, QSiz
     return frames;
 }
 
+size_t Avm2Interpreter::dispatchNestedEvent(size_t index, const QString &event,
+                                            const std::vector<double> &arguments) const {
+    auto logger = Logger::global().scoped("avm2.nested");
+    if (index >= size_t(nestedMovies.size()) || !nestedMovies[int(index)] || event.isEmpty()) {
+        logger.warn("nested event rejected: unavailable child scope");
+        return 0;
+    }
+    for (const auto &target : eventTargets) {
+        if (!target || int(avmNumber(target->get("nestedMovieIndex"))) != int(index))
+            continue;
+        const auto delivered = target->dispatchEvent(event, arguments);
+        logger.info("nested event dispatched: child=" + std::to_string(index) +
+                    " event=" + event.toStdString());
+        return delivered;
+    }
+    logger.warn("nested event rejected: child target unavailable");
+    return 0;
+}
+
+QJsonObject Avm2Interpreter::nestedMovieProvenance(size_t index) const {
+    if (index >= size_t(nestedMovies.size()) || !nestedMovies[int(index)])
+        return {};
+    const auto &movie = nestedMovies[int(index)];
+    return QJsonObject{{"index", int(index)},
+                       {"source", movie->path},
+                       {"sourceHash", QString::fromLatin1(movie->hash.toHex())},
+                       {"assetRoot", QFileInfo(movie->path).absolutePath()}};
+}
+
 AssetResolveResult Avm2Interpreter::resolveNestedAsset(size_t index, const QString &requested,
                                                       AssetResolveOptions options) const {
     if (index >= size_t(nestedMovies.size()) || !nestedMovies[int(index)])

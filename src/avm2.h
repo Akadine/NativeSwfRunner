@@ -136,6 +136,9 @@ class Avm2Interpreter {
     void setNetworkFallbackEnabled(bool enabled) const { networkFallbackEnabled = enabled; }
     size_t nestedMovieCount() const { return nestedMovies.size(); }
     QVector<NestedMovieFrame> nestedMovieFrames(uint64_t tick, QSize size) const;
+    size_t dispatchNestedEvent(size_t index, const QString &event,
+                               const std::vector<double> &arguments = {}) const;
+    QJsonObject nestedMovieProvenance(size_t index) const;
     AssetResolveResult resolveNestedAsset(size_t index, const QString &requested,
                                           AssetResolveOptions options = {}) const;
     std::optional<uint64_t> takeFrameRequest() const {
