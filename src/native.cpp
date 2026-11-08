@@ -111,6 +111,11 @@ static bool numericProgram(const Abc &a, const Body &body) {
         case 0xa2:
         case 0xa3:
         case 0xa4:
+        case 0xb5:
+        case 0xb6:
+        case 0xb7:
+        case 0xb8:
+        case 0xb9:
         case 0xab:
         case 0xac:
         case 0xad:
@@ -460,6 +465,27 @@ static double interpret(const NumericProgram &program, const std::vector<double>
             else if (op == 0xa2)
                 stack.push_back(lhs * rhs);
             else if (op == 0xa3)
+                stack.push_back(lhs / rhs);
+            else
+                stack.push_back(std::fmod(lhs, rhs));
+            break;
+        }
+        case 0xb5:
+        case 0xb6:
+        case 0xb7:
+        case 0xb8:
+        case 0xb9: {
+            Reader contextReader(body.code.mid(pc));
+            contextReader.var();
+            pc += contextReader.pos;
+            auto rhs = pop(), lhs = pop();
+            if (op == 0xb5)
+                stack.push_back(lhs + rhs);
+            else if (op == 0xb6)
+                stack.push_back(lhs - rhs);
+            else if (op == 0xb7)
+                stack.push_back(lhs * rhs);
+            else if (op == 0xb8)
                 stack.push_back(lhs / rhs);
             else
                 stack.push_back(std::fmod(lhs, rhs));
