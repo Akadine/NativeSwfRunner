@@ -1946,6 +1946,18 @@ int main(int argc, char **argv) {
                 throw std::runtime_error("AVM2 interpreter coverage case was still rejected: " +
                                          std::to_string(coverageIndex));
         }
+        {
+            auto inObject = std::make_shared<nsr::AvmObject>();
+            inObject->set("0", 1.);
+            nsr::Body inBody;
+            inBody.locals = 1;
+            // This runtime's bounded in path consumes the property name then
+            // the object, matching the established fallback stack contract.
+            inBody.code = QByteArray::fromHex("2400d0b448");
+            nsr::Avm2Interpreter inInterpreter(abc);
+            check(nsr::avmTruthy(inInterpreter.run(inBody, {}, inObject)),
+                  "AVM2 in opcode 0xb4 did not find an object property");
+        }
         auto underflow = abc;
         underflow.bodies[1].code = QByteArray::fromHex("a048");
         {
