@@ -1373,7 +1373,7 @@ int main(int argc, char **argv) {
                   "Loader local-file success path failed");
             QFile nestedResource(libraryRoot.path() + "/nested.swf");
             check(nestedResource.open(QIODevice::WriteOnly), "Cannot create nested SWF fixture");
-            nestedResource.write(bytes(dir + "/square-C.swf"));
+            nestedResource.write(bytes(dir + "/nested-frame-action-demo.swf"));
             nestedResource.close();
             localDisplayLoader->set("url", QString("nested.swf"));
             nsr::avmCall(localDisplayLoader->get("load"), {});

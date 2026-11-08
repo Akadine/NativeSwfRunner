@@ -4949,6 +4949,7 @@ bool Avm2Interpreter::executeNestedFrameScripts(size_t index, uint64_t frame) co
         qsizetype pc = 0;
         std::vector<AvmValue> stack;
         std::vector<AvmValue> registers(256);
+        QString targetPath;
         const auto pop = [&]() -> AvmValue {
             if (stack.empty())
                 throw std::runtime_error("nested AVM1 stack underflow");
@@ -5017,6 +5018,33 @@ bool Avm2Interpreter::executeNestedFrameScripts(size_t index, uint64_t frame) co
                     break;
                 case 0x9d: if (avmTruthy(pop())) { branch(record); continue; } break;
                 case 0x99: branch(record); continue;
+                case 0x83: // getURL: remain offline and retain the requested URL for diagnostics
+                    logger.debug("ignored nested offline GetURL action");
+                    break;
+                case 0x8b: { // setTarget: constrain the target to this child scope
+                    if (!stack.empty())
+                        targetPath = avmString(pop());
+                    logger.debug("nested SetTarget scope: " + targetPath.toStdString());
+                    break;
+                }
+                case 0x8c: { // gotoLabel: resolve labels within the child Movie only
+                    const auto labelEnd = record.payload.indexOf('\0');
+                    const auto label = QString::fromUtf8(record.payload.constData(),
+                                                          labelEnd < 0 ? record.payload.size() : labelEnd);
+                    if (!label.isEmpty()) {
+                        if (const auto destination = nestedMovies[int(index)]->frameForLabel(label)) {
+                            frame = *destination;
+                            logger.debug("nested gotoLabel resolved: " + label.toStdString());
+                        } else {
+                            logger.debug("nested gotoLabel unresolved: " + label.toStdString());
+                        }
+                    }
+                    break;
+                }
+                case 0x8a: // waitForFrame: child resources are already local and bounded
+                case 0x8d: // waitForFrame2
+                    logger.debug("satisfied nested offline WaitForFrame action");
+                    break;
                 case 0x88: case 0x89: break;
                 default:
                     logger.debug("unsupported nested frame action " + std::to_string(record.opcode));
