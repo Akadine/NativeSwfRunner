@@ -764,6 +764,16 @@ void Movie::resolveStaticTextGlyphs() {
     }
 }
 
+unsigned Movie::missingTextGlyphCount(uint16_t textId) const {
+    const auto glyphs = textGlyphs.value(textId);
+    const auto paths = fontGlyphPaths.value(textFontIds.value(textId));
+    unsigned missing = glyphs.isEmpty() ? 1u : 0u;
+    for (const auto glyph : glyphs)
+        if (glyph >= paths.size() || paths.value(int(glyph)).isEmpty())
+            ++missing;
+    return missing;
+}
+
 Timeline Movie::parseTags(Reader &r, unsigned recursion) {
     if (recursion > 64)
         fail("Sprite nesting limit exceeded");
@@ -1511,18 +1521,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 warning(QString("DefineText %1 decode failed: %2").arg(id).arg(e.what()));
             }
             assets.push_back({id, "Text", textContent.value(id)});
-            const auto glyphs = textGlyphs.value(id);
-            const auto paths = fontGlyphPaths.value(textFontIds.value(id));
-            unsigned missingCount = 0;
-            bool missingGlyph = glyphs.isEmpty() || paths.isEmpty();
-            if (missingGlyph && glyphs.isEmpty())
-                missingCount = 1;
-            for (const auto glyph : glyphs)
-                if (glyph >= paths.size() || paths.value(int(glyph)).isEmpty()) {
-                    missingGlyph = true;
-                    ++missingCount;
-                }
-            if (missingGlyph)
+            const auto missingCount = missingTextGlyphCount(id);
+            if (missingCount)
                 warning(QString("Static text rendering uses glyph fallback when outlines are unavailable "
                                 "(text %1, font %2, missing glyphs %3)")
                             .arg(id)

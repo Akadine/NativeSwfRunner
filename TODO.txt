@@ -59,6 +59,7 @@ Verified baseline
 [x] Static DefineText now checks each referenced glyph outline, so a partially valid embedded font still reports missing individual glyphs; the missing-glyph fixture verifies safe replacement rendering and asset-specific diagnostics.
 [x] Static DefineText mixed runs retain embedded outlines for available glyphs and draw fallback glyphs only for missing entries, preserving advances and avoiding dropped characters.
 [x] Static DefineText fallback diagnostics now include the number of missing glyphs per text/font asset, making partial embedded-font failures measurable without changing rendering behavior.
+[x] Movie exposes a reusable missingTextGlyphCount helper so static rendering diagnostics and future editable-text paths share identical per-glyph availability rules.
 
 Archive scan findings (2,124 local SWFs)
 --------------------------------------

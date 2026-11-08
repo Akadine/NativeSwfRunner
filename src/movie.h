@@ -93,6 +93,7 @@ struct Asset {
 struct Movie {
     static QVector<ActionRecord> decodeActionRecords(const QByteArray &bytes);
     void resolveStaticTextGlyphs();
+    unsigned missingTextGlyphCount(uint16_t textId) const;
     QString path;
     QByteArray hash;
     flashlite::Swf swf;
