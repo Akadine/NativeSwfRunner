@@ -400,12 +400,12 @@ def morph_edges(points):
         b.put(1,1); b.put(1,1); b.put(n-2,4); b.put(1,1); b.put(dx,n); b.put(dy,n); px,py=x,y
     b.put(0,6)
     return b.data()
-def styled_morph_edges(points):
+def styled_morph_edges(points, fill_index=1, fill_bits=1):
     x0,y0=points[0]
     # style-change record: fill0=1, then one fill-bit index
-    b=Bits(); b.put(1,4); b.put(0,4)
+    b=Bits(); b.put(fill_bits,4); b.put(0,4)
     n=max(abs(x0).bit_length()+1,abs(y0).bit_length()+1)
-    b.put(0,1); b.put(3,5); b.put(n,5); b.put(x0,n); b.put(y0,n); b.put(1,1)
+    b.put(0,1); b.put(3,5); b.put(n,5); b.put(x0,n); b.put(y0,n); b.put(fill_index,fill_bits)
     px,py=x0,y0
     for x,y in points[1:]:
         dx,dy=x-px,y-py; n=max(abs(dx).bit_length()+1,abs(dy).bit_length()+1)
@@ -428,6 +428,16 @@ styled_end=styled_morph_edges([(0,0),(1200,0),(900,1000),(-200,700)])
 styled_payload=u16(15)+rect(0,800,0,800)+rect(-200,1200,0,1000)+u32(11+len(styled_start))+bytes([1,0,255,0,0,255,0,0,255,255,0])+styled_start+styled_end
 styled_interp=(tag(46,styled_payload)+tag(26,bytes([22])+u16(1)+u16(15)+matrix(2000,2000)+u16(32768))+tag(1))
 (out/'morph-styled-demo.swf').write_bytes(swf(movie(styled_interp)))
+mixed_fill_styles = (bytes([2, 0x40]) + u16(30) + matrix(0, 0) + matrix(200, 0) +
+                     bytes([0x10]) + matrix(0, 0) + matrix(0, 0) +
+                     bytes([1, 0, 255, 0, 0, 255, 0, 0, 255, 255, 0]) + bytes([0]))
+mixed_edges = styled_morph_edges([(0, 0), (800, 0), (800, 800), (0, 800)], 2, 2)
+mixed_payload = (u16(25) + rect(0, 800, 0, 800) + rect(0, 800, 0, 800) +
+                 u32(len(mixed_fill_styles) + len(mixed_edges)) + mixed_fill_styles + mixed_edges + mixed_edges)
+mixed_tags = (tag(9, bytes([24, 34, 52])) + tag(20, u16(30) + lossless[0][2]) +
+              tag(46, mixed_payload) + tag(26, bytes([22]) + u16(1) + u16(25) +
+                  matrix(2000, 2000) + u16(32768)) + tag(1))
+(out/'morph-mixed-bitmap-gradient-demo.swf').write_bytes(swf(movie(mixed_tags)))
 gradient_style=bytes([1,0x10])+matrix(0,0)+matrix(0,0)+bytes([1,0,255,0,0,255,0,0,255,255,0]) + bytes([0])
 gradient_payload=u16(16)+rect(0,800,0,800)+rect(-200,1200,0,1000)+u32(len(gradient_style)+len(styled_start))+gradient_style+styled_start+styled_end
 gradient_interp=(tag(46,gradient_payload)+tag(26,bytes([22])+u16(1)+u16(16)+matrix(2000,2000)+u16(32768))+tag(1))

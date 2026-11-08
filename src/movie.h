@@ -128,6 +128,7 @@ struct Movie {
     QMap<uint16_t, QPair<QVector<QColor>, QVector<QColor>>> morphFillPalettes;
     QMap<uint16_t, QPair<QColor, QColor>> morphFillColors;
     QMap<uint16_t, MorphBitmapStyle> morphBitmapStyles;
+    QMap<uint16_t, QMap<uint32_t, MorphBitmapStyle>> morphBitmapPalettes;
     QMap<uint16_t, MorphLineStyle> morphLineStyles;
     QSet<uint16_t> placeholders;
     Timeline timeline;

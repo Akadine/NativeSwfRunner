@@ -114,7 +114,7 @@ Remaining runtime work
 [ ] Complete DefineEditText rendering, selection, focus, and keyboard input semantics (449 scan hits).
 [ ] Harden ClipAction and button-action decoding for remaining producer-specific condition masks (153 scan hits).
 [ ] Complete morph rendering fallback for unsupported fill styles and edge topology (531 scan hits).
-[ ] Add bounded interpolation for morph bitmap/gradient styles mixed with additional fills.
+[x] Add bounded interpolation for morph bitmap/gradient styles mixed with additional fills, selecting bitmap palettes only for matching edge styles and falling back to interpolated colors for other fills.
 [ ] Diagnose and recover incomplete morph edge streams without treating valid bounds as a full render.
 [ ] Reduce startup/probe timeout failures through bounded lazy execution and per-method budgets (139 scan hits).
 
@@ -145,8 +145,8 @@ Follow these instructions each run:
 
 Next Step
 ---------
-The next runtime target is bounded interpolation for morph bitmap/gradient
-styles mixed with additional fill records.
+The next runtime target is bounded recovery for incomplete morph edge streams
+without treating valid bounds as a full render.
 
 Validation command
 ------------------

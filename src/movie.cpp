@@ -1185,6 +1185,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                         const auto b = t.matrix();
                         bitmap.start = a;
                         bitmap.end = b;
+                        morphBitmapPalettes[id].insert(fillIndex, bitmap);
                         if (!fillIndex)
                             morphBitmapStyles.insert(id, bitmap);
                         startPalette.push_back(QColor(120, 80, 180, 180));
@@ -1756,10 +1757,10 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                                        (a.y() + (b.y() - a.y()) * ratio) / 20.);
                 }
                 auto fill = QColor(120, 80, 180, 180);
+                int selected = 0;
                 if (morphFillPalettes.contains(id)) {
                     const auto palettes = morphFillPalettes.value(id);
                     const auto selections = morphEdgeStyles.value(id).first;
-                    int selected = 0;
                     if (!selections.isEmpty()) {
                         QMap<uint32_t, int> counts;
                         for (const auto style : selections)
@@ -1778,9 +1779,18 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                                   mix(colors.first.blue(), colors.second.blue()),
                                   mix(colors.first.alpha(), colors.second.alpha()));
                 }
-                if (morphBitmapStyles.contains(id) &&
-                    images.contains(morphBitmapStyles.value(id).bitmap)) {
-                    const auto style = morphBitmapStyles.value(id);
+                MorphBitmapStyle bitmapStyle;
+                bool haveBitmapStyle = false;
+                if (morphBitmapPalettes.contains(id) &&
+                    morphBitmapPalettes.value(id).contains(uint32_t(selected))) {
+                    bitmapStyle = morphBitmapPalettes.value(id).value(uint32_t(selected));
+                    haveBitmapStyle = true;
+                } else if (morphBitmapStyles.contains(id)) {
+                    bitmapStyle = morphBitmapStyles.value(id);
+                    haveBitmapStyle = true;
+                }
+                if (haveBitmapStyle && images.contains(bitmapStyle.bitmap)) {
+                    const auto style = bitmapStyle;
                     const auto image = images.value(style.bitmap);
                     QBrush bitmapBrush(image);
                     const auto ratio = std::clamp(morphRatios.value(id, 0.), 0., 1.);
