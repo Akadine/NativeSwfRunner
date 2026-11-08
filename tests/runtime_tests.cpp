@@ -2803,7 +2803,11 @@ int main(int argc, char **argv) {
         check(s.movie->textContent.value(31) == "Bubble Tanks" &&
                   s.movie->warnings.join(" ").contains("EditText rendering"),
               "Editable text fixture content was not extracted");
+        check(s.movie->editableTextAtPoint(0, {110, 110}, {650, 550}) == 31,
+              "Editable text bounds were not available for hit testing");
         s.resume();
+        s.enqueueInput({"mouse", 110, 110, true});
+        s.advance(0.0);
         s.enqueueInput({"key:33", 0, 0, true});
         s.advance(0.0);
         check(s.movie->textContent.value(31) == "Bubble Tanks!",

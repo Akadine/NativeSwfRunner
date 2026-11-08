@@ -97,6 +97,8 @@ struct Movie {
     unsigned missingTextGlyphCount(uint16_t textId) const;
     bool applyEditableKey(int key, int modifiers = 0);
     QString takeEditableSubmission();
+    uint16_t editableTextAtPoint(uint64_t tick, QPointF point, QSize size) const;
+    void setEditableTextTarget(uint16_t id) const { editableTextTarget = id; }
     QString path;
     QByteArray hash;
     flashlite::Swf swf;
@@ -113,7 +115,9 @@ struct Movie {
     QMap<uint16_t, QString> textAssets;
     QMap<uint16_t, QString> textContent;
     QSet<uint16_t> editableTextAssets;
+    QMap<uint16_t, QRectF> editableTextBounds;
     QMap<uint16_t, TextEditor> editableTextEditors;
+    mutable uint16_t editableTextTarget = 0;
     QMap<uint16_t, QString> fontNames;
     QMap<uint16_t, QByteArray> fontAlignZones;
     QMap<uint16_t, QByteArray> font4Data;

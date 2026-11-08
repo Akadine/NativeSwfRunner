@@ -429,6 +429,9 @@ void Session::advance(double seconds) {
                 buttonTarget = movie->buttonAtPoint(tick,
                                                     QPointF(double(event.x), double(event.y)),
                                                     resolution);
+                if (event.type == "mouse" && event.pressed)
+                    movie->setEditableTextTarget(movie->editableTextAtPoint(
+                        tick, QPointF(double(event.x), double(event.y)), resolution));
                 if (event.type == "mousemove" && buttonTarget != pointerButtonTarget) {
                     const auto dispatchButtonMask = [&](uint16_t id, uint32_t mask) {
                         if (!id)

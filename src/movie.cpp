@@ -778,7 +778,9 @@ bool Movie::applyEditableKey(int key, int modifiers) {
     Q_UNUSED(modifiers);
     if (editableTextAssets.isEmpty())
         return false;
-    const auto id = *editableTextAssets.cbegin();
+    const auto id = editableTextTarget && editableTextAssets.contains(editableTextTarget)
+                        ? editableTextTarget
+                        : *editableTextAssets.cbegin();
     auto editor = editableTextEditors.find(id);
     if (editor == editableTextEditors.end())
         return false;
@@ -792,11 +794,38 @@ bool Movie::applyEditableKey(int key, int modifiers) {
 QString Movie::takeEditableSubmission() {
     if (editableTextAssets.isEmpty())
         return {};
-    const auto id = *editableTextAssets.cbegin();
+    const auto id = editableTextTarget && editableTextAssets.contains(editableTextTarget)
+                        ? editableTextTarget
+                        : *editableTextAssets.cbegin();
     const auto editor = editableTextEditors.find(id);
     if (editor == editableTextEditors.end())
         return {};
     return editor->takeSubmission();
+}
+
+uint16_t Movie::editableTextAtPoint(uint64_t tick, QPointF point, QSize size) const {
+    if (size.isEmpty() || timeline.frames.empty())
+        return 0;
+    const QRectF bounds(swf.x, swf.y, swf.width, swf.height);
+    const auto scale = std::min(size.width() / bounds.width(), size.height() / bounds.height());
+    QTransform view;
+    view.translate((size.width() - bounds.width() * scale) / 2,
+                   (size.height() - bounds.height() * scale) / 2);
+    view.scale(scale, scale);
+    view.translate(-bounds.left(), -bounds.top());
+    bool valid = false;
+    const auto local = view.inverted(&valid).map(point);
+    if (!valid)
+        return 0;
+    const auto &frame = timeline.frames[size_t(tick % timeline.frames.size())];
+    for (auto it = frame.cend(); it != frame.cbegin();) {
+        --it;
+        if (!editableTextAssets.contains(it->id) || !editableTextBounds.contains(it->id))
+            continue;
+        if (it->matrix.mapRect(editableTextBounds.value(it->id)).contains(local))
+            return it->id;
+    }
+    return 0;
 }
 
 Timeline Movie::parseTags(Reader &r, unsigned recursion) {
@@ -1567,6 +1596,12 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             textAssets.insert(id, QString::fromLatin1(kind));
             if (code == 37) {
                 editableTextAssets.insert(id);
+                try {
+                    if (t.remaining() >= 2)
+                        editableTextBounds.insert(id, t.rect());
+                } catch (const std::exception &e) {
+                    warning(QString("EditText %1 bounds decode failed: %2").arg(id).arg(e.what()));
+                }
                 // DefineEditText stores its optional initial text as a
                 // NUL-terminated UTF-8 string near the end of the tag. Keep
                 // printable candidates so editable fields render useful

@@ -512,7 +512,9 @@ clip_action_truncated_tail = (tag(9, bytes([24, 34, 52])) +
 text_demo = tag(9, bytes([24, 34, 52])) + tag(11, u16(30) + b"Static Demo\0") + tag(1)
 (out/'text-placeholder-demo.swf').write_bytes(swf(movie(text_demo)))
 # Editable text payload with a printable NUL-terminated field value.
-edit_text_demo = tag(9, bytes([24, 34, 52])) + tag(37, u16(31) + b'Bubble Tanks\0') + tag(1)
+edit_text_demo = (tag(9, bytes([24, 34, 52])) +
+                  tag(37, u16(31) + rect(0, 1000, 0, 400) + b'Bubble Tanks\0') +
+                  tag(26, bytes([6]) + u16(1) + u16(31) + matrix(2000, 2000)) + tag(1))
 (out/'edit-text-demo.swf').write_bytes(swf(movie(edit_text_demo)))
 # Embedded DefineFont2 outline plus a DefineText run that references glyph 0.
 # The glyph is a small closed triangle, encoded in the SWF shape bit stream;
