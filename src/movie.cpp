@@ -789,6 +789,16 @@ bool Movie::applyEditableKey(int key, int modifiers) {
     return true;
 }
 
+QString Movie::takeEditableSubmission() {
+    if (editableTextAssets.isEmpty())
+        return {};
+    const auto id = *editableTextAssets.cbegin();
+    const auto editor = editableTextEditors.find(id);
+    if (editor == editableTextEditors.end())
+        return {};
+    return editor->takeSubmission();
+}
+
 Timeline Movie::parseTags(Reader &r, unsigned recursion) {
     if (recursion > 64)
         fail("Sprite nesting limit exceeded");

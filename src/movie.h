@@ -96,6 +96,7 @@ struct Movie {
     void resolveStaticTextGlyphs();
     unsigned missingTextGlyphCount(uint16_t textId) const;
     bool applyEditableKey(int key, int modifiers = 0);
+    QString takeEditableSubmission();
     QString path;
     QByteArray hash;
     flashlite::Swf swf;

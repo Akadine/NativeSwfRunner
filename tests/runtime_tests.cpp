@@ -2827,6 +2827,8 @@ int main(int argc, char **argv) {
         s.advance(0.0);
         check(s.movie->textContent.value(31).isEmpty(),
               "Editable text Enter did not submit and clear the field");
+        check(s.movie->takeEditableSubmission() == "Bubble Tans!",
+              "Editable text submission was not retained for runtime consumers");
         s.open(dir + "/event-display-demo.swf");
         check(s.movie->buttonActionRecords.value(40).size() == 1 &&
                   !s.movie->render(0, {650, 550}).isNull(),

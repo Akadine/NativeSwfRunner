@@ -412,9 +412,10 @@ void Session::advance(double seconds) {
                 if (event.pressed && movie) {
                     bool parsed = false;
                     const auto key = event.type.mid(4).toInt(&parsed);
-                    if (parsed && movie->applyEditableKey(key, event.modifiers))
+                    if (parsed && movie->applyEditableKey(key, event.modifiers)) {
                         Logger::global().scoped("session.text").debug(
                             "applied editable key " + std::to_string(key));
+                    }
                 }
                 name = event.pressed ? "keyDown" : "keyUp";
                 secondary = event.pressed ? "KeyboardEvent.KEY_DOWN" : "KeyboardEvent.KEY_UP";
