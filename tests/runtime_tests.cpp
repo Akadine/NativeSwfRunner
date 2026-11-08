@@ -2774,8 +2774,10 @@ int main(int argc, char **argv) {
                   "Reserved AVM1 button no-op action aborted input processing");
             check(actionSession.executeActionRecords({
                       nsr::ActionRecord{0x83, QByteArrayLiteral("https://example.invalid\0")},
-                      nsr::ActionRecord{0x8b, QByteArrayLiteral("_blank\0")}}),
-                  "Offline AVM1 GetURL/SetTarget actions were rejected");
+                      nsr::ActionRecord{0x8b, QByteArrayLiteral("_blank\0")},
+                      nsr::ActionRecord{0x8a, QByteArrayLiteral("\0\0\0")},
+                      nsr::ActionRecord{0x8d, QByteArrayLiteral("\0")}}),
+                  "Offline AVM1 navigation/network synchronization actions were rejected");
         }
         s.open(dir + "/text-placeholder-demo.swf");
         check(!s.playable && s.paused &&

@@ -382,6 +382,10 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records) {
                 gotoLabel(label, false);
             break;
         }
+        case 0x8a: // waitForFrame: all local frames are available after load
+        case 0x8d: // waitForFrame2: same bounded offline behavior
+            Logger::global().scoped("avm1").debug("satisfied offline WaitForFrame action");
+            break;
         case 0x99: // branch always, relative to the next action
             branch(record);
             continue;
