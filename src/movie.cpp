@@ -335,6 +335,18 @@ static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool b
     } catch (const std::exception &error) {
         Logger::global().scoped("movie.button").warn(
             std::string("button record decode rejected: ") + error.what());
+        // A few exporters under-report the record region in Button2. If the
+        // first record failed before anything was recovered, retry once with
+        // the bounded remainder as the record region. The guard prevents a
+        // same-size recursive retry and keeps malformed input bounded.
+        if (button2 && records.isEmpty() && actionOffset > 0 &&
+            actionOffset < uint16_t(bytes.size() - 5)) {
+            auto retry = bytes;
+            const auto length = uint16_t(bytes.size() - 5);
+            retry[3] = char(length & 0xff);
+            retry[4] = char((length >> 8) & 0xff);
+            return decodeButtonRecords(retry, true, actionStart);
+        }
         return records;
     }
     // Some legacy producers omit the zero record terminator when the tag
