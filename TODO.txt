@@ -25,6 +25,7 @@ Verified baseline
 [x] Video metadata, opaque producer tags, PlaceObject3 metadata, cache invalidation, morph interpolation/recovery, scoped logging, launcher/worker protocol, transient compilation, and reloadable source-validated artifacts are implemented.
 [x] Legacy PathsArePostScript (tag 25) metadata is accepted as a harmless producer tag without false unsupported-capability diagnostics.
 [x] EnableTelemetry (tag 93) is accepted as harmless producer metadata without false unsupported-capability diagnostics.
+[x] Nested sprite SetBackgroundColor changes are retained in each reusable Timeline instead of being reported as unimplemented.
 [x] Save states restore timeline/session settings, AVM heaps, display state, timers, pending events, input, random state, event targets, editable text, and sound metadata.
 [x] Generated fixtures and regression tests cover parsing, AVM1/AVM2, display/input/events/buttons/text/images/sound/filters/assets, morphs, save states, streamed payloads, resolver behavior, and Bubble Tanks launcher checkpoints.
 [x] Bubble Tanks regression discovery follows the reorganized local `SWF GAMES/Bubble Tanks` archive path, with the legacy `SWFs` path retained as a fallback.
@@ -59,6 +60,7 @@ Remaining test work
 [x] Add a medium-movie malformed nested-label fixture and verify the shared 256 KiB recovery threshold.
 [x] Add a producer-tag fixture covering legacy PathsArePostScript metadata.
 [x] Add a producer-tag fixture covering EnableTelemetry metadata.
+[x] Add a nested-sprite background-change fixture and regression assertion.
 [ ] Add regression fixtures for each newly supported AVM2 method, SWF tag, built-in, and startup/probe recovery.
 [x] Rescan the complete local archive after nested-label recovery; the snapshot retained 76 unterminated-string diagnostics and 732 bounded root-recovery diagnostics for follow-up.
 [ ] Rescan the complete local archive after each subsequent runtime cluster and update this section's counts.

@@ -39,6 +39,8 @@ Legacy PathsArePostScript (tag 25) is accepted as harmless producer metadata,
 avoiding a false unsupported-capability diagnostic.
 EnableTelemetry (tag 93) is likewise accepted as harmless producer metadata;
 the affected archive movie still has separate unsupported capability diagnostics.
+Nested sprite SetBackgroundColor changes are retained in the Timeline model,
+so they no longer produce a false "not implemented" warning.
 Large SWFs with malformed nested frame-label strings recover the containing
 sprite through bounded degraded playback; compact malformed label fixtures remain
 strict failures. This snapshot retained 76 unterminated-string diagnostics and

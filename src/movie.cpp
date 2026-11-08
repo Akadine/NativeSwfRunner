@@ -1074,9 +1074,9 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
         }
         if (code == 9) {
             const auto value = color(t, false);
-            if (recursion)
-                warning("Sprite timeline background changes are not implemented");
-            else {
+            if (recursion) {
+                timeline.backgroundFrames.insert(uint64_t(timeline.frames.size()), value);
+            } else {
                 backgroundFrames.insert(uint64_t(timeline.frames.size()), value);
                 if (timeline.frames.empty())
                     background = value;

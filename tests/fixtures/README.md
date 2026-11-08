@@ -47,6 +47,7 @@ tests/make_fixtures.py` to regenerate them.
 - `bad-frame-label-demo.swf` checks rejection of unterminated frame labels.
 - `label-edge-demo.swf` checks duplicate and UTF-8 frame-label lookup.
 - `sprite-label-demo.swf` checks labels and anchors inside nested sprite timelines.
+- `sprite-background-demo.swf` checks preservation of nested sprite background changes.
 - `bad-sprite-label-demo.swf` checks rejection of unterminated nested sprite labels.
 - `large-bad-sprite-label-demo.swf` checks bounded recovery for an isolated malformed nested label in a large movie.
 - `medium-bad-sprite-label-demo.swf` checks the shared 256 KiB degraded-recovery threshold.

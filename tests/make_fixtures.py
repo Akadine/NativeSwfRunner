@@ -745,6 +745,9 @@ sprite_labels = (tag(39, u16(50) + u16(2) + tag(43, b'child-start\0') + tag(1) +
 (out/'sprite-label-demo.swf').write_bytes(
     swf(movie(tag(9, bytes([24, 34, 52])) + sprite_labels +
               tag(26, bytes([6]) + u16(1) + u16(50) + matrix(2000, 2000)) + tag(1))))
+sprite_background = tag(39, u16(52) + u16(1) + tag(9, bytes([18, 36, 54])) + tag(1) + tag(0))
+(out/'sprite-background-demo.swf').write_bytes(
+    swf(movie(sprite_background + tag(26, bytes([6]) + u16(1) + u16(52) + matrix(2000, 2000)) + tag(1))))
 bad_sprite_label = tag(39, u16(51) + u16(1) + tag(43, b'unterminated') + tag(1) + tag(0))
 (out/'bad-sprite-label-demo.swf').write_bytes(
     swf(movie(tag(9, bytes([24, 34, 52])) + bad_sprite_label +

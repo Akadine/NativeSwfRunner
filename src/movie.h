@@ -55,6 +55,7 @@ using Frame = QMap<uint16_t, Placement>;
 struct Timeline {
     std::vector<Frame> frames;
     QMap<uint64_t, QString> labels;
+    QMap<uint64_t, QColor> backgroundFrames;
     QSet<uint64_t> anchors;
     QMap<uint64_t, QByteArray> frameScripts;
     std::optional<uint64_t> frameForLabel(const QString &label) const;

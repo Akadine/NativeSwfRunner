@@ -3412,6 +3412,10 @@ int main(int argc, char **argv) {
                   s.movie->sprites[50].frameForLabel("child-end") == 1 &&
                   !s.movie->sprites[50].frameForLabel("missing"),
               "Nested sprite frame-label lookup was incorrect");
+        s.open(dir + "/sprite-background-demo.swf");
+        check(s.playable && s.movie->sprites.contains(52) &&
+                  s.movie->sprites[52].backgroundFrames.value(0) == QColor(18, 36, 54),
+              "Nested sprite background change was not preserved");
         bool badSpriteLabel = false;
         try {
             s.open(dir + "/bad-sprite-label-demo.swf");
