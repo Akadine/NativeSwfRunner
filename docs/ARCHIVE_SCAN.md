@@ -17,10 +17,10 @@ The latest local snapshot contains 4,589 SWFs:
 
 | Result | Count |
 | --- | ---: |
-| Playable | 1,408 |
-| Timeline-only | 1,060 |
-| Inspect error | 314 |
-| Timeout | 1,807 |
+| Playable | 1,861 |
+| Timeline-only | 1,181 |
+| Inspect error | 351 |
+| Timeout | 1,196 |
 
 The 1.5-second bounded scan found one rejected AVM2 method for a malformed
 variable integer; its byte offset is reported. Undefined and unsupported
@@ -68,7 +68,8 @@ previous tag 25/93, bitmap-stroke, nested-sprite-background, or reserved
 PlaceObject3 diagnostics. Producer-specific button filter kinds remain the
 dominant button warning and are the next focused recovery target.
 
-The complete refreshed scan used a 10-minute wall-clock limit and completed
+The complete refreshed scan used a 20-minute wall-clock limit and a 5-second
+per-SWF bound and completed
 with the counts in the table above. Button filter decoding remains the largest
 diagnostic volume; the prior tag, bitmap-stroke, nested-background, and
 PlaceObject3 diagnostics remain absent.

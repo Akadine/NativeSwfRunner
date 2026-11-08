@@ -35,7 +35,7 @@ Verified baseline
 
 Archive scan findings (4,589 local SWFs)
 ----------------------------------------
-[x] Latest bounded scan snapshot: 1,408 playable, 1,060 timeline-only, 314 inspect-error, and 1,807 timeout results across 4,589 files; counts vary substantially with timeout and worker scheduling. The 256 KiB recovery threshold materially reduced inspect errors.
+[x] Latest bounded scan snapshot: 1,861 playable, 1,181 timeline-only, 351 inspect-error, and 1,196 timeout results across 4,589 files using a 5-second per-SWF limit; counts vary substantially with timeout and worker scheduling.
 [x] One malformed variable-integer AVM2 method remains explicitly rejected with its byte offset; undefined/unsupported opcodes remain explicit diagnostics.
 [x] Static-text, EditText, and Button partial-implementation diagnostics are 0 after bounded empty Button2 placeholder recovery; malformed/truncated inputs and bounded startup/probe diagnostics remain.
 [x] No explicit ClipAction decode failures remain; producer tags 57, 60/61, 253, and 1002 are retained through bounded metadata paths.
@@ -71,6 +71,7 @@ Remaining test work
 [ ] Rescan the complete local archive after each subsequent runtime cluster and update this section's counts.
 [x] Refresh a 120-file symlinked archive sample after the latest runtime changes: 37 playable, 14 timeline-only, 27 inspect-error, 42 timeout; tag 25/93, bitmap-stroke, nested-background, and reserved PlaceObject3 diagnostics were absent.
 [x] Complete a refreshed 10-minute archive scan: 1,408 playable, 1,060 timeline-only, 314 inspect-error, and 1,807 timeout; the previous tag, bitmap-stroke, nested-background, and PlaceObject3 diagnostics remain absent.
+[x] Complete a higher-limit 20-minute archive scan with a 5-second per-SWF bound: 1,861 playable, 1,181 timeline-only, 351 inspect-error, and 1,196 timeout; increasing the per-file bound recovered 453 additional playable files and reduced timeouts by 611.
 
 Quality-of-life and repository rules
 ------------------------------------
