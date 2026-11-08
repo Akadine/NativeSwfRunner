@@ -213,14 +213,14 @@ static QVector<ClipActionSet> decodeButtonActionSets(const QByteArray &bytes, bo
         // retain the key-down dispatch mask after removing that code.
         if (condition & 0xff00)
             mask |= 2u;
-        if (condition & (0x0001 | 0x0010))
-            mask |= 8u;
-        if (condition & (0x0002 | 0x0004 | 0x0008 | 0x0020 | 0x0040))
-            mask |= 4u;
-        if (condition & 0x0010)
-            mask |= 32u; // over/down -> out/down (roll-out)
-        if (condition & 0x0080)
-            mask |= 16u; // over-up -> out/down (roll-over boundary)
+        if (condition & (0x0001 | 0x0080))
+            mask |= 16u; // idle/over-up -> over-up/out-down (roll-over)
+        if (condition & (0x0002 | 0x0010 | 0x0020 | 0x0100))
+            mask |= 32u; // over -> idle/out (roll-out)
+        if (condition & (0x0001 | 0x0004))
+            mask |= 8u; // over-up -> over-down (press)
+        if (condition & (0x0008 | 0x0040))
+            mask |= 4u; // over-down -> over-up/over-down (release/retarget)
         if (!mask)
             mask = 4u;
         try {

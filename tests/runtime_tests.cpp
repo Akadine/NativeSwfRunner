@@ -2830,6 +2830,10 @@ int main(int argc, char **argv) {
         check(!s.movie->buttonActionSets.value(25).isEmpty() &&
                   (s.movie->buttonActionSets.value(25).front().eventFlags & 16u),
               "DefineButton2 rollover condition mask was not decoded");
+        s.open(dir + "/button2-rollout-condition-demo.swf");
+        check(!s.movie->buttonActionSets.value(26).isEmpty() &&
+                  (s.movie->buttonActionSets.value(26).front().eventFlags & 32u),
+              "DefineButton2 rollout condition mask was not decoded");
         bool badBitmap = false;
         try {
             s.open(dir + "/bad-bitmap-demo.swf");
