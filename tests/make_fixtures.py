@@ -468,6 +468,15 @@ morph_bitmap_tags = (tag(9, bytes([24, 34, 52])) + tag(20, u16(30) + lossless[0]
                      tag(26, bytes([70]) + u16(1) + u16(1) + matrix(2000, 2000) + u16(3)) +
                      tag(26, bytes([22]) + u16(2) + u16(19) + matrix(2000, 2000) + u16(32768)) + tag(1))
 (out/'morph-bitmap-clipped-demo.swf').write_bytes(swf(movie(morph_bitmap_tags)))
+# A bounded recovery case: one producer emits a zero padding byte before the
+# valid start edge stream. Recovery must find the contour without accepting
+# bounds-only rendering.
+recoverable_morph = (u16(26) + rect(0, 800, 0, 800) + rect(0, 800, 0, 800) +
+                     u32(3 + len(start_morph)) + bytes([0, 0, 0]) +
+                     start_morph + end_morph)
+(out/'morph-recoverable-edge-demo.swf').write_bytes(
+    swf(movie(tag(46, recoverable_morph) + tag(26, bytes([22]) + u16(1) + u16(26) +
+                   matrix(2000, 2000) + u16(32768)) + tag(1))))
 # Malformed morph edge offset must be diagnosed without reading outside the tag.
 malformed_morph = (u16(20) + rect(0, 800, 0, 800) + rect(0, 800, 0, 800) +
                    u32(0xffffffff) + bytes([0, 0]))

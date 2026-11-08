@@ -213,6 +213,23 @@ static QVector<uint32_t> resampleMorphStyles(const QVector<uint32_t> &styles, in
     }
     return result;
 }
+static QVector<QPointF> recoverMorphEdges(const QByteArray &data, qsizetype start,
+                                          QVector<uint32_t> *styles = nullptr) {
+    if (start < 0 || start >= data.size())
+        return {};
+    const auto limit = std::min(data.size(), start + qsizetype(64));
+    for (auto scan = start; scan + 2 < limit; ++scan) {
+        QVector<uint32_t> candidateStyles;
+        Reader candidate(data.mid(scan, limit - scan));
+        auto recovered = parseMorphEdges(candidate, &candidateStyles);
+        if (recovered.size() >= 3) {
+            if (styles)
+                *styles = std::move(candidateStyles);
+            return recovered;
+        }
+    }
+    return {};
+}
 static QVector<QPointF> resampleMorphPath(const QVector<QPointF> &path, int count, bool closed) {
     if (path.isEmpty() || count <= 0 || path.size() == count)
         return path;
@@ -1220,17 +1237,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 QVector<uint32_t> startStyles;
                 auto startEdges = parseMorphEdges(t, &startStyles);
                 if (startEdges.size() < 3) {
-                    for (qsizetype scan = t.pos; scan + 2 < t.data.size() && scan < t.pos + 16;
-                         ++scan) {
-                        Reader candidate(t.data.mid(scan));
-                        QVector<uint32_t> recoveredStyles;
-                        auto recovered = parseMorphEdges(candidate, &recoveredStyles);
-                        if (recovered.size() >= 3) {
-                            startEdges = std::move(recovered);
-                            startStyles = std::move(recoveredStyles);
-                            break;
-                        }
-                    }
+                    startEdges = recoverMorphEdges(t.data, t.pos, &startStyles);
                 }
                 const auto endPos = edgeBase + offset;
                 if (endPos >= 0 && endPos < t.data.size()) {
@@ -1238,17 +1245,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     QVector<uint32_t> endStyles;
                     auto endEdges = parseMorphEdges(endReader, &endStyles);
                     if (endEdges.size() < 3) {
-                        for (qsizetype scan = endPos; scan + 2 < t.data.size() && scan < endPos + 16;
-                             ++scan) {
-                            Reader candidate(t.data.mid(scan));
-                            QVector<uint32_t> recoveredStyles;
-                            auto recovered = parseMorphEdges(candidate, &recoveredStyles);
-                            if (recovered.size() >= 3) {
-                                endEdges = std::move(recovered);
-                                endStyles = std::move(recoveredStyles);
-                                break;
-                            }
-                        }
+                        endEdges = recoverMorphEdges(t.data, endPos, &endStyles);
                     }
                     if (startEdges.size() >= 3 && endEdges.size() >= 3) {
                         const auto count = std::max(startEdges.size(), endEdges.size());

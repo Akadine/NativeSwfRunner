@@ -2349,6 +2349,12 @@ int main(int argc, char **argv) {
                   s.movie->morphEdgeStyles.value(25).first.front() == 2 &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "Mixed bitmap/gradient morph styles were not bounded or rendered");
+        s.open(dir + "/morph-recoverable-edge-demo.swf");
+        check(s.movie->morphEdges.value(26).first.size() >= 3 &&
+                  s.movie->morphEdges.value(26).first.size() ==
+                      s.movie->morphEdges.value(26).second.size() &&
+                  s.movie->assets.back().detail == "interpolated styled edges",
+              "Recoverable morph edge padding was not decoded as a contour");
         s.open(dir + "/morph-malformed-edge-demo.swf");
         check(!s.playable && s.paused &&
                   s.movie->warnings.join(" ").contains("Morph-shape interpolation unavailable"),
