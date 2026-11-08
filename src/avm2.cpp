@@ -2738,7 +2738,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 }
                 break;
             }
-            case 0x6c: { // getslot
+            case 0x6c:   // getslot
+            case 0xdb: { // getslot (wide opcode spelling)
                 Reader reader(body.code.mid(pc));
                 const auto slot = reader.var();
                 pc += reader.pos;
@@ -2749,7 +2750,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 stack.push_back((*object)->get("slot" + QString::number(slot)));
                 break;
             }
-            case 0x6d: { // setslot
+            case 0x6d:   // setslot
+            case 0xdc: { // setslot (wide opcode spelling)
                 Reader reader(body.code.mid(pc));
                 const auto slot = reader.var();
                 pc += reader.pos;
@@ -2761,14 +2763,16 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 (*object)->set("slot" + QString::number(slot), std::move(value));
                 break;
             }
-            case 0x6e: { // getglobalslot
+            case 0x6e:   // getglobalslot
+            case 0xdd: { // getglobalslot (wide opcode spelling)
                 Reader reader(body.code.mid(pc));
                 const auto slot = reader.var();
                 pc += reader.pos;
                 stack.push_back(global->get("slot" + QString::number(slot)));
                 break;
             }
-            case 0x6f: { // setglobalslot
+            case 0x6f:   // setglobalslot
+            case 0xde: { // setglobalslot (wide opcode spelling)
                 Reader reader(body.code.mid(pc));
                 const auto slot = reader.var();
                 pc += reader.pos;
@@ -2815,7 +2819,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 stack.push_back(std::move(result));
                 break;
             }
-            case 0x65: { // getscopeobject
+            case 0x65:   // getscopeobject
+            case 0xd9: { // getscopeobject (wide opcode spelling)
                 Reader reader(body.code.mid(pc));
                 const auto index = reader.var();
                 pc += reader.pos;
@@ -2825,6 +2830,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 break;
             }
             case 0x64: // getglobalscope
+            case 0xd8: // getglobalscope (wide opcode spelling)
                 stack.emplace_back(global);
                 break;
         case 0x5d:   // findpropstrict
@@ -3871,7 +3877,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 stack.emplace_back(double(int32_t(avmNumber(pop()))));
                 break;
             }
-            case 0x74: { // convert_u
+            case 0x74:   // convert_u
+            case 0xe3: { // convert_u (wide opcode spelling)
                 stack.emplace_back(double(uint32_t(avmNumber(pop()))));
                 break;
             }
@@ -3882,6 +3889,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 stack.emplace_back(avmTruthy(pop()));
                 break;
             case 0x77: // convert_o
+            case 0xe6: // convert_o (wide opcode spelling)
                 break;
             case 0x80:   // coerce
             case 0x82:   // coerce_a
