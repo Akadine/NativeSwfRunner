@@ -3574,7 +3574,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 break;
             }
             case 0x43:   // callmethod
-            case 0x44: { // callstatic
+            case 0x44:   // callstatic
+            case 0x4b:   // callsuperid
+            case 0x4d: { // callinterface
                 Reader methodReader(body.code.mid(pc));
                 const auto methodIndex = methodReader.var();
                 pc += methodReader.pos;

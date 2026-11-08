@@ -1900,6 +1900,8 @@ int main(int argc, char **argv) {
             QByteArray::fromHex("20590048"), // getdescendants fallback
             QByteArray::fromHex("9401d148"), // standard declocal
             QByteArray::fromHex("242a9548"), // typeof
+            QByteArray::fromHex("204b0000"), // callsuperid dispatch path
+            QByteArray::fromHex("204d0000"), // callinterface dispatch path
             QByteArray::fromHex("20530048"), // applytype with no parameters
             QByteArray::fromHex("2401e048"), // esc_xelem
             QByteArray::fromHex("2401e148"), // esc_xattr
