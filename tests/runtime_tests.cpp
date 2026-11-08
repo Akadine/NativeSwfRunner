@@ -2859,6 +2859,10 @@ int main(int argc, char **argv) {
                   s.movie->morphEdgeStyles.value(25).first.front() == 2 &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "Mixed bitmap/gradient morph styles were not bounded or rendered");
+        s.open(dir + "/morph-unsupported-fill-demo.swf");
+        check(s.playable && s.movie->morphFillPalettes.contains(20) &&
+                  !s.movie->render(0, {650, 550}).isNull(),
+              "Unsupported morph fill style did not use a bounded fallback palette");
         s.open(dir + "/morph-recoverable-edge-demo.swf");
         check(s.movie->morphEdges.value(26).first.size() >= 3 &&
                   s.movie->morphEdges.value(26).first.size() ==

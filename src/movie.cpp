@@ -1706,9 +1706,15 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                         startPalette.push_back(QColor(120, 80, 180, 180));
                         endPalette.push_back(QColor(120, 80, 180, 180));
                     } else {
-                        warning(QString("Morph shape %1 uses unsupported fill style %2")
-                                    .arg(id)
-                                    .arg(fillType));
+                        // Preserve edge decoding for producer-specific fill
+                        // styles. The renderer uses a deterministic solid
+                        // fallback while the original style remains visible
+                        // in the scoped diagnostic.
+                        Logger::global().scoped("movie.morph").warn(
+                            "morph shape " + std::to_string(id) +
+                            " uses unsupported fill style " + std::to_string(fillType));
+                        startPalette.push_back(QColor(120, 80, 180, 180));
+                        endPalette.push_back(QColor(120, 80, 180, 180));
                     }
                 }
                 if (!startPalette.isEmpty())

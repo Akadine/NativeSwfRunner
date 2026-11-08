@@ -438,6 +438,12 @@ multi_fill_payload = (u16(18) + rect(0, 800, 0, 800) + rect(0, 800, 0, 800) +
 (out/'morph-multiple-fills-demo.swf').write_bytes(
     swf(movie(tag(46, multi_fill_payload) + tag(26, bytes([22]) + u16(1) + u16(18) +
                    matrix(2000, 2000) + u16(32768)) + tag(1))))
+unsupported_morph_payload = (u16(20) + rect(0, 800, 0, 800) + rect(0, 800, 0, 800) +
+                             u32(3 + len(start_morph)) + bytes([1, 0x22, 0]) +
+                             start_morph + start_morph)
+(out/'morph-unsupported-fill-demo.swf').write_bytes(
+    swf(movie(tag(46, unsupported_morph_payload) + tag(26, bytes([22]) + u16(1) + u16(20) +
+                   matrix(2000, 2000) + u16(32768)) + tag(1))))
 styled_start=styled_morph_edges([(0,0),(800,0),(800,800),(0,800)])
 styled_end=styled_morph_edges([(0,0),(1200,0),(900,1000),(-200,700)])
 styled_payload=u16(15)+rect(0,800,0,800)+rect(-200,1200,0,1000)+u32(11+len(styled_start))+bytes([1,0,255,0,0,255,0,0,255,255,0])+styled_start+styled_end
