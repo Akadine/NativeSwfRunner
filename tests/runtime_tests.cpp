@@ -1922,6 +1922,7 @@ int main(int argc, char **argv) {
             QByteArray::fromHex("9201242a48"), // inclocal
             QByteArray::fromHex("eb00242a48"), // producer declocal_i
             QByteArray::fromHex("ed00242a48"), // wide producer declocal
+            QByteArray::fromHex("24008a48"), // checkfilter compatibility marker
             QByteArray::fromHex("24022403c548"), // extended add_i
             QByteArray::fromHex("20440100"), // callstatic dispatch path
             QByteArray::fromHex("20430000"), // callmethod dispatch path

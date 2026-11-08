@@ -4054,6 +4054,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 stack.emplace_back(avmString(pop()));
                 break;
             case 0x78: // checkfilter
+            case 0x8a: // checkfilter producer spelling
             case 0xe7: // checkfilter (wide opcode spelling)
                 break;
             case 0x79: // convert_f: bounded numeric conversion
