@@ -204,6 +204,7 @@ struct Movie {
     bool scripts = false, complete = true;
     size_t decodedBytes = 0, placements = 0, geometryRecords = 0;
     static std::unique_ptr<Movie> load(const QString &path);
+    static std::unique_ptr<Movie> loadBytes(const QByteArray &bytes, QString virtualPath = {});
     QImage render(uint64_t tick, QSize size, int asset = -1) const;
     // Resolve a decoded button state without coupling display/input code to
     // SWF record layout. State masks use up=1, over=2, down=4.

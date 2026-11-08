@@ -744,9 +744,15 @@ std::unique_ptr<Movie> Movie::load(const QString &path) {
         fail(f.errorString());
     if (f.size() > 256 * 1024 * 1024)
         fail("SWF exceeds 256 MiB input limit");
-    auto bytes = f.readAll();
+    return loadBytes(f.readAll(), QFileInfo(path).absoluteFilePath());
+}
+
+std::unique_ptr<Movie> Movie::loadBytes(const QByteArray &bytes, QString virtualPath) {
+    auto logger = Logger::global().scoped("movie");
+    if (bytes.size() > 256 * 1024 * 1024)
+        fail("SWF exceeds 256 MiB input limit");
     auto movie = std::make_unique<Movie>();
-    movie->path = QFileInfo(path).absoluteFilePath();
+    movie->path = std::move(virtualPath);
     movie->hash = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
     movie->swf = flashlite::Swf::parse(
         std::span(reinterpret_cast<const uint8_t *>(bytes.constData()), size_t(bytes.size())));

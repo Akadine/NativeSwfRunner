@@ -173,6 +173,11 @@ int main(int argc, char **argv) {
             check(swfInfo.isSwf && swfInfo.valid && swfInfo.version == 13 && swfInfo.frames == 1 &&
                       !swfInfo.sourceHash.isEmpty(),
                   "Fetched SWF payload inspection failed");
+            const auto nested = nsr::Movie::loadBytes(bytes(dir + "/square-C.swf"),
+                                                      "https://archive.example/square-C.swf");
+            check(nested->complete && nested->path.startsWith("https://archive.example/") &&
+                      nested->hash == swfInfo.sourceHash && !nested->render(0, {64, 64}).isNull(),
+                  "Byte-backed nested Movie handoff failed");
             const auto badSwf = nsr::AssetResolver::inspectSwfPayload(bytes(dir + "/truncated.swf"));
             check(badSwf.isSwf && !badSwf.valid && !badSwf.error.isEmpty(),
                   "Malformed fetched SWF payload was accepted");

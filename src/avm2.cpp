@@ -2,6 +2,7 @@
 #include "asset_resolver.h"
 #include "audio.h"
 #include "logger.h"
+#include "movie.h"
 
 #include <QJsonArray>
 #include <QDateTime>
@@ -1614,6 +1615,17 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         content->set("frames", double(payload.frames));
                         content->set("width", payload.width);
                         content->set("height", payload.height);
+                        try {
+                            const auto nested = Movie::loadBytes(resolved.data, path);
+                            content->set("nestedMovieReady", nested->complete);
+                            content->set("nestedSummary", nested->summary());
+                        } catch (const std::exception &e) {
+                            info->set("error", QStringLiteral("nested SWF parse failed: ") +
+                                           QString::fromUtf8(e.what()));
+                            info->dispatchEvent("ioError");
+                            loader->dispatchEvent("ioError");
+                            return 0.;
+                        }
                     }
                     loader->set("content", content);
                     info->set("content", content);
