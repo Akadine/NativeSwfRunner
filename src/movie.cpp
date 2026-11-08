@@ -1659,6 +1659,20 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 const auto next = i + 1 < glyphCount ? shapeBase + qsizetype(offsets[i + 1])
                                                      : (codeTableA <= t.data.size() ? codeTableA : t.data.size());
                 if (begin < shapeBase || begin > next || next > t.data.size()) {
+                    const auto alternateBegin = offsetTableStart + qsizetype(offsets[i]);
+                    const auto alternateNext = i + 1 < glyphCount
+                                                   ? offsetTableStart + qsizetype(offsets[i + 1])
+                                                   : codeTableA;
+                    if (alternateBegin >= shapeBase && alternateBegin <= alternateNext &&
+                        alternateNext <= t.data.size()) {
+                        try {
+                            Reader alternate(t.data.mid(alternateBegin,
+                                                         alternateNext - alternateBegin));
+                            paths.push_back(parseGlyphPath(alternate));
+                            continue;
+                        } catch (...) {
+                        }
+                    }
                     warning(QString("Font %1 glyph %2 has invalid outline offset").arg(id).arg(i));
                     paths.push_back({});
                     continue;
@@ -1667,6 +1681,24 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     Reader glyphReader(t.data.mid(begin, next - begin));
                     paths.push_back(parseGlyphPath(glyphReader));
                 } catch (const std::exception &e) {
+                    // A few exporters encode glyph offsets relative to the
+                    // offset-table start instead of the shape-table start.
+                    // Retry that bounded compatibility form before reporting
+                    // the outline as malformed.
+                    const auto alternateBegin = offsetTableStart + qsizetype(offsets[i]);
+                    const auto alternateNext = i + 1 < glyphCount
+                                                   ? offsetTableStart + qsizetype(offsets[i + 1])
+                                                   : codeTableA;
+                    if (alternateBegin >= shapeBase && alternateBegin <= alternateNext &&
+                        alternateNext <= t.data.size()) {
+                        try {
+                            Reader alternate(t.data.mid(alternateBegin,
+                                                         alternateNext - alternateBegin));
+                            paths.push_back(parseGlyphPath(alternate));
+                            continue;
+                        } catch (...) {
+                        }
+                    }
                     warning(QString("Font %1 glyph %2 outline decode failed: %3")
                                 .arg(id).arg(i).arg(e.what()));
                     paths.push_back({});

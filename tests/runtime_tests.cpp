@@ -2785,6 +2785,11 @@ int main(int argc, char **argv) {
                   !s.movie->textContent.value(51).contains(QChar(0x25a1)) &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "DefineText preceding its embedded font was not resolved after parsing");
+        s.open(dir + "/embedded-font-alternate-offset-demo.swf");
+        check(s.movie->fontGlyphPaths.value(54).size() == 1 &&
+                  !s.movie->fontGlyphPaths.value(54).value(0).isEmpty() &&
+                  !s.movie->render(0, {650, 550}).isNull(),
+              "Alternate DefineFont2 glyph offset convention was not recovered");
         s.open(dir + "/embedded-font-malformed-demo.swf");
         check(!s.playable && s.paused && s.movie->warnings.join(" ").contains("invalid DefineFont offset"),
               "Malformed DefineFont offset table was not diagnosed safely");

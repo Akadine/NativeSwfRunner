@@ -534,6 +534,16 @@ define_text = (u16(51) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([1, 8, 8]
                u16(font_id) + u16(800) + bytes([1]) + text_bits.data())
 embedded_text = tag(48, define_font2) + tag(11, define_text) + tag(26, bytes([6]) + u16(1) + u16(51) + matrix(2000, 2000))
 (out/'embedded-font-text-demo.swf').write_bytes(swf(movie(embedded_text + tag(1))))
+# Compatibility form used by some exporters: glyph offsets are relative to
+# the offset-table start rather than the shape-table start.
+alt_font_offset = u16(6) + u32(2 + 4 + len(glyph_shape))
+alt_define_font2 = (u16(54) + bytes([0x00, 0x00, len(font_name)]) + font_name + u16(1) +
+                    alt_font_offset + glyph_shape + bytes([65]))
+alt_define_text = (u16(55) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([1, 8, 8]) +
+                   u16(54) + u16(800) + bytes([1]) + text_bits.data())
+(out/'embedded-font-alternate-offset-demo.swf').write_bytes(
+    swf(movie(tag(48, alt_define_font2) + tag(11, alt_define_text) +
+              tag(26, bytes([6]) + u16(1) + u16(55) + matrix(2000, 2000)) + tag(1))))
 # Wide DefineFont2 tables exercise 32-bit glyph offsets, 16-bit character
 # codes, and a DefineText run containing more than one glyph.
 wide_glyph_shape = glyph_shape
