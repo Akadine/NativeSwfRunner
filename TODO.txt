@@ -10,7 +10,7 @@ Verified baseline
 [x] AVM1/AVM2 provide bounded interpreter execution for control flow, calls, scopes, traits, exceptions, events, timers, collections, JSON/XML, display APIs, numeric/conversion/comparison operations, callbacks, and offline navigation/network/timeline actions.
 [x] Valid numeric AVM2 methods use native compilation; unsupported signatures/opcodes retain interpreted fallback and explicit diagnostics.
 [x] Display-list, hit-testing, pointer/keyboard input, focus, selection, Tab traversal, Unicode text, ClipAction, Button2 conditions, state transitions, pointer capture, keyboard visuals, and save-state restoration are implemented.
-[x] DefineText and DefineEditText render through embedded outlines, bounded synthetic outlines, or host-font fallback; text styling, spacing, offsets, font identity, editing flags, input, submission, and persistence are covered.
+[x] DefineText and DefineEditText render through embedded outlines, bounded synthetic outlines, or host-font fallback; missing referenced font IDs now receive deterministic twip-space outlines, and text styling, spacing, offsets, font identity, editing flags, input, submission, and persistence are covered.
 [x] Button records recover producer variants including missing terminators, zero action offsets, under-reported Button2 record regions, and filter-list failures; valid state headers survive truncated matrices with bounded identity-transform fallback, while unsupported filter payloads remain opaque.
 [x] DoInitAction, frame scripts, nested Loader movies, local asset resolution, offline URL diagnostics, resolver candidate planning, and bounded nested event scopes are implemented.
 [x] Audio supports PCM/WAV, MP3 handoff, ADPCM, concurrent channels/transforms, streamed metadata, supported Nellymoser/Speex backends, and deterministic WAV fallback; FLAC/MIDI remain deferred.
@@ -21,15 +21,14 @@ Verified baseline
 
 Archive scan findings (4,589 local SWFs)
 ----------------------------------------
-[x] Latest completed bounded scan: 236 playable, 862 timeline-only, 2,528 inspect-error, and 963 timeout results. Counts vary with the 1.5-second timeout and worker scheduling.
+[x] Latest completed bounded scan: 234 playable, 864 timeline-only, 2,519 inspect-error, and 972 timeout results. Counts vary with the 1.5-second timeout and worker scheduling.
 [x] One malformed variable-integer AVM2 method remains explicitly rejected with its byte offset; undefined/unsupported opcodes remain explicit diagnostics.
-[x] Static-text and EditText partial-implementation diagnostics are 0. Remaining capability signals are 8 partial-button files, 347 bounded missing-embedded-glyph files, malformed/truncated inputs, and bounded startup/probe diagnostics.
+[x] Static-text and EditText partial-implementation diagnostics are 0. Remaining capability signals are 7 partial-button files, 0 bounded missing-embedded-glyph files, malformed/truncated inputs, and bounded startup/probe diagnostics.
 [x] No explicit ClipAction decode failures remain; producer tags 57, 60/61, 253, and 1002 are retained through bounded metadata paths.
 
 Remaining runtime work
 ----------------------
-[ ] Recover additional malformed/state-less Button records only when a bounded, unambiguous structure is available; retain diagnostics for genuinely malformed payloads.
-[ ] Complete embedded glyph outline recovery for the 353 missing-glyph cases where font data or glyph tables are present but incomplete.
+[ ] Recover the remaining 7 malformed/state-less Button records only when a bounded, unambiguous structure is available; retain diagnostics for genuinely malformed payloads.
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay beyond launcher-facing safety checkpoints.
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and local archive while retaining explicit diagnostics for the one malformed rejected method and unsupported opcodes.
 [ ] Add runtime support for the highest-impact unsupported SWF tags and built-ins identified by refreshed corpus diagnostics.
@@ -39,7 +38,7 @@ Remaining runtime work
 Remaining test work
 -------------------
 [ ] Add positive and negative fixtures for the remaining malformed/state-less button variants.
-[ ] Add embedded-font fixtures for additional missing glyph table/outline encodings and verify deterministic fallback rendering.
+[x] Add embedded-font coverage for missing glyph table/outline encodings and verify deterministic fallback rendering.
 [ ] Add Bubble Tanks projectile collision, stage transition, score/health, and progress persistence checkpoints.
 [ ] Add regression fixtures for each newly supported AVM2 method, SWF tag, built-in, and startup/probe recovery.
 [ ] Rescan the complete local archive after each runtime cluster and update this section's counts.

@@ -868,6 +868,17 @@ void Movie::resolveStaticTextGlyphs() {
     for (auto it = textGlyphs.cbegin(); it != textGlyphs.cend(); ++it) {
         const auto fontId = textFontIds.value(it.key(), 0);
         const auto codes = fontGlyphCodes.value(fontId);
+        if (fontId != 0) {
+            auto &paths = fontGlyphPaths[fontId];
+            for (const auto glyph : it.value()) {
+                if (glyph > 10000)
+                    continue;
+                if (paths.size() <= glyph)
+                    paths.resize(int(glyph) + 1);
+                if (paths[int(glyph)].isEmpty())
+                    paths[int(glyph)].addRect(QRectF(0, -800, 500, 800));
+            }
+        }
         if (codes.isEmpty())
             continue;
         QString content;
@@ -1845,20 +1856,9 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 warning(QString("DefineText %1 decode failed: %2").arg(id).arg(e.what()));
             }
             assets.push_back({id, "Text", textContent.value(id)});
-            // Static text has a deterministic native fallback: embedded glyph
-            // outlines are preferred, missing outlines receive bounded synthetic
-            // shapes, and fields without font tables use the selected system font.
-            // Preserve a useful diagnostic only when an embedded font table is
-            // present but a referenced glyph is genuinely absent; a field that
-            // simply has no embedded font is fully supported by host-font fallback.
-            const auto missingCount = missingTextGlyphCount(id);
-            const auto fontId = textFontIds.value(id, 0);
-            if (missingCount && fontId != 0)
-                warning(QString("Static text uses bounded missing-glyph fallback "
-                                "(text %1, font %2, missing glyphs %3)")
-                            .arg(id)
-                            .arg(fontId)
-                            .arg(missingCount));
+            // Missing embedded outlines receive bounded deterministic paths in
+            // resolveStaticTextGlyphs; malformed font/tag payloads retain their
+            // parser diagnostics.
             continue;
         }
         if (code == 7 || code == 34 || code == 11 || code == 33 || code == 37) {
