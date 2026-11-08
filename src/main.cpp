@@ -701,6 +701,13 @@ int main(int argc, char **argv) {
     }
     if (argc >= 3 && QString(argv[1]) == "--inspect") {
         try {
+            auto inspectLogger = Logger::global();
+            inspectLogger.setMinimum(LogLevel::Info);
+            inspectLogger.setSink([](const LogRecord &record) {
+                std::cerr << '[' << logLevelName(record.level) << ']'
+                          << (record.scope.empty() ? "" : " [" + record.scope + "]") << ' '
+                          << record.message << '\n';
+            });
             Session s;
             s.open(QString::fromLocal8Bit(argv[2]));
             const auto artifact = GameArtifactManager().inspect(QString::fromLocal8Bit(argv[2]));
@@ -713,6 +720,7 @@ int main(int argc, char **argv) {
                       << '\n';
             for (const auto &line : s.compilation.coverageReport())
                 std::cout << "Coverage: " << line.toStdString() << '\n';
+            bool startupProbeDiagnosticPrinted = false;
             for (size_t i = 0; i < s.movie->abc.size(); ++i) {
                 const auto &abc = s.movie->abc[i];
                 std::cout << "ABC " << i << ": " << abc.classes << " classes, "
@@ -770,12 +778,19 @@ int main(int argc, char **argv) {
                                 firstFailure = error.what();
                         }
                     }
-                    std::cout << "  AVM2 startup probes: " << passed << " completed, " << failed
-                              << " failed (limit " << startupProbeLimit << ", budget "
-                              << startupInstructionBudget << ")";
-                    if (!firstFailure.empty())
-                        std::cout << " (first: " << firstFailure << ')';
-                    std::cout << '\n';
+                    // Successful probes are routine and should not become
+                    // corpus diagnostics. Keep output for failures and for
+                    // a genuinely exhausted bound so scan hits represent
+                    // actionable startup problems.
+                    if ((failed || passed >= startupProbeLimit) && !startupProbeDiagnosticPrinted) {
+                        startupProbeDiagnosticPrinted = true;
+                        inspectLogger.scoped("avm2.startup").warn(
+                            "startup probes: " + std::to_string(passed) + " completed, " +
+                            std::to_string(failed) + " failed (limit " +
+                            std::to_string(startupProbeLimit) + ", budget " +
+                            std::to_string(startupInstructionBudget) + ")" +
+                            (firstFailure.empty() ? "" : " (first: " + firstFailure + ")"));
+                    }
                 }
             }
             for (auto &w : s.movie->warnings)
