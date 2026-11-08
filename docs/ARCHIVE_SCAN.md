@@ -41,6 +41,8 @@ EnableTelemetry (tag 93) is likewise accepted as harmless producer metadata;
 the affected archive movie still has separate unsupported capability diagnostics.
 Nested sprite SetBackgroundColor changes are retained in the Timeline model,
 so they no longer produce a false "not implemented" warning.
+Bitmap-filled stroke styles now retain their bitmap ID and transform and use a
+decoded bitmap brush during rendering when available.
 Large SWFs with malformed nested frame-label strings recover the containing
 sprite through bounded degraded playback; compact malformed label fixtures remain
 strict failures. This snapshot retained 76 unterminated-string diagnostics and

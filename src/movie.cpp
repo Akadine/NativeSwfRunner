@@ -683,6 +683,7 @@ Shape Movie::parseShape(Reader &r, int version) {
     }
     std::vector<Fill> fills(1);
     std::vector<QPen> lines(1);
+    std::vector<Fill> lineFills(1);
     std::vector<std::vector<Edge>> filled(1), stroked(1);
     auto styles = [&]() {
         auto n = r.u8();
@@ -716,13 +717,18 @@ Shape Movie::parseShape(Reader &r, int version) {
                     pen.setMiterLimit(r.u16() / 256.);
                 if (hasFill) {
                     auto fill = parseFill(r, version);
-                    if (fill.bitmap)
-                        warning("Bitmap strokes are not implemented");
                     pen.setBrush(fill.brush);
+                    lineFills.push_back(fill);
                 } else
+                {
                     pen.setColor(color(r, true));
+                    lineFills.push_back({});
+                }
             } else
+            {
                 pen.setColor(color(r, version >= 3));
+                lineFills.push_back({});
+            }
             lines.push_back(pen);
         }
         stroked.resize(lines.size());
@@ -813,6 +819,8 @@ Shape Movie::parseShape(Reader &r, int version) {
         if (!stroked[i].empty()) {
             Layer l;
             l.pen = lines[i];
+            if (i < lineFills.size())
+                l.strokeFill = lineFills[i];
             l.stroke = true;
             for (auto &e : stroked[i]) {
                 if (l.path.isEmpty() || l.path.currentPosition() != e.from / 20.)
@@ -2359,7 +2367,13 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
         for (const auto &layer : shape->layers) {
             if (layer.stroke) {
                 p.setBrush(Qt::NoBrush);
-                p.setPen(layer.pen);
+                auto pen = layer.pen;
+                if (layer.strokeFill.bitmap && images.contains(layer.strokeFill.bitmap)) {
+                    QBrush brush(images[layer.strokeFill.bitmap]);
+                    brush.setTransform(layer.strokeFill.transform);
+                    pen.setBrush(brush);
+                }
+                p.setPen(pen);
             } else {
                 auto brush = layer.fill.brush;
                 if (layer.fill.bitmap && images.contains(layer.fill.bitmap)) {

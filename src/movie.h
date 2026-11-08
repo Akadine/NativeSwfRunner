@@ -21,6 +21,7 @@ struct Fill {
 struct Layer {
     QPainterPath path;
     Fill fill;
+    Fill strokeFill;
     QPen pen = Qt::NoPen;
     bool stroke = false;
 };
