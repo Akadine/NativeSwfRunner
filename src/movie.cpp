@@ -154,20 +154,26 @@ static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool b
         *actionStart = -1;
     try {
         Reader r(bytes);
-        qsizetype start = 0;
         uint16_t actionOffset = 0;
         if (button2) {
             if (r.remaining() < 3)
                 return records;
             r.u8(); // reserved/trackAsMenu
             actionOffset = r.u16();
-            start = 3;
+            if (!actionOffset) {
+                if (actionStart)
+                    *actionStart = 3;
+                return records;
+            }
+            if (actionOffset > uint16_t(r.remaining()))
+                return {};
+            r = Reader(r.take(actionOffset));
         }
         while (r.remaining()) {
             const auto flags = r.u8();
             if (!flags) {
                 if (actionStart)
-                    *actionStart = button2 ? (start + qsizetype(actionOffset)) : r.pos;
+                    *actionStart = button2 ? (3 + qsizetype(actionOffset)) : r.pos;
                 return records;
             }
             if (r.remaining() < 4)
@@ -1479,9 +1485,11 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 const auto states = decodeButtonRecords(buttonBody, code == 34, &actionStart);
                 if (!states.isEmpty())
                     buttonRecords.insert(id, states);
-                const auto rawActions = actionStart >= 0 && actionStart <= buttonBody.size()
+                const auto rawActions = code == 34
+                                            ? buttonBody
+                                            : (actionStart >= 0 && actionStart <= buttonBody.size()
                                             ? buttonBody.mid(actionStart)
-                                            : buttonBody;
+                                            : buttonBody);
                 buttonActions.insert(id, recoverActionSuffix(rawActions));
                 try {
                     auto conditioned = decodeButtonActionSets(rawActions, code == 34);
