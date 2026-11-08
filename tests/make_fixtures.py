@@ -466,6 +466,11 @@ clip_action_short_flags = (tag(9, bytes([24, 34, 52])) +
                            tag(26, bytes([128]) + u16(1) + u16(0) + u16(0x80) +
                                u16(0x80) + u32(2) + bytes([65, 6]) + u16(0)) + tag(1))
 (out/'clip-action-short-flags-demo.swf').write_bytes(swf(movie(clip_action_short_flags)))
+clip_action_truncated_tail = (tag(9, bytes([24, 34, 52])) +
+                              tag(26, bytes([128]) + u16(1) + u16(0) + u32(1) +
+                                  u32(1) + u32(2) + bytes([4, 0]) +
+                                  u32(2) + u32(100)) + tag(1))
+(out/'clip-action-truncated-tail-demo.swf').write_bytes(swf(movie(clip_action_truncated_tail)))
 text_demo = tag(9, bytes([24, 34, 52])) + tag(11, u16(30) + b"Static Demo\0") + tag(1)
 (out/'text-placeholder-demo.swf').write_bytes(swf(movie(text_demo)))
 # Editable text payload with a printable NUL-terminated field value.

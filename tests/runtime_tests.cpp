@@ -2499,6 +2499,10 @@ int main(int argc, char **argv) {
         check(s.movie->clipActionRecords.value(1).size() == 1 &&
                   s.movie->clipActionRecords.value(1).front().opcode == 6,
               "Legacy short ClipAction flags were not decoded");
+        s.open(dir + "/clip-action-truncated-tail-demo.swf");
+        check(s.movie->clipActionRecords.value(1).size() == 1 &&
+                  s.movie->clipActionRecords.value(1).front().opcode == 4,
+              "Valid ClipAction handlers were discarded with a truncated tail");
         {
             const auto records = nsr::Movie::decodeActionRecords(QByteArray::fromHex("06079902000100"));
             check(records.size() == 3 && records[0].opcode == 6 && records[1].opcode == 7 &&

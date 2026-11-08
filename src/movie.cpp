@@ -78,7 +78,7 @@ static QVector<ClipActionSet> decodeClipActionSets(const QByteArray &bytes) {
                 break;
             const auto size = r.u32();
             if (size > uint32_t(r.remaining()))
-                fail("Truncated ClipAction record");
+                break; // retain valid handlers decoded before a bad tail
             auto actionBytes = r.take(size);
             const auto keyPress = shortFlags ? 0x80u : (1u << 8);
             if (flags & keyPress) {
