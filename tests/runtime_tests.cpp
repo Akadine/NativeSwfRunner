@@ -2796,6 +2796,7 @@ int main(int argc, char **argv) {
         s.open(dir + "/embedded-font-missing-glyph-demo.swf");
         check(s.movie->textGlyphs.value(63).value(0) == 1 &&
                   s.movie->textContent.value(63).contains(QChar(0x25a1)) &&
+                  s.movie->warnings.join(" ").contains("text 63, font 50") &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "Missing embedded font glyph was not replaced safely");
         s.open(dir + "/edit-text-demo.swf");

@@ -1511,8 +1511,12 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 warning(QString("DefineText %1 decode failed: %2").arg(id).arg(e.what()));
             }
             assets.push_back({id, "Text", textContent.value(id)});
-            if (textGlyphs.value(id).isEmpty() ||
-                fontGlyphPaths.value(textFontIds.value(id)).isEmpty())
+            const auto glyphs = textGlyphs.value(id);
+            const auto paths = fontGlyphPaths.value(textFontIds.value(id));
+            bool missingGlyph = glyphs.isEmpty() || paths.isEmpty();
+            for (const auto glyph : glyphs)
+                missingGlyph |= glyph >= paths.size() || paths.value(int(glyph)).isEmpty();
+            if (missingGlyph)
                 warning(QString("Static text rendering uses glyph fallback when outlines are unavailable "
                                 "(text %1, font %2)")
                             .arg(id)
