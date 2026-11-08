@@ -2639,6 +2639,10 @@ int main(int argc, char **argv) {
         check(s.movie->buttonRecords.value(104).size() == 1 &&
                   s.movie->buttonHitCharacter(104) == 1,
               "Button2 unknown filter tail discarded a valid state record");
+        s.open(dir + "/button2-filter-overflow-demo.swf");
+        check(s.movie->buttonRecords.value(105).size() == 1 &&
+                  s.movie->buttonHitCharacter(105) == 1,
+              "Button2 filter-list overflow discarded a valid state record");
         s.open(dir + "/button2-partial-tail-demo.swf");
         check(s.movie->buttonRecords.value(102).size() == 1 &&
                   s.movie->buttonHitCharacter(102) == 1,

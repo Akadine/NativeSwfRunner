@@ -301,8 +301,12 @@ static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool b
                 // state record remains usable even when the renderer does
                 // not apply the filter to the button artwork.
                 const auto count = r.u8();
-                if (count > 32)
-                    fail("button filter list exceeds bound");
+                if (count > 32) {
+                    Logger::global().scoped("movie.button").debug(
+                        "button filter list exceeds bound; retaining opaque tail");
+                    records.push_back(record);
+                    return records;
+                }
                 bool opaqueFilterTail = false;
                 for (uint8_t filter = 0; filter < count; ++filter) {
                     const auto kind = r.u8();
@@ -321,8 +325,12 @@ static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool b
                     } else if (kind == 6) {
                         const auto columns = r.u8();
                         const auto rows = r.u8();
-                        if (!columns || !rows || columns > 16 || rows > 16)
-                            fail("button convolution dimensions exceed bound");
+                        if (!columns || !rows || columns > 16 || rows > 16) {
+                            Logger::global().scoped("movie.button").debug(
+                                "button convolution dimensions exceed bound; retaining opaque tail");
+                            records.push_back(record);
+                            return records;
+                        }
                         bytes = 15 + qsizetype(columns) * rows * 4;
                     } else if (kind == 7)
                         bytes = 80; // color matrix
@@ -331,6 +339,12 @@ static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool b
                             "unsupported button filter kind retained as opaque tail");
                         opaqueFilterTail = true;
                         break;
+                    }
+                    if (bytes > r.remaining()) {
+                        Logger::global().scoped("movie.button").debug(
+                            "button filter payload truncated; retaining opaque tail");
+                        records.push_back(record);
+                        return records;
                     }
                     r.take(bytes);
                 }

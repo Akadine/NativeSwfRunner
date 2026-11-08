@@ -52,6 +52,8 @@ display rendering and hit testing;
 reserved advanced bits continue to emit explicit diagnostics.
 Button2 records with unknown producer filter kinds now retain their decoded state
 geometry and stop at an opaque bounded filter tail.
+Filter-list overflow, invalid convolution dimensions, and truncated known filter
+payloads use the same state-preserving bounded fallback.
 Large SWFs with malformed nested frame-label strings recover the containing
 sprite through bounded degraded playback; compact malformed label fixtures remain
 strict failures. This snapshot retained 76 unterminated-string diagnostics and

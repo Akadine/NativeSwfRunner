@@ -50,6 +50,7 @@ tests/make_fixtures.py` to regenerate them.
 - `sprite-background-demo.swf` checks preservation of nested sprite background changes.
 - `placeobject3-visibility-demo.swf` checks PlaceObject3 surface and visibility flags.
 - `button2-unknown-filter-demo.swf` checks bounded recovery of a valid Button2 state with an unknown filter tail.
+- `button2-filter-overflow-demo.swf` checks bounded recovery of a Button2 filter-list overflow.
 - `bad-sprite-label-demo.swf` checks rejection of unterminated nested sprite labels.
 - `large-bad-sprite-label-demo.swf` checks bounded recovery for an isolated malformed nested label in a large movie.
 - `medium-bad-sprite-label-demo.swf` checks the shared 256 KiB degraded-recovery threshold.

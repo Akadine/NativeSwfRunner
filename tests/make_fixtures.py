@@ -550,6 +550,12 @@ button2_unknown_filter = (bytes([0x1f]) + u16(1) + u16(1) + matrix(0, 0) +
               tag(34, u16(104) + bytes([0]) + u16(len(button2_unknown_filter)) +
                   button2_unknown_filter + u16(0)) +
               tag(26, bytes([6]) + u16(1) + u16(104) + matrix(2000, 2000)) + tag(1))))
+button2_filter_overflow = (bytes([0x1f]) + u16(1) + u16(1) + matrix(0, 0) + bytes([33]))
+(out/'button2-filter-overflow-demo.swf').write_bytes(
+    swf(movie(tag(32, square()) +
+              tag(34, u16(105) + bytes([0]) + u16(len(button2_filter_overflow)) +
+                  button2_filter_overflow + u16(0)) +
+              tag(26, bytes([6]) + u16(1) + u16(105) + matrix(2000, 2000)) + tag(1))))
 # A producer-specific truncated tail must not discard a valid preceding state.
 button2_partial_tail = (tag(34, u16(102) + bytes([0]) +
                              u16(len(button2_state_record) + 1) +
