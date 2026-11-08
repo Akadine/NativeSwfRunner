@@ -682,18 +682,21 @@ static llvm::Function *lower(const Abc &a, const Body &body, llvm::Module &mod,
             case 0x93:
                 push(ir.CreateFSub(pop(), constant(1)));
                 break;
+            case 0x9a:
             case 0x9b:
             case 0x9c:
             case 0x9d:
+            case 0x9e:
+            case 0x9f:
             case 0xa0:
             case 0xa1:
             case 0xa2:
             case 0xa3:
             case 0xa4: {
                 auto rhs = pop(), lhs = pop();
-                if (op == 0xa0)
+                if (op == 0x9a || op == 0x9e || op == 0xa0)
                     push(ir.CreateFAdd(lhs, rhs));
-                else if (op == 0x9b || op == 0xa1)
+                else if (op == 0x9b || op == 0xa1 || op == 0x9f)
                     push(ir.CreateFSub(lhs, rhs));
                 else if (op == 0x9c || op == 0xa2)
                     push(ir.CreateFMul(lhs, rhs));
@@ -819,14 +822,16 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
                 // offsets, so route opcode 0x10 methods there rather than
                 // rejecting otherwise valid Bubble Tanks control flow.
                 const auto interpretedOpcode =
-                    reason.contains("Unsupported opcode 0x9a") ||
-                    reason.contains("Unsupported interpreted opcode 0x9a") ||
                     reason.contains("Unsupported opcode 0x9b") ||
                     reason.contains("Unsupported interpreted opcode 0x9b") ||
                     reason.contains("Unsupported opcode 0x9c") ||
                     reason.contains("Unsupported interpreted opcode 0x9c") ||
                     reason.contains("Unsupported opcode 0x9d") ||
                     reason.contains("Unsupported interpreted opcode 0x9d") ||
+                    reason.contains("Unsupported opcode 0x9e") ||
+                    reason.contains("Unsupported interpreted opcode 0x9e") ||
+                    reason.contains("Unsupported opcode 0x9f") ||
+                    reason.contains("Unsupported interpreted opcode 0x9f") ||
                     reason.contains("Unsupported opcode 0x10") ||
                     reason.contains("Unsupported interpreted opcode 0x10") ||
                     reason.contains("Unsupported opcode 0x12") ||
