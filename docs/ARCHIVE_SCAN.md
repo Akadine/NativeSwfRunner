@@ -61,3 +61,9 @@ probes remain common in the external archive.
 Counts vary with timeout and worker scheduling. These figures are a compatibility
 baseline, not a claim that the archive is legally redistributable or that
 `playable` means fully interactive. Re-run the scan after runtime changes.
+
+A current 120-file symlinked sample produced 37 playable, 14 timeline-only,
+27 inspect-error, and 42 timeout results. The sample no longer reported the
+previous tag 25/93, bitmap-stroke, nested-sprite-background, or reserved
+PlaceObject3 diagnostics. Producer-specific button filter kinds remain the
+dominant button warning and are the next focused recovery target.
