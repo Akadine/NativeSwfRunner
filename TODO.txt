@@ -15,6 +15,7 @@ Verified baseline
 [x] DefineText fallback is complete for embedded glyph mapping, font identity, colors, font heights, offsets, per-glyph advances, and bounded missing-glyph outlines; CSM/font alignment metadata is retained for future backend-specific layout.
 [x] ClipAction/Button2 decoding preserves raw condition flags and key codes, retries producer-specific offsets, and dispatches lifecycle, keyboard, rollover, press, and release aliases through logger-backed paths.
 [x] Button2 state-specific action dispatch is covered by a generated fixture with distinct press and release handlers and deterministic timeline transitions.
+[x] Button2 pointer capture retains the pressed target through an outside release and persists the bounded target in save-state data.
 [x] Startup inspection and session initialization use lazy bounded probing: 256 methods maximum and 100,000 interpreter instructions per method, with context-dependent callbacks deferred.
 [x] Save states restore session/timeline settings, AVM heaps/display state, timers, pending events, input, random state, event targets, editable text, and sound metadata.
 [x] Audio covers PCM/WAV, MP3 handoff, ADPCM conversion, concurrent channels/transforms, streamed metadata, supported Nellymoser/Speex backends, deterministic WAV fallback, and codec diagnostics; FLAC/MIDI remain deferred.
@@ -67,7 +68,7 @@ Remaining runtime work
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
 [x] Wire the opt-in bounded resolver backend into URLLoader, URLStream, and Loader while preserving local-first behavior and explicit offline diagnostics.
 [x] Verify the refreshed archive after the completed DefineText fallback and style work; the bounded pass remains at 140 playable, 750 timeline-only, 2,190 inspect-error, and 1,212 timeout results.
-[ ] Complete remaining Button2 state and script behavior identified by the refreshed archive diagnostics (740 partial-button files).
+[ ] Complete remaining producer-specific Button2 state and script behavior identified by the refreshed archive diagnostics (740 partial-button files), beyond decoded conditions and pointer capture.
 [x] Harden ClipAction and button-action decoding for producer-specific condition masks; the fresh scan reported 0 explicit ClipAction decode failures (the remaining 722 partial-button diagnostics are broader behavior coverage, not condition decoding).
 [x] Add bounded interpolation for morph bitmap/gradient styles mixed with additional fills, selecting bitmap palettes only for matching edge styles and falling back to interpolated colors for other fills.
 [x] Diagnose and recover incomplete morph edge streams with a bounded 64-byte resynchronization window, without treating valid bounds as a full render.

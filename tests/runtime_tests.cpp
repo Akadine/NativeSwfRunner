@@ -3193,7 +3193,7 @@ int main(int argc, char **argv) {
         s.enqueueInput({"mouse", 110, 110, true});
         s.advance(0.0);
         check(s.tick == 1, "DefineButton2 press action did not advance the timeline");
-        s.enqueueInput({"mouse", 110, 110, false});
+        s.enqueueInput({"mouse", 10, 10, false});
         s.advance(0.0);
         check(s.tick == 0, "DefineButton2 release action did not reverse the timeline");
         bool badBitmap = false;

@@ -221,6 +221,8 @@ void Session::open(const QString &path) {
     // or queued events across an open, since that would suppress the first
     // button transition in the new movie and deliver stale launcher input.
     pointerPressed = false;
+    pointerButtonTarget = 0;
+    pressedButtonTarget = 0;
     input.clear();
     avm1Globals.clear();
     avm1Globals.insert(QStringLiteral("ACTIVATED"), true);
@@ -288,6 +290,8 @@ void Session::close() {
     pauseReason = PauseReason::Startup;
     playable = false;
     pointerPressed = false;
+    pointerButtonTarget = 0;
+    pressedButtonTarget = 0;
     avm1Globals.clear();
     timelineSoundEvents.clear();
 }
@@ -619,18 +623,25 @@ void Session::advance(double seconds) {
                            " listeners");
             if (pointerEvent && movie && event.type == "mouse") {
                 const bool transition = event.pressed != pointerPressed;
-                if (transition)
+                if (transition) {
                     pointerPressed = event.pressed;
+                    if (event.pressed)
+                        pressedButtonTarget = buttonTarget;
+                }
                 const bool trigger = transition;
                 if (trigger) {
                     const auto buttonMask = event.pressed ? 8u : 4u;
+                    const auto actionTarget = event.pressed
+                                                  ? buttonTarget
+                                                  : (pressedButtonTarget ? pressedButtonTarget
+                                                                          : buttonTarget);
                     for (auto it = movie->buttonSounds.cbegin();
                          it != movie->buttonSounds.cend(); ++it)
-                        if (!buttonTarget || it.key() == buttonTarget)
-                        queueButtonSounds(it.key(), event.pressed ? 0 : 2);
+                        if (!actionTarget || it.key() == actionTarget)
+                            queueButtonSounds(it.key(), event.pressed ? 0 : 2);
                     for (auto it = movie->buttonActionSets.cbegin();
                          it != movie->buttonActionSets.cend(); ++it) {
-                        if (buttonTarget && it.key() != buttonTarget)
+                        if (actionTarget && it.key() != actionTarget)
                             continue;
                         for (const auto &set : it.value()) {
                             if (!buttonConditionMatches(set, buttonMask) ||
@@ -644,6 +655,8 @@ void Session::advance(double seconds) {
                             break;
                         }
                     }
+                    if (!event.pressed)
+                        pressedButtonTarget = 0;
                 }
             }
             if (movie) {
@@ -757,6 +770,7 @@ void Session::save(const QString &path) const {
                       {"height", resolution.height()},
                       {"focused", focused},
                       {"pointerPressed", pointerPressed},
+                      {"pressedButtonTarget", int(pressedButtonTarget)},
                       {"paused", paused}};
     QJsonArray inputState;
     for (const auto &event : input)
@@ -831,6 +845,9 @@ void Session::restore(const QString &path) {
     restored.resolution = {width, height};
     restored.focused = o["focused"].isBool() ? o["focused"].toBool() : true;
     restored.pointerPressed = o["pointerPressed"].isBool() ? o["pointerPressed"].toBool() : false;
+    const auto pressedTarget = o.value("pressedButtonTarget").toInt();
+    if (pressedTarget >= 0 && pressedTarget <= 65535)
+        restored.pressedButtonTarget = uint16_t(pressedTarget);
     restored.paused = o["paused"].toBool();
     restored.movie->restoreEditableTextState(o.value("editableText").toObject());
     const auto editableTarget = o.value("editableTextTarget").toInt();
