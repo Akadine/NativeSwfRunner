@@ -1907,6 +1907,9 @@ int main(int argc, char **argv) {
             QByteArray::fromHex("24013648"), // li16
             QByteArray::fromHex("24013748"), // li32
             QByteArray::fromHex("240124013c48"), // si32
+            QByteArray::fromHex("20b20048"), // istype with null value
+            QByteArray::fromHex("20e80048"), // wide istype
+            QByteArray::fromHex("2020b148"), // instanceof
             QByteArray::fromHex("24012402a7242a48"), // urshift
             QByteArray::fromHex("d0f52947") // verifypass compatibility marker
         };

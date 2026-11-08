@@ -3992,6 +3992,48 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                     AvmValue(std::nullptr_t{}) : value);
                 break;
             }
+            case 0xb2:   // istype
+            case 0xe8: { // istype (wide opcode spelling)
+                Reader reader(body.code.mid(pc));
+                const auto index = reader.var();
+                pc += reader.pos;
+                const auto value = pop();
+                bool matches = false;
+                if (index < abc.names.size()) {
+                    const auto typeName = avmPropertyName(abc.names[index]);
+                    if (const auto object = std::get_if<AvmObjectPtr>(&value); object && *object)
+                        matches = (*object)->type() && (*object)->type()->inherits(typeName);
+                }
+                stack.emplace_back(matches);
+                break;
+            }
+            case 0xb3:   // istypelate
+            case 0xe9: { // istypelate (wide opcode spelling)
+                const auto type = pop();
+                const auto value = pop();
+                bool matches = false;
+                if (const auto typeObject = std::get_if<AvmObjectPtr>(&type);
+                    typeObject && *typeObject) {
+                    const auto typeName = avmString((*typeObject)->get("name"));
+                    if (const auto object = std::get_if<AvmObjectPtr>(&value); object && *object)
+                        matches = (*object)->type() && (*object)->type()->inherits(typeName);
+                }
+                stack.emplace_back(matches);
+                break;
+            }
+            case 0xb1: { // instanceof
+                const auto type = pop();
+                const auto value = pop();
+                bool matches = false;
+                if (const auto typeObject = std::get_if<AvmObjectPtr>(&type);
+                    typeObject && *typeObject) {
+                    const auto typeName = avmString((*typeObject)->get("name"));
+                    if (const auto object = std::get_if<AvmObjectPtr>(&value); object && *object)
+                        matches = (*object)->type() && (*object)->type()->inherits(typeName);
+                }
+                stack.emplace_back(matches);
+                break;
+            }
             case 0x80:   // coerce
             case 0x86: { // astype
                 Reader coercionReader(body.code.mid(pc));
@@ -4196,7 +4238,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 stack.emplace_back(lhs.index() == rhs.index() && avmString(lhs) == avmString(rhs));
                 break;
             }
-            case 0xae: { // in
+            case 0xae:   // in
+            case 0xea: { // in (wide opcode spelling)
                 const auto objectValue = pop();
                 const auto name = avmString(pop());
                 const auto object = std::get_if<AvmObjectPtr>(&objectValue);
