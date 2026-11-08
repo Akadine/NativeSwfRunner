@@ -23,7 +23,7 @@ The current local archive snapshot contains 4,589 SWFs:
 | Timeout | 934 |
 
 The latest 1.5-second scan included one rejected method in one file for a malformed
-variable integer. Exception-bearing methods and comparison-branch opcode 0x13 methods
+variable integer (the decoder now reports its offending byte offset). Exception-bearing methods and comparison-branch opcode 0x13 methods
 now route through the bounded interpreter and no longer appear as rejects. It also found no explicit
 ClipAction decode failures; 753 files still report the broader partial-button
 capability diagnostic.

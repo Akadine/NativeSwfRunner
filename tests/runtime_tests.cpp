@@ -5,6 +5,7 @@
 #include "filter.h"
 #include "library.h"
 #include "logger.h"
+#include "reader.h"
 #include "session.h"
 #include "timer.h"
 #include <QApplication>
@@ -32,6 +33,18 @@ int main(int argc, char **argv) {
     try {
         if (argc != 2)
             return 2;
+        {
+            nsr::Reader malformed(QByteArray::fromHex("ffffffff7f"));
+            bool rejected = false;
+            try {
+                malformed.var();
+            } catch (const std::exception &error) {
+                rejected = QString::fromUtf8(error.what()).contains("Oversized variable integer") &&
+                           QString::fromUtf8(error.what()).contains("byte 4");
+            }
+            check(rejected && malformed.pos == 5,
+                  "Oversized variable integer was not bounded and classified");
+        }
         {
             const auto candidates = nsr::AssetResolver::plan(
                 "https://game.example/assets/config.json", "/tmp/movie");

@@ -11,6 +11,7 @@ Verified baseline
 [x] AVM1/AVM2 provide bounded interpreter coverage for control flow, calls, scopes, traits, exceptions, events, timers, collections, JSON/XML, display APIs, numeric/conversion/comparison operations, callbacks, and offline navigation/network/timeline actions.
 [x] Native compilation handles valid numeric methods; interpreted fallback covers object/void signatures, documented edge opcodes, debug markers, domain memory, Dictionary/property operations, and producer aliases including `declocal_i`/`declocal`.
 [x] AVM2 `checkfilter` producer opcode `0x8a` is treated as a bounded stack-preserving compatibility marker with interpreter fallback coverage.
+[x] Variable-length integer decoding rejects oversized encodings at the fifth byte with an explicit offset, preserving parser bounds and diagnostics.
 [x] Display-list behavior covers nested sprites, buttons, hit testing, state transitions, ClipAction/Button2 conditions, text editing, focus/selection, Tab traversal, Unicode input, field flags, and local asset loading.
 [x] DefineText fallback is complete for embedded glyph mapping, font identity, colors, font heights, offsets, per-glyph advances, and bounded missing-glyph outlines; CSM/font alignment metadata is retained for future backend-specific layout.
 [x] ClipAction/Button2 decoding preserves raw condition flags and key codes, retries producer-specific offsets, and dispatches lifecycle, keyboard, rollover, press, and release aliases through logger-backed paths.
@@ -49,7 +50,7 @@ Verified baseline
 
 Archive scan findings (4,589 local SWFs)
 ----------------------------------------
-[x] Latest bounded scan of the complete local archive: 4,589 files yielded 236 playable, 904 timeline-only, 2,515 inspect-error, and 934 timeout results; 1 rejected AVM2 method remains in one file for a malformed variable integer. Exception-bearing methods and comparison branch opcode 0x13 methods now route through the interpreter. This used a 1.5-second per-file timeout and 16 workers; counts vary with scheduling.
+[x] Latest bounded scan of the complete local archive: 4,589 files yielded 236 playable, 904 timeline-only, 2,515 inspect-error, and 934 timeout results; 1 rejected AVM2 method remains in one file for a malformed variable integer; the bounded decoder reports the offending byte offset. Exception-bearing methods and comparison branch opcode 0x13 methods now route through the interpreter. This used a 1.5-second per-file timeout and 16 workers; counts vary with scheduling.
 [x] Dominant inspect failures remain malformed or truncated external inputs, including invalid SWF headers and truncated binary data; these are source-file failures rather than runtime blockers.
 [x] The latest scan identifies morph/static-text fallback and partial button behavior (753 files) as the largest current diagnostics; 27 startup-probe diagnostics remain and the 1.5-second bounded pass timed out on 934 files. The only remaining rejected-method diagnostic is an explicit malformed variable integer in z-rox; opcode 0x13 no longer rejects methods.
 [x] The rejected-method/opcode matrix is retained in scanner diagnostics; remaining rejects are kept explicit for operand-stack underflows and producer-specific or undefined opcode bytes.
@@ -104,6 +105,7 @@ Remaining test work
 [x] Verify per-glyph advance spacing and retained CSM/alignment metadata through the embedded-font and timeline-metadata fixtures.
 [x] Add positive and negative Button2 fixtures covering state-specific script actions, condition masks, and state transitions.
 [x] Add AVM2 regression coverage for exception-bearing object methods and comparison-branch opcode 0x13 interpreter fallback.
+[x] Add a malformed variable-integer regression proving oversized encodings are rejected at a bounded byte offset.
 
 Quality of life work
 --------------------
@@ -129,7 +131,7 @@ Follow these instructions each run:
 
 Next Step
 ---------
-The next runtime target is to classify and safely recover the remaining malformed variable-integer diagnostic without weakening parser bounds, with a focused regression fixture.
+The next runtime target is to refresh the archive after the bounded malformed-integer classification, then address the next largest actionable SWF or AVM2 diagnostic.
 
 Validation command
 ------------------

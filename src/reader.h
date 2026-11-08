@@ -45,7 +45,7 @@ struct Reader {
         for (unsigned i = 0; i < 5; ++i) {
             auto b = u8();
             if (i == 4 && (b & (width == 30 ? 0xfc : 0xf0)))
-                fail("Oversized variable integer");
+                fail("Oversized variable integer at byte " + QString::number(pos - 1));
             v |= uint32_t(b & 127) << (7 * i);
             if (!(b & 128))
                 return v;
