@@ -2881,7 +2881,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         result = avmJsonParse(avmString(args.front()));
                     else if (property == "stringify" && !args.empty())
                         result = avmJsonStringify(args.front());
-                    if (op == 0x46)
+                    if (op == 0x46 || op == 0x4c)
                         stack.push_back(std::move(result));
                     break;
                 }
@@ -2901,7 +2901,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         result = start > 0 ? xml.mid(start, (end > start ? end : xml.size()) - start)
                                            : QString();
                     }
-                    if (op == 0x46)
+                    if (op == 0x46 || op == 0x4c)
                         stack.push_back(std::move(result));
                     break;
                 }
@@ -2926,6 +2926,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 break;
             }
             case 0x46:   // callproperty
+            case 0x4c:   // callproplex (local object stack contract)
             case 0x4f: { // callpropvoid
                 Reader reader(body.code.mid(pc));
                 const auto index = reader.var();
@@ -3001,21 +3002,21 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         result = string->mid(start, property == "substr" ? length : length);
                     }
                     if (!std::holds_alternative<std::monostate>(result)) {
-                        if (op == 0x46)
+                        if (op == 0x46 || op == 0x4c)
                             stack.push_back(std::move(result));
                         break;
                     }
                 }
                 if (const auto number = std::get_if<double>(&receiver)) {
                     if (property == "toString") {
-                        if (op == 0x46)
+                        if (op == 0x46 || op == 0x4c)
                             stack.emplace_back(QString::number(*number, 'g', 15));
                         break;
                     }
                     if (property == "toFixed") {
                         const auto digits =
                             args.empty() ? 0 : std::clamp(int(avmNumber(args[0])), 0, 20);
-                        if (op == 0x46)
+                        if (op == 0x46 || op == 0x4c)
                             stack.emplace_back(QString::number(*number, 'f', digits));
                         break;
                     }
@@ -3031,12 +3032,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         copy->set("level", (*object)->get("level"));
                         copy->set("status", (*object)->get("status"));
                         copy->set("__statusEvent", true);
-                        if (op == 0x46)
+                        if (op == 0x46 || op == 0x4c)
                             stack.emplace_back(std::move(copy));
                         break;
                     }
                     if (property == "toString") {
-                        if (op == 0x46)
+                        if (op == 0x46 || op == 0x4c)
                             stack.emplace_back(avmString((*object)->get("type")) + " " +
                                                avmString((*object)->get("code")) + " " +
                                                avmString((*object)->get("level")));
@@ -3052,7 +3053,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                          QUrl::toPercentEncoding(avmString((*object)->get(name))));
                     }
                     std::sort(fields.begin(), fields.end());
-                    if (op == 0x46)
+                    if (op == 0x46 || op == 0x4c)
                         stack.emplace_back(fields.join('&'));
                     break;
                 }
@@ -3495,7 +3496,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     }
                 } else
                     result = invokeAvmCall((*object)->get(property), args);
-                if (op == 0x46)
+                if (op == 0x46 || op == 0x4c)
                     stack.push_back(std::move(result));
                 break;
             }

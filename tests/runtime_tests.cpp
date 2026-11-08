@@ -610,6 +610,9 @@ int main(int argc, char **argv) {
             nsr::Avm2Interpreter dispatcher(dispatchAbc);
             check(nsr::avmNumber(dispatcher.run(dispatch, {object})) == 5.,
                   "AVM2 callproperty opcode failed");
+            dispatch.code = QByteArray::fromHex("d1240224034c010248");
+            check(nsr::avmNumber(dispatcher.run(dispatch, {object})) == 5.,
+                  "AVM2 callproplex opcode failed");
             auto mathAbc = abc;
             mathAbc.names.resize(3);
             mathAbc.names[1] = "Math";
