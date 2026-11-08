@@ -281,7 +281,7 @@ static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool b
                 return records;
             }
             if (r.remaining() < 4)
-                return {};
+                return records;
             ButtonRecord record;
             record.stateFlags = flags;
             record.characterId = r.u16();
@@ -296,7 +296,7 @@ static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool b
                 // not apply the filter to the button artwork.
                 const auto count = r.u8();
                 if (count > 32)
-                    return {};
+                    return records;
                 for (uint8_t filter = 0; filter < count; ++filter) {
                     const auto kind = r.u8();
                     qsizetype bytes = 0;
@@ -309,29 +309,29 @@ static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool b
                     else if (kind == 4 || kind == 5) {
                         const auto colors = r.u8();
                         if (colors > 32)
-                            return {};
+                            return records;
                         bytes = 22 + qsizetype(colors) * 5;
                     } else if (kind == 6) {
                         const auto columns = r.u8();
                         const auto rows = r.u8();
                         if (!columns || !rows || columns > 16 || rows > 16)
-                            return {};
+                            return records;
                         bytes = 15 + qsizetype(columns) * rows * 4;
                     } else if (kind == 7)
                         bytes = 80; // color matrix
                     else
-                        return {};
+                        return records;
                     r.take(bytes);
                 }
             }
             records.push_back(record);
             if (records.size() >= 256)
-                return {};
+                return records;
         }
     } catch (const std::exception &error) {
         Logger::global().scoped("movie.button").warn(
             std::string("button record decode rejected: ") + error.what());
-        return {};
+        return records;
     }
     return button2 ? records : QVector<ButtonRecord>{};
 }

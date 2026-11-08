@@ -532,6 +532,11 @@ button2_filter_demo = (tag(32, square()) +
                            button2_filter_record + u16(0)) +
                        tag(26, bytes([6]) + u16(1) + u16(101) + matrix(2000, 2000)) + tag(1))
 (out/'button2-filter-record-demo.swf').write_bytes(swf(movie(button2_filter_demo)))
+# A producer-specific truncated tail must not discard a valid preceding state.
+button2_partial_tail = (tag(34, u16(102) + bytes([0]) +
+                             u16(len(button2_state_record) + 1) +
+                             button2_state_record + bytes([0xff])) + tag(1))
+(out/'button2-partial-tail-demo.swf').write_bytes(swf(movie(button2_partial_tail)))
 # Button2 rollover/rollout actions exercise hover transitions independently of
 # press capture. Entering the hit area advances; leaving it goes back one frame.
 button2_hover_actions = (u16(100) + bytes([0]) + u16(len(button2_state_record)) +
