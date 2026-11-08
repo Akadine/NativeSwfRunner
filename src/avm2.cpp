@@ -2403,7 +2403,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 stack.emplace_back(0.);
                 break;
             }
-            case 0x5b: { // deldescendants: display-tree descendant deletion is deferred
+            case 0x59: { // getdescendants: display-tree descendant lookup is deferred
                 Reader reader(body.code.mid(pc));
                 reader.var();
                 pc += reader.pos;
@@ -2881,6 +2881,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             case 0xd8: // getglobalscope (wide opcode spelling)
                 stack.emplace_back(global);
                 break;
+        case 0x5b:   // findpropglobalstrict
+        case 0x5c:   // findpropglobal
         case 0x5d:   // findpropstrict
         case 0x5e: { // findproperty
                 Reader reader(body.code.mid(pc));
