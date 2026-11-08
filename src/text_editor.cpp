@@ -4,12 +4,15 @@ namespace nsr {
 TextEditor::TextEditor(QString value)
     : text(std::move(value)), cursorPosition(text.size()), selectionAnchor(cursorPosition) {}
 void TextEditor::setValue(QString value) {
+    if (maxLength >= 0)
+        value = value.left(maxLength);
     text = std::move(value);
     cursorPosition = std::clamp(cursorPosition, 0, int(text.size()));
 }
 QJsonObject TextEditor::state() const {
     return {{"value", text}, {"cursor", cursorPosition}, {"insert", overwrite},
-            {"submission", submission}, {"submitOnEnter", submitOnEnter}};
+            {"submission", submission}, {"submitOnEnter", submitOnEnter},
+            {"maxLength", maxLength}};
 }
 void TextEditor::restoreState(const QJsonObject &state) {
     if (state.value("value").isString())
@@ -19,6 +22,8 @@ void TextEditor::restoreState(const QJsonObject &state) {
     overwrite = state.value("insert").toBool(false);
     submission = state.value("submission").toString();
     submitOnEnter = state.value("submitOnEnter").toBool(true);
+    maxLength = state.value("maxLength").toInt(maxLength);
+    setValue(text);
 }
 bool TextEditor::insertText(const QString &value) {
     if (value.isEmpty())
@@ -28,11 +33,16 @@ bool TextEditor::insertText(const QString &value) {
         text.remove(begin, std::abs(selectionAnchor - cursorPosition));
         cursorPosition = begin;
     }
+    auto inserted = value;
+    if (maxLength >= 0)
+        inserted = inserted.left(std::max(0, maxLength - int(text.size())));
+    if (inserted.isEmpty())
+        return false;
     if (overwrite && cursorPosition < int(text.size()))
-        text.replace(cursorPosition, std::min(value.size(), text.size() - cursorPosition), value);
+        text.replace(cursorPosition, std::min(inserted.size(), text.size() - cursorPosition), inserted);
     else
-        text.insert(cursorPosition, value);
-    cursorPosition += value.size();
+        text.insert(cursorPosition, inserted);
+    cursorPosition += inserted.size();
     selectionAnchor = cursorPosition;
     return true;
 }
@@ -74,7 +84,8 @@ bool TextEditor::handleKey(int key, int modifiers) {
             text.remove(begin, std::abs(selectionAnchor - cursorPosition));
             cursorPosition = begin;
             text.insert(cursorPosition, ch);
-        } else if (overwrite && cursorPosition < int(text.size())) text[cursorPosition] = ch;
+        } else if (maxLength >= 0 && text.size() >= maxLength) return false;
+        else if (overwrite && cursorPosition < int(text.size())) text[cursorPosition] = ch;
         else text.insert(cursorPosition, ch);
         ++cursorPosition;
     } else return false;

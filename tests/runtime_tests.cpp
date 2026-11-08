@@ -2878,6 +2878,19 @@ int main(int argc, char **argv) {
         s.advance(0.0);
         check(s.movie->textContent.value(33) == "FirstX",
               "Keyboard input did not follow the focused editable field");
+        s.open(dir + "/edit-text-flags-demo.swf");
+        check(s.movie->editableTextPassword.value(35) && s.movie->editableTextReadOnly.value(36) &&
+                  s.movie->editableTextMaxLength.value(36) == 3 &&
+                  s.movie->editableTextDisplayValue(35).count(QChar(0x2022)) == 6,
+              "DefineEditText password/read-only/max-length flags were not retained");
+        s.movie->setEditableTextTarget(36);
+        check(!s.movie->applyEditableText("X"), "Read-only EditText accepted text input");
+        s.movie->setEditableTextTarget(35);
+        check(s.movie->applyEditableText("X"), "Password EditText rejected text input");
+        check(s.movie->editableTextDisplayValue(35).count(QChar(0x2022)) == 7,
+              "Password EditText display value was not masked");
+        check(!s.movie->render(0, {650, 550}).isNull(),
+              "Password EditText fixture did not render");
         s.open(dir + "/event-display-demo.swf");
         check(s.movie->buttonActionRecords.value(40).size() == 1 &&
                   !s.movie->render(0, {650, 550}).isNull(),

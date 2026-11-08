@@ -103,6 +103,7 @@ struct Movie {
     void restoreEditableTextState(const QJsonObject &state);
     uint16_t editableTextAtPoint(uint64_t tick, QPointF point, QSize size) const;
     bool focusEditableText(uint64_t tick, bool backwards = false) const;
+    QString editableTextDisplayValue(uint16_t id) const;
     void setEditableTextTarget(uint16_t id) const { editableTextTarget = id; }
     uint16_t editableTextTargetId() const { return editableTextTarget; }
     QString path;
@@ -123,6 +124,9 @@ struct Movie {
     QSet<uint16_t> editableTextAssets;
     QMap<uint16_t, QRectF> editableTextBounds;
     QMap<uint16_t, bool> editableTextMultiline;
+    QMap<uint16_t, bool> editableTextReadOnly;
+    QMap<uint16_t, bool> editableTextPassword;
+    QMap<uint16_t, int> editableTextMaxLength;
     QMap<uint16_t, TextEditor> editableTextEditors;
     mutable uint16_t editableTextTarget = 0;
     QMap<uint16_t, QString> fontNames;

@@ -781,6 +781,8 @@ bool Movie::applyEditableKey(int key, int modifiers) {
     const auto id = editableTextTarget && editableTextAssets.contains(editableTextTarget)
                         ? editableTextTarget
                         : *editableTextAssets.cbegin();
+    if (editableTextReadOnly.value(id, false))
+        return false;
     auto editor = editableTextEditors.find(id);
     if (editor == editableTextEditors.end())
         return false;
@@ -797,6 +799,8 @@ bool Movie::applyEditableText(const QString &value) {
     const auto id = editableTextTarget && editableTextAssets.contains(editableTextTarget)
                         ? editableTextTarget
                         : *editableTextAssets.cbegin();
+    if (editableTextReadOnly.value(id, false))
+        return false;
     auto editor = editableTextEditors.find(id);
     if (editor == editableTextEditors.end() || !editor->insertText(value))
         return false;
@@ -887,6 +891,17 @@ bool Movie::focusEditableText(uint64_t tick, bool backwards) const {
                       : (index + 1) % order.size();
     editableTextTarget = order.at(index);
     return true;
+}
+
+QString Movie::editableTextDisplayValue(uint16_t id) const {
+    const auto value = textContent.value(id);
+    if (!editableTextPassword.value(id, false))
+        return value;
+    QString masked;
+    masked.reserve(value.size());
+    for (const auto ch : value)
+        masked.append(ch == '\n' || ch == '\r' ? ch : QChar(0x2022));
+    return masked;
 }
 
 Timeline Movie::parseTags(Reader &r, unsigned recursion) {
@@ -1666,7 +1681,11 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 } catch (const std::exception &e) {
                     warning(QString("EditText %1 bounds decode failed: %2").arg(id).arg(e.what()));
                 }
-                editableTextMultiline.insert(id, (editFlags & (0x2000u | 0x20u)) != 0);
+                editableTextMultiline.insert(id, (editFlags & (0x0004u | 0x20u)) != 0);
+                editableTextReadOnly.insert(id, (editFlags & 0x0010u) != 0);
+                editableTextPassword.insert(id, (editFlags & 0x0008u) != 0);
+                if ((editFlags & 0x0040u) != 0 && t.remaining() >= 2)
+                    editableTextMaxLength.insert(id, t.u16());
                 // DefineEditText stores its optional initial text as a
                 // NUL-terminated UTF-8 string near the end of the tag. Keep
                 // printable candidates so editable fields render useful
@@ -1688,6 +1707,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     textContent.insert(id, candidate);
                 editableTextEditors.insert(id, TextEditor(textContent.value(id)));
                 editableTextEditors[id].setSubmitOnEnter(!editableTextMultiline.value(id));
+                editableTextEditors[id].setMaxLength(editableTextMaxLength.value(id, -1));
             } else if (code == 11 || code == 33) {
                 QString candidate;
                 for (qsizetype start = 0; start < t.data.size();) {
@@ -2206,7 +2226,10 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                                   : QStringLiteral("%1 %2")
                                         .arg(kind.isEmpty() ? QStringLiteral("Flash asset") : kind)
                                         .arg(id);
-        const auto displayText = content.isEmpty() ? fallback : content;
+        const auto editableDisplay = kind == QStringLiteral("EditText")
+                                          ? editableTextDisplayValue(id)
+                                          : content;
+        const auto displayText = editableDisplay.isEmpty() ? fallback : editableDisplay;
         const auto fontId = textFontIds.value(id, 0);
         const auto embeddedPaths = fontGlyphPaths.value(fontId);
         const auto embeddedGlyphs = textGlyphs.value(id);
@@ -2236,9 +2259,9 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                     penX += advances[i] / 20.0;
             }
             p.drawPath(glyphRun);
-        } else if (isText && !content.isEmpty()) {
+        } else if (isText && !editableDisplay.isEmpty()) {
             QPainterPath glyphs;
-            const auto lines = content.split('\n');
+            const auto lines = editableDisplay.split('\n');
             for (int line = 0; line < lines.size(); ++line)
                 glyphs.addText(QPointF(6, 18 + line * 14), fallbackFont, lines[line]);
             p.drawPath(glyphs);

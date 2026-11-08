@@ -77,6 +77,7 @@ Verified baseline
 [x] Placed editable fields select a concrete keyboard target on mouse press; unplaced legacy fields retain deterministic first-field fallback.
 [x] DefineEditText multiline flags are retained; multiline fields insert a newline on Enter while single-line fields keep submission behavior, with fixture coverage.
 [x] DefineEditText Tab and Shift+Tab traversal follows placed field order and keeps keyboard edits on the focused field, with a two-field fixture.
+[x] DefineEditText password and read-only flags are enforced, password values are masked only at render time, and max-length fields bound text insertion with fixture coverage.
 
 Archive scan findings (2,124 local SWFs)
 --------------------------------------

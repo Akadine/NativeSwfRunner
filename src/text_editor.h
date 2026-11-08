@@ -15,6 +15,7 @@ class TextEditor {
     bool hasSelection() const { return selectionAnchor != cursorPosition; }
     void setValue(QString value);
     void setSubmitOnEnter(bool value) { submitOnEnter = value; }
+    void setMaxLength(int value) { maxLength = value; setValue(text); }
     QJsonObject state() const;
     void restoreState(const QJsonObject &state);
 
@@ -23,6 +24,7 @@ class TextEditor {
     int cursorPosition = 0;
     bool overwrite = false;
     bool submitOnEnter = true;
+    int maxLength = -1;
     int selectionAnchor = 0;
     QString submission;
 };

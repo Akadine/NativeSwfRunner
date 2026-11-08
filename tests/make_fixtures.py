@@ -526,6 +526,12 @@ edit_text_focus_demo = (tag(9, bytes([24, 34, 52])) +
                         tag(26, bytes([6]) + u16(1) + u16(33) + matrix(1000, 1000)) +
                         tag(26, bytes([6]) + u16(2) + u16(34) + matrix(3000, 1000)) + tag(1))
 (out/'edit-text-focus-demo.swf').write_bytes(swf(movie(edit_text_focus_demo)))
+edit_text_flags_demo = (tag(9, bytes([24, 34, 52])) +
+                        tag(37, u16(35) + rect(0, 1000, 0, 400) + u16(0x09) + b'Secret\0') +
+                        tag(37, u16(36) + rect(0, 1000, 0, 400) + u16(0x51) + u16(3) + b'Locked\0') +
+                        tag(26, bytes([6]) + u16(1) + u16(35) + matrix(1000, 1000)) +
+                        tag(26, bytes([6]) + u16(2) + u16(36) + matrix(3000, 1000)) + tag(1))
+(out/'edit-text-flags-demo.swf').write_bytes(swf(movie(edit_text_flags_demo)))
 # Embedded DefineFont2 outline plus a DefineText run that references glyph 0.
 # The glyph is a small closed triangle, encoded in the SWF shape bit stream;
 # this verifies that rendering does not require a host/system font.
