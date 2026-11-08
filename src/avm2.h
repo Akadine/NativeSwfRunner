@@ -1,6 +1,7 @@
 #pragma once
 
 #include "abc.h"
+#include "asset_resolver.h"
 #include "timer.h"
 #include <QHash>
 #include <QImage>
@@ -135,6 +136,8 @@ class Avm2Interpreter {
     void setNetworkFallbackEnabled(bool enabled) const { networkFallbackEnabled = enabled; }
     size_t nestedMovieCount() const { return nestedMovies.size(); }
     QVector<NestedMovieFrame> nestedMovieFrames(uint64_t tick, QSize size) const;
+    AssetResolveResult resolveNestedAsset(size_t index, const QString &requested,
+                                          AssetResolveOptions options = {}) const;
     std::optional<uint64_t> takeFrameRequest() const {
         auto request = requestedFrame;
         requestedFrame.reset();

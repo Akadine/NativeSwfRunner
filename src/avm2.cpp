@@ -1662,7 +1662,17 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                        : 0.;
                         }));
                         try {
-                            auto nested = Movie::loadBytes(resolved.data, path);
+                            // Preserve the actual resolved origin so nested relative resources
+                            // resolve beside the child SWF rather than beside the parent process.
+                            const auto nestedSource = [&]() {
+                                if (resolved.source == QStringLiteral("local")) {
+                                    return QDir::isAbsolutePath(path)
+                                               ? QFileInfo(path).absoluteFilePath()
+                                               : QDir(assetRoot).filePath(path);
+                                }
+                                return path;
+                            }();
+                            auto nested = Movie::loadBytes(resolved.data, nestedSource);
                             const auto nestedPtr = std::shared_ptr<Movie>(nested.release());
                             nestedMovies.push_back(nestedPtr);
                             nestedMoviePayloads.push_back(resolved.data);
@@ -4871,6 +4881,20 @@ QVector<NestedMovieFrame> Avm2Interpreter::nestedMovieFrames(uint64_t tick, QSiz
         return a.depth < b.depth;
     });
     return frames;
+}
+
+AssetResolveResult Avm2Interpreter::resolveNestedAsset(size_t index, const QString &requested,
+                                                      AssetResolveOptions options) const {
+    if (index >= size_t(nestedMovies.size()) || !nestedMovies[int(index)])
+        return {false, {}, {}, QStringLiteral("nested Movie index unavailable"), {}};
+    const auto source = nestedMovies[int(index)]->path;
+    const QUrl sourceUrl(source);
+    options.enforceAssetRoot = true;
+    if (sourceUrl.isValid() && (sourceUrl.scheme() == "http" || sourceUrl.scheme() == "https")) {
+        const auto resolved = sourceUrl.resolved(QUrl(requested)).toString();
+        return AssetResolver::resolve(resolved, {}, options);
+    }
+    return AssetResolver::resolve(requested, QFileInfo(source).absolutePath(), options);
 }
 
 } // namespace nsr

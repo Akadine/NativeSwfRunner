@@ -1408,6 +1408,14 @@ int main(int argc, char **argv) {
                       nestedFrames.front().depth == -4 &&
                       nestedFrames.front().clip.width() == 20.,
                   "Nested Loader placement and clipping state was not retained");
+            QFile nestedAsset(libraryRoot.path() + "/nested-data.txt");
+            check(nestedAsset.open(QIODevice::WriteOnly), "Cannot create nested asset fixture");
+            nestedAsset.write("nested asset");
+            nestedAsset.close();
+            const auto nestedAssetResult = localDisplayLoaderInterpreter.resolveNestedAsset(
+                0, "nested-data.txt");
+            check(nestedAssetResult.ok && nestedAssetResult.data == QByteArray("nested asset"),
+                  "Nested asset lookup did not use the retained Movie source root");
             const auto nestedState = localDisplayLoaderInterpreter.snapshot();
             nsr::avmCall(localDisplayLoader->get("unloadAndStop"), {});
             check(localDisplayLoaderInterpreter.nestedMovieCount() == 0,
