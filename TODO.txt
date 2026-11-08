@@ -18,6 +18,7 @@ Verified baseline
 [x] Button2 pointer capture retains the pressed target through an outside release and persists the bounded target in save-state data.
 [x] Button2 rollover and rollout handlers are dispatched from hit-area enter/leave transitions with deterministic timeline effects.
 [x] Button2 release conditions distinguish over-down-to-over-up from out-down-to-idle, so captured outside releases no longer run the wrong handler.
+[x] AVM2 `iftrue`/`iffalse` methods that native lowering cannot validate are retained through bounded interpreter fallback, with direct `iftrue` execution coverage.
 [x] Startup inspection and session initialization use lazy bounded probing: 256 methods maximum and 100,000 interpreter instructions per method, with context-dependent callbacks deferred.
 [x] Save states restore session/timeline settings, AVM heaps/display state, timers, pending events, input, random state, event targets, editable text, and sound metadata.
 [x] Audio covers PCM/WAV, MP3 handoff, ADPCM conversion, concurrent channels/transforms, streamed metadata, supported Nellymoser/Speex backends, deterministic WAV fallback, and codec diagnostics; FLAC/MIDI remain deferred.
@@ -66,7 +67,7 @@ Archive scan findings (4,292 local SWFs)
 Remaining runtime work
 ----------------------
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
-[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 4 rejected AVM2 methods in the latest scan.
+[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 4 rejected AVM2 methods in the last completed scan; iftrue/iffalse now route to the interpreter when native lowering cannot prove their branch contract. A fresh post-change rescan remains pending.
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
 [x] Wire the opt-in bounded resolver backend into URLLoader, URLStream, and Loader while preserving local-first behavior and explicit offline diagnostics.
 [x] Verify the refreshed archive after the completed DefineText fallback and style work; the bounded pass remains at 140 playable, 750 timeline-only, 2,190 inspect-error, and 1,212 timeout results.

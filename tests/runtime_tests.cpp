@@ -1971,6 +1971,15 @@ int main(int argc, char **argv) {
                   "Numeric branch interpreter failed");
         }
         {
+            nsr::Body conditional;
+            conditional.locals = 1;
+            conditional.maxStack = 1;
+            conditional.code = QByteArray::fromHex("2611000000242a48");
+            nsr::Avm2Interpreter interpreter(abc);
+            check(nsr::avmNumber(interpreter.run(conditional)) == 42.,
+                  "AVM2 iftrue interpreter fallback failed");
+        }
+        {
             auto switched = abc;
             // pushbyte 0; lookupswitch (default -> 0, case 0 -> 42).
             switched.bodies[1].code.clear();
