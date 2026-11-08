@@ -33,6 +33,7 @@ Verified baseline
 [x] Retained nested Movies preserve their resolved local or URL source origin for child-relative asset lookup; nested child frames are rendered from the session tick.
 [x] Nested child event dispatch is scoped to the retained child target, with logger-backed rejection diagnostics and source/hash provenance inspection.
 [x] Nested Movies with embedded ABC blocks receive independent bounded AVM2 heaps and startup scopes; child runtime snapshots restore with the parent state.
+[x] Nested child timelines advance with the session tick and emit scoped `enterFrame` and bounded `frameScript` notifications to their child runtimes and display targets.
 [x] URLLoader, URLStream, and Loader use AssetResolver for local-first loading and expose source/error diagnostics; network fallback remains opt-in through `NSR_ALLOW_NETWORK=1`.
 [x] PlaceObject3 metadata, filters, cache invalidation, class/image/blend ordering, AVM1 compatibility behavior, and front-end invalidation hooks are implemented.
 [x] Generated fixtures and runtime tests cover malformed/compressed resources, AVM1/AVM2, display/input/events/buttons/text/images/sound/filters/assets, morphs, save states, streamed payloads, and Bubble Tanks checkpoints.
@@ -53,7 +54,7 @@ Remaining runtime work
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 4 rejected AVM2 methods in the latest scan.
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
 [x] Wire the opt-in bounded resolver backend into URLLoader, URLStream, and Loader while preserving local-first behavior and explicit offline diagnostics.
-[ ] Execute nested child frame scripts and timeline listeners against their independent AVM2 state.
+[ ] Execute nested AVM1 frame action records inside the child scope while preserving the parent session state.
 [x] Harden ClipAction and button-action decoding for producer-specific condition masks; the fresh scan reported 0 explicit ClipAction decode failures (the remaining 722 partial-button diagnostics are broader behavior coverage, not condition decoding).
 [x] Add bounded interpolation for morph bitmap/gradient styles mixed with additional fills, selecting bitmap palettes only for matching edge styles and falling back to interpolated colors for other fills.
 [x] Diagnose and recover incomplete morph edge streams with a bounded 64-byte resynchronization window, without treating valid bounds as a full render.
@@ -75,6 +76,7 @@ Remaining test work
 [x] Add nested source-root asset lookup coverage and verify child-frame rendering accepts session tick advancement.
 [x] Add nested child event-scope and source/hash provenance regression coverage.
 [x] Add nested runtime-count, independent-state construction, and snapshot restoration coverage.
+[x] Add nested child first-frame listener and timeline-advance regression coverage.
 
 Quality of life work
 --------------------
@@ -100,8 +102,8 @@ Follow these instructions each run:
 
 Next Step
 ---------
-The next runtime target is executing nested child frame scripts and timeline
-listeners against their independent AVM2 state.
+The next runtime target is executing nested AVM1 frame action records inside
+the child scope without mutating the parent session state.
 
 Validation command
 ------------------

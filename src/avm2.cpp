@@ -1579,6 +1579,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 nestedMovies.clear();
                 nestedMoviePayloads.clear();
                 nestedRuntimes.clear();
+                nestedFrameTicks.clear();
                 return 0.;
             }));
             loader->set("unloadAndStop", AvmFunction([this, loader, info](const std::vector<double> &) {
@@ -1592,6 +1593,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 nestedMovies.clear();
                 nestedMoviePayloads.clear();
                 nestedRuntimes.clear();
+                nestedFrameTicks.clear();
                 return 0.;
             }));
             loader->set("loadBytes", AvmFunction([loader, info](const std::vector<double> &v) {
@@ -1692,6 +1694,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                 childRuntimes.push_back(std::move(childRuntime));
                             }
                             nestedRuntimes.push_back(std::move(childRuntimes));
+                            nestedFrameTicks.push_back(std::numeric_limits<uint64_t>::max());
                             content->set("nestedMovieIndex", double(nestedMovies.size() - 1));
                             content->set("nestedMovieReady", nestedPtr->complete);
                             content->set("nestedSummary", nestedPtr->summary());
@@ -4852,6 +4855,7 @@ void Avm2Interpreter::restoreSnapshot(const QJsonObject &snapshot) const {
         nestedMovies.clear();
         nestedMoviePayloads.clear();
         nestedRuntimes.clear();
+        nestedFrameTicks.clear();
         for (const auto &value : snapshot.value("nestedMovies").toArray()) {
             const auto object = value.toObject();
             const auto payload = QByteArray::fromBase64(object.value("payload").toString().toLatin1());
@@ -4880,6 +4884,7 @@ void Avm2Interpreter::restoreSnapshot(const QJsonObject &snapshot) const {
                     if (childRuntimes[i])
                         childRuntimes[i]->restoreSnapshot(runtimeSnapshots[i].toObject());
                 nestedRuntimes.push_back(std::move(childRuntimes));
+                nestedFrameTicks.push_back(std::numeric_limits<uint64_t>::max());
             } catch (...) {
                 Logger::global().scoped("loader").warn("nested Movie restore failed");
             }
@@ -4891,6 +4896,39 @@ void Avm2Interpreter::restoreSnapshot(const QJsonObject &snapshot) const {
 
 AvmValue Avm2Interpreter::globalProperty(const QString &name) const {
     return globalState ? globalState->get(name) : AvmValue(std::monostate{});
+}
+
+void Avm2Interpreter::advanceNestedTimelines(uint64_t tick) const {
+    auto logger = Logger::global().scoped("avm2.nested");
+    for (int index = 0; index < nestedMovies.size(); ++index) {
+        const auto &movie = nestedMovies[index];
+        if (!movie || movie->timeline.frames.empty())
+            continue;
+        const auto frame = tick % movie->timeline.frames.size();
+        if (index >= nestedFrameTicks.size())
+            nestedFrameTicks.resize(index + 1, std::numeric_limits<uint64_t>::max());
+        if (nestedFrameTicks[index] == frame)
+            continue;
+        nestedFrameTicks[index] = frame;
+        if (index < nestedRuntimes.size())
+            for (const auto &runtime : nestedRuntimes[index])
+                if (runtime)
+                    runtime->dispatchGlobalEvent("enterFrame", {double(frame)});
+        for (const auto &target : eventTargets)
+            if (target && int(avmNumber(target->get("nestedMovieIndex"))) == index)
+                target->dispatchEvent("enterFrame", {double(frame)});
+        const auto scripts = movie->frameScriptsAt(frame);
+        if (!scripts.isEmpty()) {
+            logger.debug("nested frame scripts observed: child=" + std::to_string(index) +
+                         " frame=" + std::to_string(frame) +
+                         " count=" + std::to_string(scripts.size()));
+            if (index < nestedRuntimes.size())
+                for (const auto &runtime : nestedRuntimes[index])
+                    if (runtime)
+                        runtime->dispatchGlobalEvent("frameScript", {double(frame),
+                                                                       double(scripts.size())});
+        }
+    }
 }
 
 QVector<NestedMovieFrame> Avm2Interpreter::nestedMovieFrames(uint64_t tick, QSize size) const {

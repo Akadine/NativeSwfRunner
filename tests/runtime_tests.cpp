@@ -1424,6 +1424,13 @@ int main(int argc, char **argv) {
             check(localDisplayLoaderInterpreter.dispatchNestedEvent(0, "childEvent") == 1 &&
                       nestedScopedEvent,
                   "Nested child event scope did not dispatch to its retained target");
+            bool nestedFrameEvent = false;
+            nestedContent->addEventListener("enterFrame", [&nestedFrameEvent](const std::vector<double> &) {
+                nestedFrameEvent = true;
+                return 0.;
+            });
+            localDisplayLoaderInterpreter.advanceNestedTimelines(0);
+            check(nestedFrameEvent, "Nested child timeline did not emit its first enterFrame event");
             const auto nestedProvenance = localDisplayLoaderInterpreter.nestedMovieProvenance(0);
             check(nestedProvenance.value("source").toString().endsWith("/nested.swf") &&
                       !nestedProvenance.value("sourceHash").toString().isEmpty() &&

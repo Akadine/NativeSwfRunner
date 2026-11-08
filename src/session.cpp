@@ -208,6 +208,9 @@ void Session::open(const QString &path) {
     // Commit only after parsing and compilation succeed. Old native code is then released.
     movie = std::move(next);
     avm2Runtimes = std::move(nextAvm2Runtimes);
+    for (const auto &runtime : avm2Runtimes)
+        if (runtime)
+            runtime->advanceNestedTimelines(0);
     timers.clear();
     compiler = std::move(jit);
     compilation = std::move(result);
@@ -677,6 +680,9 @@ void Session::advance(double seconds) {
     fractional -= frames;
     for (uint64_t frame = 0; frame < frames; ++frame) {
         ++tick;
+        for (const auto &runtime : avm2Runtimes)
+            if (runtime)
+                runtime->advanceNestedTimelines(tick);
         queueFrameSounds(tick);
         if (!runFrameScript(tick)) {
             paused = true;
