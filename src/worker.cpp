@@ -83,7 +83,7 @@ int runWorker(int argc, char **argv) {
                     {"width", 650},
                     {"height", 550}});
         const auto renderFrame = [&session, &out] {
-            QImage image = session.movie->render(session.tick, session.resolution);
+            QImage image = session.renderFrame(session.resolution);
             QByteArray encoded;
             QBuffer buffer(&encoded);
             buffer.open(QIODevice::WriteOnly);

@@ -3,6 +3,7 @@
 #include "abc.h"
 #include "timer.h"
 #include <QHash>
+#include <QImage>
 #include <QJsonObject>
 #include <QVector>
 #include <QStringList>
@@ -123,6 +124,7 @@ class Avm2Interpreter {
     void setAssetRoot(QString root) const;
     void setNetworkFallbackEnabled(bool enabled) const { networkFallbackEnabled = enabled; }
     size_t nestedMovieCount() const { return nestedMovies.size(); }
+    QVector<QImage> nestedMovieFrames(uint64_t tick, QSize size) const;
     std::optional<uint64_t> takeFrameRequest() const {
         auto request = requestedFrame;
         requestedFrame.reset();

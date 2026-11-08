@@ -659,7 +659,7 @@ class Window : public QMainWindow {
             if (session.playable || previewing)
                 canvas->present(
                     workerFrame.isNull()
-                        ? session.movie->render(session.tick, session.resolution, selected)
+                        ? session.renderFrame(session.resolution, selected)
                         : workerFrame);
             else
                 canvas->showMessage("This SWF needs Flash features that are not implemented "
@@ -815,7 +815,7 @@ int main(int argc, char **argv) {
             for (auto &diagnostic : s.compilation.diagnostics)
                 std::cout << "compile: " << diagnostic.toStdString() << '\n';
             if (argc >= 4) {
-                auto image = s.movie->render(0, {650, 550});
+                auto image = s.renderFrame({650, 550});
                 if (!image.save(QString::fromLocal8Bit(argv[3])))
                     fail("Failed to save inspection render");
             }
@@ -836,7 +836,7 @@ int main(int argc, char **argv) {
                 s.resume();
                 s.advance(1. / 50.);
                 if (s.movie)
-                    s.movie->render(s.tick, s.resolution);
+                    s.renderFrame(s.resolution);
             }
             const auto elapsed = timer.elapsed();
             std::cout << "Benchmark: " << frames << " frames in " << elapsed << " ms"

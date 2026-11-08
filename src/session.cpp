@@ -7,6 +7,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QPainter>
 #include <QJsonDocument>
 #include <QSaveFile>
 #include <cmath>
@@ -243,6 +244,23 @@ void Session::open(const QString &path) {
                 " interpreted=" + std::to_string(compilation.interpreted) +
                 " rejected=" + std::to_string(compilation.rejected) +
                 " avm2-startup=" + std::to_string(avm2Probed));
+}
+
+QImage Session::renderFrame(QSize size, int asset) const {
+    if (!movie)
+        return {};
+    auto frame = movie->render(tick, size, asset);
+    if (asset >= 0 || frame.isNull())
+        return frame;
+    QPainter painter(&frame);
+    for (const auto &runtime : avm2Runtimes) {
+        if (!runtime)
+            continue;
+        for (const auto &nested : runtime->nestedMovieFrames(tick, size))
+            if (!nested.isNull())
+                painter.drawImage(frame.rect(), nested);
+    }
+    return frame;
 }
 void Session::close() {
     Logger::global().scoped("session").debug("closing session");

@@ -3,6 +3,7 @@
 #include "movie.h"
 #include "timer.h"
 #include <QJsonObject>
+#include <QImage>
 #include <deque>
 namespace nsr {
 struct InputEvent {
@@ -35,6 +36,7 @@ class Session {
     QString capabilityState() const;
     void open(const QString &path);
     void close();
+    QImage renderFrame(QSize size, int asset = -1) const;
     void advance(double seconds);
     bool gotoLabel(const QString &label, bool play = false);
     void enqueueInput(InputEvent event) {
