@@ -11,7 +11,7 @@ Verified baseline
 [x] Valid numeric AVM2 methods use native compilation; unsupported signatures/opcodes retain interpreted fallback and explicit diagnostics.
 [x] Display-list, hit-testing, pointer/keyboard input, focus, selection, Tab traversal, Unicode text, ClipAction, Button2 conditions, state transitions, pointer capture, keyboard visuals, and save-state restoration are implemented.
 [x] DefineText and DefineEditText render through embedded outlines, bounded synthetic outlines, or host-font fallback; text styling, spacing, offsets, font identity, editing flags, input, submission, and persistence are covered.
-[x] Button records recover producer variants including missing terminators, zero action offsets, under-reported Button2 record regions, and filter-list failures; unsupported filter payloads remain opaque.
+[x] Button records recover producer variants including missing terminators, zero action offsets, under-reported Button2 record regions, and filter-list failures; valid state headers survive truncated matrices with bounded identity-transform fallback, while unsupported filter payloads remain opaque.
 [x] DoInitAction, frame scripts, nested Loader movies, local asset resolution, offline URL diagnostics, resolver candidate planning, and bounded nested event scopes are implemented.
 [x] Audio supports PCM/WAV, MP3 handoff, ADPCM, concurrent channels/transforms, streamed metadata, supported Nellymoser/Speex backends, and deterministic WAV fallback; FLAC/MIDI remain deferred.
 [x] Video metadata, opaque producer tags, PlaceObject3 metadata, cache invalidation, morph interpolation/recovery, scoped logging, launcher/worker protocol, transient compilation, and reloadable source-validated artifacts are implemented.
@@ -21,9 +21,9 @@ Verified baseline
 
 Archive scan findings (4,589 local SWFs)
 ----------------------------------------
-[x] Latest completed bounded scan: 236 playable, 891 timeline-only, 2,508 inspect-error, and 954 timeout results. Counts vary with the 1.5-second timeout and worker scheduling.
+[x] Latest completed bounded scan: 236 playable, 862 timeline-only, 2,528 inspect-error, and 963 timeout results. Counts vary with the 1.5-second timeout and worker scheduling.
 [x] One malformed variable-integer AVM2 method remains explicitly rejected with its byte offset; undefined/unsupported opcodes remain explicit diagnostics.
-[x] Static-text and EditText partial-implementation diagnostics are 0. Remaining capability signals are 34 partial-button files, 353 bounded missing-embedded-glyph files, malformed/truncated inputs, and bounded startup/probe diagnostics.
+[x] Static-text and EditText partial-implementation diagnostics are 0. Remaining capability signals are 8 partial-button files, 347 bounded missing-embedded-glyph files, malformed/truncated inputs, and bounded startup/probe diagnostics.
 [x] No explicit ClipAction decode failures remain; producer tags 57, 60/61, 253, and 1002 are retained through bounded metadata paths.
 
 Remaining runtime work
