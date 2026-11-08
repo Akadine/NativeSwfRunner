@@ -34,6 +34,15 @@ struct SoundEvent {
     double pan = 0.;
     bool stream = false;
 };
+struct NestedMovieFrame {
+    QImage image;
+    double x = 0;
+    double y = 0;
+    double scaleX = 1;
+    double scaleY = 1;
+    double alpha = 1;
+    QRectF clip;
+};
 
 class AvmObject : public std::enable_shared_from_this<AvmObject> {
   public:
@@ -124,7 +133,7 @@ class Avm2Interpreter {
     void setAssetRoot(QString root) const;
     void setNetworkFallbackEnabled(bool enabled) const { networkFallbackEnabled = enabled; }
     size_t nestedMovieCount() const { return nestedMovies.size(); }
-    QVector<QImage> nestedMovieFrames(uint64_t tick, QSize size) const;
+    QVector<NestedMovieFrame> nestedMovieFrames(uint64_t tick, QSize size) const;
     std::optional<uint64_t> takeFrameRequest() const {
         auto request = requestedFrame;
         requestedFrame.reset();

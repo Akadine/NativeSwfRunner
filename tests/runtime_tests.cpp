@@ -1385,6 +1385,21 @@ int main(int argc, char **argv) {
             check(nestedPointerEvent && nsr::avmString(nestedContent->get("sourceRoot")) ==
                                            libraryRoot.path(),
                   "Nested Loader content was not routed as an isolated display target");
+            nestedContent->set("x", 4.);
+            nestedContent->set("y", 6.);
+            nestedContent->set("scaleX", .5);
+            nestedContent->set("scaleY", .75);
+            nestedContent->set("alpha", .5);
+            nestedContent->set("clipX", 2.);
+            nestedContent->set("clipY", 3.);
+            nestedContent->set("clipWidth", 20.);
+            nestedContent->set("clipHeight", 18.);
+            const auto nestedFrames = localDisplayLoaderInterpreter.nestedMovieFrames(0, {64, 64});
+            check(nestedFrames.size() == 1 && nestedFrames.front().x == 4. &&
+                      nestedFrames.front().y == 6. && nestedFrames.front().scaleX == .5 &&
+                      nestedFrames.front().scaleY == .75 && nestedFrames.front().alpha == .5 &&
+                      nestedFrames.front().clip.width() == 20.,
+                  "Nested Loader placement and clipping state was not retained");
             const auto nestedState = localDisplayLoaderInterpreter.snapshot();
             nsr::avmCall(localDisplayLoader->get("unloadAndStop"), {});
             check(localDisplayLoaderInterpreter.nestedMovieCount() == 0,

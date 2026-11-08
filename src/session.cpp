@@ -256,9 +256,18 @@ QImage Session::renderFrame(QSize size, int asset) const {
     for (const auto &runtime : avm2Runtimes) {
         if (!runtime)
             continue;
-        for (const auto &nested : runtime->nestedMovieFrames(tick, size))
-            if (!nested.isNull())
-                painter.drawImage(frame.rect(), nested);
+        for (const auto &nested : runtime->nestedMovieFrames(tick, size)) {
+            if (nested.image.isNull() || nested.alpha <= 0.)
+                continue;
+            painter.save();
+            painter.setOpacity(nested.alpha);
+            if (!nested.clip.isEmpty())
+                painter.setClipRect(nested.clip, Qt::IntersectClip);
+            const QRectF target(nested.x, nested.y, nested.image.width() * nested.scaleX,
+                                nested.image.height() * nested.scaleY);
+            painter.drawImage(target, nested.image);
+            painter.restore();
+        }
     }
     return frame;
 }

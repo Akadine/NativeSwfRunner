@@ -1629,6 +1629,15 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                                                             : resolved.source);
                     content->set("visible", true);
                     content->set("mouseEnabled", true);
+                    content->set("x", 0.);
+                    content->set("y", 0.);
+                    content->set("scaleX", 1.);
+                    content->set("scaleY", 1.);
+                    content->set("alpha", 1.);
+                    content->set("clipX", 0.);
+                    content->set("clipY", 0.);
+                    content->set("clipWidth", 0.);
+                    content->set("clipHeight", 0.);
                     content->set("contentType", payload.isSwf ? QStringLiteral("application/x-shockwave-flash")
                                                                : QStringLiteral("application/octet-stream"));
                     if (payload.isSwf) {
@@ -1639,8 +1648,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         content->set("hitTestPoint", AvmFunction([content](const std::vector<double> &v) {
                             if (v.size() < 2)
                                 return 0.;
-                            return (v[0] >= 0. && v[1] >= 0. && v[0] < avmNumber(content->get("width")) &&
-                                    v[1] < avmNumber(content->get("height")))
+                            const auto sx = std::clamp(avmNumber(content->get("scaleX")), .01, 16.);
+                            const auto sy = std::clamp(avmNumber(content->get("scaleY")), .01, 16.);
+                            const auto x = (v[0] - avmNumber(content->get("x"))) / sx;
+                            const auto y = (v[1] - avmNumber(content->get("y"))) / sy;
+                            return (x >= 0. && y >= 0. && x < avmNumber(content->get("width")) &&
+                                    y < avmNumber(content->get("height")))
                                        ? 1.
                                        : 0.;
                         }));
@@ -4822,11 +4835,32 @@ AvmValue Avm2Interpreter::globalProperty(const QString &name) const {
     return globalState ? globalState->get(name) : AvmValue(std::monostate{});
 }
 
-QVector<QImage> Avm2Interpreter::nestedMovieFrames(uint64_t tick, QSize size) const {
-    QVector<QImage> frames;
-    for (const auto &nested : nestedMovies)
-        if (nested && !size.isEmpty())
-            frames.push_back(nested->render(tick, size));
+QVector<NestedMovieFrame> Avm2Interpreter::nestedMovieFrames(uint64_t tick, QSize size) const {
+    QVector<NestedMovieFrame> frames;
+    for (int i = 0; i < nestedMovies.size(); ++i) {
+        const auto &nested = nestedMovies[i];
+        if (!nested || size.isEmpty())
+            continue;
+        NestedMovieFrame frame;
+        frame.image = nested->render(tick, size);
+        for (const auto &target : eventTargets) {
+            if (!target || int(avmNumber(target->get("nestedMovieIndex"))) != i)
+                continue;
+            frame.x = std::clamp(avmNumber(target->get("x")), -4. * size.width(), 4. * size.width());
+            frame.y = std::clamp(avmNumber(target->get("y")), -4. * size.height(), 4. * size.height());
+            frame.scaleX = std::clamp(avmNumber(target->get("scaleX")), .01, 16.);
+            frame.scaleY = std::clamp(avmNumber(target->get("scaleY")), .01, 16.);
+            frame.alpha = std::clamp(avmNumber(target->get("alpha")), 0., 1.);
+            const auto cw = std::max(0., avmNumber(target->get("clipWidth")));
+            const auto ch = std::max(0., avmNumber(target->get("clipHeight")));
+            if (cw > 0. && ch > 0.)
+                frame.clip = QRectF(avmNumber(target->get("clipX")), avmNumber(target->get("clipY")),
+                                    std::min(cw, 4. * size.width()),
+                                    std::min(ch, 4. * size.height()));
+            break;
+        }
+        frames.push_back(std::move(frame));
+    }
     return frames;
 }
 
