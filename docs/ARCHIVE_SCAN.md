@@ -9,6 +9,10 @@ python3 tools/scan_swf_corpus.py "SWF GAMES" \
   --format tsv --output /tmp/nsr-archive.tsv
 ```
 
+The 5-second bound is the standard comparison profile. For the final capstone
+scan, use the same command with `--timeout 15` (or `--timeout 20`) and allow a
+longer wall-clock window so unusually slow movies can finish parsing.
+
 The scanner recursively finds `.swf` files, runs `--inspect` in an offscreen
 process, applies a per-file timeout, and reports `playable`, `timeline-only`,
 `inspect-error`, or `timeout` without copying or modifying source files.

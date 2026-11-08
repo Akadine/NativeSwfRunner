@@ -82,7 +82,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="external directory containing SWFs")
     parser.add_argument("--runner", type=Path, default=Path("build/native-swf-runner"))
-    parser.add_argument("--timeout", type=float, default=15.0)
+    parser.add_argument("--timeout", type=float, default=5.0,
+                        help="per-SWF inspection timeout in seconds (default: 5)")
     parser.add_argument("--jobs", type=int, default=4, help="parallel inspections (default: 4)")
     parser.add_argument("--format", choices=("tsv", "json"), default="tsv")
     parser.add_argument("--output", type=Path, help="write the report here instead of stdout")
