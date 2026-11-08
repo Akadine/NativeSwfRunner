@@ -2324,6 +2324,21 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             case 0xf0: // bkpt (debugger hint)
             case 0xf1: // nop
                 break;
+            case 0xef: { // debug: consume debugger metadata without changing runtime state
+                if (pc >= body.code.size())
+                    fail("Truncated AVM2 debug instruction");
+                ++pc; // debug_type
+                Reader indexReader(body.code.mid(pc));
+                indexReader.var();
+                pc += indexReader.pos;
+                if (pc >= body.code.size())
+                    fail("Truncated AVM2 debug register");
+                ++pc; // register
+                Reader extraReader(body.code.mid(pc));
+                extraReader.var();
+                pc += extraReader.pos;
+                break;
+            }
             case 0xf5: // undocumented verifypass marker; no stack contract
                 Logger::global().scoped("avm2.compat").debug("ignored verifypass opcode 0xf5");
                 break;

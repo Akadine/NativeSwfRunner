@@ -872,6 +872,7 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
                                                reason.contains("Unsupported opcode 0xaa") ||
                                                reason.contains("Unsupported opcode 0x5e") ||
                                                reason.contains("Unsupported opcode 0x5a") ||
+                                               reason.contains("Unsupported opcode 0xef") ||
                                                reason.contains("Unsupported opcode 0x46") ||
                                                reason.contains("Unsupported opcode 0x4c") ||
                                                reason.contains("Unsupported opcode 0x4f") ||
@@ -898,7 +899,7 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
                     0xe6, 0x67, 0x78, 0x87, 0x80, 0x81, 0x82, 0x83, 0x84, 0x85, 0x88,
                     0x89, 0x69, 0x6b, 0x43, 0x44, 0x5f, 0x53, 0x50, 0x51, 0x52, 0xe0,
                     0xe1, 0xe7, 0x31, 0x34, 0x36, 0x37, 0x3c, 0x3e, 0xb1, 0xb2, 0xb3, 0xe8,
-                    0xe9, 0xea, 0x5c, 0x59, 0x95, 0x4b, 0x4d};
+                    0xe9, 0xea, 0xef, 0x5c, 0x59, 0x95, 0x4b, 0x4d};
                 bool interpreterOnlyOpcode = false;
                 const auto opcodeMarkerPos = reason.indexOf("opcode 0x");
                 if (opcodeMarkerPos >= 0) {

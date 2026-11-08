@@ -1927,6 +1927,7 @@ int main(int argc, char **argv) {
             QByteArray::fromHex("5c0029242a48"), // findpropglobal lookup path
             QByteArray::fromHex("20590048"), // getdescendants fallback
             QByteArray::fromHex("5a0048"), // newcatch scope fallback
+            QByteArray::fromHex("2400ef00000048"), // debug metadata no-op
             QByteArray::fromHex("9401d148"), // standard declocal
             QByteArray::fromHex("242a9548"), // typeof
             QByteArray::fromHex("204b0000"), // callsuperid dispatch path
