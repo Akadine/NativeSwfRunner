@@ -11,6 +11,7 @@ Verified baseline
 [x] Morph shapes retain multiple fills, per-edge style indices, bitmap/gradient palettes, unequal/open topology resampling, bounded edge-stream recovery, and clipped fallback rendering.
 [x] AVM2 has broad interpreter coverage for control flow, calls, namespaces, traits, inheritance, interfaces, exceptions, activation/register/argument behavior, EventDispatcher, frame startup, timers, JSON/XML, collections, built-ins, and deterministic state.
 [x] Native compilation covers valid numeric methods; object/void/non-Number signatures and unsupported-but-interpretable methods route through the AVM2 fallback with explicit diagnostics. Legacy arithmetic 0x9a-0x9f, callproplex 0x4c, and selected bitwise operations have regression coverage.
+[x] AVM2 `newfunction` (0x40) methods route through the interpreter fallback with callback regression coverage.
 [x] AVM2 opcode 0x96 `not` routes through the interpreter fallback with positive compiler/runtime coverage.
 [x] Undefined or ambiguous AVM2 bytes remain explicitly rejected, including audited 0xeb, 0xbe, 0xdb, and reserved 0x99; undocumented verifypass is handled as a compatibility marker.
 [x] Display-list runtime supports nested sprites, buttons, text/editable-text state, input targeting, focus/tab behavior, event listeners, ClipAction/Button2 condition decoding, and offline local Loader/URLLoader behavior.

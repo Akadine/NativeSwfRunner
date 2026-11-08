@@ -441,6 +441,10 @@ int main(int argc, char **argv) {
             nsr::Avm2Interpreter callbackInterpreter(callbackAbc);
             check(nsr::avmNumber(callbackInterpreter.run(callbackCaller)) == 42.,
                   "AVM2 newfunction callback did not execute");
+            nsr::NativeCompiler callbackJit;
+            const auto callbackPlan = callbackJit.compile({callbackAbc});
+            check(callbackPlan.interpreted >= 1 && callbackPlan.rejected == 0,
+                  "AVM2 newfunction method did not use the interpreter fallback");
             callbackCaller.code = QByteArray::fromHex("40015500410148");
             callbackBody.code = QByteArray::fromHex("d148");
             callbackAbc.bodies = {callbackCaller, callbackBody};

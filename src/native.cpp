@@ -822,6 +822,8 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
                 // offsets, so route opcode 0x10 methods there rather than
                 // rejecting otherwise valid Bubble Tanks control flow.
                 const auto interpretedOpcode =
+                    reason.contains("Unsupported opcode 0x40") ||
+                    reason.contains("Unsupported interpreted opcode 0x40") ||
                     reason.contains("Unsupported opcode 0x9b") ||
                     reason.contains("Unsupported interpreted opcode 0x9b") ||
                     reason.contains("Unsupported opcode 0x9c") ||
