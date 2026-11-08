@@ -421,6 +421,20 @@ void Session::advance(double seconds) {
                 buttonTarget = movie->buttonAtPoint(tick,
                                                     QPointF(double(event.x), double(event.y)),
                                                     resolution);
+                if (event.type == "mousemove" && buttonTarget != pointerButtonTarget) {
+                    const auto dispatchButtonMask = [&](uint16_t id, uint32_t mask) {
+                        if (!id)
+                            return;
+                        const auto sets = movie->buttonActionSets.value(id);
+                        for (const auto &set : sets)
+                            if ((set.eventFlags & mask) && executeActionRecords(set.records))
+                                break;
+                    };
+                    dispatchButtonMask(pointerButtonTarget, 32u);
+                    dispatchButtonMask(buttonTarget, 16u);
+                }
+                if (event.type == "mousemove")
+                    pointerButtonTarget = buttonTarget;
                 if (buttonTarget)
                     movie->setButtonVisualState(buttonTarget, event.type == "mousemove"
                                                           ? 2

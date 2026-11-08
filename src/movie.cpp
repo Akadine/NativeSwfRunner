@@ -217,8 +217,10 @@ static QVector<ClipActionSet> decodeButtonActionSets(const QByteArray &bytes, bo
             mask |= 8u;
         if (condition & (0x0002 | 0x0004 | 0x0008 | 0x0020 | 0x0040))
             mask |= 4u;
+        if (condition & 0x0010)
+            mask |= 32u; // over/down -> out/down (roll-out)
         if (condition & 0x0080)
-            mask |= 16u;
+            mask |= 16u; // over-up -> out/down (roll-over boundary)
         if (!mask)
             mask = 4u;
         try {

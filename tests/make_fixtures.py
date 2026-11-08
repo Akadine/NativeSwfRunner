@@ -487,6 +487,8 @@ button2_condition = tag(34, u16(22) + bytes([0, 0, 0, 4, 0, 1, 0, 6, 0, 0, 0])) 
 (out/'button2-condition-demo.swf').write_bytes(swf(movie(button2_condition)))
 button2_key_condition = tag(34, u16(24) + bytes([0, 0, 0, 5, 0, 0x40, 1, 65, 6, 0, 0, 0])) + tag(1)
 (out/'button2-key-condition-demo.swf').write_bytes(swf(movie(button2_key_condition)))
+button2_rollover_condition = tag(34, u16(25) + bytes([0, 0, 0, 4, 0, 0x80, 0, 6, 0, 0, 0])) + tag(1)
+(out/'button2-rollover-condition-demo.swf').write_bytes(swf(movie(button2_rollover_condition)))
 # PlaceObject2 clip-action payload preservation. The payload is intentionally
 # opaque here; execution is a later runtime feature.
 clip_action = tag(9, bytes([24, 34, 52])) + tag(26, bytes([128]) + u16(1) + bytes([6, 0])) + tag(1)

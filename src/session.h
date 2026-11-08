@@ -27,6 +27,7 @@ class Session {
     bool compilationPlanLoaded = false;
     bool focused = true;
     bool pointerPressed = false;
+    uint16_t pointerButtonTarget = 0;
     PauseReason pauseReason = PauseReason::Startup;
     // Stable capability label used by the launcher, worker protocol, and
     // external corpus scanner. It distinguishes a usable runtime from a
