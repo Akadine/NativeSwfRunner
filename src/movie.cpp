@@ -2342,7 +2342,6 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                                           ? editableTextDisplayValue(id)
                                           : content;
         const auto displayText = editableDisplay.isEmpty() ? fallback : editableDisplay;
-        const auto fontId = textFontIds.value(id, 0);
         const auto embeddedPaths = fontGlyphPaths.value(fontId);
         const auto embeddedGlyphs = textGlyphs.value(id);
         if (isText && !embeddedGlyphs.isEmpty() && !embeddedPaths.isEmpty()) {
