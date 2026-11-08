@@ -2827,6 +2827,12 @@ int main(int argc, char **argv) {
         s.advance(0.0);
         check(s.movie->textContent.value(31) == "Bubble Tans!",
               "Editable text insert mode did not overwrite at the cursor");
+        s.enqueueInput({"key:36", 0, 0, true});
+        s.enqueueInput({"key:39", 0, 0, true, 0x02000000});
+        s.enqueueInput({"key:89", 0, 0, true});
+        s.advance(0.0);
+        check(s.movie->textContent.value(31) == "Yubble Tans!",
+              "Editable text Shift selection did not replace the selected range");
         s.enqueueInput({"key:65", 0, 0, true, 0x04000000});
         s.enqueueInput({"key:88", 0, 0, true});
         s.advance(0.0);

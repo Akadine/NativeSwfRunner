@@ -1,13 +1,16 @@
 #include "text_editor.h"
 #include <algorithm>
 namespace nsr {
-TextEditor::TextEditor(QString value) : text(std::move(value)), cursorPosition(text.size()) {}
+TextEditor::TextEditor(QString value)
+    : text(std::move(value)), cursorPosition(text.size()), selectionAnchor(cursorPosition) {}
 void TextEditor::setValue(QString value) {
     text = std::move(value);
     cursorPosition = std::clamp(cursorPosition, 0, int(text.size()));
 }
 bool TextEditor::handleKey(int key, int modifiers) {
     const auto length = int(text.size());
+    const bool shift = modifiers & 0x02000000;
+    const auto oldCursor = cursorPosition;
     if (key == 65 && (modifiers & 0x04000000)) {
         selectionAnchor = 0;
         cursorPosition = length;
@@ -43,8 +46,10 @@ bool TextEditor::handleKey(int key, int modifiers) {
         else text.insert(cursorPosition, ch);
         ++cursorPosition;
     } else return false;
-    if (!(key == 65 && (modifiers & 0x04000000)))
+    if (!shift && !(key == 65 && (modifiers & 0x04000000)))
         selectionAnchor = cursorPosition;
+    else if (shift && oldCursor == selectionAnchor)
+        selectionAnchor = oldCursor;
     return true;
 }
 QString TextEditor::takeSubmission() {
