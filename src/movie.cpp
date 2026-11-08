@@ -300,7 +300,7 @@ static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool b
                 // not apply the filter to the button artwork.
                 const auto count = r.u8();
                 if (count > 32)
-                    return records;
+                    fail("button filter list exceeds bound");
                 for (uint8_t filter = 0; filter < count; ++filter) {
                     const auto kind = r.u8();
                     qsizetype bytes = 0;
@@ -313,18 +313,18 @@ static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool b
                     else if (kind == 4 || kind == 5) {
                         const auto colors = r.u8();
                         if (colors > 32)
-                            return records;
+                            fail("button filter color count exceeds bound");
                         bytes = 22 + qsizetype(colors) * 5;
                     } else if (kind == 6) {
                         const auto columns = r.u8();
                         const auto rows = r.u8();
                         if (!columns || !rows || columns > 16 || rows > 16)
-                            return records;
+                            fail("button convolution dimensions exceed bound");
                         bytes = 15 + qsizetype(columns) * rows * 4;
                     } else if (kind == 7)
                         bytes = 80; // color matrix
                     else
-                        return records;
+                        fail("unsupported button filter kind");
                     r.take(bytes);
                 }
             }
@@ -348,7 +348,14 @@ static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool b
                     record.stateFlags = flags;
                     record.characterId = fallback.u16();
                     record.depth = fallback.u16();
-                    record.matrix = fallback.matrix();
+                    try {
+                        record.matrix = fallback.matrix();
+                    } catch (...) {
+                        // Keep the decoded state usable with an identity
+                        // transform when only the producer's matrix tail is
+                        // truncated; all reads remain within the tag.
+                        record.matrix = QTransform();
+                    }
                     if (record.characterId && record.depth)
                         records.push_back(record);
                 }

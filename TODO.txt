@@ -1,155 +1,67 @@
 Native SWF Runner roadmap
 =========================
 
-This file tracks work that is still outstanding. Completed items are archived in
-the verified baseline below; the implementation and test suite remain the source
-of truth for that baseline.
+This file tracks outstanding work. Completed work is summarized in the verified
+baseline; source code and tests remain authoritative.
 
 Verified baseline
 -----------------
-[x] SWF parsing and fallback rendering cover bounded FWS/CWS/ZWS input, nested timelines, masks, transforms, blend modes, bitmap/JPEG assets, gradients, morphs, fonts, static/editable text, metadata, and malformed-input recovery.
-[x] AVM1/AVM2 provide bounded interpreter coverage for control flow, calls, scopes, traits, exceptions, events, timers, collections, JSON/XML, display APIs, numeric/conversion/comparison operations, callbacks, and offline navigation/network/timeline actions.
-[x] Native compilation handles valid numeric methods; interpreted fallback covers object/void signatures, documented edge opcodes, debug markers, domain memory, Dictionary/property operations, and producer aliases including `declocal_i`/`declocal`.
-[x] AVM2 `checkfilter` producer opcode `0x8a` is treated as a bounded stack-preserving compatibility marker with interpreter fallback coverage.
-[x] Variable-length integer decoding rejects oversized encodings at the fifth byte with an explicit offset, preserving parser bounds and diagnostics.
-[x] Display-list behavior covers nested sprites, buttons, hit testing, state transitions, ClipAction/Button2 conditions, text editing, focus/selection, Tab traversal, Unicode input, field flags, and local asset loading.
-[x] DefineText fallback is complete for embedded glyph mapping, font identity, colors, font heights, offsets, per-glyph advances, and bounded missing-glyph outlines; CSM/font alignment metadata is retained for future backend-specific layout.
-[x] ClipAction/Button2 decoding preserves raw condition flags and key codes, retries producer-specific offsets, and dispatches lifecycle, keyboard, rollover, press, and release aliases through logger-backed paths.
-[x] Button capability diagnostics are emitted only for incomplete button payloads; fully decoded state records no longer inflate archive partial-behavior counts.
-[x] Button2 records with filter lists and producer-specific record termination are decoded with bounded filter payload consumption; valid states survive malformed trailing records and unsupported filter rendering remains explicit.
-[x] DoInitAction (SWF tag 59) records are retained per target sprite and execute once through the bounded AVM1 startup path.
-[x] Button2 state-specific action dispatch is covered by a generated fixture with distinct press and release handlers and deterministic timeline transitions.
-[x] Button2 pointer capture retains the pressed target through an outside release and persists the bounded target in save-state data.
-[x] Button2 rollover and rollout handlers are dispatched from hit-area enter/leave transitions with deterministic timeline effects.
-[x] Button2 release conditions distinguish over-down-to-over-up from out-down-to-idle, so captured outside releases no longer run the wrong handler.
-[x] AVM2 conditional methods that native lowering cannot validate (`iftrue`/`iffalse` and numeric comparisons such as `ifeq`) are retained through bounded interpreter fallback, with direct branch execution coverage.
-[x] Startup inspection and session initialization use lazy bounded probing: 256 methods maximum and 100,000 interpreter instructions per method, with context-dependent callbacks deferred.
-[x] Save states restore session/timeline settings, AVM heaps/display state, timers, pending events, input, random state, event targets, editable text, and sound metadata.
-[x] Audio covers PCM/WAV, MP3 handoff, ADPCM conversion, concurrent channels/transforms, streamed metadata, supported Nellymoser/Speex backends, deterministic WAV fallback, and codec diagnostics; FLAC/MIDI remain deferred.
-[x] DefineVideoStream and VideoFrame metadata are retained with bounded dimensions, frame counts, and payload storage for future codec backends; unsupported video codecs remain explicit backend diagnostics.
-[x] ImportAssets2 linkage URLs and symbol names are retained for local loaders with bounded records; no remote fetch is attempted.
-[x] Bubble Tanks opens, renders, advances, accepts launcher/menu/movement/shooting input, and passes collision-safety, stage-clock, progress-save, restart, and launcher save-state checkpoints; full gameplay semantics remain outstanding.
-[x] Launcher/worker protocol, transient compilation, validated reloadable artifacts, original-SWF asset rebinding, scoped logging, inspection, benchmarking, and capability states are implemented.
-[x] URLLoader/URLStream failures produce scoped provenance diagnostics with local, original-site, Internet Archive, and Wayback candidate locations; planning is deterministic and performs no implicit network access.
-[x] AssetResolver provides opt-in, bounded candidate fetching with injectable fetchers, a 3-second default timeout, a 16 MiB size cap, and deterministic attempt/error reporting.
-[x] Resolver network requests enforce explicit redirect limits and optional SHA-256 keyed cache files under a caller-provided isolated directory.
-[x] Loader validates fetched FWS/CWS/ZWS payloads through FlashLite, exposes source hashes and SWF metadata, and rejects malformed SWF payloads before content events.
-[x] Movie::loadBytes provides a byte-backed nested parse path; Loader validates and summarizes fetched SWFs without writing them into the user archive.
-[x] Loader retains bounded nested Movie payloads, releases them on unload/unloadAndStop, and restores them from interpreter snapshots without refetching.
-[x] Retained Loader content participates in bounded pointer hit testing and event-target routing, with explicit visibility, mouse enablement, and source-root metadata; unload removes the target.
-[x] Session, worker, inspection, and benchmark rendering composite retained nested Movie frames through the session render path while preserving the DisplaySurface abstraction.
-[x] Nested Loader frames carry bounded position, scale, opacity, and clip rectangles; Session applies those transforms during composition and hit testing uses the same scale bounds.
-[x] Resolver-backed Loader, URLLoader, and URLStream local paths can enforce SWF asset-root containment; nested frame composition uses stable bounded depth ordering.
-[x] Retained nested Movies preserve their resolved local or URL source origin for child-relative asset lookup; nested child frames are rendered from the session tick.
-[x] Nested child event dispatch is scoped to the retained child target, with logger-backed rejection diagnostics and source/hash provenance inspection.
-[x] Nested Movies with embedded ABC blocks receive independent bounded AVM2 heaps and startup scopes; child runtime snapshots restore with the parent state.
-[x] Nested child timelines advance with the session tick and emit scoped `enterFrame` and bounded `frameScript` notifications to their child runtimes and display targets.
-[x] Nested AVM1 frame action records execute in a bounded child-local stack/register/global scope; unsupported actions fail locally without changing the parent session.
-[x] Nested AVM1 producer actions for SetTarget, offline GetURL, gotoLabel, and WaitForFrame resolve within the child scope and retain explicit logger diagnostics.
-[x] URLLoader, URLStream, and Loader use AssetResolver for local-first loading and expose source/error diagnostics; network fallback remains opt-in through `NSR_ALLOW_NETWORK=1`.
-[x] PlaceObject3 metadata, filters, cache invalidation, class/image/blend ordering, AVM1 compatibility behavior, and front-end invalidation hooks are implemented.
-[x] Generated fixtures and runtime tests cover malformed/compressed resources, AVM1/AVM2, display/input/events/buttons/text/images/sound/filters/assets, morphs, save states, streamed payloads, and Bubble Tanks checkpoints.
-[x] Corpus scanning is repeatable without copying user SWFs into the repository and records capability, malformed-input, timeout, and rejected-method diagnostics.
-[x] DefineEditText fields with valid bounds render through the native fallback and accept focus, keyboard, Unicode, multiline, password, read-only, max-length, selection, submission, and save-state input; incomplete fields retain explicit diagnostics.
-[x] Static DefineText fields render through embedded outlines, bounded missing-glyph outlines, or host-font fallback without a false partial-implementation warning; embedded-font omissions remain explicit diagnostics.
-[x] Legacy and Button2 records remain usable when producers omit the trailing record terminator or encode a zero action offset; action-only payloads retain bounded diagnostics.
-[x] Button2 keyboard condition matches now drive down/up visual states on key press/release while preserving filtered action dispatch.
-[x] Button2 record decoding retries one bounded tag-remainder interpretation for producer offsets that under-report the record region; same-size retries are rejected.
-[x] Button2 filter-list decode failures preserve a valid state header and transform while leaving unsupported filter payloads opaque.
+[x] Bounded FWS/CWS/ZWS parsing and fallback rendering cover timelines, nested sprites, masks, transforms, blend modes, bitmaps/JPEG, gradients, morphs, fonts, static/editable text, metadata, and malformed input.
+[x] AVM1/AVM2 provide bounded interpreter execution for control flow, calls, scopes, traits, exceptions, events, timers, collections, JSON/XML, display APIs, numeric/conversion/comparison operations, callbacks, and offline navigation/network/timeline actions.
+[x] Valid numeric AVM2 methods use native compilation; unsupported signatures/opcodes retain interpreted fallback and explicit diagnostics.
+[x] Display-list, hit-testing, pointer/keyboard input, focus, selection, Tab traversal, Unicode text, ClipAction, Button2 conditions, state transitions, pointer capture, keyboard visuals, and save-state restoration are implemented.
+[x] DefineText and DefineEditText render through embedded outlines, bounded synthetic outlines, or host-font fallback; text styling, spacing, offsets, font identity, editing flags, input, submission, and persistence are covered.
+[x] Button records recover producer variants including missing terminators, zero action offsets, under-reported Button2 record regions, and filter-list failures; unsupported filter payloads remain opaque.
+[x] DoInitAction, frame scripts, nested Loader movies, local asset resolution, offline URL diagnostics, resolver candidate planning, and bounded nested event scopes are implemented.
+[x] Audio supports PCM/WAV, MP3 handoff, ADPCM, concurrent channels/transforms, streamed metadata, supported Nellymoser/Speex backends, and deterministic WAV fallback; FLAC/MIDI remain deferred.
+[x] Video metadata, opaque producer tags, PlaceObject3 metadata, cache invalidation, morph interpolation/recovery, scoped logging, launcher/worker protocol, transient compilation, and reloadable source-validated artifacts are implemented.
+[x] Save states restore timeline/session settings, AVM heaps, display state, timers, pending events, input, random state, event targets, editable text, and sound metadata.
+[x] Generated fixtures and regression tests cover parsing, AVM1/AVM2, display/input/events/buttons/text/images/sound/filters/assets, morphs, save states, streamed payloads, resolver behavior, and Bubble Tanks launcher checkpoints.
+[x] Corpus scanning is repeatable against user-provided SWFs without copying them into the repository; SWF archives and generated artifacts remain local-only.
 
 Archive scan findings (4,589 local SWFs)
 ----------------------------------------
-[x] Latest bounded scan of the complete local archive: 4,589 files yielded 236 playable, 891 timeline-only, 2,508 inspect-error, and 954 timeout results; 1 rejected AVM2 method remains in one file for a malformed variable integer; the bounded decoder reports the offending byte offset. Exception-bearing methods and comparison branch opcode 0x13 methods now route through the interpreter. This used a 1.5-second per-file timeout and 16 workers; counts vary with scheduling.
-[x] Dominant inspect failures remain malformed or truncated external inputs, including invalid SWF headers and truncated binary data; these are source-file failures rather than runtime blockers.
-[x] The latest scan identifies partial button behavior (34 files), bounded missing-glyph fallback (353 files), and bounded startup/probe diagnostics as the largest current runtime signals; static-text and EditText partial-implementation diagnostics are now 0, while the 1.5-second bounded pass timed out on 939 files. The only remaining rejected-method diagnostic is an explicit malformed variable integer in z-rox; opcode 0x13 no longer rejects methods.
-[x] The rejected-method/opcode matrix is retained in scanner diagnostics; remaining rejects are kept explicit for operand-stack underflows and producer-specific or undefined opcode bytes.
-[x] The previous Tag 60/61 video warnings are resolved in the parser; a corpus sample now retains stream metadata and frame payloads without reporting those tags as unsupported.
-[x] ImportAssets2 (Tag 57) is parsed as local linkage metadata; its former unsupported-tag warning is removed while unresolved external assets remain explicit.
-[x] Bounded producer Tag 253 payloads are retained as opaque metadata; the refreshed archive scan reports 0 remaining Tag 253 unsupported-tag diagnostics.
-[x] The refreshed matrix's remaining single Tag 1002 producer payload is now retained through the same bounded opaque-tag path; unknown tags outside the observed set remain explicit.
-[x] Static text fallback selects the DefineFontName associated with each text field's font ID, preserving embedded font identity when outline paths are incomplete.
-[x] Missing glyphs inside otherwise usable embedded fonts receive bounded deterministic outline placeholders, while fields without glyph tables retain system-font fallback.
-[x] DefineText records retain their first explicit text color and apply it to embedded and synthetic glyph outlines during fallback rendering.
-[x] DefineText font heights are retained in twips and applied to fallback font size and synthetic outline height with bounded limits.
-[x] DefineText record X/Y offsets are retained in twips and applied to embedded and synthetic glyph-run placement.
-[x] DefineText spacing is retained through per-glyph advances, while CSM text settings and alignment-zone payloads remain available as opaque metadata; static DefineText has no independent alignment field to decode.
+[x] Latest completed bounded scan: 236 playable, 891 timeline-only, 2,508 inspect-error, and 954 timeout results. Counts vary with the 1.5-second timeout and worker scheduling.
+[x] One malformed variable-integer AVM2 method remains explicitly rejected with its byte offset; undefined/unsupported opcodes remain explicit diagnostics.
+[x] Static-text and EditText partial-implementation diagnostics are 0. Remaining capability signals are 34 partial-button files, 353 bounded missing-embedded-glyph files, malformed/truncated inputs, and bounded startup/probe diagnostics.
+[x] No explicit ClipAction decode failures remain; producer tags 57, 60/61, 253, and 1002 are retained through bounded metadata paths.
 
 Remaining runtime work
 ----------------------
-[x] Complete EditText rendering and input for valid DefineEditText fields; malformed bounds remain explicitly diagnosed.
-[x] Complete static DefineText rendering with embedded, synthetic missing-glyph, and host-font fallback paths; retain diagnostics only for actual missing embedded glyphs.
-[ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
-[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for the 1 rejected AVM2 method in the latest scan; exception-bearing methods and conditional opcode 0x13 now route to the interpreter, while the malformed variable integer remains explicit.
-[ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
-[x] Wire the opt-in bounded resolver backend into URLLoader, URLStream, and Loader while preserving local-first behavior and explicit offline diagnostics.
-[x] Complete the remaining producer-specific Button2 transition behavior identified by the refreshed archive diagnostics: decoded conditions now distinguish rollover, rollout, over-button release, and outside release while pointer capture retains the pressed target; 34 files still report the broader partial-button capability diagnostic.
-[x] Harden ClipAction and button-action decoding for producer-specific condition masks; the fresh scan reported 0 explicit ClipAction decode failures (the remaining 34 partial-button diagnostics are broader behavior coverage, not condition decoding).
-[x] Add bounded interpolation for morph bitmap/gradient styles mixed with additional fills, selecting bitmap palettes only for matching edge styles and falling back to interpolated colors for other fills.
-[x] Diagnose and recover incomplete morph edge streams with a bounded 64-byte resynchronization window, without treating valid bounds as a full render.
-[x] Reduce startup/probe timeout failures through bounded lazy execution, a 256-method startup cap, and a 100,000-instruction per-method probe budget (32 actionable startup-probe diagnostics remain in the latest corpus pass).
+[ ] Recover additional malformed/state-less Button records only when a bounded, unambiguous structure is available; retain diagnostics for genuinely malformed payloads.
+[ ] Complete embedded glyph outline recovery for the 353 missing-glyph cases where font data or glyph tables are present but incomplete.
+[ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay beyond launcher-facing safety checkpoints.
+[ ] Expand AVM2 native/interpreted coverage against the generated corpus and local archive while retaining explicit diagnostics for the one malformed rejected method and unsupported opcodes.
+[ ] Add runtime support for the highest-impact unsupported SWF tags and built-ins identified by refreshed corpus diagnostics.
+[ ] Reduce bounded startup/probe diagnostics and timeout-sensitive archive failures without weakening execution caps.
+[ ] Reassess deferred FLAC/MIDI support only as a separate audio project.
 
 Remaining test work
 -------------------
-[ ] Add positive and negative Bubble Tanks fixtures/checkpoints for actual projectile collision outcomes, stage transitions, score/health changes, and progress persistence.
-[x] Add resolver planning tests for local sibling assets and original/Internet Archive/Wayback candidate ordering; keep network fetch tests injectable and offline.
-[x] Add injected resolver fallback tests proving original-site failure proceeds to an archived candidate without real network access.
-[x] Exercise resolver timeout/size/redirect/cache options through injected fetcher bounds tests without contacting external services.
-[x] Add valid and malformed SWF payload inspection tests covering version, frame count, dimensions, and source hashing.
-[x] Add byte-backed nested Movie tests covering virtual source paths, matching source hashes, and fallback rendering.
-[x] Add Loader regression coverage for nested Movie retention, unload release, and interpreter snapshot restoration.
-[x] Add positive nested Loader input coverage for hit testing, mouse dispatch, source-root reporting, and unload cleanup.
-[x] Add session render-path coverage for retained nested Movie frame composition and keep the standalone display surface contract unchanged.
-[x] Add nested Loader transform, opacity, clip, and bounded hit-test regression coverage.
-[x] Add resolver path-escape and nested depth-order state regression coverage.
-[x] Add nested source-root asset lookup coverage and verify child-frame rendering accepts session tick advancement.
-[x] Add nested child event-scope and source/hash provenance regression coverage.
-[x] Add nested runtime-count, independent-state construction, and snapshot restoration coverage.
-[x] Add nested child first-frame listener and timeline-advance regression coverage.
-[x] Add bounded nested AVM1 frame-script execution and invalid-child negative coverage.
-[x] Add nested producer-action coverage using the nested-frame-action fixture, including scoped navigation and offline behavior.
-[x] Add positive opaque-tag fixtures for observed producer tags 253 and 1002 while preserving negative unknown-tag coverage.
-[x] Exercise font-specific static text fallback through the embedded-font rendering fixtures.
-[x] Exercise missing embedded-glyph outline synthesis through the embedded-font-missing-glyph fixture.
-[x] Exercise styled DefineText rendering through the existing static and embedded-font fixtures.
-[x] Verify DefineText font-height retention and scaled fallback rendering with the embedded-font fixture.
-[x] Verify DefineText offset-aware fallback rendering through the existing static and embedded-font fixtures.
-[x] Verify per-glyph advance spacing and retained CSM/alignment metadata through the embedded-font and timeline-metadata fixtures.
-[x] Add positive and negative Button2 fixtures covering state-specific script actions, condition masks, and state transitions.
-[x] Add AVM2 regression coverage for exception-bearing object methods and comparison-branch opcode 0x13 interpreter fallback.
-[x] Add regression coverage proving complete button records do not emit a partial-behavior warning while malformed button payloads remain diagnosed.
-[x] Add a generated DoInitAction fixture proving one-time AVM1 startup execution and correct startup classification.
-[x] Add positive Button2 filter-list and bounded record-termination fixture coverage.
-[x] Add a malformed variable-integer regression proving oversized encodings are rejected at a bounded byte offset.
-[x] Add EditText rendering/input regression coverage, including valid-field warning suppression and malformed-field diagnostics.
-[x] Add static DefineText regression coverage proving content retention, fallback rendering, and suppression of the obsolete partial-rendering warning.
-[x] Add legacy unterminated-record and zero-offset Button2 regression coverage while retaining action-only negative behavior.
-[x] Add Button2 keyboard visual-state regression coverage for matching key conditions.
+[ ] Add positive and negative fixtures for the remaining malformed/state-less button variants.
+[ ] Add embedded-font fixtures for additional missing glyph table/outline encodings and verify deterministic fallback rendering.
+[ ] Add Bubble Tanks projectile collision, stage transition, score/health, and progress persistence checkpoints.
+[ ] Add regression fixtures for each newly supported AVM2 method, SWF tag, built-in, and startup/probe recovery.
+[ ] Rescan the complete local archive after each runtime cluster and update this section's counts.
 
-Quality of life work
---------------------
-[x] Launcher browser preserves SWF GAMES folder organization and shows per-game entries with optional sidecar icons.
-[x] Built-in browser remembers the last folder viewed and lazily generates a title-frame thumbnail when a game has no sidecar icon.
+Quality-of-life and repository rules
+------------------------------------
+[x] Launcher browser preserves SWF GAMES organization and remembers the last folder with optional thumbnails.
+[x] User SWFs, downloaded archives, generated fixtures, compiled code, and launcher artifacts are excluded from Git; only hand-built test sources and documentation are tracked.
 
-Unsupported Opcodes
--------------------
-Unsupported AVM2 opcodes 0x8b–0x8e, 0xbe, 0xcb, 0xcd, 0xcf, 0xee, 0xf4,
-0xf6, and 0xfe remain explicit diagnostics until a producer and stack contract
-are identified. More opcodes are added here as the archive exposes them.
-
-Developement Instructions
--------------------------
-Follow these instructions each run:
+Development Instructions
+------------------------
 1) Continue with Next Step.
-2) Be dry, make small reusable parts.
-3) Test each addition with fixtures.
-4) Check the SWF GAMES Archive for improvements.
-5) Update Verified baseline, Archive scan findings, Remaining runtime work, Remaining test work, and the Next Step.
-6) If project is completed with nothing left to do, emit "NativeSwfRunner is complete, nothing left to do.", else continue.
-7) Go back to #1
+2) Keep changes dry and split reusable behavior into focused classes/functions.
+3) Add or update fixtures and tests for each implementation change.
+4) Check the SWF GAMES archive for improvements.
+5) Update the verified baseline, archive findings, runtime work, test work, and Next Step.
+6) If the project is complete with nothing left, emit exactly: NativeSwfRunner is complete, nothing left to do.
+7) Return to step 1.
 
 Next Step
 ---------
-The next runtime target is the remaining 34 malformed/state-less button diagnostics and 353 bounded missing embedded-glyph cases, while preserving the completed static-text and EditText coverage.
+Recover the next bounded malformed Button variant, then address missing embedded glyph table/outline encodings.
 
 Validation command
 ------------------

@@ -11,9 +11,9 @@ python3 tools/scan_swf_corpus.py "SWF GAMES" \
 
 The scanner recursively finds `.swf` files, runs `--inspect` in an offscreen
 process, applies a per-file timeout, and reports `playable`, `timeline-only`,
-`inspect-error`, or `timeout` without copying or modifying the source files.
+`inspect-error`, or `timeout` without copying or modifying source files.
 
-The current local archive snapshot contains 4,589 SWFs:
+The latest completed local snapshot contains 4,589 SWFs:
 
 | Result | Count |
 | --- | ---: |
@@ -22,18 +22,15 @@ The current local archive snapshot contains 4,589 SWFs:
 | Inspect error | 2,508 |
 | Timeout | 954 |
 
-The latest 1.5-second scan included one rejected method in one file for a malformed
-variable integer (the decoder now reports its offending byte offset). Exception-bearing methods and comparison-branch opcode 0x13 methods
-now route through the bounded interpreter and no longer appear as rejects. It also found no explicit
-ClipAction decode failures; 34 files still report the broader partial-button
-capability diagnostic; static DefineText and valid DefineEditText fields no longer emit their former partial rendering/input warnings. DoInitAction support removed the prior ActionScript 1/2 script warning cluster.
-The latest diagnostic inventory identified morph/static-text fallback, partial
-button behavior (34) and bounded missing-glyph fallback (353) as the largest current
-areas; static-text and EditText partial-implementation diagnostics are now 0; malformed variable-integer input
-is the only remaining rejected-method diagnostic. The scanner retains
-per-file rejected-method and opcode diagnostics; malformed inputs remain common:
-truncated binary data, invalid headers, length mismatches, and corrupted bitmap
-payloads. Counts vary with the per-file timeout because some movies probe large
-or malformed startup code. These figures are a compatibility baseline, not a claim that the archive
-is legally redistributable or that `playable` means a game is fully interactive.
-Re-run the scan after runtime changes.
+The 1.5-second bounded scan found one rejected AVM2 method for a malformed
+variable integer; its byte offset is reported. Undefined and unsupported
+opcodes remain explicit diagnostics. No explicit ClipAction decode failures
+remain. Static DefineText and valid DefineEditText fields emit no partial
+implementation warnings. Current capability signals are 34 partial-button files
+and 353 bounded missing-embedded-glyph files. Malformed headers, truncation,
+length mismatches, corrupted bitmap payloads, and timeout-sensitive startup
+probes remain common in the external archive.
+
+Counts vary with timeout and worker scheduling. These figures are a compatibility
+baseline, not a claim that the archive is legally redistributable or that
+`playable` means fully interactive. Re-run the scan after runtime changes.
