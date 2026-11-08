@@ -3,6 +3,7 @@
 #include "logger.h"
 #include <cmath>
 #include <algorithm>
+#include <array>
 #include <limits>
 #include <llvm/ExecutionEngine/Orc/LLJIT.h>
 #include <llvm/IR/IRBuilder.h>
@@ -881,7 +882,26 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
                                                reason.contains("Unsupported interpreted opcode 0xa7") ||
                                                reason.contains("Unsupported opcode 0xf5") ||
                                                reason.contains("Unsupported interpreted opcode 0xf5");
-                if (interpretedOpcode || nonNumericType(method.result) ||
+                // Keep the fallback matrix aligned with the interpreter's
+                // implemented opcode cases. These operations are valid AVM2
+                // but are intentionally outside the compact LLVM lowering.
+                static constexpr std::array<uint8_t, 52> interpreterOnly = {
+                    0x04, 0x05, 0x06, 0x07, 0x08, 0x0a, 0x0b, 0x1b, 0x1c, 0x1d,
+                    0x1f, 0x20, 0x21, 0x22, 0x23, 0x2c, 0x32, 0x33, 0x35, 0x38,
+                    0x39, 0x3a, 0x3b, 0x3d, 0x40, 0x41, 0x42, 0x45, 0x49, 0x4a,
+                    0x4e, 0x55, 0x56, 0x57, 0x58, 0x5b, 0x5d, 0x5e, 0x60, 0x61,
+                    0x64, 0x65, 0x68, 0x6a, 0x6c, 0x6d, 0x6e, 0x6f, 0x77, 0x86,
+                    0x92, 0x94};
+                bool interpreterOnlyOpcode = false;
+                const auto opcodeMarkerPos = reason.indexOf("opcode 0x");
+                if (opcodeMarkerPos >= 0) {
+                    bool ok = false;
+                    const auto opcode = reason.mid(opcodeMarkerPos + 9, 2).toUInt(&ok, 16);
+                    interpreterOnlyOpcode = ok && std::find(interpreterOnly.cbegin(),
+                                                            interpreterOnly.cend(), opcode) !=
+                                                   interpreterOnly.cend();
+                }
+                if (interpretedOpcode || interpreterOnlyOpcode || nonNumericType(method.result) ||
                     std::any_of(method.params.cbegin(), method.params.cend(), nonNumericType)) {
                     impl->generic[{index, body.method}] = {body, index};
                     ++result.interpreted;
