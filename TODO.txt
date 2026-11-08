@@ -16,6 +16,7 @@ Verified baseline
 [x] Startup inspection and session initialization use lazy bounded probing: 256 methods maximum and 100,000 interpreter instructions per method, with context-dependent callbacks deferred.
 [x] Save states restore session/timeline settings, AVM heaps/display state, timers, pending events, input, random state, event targets, editable text, and sound metadata.
 [x] Audio covers PCM/WAV, MP3 handoff, ADPCM conversion, concurrent channels/transforms, streamed metadata, supported Nellymoser/Speex backends, deterministic WAV fallback, and codec diagnostics; FLAC/MIDI remain deferred.
+[x] DefineVideoStream and VideoFrame metadata are retained with bounded dimensions, frame counts, and payload storage for future codec backends; unsupported video codecs remain explicit backend diagnostics.
 [x] Bubble Tanks opens, renders, advances, accepts launcher/menu/movement/shooting input, and passes collision-safety, stage-clock, progress-save, restart, and launcher save-state checkpoints; full gameplay semantics remain outstanding.
 [x] Launcher/worker protocol, transient compilation, validated reloadable artifacts, original-SWF asset rebinding, scoped logging, inspection, benchmarking, and capability states are implemented.
 [x] PlaceObject3 metadata, filters, cache invalidation, class/image/blend ordering, AVM1 compatibility behavior, and front-end invalidation hooks are implemented.
@@ -28,11 +29,12 @@ Archive scan findings (3,745 local SWFs)
 [x] Dominant inspect failures remain malformed or truncated external inputs, including invalid SWF headers and truncated binary data; these are source-file failures rather than runtime blockers.
 [x] The latest scan identifies morph fallback (698 files), static text glyph fallback (661), editable-text fallback/input (594), and partial button behavior (634) as the largest actionable rendering diagnostics; the 1.5-second bounded pass timed out on 1,037 files.
 [x] The rejected-method/opcode matrix is retained in scanner diagnostics; remaining rejects are kept explicit for operand-stack underflows and producer-specific or undefined opcode bytes.
+[x] The previous Tag 60/61 video warnings are resolved in the parser; a corpus sample now retains stream metadata and frame payloads without reporting those tags as unsupported.
 
 Remaining runtime work
 ----------------------
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, progress, and gameplay behavior beyond launcher-facing safety checkpoints.
-[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 56 rejected AVM2 methods in the latest scan.
+[ ] Expand AVM2 native/interpreted coverage against the generated corpus and the local SWF archive while retaining explicit diagnostics for unsupported methods including the 4 rejected AVM2 methods in the latest scan.
 [ ] Add runtime support for the remaining highest-impact unsupported SWF tags and built-ins identified by the corpus inspection report.
 [x] Harden ClipAction and button-action decoding for producer-specific condition masks; the fresh scan reported 0 explicit ClipAction decode failures (the remaining 634 partial-button diagnostics are broader behavior coverage, not condition decoding).
 [x] Add bounded interpolation for morph bitmap/gradient styles mixed with additional fills, selecting bitmap palettes only for matching edge styles and falling back to interpolated colors for other fills.

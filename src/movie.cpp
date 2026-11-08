@@ -1005,6 +1005,39 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             }
             continue;
         }
+        if (code == 60) { // DefineVideoStream
+            if (t.remaining() < 10)
+                fail("Truncated DefineVideoStream");
+            VideoStream stream;
+            stream.id = t.u16();
+            stream.frames = t.u16();
+            stream.width = t.u16();
+            stream.height = t.u16();
+            const auto flags = t.u8();
+            stream.deblocking = flags & 0x07u;
+            stream.smoothing = (flags & 0x08u) != 0;
+            stream.codec = t.u8();
+            if (!stream.id || stream.width > 8192 || stream.height > 8192)
+                fail("Invalid DefineVideoStream metadata");
+            claim(stream.id);
+            videoStreams.insert(stream.id, stream);
+            assets.push_back({stream.id, "VideoStream",
+                              QString("%1x%2 · %3 frames · codec %4")
+                                  .arg(stream.width).arg(stream.height)
+                                  .arg(stream.frames).arg(stream.codec)});
+            continue;
+        }
+        if (code == 61) { // VideoFrame
+            if (t.remaining() < 4)
+                fail("Truncated VideoFrame");
+            const auto streamId = t.u16();
+            t.u16(); // frame number; ordering is retained by the vector
+            auto &frames = videoFrames[streamId];
+            if (frames.size() >= 100000)
+                fail("VideoFrame resource limit exceeded");
+            frames.push_back(t.take(t.remaining()));
+            continue;
+        }
         if (code == 4 || code == 26 || code == 70) {
             bool move = false;
             unsigned flags = 0;

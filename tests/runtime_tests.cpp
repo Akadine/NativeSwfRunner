@@ -2310,6 +2310,15 @@ int main(int argc, char **argv) {
                   s.movie->streamSounds.front().format == "ADPCM" &&
                   nsr::audioPayload(s.movie->streamSounds.front()).startsWith("RIFF"),
               "Streamed SWF ADPCM was not decoded to a playable WAV payload");
+        s.open(dir + "/video-stream-demo.swf");
+        check(s.playable && s.movie->videoStreams.value(80).width == 16 &&
+                  s.movie->videoStreams.value(80).height == 16 &&
+                  s.movie->videoStreams.value(80).smoothing &&
+                  s.movie->videoFrames.value(80).size() == 1 &&
+                  s.movie->videoFrames.value(80).front() == QByteArray("video-frame-payload") &&
+                  !s.movie->warnings.join(" ").contains("Tag 60") &&
+                  !s.movie->warnings.join(" ").contains("Tag 61"),
+              "DefineVideoStream/VideoFrame metadata was not retained safely");
         s.open(dir + "/sound-stream-mp3-demo.swf");
         check(s.playable && s.movie->streamSounds.size() == 1 &&
                   s.movie->streamSounds.front().format == "MP3" &&

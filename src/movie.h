@@ -67,6 +67,15 @@ struct Sound {
     uint8_t channels = 1;
     uint8_t bits = 8;
 };
+struct VideoStream {
+    uint16_t id = 0;
+    uint16_t frames = 0;
+    uint16_t width = 0;
+    uint16_t height = 0;
+    uint8_t deblocking = 0;
+    bool smoothing = false;
+    uint8_t codec = 0;
+};
 struct MorphBitmapStyle {
     uint16_t bitmap = 0;
     QTransform start;
@@ -121,6 +130,8 @@ struct Movie {
     QMap<uint16_t, QRectF> scalingGrids;
     QMap<uint16_t, Timeline> sprites;
     QMap<uint16_t, Sound> sounds;
+    QMap<uint16_t, VideoStream> videoStreams;
+    QMap<uint16_t, QVector<QByteArray>> videoFrames;
     // Stream headers and their blocks are retained as a separate ordered
     // payload. Decoding/scheduling remains an audio-backend concern.
     QVector<Sound> streamSounds;

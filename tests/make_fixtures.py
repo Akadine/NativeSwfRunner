@@ -210,6 +210,12 @@ sound_timeline = sound + tag(15, u16(7) + bytes([0])) + tag(45, bytes([0, 0x00, 
 sound_adpcm_stream = tag(45, bytes([0, 0x10, 2, 0])) + tag(19, bytes.fromhex('00000000'))
 (out/'sound-stream-adpcm-demo.swf').write_bytes(
     swf(movie(sound_adpcm_stream + base + tag(1))))
+# Video stream metadata and one encoded frame are retained for a future
+# backend, while parsing remains useful on systems without a video codec.
+video_stream = tag(60, u16(80) + u16(1) + u16(16) + u16(16) + bytes([0x08, 2]))
+video_frame = tag(61, u16(80) + u16(0) + b'video-frame-payload')
+(out/'video-stream-demo.swf').write_bytes(
+    swf(movie(video_stream + video_frame + base + tag(1))))
 # DefineButtonSound contains four state-transition sound slots. The first
 # slot below has loop metadata; the remaining slots are empty.
 button_sound = sound + tag(17, u16(2) + u16(7) + bytes([0x04]) + u16(2) +

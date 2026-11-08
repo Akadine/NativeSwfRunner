@@ -22,7 +22,7 @@ The current local archive snapshot contains 3,745 SWFs:
 | Inspect error | 1,875 |
 | Timeout | 1,075 |
 
-The latest 1.5-second scan included 3 rejected methods in one file that exposed
+The latest 1.5-second scan included 4 rejected methods across two files that exposed
 method diagnostics and 20 actionable startup-probe diagnostics. It also found no explicit
 ClipAction decode failures; 634 files still report the broader partial-button
 capability diagnostic.
