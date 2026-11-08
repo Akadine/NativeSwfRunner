@@ -49,6 +49,37 @@ void Movie::setAllButtonVisualStates(uint8_t stateMask) const {
         setButtonVisualState(buttonId, stateMask);
 }
 
+uint16_t Movie::buttonAtPoint(uint64_t tick, QPointF point, QSize size) const {
+    if (size.width() < 1 || size.height() < 1 || timeline.frames.empty())
+        return 0;
+    const QRectF bounds(swf.x, swf.y, swf.width, swf.height);
+    if (bounds.isEmpty())
+        return 0;
+    const auto scale = std::min(size.width() / bounds.width(), size.height() / bounds.height());
+    QTransform view;
+    view.translate((size.width() - bounds.width() * scale) / 2,
+                   (size.height() - bounds.height() * scale) / 2);
+    view.scale(scale, scale);
+    view.translate(-bounds.left(), -bounds.top());
+    bool valid = false;
+    const auto localPoint = view.inverted(&valid).map(point);
+    if (!valid)
+        return 0;
+    const auto &frame = timeline.frames[size_t(tick % timeline.frames.size())];
+    for (auto it = frame.cend(); it != frame.cbegin();) {
+        --it;
+        if (!buttonAssets.contains(it->id))
+            continue;
+        const auto hitId = buttonHitCharacter(it->id);
+        const auto shape = shapes.constFind(hitId);
+        if (shape == shapes.cend())
+            continue;
+        if (it->matrix.mapRect(shape->bounds).contains(localPoint))
+            return it->id;
+    }
+    return 0;
+}
+
 static QString soundFormatName(uint8_t format) {
     switch (format) {
     case 0: return QStringLiteral("PCM LE");

@@ -172,6 +172,7 @@ struct Movie {
     uint16_t buttonHitCharacter(uint16_t buttonId) const;
     void setButtonVisualState(uint16_t buttonId, uint8_t stateMask) const;
     void setAllButtonVisualStates(uint8_t stateMask) const;
+    uint16_t buttonAtPoint(uint64_t tick, QPointF point, QSize size) const;
     QVector<QByteArray> frameScriptsAt(uint64_t frame) const;
     std::optional<uint64_t> frameForLabel(const QString &label) const;
     void drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recursion = 0,
