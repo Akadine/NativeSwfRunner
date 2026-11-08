@@ -491,6 +491,11 @@ button2_rollover_condition = tag(34, u16(25) + bytes([0, 0, 0, 4, 0, 0x80, 0, 6,
 (out/'button2-rollover-condition-demo.swf').write_bytes(swf(movie(button2_rollover_condition)))
 button2_rollout_condition = tag(34, u16(26) + bytes([0, 0, 0, 4, 0, 0, 1, 6, 0, 0, 0])) + tag(1)
 (out/'button2-rollout-condition-demo.swf').write_bytes(swf(movie(button2_rollout_condition)))
+button2_ordered_conditions = tag(34, u16(27) + bytes([
+    0, 0, 0, 4, 0, 4, 0, 6, 0,
+    4, 0, 8, 0, 7, 0,
+    0, 0])) + tag(1)
+(out/'button2-ordered-conditions-demo.swf').write_bytes(swf(movie(button2_ordered_conditions)))
 # PlaceObject2 clip-action payload preservation. The payload is intentionally
 # opaque here; execution is a later runtime feature.
 clip_action = tag(9, bytes([24, 34, 52])) + tag(26, bytes([128]) + u16(1) + bytes([6, 0])) + tag(1)

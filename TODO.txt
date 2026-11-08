@@ -52,6 +52,7 @@ Verified baseline
 [x] Session button sounds and conditioned mouse down/up actions now target the concrete hit button when one is available, while preserving the legacy fallback for SWFs without display placements.
 [x] Button2 rollover/rollout condition masks are retained and dispatched on concrete pointer-target changes, with generated rollover-condition fixture coverage.
 [x] Button2 condition decoding now covers the remaining idle/over/down/out transition bits with explicit press/release/rollover/rollout masks, while preserving legacy condition-1 press compatibility; rollout fixture coverage is included.
+[x] Button2 conditioned action records preserve encoded order, so multiple matching transitions execute deterministically in source order; a two-record ordering fixture covers this behavior.
 
 Archive scan findings (2,025 local SWFs)
 --------------------------------------
@@ -101,8 +102,8 @@ Follow these instructions each run:
 
 Next Step
 ---------
-The next runtime target is validating button state-specific action ordering for
-multiple simultaneous condition records, then rechecking archive diagnostics
+The next runtime target is rechecking the SWF archive after the button-input
+changes and addressing any remaining high-frequency button or text blockers
 while preserving explicit AVM2 rejected-method reporting.
 
 Validation command

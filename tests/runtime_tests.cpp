@@ -2834,6 +2834,11 @@ int main(int argc, char **argv) {
         check(!s.movie->buttonActionSets.value(26).isEmpty() &&
                   (s.movie->buttonActionSets.value(26).front().eventFlags & 32u),
               "DefineButton2 rollout condition mask was not decoded");
+        s.open(dir + "/button2-ordered-conditions-demo.swf");
+        check(s.movie->buttonActionSets.value(27).size() == 2 &&
+                  s.movie->buttonActionSets.value(27)[0].records.front().opcode == 6 &&
+                  s.movie->buttonActionSets.value(27)[1].records.front().opcode == 7,
+              "DefineButton2 condition record ordering was not preserved");
         bool badBitmap = false;
         try {
             s.open(dir + "/bad-bitmap-demo.swf");
