@@ -19,6 +19,7 @@ Verified baseline
 [x] Malformed DefineText payloads retain bounded character metadata, fall back to safe rendering, and report through the scoped text logger without aborting the movie.
 [x] Malformed morph edge streams retain valid bounds and character identity for deterministic bounds fallback rendering while preserving hard diagnostics.
 [x] Large SWFs with an isolated root timeline truncation retain decoded assets behind a bounded empty timeline; compact malformed inputs remain strict failures.
+[x] Large SWFs with malformed nested frame-label strings recover the containing sprite through bounded degraded playback; compact malformed label fixtures remain strict failures.
 [x] Audio supports PCM/WAV, MP3 handoff, ADPCM, concurrent channels/transforms, streamed metadata, supported Nellymoser/Speex backends, and deterministic WAV fallback; FLAC/MIDI remain deferred.
 [x] Video metadata, opaque producer tags, PlaceObject3 metadata, cache invalidation, morph interpolation/recovery, scoped logging, launcher/worker protocol, transient compilation, and reloadable source-validated artifacts are implemented.
 [x] Save states restore timeline/session settings, AVM heaps, display state, timers, pending events, input, random state, event targets, editable text, and sound metadata.
@@ -28,7 +29,7 @@ Verified baseline
 
 Archive scan findings (4,589 local SWFs)
 ----------------------------------------
-[x] Latest completed bounded scan: 1,215 playable, 1,034 timeline-only, 655 inspect-error, and 1,685 timeout results. Counts vary with the 1.5-second timeout and worker scheduling.
+[x] Latest bounded scan snapshot: 871 playable, 920 timeline-only, 619 inspect-error, and 2,179 timeout results across 4,589 files; counts vary substantially with timeout and worker scheduling.
 [x] One malformed variable-integer AVM2 method remains explicitly rejected with its byte offset; undefined/unsupported opcodes remain explicit diagnostics.
 [x] Static-text, EditText, and Button partial-implementation diagnostics are 0 after bounded empty Button2 placeholder recovery; malformed/truncated inputs and bounded startup/probe diagnostics remain.
 [x] No explicit ClipAction decode failures remain; producer tags 57, 60/61, 253, and 1002 are retained through bounded metadata paths.
@@ -51,8 +52,10 @@ Remaining test work
 [x] Add a regression fixture for truncated DefineText fallback rendering.
 [x] Add a regression assertion for malformed morph bounds fallback rendering.
 [x] Verify representative large-movie root timeline recovery while retaining strict compact malformed fixtures.
+[x] Add a large-movie malformed nested-label fixture and verify degraded recovery while compact malformed labels remain rejected.
 [ ] Add regression fixtures for each newly supported AVM2 method, SWF tag, built-in, and startup/probe recovery.
-[ ] Rescan the complete local archive after each runtime cluster and update this section's counts.
+[x] Rescan the complete local archive after nested-label recovery; the snapshot retained 76 unterminated-string diagnostics and 732 bounded root-recovery diagnostics for follow-up.
+[ ] Rescan the complete local archive after each subsequent runtime cluster and update this section's counts.
 
 Quality-of-life and repository rules
 ------------------------------------
@@ -71,7 +74,7 @@ Development Instructions
 
 Next Step
 ---------
-Address the remaining malformed SWF tag and nested-label diagnostics surfaced by the refreshed archive scan, then rescan.
+Address the remaining malformed SWF tag and generic truncation diagnostics surfaced by the refreshed archive scan, then rescan.
 
 Validation command
 ------------------

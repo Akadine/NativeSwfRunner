@@ -747,6 +747,13 @@ bad_sprite_label = tag(39, u16(51) + u16(1) + tag(43, b'unterminated') + tag(1) 
 (out/'bad-sprite-label-demo.swf').write_bytes(
     swf(movie(tag(9, bytes([24, 34, 52])) + bad_sprite_label +
               tag(26, bytes([6]) + u16(1) + u16(51) + matrix(2000, 2000)) + tag(1))))
+# Large producer files may contain an isolated malformed nested label after
+# otherwise valid opaque metadata. The runtime should retain the movie in its
+# bounded degraded path once the source is large enough.
+large_bad_sprite_label = (tag(1002, b'producer-metadata' * 900) * 80 +
+                          bad_sprite_label + tag(1))
+(out/'large-bad-sprite-label-demo.swf').write_bytes(
+    swf(movie(large_bad_sprite_label)))
 # A one-frame parent must not freeze an animated child.
 child=tag(26,bytes([6])+u16(1)+u16(1)+matrix(0,0))+tag(1)+tag(26,bytes([5])+u16(1)+matrix(2000,0))+tag(1)+tag(0)
 sprite=tag(39,u16(2)+u16(2)+child)

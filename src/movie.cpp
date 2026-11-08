@@ -1344,7 +1344,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             } catch (const std::exception &e) {
                 const auto error = QString::fromUtf8(e.what());
                 if (error.contains("Sprite nesting limit exceeded") ||
-                    error.contains("Unterminated string"))
+                    (error.contains("Unterminated string") && swf.body.size() < 1024 * 1024))
                     throw;
                 // Keep the containing movie loadable when a producer emits a
                 // malformed nested sprite. The tag payload is already

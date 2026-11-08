@@ -48,6 +48,7 @@ tests/make_fixtures.py` to regenerate them.
 - `label-edge-demo.swf` checks duplicate and UTF-8 frame-label lookup.
 - `sprite-label-demo.swf` checks labels and anchors inside nested sprite timelines.
 - `bad-sprite-label-demo.swf` checks rejection of unterminated nested sprite labels.
+- `large-bad-sprite-label-demo.swf` checks bounded recovery for an isolated malformed nested label in a large movie.
 - `bad-symbolclass-demo.swf` checks rejection of unterminated linkage metadata.
 - The remaining fixtures cover nested sprites, malformed references, compressed files, lossless bitmaps, and unsupported tags.
 - `interaction-display-demo.swf` combines nested transforms and masks for display/hit-test coverage.

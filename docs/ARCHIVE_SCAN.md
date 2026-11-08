@@ -13,14 +13,14 @@ The scanner recursively finds `.swf` files, runs `--inspect` in an offscreen
 process, applies a per-file timeout, and reports `playable`, `timeline-only`,
 `inspect-error`, or `timeout` without copying or modifying source files.
 
-The latest completed local snapshot contains 4,589 SWFs:
+The latest local snapshot contains 4,589 SWFs:
 
 | Result | Count |
 | --- | ---: |
-| Playable | 1,215 |
-| Timeline-only | 1,034 |
-| Inspect error | 655 |
-| Timeout | 1,685 |
+| Playable | 871 |
+| Timeline-only | 920 |
+| Inspect error | 619 |
+| Timeout | 2,179 |
 
 The 1.5-second bounded scan found one rejected AVM2 method for a malformed
 variable integer; its byte offset is reported. Undefined and unsupported
@@ -35,6 +35,10 @@ timeline truncation retain decoded assets behind a bounded empty timeline;
 compact malformed inputs remain strict failures. Large AVM2 movies also use
 bounded fallback rendering for unresolved display/bitmap references and invalid
 optional bitmap payloads.
+Large SWFs with malformed nested frame-label strings recover the containing
+sprite through bounded degraded playback; compact malformed label fixtures remain
+strict failures. This snapshot retained 76 unterminated-string diagnostics and
+732 bounded root-recovery diagnostics for follow-up.
 Current capability signals are 0 partial-button files and 0 bounded
 missing-embedded-glyph files. Malformed headers, truncation,
 length mismatches, corrupted bitmap payloads, and timeout-sensitive startup
