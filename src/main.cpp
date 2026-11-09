@@ -849,6 +849,7 @@ int main(int argc, char **argv) {
             }
             Session s;
             s.open(source);
+            const auto initialDigest = s.debugStateDigest();
             QElapsedTimer timer;
             timer.start();
             for (int i = 0; i < frames; ++i) {
@@ -862,7 +863,8 @@ int main(int argc, char **argv) {
                       << frames << " requested, tick " << s.tick << " in " << elapsed << " ms"
                       << (frames ? " (" + std::to_string(elapsed / double(frames)) + " ms/frame)"
                                  : "")
-                      << "\n";
+                      << " state=" << initialDigest.toStdString() << "->"
+                      << s.debugStateDigest().toStdString() << "\n";
             return 0;
         } catch (const std::exception &e) {
             std::cerr << e.what() << '\n';

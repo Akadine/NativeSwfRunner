@@ -9,6 +9,7 @@
 #include <QJsonArray>
 #include <QPainter>
 #include <QJsonDocument>
+#include <QCryptographicHash>
 #include <QSaveFile>
 #include <cmath>
 #include <chrono>
@@ -395,6 +396,16 @@ AvmValue Session::avm2GlobalProperty(size_t runtime, const QString &name) const 
 }
 AvmValue Session::avm1GlobalProperty(const QString &name) const {
     return avm1Globals.value(name, AvmValue(std::monostate{}));
+}
+
+QByteArray Session::debugStateDigest() const {
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    hash.addData(QByteArray::number(tick));
+    hash.addData(paused ? "paused" : "running");
+    for (const auto &runtime : avm2Runtimes)
+        if (runtime)
+            hash.addData(runtime->stateDigest());
+    return hash.result().toHex();
 }
 std::vector<SoundEvent> Session::takeSoundEvents() {
     std::vector<SoundEvent> events = std::move(timelineSoundEvents);

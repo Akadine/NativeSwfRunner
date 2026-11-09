@@ -8,6 +8,7 @@
 #include <QDateTime>
 #include <QJsonDocument>
 #include <QJsonValue>
+#include <QCryptographicHash>
 #include <QRegularExpression>
 #include <QFile>
 #include <QDir>
@@ -219,6 +220,25 @@ QJsonObject AvmObject::snapshot() const {
         if (child)
             childValues.append(child->snapshot());
     result.insert("children", childValues);
+    return result;
+}
+
+QByteArray AvmObject::debugScalarDigest() const {
+    QStringList names = properties.keys();
+    names.sort();
+    QByteArray result;
+    result.append("children=").append(QByteArray::number(children.size())).append(';');
+    for (const auto &name : names) {
+        const auto &value = properties[name];
+        result.append(name.toUtf8()).append('=');
+        if (const auto number = std::get_if<double>(&value))
+            result.append(QByteArray::number(*number, 'g', 17));
+        else if (const auto boolean = std::get_if<bool>(&value))
+            result.append(*boolean ? "true" : "false");
+        else if (const auto string = std::get_if<QString>(&value))
+            result.append(string->toUtf8());
+        result.append(';');
+    }
     return result;
 }
 
@@ -4822,6 +4842,15 @@ QJsonObject Avm2Interpreter::snapshot() const {
     }
     result.insert("nestedMovies", nested);
     return result;
+}
+
+QByteArray Avm2Interpreter::stateDigest() const {
+    QByteArray encoded;
+    encoded.append("targets=").append(QByteArray::number(eventTargets.size())).append(';');
+    encoded.append("nested=").append(QByteArray::number(nestedMovies.size())).append(';');
+    if (globalState)
+        encoded.append(globalState->debugScalarDigest());
+    return QCryptographicHash::hash(encoded, QCryptographicHash::Sha256).toHex();
 }
 
 void Avm2Interpreter::restoreSnapshot(const QJsonObject &snapshot) const {
