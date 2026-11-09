@@ -103,6 +103,53 @@ void Session::open(const QString &path) {
                  " init actions=" + std::to_string(next->initActions.size()) +
                  " AVM2 blocks=" + std::to_string(next->abc.size()) +
                  " buttons=" + std::to_string(next->buttonAssets.size()));
+    if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT")) {
+        QStringList buttonIds;
+        for (const auto id : next->buttonAssets)
+            buttonIds << QString::number(id);
+        logger.debug("input trace button assets=" + buttonIds.join(',').toStdString());
+        for (auto spriteIt = next->sprites.cbegin(); spriteIt != next->sprites.cend(); ++spriteIt)
+            for (size_t spriteFrame = 0; spriteFrame < spriteIt->frames.size(); ++spriteFrame)
+                for (auto placement = spriteIt->frames[spriteFrame].cbegin();
+                     placement != spriteIt->frames[spriteFrame].cend(); ++placement)
+                    if (next->buttonAssets.contains(placement->id))
+                        logger.debug("input trace button placement sprite=" +
+                                     std::to_string(spriteIt.key()) +
+                                     " frame=" + std::to_string(spriteFrame) +
+                                     " depth=" + std::to_string(placement.key()) +
+                                     " id=" + std::to_string(placement->id));
+        for (size_t frame = 0; frame < next->timeline.frames.size() && frame < 16; ++frame) {
+            QStringList placements;
+            for (auto it = next->timeline.frames[frame].cbegin();
+                 it != next->timeline.frames[frame].cend() && placements.size() < 32; ++it)
+                placements << (QString::number(it.key()) + "=" + QString::number(it->id) +
+                               (next->buttonAssets.contains(it->id) ? QStringLiteral("[button]")
+                                                                       : QString()));
+            logger.debug("input trace root frame=" + std::to_string(frame) +
+                         " placements=" + placements.join(',').toStdString());
+            for (auto it = next->timeline.frames[frame].cbegin();
+                 it != next->timeline.frames[frame].cend(); ++it) {
+                const auto sprite = next->sprites.constFind(it->id);
+                if (sprite == next->sprites.cend())
+                    continue;
+                for (size_t nestedFrame = 0;
+                     nestedFrame < sprite->frames.size() && nestedFrame < 8; ++nestedFrame) {
+                    QStringList nestedPlacements;
+                    for (auto nested = sprite->frames[nestedFrame].cbegin();
+                         nested != sprite->frames[nestedFrame].cend() && nestedPlacements.size() < 32;
+                         ++nested)
+                        nestedPlacements << (QString::number(nested.key()) + "=" +
+                                             QString::number(nested->id) +
+                                             (next->buttonAssets.contains(nested->id)
+                                                  ? QStringLiteral("[button]")
+                                                  : QString()));
+                    logger.debug("input trace sprite=" + std::to_string(it->id) +
+                                 " frame=" + std::to_string(nestedFrame) +
+                                 " placements=" + nestedPlacements.join(',').toStdString());
+                }
+            }
+        }
+    }
     auto persistedFiles = next->abc;
     const auto persistedPlan = artifact.codeCurrent
                                    ? GameArtifactManager().readCompilationPlan(path)
