@@ -3088,6 +3088,19 @@ int main(int argc, char **argv) {
                 const auto title = bubble.movie->render(bubble.tick, bubble.resolution);
                 check(!title.isNull() && title.size() == bubble.resolution,
                       "Bubble Tanks title screen did not render");
+                for (uint64_t probeTick : {uint64_t(0), uint64_t(25), uint64_t(50),
+                                           uint64_t(75), uint64_t(100), uint64_t(150),
+                                           uint64_t(200)}) {
+                    const auto frame = bubble.movie->render(probeTick, bubble.resolution);
+                    bubbleLog.debug("timeline frame probe tick=" + std::to_string(probeTick) +
+                                    " digest=" +
+                                    QCryptographicHash::hash(
+                                        QByteArrayView(reinterpret_cast<const char *>(frame.constBits()),
+                                                       frame.sizeInBytes()),
+                                        QCryptographicHash::Sha256)
+                                        .toHex()
+                                        .toStdString());
+                }
                 bubble.enqueueInput({"mouse", 325, 275, true});
                 bubble.enqueueInput({"mouse", 325, 275, false});
                 bubble.advance(1.0 / 50.0);

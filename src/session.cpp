@@ -386,6 +386,8 @@ void Session::open(const QString &path) {
                             child->set("width", next->swf.width);
                         if (avmNumber(child->get("height")) <= 0. && next->swf.height > 0.)
                             child->set("height", next->swf.height);
+                        logger.debug("first-frame child id=" + std::to_string(placement.id) +
+                                     " listeners=" + child->eventListenerNames().join(',').toStdString());
                         (*root)->addChild(std::move(child));
                         ++instantiated;
                     }
