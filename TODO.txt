@@ -112,6 +112,7 @@ Remaining test work
 [x] Add an AVM2 regression fixture for an unqualified `Array` `constructprop`, asserting the builtin object is created without activating user class initializers.
 [x] Add an AVM2 regression assertion for static `SharedObject.getLocal`, including its returned local `data` object.
 [x] Trace Bubble Tanks root method 3111 after builtin constructor resolution and `SharedObject.getLocal`; the remaining boundary is the ten obfuscated local service-object constructors and the `_‑FV`/`addChild` object graph they produce.
+[x] Bounded worker graph probe confirms the three root targets retain one child each where expected, character 1982 remains hit-testable, and one 0.02-second tick advances to tick 1 without changing the exposed `Plays` counter; gameplay state remains behind obfuscated methods.
 [x] Rescan the complete local archive after nested-label recovery; the snapshot retained 76 unterminated-string diagnostics and 732 bounded root-recovery diagnostics for follow-up.
 [ ] Rescan the complete local archive after each subsequent runtime cluster and update this section's counts.
 [x] Refresh a 120-file symlinked archive sample after the latest runtime changes: 37 playable, 14 timeline-only, 27 inspect-error, 42 timeout; tag 25/93, bitmap-stroke, nested-background, and reserved PlaceObject3 diagnostics were absent.
@@ -139,7 +140,7 @@ Development Instructions
 
 Next Step
 ---------
-Expose and trace the child objects created by root method 3111 (`_‑FV` and three `addChild` calls); add semantic collision checkpoints once their gameplay state is observable.
+Trace the `_‑FV`-created child methods and their obfuscated scalar properties beyond the stable one-tick graph; add semantic collision checkpoints once projectile and stage state becomes observable.
 
 Validation command
 ------------------
