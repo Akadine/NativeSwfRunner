@@ -684,6 +684,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         locals[i + 1] = args[i];
     std::vector<AvmValue> stack;
     std::vector<AvmObjectPtr> scopes{global};
+    // Method bodies commonly resolve inherited MovieClip APIs (such as
+    // addFrameScript) through findpropstrict/getlex rather than an explicit
+    // getlocal0. Include the receiver as the innermost scope so those traits
+    // resolve with normal instance shadowing semantics.
+    if (receiver)
+        scopes.push_back(receiver);
     if (body.method < abc.methods.size() &&
         (abc.methods[body.method].flags & (0x01 | 0x04))) {
         // NEED_ARGUMENTS and NEED_REST expose a per-call array-like object.
@@ -743,6 +749,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                             const auto dx = avmNumber(v[0]) - avmNumber(instance->get("x"));
                             const auto dy = avmNumber(v[1]) - avmNumber(instance->get("y"));
                             return (dx >= 0. && dx <= w && dy >= 0. && dy <= h) ? 1. : 0.;
+                        }));
+                        instance->set("addFrameScript", AvmFunction([](const std::vector<double> &) {
+                            return 0.;
                         }));
                         instance->set("currentFrame", 1.);
                         instance->set("playing", true);
@@ -807,7 +816,13 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     }));
                     for (auto current = classCopy; current; current = current->parent()) {
                         for (const auto &trait : current->metadata().instanceTraits) {
-                            if ((trait.kind != 1 && trait.kind != 2 && trait.kind != 3) ||
+                            if (qEnvironmentVariableIsSet("NSR_TRACE_METHOD"))
+                                Logger::global().scoped("avm2.trace").debug(
+                                    "class " + classCopy->metadata().name.toStdString() +
+                                    " trait " + trait.name.toStdString() +
+                                    " kind=" + std::to_string(trait.kind) +
+                                    " value=" + std::to_string(trait.value));
+                            if ((trait.kind != 1 && trait.kind != 2 && trait.kind != 3 && trait.kind != 5) ||
                                 trait.name.isEmpty())
                                 continue;
                             auto method = std::find_if(abc.bodies.begin(), abc.bodies.end(),
@@ -816,9 +831,13 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                                        });
                             if (method == abc.bodies.end())
                                 continue;
-                            const auto *body = &*method;
-                            instance->set(trait.name, std::make_shared<AvmCallable>(
+                    const auto *body = &*method;
+                            auto callable = std::make_shared<AvmCallable>(
                                 [this, body, instance](const std::vector<AvmValue> &values) {
+                                    if (qEnvironmentVariableIsSet("NSR_TRACE_METHOD"))
+                                        Logger::global().scoped("avm2.trace").debug(
+                                            "invoke trait method " + std::to_string(body->method) +
+                                            " args=" + std::to_string(values.size()));
                                     try {
                                         return run(*body, values, instance);
                                     } catch (const std::exception &error) {
@@ -827,7 +846,11 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                             " failed: " + error.what());
                                         throw;
                                     }
-                                }));
+                                });
+                            instance->set(trait.name, callable);
+                            const auto separator = trait.name.lastIndexOf("::");
+                            if (separator >= 0 && separator + 2 < trait.name.size())
+                                instance->set(trait.name.mid(separator + 2), std::move(callable));
                         }
                     }
                     const auto initializer = classCopy->metadata().instanceInitializer;
@@ -2519,6 +2542,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         }
     }
     uint8_t currentOp = 0;
+    bool traceMethodOk = false;
+    const auto traceMethodId = qEnvironmentVariable("NSR_TRACE_METHOD").toUInt(&traceMethodOk);
+    const bool traceMethod = traceMethodOk && traceMethodId == body.method;
     auto pop = [&]() {
         if (stack.empty())
             fail(QString("AVM2 operand stack underflow at opcode 0x%1")
@@ -2549,6 +2575,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         const auto instructionStart = pc;
         const auto op = uint8_t(body.code[pc++]);
         currentOp = op;
+        if (traceMethod)
+            Logger::global().scoped("avm2.trace").debug(
+                "method " + std::to_string(body.method) + " pc=" +
+                std::to_string(instructionStart) + " opcode=0x" +
+                QString::number(op, 16).toStdString() +
+                " stack=" + std::to_string(stack.size()));
         try {
             switch (op) {
             case 0x00: // bkpt (debugger hint)
@@ -3239,6 +3271,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 const auto property = rawProperty.contains("::")
                                           ? rawProperty.mid(rawProperty.lastIndexOf("::") + 2)
                                           : rawProperty;
+                if (traceMethod)
+                    Logger::global().scoped("avm2.trace").debug(
+                        "method " + std::to_string(body.method) + " call " +
+                        property.toStdString() + " argc=" + std::to_string(args.size()));
                 if (property == "addEventListener")
                     Logger::global().scoped("avm2.event").debug(
                         "encountered addEventListener in method " + std::to_string(body.method));
@@ -3312,6 +3348,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 const auto property = rawProperty.contains("::")
                                           ? rawProperty.mid(rawProperty.lastIndexOf("::") + 2)
                                           : rawProperty;
+                if (traceMethod)
+                    Logger::global().scoped("avm2.trace").debug(
+                        "method " + std::to_string(body.method) + " invoke " +
+                        property.toStdString() + " argc=" + std::to_string(args.size()));
                 if (const auto string = std::get_if<QString>(&receiver)) {
                     AvmValue result = std::monostate{};
                     if (property == "toUpperCase")
@@ -3731,6 +3771,34 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                                         [callback = *callback] { callback({}); });
                         result = double(id);
                     }
+                } else if (property == "addFrameScript" && !args.empty()) {
+                    auto frameScriptsValue = (*object)->get("__frameScripts");
+                    auto frameScripts = std::get_if<AvmObjectPtr>(&frameScriptsValue);
+                    if (!frameScripts || !*frameScripts) {
+                        auto table = std::make_shared<AvmObject>();
+                        (*object)->set("__frameScripts", table);
+                        frameScriptsValue = table;
+                        frameScripts = std::get_if<AvmObjectPtr>(&frameScriptsValue);
+                    }
+                    size_t registered = 0;
+                    for (size_t i = 0; i + 1 < args.size(); i += 2) {
+                        const auto frame = std::max(0., avmNumber(args[i]));
+                        if (!frameScripts || !*frameScripts)
+                            break;
+                        (*frameScripts)->set(QString::number(int(frame)), args[i + 1]);
+                        ++registered;
+                        // The first two frame callbacks are entered during
+                        // construction for class-backed timeline symbols. Run
+                        // them once after registration so old SWFs can install
+                        // input/timer listeners during their startup path.
+                        if (int(frame) <= 1)
+                            avmCall(args[i + 1], {});
+                    }
+                    if (traceMethod)
+                        Logger::global().scoped("avm2.trace").debug(
+                            "method " + std::to_string(body.method) + " registered " +
+                            std::to_string(registered) + " frame scripts on " +
+                            (*object)->propertyNames().join(",").toStdString());
                 } else if (property == "addEventListener" && args.size() >= 2) {
                     const auto event = avmString(args[0]);
                     if (const auto callback = std::get_if<AvmFunction>(&args[1])) {

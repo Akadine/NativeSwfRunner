@@ -3004,6 +3004,17 @@ int main(int argc, char **argv) {
                     const auto hit = std::get_if<nsr::AvmFunction>(&hitTest);
                     check(hit && (*hit)({10., 10.}) != 0.,
                           "Bubble Tanks bound timeline child did not expose hit-test ownership");
+                    const auto frameScriptsValue = child ? child->get("__frameScripts") : nsr::AvmValue{};
+                    const auto frameScripts = std::get_if<nsr::AvmObjectPtr>(&frameScriptsValue);
+                    bubbleLog.debug("bound child properties=" +
+                                    (child ? child->propertyNames().join(',') : QString("<none>")).toStdString());
+                    bubbleLog.debug("frame script properties=" +
+                                    (frameScripts && *frameScripts ? (*frameScripts)->propertyNames().join(',')
+                                                                    : QString("<none>")).toStdString());
+                    check(child->contains("frame1") && child->contains("frame2") && frameScripts &&
+                              *frameScripts && (*frameScripts)->contains("0") &&
+                              (*frameScripts)->contains("1"),
+                          "Bubble Tanks frame callbacks were not bound or registered");
                     bubbleLog.debug("bound timeline child characterId=1982 hit-test=true");
                 }
                 const auto rootValue = bubble.avm2GlobalProperty(0, "root");
