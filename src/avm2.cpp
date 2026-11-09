@@ -4003,6 +4003,21 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                             "unresolved call " + property.toStdString() + " on object properties=" +
                             (*object)->propertyNames().join(",").toStdString());
                     result = invokeAvmCall(callable, args);
+                    const auto tracedResultProperty = qEnvironmentVariable("NSR_TRACE_RESULT_PROPERTY");
+                    if (!tracedResultProperty.isEmpty() && property == tracedResultProperty) {
+                        if (const auto resultObject = std::get_if<AvmObjectPtr>(&result);
+                            resultObject && *resultObject) {
+                            const auto scalars = (*resultObject)->debugScalarState(128);
+                            Logger::global().scoped("avm2.trace").debug(
+                                "result " + property.toStdString() + " properties=" +
+                                (*resultObject)->propertyNames().join(",").toStdString() +
+                                " scalars=" +
+                                QJsonDocument(scalars).toJson(QJsonDocument::Compact).toStdString());
+                        } else {
+                            Logger::global().scoped("avm2.trace").debug(
+                                "result " + property.toStdString() + " is not an object");
+                        }
+                    }
                 }
                 if (op == 0x46 || op == 0x4c)
                     stack.push_back(std::move(result));

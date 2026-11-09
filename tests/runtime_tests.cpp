@@ -1344,8 +1344,10 @@ int main(int argc, char **argv) {
             sharedStaticBody.code = QByteArray::fromHex("600146020048");
             const auto sharedStatic = sharedInterpreter.run(sharedStaticBody);
             const auto sharedStaticObject = std::get_if<nsr::AvmObjectPtr>(&sharedStatic);
+            const auto sharedStaticDataValue =
+                sharedStaticObject && *sharedStaticObject ? (*sharedStaticObject)->get("data") : nsr::AvmValue{};
             check(sharedStaticObject && *sharedStaticObject &&
-                      std::get_if<nsr::AvmObjectPtr>(&(*sharedStaticObject)->get("data")),
+                      std::get_if<nsr::AvmObjectPtr>(&sharedStaticDataValue),
                   "SharedObject.getLocal static fallback did not return local state");
             auto netAbc = abc;
             netAbc.names.resize(2);
