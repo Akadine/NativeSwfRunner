@@ -21,7 +21,7 @@ Verified baseline
 [x] Bubble Tanks follows `SWF GAMES/Bubble Tanks/bubble-tanks-tower-d-13734.swf`; startup executes all 626 initializers, attaches root `_‑SF`, binds timeline child 1982 (`_-Fs._-e5`), and remains within bounded startup/frame probes.
 [x] Bubble Tanks pointer probes route mouse events to character 1982; its frame callbacks reach methods 2804/2805. `SharedObject.getLocal` provides offline local state with `data`, `flush`, and `clear`.
 [x] A bounded worker menu/movement probe confirms launcher input delivery (`mouseDown`, `mouseUp`, `click`, and keyboard input) but no gameplay transition: the hit reaches character 1982, display child counts stay unchanged, and `Plays` remains 0 because no gameplay listener is registered yet.
-[x] Bubble Tanks root method 3111 reaches three `addChild` calls. `_‑FV` results are explicitly traced offline service placeholders (`_-N`, `_-bU`, `Start`, and event dispatch), not gameplay objects.
+[x] Bubble Tanks root method 3111 reaches three `addChild` calls through receiver-local display APIs. `_‑FV` results are explicitly traced as offline service placeholders (`_-N`, `_-bU`, `Start`, and event dispatch) and are kept out of the document display tree.
 [x] Bubble Tanks contains one Button asset, but bounded button-placement diagnostics show no button instance in the startup timeline; the tested menu click therefore targets character 1982 and cannot activate gameplay.
 [x] Button hit testing now follows the first populated root frame when the initial frame is empty; Bubble Tanks still reports no hit because its Button asset is absent from the traversed placement ancestry.
 [x] Scoped placement tracing now records root/nested timeline depth, selected frame, placement IDs, and Button markers; the full test suite remains green while the Bubble activation ancestry stays unresolved.
@@ -33,6 +33,7 @@ Verified baseline
 [x] Worker debug state exposes bounded scalar/display state and deterministic digests. A one-tick graph probe advances safely but leaves exposed `Plays` unchanged.
 [x] A bounded six-second worker probe reaches tick 12, emits only expected frame/sound responses, preserves the display child counts, and leaves exposed `Plays` at 0; no additional gameplay object construction is observable yet.
 [x] Bubble Tanks display-tree probes now verify deterministic hit-test bounds for the bound timeline child at inside and outside points; this is a geometry checkpoint, not full projectile collision semantics.
+[x] Bubble Tanks constructor regression verifies receiver-local child APIs and that offline service placeholders do not leak into the document display tree.
 [x] Latest complete archive snapshot covers 4,589 local SWFs: 1,872 playable, 1,240 timeline-only, 283 inspect-error, and 1,194 timeout at a five-second per-file bound.
 [x] Full CTest suite passes: runtime, audio backend, worker protocol, and SWF format tests (4/4).
 
@@ -44,7 +45,7 @@ Archive findings
 
 Remaining runtime work
 ----------------------
-[ ] Verify full Bubble Tanks projectile collision, stage transitions, score/health, progress, and gameplay beyond launcher-facing safety checkpoints; construct/bind the missing onstage menu object/listener path instead of binding offstage Button 448 (1038,636 in the 650x550 stage).
+[ ] Verify full Bubble Tanks projectile collision, stage transitions, score/health, progress, and gameplay beyond launcher-facing safety checkpoints; identify and bind the remaining onstage menu object/listener path instead of binding offstage Button 448 (1038,636 in the 650x550 stage).
 [x] Probe display-tree children and timeline state directly while keeping `_‑FV` service placeholders offline; deterministic geometry is exposed, but gameplay scalars remain unavailable.
 [ ] Recover newly identified malformed/state-less Button records only when structure is bounded and unambiguous.
 [ ] Expand AVM2 native/interpreted coverage against generated fixtures and the local archive while retaining explicit diagnostics for unsupported opcodes and the malformed-method case.
@@ -58,6 +59,7 @@ Remaining test work
 [x] Add a Bubble Tanks animation digest checkpoint covering ticks 0, 25, 50, 75, 100, 150, and 200; menu activation remains pending because no onstage listener object is constructed.
 [x] Add scoped `NSR_TRACE_INPUT` diagnostics for pointer button targets and Button placement bounds; the startup probe confirms the Button asset is not placed in the active timeline frame.
 [x] Add a Bubble Tanks display-tree geometry regression checkpoint covering deterministic inside/outside hit testing.
+[x] Add a Bubble Tanks display-tree regression for receiver-local child APIs and detached offline service placeholders.
 [ ] Add positive and negative fixtures for each newly implemented AVM2 opcode/builtin or unsupported-tag recovery.
 [ ] Rescan the local archive after each runtime cluster and record playable/timeline/error/timeout deltas.
 [ ] Run the final higher-limit archive scan after runtime blockers stabilize.
@@ -79,7 +81,7 @@ Development Instructions
 
 Next Step
 ---------
-Construct and bind the missing onstage Bubble Tanks menu listener/object path without treating offstage Button 448 as clickable; keep `_‑FV` service placeholders offline, then add projectile, stage, score, health, and progress checkpoints.
+Identify and bind the remaining onstage Bubble Tanks menu listener/object path without treating offstage Button 448 as clickable; keep `_‑FV` service placeholders offline, then add projectile, stage, score, health, and progress checkpoints.
 
 Validation command
 ------------------

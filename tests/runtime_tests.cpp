@@ -3026,8 +3026,13 @@ int main(int argc, char **argv) {
                     check(rootForBinding && *rootForBinding &&
                               rootParent && *rootParent == *stage,
                           "Bubble Tanks document root was not attached to Stage");
+                    check(rootForBinding && *rootForBinding && (*rootForBinding)->childCount() == 1,
+                          "Bubble Tanks offline service placeholders leaked into the document display tree");
                     check(child && nsr::avmNumber(child->get("characterId")) == 1982,
                           "Bubble Tanks bound timeline child was not attached to document root");
+                    check(child && child->contains("addChild") && rootForBinding &&
+                              (*rootForBinding)->contains("addChild"),
+                          "Bubble Tanks document display objects did not expose receiver-local child APIs");
                     const auto hitTest = child ? child->get("hitTestPoint") : nsr::AvmValue{};
                     const auto hit = std::get_if<nsr::AvmFunction>(&hitTest);
                     check(hit && (*hit)({10., 10.}) != 0.,

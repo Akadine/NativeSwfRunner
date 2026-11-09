@@ -649,6 +649,23 @@ static void installEventDispatcherMethods(const AvmObjectPtr &instance) {
     }));
 }
 
+// Keep display-list APIs visible during lexical lookup.  The interpreter's
+// callproperty path implements the actual child operations, but findpropstrict
+// must still resolve these names on the receiver instead of manufacturing a
+// global placeholder.  This matters for document-class constructors that call
+// addChild before the timeline root is attached to Stage.
+static void installDisplayListMethods(const AvmObjectPtr &instance) {
+    if (!instance)
+        return;
+    for (const auto &name : {QString("addChild"), QString("addChildAt"),
+                             QString("removeChild"), QString("removeChildAt"),
+                             QString("removeChildren"), QString("getChildAt"),
+                             QString("getChildIndex"), QString("setChildIndex")}) {
+        if (!instance->contains(name))
+            instance->set(name, AvmFunction([](const std::vector<double> &) { return 0.; }));
+    }
+}
+
 static void installOfflineServiceMethods(const AvmObjectPtr &instance) {
     if (!instance)
         return;
@@ -737,6 +754,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 "__construct", AvmConstructor([this, classCopy] {
                     auto instance = classCopy->construct();
                     eventTargets.push_back(instance);
+                    installDisplayListMethods(instance);
                     const auto baseName = classCopy->metadata().base;
                     if (classCopy->inherits("MovieClip") ||
                         classCopy->inherits("flash.display::MovieClip") ||
@@ -876,7 +894,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                             Logger::global().scoped("avm2.bootstrap").debug(
                                 "constructed " + classCopy->metadata().name.toStdString() +
                                 " initializer=" + std::to_string(initializer) +
-                                " listeners=" + instance->eventListenerNames().join(", ").toStdString());
+                                " listeners=" + instance->eventListenerNames().join(", ").toStdString() +
+                                " hasAddChild=" + (instance->contains("addChild") ? "1" : "0"));
                         } catch (const std::exception &error) {
                             Logger::global().scoped("avm2.bootstrap").debug(
                                 "initializer " + std::to_string(body->method) +
@@ -1975,6 +1994,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         klass->set(
             "__construct", AvmConstructor([this, movieClip, name] {
                 auto object = std::make_shared<AvmObject>();
+                installDisplayListMethods(object);
                 object->set("x", 0.);
                 object->set("y", 0.);
                 object->set("name", QString());
@@ -3242,10 +3262,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     // Keep startup resilient when a SWF references a library namespace that
                     // is not implemented yet. A placeholder can still carry later traits.
                     auto placeholder = std::make_shared<AvmObject>();
+                    placeholder->set("__offlineService", true);
                     installEventDispatcherMethods(placeholder);
                     installOfflineServiceMethods(placeholder);
                     placeholder->set("__construct", AvmConstructor([] {
                         auto instance = std::make_shared<AvmObject>();
+                        instance->set("__offlineService", true);
                         installEventDispatcherMethods(instance);
                         return instance;
                     }));
@@ -3300,7 +3322,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     fail("Invalid AVM2 property name");
                 const auto &name = abc.names[index];
                 const auto shortName = avmPropertyName(name);
-                for (auto it = scopes.rbegin(); it != scopes.rend(); ++it)
+                for (auto it = scopes.rbegin(); it != scopes.rend(); ++it) {
                     if ((*it)->contains(name)) {
                         stack.emplace_back(*it);
                         goto found_property_scope;
@@ -3308,19 +3330,31 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         stack.emplace_back(*it);
                         goto found_property_scope;
                     }
+                }
                 {
                     auto placeholder = std::make_shared<AvmObject>();
+                    placeholder->set("__offlineService", true);
                     installEventDispatcherMethods(placeholder);
                     installOfflineServiceMethods(placeholder);
                     placeholder->set("__construct", AvmConstructor([] {
                         auto instance = std::make_shared<AvmObject>();
+                        instance->set("__offlineService", true);
                         installEventDispatcherMethods(instance);
                         return instance;
                     }));
                     global->set(name, placeholder);
                     if (shortName != name && !global->contains(shortName))
                         global->set(shortName, placeholder);
-                    stack.emplace_back(global);
+                    // Instance methods often use findpropstrict to obtain the
+                    // receiver for a DisplayObjectContainer call, then fetch
+                    // the child argument from local0.  If the obfuscated
+                    // property is not initialized yet, preserving the
+                    // receiver keeps addChild/removeChild on the document
+                    // object instead of silently redirecting them to global.
+                    if (scopes.size() > 1 && scopes.back()->contains("addChild"))
+                        stack.emplace_back(scopes.back());
+                    else
+                        stack.emplace_back(global);
                 }
             found_property_scope:
                 break;
@@ -3804,8 +3838,23 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     combined->set("length", double(output));
                     result = std::move(combined);
                 } else if (property == "addChild" && !args.empty()) {
-                    if (const auto child = std::get_if<AvmObjectPtr>(&args[0]))
-                        result = (*object)->addChild(*child);
+                    if (const auto child = std::get_if<AvmObjectPtr>(&args[0])) {
+                        const bool offlineService = *child &&
+                            (avmTruthy((*child)->get("__offlineService")) ||
+                             ((*child)->contains("Start") && (*child)->contains("_-N") &&
+                              (*child)->contains("_-bU") && !(*child)->contains("characterId")));
+                        result = offlineService ? AvmValue(*child) : AvmValue((*object)->addChild(*child));
+                        if (traceMethod)
+                            Logger::global().scoped("avm2.trace").debug(
+                                "addChild parentId=" + std::to_string(avmNumber((*object)->get("characterId"))) +
+                                " parentName=" + avmString((*object)->get("name")).toStdString() +
+                                " childId=" + ((*child) ? std::to_string(avmNumber((*child)->get("characterId")))
+                                                          : std::string("<null>")) +
+                                " childName=" + ((*child) ? avmString((*child)->get("name")).toStdString()
+                                                           : std::string("<null>")) +
+                                " parentChildren=" + std::to_string((*object)->childCount()) +
+                                " offline=" + (offlineService ? "1" : "0"));
+                    }
                 } else if (property == "addChildAt" && args.size() >= 2) {
                     if (const auto child = std::get_if<AvmObjectPtr>(&args[0]))
                         result = (*object)->addChildAt(*child, size_t(std::max(0., avmNumber(args[1]))));
@@ -4100,6 +4149,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             const bool unresolvedConstructor = !constructor;
             auto instance = constructor ? (*constructor)() : std::make_shared<AvmObject>();
             if (unresolvedConstructor) {
+                instance->set("__offlineService", true);
                 installEventDispatcherMethods(instance);
                 installOfflineServiceMethods(instance);
                 Logger::global().scoped("avm2.bootstrap").debug(
