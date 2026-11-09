@@ -283,6 +283,13 @@ void Session::open(const QString &path) {
                         child->set("visible", placement.visible);
                         if (!placement.className.isEmpty())
                             child->set("name", placement.className);
+                        // A class-backed placement often has no constructor
+                        // width/height yet. Use the bounded SWF frame as its
+                        // hit area until the class supplies a tighter bound.
+                        if (avmNumber(child->get("width")) <= 0. && next->swf.width > 0.)
+                            child->set("width", next->swf.width);
+                        if (avmNumber(child->get("height")) <= 0. && next->swf.height > 0.)
+                            child->set("height", next->swf.height);
                         (*root)->addChild(std::move(child));
                         ++instantiated;
                     }

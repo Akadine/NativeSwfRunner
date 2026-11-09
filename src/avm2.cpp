@@ -723,6 +723,27 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     if (classCopy->inherits("MovieClip") ||
                         classCopy->inherits("flash.display::MovieClip") ||
                         baseName.endsWith("MovieClip")) {
+                        instance->set("x", 0.);
+                        instance->set("y", 0.);
+                        instance->set("scaleX", 1.);
+                        instance->set("scaleY", 1.);
+                        instance->set("rotation", 0.);
+                        instance->set("alpha", 1.);
+                        instance->set("visible", true);
+                        instance->set("mouseEnabled", true);
+                        instance->set("width", 0.);
+                        instance->set("height", 0.);
+                        instance->set("hitTestPoint", AvmFunction([instance](const std::vector<double> &v) {
+                            if (v.size() < 2 || !avmTruthy(instance->get("visible")))
+                                return 0.;
+                            const auto w = std::abs(avmNumber(instance->get("width")) *
+                                                    avmNumber(instance->get("scaleX")));
+                            const auto h = std::abs(avmNumber(instance->get("height")) *
+                                                    avmNumber(instance->get("scaleY")));
+                            const auto dx = avmNumber(v[0]) - avmNumber(instance->get("x"));
+                            const auto dy = avmNumber(v[1]) - avmNumber(instance->get("y"));
+                            return (dx >= 0. && dx <= w && dy >= 0. && dy <= h) ? 1. : 0.;
+                        }));
                         instance->set("currentFrame", 1.);
                         instance->set("playing", true);
                         instance->set("gotoAndStop",
@@ -817,6 +838,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     if (body != abc.bodies.end()) {
                         try {
                             run(*body, {}, instance);
+                            Logger::global().scoped("avm2.bootstrap").debug(
+                                "constructed " + classCopy->metadata().name.toStdString() +
+                                " initializer=" + std::to_string(initializer) +
+                                " listeners=" + instance->eventListenerNames().join(", ").toStdString());
                         } catch (const std::exception &error) {
                             Logger::global().scoped("avm2.bootstrap").debug(
                                 "initializer " + std::to_string(body->method) +
@@ -4729,6 +4754,10 @@ size_t Avm2Interpreter::dispatchPointerEvent(const QString &event, double x, dou
         if (!std::holds_alternative<AvmFunction>(hitTest) ||
             !avmTruthy(avmCall(hitTest, {x, y})))
             continue;
+        if (target->contains("characterId"))
+            Logger::global().scoped("avm2.event").debug(
+                "pointer " + event.toStdString() + " hit timeline character " +
+                std::to_string(int(avmNumber(target->get("characterId")))));
         // A hit target receives the event first. Stage and global listeners
         // still observe the same pointer event, matching Flash's bubbling
         // path and allowing launcher-level input handlers to remain active.

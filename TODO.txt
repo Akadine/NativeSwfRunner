@@ -43,6 +43,7 @@ Verified baseline
 [x] Target scalar probes include bounded nested display children; controlled Bubble Tanks shot and stage probes currently show no scalar gameplay mutation, so the remaining gap is event/frame-script binding or deeper game-object exposure rather than container parsing.
 [x] Listener diagnostics expose bounded listener names on global, target, and nested display objects; the current Bubble Tanks startup probe registers no observable gameplay listeners on those targets.
 [x] A bounded `NSR_STARTUP_METHOD_CAP=4096` Bubble Tanks probe executes all 626 script initializers; callable `newfunction` values are now accepted by `construct`, removing the class-initializer method 946 constructibility failure. No observable gameplay listeners are registered yet.
+[x] Custom AVM2 `MovieClip`-derived instances expose bounded display transforms, visibility/mouse flags, and `hitTestPoint`; Bubble Tanks pointer probes now route `mouseDown`, `mouseUp`, and synthesized `click` to bound character 1982 (`_-Fs._-e5`).
 [x] AVM2 `construct` accepts native constructors, callable constructors, and numeric function constructors with bounded scoped diagnostics; scalar-returning constructor functions still produce an object instance as required by constructor semantics.
 [x] Scoped startup tracing reports Bubble Tanks has no AVM1 frame scripts or DoInitAction records; its document root bootstraps with zero listeners, so the remaining input gap is in AVM2 class/display binding rather than an omitted timeline script.
 [x] AVM2 document roots are attached to the native Stage display hierarchy before startup event dispatch, preserving parent/stage ownership and event bubbling for future gameplay listeners.
@@ -94,6 +95,7 @@ Remaining test work
 [x] Add scoped startup/frame-boundary diagnostics for AVM1 script slots, DoInitAction records, document-root listeners, and event-target count.
 [x] Add a synthetic AVM2 document-root regression fixture asserting Stage attachment and parent ownership.
 [x] Verify Bubble Tanks first populated frame binds character 1982 (`_-Fs._-e5`) with transform/visibility metadata through worker `debug-state`.
+[x] Verify the bound Bubble Tanks timeline child is Stage-owned and hit-testable through the optional archive regression path; scoped `avm2.event` diagnostics confirm pointer routing for character 1982.
 [x] Rescan the complete local archive after nested-label recovery; the snapshot retained 76 unterminated-string diagnostics and 732 bounded root-recovery diagnostics for follow-up.
 [ ] Rescan the complete local archive after each subsequent runtime cluster and update this section's counts.
 [x] Refresh a 120-file symlinked archive sample after the latest runtime changes: 37 playable, 14 timeline-only, 27 inspect-error, 42 timeout; tag 25/93, bitmap-stroke, nested-background, and reserved PlaceObject3 diagnostics were absent.
@@ -121,7 +123,7 @@ Development Instructions
 
 Next Step
 ---------
-Trace the bound Bubble Tanks class `_-Fs._-e5` for listener registration and hit-test ownership; route launcher pointer/key events to that instance, then add collision checkpoints.
+Trace the bound Bubble Tanks class `_-Fs._-e5` initializer and its first gameplay callback path; pointer routing now reaches character 1982, but startup still reports zero listeners, so identify the missing callback/frame boundary before adding semantic collision checkpoints.
 
 Validation command
 ------------------

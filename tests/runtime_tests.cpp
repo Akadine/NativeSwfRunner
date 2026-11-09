@@ -2984,6 +2984,28 @@ int main(int argc, char **argv) {
                     stage && *stage)
                     bubbleLog.debug("stage properties=" + (*stage)->propertyNames().join(',').toStdString() +
                                     " children=" + std::to_string((*stage)->childCount()));
+                if (const auto stage = std::get_if<nsr::AvmObjectPtr>(&stageValue);
+                    stage && *stage) {
+                    const auto rootValueForBinding = bubble.avm2GlobalProperty(0, "root");
+                    const auto rootForBinding = std::get_if<nsr::AvmObjectPtr>(&rootValueForBinding);
+                    const auto child = rootForBinding && *rootForBinding && (*rootForBinding)->childCount() > 0
+                                           ? (*rootForBinding)->childAt(0)
+                                           : nsr::AvmObjectPtr{};
+                    const auto rootParentValue = rootForBinding && *rootForBinding
+                                                     ? (*rootForBinding)->get("parent")
+                                                     : nsr::AvmValue{};
+                    const auto rootParent = std::get_if<nsr::AvmObjectPtr>(&rootParentValue);
+                    check(rootForBinding && *rootForBinding &&
+                              rootParent && *rootParent == *stage,
+                          "Bubble Tanks document root was not attached to Stage");
+                    check(child && nsr::avmNumber(child->get("characterId")) == 1982,
+                          "Bubble Tanks bound timeline child was not attached to document root");
+                    const auto hitTest = child ? child->get("hitTestPoint") : nsr::AvmValue{};
+                    const auto hit = std::get_if<nsr::AvmFunction>(&hitTest);
+                    check(hit && (*hit)({10., 10.}) != 0.,
+                          "Bubble Tanks bound timeline child did not expose hit-test ownership");
+                    bubbleLog.debug("bound timeline child characterId=1982 hit-test=true");
+                }
                 const auto rootValue = bubble.avm2GlobalProperty(0, "root");
                 if (const auto root = std::get_if<nsr::AvmObjectPtr>(&rootValue);
                     root && *root) {
