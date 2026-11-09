@@ -1016,6 +1016,51 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                              QString("flash.utils::ByteArray"),
                              QString("flash.utils::Dictionary")})
         installQualifiedBuiltin(name);
+
+    // SharedObject.getLocal is a static, offline-safe API used by many old
+    // games for progress and settings.  Keep the data local to the SWF asset
+    // root and return the same lightweight object shape as the constructor
+    // path below; network and browser storage integration remain unavailable.
+    const auto sharedObjectValue = global->get("SharedObject");
+    if (const auto sharedObjectClass = std::get_if<AvmObjectPtr>(&sharedObjectValue);
+        sharedObjectClass && *sharedObjectClass && !(*sharedObjectClass)->contains("getLocal")) {
+        (*sharedObjectClass)->set("getLocal", std::make_shared<AvmCallable>(
+            [this](const std::vector<AvmValue> &) {
+                auto instance = std::make_shared<AvmObject>();
+                auto data = std::make_shared<AvmObject>();
+                const auto statePath = assetRoot.isEmpty()
+                                           ? QString()
+                                           : QDir(assetRoot).filePath(".native-swf-sharedobject.json");
+                if (!statePath.isEmpty()) {
+                    QFile state(statePath);
+                    if (state.open(QIODevice::ReadOnly)) {
+                        QJsonParseError error;
+                        const auto document = QJsonDocument::fromJson(state.readAll(), &error);
+                        if (error.error == QJsonParseError::NoError && document.isObject())
+                            data->restoreSnapshot(document.object());
+                    }
+                }
+                instance->set("data", data);
+                instance->set("flush", AvmFunction([data, statePath](const std::vector<double> &) {
+                    if (!statePath.isEmpty()) {
+                        QSaveFile state(statePath);
+                        if (state.open(QIODevice::WriteOnly)) {
+                            state.write(QJsonDocument(data->snapshot()).toJson());
+                            state.commit();
+                        }
+                    }
+                    return 0.;
+                }));
+                instance->set("clear", AvmFunction([data, statePath](const std::vector<double> &) {
+                    data->clear();
+                    if (!statePath.isEmpty())
+                        QFile::remove(statePath);
+                    return 0.;
+                }));
+                Logger::global().scoped("avm2.offline").debug("SharedObject.getLocal served local state");
+                return AvmValue(instance);
+            }));
+    }
     const auto videoValue = global->get("Video");
     if (const auto videoClass = std::get_if<AvmObjectPtr>(&videoValue);
         videoClass && *videoClass) {
