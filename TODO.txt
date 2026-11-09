@@ -51,6 +51,7 @@ Verified baseline
 [x] Common unqualified builtin `constructprop` names (`Array`, `Object`, `Vector`, `Date`, `String`, `Number`, and `Boolean`) retain their raw spelling and resolve through the native builtin table; obfuscated user classes remain conservative placeholders.
 [x] `flash.net.SharedObject.getLocal` now returns an offline local state object with `data`, `flush`, and `clear`, sharing the asset-root JSON store used by constructed SharedObjects; network/browser storage is never required.
 [x] Verified Bubble Tanks startup baseline after constructor hardening: 626 AVM2 startup methods, 26 native/4,390 interpreted/0 rejected, document root `_‑SF`, and timeline child `1982` still bootstrap within the bounded probe; unresolved obfuscated service-object constructors remain explicit diagnostics.
+[x] Rebuilt and verified the `SharedObject.getLocal` fallback through the full CTest suite and a bounded Bubble Tanks worker probe; the fallback is reached before root initialization and does not change the 26/4,390/0 startup baseline.
 [x] AVM2 `construct` accepts native constructors, callable constructors, and numeric function constructors with bounded scoped diagnostics; scalar-returning constructor functions still produce an object instance as required by constructor semantics.
 [x] Scoped startup tracing reports Bubble Tanks has no AVM1 frame scripts or DoInitAction records; its document root bootstraps with zero listeners, so the remaining input gap is in AVM2 class/display binding rather than an omitted timeline script.
 [x] AVM2 document roots are attached to the native Stage display hierarchy before startup event dispatch, preserving parent/stage ownership and event bubbling for future gameplay listeners.
@@ -67,7 +68,7 @@ Remaining runtime work
 ----------------------
 [ ] Recover any newly identified malformed/state-less Button records only when a bounded, unambiguous structure is available; retain diagnostics for genuinely malformed payloads.
 [x] Archive follow-up after broader Button2 opaque-tail recovery: producer-specific filter-list, convolution, color-table, truncation, and unknown-kind diagnostics all fell to zero in the refreshed full scan.
-[ ] Verify full Bubble Tanks collision semantics, stage transitions, score/health, progress, and gameplay beyond launcher-facing safety checkpoints; method 946 now completes, so trace the next registration or frame-script boundary.
+[ ] Verify full Bubble Tanks collision semantics, stage transitions, score/health, progress, and gameplay beyond launcher-facing safety checkpoints; method 946 and `SharedObject.getLocal` now complete, so trace the ten remaining obfuscated service-object constructors and the next registration/frame-script boundary.
 [x] Profile Bubble Tanks startup and frame execution separately; startup is sub-300 ms and bounded worker frames remain measurable without weakening execution caps. The 4,390 interpreted methods remain the next optimization target.
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and local archive while retaining explicit diagnostics for the one malformed rejected method and unsupported opcodes.
 [x] Add narrow compatibility behavior for the traced document-root service calls (`_-N`, `Start`, and `_-bU`) only where their receiver is an unresolved local/offline service object; preserve explicit no-network diagnostics for ExternalInterface.
@@ -109,7 +110,7 @@ Remaining test work
 [x] Trace document-root `constructprop` calls and retain the constructor-name edge case as an explicit diagnostic; the standard Bubble Tanks regression remains stable after the offline service fallback.
 [x] Add an AVM2 regression fixture for an unqualified `Array` `constructprop`, asserting the builtin object is created without activating user class initializers.
 [x] Add an AVM2 regression assertion for static `SharedObject.getLocal`, including its returned local `data` object.
-[x] Trace Bubble Tanks root method 3111 after builtin constructor resolution; the remaining dynamic boundary was the static `SharedObject.getLocal` lookup, now covered by the offline local-state API.
+[x] Trace Bubble Tanks root method 3111 after builtin constructor resolution and `SharedObject.getLocal`; the next dynamic boundary is now the ten obfuscated local service-object constructors, retained as explicit diagnostics.
 [x] Rescan the complete local archive after nested-label recovery; the snapshot retained 76 unterminated-string diagnostics and 732 bounded root-recovery diagnostics for follow-up.
 [ ] Rescan the complete local archive after each subsequent runtime cluster and update this section's counts.
 [x] Refresh a 120-file symlinked archive sample after the latest runtime changes: 37 playable, 14 timeline-only, 27 inspect-error, 42 timeout; tag 25/93, bitmap-stroke, nested-background, and reserved PlaceObject3 diagnostics were absent.
@@ -137,7 +138,7 @@ Development Instructions
 
 Next Step
 ---------
-Rescan Bubble Tanks after the `SharedObject.getLocal` fallback and trace the next dynamic gameplay-object construction boundary; add semantic collision checkpoints once the resulting display objects expose gameplay state.
+Trace the ten remaining obfuscated local service-object constructors after `SharedObject.getLocal`; identify the first gameplay-object registration boundary, then add semantic collision checkpoints once gameplay state is exposed.
 
 Validation command
 ------------------
