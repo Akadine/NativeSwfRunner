@@ -41,6 +41,7 @@ Verified baseline
 [x] Deterministic debug runs expose a bounded AVM2 scalar state digest before and after execution, allowing gameplay mutations to be compared without serializing the full heap.
 [x] Worker `debug-state` reports bounded global and display-target scalar properties alongside the digest, exposing obfuscated frame counters and state flags for controlled Bubble Tanks probes.
 [x] Target scalar probes include bounded nested display children; controlled Bubble Tanks shot and stage probes currently show no scalar gameplay mutation, so the remaining gap is event/frame-script binding or deeper game-object exposure rather than container parsing.
+[x] Listener diagnostics expose bounded listener names on global, target, and nested display objects; the current Bubble Tanks startup probe registers no observable gameplay listeners on those targets.
 
 Archive scan findings (4,589 local SWFs)
 ----------------------------------------
@@ -111,7 +112,7 @@ Development Instructions
 
 Next Step
 ---------
-Trace Bubble Tanks AVM2 event listeners and frame-script targets: controlled shots and 150-frame intervals currently change the digest only through time, with no exposed scalar gameplay mutation. Bind the missing target path before adding score/health/projectile/stage assertions.
+Trace Bubble Tanks AVM2 class/frame startup beyond the current 256-method probe: no observable gameplay listeners are registered on runtime targets, so bind the missing startup/frame-script path before adding score/health/projectile/stage assertions.
 
 Validation command
 ------------------

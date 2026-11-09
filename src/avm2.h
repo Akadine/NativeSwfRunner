@@ -63,6 +63,7 @@ class AvmObject : public std::enable_shared_from_this<AvmObject> {
     void addEventListener(const QString &event, AvmEventFunction listener);
     void removeEventListener(const QString &event);
     bool hasEventListener(const QString &event) const;
+    QStringList eventListenerNames() const;
     void removeChildren();
     size_t dispatchEvent(const QString &event, const std::vector<double> &arguments = {},
                          bool capture = false);

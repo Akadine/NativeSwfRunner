@@ -257,6 +257,9 @@ QJsonObject AvmObject::debugScalarState(int maxProperties) const {
             result.insert(name, *string);
     }
     result.insert("_children", int(children.size()));
+    const auto listenerNames = eventListenerNames();
+    if (!listenerNames.isEmpty())
+        result.insert("_listeners", listenerNames.join(','));
     return result;
 }
 
@@ -307,6 +310,19 @@ void AvmObject::removeEventListener(const QString &event) {
 
 bool AvmObject::hasEventListener(const QString &event) const {
     return !listeners.value(event).isEmpty();
+}
+
+QStringList AvmObject::eventListenerNames() const {
+    QStringList names;
+    names.reserve(listeners.size() + eventListeners.size());
+    for (auto it = listeners.cbegin(); it != listeners.cend(); ++it)
+        if (!it.value().isEmpty())
+            names.push_back(it.key());
+    for (auto it = eventListeners.cbegin(); it != eventListeners.cend(); ++it)
+        if (!it.value().isEmpty() && !names.contains(it.key()))
+            names.push_back(it.key());
+    names.sort();
+    return names;
 }
 
 void AvmObject::removeChildren() {
