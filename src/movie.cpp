@@ -2672,7 +2672,11 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
                                            colorMul.y() * it->colorMul.y(),
                                            colorMul.z() * it->colorMul.z());
         const auto combinedAdd = colorAdd + it->colorAdd;
-        auto age = t.frames.size() == 1 ? tick : index;
+        // Child timelines continue advancing after placement. Using the
+        // parent's modulo frame index here freezes long nested timelines when
+        // the parent has only a short root timeline (Bubble Tanks reaches
+        // Button 448 through sprite 450 frame 81).
+        auto age = tick;
         if (!it->clipDepth) {
             const auto childTick = age >= it->birth ? age - it->birth : 0;
             if ((it->filterCount > 0 || it->cacheAsBitmap) && p.device()) {

@@ -26,6 +26,7 @@ Verified baseline
 [x] Button hit testing now follows the first populated root frame when the initial frame is empty; Bubble Tanks still reports no hit because its Button asset is absent from the traversed placement ancestry.
 [x] Scoped placement tracing now records root/nested timeline depth, selected frame, placement IDs, and Button markers; the full test suite remains green while the Bubble activation ancestry stays unresolved.
 [x] Full sprite placement scan locates Bubble Tanks Button asset 448 in sprite 450 from frames 81 onward; the active root path places sprite 1982 only, so menu activation depends on reaching that later timeline branch.
+[x] Nested display timelines now advance from the global tick after placement instead of the parent modulo frame index, allowing long child branches such as sprite 450 frame 81 to render; empty-root frame fallback remains limited to hit testing so intentional removals are preserved.
 [x] Worker debug state exposes bounded scalar/display state and deterministic digests. A one-tick graph probe advances safely but leaves exposed `Plays` unchanged.
 [x] A bounded six-second worker probe reaches tick 12, emits only expected frame/sound responses, preserves the display child counts, and leaves exposed `Plays` at 0; no additional gameplay object construction is observable yet.
 [x] Bubble Tanks display-tree probes now verify deterministic hit-test bounds for the bound timeline child at inside and outside points; this is a geometry checkpoint, not full projectile collision semantics.
@@ -40,7 +41,7 @@ Archive findings
 
 Remaining runtime work
 ----------------------
-[ ] Verify full Bubble Tanks projectile collision, stage transitions, score/health, progress, and gameplay beyond launcher-facing safety checkpoints; advance or bind the timeline branch that reaches sprite 450 frame 81 and Button 448.
+[ ] Verify full Bubble Tanks projectile collision, stage transitions, score/health, progress, and gameplay beyond launcher-facing safety checkpoints; bind the now-rendered sprite 450 frame 81/Button 448 branch to the active menu transform and input target.
 [x] Probe display-tree children and timeline state directly while keeping `_‑FV` service placeholders offline; deterministic geometry is exposed, but gameplay scalars remain unavailable.
 [ ] Recover newly identified malformed/state-less Button records only when structure is bounded and unambiguous.
 [ ] Expand AVM2 native/interpreted coverage against generated fixtures and the local archive while retaining explicit diagnostics for unsupported opcodes and the malformed-method case.
@@ -75,7 +76,7 @@ Development Instructions
 
 Next Step
 ---------
-Advance and bind the root/nested timeline branch that reaches sprite 450 frame 81 and Button 448, keeping `_‑FV` service placeholders offline; then add projectile, stage, score, health, and progress checkpoints.
+Bind the rendered sprite 450 frame 81/Button 448 branch to its active menu transform and input target while keeping `_‑FV` service placeholders offline; then add projectile, stage, score, health, and progress checkpoints.
 
 Validation command
 ------------------

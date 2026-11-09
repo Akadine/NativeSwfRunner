@@ -118,6 +118,39 @@ void Session::open(const QString &path) {
                                      " frame=" + std::to_string(spriteFrame) +
                                      " depth=" + std::to_string(placement.key()) +
                                      " id=" + std::to_string(placement->id));
+        QSet<uint16_t> buttonHosts;
+        for (auto spriteIt = next->sprites.cbegin(); spriteIt != next->sprites.cend(); ++spriteIt)
+            for (const auto &placements : spriteIt->frames)
+                for (auto placement = placements.cbegin(); placement != placements.cend(); ++placement)
+                    if (next->buttonAssets.contains(placement->id))
+                        buttonHosts.insert(spriteIt.key());
+        bool expandedHosts = true;
+        while (expandedHosts) {
+            expandedHosts = false;
+            for (auto spriteIt = next->sprites.cbegin(); spriteIt != next->sprites.cend(); ++spriteIt)
+                for (const auto &placements : spriteIt->frames)
+                    for (auto placement = placements.cbegin(); placement != placements.cend(); ++placement)
+                        if (buttonHosts.contains(placement->id) && !buttonHosts.contains(spriteIt.key())) {
+                            buttonHosts.insert(spriteIt.key());
+                            expandedHosts = true;
+                        }
+        }
+        for (size_t rootFrame = 0; rootFrame < next->timeline.frames.size(); ++rootFrame)
+            for (auto placement = next->timeline.frames[rootFrame].cbegin();
+                 placement != next->timeline.frames[rootFrame].cend(); ++placement)
+                if (buttonHosts.contains(placement->id))
+                    logger.debug("input trace button host root frame=" +
+                                 std::to_string(rootFrame) + " id=" +
+                                 std::to_string(placement->id));
+        for (auto spriteIt = next->sprites.cbegin(); spriteIt != next->sprites.cend(); ++spriteIt)
+            for (size_t spriteFrame = 0; spriteFrame < spriteIt->frames.size(); ++spriteFrame)
+                for (auto placement = spriteIt->frames[spriteFrame].cbegin();
+                     placement != spriteIt->frames[spriteFrame].cend(); ++placement)
+                    if (buttonHosts.contains(placement->id))
+                        logger.debug("input trace button host sprite=" +
+                                     std::to_string(spriteIt.key()) + " frame=" +
+                                     std::to_string(spriteFrame) + " id=" +
+                                     std::to_string(placement->id));
         for (size_t frame = 0; frame < next->timeline.frames.size() && frame < 16; ++frame) {
             QStringList placements;
             for (auto it = next->timeline.frames[frame].cbegin();
