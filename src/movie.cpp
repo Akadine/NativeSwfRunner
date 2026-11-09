@@ -2649,6 +2649,16 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
     if (t.frames.empty() || recursion > 64)
         return;
     auto index = tick % t.frames.size();
+    // Some exports reserve an empty frame zero for the document wrapper and
+    // place the real root content on frame one. Only apply this fallback when
+    // the initial frame is empty; later empty frames remain valid removals.
+    if (recursion == 0 && index == 0 && t.frames.front().isEmpty()) {
+        const auto populated = std::find_if(
+            t.frames.cbegin(), t.frames.cend(),
+            [](const auto &placements) { return !placements.isEmpty(); });
+        if (populated != t.frames.cend())
+            index = size_t(std::distance(t.frames.cbegin(), populated));
+    }
     auto &frame = t.frames[index];
     for (auto it = frame.begin(); it != frame.end(); ++it) {
         if (!it->visible)
@@ -2667,6 +2677,15 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
             }
         }
         p.setTransform(it->matrix, true);
+        if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT") && buttonAssets.contains(it->id)) {
+            const auto transform = p.transform();
+            Logger::global().scoped("movie.button").debug(
+                "render button=" + std::to_string(it->id) + " tick=" +
+                std::to_string(tick) + " transform=" + std::to_string(transform.m11()) + "," +
+                std::to_string(transform.m12()) + "," + std::to_string(transform.m21()) + "," +
+                std::to_string(transform.m22()) + "," + std::to_string(transform.dx()) + "," +
+                std::to_string(transform.dy()));
+        }
         p.setOpacity(p.opacity() * it->alpha);
         const auto combinedMul = QVector3D(colorMul.x() * it->colorMul.x(),
                                            colorMul.y() * it->colorMul.y(),

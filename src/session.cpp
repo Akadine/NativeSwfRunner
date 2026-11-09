@@ -162,6 +162,14 @@ void Session::open(const QString &path) {
                          " placements=" + placements.join(',').toStdString());
             for (auto it = next->timeline.frames[frame].cbegin();
                  it != next->timeline.frames[frame].cend(); ++it) {
+                logger.debug("input trace root placement depth=" + std::to_string(it.key()) +
+                             " id=" + std::to_string(it->id) + " matrix=" +
+                             std::to_string(it->matrix.m11()) + "," +
+                             std::to_string(it->matrix.m12()) + "," +
+                             std::to_string(it->matrix.m21()) + "," +
+                             std::to_string(it->matrix.m22()) + "," +
+                             std::to_string(it->matrix.dx()) + "," +
+                             std::to_string(it->matrix.dy()));
                 const auto sprite = next->sprites.constFind(it->id);
                 if (sprite == next->sprites.cend())
                     continue;
