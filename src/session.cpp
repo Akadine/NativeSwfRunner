@@ -11,6 +11,7 @@
 #include <QJsonDocument>
 #include <QSaveFile>
 #include <cmath>
+#include <chrono>
 #include <iterator>
 #include <QJsonArray>
 namespace nsr {
@@ -78,6 +79,14 @@ QString Session::capabilityState() const {
 
 void Session::open(const QString &path) {
     auto logger = Logger::global().scoped("session");
+    const auto phaseStart = std::chrono::steady_clock::now();
+    const auto logPhase = [&](const char *phase) {
+        const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                 std::chrono::steady_clock::now() - phaseStart)
+                                 .count();
+        logger.info(std::string("open phase ") + phase + " elapsed=" +
+                    std::to_string(elapsed) + "ms");
+    };
     logger.info("opening " + path.toStdString());
     const auto artifact = GameArtifactManager().inspect(path);
     logger.info(std::string("game artifact: ") +
@@ -87,6 +96,7 @@ void Session::open(const QString &path) {
                 (artifact.codeCurrent ? "validated and available" : "missing or stale") +
                 " (in-memory JIT remains authoritative)");
     auto next = Movie::load(path);
+    logPhase("parse");
     auto persistedFiles = next->abc;
     const auto persistedPlan = artifact.codeCurrent
                                    ? GameArtifactManager().readCompilationPlan(path)
@@ -96,6 +106,7 @@ void Session::open(const QString &path) {
                 (loadedPlan ? "validated serialized methods loaded" : "fresh method compilation"));
     auto jit = std::make_unique<NativeCompiler>();
     auto result = jit->compile(loadedPlan ? persistedFiles : next->abc);
+    logPhase("compile");
     GameArtifactManager().recordCompilation(path, result, loadedPlan ? persistedFiles : next->abc);
     bool allowed = next->complete;
     // Large producer exports frequently contain isolated malformed optional
@@ -197,6 +208,7 @@ void Session::open(const QString &path) {
             }
         }
     }
+    logPhase("startup-probe");
     if (allowed && avm2Probed == 0) {
         size_t lazyInvocations = 0;
         for (size_t i = 0; i < next->abc.size() && lazyInvocations < avm2StartupBudget; ++i)
@@ -242,6 +254,7 @@ void Session::open(const QString &path) {
             logger.debug("document class bootstrap failed: " + std::string(error.what()));
         }
     }
+    logPhase("bootstrap");
     // Commit only after parsing and compilation succeed. Old native code is then released.
     movie = std::move(next);
     avm2Runtimes = std::move(nextAvm2Runtimes);

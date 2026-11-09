@@ -705,6 +705,15 @@ int main(int argc, char **argv) {
             });
             check(object->dispatchEvent("mouseDown", {12., 7., 1.}) == 1 && eventCount == 1,
                   "AVM2 event listener dispatch failed");
+            int recursiveEvents = 0;
+            object->addEventListener("recursive", [&object, &recursiveEvents](const std::vector<double> &) {
+                ++recursiveEvents;
+                object->dispatchEvent("recursive");
+                return 0.;
+            });
+            object->dispatchEvent("recursive");
+            check(recursiveEvents == 256,
+                  "Recursive event dispatch did not stop at the bounded depth");
             auto parent = std::make_shared<nsr::AvmObject>();
             auto child = std::make_shared<nsr::AvmObject>();
             QStringList eventOrder;

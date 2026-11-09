@@ -82,3 +82,12 @@ The complete refreshed scan used a 20-minute wall-clock limit and a 5-second
 per-SWF bound and completed with the counts in the table above. The prior tag,
 bitmap-stroke, nested-background, PlaceObject3, and Button2 filter diagnostics
 remain absent.
+
+The 14 files that returned a native-runner segmentation fault were also passed
+through the independent FlashLite parser and all parsed successfully, including
+their complete tag streams. FlashLite currently provides SWF/container and asset
+decoding only; it has no ActionScript execution loop. This confirms the fault
+cluster is in native-runner startup/runtime execution rather than container
+parsing. FlashLite's inability to run these games reflects the library's
+unfinished execution scope, not a claim that any of the SWFs are invalid or
+broken.

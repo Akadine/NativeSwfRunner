@@ -282,6 +282,17 @@ void AvmObject::removeChildren() {
 
 size_t AvmObject::dispatchEvent(const QString &event, const std::vector<double> &arguments,
                                 bool capture) {
+    thread_local unsigned dispatchDepth = 0;
+    if (dispatchDepth >= 256) {
+        Logger::global().scoped("avm2.event").warn(
+            event.toStdString() + " dispatch depth exceeded bounded limit");
+        return 0;
+    }
+    ++dispatchDepth;
+    struct DispatchGuard {
+        unsigned &depth;
+        ~DispatchGuard() { --depth; }
+    } guard{dispatchDepth};
     auto eventObject = std::make_shared<AvmObject>();
     eventObject->set("type", event);
     eventObject->set("target", shared_from_this());
@@ -317,7 +328,8 @@ size_t AvmObject::dispatchEvent(const QString &event, const std::vector<double> 
                     event.toStdString() + " listener rejected: " + error.what());
             }
         }
-        for (const auto &callback : eventListeners.value(event)) {
+        const auto eventCallbacks = eventListeners.value(event);
+        for (const auto &callback : eventCallbacks) {
             callback(eventObject);
             ++delivered;
             if (avmTruthy(eventObject->get("immediatePropagationStopped")))
@@ -337,7 +349,8 @@ size_t AvmObject::dispatchEvent(const QString &event, const std::vector<double> 
                 .debug(event.toStdString() + " listener rejected: " + error.what());
         }
     }
-    for (const auto &callback : eventListeners.value(event)) {
+    const auto eventCallbacks = eventListeners.value(event);
+    for (const auto &callback : eventCallbacks) {
         callback(eventObject);
         ++delivered;
         if (avmTruthy(eventObject->get("immediatePropagationStopped")))

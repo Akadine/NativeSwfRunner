@@ -71,6 +71,28 @@ ctest --test-dir build --output-on-failure
 
 On this machine prefix those commands with `distrobox enter fedora --`.
 
+### Podman runtime-directory workaround
+
+On this Bazzite/Atomic setup, Podman may report `Failed to obtain podman
+configuration: set sticky bit on /run/user/1000/libpod` because the per-user
+runtime tmpfs has been mounted read-only. From a host terminal, repair it before
+entering the container:
+
+```bash
+findmnt -no OPTIONS /run/user/1000
+sudo mount -o remount,rw /run/user/1000
+sudo chmod 700 /run/user/1000
+sudo mkdir -p /run/user/1000/libpod
+sudo chmod 1700 /run/user/1000/libpod
+podman info
+distrobox enter fedora
+```
+
+The remount and permission commands must run on the host with `sudo`; running
+them inside the container, or using only an unprivileged `chmod`, cannot change
+the host runtime mount. The runtime directory is temporary and may need this
+repair again after reboot or a new user session.
+
 For just the lightweight library, without Qt or LLVM:
 
 ```bash
