@@ -4013,7 +4013,17 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 auto object = std::get_if<AvmObjectPtr>(&receiver);
                 if (!object || !*object)
                     fail("AVM2 constructor receiver is not an object");
-            const auto property = abc.names[index].mid(abc.names[index].lastIndexOf("::") + 2);
+            const auto rawProperty = abc.names[index];
+            auto property = rawProperty.mid(rawProperty.lastIndexOf("::") + 2);
+            // A few builtins are emitted as unqualified constructprop names.
+            // Preserve the raw spelling for those names; obfuscated user
+            // classes continue through the conservative placeholder path.
+            if (!rawProperty.contains("::") &&
+                (rawProperty == "Array" || rawProperty == "Object" ||
+                 rawProperty == "Vector" || rawProperty == "Date" ||
+                 rawProperty == "String" || rawProperty == "Number" ||
+                 rawProperty == "Boolean"))
+                property = rawProperty;
             if (traceMethod)
                 Logger::global().scoped("avm2.trace").debug(
                     "method " + std::to_string(body.method) + " construct " +

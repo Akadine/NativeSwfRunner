@@ -446,6 +446,18 @@ int main(int argc, char **argv) {
             check(std::holds_alternative<nsr::AvmObjectPtr>(globalInstance) &&
                       std::get<nsr::AvmObjectPtr>(globalInstance),
                   "AVM2 construct did not degrade an unresolved global operand");
+            auto builtinConstruct = arguments;
+            builtinConstruct.names.push_back("Array");
+            nsr::Body builtinBody;
+            builtinBody.locals = 1;
+            builtinBody.code = QByteArray::fromHex("644a") +
+                               QByteArray(1, char(builtinConstruct.names.size() - 1)) +
+                               QByteArray::fromHex("0048"); // getglobalscope; constructprop Array; returnvalue
+            nsr::Avm2Interpreter builtinInterpreter(builtinConstruct);
+            const auto builtinArray = builtinInterpreter.run(builtinBody);
+            const auto builtinObject = std::get_if<nsr::AvmObjectPtr>(&builtinArray);
+            check(builtinObject && *builtinObject && nsr::avmNumber((*builtinObject)->get("length")) == 0.,
+                  "AVM2 unqualified builtin constructprop did not resolve Array");
             nsr::Body objectReturn;
             objectReturn.locals = 1;
             objectReturn.code = QByteArray::fromHex("2048");
