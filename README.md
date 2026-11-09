@@ -129,6 +129,10 @@ Set `NSR_PROFILE_FRAMES=1` to add scoped timing records for live `Session::advan
 calls while investigating a slow movie. The setting is opt-in and does not add
 timing work to normal runs.
 
+For a focused startup diagnostic, `NSR_STARTUP_METHOD_CAP=4096` raises the
+normal 256-method AVM2 startup probe cap within a bounded maximum. Leave it
+unset for normal archive scans.
+
 Regenerate the original SWF fixtures using `python3 tests/make_fixtures.py`. Tests include truncated input at every byte boundary, compression equivalence, bitmap row alignment/alpha, malformed palettes, native execution/rejection, static and nested rendering, nested frame actions, independent child animation, speed/pause, state round trips, fresh compilation on restore, and hash mismatch rejection.
 
 See [source provenance](docs/PROVENANCE.md) and [compatibility plan](docs/COMPATIBILITY.md).

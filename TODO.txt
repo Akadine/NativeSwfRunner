@@ -42,6 +42,7 @@ Verified baseline
 [x] Worker `debug-state` reports bounded global and display-target scalar properties alongside the digest, exposing obfuscated frame counters and state flags for controlled Bubble Tanks probes.
 [x] Target scalar probes include bounded nested display children; controlled Bubble Tanks shot and stage probes currently show no scalar gameplay mutation, so the remaining gap is event/frame-script binding or deeper game-object exposure rather than container parsing.
 [x] Listener diagnostics expose bounded listener names on global, target, and nested display objects; the current Bubble Tanks startup probe registers no observable gameplay listeners on those targets.
+[x] A bounded `NSR_STARTUP_METHOD_CAP=4096` Bubble Tanks probe executes all 626 script initializers but still registers no observable gameplay listeners; only class initializer method 946 reports a constructibility failure.
 
 Archive scan findings (4,589 local SWFs)
 ----------------------------------------
@@ -112,7 +113,7 @@ Development Instructions
 
 Next Step
 ---------
-Trace Bubble Tanks AVM2 class/frame startup beyond the current 256-method probe: no observable gameplay listeners are registered on runtime targets, so bind the missing startup/frame-script path before adding score/health/projectile/stage assertions.
+Decode and harden Bubble Tanks class initializer method 946's constructibility path, then trace its startup/frame registrations; increasing the probe cap alone does not bind gameplay listeners.
 
 Validation command
 ------------------

@@ -143,7 +143,11 @@ void Session::open(const QString &path) {
     bool avm2StartupReady = true;
     size_t avm2Probed = 0;
     size_t avm2StartupMethods = 0;
-    constexpr size_t avm2StartupBudget = 256;
+    bool startupCapOk = false;
+    const auto requestedStartupCap = qEnvironmentVariable("NSR_STARTUP_METHOD_CAP").toULongLong(&startupCapOk);
+    const size_t avm2StartupBudget = startupCapOk
+                                         ? std::clamp<size_t>(requestedStartupCap, 1, 4096)
+                                         : 256;
     std::vector<std::unique_ptr<Avm2Interpreter>> nextAvm2Runtimes;
     nextAvm2Runtimes.reserve(next->abc.size());
     for (const auto &abc : next->abc)
