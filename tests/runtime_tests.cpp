@@ -2975,6 +2975,11 @@ int main(int argc, char **argv) {
                 nsr::Session bubble;
                 bubble.open(*bubblePath);
                 bubbleLog.info("opened Bubble Tanks SWF");
+                const auto externalValue = bubble.avm2GlobalProperty(0, "ExternalInterface");
+                const auto external = std::get_if<nsr::AvmObjectPtr>(&externalValue);
+                check(external && *external && !nsr::avmTruthy((*external)->get("available")) &&
+                          std::holds_alternative<nsr::AvmFunction>((*external)->get("call")),
+                      "Bubble Tanks offline ExternalInterface fallback was not installed");
                 bubbleLog.debug("stage value index=" +
                                 std::to_string(bubble.avm2GlobalProperty(0, "stage").index()) +
                                 " root value index=" +

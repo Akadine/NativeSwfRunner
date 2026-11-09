@@ -46,6 +46,7 @@ Verified baseline
 [x] Custom AVM2 `MovieClip`-derived instances expose bounded display transforms, visibility/mouse flags, and `hitTestPoint`; Bubble Tanks pointer probes now route `mouseDown`, `mouseUp`, and synthesized `click` to bound character 1982 (`_-Fs._-e5`).
 [x] AVM2 function traits are bound under both qualified and short names; `addFrameScript` now retains frame callbacks and runs the first two startup callbacks for class-backed timeline symbols. Bubble Tanks methods 2804/2805 are reached and both currently stop their clip without registering listeners.
 [x] Scoped document-root tracing identifies the remaining Bubble Tanks startup calls: unresolved `_-N` calls on placeholder objects, `Start` on the global `ExternalInterface`-style stub, and `_-bU` on the Playtomic stub; these are now explicit diagnostics rather than silent startup gaps.
+[x] Offline service fallbacks now expose deterministic no-op `Start`, `_-N`, and `_-bU` methods on unresolved local objects, while ExternalInterface reports unavailable host/network integration through the scoped logger.
 [x] AVM2 `construct` accepts native constructors, callable constructors, and numeric function constructors with bounded scoped diagnostics; scalar-returning constructor functions still produce an object instance as required by constructor semantics.
 [x] Scoped startup tracing reports Bubble Tanks has no AVM1 frame scripts or DoInitAction records; its document root bootstraps with zero listeners, so the remaining input gap is in AVM2 class/display binding rather than an omitted timeline script.
 [x] AVM2 document roots are attached to the native Stage display hierarchy before startup event dispatch, preserving parent/stage ownership and event bubbling for future gameplay listeners.
@@ -65,7 +66,7 @@ Remaining runtime work
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, score/health, progress, and gameplay beyond launcher-facing safety checkpoints; method 946 now completes, so trace the next registration or frame-script boundary.
 [x] Profile Bubble Tanks startup and frame execution separately; startup is sub-300 ms and bounded worker frames remain measurable without weakening execution caps. The 4,390 interpreted methods remain the next optimization target.
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and local archive while retaining explicit diagnostics for the one malformed rejected method and unsupported opcodes.
-[ ] Add narrow compatibility behavior for the traced document-root service calls (`_-N`, `Start`, and `_-bU`) only where their argument/receiver shapes are known; preserve explicit no-network diagnostics for service stubs.
+[x] Add narrow compatibility behavior for the traced document-root service calls (`_-N`, `Start`, and `_-bU`) only where their receiver is an unresolved local/offline service object; preserve explicit no-network diagnostics for ExternalInterface.
 [ ] Add runtime support for the highest-impact unsupported SWF tags and built-ins identified by refreshed corpus diagnostics; tags 25 and 93 are now covered.
 [ ] Reduce bounded startup/probe diagnostics and timeout-sensitive archive failures without weakening execution caps.
 [ ] Reassess deferred FLAC/MIDI support only as a separate audio project.
@@ -128,7 +129,7 @@ Development Instructions
 
 Next Step
 ---------
-Implement and test narrow local/offline behavior for the traced document-root service calls (`_-N`, `Start`, and `_-bU`), then rescan Bubble Tanks for listener registration and dynamic gameplay-object construction before adding semantic collision checkpoints.
+Rescan Bubble Tanks after the offline service fallback and trace the next dynamic gameplay-object construction boundary; preserve the known unqualified construct-name edge case until it has a dedicated fixture, then add semantic collision checkpoints.
 
 Validation command
 ------------------

@@ -649,6 +649,18 @@ static void installEventDispatcherMethods(const AvmObjectPtr &instance) {
     }));
 }
 
+static void installOfflineServiceMethods(const AvmObjectPtr &instance) {
+    if (!instance)
+        return;
+    const auto offlineCall = [](const std::vector<double> &) {
+        Logger::global().scoped("avm2.offline").debug("ignored unavailable service call");
+        return 0.;
+    };
+    for (const auto &name : {QString("Start"), QString("_-N"), QString("_-bU")})
+        if (!instance->contains(name))
+            instance->set(name, AvmFunction(offlineCall));
+}
+
 static int32_t branchOffset(const QByteArray &code, qsizetype &pc) {
     if (pc < 0 || pc + 3 > code.size())
         fail(QString("Truncated AVM2 branch at %1/%2").arg(pc).arg(code.size()));
@@ -2310,7 +2322,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
     if (!global->contains("ExternalInterface")) {
         auto external = std::make_shared<AvmObject>();
         external->set("available", false);
-        external->set("call", AvmFunction([](const std::vector<double> &) { return 0.; }));
+        external->set("call", AvmFunction([](const std::vector<double> &) {
+            Logger::global().scoped("avm2.offline").debug(
+                "ExternalInterface.call ignored because network/host integration is disabled");
+            return 0.;
+        }));
+        installOfflineServiceMethods(external);
         global->set("ExternalInterface", std::move(external));
     }
     if (!global->contains("Capabilities")) {
@@ -2351,6 +2368,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             object->set(name, AvmFunction([](const std::vector<double> &) { return 0.; }));
         };
         auto log = std::make_shared<AvmObject>();
+        installOfflineServiceMethods(log);
         for (const auto &name : {QString("View"), QString("Play"), QString("LevelStart"),
                                  QString("LevelEnd"), QString("CustomMetric"), QString("Error")})
             installNoOp(log, name);
@@ -3180,6 +3198,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     // is not implemented yet. A placeholder can still carry later traits.
                     auto placeholder = std::make_shared<AvmObject>();
                     installEventDispatcherMethods(placeholder);
+                    installOfflineServiceMethods(placeholder);
                     placeholder->set("__construct", AvmConstructor([] {
                         auto instance = std::make_shared<AvmObject>();
                         installEventDispatcherMethods(instance);
@@ -3247,6 +3266,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 {
                     auto placeholder = std::make_shared<AvmObject>();
                     installEventDispatcherMethods(placeholder);
+                    installOfflineServiceMethods(placeholder);
                     placeholder->set("__construct", AvmConstructor([] {
                         auto instance = std::make_shared<AvmObject>();
                         installEventDispatcherMethods(instance);
@@ -4003,7 +4023,14 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     constructorValue = (*fallbackObject)->get("__construct");
                 constructor = std::get_if<AvmConstructor>(&constructorValue);
             }
+            const bool unresolvedConstructor = !constructor;
             auto instance = constructor ? (*constructor)() : std::make_shared<AvmObject>();
+            if (unresolvedConstructor) {
+                installEventDispatcherMethods(instance);
+                installOfflineServiceMethods(instance);
+                Logger::global().scoped("avm2.bootstrap").debug(
+                    "constructed unresolved local service object " + property.toStdString());
+            }
             if ((property == "Array" || property.startsWith("Vector")) && instance) {
                     if (constructorArgs.size() == 1 &&
                         !std::holds_alternative<AvmObjectPtr>(constructorArgs.front()))
