@@ -24,6 +24,7 @@ Verified baseline
 [x] Bubble Tanks root method 3111 reaches three `addChild` calls. `_‑FV` results are explicitly traced offline service placeholders (`_-N`, `_-bU`, `Start`, and event dispatch), not gameplay objects.
 [x] Bubble Tanks contains one Button asset, but bounded button-placement diagnostics show no button instance in the startup timeline; the tested menu click therefore targets character 1982 and cannot activate gameplay.
 [x] Button hit testing now follows the first populated root frame when the initial frame is empty; Bubble Tanks still reports no hit because its Button asset is absent from the traversed placement ancestry.
+[x] Scoped placement tracing now records root/nested timeline depth, selected frame, placement IDs, and Button markers; the full test suite remains green while the Bubble activation ancestry stays unresolved.
 [x] Worker debug state exposes bounded scalar/display state and deterministic digests. A one-tick graph probe advances safely but leaves exposed `Plays` unchanged.
 [x] A bounded six-second worker probe reaches tick 12, emits only expected frame/sound responses, preserves the display child counts, and leaves exposed `Plays` at 0; no additional gameplay object construction is observable yet.
 [x] Bubble Tanks display-tree probes now verify deterministic hit-test bounds for the bound timeline child at inside and outside points; this is a geometry checkpoint, not full projectile collision semantics.

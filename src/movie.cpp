@@ -82,6 +82,17 @@ uint16_t Movie::buttonAtPoint(uint64_t tick, QPointF point, QSize size) const {
                     frameIndex = size_t(std::distance(timeline.frames.cbegin(), populated));
             }
             const auto &frame = timeline.frames[frameIndex];
+            if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT") && depth <= 2) {
+                QStringList placementIds;
+                for (auto it = frame.cbegin(); it != frame.cend() && placementIds.size() < 32; ++it)
+                    placementIds << (QString::number(it.key()) +
+                                     (buttonAssets.contains(it->id) ? QStringLiteral("[button]")
+                                                                     : QString()));
+                Logger::global().scoped("movie.button").debug(
+                    "timeline depth=" + std::to_string(depth) +
+                    " frame=" + std::to_string(frameIndex) +
+                    " placements=" + placementIds.join(',').toStdString());
+            }
             for (auto it = frame.cend(); it != frame.cbegin();) {
                 --it;
                 if (!it->visible)
