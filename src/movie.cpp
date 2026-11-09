@@ -77,8 +77,18 @@ uint16_t Movie::buttonAtPoint(uint64_t tick, QPointF point, QSize size) const {
                 if (buttonAssets.contains(it->id)) {
                     const auto hitId = buttonHitCharacter(it->id);
                     const auto shape = shapes.constFind(hitId);
-                    if (shape != shapes.cend() && it->matrix.mapRect(shape->bounds).contains(query))
-                        return it->id;
+                    if (shape != shapes.cend()) {
+                        const auto hitBounds = it->matrix.mapRect(shape->bounds);
+                        if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+                            Logger::global().scoped("movie.button").debug(
+                                "hit probe button=" + std::to_string(it->id) +
+                                " character=" + std::to_string(hitId) + " bounds=" +
+                                std::to_string(hitBounds.x()) + "," + std::to_string(hitBounds.y()) +
+                                "," + std::to_string(hitBounds.width()) + "," +
+                                std::to_string(hitBounds.height()));
+                        if (hitBounds.contains(query))
+                            return it->id;
+                    }
                 }
                 const auto sprite = sprites.constFind(it->id);
                 if (sprite == sprites.cend())

@@ -101,7 +101,8 @@ void Session::open(const QString &path) {
     logger.debug("startup assets: AVM1 frame scripts=" +
                  std::to_string(next->frameScripts.size()) +
                  " init actions=" + std::to_string(next->initActions.size()) +
-                 " AVM2 blocks=" + std::to_string(next->abc.size()));
+                 " AVM2 blocks=" + std::to_string(next->abc.size()) +
+                 " buttons=" + std::to_string(next->buttonAssets.size()));
     auto persistedFiles = next->abc;
     const auto persistedPlan = artifact.codeCurrent
                                    ? GameArtifactManager().readCompilationPlan(path)
@@ -752,6 +753,11 @@ void Session::advance(double seconds) {
                     movie->setButtonVisualState(buttonTarget, event.type == "mousemove"
                                                           ? 2
                                                           : (event.pressed ? 4 : 2));
+                if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+                    Logger::global().scoped("session.input").debug(
+                        "pointer " + name.toStdString() + " buttonTarget=" +
+                        std::to_string(buttonTarget) + " pointerTarget=" +
+                        std::to_string(pointerButtonTarget));
             }
             if (event.type.startsWith("key:") && movie) {
                 bool parsed = false;
