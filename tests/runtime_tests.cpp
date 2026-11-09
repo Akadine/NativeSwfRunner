@@ -3032,6 +3032,8 @@ int main(int argc, char **argv) {
                     const auto hit = std::get_if<nsr::AvmFunction>(&hitTest);
                     check(hit && (*hit)({10., 10.}) != 0.,
                           "Bubble Tanks bound timeline child did not expose hit-test ownership");
+                    check(hit && (*hit)({325., 275.}) != 0. && (*hit)({900., 900.}) == 0.,
+                          "Bubble Tanks display-tree collision bounds were not deterministic");
                     const auto frameScriptsValue = child ? child->get("__frameScripts") : nsr::AvmValue{};
                     const auto frameScripts = std::get_if<nsr::AvmObjectPtr>(&frameScriptsValue);
                     bubbleLog.debug("bound child properties=" +

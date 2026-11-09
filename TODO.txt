@@ -22,6 +22,7 @@ Verified baseline
 [x] Bubble Tanks pointer probes route mouse events to character 1982; its frame callbacks reach methods 2804/2805. `SharedObject.getLocal` provides offline local state with `data`, `flush`, and `clear`.
 [x] Bubble Tanks root method 3111 reaches three `addChild` calls. `_‑FV` results are explicitly traced offline service placeholders (`_-N`, `_-bU`, `Start`, and event dispatch), not gameplay objects.
 [x] Worker debug state exposes bounded scalar/display state and deterministic digests. A one-tick graph probe advances safely but leaves exposed `Plays` unchanged.
+[x] Bubble Tanks display-tree probes now verify deterministic hit-test bounds for the bound timeline child at inside and outside points; this is a geometry checkpoint, not full projectile collision semantics.
 [x] Latest complete archive snapshot covers 4,589 local SWFs: 1,872 playable, 1,240 timeline-only, 283 inspect-error, and 1,194 timeout at a five-second per-file bound.
 [x] Full CTest suite passes: runtime, audio backend, worker protocol, and SWF format tests (4/4).
 
@@ -34,7 +35,7 @@ Archive findings
 Remaining runtime work
 ----------------------
 [ ] Verify full Bubble Tanks projectile collision, stage transitions, score/health, progress, and gameplay beyond launcher-facing safety checkpoints.
-[ ] Probe display-tree children and timeline state directly; keep `_‑FV` service placeholders offline and expose gameplay scalars only when their semantics are stable.
+[x] Probe display-tree children and timeline state directly while keeping `_‑FV` service placeholders offline; deterministic geometry is exposed, but gameplay scalars remain unavailable.
 [ ] Recover newly identified malformed/state-less Button records only when structure is bounded and unambiguous.
 [ ] Expand AVM2 native/interpreted coverage against generated fixtures and the local archive while retaining explicit diagnostics for unsupported opcodes and the malformed-method case.
 [ ] Add runtime support for the highest-impact unsupported SWF tags and built-ins identified by refreshed corpus diagnostics.
@@ -44,6 +45,7 @@ Remaining runtime work
 Remaining test work
 -------------------
 [ ] Add Bubble Tanks semantic checkpoints for projectile collision, stage transition, score/health, and progress persistence.
+[x] Add a Bubble Tanks display-tree geometry regression checkpoint covering deterministic inside/outside hit testing.
 [ ] Add positive and negative fixtures for each newly implemented AVM2 opcode/builtin or unsupported-tag recovery.
 [ ] Rescan the local archive after each runtime cluster and record playable/timeline/error/timeout deltas.
 [ ] Run the final higher-limit archive scan after runtime blockers stabilize.
@@ -65,7 +67,7 @@ Development Instructions
 
 Next Step
 ---------
-Probe display-tree collision and timeline state directly, keeping `_‑FV` service placeholders offline; add semantic collision checkpoints once projectile, stage, score, and health state becomes observable.
+Trace gameplay-object creation beyond the deterministic display-tree geometry checkpoint, keeping `_‑FV` service placeholders offline; add projectile, stage, score, health, and progress checkpoints when those scalars become observable.
 
 Validation command
 ------------------
