@@ -267,6 +267,7 @@ void Session::open(const QString &path) {
     compilationPlanLoaded = loadedPlan;
     tick = 0;
     fractional = 0;
+    profileFrameCount = 0;
     // Input state belongs to the loaded movie. Do not carry a held pointer
     // or queued events across an open, since that would suppress the first
     // button transition in the new movie and deliver stale launcher input.
@@ -355,6 +356,7 @@ void Session::close() {
     compilationPlanLoaded = false;
     tick = 0;
     fractional = 0;
+    profileFrameCount = 0;
     paused = true;
     pauseReason = PauseReason::Startup;
     playable = false;
@@ -571,6 +573,9 @@ void Session::advance(double seconds) {
         return;
     if (!std::isfinite(seconds) || seconds < 0)
         return;
+    const bool profileFrames = qEnvironmentVariableIsSet("NSR_PROFILE_FRAMES");
+    const auto frameStart = profileFrames ? std::chrono::steady_clock::now()
+                                          : std::chrono::steady_clock::time_point{};
     // Keep input frame-scoped. The AVM2 event dispatcher will consume this
     // batch; clearing it here prevents stale clicks and unbounded growth while
     // a movie is paused or waiting for unsupported APIs.
@@ -801,6 +806,14 @@ void Session::advance(double seconds) {
         }
         for (const auto &runtime : avm2Runtimes)
             runtime->dispatchGlobalEvent("enterFrame", {double(tick)});
+    }
+    if (profileFrames && ++profileFrameCount % 25 == 0) {
+        const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
+                                 std::chrono::steady_clock::now() - frameStart)
+                                 .count();
+        Logger::global().scoped("session.profile").info(
+            "advance frames=" + std::to_string(frames) + " tick=" + std::to_string(tick) +
+            " elapsed=" + std::to_string(elapsed) + "us");
     }
 }
 bool Session::gotoLabel(const QString &label, bool play) {
