@@ -296,12 +296,14 @@ void AvmObject::addEventListener(const QString &event, AvmFunction listener) {
     if (event.isEmpty() || !listener)
         return;
     listeners[event].push_back(std::move(listener));
+    Logger::global().scoped("avm2.event").debug("registered " + event.toStdString());
 }
 
 void AvmObject::addEventListener(const QString &event, AvmEventFunction listener) {
     if (event.isEmpty() || !listener)
         return;
     eventListeners[event].push_back(std::move(listener));
+    Logger::global().scoped("avm2.event").debug("registered " + event.toStdString());
 }
 
 void AvmObject::removeEventListener(const QString &event) {
@@ -4202,29 +4204,65 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 Reader countReader(body.code.mid(pc));
                 const auto count = countReader.var();
                 pc += countReader.pos;
-            for (uint32_t n = 0; n < count; ++n)
-                pop();
-            const auto constructor = pop();
-            if (const auto value = std::get_if<AvmConstructor>(&constructor))
-                stack.emplace_back((*value)());
-            else if (const auto object = std::get_if<AvmObjectPtr>(&constructor);
-                     object && *object) {
-                const auto callable = (*object)->get("__construct");
-                if (const auto value = std::get_if<AvmConstructor>(&callable))
-                    stack.emplace_back((*value)());
-                else {
+                std::vector<AvmValue> constructorArgs(count);
+                for (auto it = constructorArgs.rbegin(); it != constructorArgs.rend(); ++it)
+                    *it = pop();
+                const auto constructor = pop();
+                const auto constructResult = [&](const AvmValue &value) -> AvmObjectPtr {
+                    if (const auto native = std::get_if<AvmConstructor>(&value))
+                        return (*native)();
+                    if (const auto callable = std::get_if<AvmCallablePtr>(&value); callable && *callable) {
+                        const auto result = (**callable)(constructorArgs);
+                        if (const auto object = std::get_if<AvmObjectPtr>(&result); object && *object)
+                            return *object;
+                        return std::make_shared<AvmObject>();
+                    }
+                    if (const auto function = std::get_if<AvmFunction>(&value)) {
+                        std::vector<double> numeric;
+                        numeric.reserve(constructorArgs.size());
+                        for (const auto &argument : constructorArgs)
+                            numeric.push_back(avmNumber(argument));
+                        (void)(*function)(numeric);
+                        return std::make_shared<AvmObject>();
+                    }
+                    if (const auto object = std::get_if<AvmObjectPtr>(&value); object && *object) {
+                        const auto callableValue = (*object)->get("__construct");
+                        if (const auto native = std::get_if<AvmConstructor>(&callableValue))
+                            return (*native)();
+                        if (const auto callable = std::get_if<AvmCallablePtr>(&callableValue);
+                            callable && *callable) {
+                            const auto result = (**callable)(constructorArgs);
+                            if (const auto instance = std::get_if<AvmObjectPtr>(&result);
+                                instance && *instance)
+                                return *instance;
+                            return std::make_shared<AvmObject>();
+                        }
+                        if (const auto function = std::get_if<AvmFunction>(&callableValue)) {
+                            std::vector<double> numeric;
+                            numeric.reserve(constructorArgs.size());
+                            for (const auto &argument : constructorArgs)
+                                numeric.push_back(avmNumber(argument));
+                            (void)(*function)(numeric);
+                            return std::make_shared<AvmObject>();
+                        }
+                        Logger::global().scoped("avm2.bootstrap").debug(
+                            "method " + std::to_string(body.method) +
+                            " object construct has no callable __construct (properties=" +
+                            (*object)->propertyNames().join(", ").toStdString() + ")");
+                        // Some obfuscated producers emit `construct` after a
+                        // failed multiname lookup.  The operand is then the
+                        // global object rather than a class object.  Keep the
+                        // startup path alive with an ordinary instance while
+                        // retaining the scoped diagnostic for corpus triage.
+                        return std::make_shared<AvmObject>();
+                    }
                     Logger::global().scoped("avm2.bootstrap").debug(
-                        "method " + std::to_string(body.method) +
-                        " object construct has no __construct");
-                    fail("AVM2 value is not a constructible class");
-                }
-            }
-            else {
-                Logger::global().scoped("avm2.bootstrap").debug(
-                    "method " + std::to_string(body.method) + " construct operand kind=" +
-                    std::to_string(constructor.index()));
-                fail("AVM2 value is not constructible");
-            }
+                        "method " + std::to_string(body.method) + " construct operand kind=" +
+                        std::to_string(value.index()));
+                    fail("AVM2 value is not constructible");
+                    return std::make_shared<AvmObject>();
+                };
+                stack.emplace_back(constructResult(constructor));
                 break;
             }
         case 0x47:
@@ -4812,8 +4850,18 @@ bool Avm2Interpreter::bootstrapDocumentClass(const QString &name) const {
         logger.info("document root constructor returned no instance: " + name.toStdString());
         return false;
     }
+    // A document class is the display-list root in Flash. Attach it to the
+    // native Stage object before dispatching startup input/events so parent
+    // bubbling and hit testing see the same ownership relationship as the
+    // decoded timeline.
+    if (stageObject && stageObject != instance &&
+        std::holds_alternative<std::monostate>(instance->get("parent")))
+        stageObject->addChild(instance);
     globalState->set("root", instance);
     eventTargets.push_back(std::move(instance));
+    const auto root = std::get<AvmObjectPtr>(globalState->get("root"));
+    logger.debug("document root listeners=" + root->eventListenerNames().join(", ").toStdString() +
+                 " targets=" + std::to_string(eventTargets.size()));
     dispatchGlobalEvent("addedToStage");
     logger.info("document root bootstrapped: " + name.toStdString());
     return true;

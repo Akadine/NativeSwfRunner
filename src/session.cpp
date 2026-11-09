@@ -98,6 +98,10 @@ void Session::open(const QString &path) {
                 " (in-memory JIT remains authoritative)");
     auto next = Movie::load(path);
     logPhase("parse");
+    logger.debug("startup assets: AVM1 frame scripts=" +
+                 std::to_string(next->frameScripts.size()) +
+                 " init actions=" + std::to_string(next->initActions.size()) +
+                 " AVM2 blocks=" + std::to_string(next->abc.size()));
     auto persistedFiles = next->abc;
     const auto persistedPlan = artifact.codeCurrent
                                    ? GameArtifactManager().readCompilationPlan(path)
@@ -238,8 +242,31 @@ void Session::open(const QString &path) {
             const auto rootValue = nextAvm2Runtimes.front()->globalProperty("root");
             const auto root = std::get_if<AvmObjectPtr>(&rootValue);
             if (root && *root && !next->timeline.frames.empty()) {
+                size_t bindFrame = 0;
+                while (bindFrame < next->timeline.frames.size() &&
+                       next->timeline.frames[bindFrame].empty())
+                    ++bindFrame;
+                logger.debug("first-frame display placements=" +
+                             std::to_string(next->timeline.frames.front().size()) +
+                             " timeline frames=" + std::to_string(next->timeline.frames.size()) +
+                             " symbol classes=" + std::to_string(next->symbolClasses.size()) +
+                             " binding frame=" +
+                             (bindFrame < next->timeline.frames.size()
+                                  ? std::to_string(bindFrame + 1)
+                                  : std::string("none")));
                 int instantiated = 0;
-                for (const auto &placement : next->timeline.frames.front()) {
+                int reported = 0;
+                if (bindFrame == next->timeline.frames.size())
+                    bindFrame = 0;
+                for (const auto &placement : next->timeline.frames[bindFrame]) {
+                    if (reported < 32 && next->symbolClasses.contains(placement.id)) {
+                        logger.debug("first-frame symbol id=" + std::to_string(placement.id) +
+                                     " class=" + next->symbolClasses.value(placement.id).toStdString() +
+                                     (placement.className.isEmpty()
+                                          ? ""
+                                          : " placementClass=" + placement.className.toStdString()));
+                        ++reported;
+                    }
                     if (instantiated >= 256 || placement.id == 0 ||
                         !next->symbolClasses.contains(placement.id))
                         continue;
@@ -247,6 +274,15 @@ void Session::open(const QString &path) {
                     if (name == next->documentClass)
                         continue;
                     if (auto child = nextAvm2Runtimes.front()->instantiateClass(name)) {
+                        child->set("characterId", double(placement.id));
+                        child->set("x", placement.matrix.dx());
+                        child->set("y", placement.matrix.dy());
+                        child->set("scaleX", placement.matrix.m11());
+                        child->set("scaleY", placement.matrix.m22());
+                        child->set("alpha", placement.alpha);
+                        child->set("visible", placement.visible);
+                        if (!placement.className.isEmpty())
+                            child->set("name", placement.className);
                         (*root)->addChild(std::move(child));
                         ++instantiated;
                     }
@@ -455,7 +491,12 @@ void Session::queueButtonSounds(uint16_t buttonId, int transition) {
 bool Session::runFrameScript(uint64_t frame) {
     if (!movie)
         return true;
-    for (const auto &bytes : movie->frameScriptsAt(frame)) {
+    const auto scripts = movie->frameScriptsAt(frame);
+    if (!scripts.isEmpty())
+        Logger::global().scoped("session.timeline").debug(
+            "executing " + std::to_string(scripts.size()) + " AVM1 frame scripts at frame " +
+            std::to_string(frame + 1));
+    for (const auto &bytes : scripts) {
         QVector<ActionRecord> records;
         try {
             records = Movie::decodeActionRecords(bytes);

@@ -42,7 +42,11 @@ Verified baseline
 [x] Worker `debug-state` reports bounded global and display-target scalar properties alongside the digest, exposing obfuscated frame counters and state flags for controlled Bubble Tanks probes.
 [x] Target scalar probes include bounded nested display children; controlled Bubble Tanks shot and stage probes currently show no scalar gameplay mutation, so the remaining gap is event/frame-script binding or deeper game-object exposure rather than container parsing.
 [x] Listener diagnostics expose bounded listener names on global, target, and nested display objects; the current Bubble Tanks startup probe registers no observable gameplay listeners on those targets.
-[x] A bounded `NSR_STARTUP_METHOD_CAP=4096` Bubble Tanks probe executes all 626 script initializers but still registers no observable gameplay listeners; only class initializer method 946 reports a constructibility failure.
+[x] A bounded `NSR_STARTUP_METHOD_CAP=4096` Bubble Tanks probe executes all 626 script initializers; callable `newfunction` values are now accepted by `construct`, removing the class-initializer method 946 constructibility failure. No observable gameplay listeners are registered yet.
+[x] AVM2 `construct` accepts native constructors, callable constructors, and numeric function constructors with bounded scoped diagnostics; scalar-returning constructor functions still produce an object instance as required by constructor semantics.
+[x] Scoped startup tracing reports Bubble Tanks has no AVM1 frame scripts or DoInitAction records; its document root bootstraps with zero listeners, so the remaining input gap is in AVM2 class/display binding rather than an omitted timeline script.
+[x] AVM2 document roots are attached to the native Stage display hierarchy before startup event dispatch, preserving parent/stage ownership and event bubbling for future gameplay listeners.
+[x] Root timeline binding skips an empty initial frame and instantiates bounded symbol classes from the first populated frame; placement identity, transform, alpha, visibility, and class name are copied onto the AVM2 child.
 
 Archive scan findings (4,589 local SWFs)
 ----------------------------------------
@@ -55,7 +59,7 @@ Remaining runtime work
 ----------------------
 [ ] Recover any newly identified malformed/state-less Button records only when a bounded, unambiguous structure is available; retain diagnostics for genuinely malformed payloads.
 [x] Archive follow-up after broader Button2 opaque-tail recovery: producer-specific filter-list, convolution, color-table, truncation, and unknown-kind diagnostics all fell to zero in the refreshed full scan.
-[ ] Verify full Bubble Tanks collision semantics, stage transitions, score/health, progress, and gameplay beyond launcher-facing safety checkpoints.
+[ ] Verify full Bubble Tanks collision semantics, stage transitions, score/health, progress, and gameplay beyond launcher-facing safety checkpoints; method 946 now completes, so trace the next registration or frame-script boundary.
 [x] Profile Bubble Tanks startup and frame execution separately; startup is sub-300 ms and bounded worker frames remain measurable without weakening execution caps. The 4,390 interpreted methods remain the next optimization target.
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and local archive while retaining explicit diagnostics for the one malformed rejected method and unsupported opcodes.
 [ ] Add runtime support for the highest-impact unsupported SWF tags and built-ins identified by refreshed corpus diagnostics; tags 25 and 93 are now covered.
@@ -86,13 +90,17 @@ Remaining test work
 [x] Add a Button2 unknown-filter fixture and regression assertion.
 [x] Add a Button2 filter-overflow fixture and regression assertion.
 [x] Add a Button2 color-table overflow fixture and regression assertion.
-[ ] Add regression fixtures for each newly supported AVM2 method, SWF tag, built-in, and startup/probe recovery.
+[x] Add an AVM2 regression assertion for constructing a `newfunction` callable, including the scalar-returning constructor fallback.
+[x] Add scoped startup/frame-boundary diagnostics for AVM1 script slots, DoInitAction records, document-root listeners, and event-target count.
+[x] Add a synthetic AVM2 document-root regression fixture asserting Stage attachment and parent ownership.
+[x] Verify Bubble Tanks first populated frame binds character 1982 (`_-Fs._-e5`) with transform/visibility metadata through worker `debug-state`.
 [x] Rescan the complete local archive after nested-label recovery; the snapshot retained 76 unterminated-string diagnostics and 732 bounded root-recovery diagnostics for follow-up.
 [ ] Rescan the complete local archive after each subsequent runtime cluster and update this section's counts.
 [x] Refresh a 120-file symlinked archive sample after the latest runtime changes: 37 playable, 14 timeline-only, 27 inspect-error, 42 timeout; tag 25/93, bitmap-stroke, nested-background, and reserved PlaceObject3 diagnostics were absent.
 [x] Complete a refreshed 10-minute archive scan: 1,408 playable, 1,060 timeline-only, 314 inspect-error, and 1,807 timeout; the previous tag, bitmap-stroke, nested-background, and PlaceObject3 diagnostics remain absent.
 [x] Complete a higher-limit 20-minute archive scan with a 5-second per-SWF bound: 1,861 playable, 1,181 timeline-only, 351 inspect-error, and 1,196 timeout; increasing the per-file bound recovered 453 additional playable files and reduced timeouts by 611.
 [x] Rescan after Button2 filter recovery: 1,872 playable, 1,240 timeline-only, 283 inspect-error, and 1,194 timeout; all tracked Button2 filter diagnostics were absent.
+[x] Targeted Bubble Tanks archive scan after the constructor hardening still reaches the standard 5-second timeout; a direct bounded startup probe completes in roughly 0.3 seconds, so the timeout is in inspect-side output/render probing rather than initializer startup.
 [x] Keep the 5-second per-SWF scan as the standard archive comparison profile; reserve a 15–20-second per-SWF scan for the final capstone pass.
 
 Quality-of-life and repository rules
@@ -113,7 +121,7 @@ Development Instructions
 
 Next Step
 ---------
-Decode and harden Bubble Tanks class initializer method 946's constructibility path, then trace its startup/frame registrations; increasing the probe cap alone does not bind gameplay listeners.
+Trace the bound Bubble Tanks class `_-Fs._-e5` for listener registration and hit-test ownership; route launcher pointer/key events to that instance, then add collision checkpoints.
 
 Validation command
 ------------------

@@ -308,6 +308,23 @@ int main(int argc, char **argv) {
         auto abc = nsr::Abc::parse(bytes(dir + "/numeric.abc"), "test");
         check(abc.methods.size() == 2 && abc.bodies.size() == 2, "ABC method count");
         {
+            nsr::Abc displayAbc;
+            displayAbc.classInfo.push_back({"Root", "MovieClip", {}, 0, 0, {}, {}});
+            displayAbc.methods.push_back({});
+            displayAbc.bodies.push_back({0, 0, 1, 0, 0, 0, QByteArray::fromHex("47"), {}});
+            nsr::Avm2Interpreter displayInterpreter(displayAbc);
+            displayInterpreter.run(displayAbc.bodies.front());
+            check(displayInterpreter.bootstrapDocumentClass("Root"),
+                  "AVM2 document root bootstrap failed");
+            const auto rootValue = displayInterpreter.globalProperty("root");
+            const auto stageValue = displayInterpreter.globalProperty("stage");
+            const auto root = std::get_if<nsr::AvmObjectPtr>(&rootValue);
+            const auto stage = std::get_if<nsr::AvmObjectPtr>(&stageValue);
+            check(root && *root && stage && *stage && (*stage)->childCount() == 1 &&
+                      std::get<nsr::AvmObjectPtr>((*root)->get("parent")) == *stage,
+                  "AVM2 document root was not attached to the Stage display hierarchy");
+        }
+        {
             auto body = abc.bodies[1];
             body.code = QByteArray::fromHex("242a48");
             nsr::Avm2Interpreter interpreter(abc);
@@ -412,6 +429,23 @@ int main(int argc, char **argv) {
             undefinedLocal.code = QByteArray::fromHex("d148");
             check(std::holds_alternative<std::monostate>(argumentsInterpreter.run(undefinedLocal)),
                   "AVM2 uninitialized object local did not evaluate as undefined");
+            nsr::Body callableConstruct;
+            callableConstruct.locals = 1;
+            // newfunction produces an AvmCallable, and construct must accept
+            // it even when the function returns a scalar (constructor calls
+            // still produce an object instance in that case).
+            callableConstruct.code = QByteArray::fromHex("4001420048");
+            const auto callableInstance = argumentsInterpreter.run(callableConstruct);
+            check(std::holds_alternative<nsr::AvmObjectPtr>(callableInstance) &&
+                      std::get<nsr::AvmObjectPtr>(callableInstance),
+                  "AVM2 construct did not accept a callable constructor");
+            nsr::Body globalConstruct;
+            globalConstruct.locals = 1;
+            globalConstruct.code = QByteArray::fromHex("d8420048");
+            const auto globalInstance = argumentsInterpreter.run(globalConstruct);
+            check(std::holds_alternative<nsr::AvmObjectPtr>(globalInstance) &&
+                      std::get<nsr::AvmObjectPtr>(globalInstance),
+                  "AVM2 construct did not degrade an unresolved global operand");
             nsr::Body objectReturn;
             objectReturn.locals = 1;
             objectReturn.code = QByteArray::fromHex("2048");
