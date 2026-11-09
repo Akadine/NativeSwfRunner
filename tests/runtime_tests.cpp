@@ -16,6 +16,7 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <iostream>
 static void check(bool v, const char *s) {
@@ -3017,6 +3018,7 @@ int main(int argc, char **argv) {
                 // must advance the game, alter the rendered state, and remain
                 // safe when the target is hit or missed by the fallback hit test.
                 const auto collisionStart = bubble.tick;
+                const auto collisionStartTime = std::chrono::steady_clock::now();
                 for (int frame = 0; frame < 75; ++frame) {
                     if ((frame % 5) == 0) {
                         bubble.enqueueInput({"mouse", 500, 300, true});
@@ -3026,7 +3028,13 @@ int main(int argc, char **argv) {
                     bubble.advance(1.0 / 50.0);
                 }
                 const auto collisionImage = bubble.movie->render(bubble.tick, bubble.resolution);
+                const auto collisionElapsed = std::chrono::duration_cast<std::chrono::microseconds>(
+                                                   std::chrono::steady_clock::now() -
+                                                   collisionStartTime)
+                                                   .count();
                 bubbleLog.debug("collision safety checkpoint tick=" + std::to_string(bubble.tick));
+                bubbleLog.debug("collision frame batch elapsed=" +
+                                std::to_string(collisionElapsed) + "us");
                 check(bubble.tick > collisionStart && !collisionImage.isNull() &&
                           collisionImage != movementImage && bubble.takeInput().empty(),
                       "Bubble Tanks collision checkpoint did not advance safely");

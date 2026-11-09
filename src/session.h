@@ -87,6 +87,7 @@ class Session {
     std::vector<std::unique_ptr<Avm2Interpreter>> avm2Runtimes;
     std::vector<SoundEvent> timelineSoundEvents;
     TimerScheduler timers;
-    uint64_t profileFrameCount = 0;
+    mutable uint64_t profileFrameCount = 0;
+    mutable uint64_t profileRenderCount = 0;
 };
 } // namespace nsr

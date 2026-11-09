@@ -268,6 +268,7 @@ void Session::open(const QString &path) {
     tick = 0;
     fractional = 0;
     profileFrameCount = 0;
+    profileRenderCount = 0;
     // Input state belongs to the loaded movie. Do not carry a held pointer
     // or queued events across an open, since that would suppress the first
     // button transition in the new movie and deliver stale launcher input.
@@ -324,9 +325,21 @@ void Session::open(const QString &path) {
 QImage Session::renderFrame(QSize size, int asset) const {
     if (!movie)
         return {};
+    const bool profileFrames = qEnvironmentVariableIsSet("NSR_PROFILE_FRAMES");
+    const auto renderStart = profileFrames ? std::chrono::steady_clock::now()
+                                           : std::chrono::steady_clock::time_point{};
     auto frame = movie->render(tick, size, asset);
-    if (asset >= 0 || frame.isNull())
+    if (asset >= 0 || frame.isNull()) {
+        if (profileFrames && ++profileRenderCount % 25 == 0) {
+            const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
+                                     std::chrono::steady_clock::now() - renderStart)
+                                     .count();
+            Logger::global().scoped("session.profile").info(
+                "render asset=" + std::to_string(asset) + " tick=" + std::to_string(tick) +
+                " elapsed=" + std::to_string(elapsed) + "us");
+        }
         return frame;
+    }
     QPainter painter(&frame);
     for (const auto &runtime : avm2Runtimes) {
         if (!runtime)
@@ -344,6 +357,14 @@ QImage Session::renderFrame(QSize size, int asset) const {
             painter.restore();
         }
     }
+    if (profileFrames && ++profileRenderCount % 25 == 0) {
+        const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
+                                 std::chrono::steady_clock::now() - renderStart)
+                                 .count();
+        Logger::global().scoped("session.profile").info(
+            "render asset=" + std::to_string(asset) + " tick=" + std::to_string(tick) +
+            " elapsed=" + std::to_string(elapsed) + "us");
+    }
     return frame;
 }
 void Session::close() {
@@ -357,6 +378,7 @@ void Session::close() {
     tick = 0;
     fractional = 0;
     profileFrameCount = 0;
+    profileRenderCount = 0;
     paused = true;
     pauseReason = PauseReason::Startup;
     playable = false;

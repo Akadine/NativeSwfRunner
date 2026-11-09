@@ -825,11 +825,30 @@ int main(int argc, char **argv) {
             return 1;
         }
     }
-    if (argc >= 3 && QString(argv[1]) == "--benchmark") {
+    if ((argc >= 3 && QString(argv[1]) == "--benchmark") ||
+        (argc >= 4 && QString(argv[1]) == "--debug-frames")) {
         try {
+            const auto mode = QString::fromLocal8Bit(argv[1]);
+            int frames = 120;
+            QString source;
+            if (mode == "--debug-frames") {
+                bool ok = false;
+                frames = QString::fromLocal8Bit(argv[2]).toInt(&ok);
+                if (!ok || frames < 0 || frames > 1000000)
+                    fail("--debug-frames requires a frame count from 0 through 1000000");
+                source = QString::fromLocal8Bit(argv[3]);
+            } else {
+                source = QString::fromLocal8Bit(argv[2]);
+                if (argc >= 4) {
+                    bool ok = false;
+                    const auto requested = QString::fromLocal8Bit(argv[3]).toInt(&ok);
+                    if (!ok || requested < 0 || requested > 1000000)
+                        fail("--benchmark frame count must be from 0 through 1000000");
+                    frames = requested;
+                }
+            }
             Session s;
-            s.open(QString::fromLocal8Bit(argv[2]));
-            constexpr int frames = 120;
+            s.open(source);
             QElapsedTimer timer;
             timer.start();
             for (int i = 0; i < frames; ++i) {
@@ -839,8 +858,11 @@ int main(int argc, char **argv) {
                     s.renderFrame(s.resolution);
             }
             const auto elapsed = timer.elapsed();
-            std::cout << "Benchmark: " << frames << " frames in " << elapsed << " ms"
-                      << " (" << (elapsed / double(frames)) << " ms/frame)\n";
+            std::cout << (mode == "--debug-frames" ? "Debug frames: " : "Benchmark: ")
+                      << frames << " requested, tick " << s.tick << " in " << elapsed << " ms"
+                      << (frames ? " (" + std::to_string(elapsed / double(frames)) + " ms/frame)"
+                                 : "")
+                      << "\n";
             return 0;
         } catch (const std::exception &e) {
             std::cerr << e.what() << '\n';

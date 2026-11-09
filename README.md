@@ -109,6 +109,18 @@ Headless inspection:
 QT_QPA_PLATFORM=offscreen ./build/native-swf-runner --inspect /path/to/game.swf
 ```
 
+Normal launches open the runner window. For deterministic diagnostics, use the
+debug frame mode to advance exactly a bounded number of 50 FPS frames and then
+exit:
+
+```bash
+QT_QPA_PLATFORM=offscreen ./build/native-swf-runner --debug-frames 300 \
+  "SWF GAMES/Bubble Tanks/bubble-tanks-tower-d-13734.swf"
+```
+
+`--benchmark path [frames]` remains available as an alias with a default of
+120 frames.
+
 Set `NSR_PROFILE_FRAMES=1` to add scoped timing records for live `Session::advance`
 calls while investigating a slow movie. The setting is opt-in and does not add
 timing work to normal runs.

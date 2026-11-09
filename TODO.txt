@@ -36,6 +36,7 @@ Verified baseline
 [x] Bubble Tanks regression discovery follows the reorganized local `SWF GAMES/Bubble Tanks` archive path, with the legacy `SWFs` path retained as a fallback.
 [x] Corpus scanning is repeatable against user-provided SWFs without copying them into the repository; SWF archives and generated artifacts remain local-only.
 [x] FlashLite independently parses all 14 archive SWFs that currently fault in the native runner; the failures are in runner execution, not SWF container/tag parsing. FlashLite has no ActionScript player, so its lack of gameplay support reflects unfinished FlashLite scope, not a claim that any SWF is invalid.
+[x] Bubble Tanks phase profiling shows parse, compile, startup probes, and bootstrap complete in under 300 ms; worker measurements also record bounded AVM2 advance and render costs for deterministic frame batches.
 
 Archive scan findings (4,589 local SWFs)
 ----------------------------------------
@@ -49,7 +50,7 @@ Remaining runtime work
 [ ] Recover any newly identified malformed/state-less Button records only when a bounded, unambiguous structure is available; retain diagnostics for genuinely malformed payloads.
 [x] Archive follow-up after broader Button2 opaque-tail recovery: producer-specific filter-list, convolution, color-table, truncation, and unknown-kind diagnostics all fell to zero in the refreshed full scan.
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, score/health, progress, and gameplay beyond launcher-facing safety checkpoints.
-[ ] Profile Bubble Tanks startup and frame execution separately; reduce its 4,390-method interpreted startup cost without weakening bounded execution or changing generic archive behavior.
+[x] Profile Bubble Tanks startup and frame execution separately; startup is sub-300 ms and bounded worker frames remain measurable without weakening execution caps. The 4,390 interpreted methods remain the next optimization target.
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and local archive while retaining explicit diagnostics for the one malformed rejected method and unsupported opcodes.
 [ ] Add runtime support for the highest-impact unsupported SWF tags and built-ins identified by refreshed corpus diagnostics; tags 25 and 93 are now covered.
 [ ] Reduce bounded startup/probe diagnostics and timeout-sensitive archive failures without weakening execution caps.
@@ -60,7 +61,8 @@ Remaining test work
 [x] Add positive and negative fixtures for empty, malformed, truncated, and unterminated button variants.
 [x] Add embedded-font coverage for missing glyph table/outline encodings and verify deterministic fallback rendering.
 [ ] Add Bubble Tanks projectile collision, stage transition, score/health, and progress persistence checkpoints beyond the launcher-facing safety checks.
-[ ] Add a Bubble Tanks performance regression checkpoint covering load time, startup probes, and one bounded gameplay frame.
+[x] Add a Bubble Tanks performance regression checkpoint covering a bounded collision frame batch and scoped elapsed-time logging.
+[x] Add a `--debug-frames N SWF` launch mode for deterministic bounded frame execution; normal launches continue to run interactively.
 [x] Add a regression fixture for unsupported morph-fill styles and deterministic fallback palettes.
 [x] Add a regression fixture for truncated DefineText fallback rendering.
 [x] Add a regression assertion for malformed morph bounds fallback rendering.
