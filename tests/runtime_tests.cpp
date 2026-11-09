@@ -1338,6 +1338,15 @@ int main(int argc, char **argv) {
             check(nsr::avmNumber(restoredSharedData->get("score")) == 73.,
                   "SharedObject offline persistence failed");
             nsr::avmCall(sharedRestored->get("clear"), {});
+            sharedAbc.names.push_back("getLocal");
+            nsr::Body sharedStaticBody;
+            sharedStaticBody.locals = 1;
+            sharedStaticBody.code = QByteArray::fromHex("600146020048");
+            const auto sharedStatic = sharedInterpreter.run(sharedStaticBody);
+            const auto sharedStaticObject = std::get_if<nsr::AvmObjectPtr>(&sharedStatic);
+            check(sharedStaticObject && *sharedStaticObject &&
+                      std::get_if<nsr::AvmObjectPtr>(&(*sharedStaticObject)->get("data")),
+                  "SharedObject.getLocal static fallback did not return local state");
             auto netAbc = abc;
             netAbc.names.resize(2);
             netAbc.names[1] = "flash.net::URLRequest";

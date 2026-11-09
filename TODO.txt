@@ -108,6 +108,7 @@ Remaining test work
 [x] Trace document-root initializer 3111 with scoped diagnostics; root startup reaches timeline `addChild` calls but still depends on unresolved service stubs before gameplay listeners can appear.
 [x] Trace document-root `constructprop` calls and retain the constructor-name edge case as an explicit diagnostic; the standard Bubble Tanks regression remains stable after the offline service fallback.
 [x] Add an AVM2 regression fixture for an unqualified `Array` `constructprop`, asserting the builtin object is created without activating user class initializers.
+[x] Add an AVM2 regression assertion for static `SharedObject.getLocal`, including its returned local `data` object.
 [x] Trace Bubble Tanks root method 3111 after builtin constructor resolution; the remaining dynamic boundary was the static `SharedObject.getLocal` lookup, now covered by the offline local-state API.
 [x] Rescan the complete local archive after nested-label recovery; the snapshot retained 76 unterminated-string diagnostics and 732 bounded root-recovery diagnostics for follow-up.
 [ ] Rescan the complete local archive after each subsequent runtime cluster and update this section's counts.
