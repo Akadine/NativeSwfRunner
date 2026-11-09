@@ -23,6 +23,7 @@ Verified baseline
 [x] A bounded worker menu/movement probe confirms launcher input delivery (`mouseDown`, `mouseUp`, `click`, and keyboard input) but no gameplay transition: the hit reaches character 1982, display child counts stay unchanged, and `Plays` remains 0 because no gameplay listener is registered yet.
 [x] Bubble Tanks root method 3111 reaches three `addChild` calls. `_‑FV` results are explicitly traced offline service placeholders (`_-N`, `_-bU`, `Start`, and event dispatch), not gameplay objects.
 [x] Bubble Tanks contains one Button asset, but bounded button-placement diagnostics show no button instance in the startup timeline; the tested menu click therefore targets character 1982 and cannot activate gameplay.
+[x] Button hit testing now follows the first populated root frame when the initial frame is empty; Bubble Tanks still reports no hit because its Button asset is absent from the traversed placement ancestry.
 [x] Worker debug state exposes bounded scalar/display state and deterministic digests. A one-tick graph probe advances safely but leaves exposed `Plays` unchanged.
 [x] A bounded six-second worker probe reaches tick 12, emits only expected frame/sound responses, preserves the display child counts, and leaves exposed `Plays` at 0; no additional gameplay object construction is observable yet.
 [x] Bubble Tanks display-tree probes now verify deterministic hit-test bounds for the bound timeline child at inside and outside points; this is a geometry checkpoint, not full projectile collision semantics.
@@ -37,7 +38,7 @@ Archive findings
 
 Remaining runtime work
 ----------------------
-[ ] Verify full Bubble Tanks projectile collision, stage transitions, score/health, progress, and gameplay beyond launcher-facing safety checkpoints; first recover the missing Button placement or timeline transition that should activate gameplay.
+[ ] Verify full Bubble Tanks projectile collision, stage transitions, score/health, progress, and gameplay beyond launcher-facing safety checkpoints; recover the Button placement or timeline ancestry that is still absent after first-populated-frame recovery.
 [x] Probe display-tree children and timeline state directly while keeping `_‑FV` service placeholders offline; deterministic geometry is exposed, but gameplay scalars remain unavailable.
 [ ] Recover newly identified malformed/state-less Button records only when structure is bounded and unambiguous.
 [ ] Expand AVM2 native/interpreted coverage against generated fixtures and the local archive while retaining explicit diagnostics for unsupported opcodes and the malformed-method case.
@@ -48,7 +49,7 @@ Remaining runtime work
 Remaining test work
 -------------------
 [ ] Add Bubble Tanks semantic checkpoints for projectile collision, stage transition, score/health, and progress persistence.
-[ ] Add a Bubble Tanks menu-activation regression checkpoint once the missing listener or button transition is bound.
+[ ] Add a Bubble Tanks menu-activation regression checkpoint once the missing Button placement or timeline transition is bound.
 [x] Add scoped `NSR_TRACE_INPUT` diagnostics for pointer button targets and Button placement bounds; the startup probe confirms the Button asset is not placed in the active timeline frame.
 [x] Add a Bubble Tanks display-tree geometry regression checkpoint covering deterministic inside/outside hit testing.
 [ ] Add positive and negative fixtures for each newly implemented AVM2 opcode/builtin or unsupported-tag recovery.
@@ -72,7 +73,7 @@ Development Instructions
 
 Next Step
 ---------
-Recover the active Bubble Tanks Button placement or timeline transition that should activate gameplay, keeping `_‑FV` service placeholders offline; then add projectile, stage, score, health, and progress checkpoints.
+Trace Button placement ancestry through the root and nested sprite timelines, keeping `_‑FV` service placeholders offline; bind the missing activation transition before adding projectile, stage, score, health, and progress checkpoints.
 
 Validation command
 ------------------

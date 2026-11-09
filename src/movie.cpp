@@ -69,7 +69,19 @@ uint16_t Movie::buttonAtPoint(uint64_t tick, QPointF point, QSize size) const {
         [&](const Timeline &timeline, uint64_t frameTick, QPointF query, unsigned depth) {
             if (depth > 32 || timeline.frames.empty())
                 return uint16_t(0);
-            const auto &frame = timeline.frames[size_t(frameTick % timeline.frames.size())];
+            auto frameIndex = size_t(frameTick % timeline.frames.size());
+            // Some producers emit an empty first root frame and place the
+            // interactive content on the first populated frame. Root AVM2
+            // binding already follows that convention; button hit testing
+            // must use the same frame or clicks can never reach the menu.
+            if (depth == 0 && timeline.frames[frameIndex].isEmpty()) {
+                const auto populated = std::find_if(
+                    timeline.frames.cbegin(), timeline.frames.cend(),
+                    [](const auto &placements) { return !placements.isEmpty(); });
+                if (populated != timeline.frames.cend())
+                    frameIndex = size_t(std::distance(timeline.frames.cbegin(), populated));
+            }
+            const auto &frame = timeline.frames[frameIndex];
             for (auto it = frame.cend(); it != frame.cbegin();) {
                 --it;
                 if (!it->visible)
