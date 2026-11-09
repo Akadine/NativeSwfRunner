@@ -1,134 +1,57 @@
 Native SWF Runner roadmap
 =========================
 
-This file tracks outstanding work. Completed work is summarized in the verified
-baseline; source code and tests remain authoritative.
+Completed work is summarized below. Source code and tests remain authoritative.
 
 Verified baseline
 -----------------
-[x] Bounded FWS/CWS/ZWS parsing and fallback rendering cover timelines, nested sprites, masks, transforms, blend modes, bitmaps/JPEG, gradients, morphs, fonts, static/editable text, metadata, and malformed input.
-[x] AVM1/AVM2 provide bounded interpreter execution for control flow, calls, scopes, traits, exceptions, events, timers, collections, JSON/XML, display APIs, numeric/conversion/comparison operations, callbacks, and offline navigation/network/timeline actions.
-[x] Valid numeric AVM2 methods use native compilation; unsupported signatures/opcodes retain interpreted fallback and explicit diagnostics.
-[x] Display-list, hit-testing, pointer/keyboard input, focus, selection, Tab traversal, Unicode text, ClipAction, Button2 conditions, state transitions, pointer capture, keyboard visuals, and save-state restoration are implemented.
-[x] DefineText and DefineEditText render through embedded outlines, bounded synthetic outlines, or host-font fallback; missing referenced font IDs now receive deterministic twip-space outlines, and text styling, spacing, offsets, font identity, editing flags, input, submission, and persistence are covered.
-[x] Button records recover producer variants including missing terminators, zero action offsets, under-reported Button2 record regions, and filter-list failures; valid state headers survive truncated matrices with bounded identity-transform fallback, while unsupported filter payloads remain opaque.
-[x] DoInitAction, frame scripts, nested Loader movies, local asset resolution, offline URL diagnostics, resolver candidate planning, and bounded nested event scopes are implemented.
-[x] Large AVM2 movies with isolated malformed nested sprites or optional text/font metadata enter bounded degraded playback; deep nesting and malformed label structures remain hard failures.
-[x] Large AVM2 movies also tolerate unresolved display/bitmap references and invalid optional bitmap payloads through bounded fallback rendering while preserving diagnostics.
-[x] Unsupported morph fill styles now retain edge topology with deterministic solid palettes; unsupported style diagnostics remain scoped and non-fatal.
-[x] Malformed DefineText payloads retain bounded character metadata, fall back to safe rendering, and report through the scoped text logger without aborting the movie.
-[x] Malformed morph edge streams retain valid bounds and character identity for deterministic bounds fallback rendering while preserving hard diagnostics.
-[x] Large SWFs with an isolated root timeline truncation retain decoded assets behind a bounded empty timeline; compact malformed inputs remain strict failures.
-[x] Large SWFs with malformed nested frame-label strings recover the containing sprite through bounded degraded playback; compact malformed label fixtures remain strict failures.
-[x] The shared bounded degraded-recovery threshold is 256 KiB, covering medium archival exports while keeping compact malformed fixtures strict.
-[x] Audio supports PCM/WAV, MP3 handoff, ADPCM, concurrent channels/transforms, streamed metadata, supported Nellymoser/Speex backends, and deterministic WAV fallback; FLAC/MIDI remain deferred.
-[x] Video metadata, opaque producer tags, PlaceObject3 metadata, cache invalidation, morph interpolation/recovery, scoped logging, launcher/worker protocol, transient compilation, and reloadable source-validated artifacts are implemented.
-[x] Legacy PathsArePostScript (tag 25) metadata is accepted as a harmless producer tag without false unsupported-capability diagnostics.
-[x] EnableTelemetry (tag 93) is accepted as harmless producer metadata without false unsupported-capability diagnostics.
-[x] Nested sprite SetBackgroundColor changes are retained in each reusable Timeline instead of being reported as unimplemented.
-[x] Bitmap-filled stroke styles retain their fill metadata and apply the decoded bitmap brush during rendering when the asset is available.
-[x] PlaceObject3 surface and visibility flags are decoded, retained, visibility is honored by display rendering and hit testing; reserved bits remain diagnosed.
-[x] Button2 records with unknown producer filter kinds retain their decoded state geometry and stop at an opaque bounded filter tail; known filters continue through the normal parser.
-[x] Button2 filter-list overflow, invalid convolution dimensions, and truncated known filter payloads now preserve the decoded state header and stop at an opaque bounded tail.
-[x] Oversized Button2 gradient color tables now preserve the decoded state header and stop at an opaque bounded tail.
-[x] Save states restore timeline/session settings, AVM heaps, display state, timers, pending events, input, random state, event targets, editable text, and sound metadata.
-[x] Generated fixtures and regression tests cover parsing, AVM1/AVM2, display/input/events/buttons/text/images/sound/filters/assets, morphs, save states, streamed payloads, resolver behavior, and Bubble Tanks launcher checkpoints.
-[x] Bubble Tanks regression discovery follows the reorganized local `SWF GAMES/Bubble Tanks` archive path, with the legacy `SWFs` path retained as a fallback.
-[x] Corpus scanning is repeatable against user-provided SWFs without copying them into the repository; SWF archives and generated artifacts remain local-only.
-[x] FlashLite independently parses all 14 archive SWFs that currently fault in the native runner; the failures are in runner execution, not SWF container/tag parsing. FlashLite has no ActionScript player, so its lack of gameplay support reflects unfinished FlashLite scope, not a claim that any SWF is invalid.
-[x] Bubble Tanks phase profiling shows parse, compile, startup probes, and bootstrap complete in under 300 ms; worker measurements also record bounded AVM2 advance and render costs for deterministic frame batches.
-[x] Bubble Tanks completes a deterministic 1,500-frame run and a 300-frame movement/firing worker run without pausing, crashing, or producing new unsupported-runtime failures.
-[x] Deterministic debug runs expose a bounded AVM2 scalar state digest before and after execution, allowing gameplay mutations to be compared without serializing the full heap.
-[x] Worker `debug-state` reports bounded global and display-target scalar properties alongside the digest, exposing obfuscated frame counters and state flags for controlled Bubble Tanks probes.
-[x] Target scalar probes include bounded nested display children; controlled Bubble Tanks shot and stage probes currently show no scalar gameplay mutation, so the remaining gap is event/frame-script binding or deeper game-object exposure rather than container parsing.
-[x] Listener diagnostics expose bounded listener names on global, target, and nested display objects; the current Bubble Tanks startup probe registers no observable gameplay listeners on those targets.
-[x] A bounded `NSR_STARTUP_METHOD_CAP=4096` Bubble Tanks probe executes all 626 script initializers; callable `newfunction` values are now accepted by `construct`, removing the class-initializer method 946 constructibility failure. No observable gameplay listeners are registered yet.
-[x] Custom AVM2 `MovieClip`-derived instances expose bounded display transforms, visibility/mouse flags, and `hitTestPoint`; Bubble Tanks pointer probes now route `mouseDown`, `mouseUp`, and synthesized `click` to bound character 1982 (`_-Fs._-e5`).
-[x] AVM2 function traits are bound under both qualified and short names; `addFrameScript` now retains frame callbacks and runs the first two startup callbacks for class-backed timeline symbols. Bubble Tanks methods 2804/2805 are reached and both currently stop their clip without registering listeners.
-[x] Scoped document-root tracing identifies the remaining Bubble Tanks startup calls: unresolved `_-N` calls on placeholder objects, `Start` on the global `ExternalInterface`-style stub, and `_-bU` on the Playtomic stub; these are now explicit diagnostics rather than silent startup gaps.
-[x] Offline service fallbacks now expose deterministic no-op `Start`, `_-N`, and `_-bU` methods on unresolved local objects, while ExternalInterface reports unavailable host/network integration through the scoped logger.
-[x] Scoped `constructprop` tracing shows document-root initializer 3111 attempts multiple obfuscated local constructors; the current fallback path intentionally keeps unresolved unqualified names as placeholders, so resolving those names without running unsupported class initializers remains a separate fixture-backed edge case.
-[x] Common unqualified builtin `constructprop` names (`Array`, `Object`, `Vector`, `Date`, `String`, `Number`, and `Boolean`) retain their raw spelling and resolve through the native builtin table; obfuscated user classes remain conservative placeholders.
-[x] `flash.net.SharedObject.getLocal` now returns an offline local state object with `data`, `flush`, and `clear`, sharing the asset-root JSON store used by constructed SharedObjects; network/browser storage is never required.
-[x] Verified Bubble Tanks startup baseline after constructor hardening: 626 AVM2 startup methods, 26 native/4,390 interpreted/0 rejected, document root `_‑SF`, and timeline child `1982` still bootstrap within the bounded probe; unresolved obfuscated service-object constructors remain explicit diagnostics.
-[x] Rebuilt and verified the `SharedObject.getLocal` fallback through the full CTest suite and a bounded Bubble Tanks worker probe; the fallback is reached before root initialization and does not change the 26/4,390/0 startup baseline.
-[x] Traced Bubble Tanks root method 3111 after `SharedObject.getLocal`: it constructs ten unresolved obfuscated service objects, invokes `_‑FV` repeatedly, and reaches three `addChild` calls before the root is published; those constructor and method names remain explicit diagnostics.
-[x] AVM2 `construct` accepts native constructors, callable constructors, and numeric function constructors with bounded scoped diagnostics; scalar-returning constructor functions still produce an object instance as required by constructor semantics.
-[x] Scoped startup tracing reports Bubble Tanks has no AVM1 frame scripts or DoInitAction records; its document root bootstraps with zero listeners, so the remaining input gap is in AVM2 class/display binding rather than an omitted timeline script.
-[x] AVM2 document roots are attached to the native Stage display hierarchy before startup event dispatch, preserving parent/stage ownership and event bubbling for future gameplay listeners.
-[x] Root timeline binding skips an empty initial frame and instantiates bounded symbol classes from the first populated frame; placement identity, transform, alpha, visibility, and class name are copied onto the AVM2 child.
+[x] Bounded FWS/CWS/ZWS parsing and fallback rendering cover timelines, sprites, masks, transforms, blend modes, bitmaps/JPEG, gradients, morphs, fonts, text, metadata, and malformed-input recovery.
+[x] AVM1/AVM2 provide bounded interpretation for control flow, calls, scopes, traits, exceptions, events, timers, collections, JSON/XML, display APIs, input, callbacks, and offline navigation/network/timeline actions.
+[x] Valid numeric AVM2 methods use native compilation; unsupported signatures/opcodes retain interpreted fallback and explicit diagnostics. Bubble Tanks currently reports 26 native, 4,390 interpreted, and 0 rejected methods.
+[x] Display-list rendering, hit testing, pointer/keyboard/focus behavior, text editing, ClipAction, Button2 conditions/state transitions, pointer capture, save states, and scoped logging are implemented.
+[x] DefineText/EditText use embedded outlines, deterministic synthetic outlines, or host-font fallback; styling, editing, input, submission, and persistence are covered.
+[x] Button records recover producer variants and bounded malformed/filter tails without hiding genuinely malformed payloads.
+[x] DoInitAction, frame scripts, nested Loader movies, local asset resolution, offline URL diagnostics, resolver planning, and bounded nested event scopes are implemented.
+[x] Large malformed movies use bounded degraded playback; compact malformed fixtures remain strict failures. The shared recovery threshold is 256 KiB.
+[x] Audio supports PCM/WAV, MP3 handoff, ADPCM, concurrent channels/transforms, streamed metadata, supported Nellymoser/Speex backends, and deterministic WAV fallback. FLAC/MIDI are deferred.
+[x] Video metadata, opaque producer tags, PlaceObject3 metadata, morph recovery/interpolation, cache invalidation, launcher/worker protocol, transient compilation, and source-validated artifacts are implemented.
+[x] Producer metadata tags 25 and 93, nested sprite backgrounds, bitmap-filled strokes, and PlaceObject3 visibility/surface flags are covered.
+[x] Generated fixtures cover parsing, AVM1/AVM2, display/input/events/buttons/text/images/sound/filters/assets, morphs, save states, streamed payloads, resolver behavior, and Bubble Tanks checkpoints.
+[x] User SWFs, downloaded archives, generated fixtures, compiled code, and launcher artifacts remain local-only and Git-ignored.
+[x] Bubble Tanks follows `SWF GAMES/Bubble Tanks/bubble-tanks-tower-d-13734.swf`; startup executes all 626 initializers, attaches root `_‑SF`, binds timeline child 1982 (`_-Fs._-e5`), and remains within bounded startup/frame probes.
+[x] Bubble Tanks pointer probes route mouse events to character 1982; its frame callbacks reach methods 2804/2805. `SharedObject.getLocal` provides offline local state with `data`, `flush`, and `clear`.
+[x] Bubble Tanks root method 3111 reaches three `addChild` calls. `_‑FV` results are explicitly traced offline service placeholders (`_-N`, `_-bU`, `Start`, and event dispatch), not gameplay objects.
+[x] Worker debug state exposes bounded scalar/display state and deterministic digests. A one-tick graph probe advances safely but leaves exposed `Plays` unchanged.
+[x] Latest complete archive snapshot covers 4,589 local SWFs: 1,872 playable, 1,240 timeline-only, 283 inspect-error, and 1,194 timeout at a five-second per-file bound.
+[x] Full CTest suite passes: runtime, audio backend, worker protocol, and SWF format tests (4/4).
 
-Archive scan findings (4,589 local SWFs)
-----------------------------------------
-[x] Latest bounded scan snapshot: 1,872 playable, 1,240 timeline-only, 283 inspect-error, and 1,194 timeout results across 4,589 files using a 5-second per-SWF limit; counts vary substantially with timeout and worker scheduling.
-[x] One malformed variable-integer AVM2 method remains explicitly rejected with its byte offset; undefined/unsupported opcodes remain explicit diagnostics.
-[x] Static-text, EditText, and Button partial-implementation diagnostics are 0 after bounded empty Button2 placeholder recovery; malformed/truncated inputs and bounded startup/probe diagnostics remain.
-[x] No explicit ClipAction decode failures remain; producer tags 57, 60/61, 253, and 1002 are retained through bounded metadata paths.
+Archive findings
+----------------
+[x] Button2 filter, convolution, color-table, truncation, unknown-kind, ClipAction, tag 25/93, bitmap-stroke, nested-background, and reserved PlaceObject3 diagnostics are absent from refreshed scans.
+[x] Archive scans remain repeatable against user-provided SWFs without copying them into the repository.
+[ ] Rescan the complete local archive after the current runtime cluster and update counts; retain the five-second comparison profile and reserve 15–20 seconds for the capstone pass.
 
 Remaining runtime work
 ----------------------
-[ ] Recover any newly identified malformed/state-less Button records only when a bounded, unambiguous structure is available; retain diagnostics for genuinely malformed payloads.
-[x] Archive follow-up after broader Button2 opaque-tail recovery: producer-specific filter-list, convolution, color-table, truncation, and unknown-kind diagnostics all fell to zero in the refreshed full scan.
-[ ] Verify full Bubble Tanks collision semantics, stage transitions, score/health, progress, and gameplay beyond launcher-facing safety checkpoints; root method 3111 now reaches three `addChild` calls, so expose the resulting child methods/state after the ten obfuscated service-object constructors.
-[x] `_‑FV` result tracing confirms its return values are offline service placeholders with `_‑N`, `_‑bU`, `Start`, and event-dispatch methods, not gameplay objects; display-tree children remain the semantic collision targets.
-[x] Profile Bubble Tanks startup and frame execution separately; startup is sub-300 ms and bounded worker frames remain measurable without weakening execution caps. The 4,390 interpreted methods remain the next optimization target.
-[ ] Expand AVM2 native/interpreted coverage against the generated corpus and local archive while retaining explicit diagnostics for the one malformed rejected method and unsupported opcodes.
-[x] Add narrow compatibility behavior for the traced document-root service calls (`_-N`, `Start`, and `_-bU`) only where their receiver is an unresolved local/offline service object; preserve explicit no-network diagnostics for ExternalInterface.
-[ ] Add runtime support for the highest-impact unsupported SWF tags and built-ins identified by refreshed corpus diagnostics; tags 25 and 93 are now covered.
+[ ] Verify full Bubble Tanks projectile collision, stage transitions, score/health, progress, and gameplay beyond launcher-facing safety checkpoints.
+[ ] Probe display-tree children and timeline state directly; keep `_‑FV` service placeholders offline and expose gameplay scalars only when their semantics are stable.
+[ ] Recover newly identified malformed/state-less Button records only when structure is bounded and unambiguous.
+[ ] Expand AVM2 native/interpreted coverage against generated fixtures and the local archive while retaining explicit diagnostics for unsupported opcodes and the malformed-method case.
+[ ] Add runtime support for the highest-impact unsupported SWF tags and built-ins identified by refreshed corpus diagnostics.
 [ ] Reduce bounded startup/probe diagnostics and timeout-sensitive archive failures without weakening execution caps.
 [ ] Reassess deferred FLAC/MIDI support only as a separate audio project.
 
 Remaining test work
 -------------------
-[x] Add positive and negative fixtures for empty, malformed, truncated, and unterminated button variants.
-[x] Add embedded-font coverage for missing glyph table/outline encodings and verify deterministic fallback rendering.
-[ ] Add Bubble Tanks projectile collision, stage transition, score/health, and progress persistence checkpoints beyond the launcher-facing safety checks.
-[x] Add a Bubble Tanks performance regression checkpoint covering a bounded collision frame batch and scoped elapsed-time logging.
-[x] Add a `--debug-frames N SWF` launch mode for deterministic bounded frame execution; normal launches continue to run interactively.
-[x] Exercise the Bubble Tanks debug-frame mode through 1,500 frames and the worker input path through repeated movement and firing events.
-[x] Add a state-digest regression assertion to deterministic Bubble Tanks debug runs; the 300-frame checkpoint changes state and exits successfully.
-[x] Verify worker `debug-state` exposes target scalar fields such as `currentFrame`, `playing`, and timer flags without dumping the full AVM2 heap.
-[x] Add a regression fixture for unsupported morph-fill styles and deterministic fallback palettes.
-[x] Add a regression fixture for truncated DefineText fallback rendering.
-[x] Add a regression assertion for malformed morph bounds fallback rendering.
-[x] Verify representative large-movie root timeline recovery while retaining strict compact malformed fixtures.
-[x] Add a large-movie malformed nested-label fixture and verify degraded recovery while compact malformed labels remain rejected.
-[x] Add a medium-movie malformed nested-label fixture and verify the shared 256 KiB recovery threshold.
-[x] Add a producer-tag fixture covering legacy PathsArePostScript metadata.
-[x] Add a producer-tag fixture covering EnableTelemetry metadata.
-[x] Add a nested-sprite background-change fixture and regression assertion.
-[x] Spot-check the three archive movies that previously emitted bitmap-stroke diagnostics; they now load without that false warning.
-[x] Add a PlaceObject3 surface/visibility fixture and regression assertion.
-[x] Add a Button2 unknown-filter fixture and regression assertion.
-[x] Add a Button2 filter-overflow fixture and regression assertion.
-[x] Add a Button2 color-table overflow fixture and regression assertion.
-[x] Add an AVM2 regression assertion for constructing a `newfunction` callable, including the scalar-returning constructor fallback.
-[x] Add scoped startup/frame-boundary diagnostics for AVM1 script slots, DoInitAction records, document-root listeners, and event-target count.
-[x] Add a synthetic AVM2 document-root regression fixture asserting Stage attachment and parent ownership.
-[x] Verify Bubble Tanks first populated frame binds character 1982 (`_-Fs._-e5`) with transform/visibility metadata through worker `debug-state`.
-[x] Verify the bound Bubble Tanks timeline child is Stage-owned and hit-testable through the optional archive regression path; scoped `avm2.event` diagnostics confirm pointer routing for character 1982.
-[x] Verify Bubble Tanks `_-Fs._-e5` registers both `frame1` and `frame2` callbacks and reaches methods 2804/2805 through scoped `NSR_TRACE_METHOD` diagnostics.
-[x] Trace document-root initializer 3111 with scoped diagnostics; root startup reaches timeline `addChild` calls but still depends on unresolved service stubs before gameplay listeners can appear.
-[x] Trace document-root `constructprop` calls and retain the constructor-name edge case as an explicit diagnostic; the standard Bubble Tanks regression remains stable after the offline service fallback.
-[x] Add an AVM2 regression fixture for an unqualified `Array` `constructprop`, asserting the builtin object is created without activating user class initializers.
-[x] Add an AVM2 regression assertion for static `SharedObject.getLocal`, including its returned local `data` object.
-[x] Trace Bubble Tanks root method 3111 after builtin constructor resolution and `SharedObject.getLocal`; the remaining boundary is the ten obfuscated local service-object constructors and the `_‑FV`/`addChild` object graph they produce.
-[x] Bounded worker graph probe confirms the three root targets retain one child each where expected, character 1982 remains hit-testable, and one 0.02-second tick advances to tick 1 without changing the exposed `Plays` counter; gameplay state remains behind obfuscated methods.
-[x] Added reusable `NSR_TRACE_RESULT_PROPERTY` diagnostics for bounded callable return inspection; the `_‑FV` trace is scoped and does not alter normal execution.
-[x] Rescan the complete local archive after nested-label recovery; the snapshot retained 76 unterminated-string diagnostics and 732 bounded root-recovery diagnostics for follow-up.
-[ ] Rescan the complete local archive after each subsequent runtime cluster and update this section's counts.
-[x] Refresh a 120-file symlinked archive sample after the latest runtime changes: 37 playable, 14 timeline-only, 27 inspect-error, 42 timeout; tag 25/93, bitmap-stroke, nested-background, and reserved PlaceObject3 diagnostics were absent.
-[x] Complete a refreshed 10-minute archive scan: 1,408 playable, 1,060 timeline-only, 314 inspect-error, and 1,807 timeout; the previous tag, bitmap-stroke, nested-background, and PlaceObject3 diagnostics remain absent.
-[x] Complete a higher-limit 20-minute archive scan with a 5-second per-SWF bound: 1,861 playable, 1,181 timeline-only, 351 inspect-error, and 1,196 timeout; increasing the per-file bound recovered 453 additional playable files and reduced timeouts by 611.
-[x] Rescan after Button2 filter recovery: 1,872 playable, 1,240 timeline-only, 283 inspect-error, and 1,194 timeout; all tracked Button2 filter diagnostics were absent.
-[x] Targeted Bubble Tanks archive scan after the constructor hardening still reaches the standard 5-second timeout; a direct bounded startup probe completes in roughly 0.3 seconds, so the timeout is in inspect-side output/render probing rather than initializer startup.
-[x] Keep the 5-second per-SWF scan as the standard archive comparison profile; reserve a 15–20-second per-SWF scan for the final capstone pass.
+[ ] Add Bubble Tanks semantic checkpoints for projectile collision, stage transition, score/health, and progress persistence.
+[ ] Add positive and negative fixtures for each newly implemented AVM2 opcode/builtin or unsupported-tag recovery.
+[ ] Rescan the local archive after each runtime cluster and record playable/timeline/error/timeout deltas.
+[ ] Run the final higher-limit archive scan after runtime blockers stabilize.
 
 Quality-of-life and repository rules
 ------------------------------------
-[x] Launcher browser preserves SWF GAMES organization and remembers the last folder with optional thumbnails.
-[x] User SWFs, downloaded archives, generated fixtures, compiled code, and launcher artifacts are excluded from Git; only hand-built test sources and documentation are tracked.
-[x] Document the Bazzite/Atomic Podman workaround: remount `/run/user/1000` read-write from the host, recreate `/run/user/1000/libpod`, and apply mode `1700` before entering Distrobox.
+[x] Launcher browsing preserves `SWF GAMES` organization and remembers the last folder with optional thumbnails.
+[x] Bazzite/Atomic Podman workaround documented: remount `/run/user/1000` read-write from the host, recreate `/run/user/1000/libpod`, and apply mode `1700` before entering Distrobox.
 
 Development Instructions
 ------------------------
