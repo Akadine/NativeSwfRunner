@@ -47,6 +47,7 @@ Verified baseline
 [x] AVM2 function traits are bound under both qualified and short names; `addFrameScript` now retains frame callbacks and runs the first two startup callbacks for class-backed timeline symbols. Bubble Tanks methods 2804/2805 are reached and both currently stop their clip without registering listeners.
 [x] Scoped document-root tracing identifies the remaining Bubble Tanks startup calls: unresolved `_-N` calls on placeholder objects, `Start` on the global `ExternalInterface`-style stub, and `_-bU` on the Playtomic stub; these are now explicit diagnostics rather than silent startup gaps.
 [x] Offline service fallbacks now expose deterministic no-op `Start`, `_-N`, and `_-bU` methods on unresolved local objects, while ExternalInterface reports unavailable host/network integration through the scoped logger.
+[x] Scoped `constructprop` tracing shows document-root initializer 3111 attempts multiple obfuscated local constructors; the current fallback path intentionally keeps unresolved unqualified names as placeholders, so resolving those names without running unsupported class initializers remains a separate fixture-backed edge case.
 [x] AVM2 `construct` accepts native constructors, callable constructors, and numeric function constructors with bounded scoped diagnostics; scalar-returning constructor functions still produce an object instance as required by constructor semantics.
 [x] Scoped startup tracing reports Bubble Tanks has no AVM1 frame scripts or DoInitAction records; its document root bootstraps with zero listeners, so the remaining input gap is in AVM2 class/display binding rather than an omitted timeline script.
 [x] AVM2 document roots are attached to the native Stage display hierarchy before startup event dispatch, preserving parent/stage ownership and event bubbling for future gameplay listeners.
@@ -100,8 +101,9 @@ Remaining test work
 [x] Add a synthetic AVM2 document-root regression fixture asserting Stage attachment and parent ownership.
 [x] Verify Bubble Tanks first populated frame binds character 1982 (`_-Fs._-e5`) with transform/visibility metadata through worker `debug-state`.
 [x] Verify the bound Bubble Tanks timeline child is Stage-owned and hit-testable through the optional archive regression path; scoped `avm2.event` diagnostics confirm pointer routing for character 1982.
-[x] Verify Bubble Tanks `_‑Fs._‑e5` registers both `frame1` and `frame2` callbacks and reaches methods 2804/2805 through scoped `NSR_TRACE_METHOD` diagnostics.
+[x] Verify Bubble Tanks `_-Fs._-e5` registers both `frame1` and `frame2` callbacks and reaches methods 2804/2805 through scoped `NSR_TRACE_METHOD` diagnostics.
 [x] Trace document-root initializer 3111 with scoped diagnostics; root startup reaches timeline `addChild` calls but still depends on unresolved service stubs before gameplay listeners can appear.
+[x] Trace document-root `constructprop` calls and retain the constructor-name edge case as an explicit diagnostic; the standard Bubble Tanks regression remains stable after the offline service fallback.
 [x] Rescan the complete local archive after nested-label recovery; the snapshot retained 76 unterminated-string diagnostics and 732 bounded root-recovery diagnostics for follow-up.
 [ ] Rescan the complete local archive after each subsequent runtime cluster and update this section's counts.
 [x] Refresh a 120-file symlinked archive sample after the latest runtime changes: 37 playable, 14 timeline-only, 27 inspect-error, 42 timeout; tag 25/93, bitmap-stroke, nested-background, and reserved PlaceObject3 diagnostics were absent.

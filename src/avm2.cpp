@@ -4014,6 +4014,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 if (!object || !*object)
                     fail("AVM2 constructor receiver is not an object");
             const auto property = abc.names[index].mid(abc.names[index].lastIndexOf("::") + 2);
+            if (traceMethod)
+                Logger::global().scoped("avm2.trace").debug(
+                    "method " + std::to_string(body.method) + " construct " +
+                    property.toStdString() + " argc=" + std::to_string(constructorArgs.size()));
             auto constructorValue = (*object)->get("__construct");
             auto constructor = std::get_if<AvmConstructor>(&constructorValue);
             if (!constructor && global) {
