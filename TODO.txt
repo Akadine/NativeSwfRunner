@@ -28,6 +28,7 @@ Verified baseline
 [x] Full sprite placement scan locates Bubble Tanks Button asset 448 in sprite 450 from frames 81 onward; the active root path places sprite 1982 only, so menu activation depends on reaching that later timeline branch.
 [x] Nested display timelines now advance from the global tick after placement instead of the parent modulo frame index, allowing long child branches such as sprite 450 frame 81 to render; empty-root frame fallback remains limited to hit testing so intentional removals are preserved.
 [x] Root rendering now falls back only when frame zero is empty, preserving intentional later removals while reaching Bubble Tanks' frame-one wrapper; logger tracing confirms Button 448 renders at tick 88 through the nested ancestry.
+[x] Bubble Button 448 placement was scanned across frames 81–111; its local transform remains constant, so the `(1038,636)` stage position is not a later animation-in fix and remains an offstage producer branch.
 [x] Worker debug state exposes bounded scalar/display state and deterministic digests. A one-tick graph probe advances safely but leaves exposed `Plays` unchanged.
 [x] A bounded six-second worker probe reaches tick 12, emits only expected frame/sound responses, preserves the display child counts, and leaves exposed `Plays` at 0; no additional gameplay object construction is observable yet.
 [x] Bubble Tanks display-tree probes now verify deterministic hit-test bounds for the bound timeline child at inside and outside points; this is a geometry checkpoint, not full projectile collision semantics.
@@ -42,7 +43,7 @@ Archive findings
 
 Remaining runtime work
 ----------------------
-[ ] Verify full Bubble Tanks projectile collision, stage transitions, score/health, progress, and gameplay beyond launcher-facing safety checkpoints; resolve Button 448's producer-authored offstage transform (1038,636 in the 650x550 stage) before binding input.
+[ ] Verify full Bubble Tanks projectile collision, stage transitions, score/health, progress, and gameplay beyond launcher-facing safety checkpoints; locate the actual onstage menu target instead of binding offstage Button 448 (1038,636 in the 650x550 stage).
 [x] Probe display-tree children and timeline state directly while keeping `_‑FV` service placeholders offline; deterministic geometry is exposed, but gameplay scalars remain unavailable.
 [ ] Recover newly identified malformed/state-less Button records only when structure is bounded and unambiguous.
 [ ] Expand AVM2 native/interpreted coverage against generated fixtures and the local archive while retaining explicit diagnostics for unsupported opcodes and the malformed-method case.
@@ -77,7 +78,7 @@ Development Instructions
 
 Next Step
 ---------
-Resolve the producer-authored Button 448 transform (currently outside the 650x550 stage), bind only its valid active menu target while keeping `_‑FV` service placeholders offline, then add projectile, stage, score, health, and progress checkpoints.
+Locate the onstage Bubble Tanks menu target and bind it without treating offstage Button 448 as clickable; keep `_‑FV` service placeholders offline, then add projectile, stage, score, health, and progress checkpoints.
 
 Validation command
 ------------------

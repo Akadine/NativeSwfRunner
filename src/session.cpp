@@ -117,7 +117,14 @@ void Session::open(const QString &path) {
                                      std::to_string(spriteIt.key()) +
                                      " frame=" + std::to_string(spriteFrame) +
                                      " depth=" + std::to_string(placement.key()) +
-                                     " id=" + std::to_string(placement->id));
+                                     " id=" + std::to_string(placement->id) +
+                                     " matrix=" + std::to_string(placement->matrix.m11()) + "," +
+                                     std::to_string(placement->matrix.m12()) + "," +
+                                     std::to_string(placement->matrix.m21()) + "," +
+                                     std::to_string(placement->matrix.m22()) + "," +
+                                     std::to_string(placement->matrix.dx()) + "," +
+                                     std::to_string(placement->matrix.dy()) +
+                                     " birth=" + std::to_string(placement->birth));
         QSet<uint16_t> buttonHosts;
         for (auto spriteIt = next->sprites.cbegin(); spriteIt != next->sprites.cend(); ++spriteIt)
             for (const auto &placements : spriteIt->frames)

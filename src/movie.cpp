@@ -65,8 +65,9 @@ uint16_t Movie::buttonAtPoint(uint64_t tick, QPointF point, QSize size) const {
     const auto localPoint = view.inverted(&valid).map(point);
     if (!valid)
         return 0;
-    std::function<uint16_t(const Timeline &, uint64_t, QPointF, unsigned)> hit =
-        [&](const Timeline &timeline, uint64_t frameTick, QPointF query, unsigned depth) {
+    std::function<uint16_t(const Timeline &, uint64_t, QPointF, unsigned, const QTransform &)> hit =
+        [&](const Timeline &timeline, uint64_t frameTick, QPointF query, unsigned depth,
+            const QTransform &world) {
             if (depth > 32 || timeline.frames.empty())
                 return uint16_t(0);
             auto frameIndex = size_t(frameTick % timeline.frames.size());
@@ -103,12 +104,21 @@ uint16_t Movie::buttonAtPoint(uint64_t tick, QPointF point, QSize size) const {
                     if (shape != shapes.cend()) {
                         const auto hitBounds = it->matrix.mapRect(shape->bounds);
                         if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
-                            Logger::global().scoped("movie.button").debug(
-                                "hit probe button=" + std::to_string(it->id) +
-                                " character=" + std::to_string(hitId) + " bounds=" +
-                                std::to_string(hitBounds.x()) + "," + std::to_string(hitBounds.y()) +
-                                "," + std::to_string(hitBounds.width()) + "," +
-                                std::to_string(hitBounds.height()));
+                            {
+                                const auto globalBounds = world.mapRect(it->matrix.mapRect(shape->bounds));
+                                const QRectF stageBounds(swf.x, swf.y, swf.width, swf.height);
+                                Logger::global().scoped("movie.button").debug(
+                                    "hit probe button=" + std::to_string(it->id) +
+                                    " character=" + std::to_string(hitId) + " bounds=" +
+                                    std::to_string(hitBounds.x()) + "," + std::to_string(hitBounds.y()) +
+                                    "," + std::to_string(hitBounds.width()) + "," +
+                                    std::to_string(hitBounds.height()) + " global=" +
+                                    std::to_string(globalBounds.x()) + "," +
+                                    std::to_string(globalBounds.y()) + "," +
+                                    std::to_string(globalBounds.width()) + "," +
+                                    std::to_string(globalBounds.height()) +
+                                    " offstage=" + std::to_string(stageBounds.intersects(globalBounds) ? 0 : 1));
+                            }
                         if (hitBounds.contains(query))
                             return it->id;
                     }
@@ -121,12 +131,13 @@ uint16_t Movie::buttonAtPoint(uint64_t tick, QPointF point, QSize size) const {
                 if (!invertible)
                     continue;
                 const auto age = frameTick >= it->birth ? frameTick - it->birth : 0;
-                if (const auto nested = hit(*sprite, age, childQuery, depth + 1))
+                if (const auto nested = hit(*sprite, age, childQuery, depth + 1,
+                                            world * it->matrix))
                     return nested;
             }
             return uint16_t(0);
         };
-    return hit(timeline, tick, localPoint, 0);
+    return hit(timeline, tick, localPoint, 0, QTransform());
 }
 
 static QString soundFormatName(uint8_t format) {
