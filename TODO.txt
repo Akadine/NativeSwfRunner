@@ -38,7 +38,7 @@ Verified baseline
 
 Archive scan findings (4,589 local SWFs)
 ----------------------------------------
-[x] Latest bounded scan snapshot: 1,861 playable, 1,181 timeline-only, 351 inspect-error, and 1,196 timeout results across 4,589 files using a 5-second per-SWF limit; counts vary substantially with timeout and worker scheduling.
+[x] Latest bounded scan snapshot: 1,872 playable, 1,240 timeline-only, 283 inspect-error, and 1,194 timeout results across 4,589 files using a 5-second per-SWF limit; counts vary substantially with timeout and worker scheduling.
 [x] One malformed variable-integer AVM2 method remains explicitly rejected with its byte offset; undefined/unsupported opcodes remain explicit diagnostics.
 [x] Static-text, EditText, and Button partial-implementation diagnostics are 0 after bounded empty Button2 placeholder recovery; malformed/truncated inputs and bounded startup/probe diagnostics remain.
 [x] No explicit ClipAction decode failures remain; producer tags 57, 60/61, 253, and 1002 are retained through bounded metadata paths.
@@ -46,7 +46,7 @@ Archive scan findings (4,589 local SWFs)
 Remaining runtime work
 ----------------------
 [ ] Recover any newly identified malformed/state-less Button records only when a bounded, unambiguous structure is available; retain diagnostics for genuinely malformed payloads.
-[ ] Archive sample follow-up: producer-specific Button filter diagnostics remain to be rescanned after the broader opaque-tail recovery.
+[x] Archive follow-up after broader Button2 opaque-tail recovery: producer-specific filter-list, convolution, color-table, truncation, and unknown-kind diagnostics all fell to zero in the refreshed full scan.
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, score/health, progress, and gameplay beyond launcher-facing safety checkpoints.
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and local archive while retaining explicit diagnostics for the one malformed rejected method and unsupported opcodes.
 [ ] Add runtime support for the highest-impact unsupported SWF tags and built-ins identified by refreshed corpus diagnostics; tags 25 and 93 are now covered.
@@ -78,6 +78,7 @@ Remaining test work
 [x] Refresh a 120-file symlinked archive sample after the latest runtime changes: 37 playable, 14 timeline-only, 27 inspect-error, 42 timeout; tag 25/93, bitmap-stroke, nested-background, and reserved PlaceObject3 diagnostics were absent.
 [x] Complete a refreshed 10-minute archive scan: 1,408 playable, 1,060 timeline-only, 314 inspect-error, and 1,807 timeout; the previous tag, bitmap-stroke, nested-background, and PlaceObject3 diagnostics remain absent.
 [x] Complete a higher-limit 20-minute archive scan with a 5-second per-SWF bound: 1,861 playable, 1,181 timeline-only, 351 inspect-error, and 1,196 timeout; increasing the per-file bound recovered 453 additional playable files and reduced timeouts by 611.
+[x] Rescan after Button2 filter recovery: 1,872 playable, 1,240 timeline-only, 283 inspect-error, and 1,194 timeout; all tracked Button2 filter diagnostics were absent.
 [x] Keep the 5-second per-SWF scan as the standard archive comparison profile; reserve a 15–20-second per-SWF scan for the final capstone pass.
 
 Quality-of-life and repository rules
