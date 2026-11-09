@@ -37,6 +37,7 @@ Verified baseline
 [x] Corpus scanning is repeatable against user-provided SWFs without copying them into the repository; SWF archives and generated artifacts remain local-only.
 [x] FlashLite independently parses all 14 archive SWFs that currently fault in the native runner; the failures are in runner execution, not SWF container/tag parsing. FlashLite has no ActionScript player, so its lack of gameplay support reflects unfinished FlashLite scope, not a claim that any SWF is invalid.
 [x] Bubble Tanks phase profiling shows parse, compile, startup probes, and bootstrap complete in under 300 ms; worker measurements also record bounded AVM2 advance and render costs for deterministic frame batches.
+[x] Bubble Tanks completes a deterministic 1,500-frame run and a 300-frame movement/firing worker run without pausing, crashing, or producing new unsupported-runtime failures.
 
 Archive scan findings (4,589 local SWFs)
 ----------------------------------------
@@ -63,6 +64,7 @@ Remaining test work
 [ ] Add Bubble Tanks projectile collision, stage transition, score/health, and progress persistence checkpoints beyond the launcher-facing safety checks.
 [x] Add a Bubble Tanks performance regression checkpoint covering a bounded collision frame batch and scoped elapsed-time logging.
 [x] Add a `--debug-frames N SWF` launch mode for deterministic bounded frame execution; normal launches continue to run interactively.
+[x] Exercise the Bubble Tanks debug-frame mode through 1,500 frames and the worker input path through repeated movement and firing events.
 [x] Add a regression fixture for unsupported morph-fill styles and deterministic fallback palettes.
 [x] Add a regression fixture for truncated DefineText fallback rendering.
 [x] Add a regression assertion for malformed morph bounds fallback rendering.
@@ -104,7 +106,7 @@ Development Instructions
 
 Next Step
 ---------
-Profile Bubble Tanks first: isolate parse, startup-probe, bootstrap, and frame costs; then optimize the shared hot path and verify gameplay checkpoints.
+Instrument Bubble Tanks gameplay state and collision outcomes so stage transitions, score/health changes, and projectile hits can be verified beyond render and no-crash checkpoints.
 
 Validation command
 ------------------
