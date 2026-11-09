@@ -45,6 +45,7 @@ Verified baseline
 [x] A bounded `NSR_STARTUP_METHOD_CAP=4096` Bubble Tanks probe executes all 626 script initializers; callable `newfunction` values are now accepted by `construct`, removing the class-initializer method 946 constructibility failure. No observable gameplay listeners are registered yet.
 [x] Custom AVM2 `MovieClip`-derived instances expose bounded display transforms, visibility/mouse flags, and `hitTestPoint`; Bubble Tanks pointer probes now route `mouseDown`, `mouseUp`, and synthesized `click` to bound character 1982 (`_-Fs._-e5`).
 [x] AVM2 function traits are bound under both qualified and short names; `addFrameScript` now retains frame callbacks and runs the first two startup callbacks for class-backed timeline symbols. Bubble Tanks methods 2804/2805 are reached and both currently stop their clip without registering listeners.
+[x] Scoped document-root tracing identifies the remaining Bubble Tanks startup calls: unresolved `_-N` calls on placeholder objects, `Start` on the global `ExternalInterface`-style stub, and `_-bU` on the Playtomic stub; these are now explicit diagnostics rather than silent startup gaps.
 [x] AVM2 `construct` accepts native constructors, callable constructors, and numeric function constructors with bounded scoped diagnostics; scalar-returning constructor functions still produce an object instance as required by constructor semantics.
 [x] Scoped startup tracing reports Bubble Tanks has no AVM1 frame scripts or DoInitAction records; its document root bootstraps with zero listeners, so the remaining input gap is in AVM2 class/display binding rather than an omitted timeline script.
 [x] AVM2 document roots are attached to the native Stage display hierarchy before startup event dispatch, preserving parent/stage ownership and event bubbling for future gameplay listeners.
@@ -64,6 +65,7 @@ Remaining runtime work
 [ ] Verify full Bubble Tanks collision semantics, stage transitions, score/health, progress, and gameplay beyond launcher-facing safety checkpoints; method 946 now completes, so trace the next registration or frame-script boundary.
 [x] Profile Bubble Tanks startup and frame execution separately; startup is sub-300 ms and bounded worker frames remain measurable without weakening execution caps. The 4,390 interpreted methods remain the next optimization target.
 [ ] Expand AVM2 native/interpreted coverage against the generated corpus and local archive while retaining explicit diagnostics for the one malformed rejected method and unsupported opcodes.
+[ ] Add narrow compatibility behavior for the traced document-root service calls (`_-N`, `Start`, and `_-bU`) only where their argument/receiver shapes are known; preserve explicit no-network diagnostics for service stubs.
 [ ] Add runtime support for the highest-impact unsupported SWF tags and built-ins identified by refreshed corpus diagnostics; tags 25 and 93 are now covered.
 [ ] Reduce bounded startup/probe diagnostics and timeout-sensitive archive failures without weakening execution caps.
 [ ] Reassess deferred FLAC/MIDI support only as a separate audio project.
@@ -97,7 +99,8 @@ Remaining test work
 [x] Add a synthetic AVM2 document-root regression fixture asserting Stage attachment and parent ownership.
 [x] Verify Bubble Tanks first populated frame binds character 1982 (`_-Fs._-e5`) with transform/visibility metadata through worker `debug-state`.
 [x] Verify the bound Bubble Tanks timeline child is Stage-owned and hit-testable through the optional archive regression path; scoped `avm2.event` diagnostics confirm pointer routing for character 1982.
-[x] Verify Bubble Tanks `_-Fs._-e5` registers both `frame1` and `frame2` callbacks and reaches methods 2804/2805 through scoped `NSR_TRACE_METHOD` diagnostics.
+[x] Verify Bubble Tanks `_‑Fs._‑e5` registers both `frame1` and `frame2` callbacks and reaches methods 2804/2805 through scoped `NSR_TRACE_METHOD` diagnostics.
+[x] Trace document-root initializer 3111 with scoped diagnostics; root startup reaches timeline `addChild` calls but still depends on unresolved service stubs before gameplay listeners can appear.
 [x] Rescan the complete local archive after nested-label recovery; the snapshot retained 76 unterminated-string diagnostics and 732 bounded root-recovery diagnostics for follow-up.
 [ ] Rescan the complete local archive after each subsequent runtime cluster and update this section's counts.
 [x] Refresh a 120-file symlinked archive sample after the latest runtime changes: 37 playable, 14 timeline-only, 27 inspect-error, 42 timeout; tag 25/93, bitmap-stroke, nested-background, and reserved PlaceObject3 diagnostics were absent.
@@ -125,7 +128,7 @@ Development Instructions
 
 Next Step
 ---------
-Trace the document-root `_-SF` frame/timeline callback path that creates gameplay objects after `_-Fs._-e5`; its bound frame callbacks currently only stop the clip and register no listeners, so identify the next dynamic construction or frame boundary before adding semantic collision checkpoints.
+Implement and test narrow local/offline behavior for the traced document-root service calls (`_-N`, `Start`, and `_-bU`), then rescan Bubble Tanks for listener registration and dynamic gameplay-object construction before adding semantic collision checkpoints.
 
 Validation command
 ------------------

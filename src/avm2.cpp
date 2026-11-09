@@ -3930,8 +3930,15 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         if (info && *info) (*info)->dispatchEvent("ioError");
                         (*object)->dispatchEvent("ioError");
                     }
-                } else
-                    result = invokeAvmCall((*object)->get(property), args);
+                } else {
+                    const auto callable = (*object)->get(property);
+                    if (qEnvironmentVariableIsSet("NSR_TRACE_METHOD") &&
+                        std::holds_alternative<std::monostate>(callable))
+                        Logger::global().scoped("avm2.trace").debug(
+                            "unresolved call " + property.toStdString() + " on object properties=" +
+                            (*object)->propertyNames().join(",").toStdString());
+                    result = invokeAvmCall(callable, args);
+                }
                 if (op == 0x46 || op == 0x4c)
                     stack.push_back(std::move(result));
                 break;
