@@ -40,6 +40,7 @@ Verified baseline
 [x] Bubble Tanks completes a deterministic 1,500-frame run and a 300-frame movement/firing worker run without pausing, crashing, or producing new unsupported-runtime failures.
 [x] Deterministic debug runs expose a bounded AVM2 scalar state digest before and after execution, allowing gameplay mutations to be compared without serializing the full heap.
 [x] Worker `debug-state` reports bounded global and display-target scalar properties alongside the digest, exposing obfuscated frame counters and state flags for controlled Bubble Tanks probes.
+[x] Target scalar probes include bounded nested display children; controlled Bubble Tanks shot and stage probes currently show no scalar gameplay mutation, so the remaining gap is event/frame-script binding or deeper game-object exposure rather than container parsing.
 
 Archive scan findings (4,589 local SWFs)
 ----------------------------------------
@@ -110,7 +111,7 @@ Development Instructions
 
 Next Step
 ---------
-Compare worker `debug-state` snapshots around controlled shots and stage-clock intervals, then add explicit score/health/projectile/stage assertions beyond render and no-crash checkpoints.
+Trace Bubble Tanks AVM2 event listeners and frame-script targets: controlled shots and 150-frame intervals currently change the digest only through time, with no exposed scalar gameplay mutation. Bind the missing target path before adding score/health/projectile/stage assertions.
 
 Validation command
 ------------------

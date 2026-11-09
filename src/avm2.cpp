@@ -4863,11 +4863,7 @@ QJsonObject Avm2Interpreter::snapshot() const {
 }
 
 QByteArray Avm2Interpreter::stateDigest() const {
-    QByteArray encoded;
-    encoded.append("targets=").append(QByteArray::number(eventTargets.size())).append(';');
-    encoded.append("nested=").append(QByteArray::number(nestedMovies.size())).append(';');
-    if (globalState)
-        encoded.append(globalState->debugScalarDigest());
+    const auto encoded = QJsonDocument(debugScalarState()).toJson(QJsonDocument::Compact);
     return QCryptographicHash::hash(encoded, QCryptographicHash::Sha256).toHex();
 }
 
@@ -4878,12 +4874,21 @@ QJsonObject Avm2Interpreter::debugScalarState() const {
         for (auto it = state.begin(); it != state.end(); ++it)
             result.insert(QStringLiteral("global.") + it.key(), it.value());
     }
+    std::function<void(const AvmObjectPtr &, const QString &, int)> collect;
+    collect = [&](const AvmObjectPtr &object, const QString &prefix, int depth) {
+        if (!object || depth > 3)
+            return;
+        const auto state = object->debugScalarState();
+        for (auto it = state.begin(); it != state.end(); ++it)
+            result.insert(prefix + it.key(), it.value());
+        if (depth == 3)
+            return;
+        const auto count = std::min<size_t>(object->childCount(), 64);
+        for (size_t i = 0; i < count; ++i)
+            collect(object->childAt(i), prefix + QString("child%1.").arg(i), depth + 1);
+    };
     for (int i = 0; i < eventTargets.size(); ++i)
-        if (eventTargets[i]) {
-            const auto state = eventTargets[i]->debugScalarState();
-            for (auto it = state.begin(); it != state.end(); ++it)
-                result.insert(QString("target%1.%2").arg(i).arg(it.key()), it.value());
-        }
+        collect(eventTargets[i], QString("target%1.").arg(i), 0);
     result.insert("_eventTargets", int(eventTargets.size()));
     result.insert("_nestedMovies", int(nestedMovies.size()));
     return result;
