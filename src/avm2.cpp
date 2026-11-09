@@ -4933,7 +4933,8 @@ size_t Avm2Interpreter::dispatchPointerEvent(const QString &event, double x, dou
         if (target->contains("characterId"))
             Logger::global().scoped("avm2.event").debug(
                 "pointer " + event.toStdString() + " hit timeline character " +
-                std::to_string(int(avmNumber(target->get("characterId")))));
+                std::to_string(int(avmNumber(target->get("characterId")))) +
+                " listeners=" + target->eventListenerNames().join(',').toStdString());
         // A hit target receives the event first. Stage and global listeners
         // still observe the same pointer event, matching Flash's bubbling
         // path and allowing launcher-level input handlers to remain active.
