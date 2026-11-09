@@ -121,6 +121,10 @@ QT_QPA_PLATFORM=offscreen ./build/native-swf-runner --debug-frames 300 \
 `--benchmark path [frames]` remains available as an alias with a default of
 120 frames.
 
+The worker protocol also accepts `{"command":"debug-state"}`. It returns a
+bounded digest plus scalar global/display-target properties, which is useful for
+comparing obfuscated game state around a controlled input sequence.
+
 Set `NSR_PROFILE_FRAMES=1` to add scoped timing records for live `Session::advance`
 calls while investigating a slow movie. The setting is opt-in and does not add
 timing work to normal runs.

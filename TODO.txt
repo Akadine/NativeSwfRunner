@@ -39,6 +39,7 @@ Verified baseline
 [x] Bubble Tanks phase profiling shows parse, compile, startup probes, and bootstrap complete in under 300 ms; worker measurements also record bounded AVM2 advance and render costs for deterministic frame batches.
 [x] Bubble Tanks completes a deterministic 1,500-frame run and a 300-frame movement/firing worker run without pausing, crashing, or producing new unsupported-runtime failures.
 [x] Deterministic debug runs expose a bounded AVM2 scalar state digest before and after execution, allowing gameplay mutations to be compared without serializing the full heap.
+[x] Worker `debug-state` reports bounded global and display-target scalar properties alongside the digest, exposing obfuscated frame counters and state flags for controlled Bubble Tanks probes.
 
 Archive scan findings (4,589 local SWFs)
 ----------------------------------------
@@ -67,6 +68,7 @@ Remaining test work
 [x] Add a `--debug-frames N SWF` launch mode for deterministic bounded frame execution; normal launches continue to run interactively.
 [x] Exercise the Bubble Tanks debug-frame mode through 1,500 frames and the worker input path through repeated movement and firing events.
 [x] Add a state-digest regression assertion to deterministic Bubble Tanks debug runs; the 300-frame checkpoint changes state and exits successfully.
+[x] Verify worker `debug-state` exposes target scalar fields such as `currentFrame`, `playing`, and timer flags without dumping the full AVM2 heap.
 [x] Add a regression fixture for unsupported morph-fill styles and deterministic fallback palettes.
 [x] Add a regression fixture for truncated DefineText fallback rendering.
 [x] Add a regression assertion for malformed morph bounds fallback rendering.
@@ -108,7 +110,7 @@ Development Instructions
 
 Next Step
 ---------
-Map Bubble Tanks state-digest changes around controlled shots and stage-clock intervals, then add explicit score/health/projectile/stage assertions beyond render and no-crash checkpoints.
+Compare worker `debug-state` snapshots around controlled shots and stage-clock intervals, then add explicit score/health/projectile/stage assertions beyond render and no-crash checkpoints.
 
 Validation command
 ------------------

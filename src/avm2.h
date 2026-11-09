@@ -76,6 +76,7 @@ class AvmObject : public std::enable_shared_from_this<AvmObject> {
     void swapChildren(AvmObjectPtr first, AvmObjectPtr second);
     AvmValue valueAt(size_t index) const;
     QJsonObject snapshot() const;
+    QJsonObject debugScalarState(int maxProperties = 512) const;
     QByteArray debugScalarDigest() const;
     void restoreSnapshot(const QJsonObject &snapshot);
     size_t childCount() const {
@@ -156,6 +157,7 @@ class Avm2Interpreter {
     // Stable opt-in diagnostic digest for comparing deterministic gameplay
     // checkpoints without exposing the AVM2 heap to the launcher UI.
     QByteArray stateDigest() const;
+    QJsonObject debugScalarState() const;
     void restoreSnapshot(const QJsonObject &snapshot) const;
     // Exposes the global namespace for launcher diagnostics and SWF-backed
     // compatibility tests; normal movie execution does not depend on it.

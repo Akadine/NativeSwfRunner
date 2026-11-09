@@ -407,6 +407,16 @@ QByteArray Session::debugStateDigest() const {
             hash.addData(runtime->stateDigest());
     return hash.result().toHex();
 }
+
+QJsonObject Session::debugScalarState() const {
+    QJsonObject result;
+    for (size_t i = 0; i < avm2Runtimes.size(); ++i) {
+        const auto state = avm2Runtimes[i]->debugScalarState();
+        for (auto it = state.begin(); it != state.end(); ++it)
+            result.insert(QString("avm2.%1.%2").arg(i).arg(it.key()), it.value());
+    }
+    return result;
+}
 std::vector<SoundEvent> Session::takeSoundEvents() {
     std::vector<SoundEvent> events = std::move(timelineSoundEvents);
     timelineSoundEvents.clear();

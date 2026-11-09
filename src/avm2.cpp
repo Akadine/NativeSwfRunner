@@ -242,6 +242,24 @@ QByteArray AvmObject::debugScalarDigest() const {
     return result;
 }
 
+QJsonObject AvmObject::debugScalarState(int maxProperties) const {
+    QJsonObject result;
+    QStringList names = properties.keys();
+    names.sort();
+    for (int i = 0; i < names.size() && i < maxProperties; ++i) {
+        const auto name = names[i];
+        const auto value = properties.value(name);
+        if (const auto number = std::get_if<double>(&value))
+            result.insert(name, *number);
+        else if (const auto boolean = std::get_if<bool>(&value))
+            result.insert(name, *boolean);
+        else if (const auto string = std::get_if<QString>(&value))
+            result.insert(name, *string);
+    }
+    result.insert("_children", int(children.size()));
+    return result;
+}
+
 void AvmObject::restoreSnapshot(const QJsonObject &snapshot) {
     const auto values = snapshot.value("properties").toObject();
     for (auto it = values.begin(); it != values.end(); ++it) {
@@ -4851,6 +4869,24 @@ QByteArray Avm2Interpreter::stateDigest() const {
     if (globalState)
         encoded.append(globalState->debugScalarDigest());
     return QCryptographicHash::hash(encoded, QCryptographicHash::Sha256).toHex();
+}
+
+QJsonObject Avm2Interpreter::debugScalarState() const {
+    QJsonObject result;
+    if (globalState) {
+        const auto state = globalState->debugScalarState(4096);
+        for (auto it = state.begin(); it != state.end(); ++it)
+            result.insert(QStringLiteral("global.") + it.key(), it.value());
+    }
+    for (int i = 0; i < eventTargets.size(); ++i)
+        if (eventTargets[i]) {
+            const auto state = eventTargets[i]->debugScalarState();
+            for (auto it = state.begin(); it != state.end(); ++it)
+                result.insert(QString("target%1.%2").arg(i).arg(it.key()), it.value());
+        }
+    result.insert("_eventTargets", int(eventTargets.size()));
+    result.insert("_nestedMovies", int(nestedMovies.size()));
+    return result;
 }
 
 void Avm2Interpreter::restoreSnapshot(const QJsonObject &snapshot) const {

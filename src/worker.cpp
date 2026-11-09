@@ -136,6 +136,13 @@ int runWorker(int argc, char **argv) {
                 reply(out, {{"type", "focus"}, {"focused", session.focused}});
                 continue;
             }
+            if (name == "debug-state") {
+                reply(out, { {"type", "debug-state"},
+                             {"tick", QString::number(session.tick)},
+                             {"digest", QString::fromLatin1(session.debugStateDigest())},
+                             {"scalars", session.debugScalarState()} });
+                continue;
+            }
             if (name == "resize") {
                 const auto width = std::clamp(command["width"].toInt(), 1, 4096);
                 const auto height = std::clamp(command["height"].toInt(), 1, 4096);
