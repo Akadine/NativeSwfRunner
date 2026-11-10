@@ -36,6 +36,7 @@ Verified baseline
 [x] Bubble Tanks constructor regression verifies receiver-local child APIs and that offline service placeholders do not leak into the document display tree.
 [x] AVM2 class binding accepts both object-wrapped `__construct` values and direct constructor values; Bubble Tanks `MainMenu` now executes its initializer and its bounded named child chain (`_-C6.inner_mc.rollover_txt`) is materialized for diagnostics.
 [x] Nested display binding is cycle-safe for save states, and AVM2 event-listener exceptions are contained and reported through the scoped logger instead of terminating the runner.
+[x] Nested display listener targets receive composed parent transforms and recursive character bounds; Bubble Tanks developer target 487 now has a bounded hit area, although its placement remains offstage and may be a producer hotkey/debug control.
 [x] Latest complete archive snapshot covers 4,589 local SWFs: 1,858 playable, 1,241 timeline-only, 289 inspect-error, and 1,201 timeout at a five-second per-file bound; inspect errors improved by 62 against the prior five-second scan.
 [x] The Armor Games archive contains Bubble Tanks 2, Bubble Tanks Arenas, and three Bubble Tanks Tower Defense revisions (one in `SWF GAMES/Bubble Tanks`, two in Armor Games); the Tower Defense files are tracked as version variants of one game. Bubble Tanks 2 and the Tower Defense revisions reach bounded inspect output, while Arenas still exceeds the current inspect timeout and requires a separate large-movie probe.
 [x] The corpus scanner now emits a live stdout progress bar while preserving the JSON/TSV report output.
@@ -62,6 +63,7 @@ Remaining runtime work
 Remaining test work
 -------------------
 [ ] Add Bubble Tanks semantic checkpoints for projectile collision, stage transition, score/health, and progress persistence.
+[x] Add a regression assertion that the nested Bubble Tanks listener target receives non-zero character bounds after binding.
 [x] Add a Bubble Tanks animation digest checkpoint covering ticks 0, 25, 50, 75, 100, 150, and 200; menu activation remains pending because no onstage listener object is constructed.
 [x] Add scoped `NSR_TRACE_INPUT` diagnostics for pointer button targets and Button placement bounds; the startup probe confirms the Button asset is not placed in the active timeline frame.
 [x] Add a Bubble Tanks display-tree geometry regression checkpoint covering deterministic inside/outside hit testing.
