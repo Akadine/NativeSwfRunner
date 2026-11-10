@@ -702,7 +702,9 @@ int main(int argc, char **argv) {
     if (argc >= 3 && QString(argv[1]) == "--inspect") {
         try {
             auto inspectLogger = Logger::global();
-            inspectLogger.setMinimum(LogLevel::Info);
+            inspectLogger.setMinimum(qEnvironmentVariableIsSet("NSR_TRACE_INPUT")
+                                         ? LogLevel::Debug
+                                         : LogLevel::Info);
             inspectLogger.setSink([](const LogRecord &record) {
                 std::cerr << '[' << logLevelName(record.level) << ']'
                           << (record.scope.empty() ? "" : " [" + record.scope + "]") << ' '
@@ -718,6 +720,19 @@ int main(int argc, char **argv) {
                       << "\nCapability: " << s.capabilityState().toStdString() << '\n';
             std::cout << "Compilation plan: " << (artifact.codeCurrent ? "validated" : "missing/stale")
                       << '\n';
+            auto buttonLogger = inspectLogger.scoped("swf.buttons");
+            buttonLogger.info("button assets=" + std::to_string(s.movie->buttonAssets.size()) +
+                              " action sets=" + std::to_string(s.movie->buttonActionSets.size()));
+            for (auto it = s.movie->buttonActionSets.cbegin();
+                 it != s.movie->buttonActionSets.cend(); ++it) {
+                for (const auto &set : it.value()) {
+                    if (set.keyCode >= 0)
+                        buttonLogger.info("button " + std::to_string(it.key()) +
+                                          " keyCode=" + std::to_string(set.keyCode) +
+                                          " flags=0x" +
+                                          QString::number(set.eventFlags, 16).toStdString());
+                }
+            }
             std::optional<long long> firstOpcodeMs = s.firstOpcodeLookupMs();
             for (const auto &line : s.compilation.coverageReport())
                 std::cout << "Coverage: " << line.toStdString() << '\n';

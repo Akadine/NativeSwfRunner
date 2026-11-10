@@ -83,6 +83,7 @@ class Session {
     bool dispatchClipActions(uint32_t mask, int keyCode = -1);
 
   private:
+    void refreshBoundTimeline(uint64_t frame);
     bool runFrameScript(uint64_t frame);
     void queueFrameSounds(uint64_t frame);
     void queueButtonSounds(uint16_t buttonId, int transition);

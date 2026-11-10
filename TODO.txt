@@ -37,6 +37,7 @@ Verified baseline
 [x] AVM2 class binding accepts both object-wrapped `__construct` values and direct constructor values; Bubble Tanks `MainMenu` now executes its initializer and its bounded named child chain (`_-C6.inner_mc.rollover_txt`) is materialized for diagnostics.
 [x] Nested display binding is cycle-safe for save states, and AVM2 event-listener exceptions are contained and reported through the scoped logger instead of terminating the runner.
 [x] Nested display listener targets receive composed parent transforms and recursive character bounds; Bubble Tanks developer target 487 now has a bounded hit area, although its placement remains offstage and may be a producer hotkey/debug control.
+[x] Bound timeline objects retain their owning timeline and instance key; session ticks now refresh nested transforms, visibility, alpha, and parent composition so delayed menu animations can become interactive without treating every historical placement as live.
 [x] Keyboard input normalizes Qt key values and named launcher keys to Flash key codes; AVM2 keyboard events expose keyCode/charCode and modifier flags, and Button2 key conditions are covered by both numeric and named-key regression inputs.
 [x] Malformed terminal AVM2 branch operands recover as bounded method termination when the producer leaves an unreachable branch opcode without a full displacement; valid branches retain normal signed-offset behavior.
 [x] Latest complete archive snapshot covers 4,589 local SWFs: 1,858 playable, 1,241 timeline-only, 289 inspect-error, and 1,201 timeout at a five-second per-file bound; inspect errors improved by 62 against the prior five-second scan.
@@ -65,6 +66,7 @@ Remaining runtime work
 Remaining test work
 -------------------
 [ ] Add Bubble Tanks semantic checkpoints for projectile collision, stage transition, score/health, and progress persistence.
+[ ] Add a regression fixture for session-time timeline binding refresh, including a child that appears after an initially empty or offstage frame.
 [x] Add a regression assertion that the nested Bubble Tanks listener target receives non-zero character bounds after binding.
 [x] Add a Bubble Tanks animation digest checkpoint covering ticks 0, 25, 50, 75, 100, 150, and 200; menu activation remains pending because no onstage listener object is constructed.
 [x] Add scoped `NSR_TRACE_INPUT` diagnostics for pointer button targets and Button placement bounds; the startup probe confirms the Button asset is not placed in the active timeline frame.
@@ -93,7 +95,7 @@ Development Instructions
 
 Next Step
 ---------
-Bind the remaining onstage Bubble Tanks menu listener/object path without treating offstage Button 448 as clickable; keep `_‑FV` service placeholders offline, then add projectile, stage, score, health, and progress checkpoints. In parallel, bound the Arenas startup probe and compare Bubble Tanks 2 plus the three Tower Defense revisions as version variants.
+Use the refreshed timeline bindings to locate the delayed Play Game listener path without treating offstage Button 448 as clickable; keep `_‑FV` service placeholders offline, then add projectile, stage, score, health, and progress checkpoints. In parallel, add the timeline-refresh regression fixture and bound the Arenas startup probe.
 
 Validation command
 ------------------
