@@ -5140,6 +5140,11 @@ AvmObjectPtr Avm2Interpreter::instantiateClass(const QString &name) const {
     auto value = globalState->get(name);
     if (std::holds_alternative<std::monostate>(value) && name.contains("."))
         value = globalState->get(QString(name).replace('.', "::"));
+    // ABC classes are normally exposed as an object carrying __construct,
+    // while a few producer runtimes publish the constructor directly. Keep
+    // both forms usable by the same class-binding path.
+    if (const auto constructor = std::get_if<AvmConstructor>(&value))
+        return (*constructor)();
     const auto object = std::get_if<AvmObjectPtr>(&value);
     if (!object || !*object)
         return {};
