@@ -35,6 +35,9 @@ struct Placement {
     double alpha = 1;
     uint8_t blendMode = 0;
     QString className;
+    // PlaceObject instance name (distinct from the optional PlaceObject3
+    // class name). Scripts use this name to resolve timeline children.
+    QString instanceName;
     bool image = false;
     bool cacheAsBitmap = false;
     bool surface = false;

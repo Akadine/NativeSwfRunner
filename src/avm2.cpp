@@ -198,7 +198,25 @@ void AvmObject::removeDictionaryValue(const AvmValue &key) {
 }
 
 QJsonObject AvmObject::snapshot() const {
+    QSet<const AvmObject *> active;
+    // Display graphs can contain hundreds of linked timeline instances and
+    // repeated named references. Save states remain reloadable without
+    // serializing every transient helper object.
+    int budget = 128;
+    return snapshot(active, budget);
+}
+
+QJsonObject AvmObject::snapshot(QSet<const AvmObject *> &active, int &budget) const {
     QJsonObject result;
+    if (budget-- <= 0) {
+        result.insert("truncated", true);
+        return result;
+    }
+    if (active.contains(this)) {
+        result.insert("cycle", true);
+        return result;
+    }
+    active.insert(this);
     QJsonObject values;
     for (auto it = properties.cbegin(); it != properties.cend(); ++it) {
         const auto &value = it.value();
@@ -212,14 +230,15 @@ QJsonObject AvmObject::snapshot() const {
             values.insert(it.key(), QJsonValue::Null);
         else if (const auto object = std::get_if<AvmObjectPtr>(&value);
                  object && *object && it.key() != "parent" && it.key() != "stage")
-            values.insert(it.key(), QJsonObject{{"object", (*object)->snapshot()}});
+            values.insert(it.key(), QJsonObject{{"object", (*object)->snapshot(active, budget)}});
     }
     result.insert("properties", values);
     QJsonArray childValues;
     for (const auto &child : children)
         if (child)
-            childValues.append(child->snapshot());
+            childValues.append(child->snapshot(active, budget));
     result.insert("children", childValues);
+    active.remove(this);
     return result;
 }
 
@@ -386,8 +405,13 @@ size_t AvmObject::dispatchEvent(const QString &event, const std::vector<double> 
         }
         const auto eventCallbacks = eventListeners.value(event);
         for (const auto &callback : eventCallbacks) {
-            callback(eventObject);
-            ++delivered;
+            try {
+                callback(eventObject);
+                ++delivered;
+            } catch (const std::exception &error) {
+                Logger::global().scoped("avm2.event").debug(
+                    event.toStdString() + " event listener rejected: " + error.what());
+            }
             if (avmTruthy(eventObject->get("immediatePropagationStopped")))
                 break;
         }
@@ -407,8 +431,13 @@ size_t AvmObject::dispatchEvent(const QString &event, const std::vector<double> 
     }
     const auto eventCallbacks = eventListeners.value(event);
     for (const auto &callback : eventCallbacks) {
-        callback(eventObject);
-        ++delivered;
+        try {
+            callback(eventObject);
+            ++delivered;
+        } catch (const std::exception &error) {
+            Logger::global().scoped("avm2.event").debug(
+                event.toStdString() + " event listener rejected: " + error.what());
+        }
         if (avmTruthy(eventObject->get("immediatePropagationStopped")))
             break;
     }
@@ -5153,6 +5182,27 @@ AvmObjectPtr Avm2Interpreter::instantiateClass(const QString &name) const {
     if (!constructor)
         return {};
     return (*constructor)();
+}
+
+bool Avm2Interpreter::initializeInstance(const AvmObjectPtr &instance) const {
+    if (!instance || !instance->type())
+        return false;
+    const auto initializer = instance->type()->metadata().instanceInitializer;
+    const auto body = std::find_if(abc.bodies.cbegin(), abc.bodies.cend(),
+                                   [initializer](const Body &candidate) {
+                                       return candidate.method == initializer;
+                                   });
+    if (body == abc.bodies.cend())
+        return false;
+    try {
+        run(*body, {}, instance);
+        return true;
+    } catch (const std::exception &error) {
+        Logger::global().scoped("avm2.bootstrap").debug(
+            "late instance initializer " + instance->type()->metadata().name.toStdString() +
+            " (" + std::to_string(initializer) + ") failed: " + error.what());
+        return false;
+    }
 }
 
 QJsonObject Avm2Interpreter::snapshot() const {

@@ -13,6 +13,7 @@
 #include <QSaveFile>
 #include <cmath>
 #include <chrono>
+#include <functional>
 #include <iterator>
 #include <QJsonArray>
 namespace nsr {
@@ -381,6 +382,54 @@ void Session::open(const QString &path) {
                                   : std::string("none")));
                 int instantiated = 0;
                 int reported = 0;
+                int nestedInstantiated = 0;
+                std::function<void(const AvmObjectPtr &, uint16_t, unsigned)> bindTimelineChildren;
+                bindTimelineChildren = [&](const AvmObjectPtr &parent, uint16_t spriteId,
+                                            unsigned depth) {
+                    if (!parent || depth > 8 || nestedInstantiated >= 512)
+                        return;
+                    const auto spriteIt = next->sprites.constFind(spriteId);
+                    if (spriteIt == next->sprites.cend() || spriteIt->frames.empty())
+                        return;
+                    QSet<QString> boundKeys;
+                    for (const auto &frame : spriteIt->frames) {
+                      for (const auto &nested : frame) {
+                        if (!nested.id || nestedInstantiated >= 512)
+                            continue;
+                        const auto key = QString::number(nested.id) + ":" + nested.instanceName;
+                        const bool linkedClass = next->symbolClasses.contains(nested.id);
+                        if ((!linkedClass && nested.instanceName.isEmpty()) || boundKeys.contains(key))
+                            continue;
+                        boundKeys.insert(key);
+                        AvmObjectPtr child;
+                        if (next->symbolClasses.contains(nested.id))
+                            child = nextAvm2Runtimes.front()->instantiateClass(
+                                next->symbolClasses.value(nested.id));
+                        if (!child)
+                            child = nextAvm2Runtimes.front()->instantiateClass("MovieClip");
+                        if (!child)
+                            continue;
+                        child->set("characterId", double(nested.id));
+                        child->set("x", nested.matrix.dx());
+                        child->set("y", nested.matrix.dy());
+                        child->set("scaleX", nested.matrix.m11());
+                        child->set("scaleY", nested.matrix.m22());
+                        child->set("alpha", nested.alpha);
+                        child->set("visible", nested.visible);
+                        if (!nested.instanceName.isEmpty()) {
+                            child->set("name", nested.instanceName);
+                            parent->set(nested.instanceName, child);
+                        } else if (!nested.className.isEmpty()) {
+                            child->set("name", nested.className);
+                        }
+                        parent->addChild(child);
+                        ++nestedInstantiated;
+                        bindTimelineChildren(child, nested.id, depth + 1);
+                        if (child->type() && child->type()->metadata().name == "MainMenu")
+                            nextAvm2Runtimes.front()->initializeInstance(child);
+                      }
+                    }
+                };
                 if (bindFrame == next->timeline.frames.size())
                     bindFrame = 0;
                 for (const auto &placement : next->timeline.frames[bindFrame]) {
@@ -406,8 +455,12 @@ void Session::open(const QString &path) {
                         child->set("scaleY", placement.matrix.m22());
                         child->set("alpha", placement.alpha);
                         child->set("visible", placement.visible);
-                        if (!placement.className.isEmpty())
+                        if (!placement.instanceName.isEmpty()) {
+                            child->set("name", placement.instanceName);
+                            (*root)->set(placement.instanceName, child);
+                        } else if (!placement.className.isEmpty()) {
                             child->set("name", placement.className);
+                        }
                         // A class-backed placement often has no constructor
                         // width/height yet. Use the bounded SWF frame as its
                         // hit area until the class supplies a tighter bound.
@@ -421,9 +474,28 @@ void Session::open(const QString &path) {
                         ++instantiated;
                     }
                 }
+                for (size_t i = 0; i < next->timeline.frames.size(); ++i) {
+                    for (const auto &placement : next->timeline.frames[i]) {
+                        if (placement.id == 0 || !next->sprites.contains(placement.id))
+                            continue;
+                        AvmObjectPtr parent;
+                        for (size_t childIndex = 0; childIndex < (*root)->childCount(); ++childIndex) {
+                            auto candidate = (*root)->childAt(childIndex);
+                            if (candidate && avmNumber(candidate->get("characterId")) == placement.id) {
+                                parent = std::move(candidate);
+                                break;
+                            }
+                        }
+                        if (parent)
+                            bindTimelineChildren(parent, placement.id, 0);
+                    }
+                }
                 if (instantiated)
                     logger.info("instantiated " + std::to_string(instantiated) +
                                 " first-frame symbol classes");
+                if (nestedInstantiated)
+                    logger.info("bound " + std::to_string(nestedInstantiated) +
+                                " nested timeline display objects");
             }
         } catch (const std::exception &error) {
             logger.debug("document class bootstrap failed: " + std::string(error.what()));

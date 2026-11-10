@@ -3030,6 +3030,21 @@ int main(int argc, char **argv) {
                           "Bubble Tanks offline service placeholders leaked into the document display tree");
                     check(child && nsr::avmNumber(child->get("characterId")) == 1982,
                           "Bubble Tanks bound timeline child was not attached to document root");
+                    nsr::AvmObjectPtr nestedMainMenu;
+                    for (size_t i = 0; child && i < child->childCount(); ++i) {
+                        const auto nested = child->childAt(i);
+                        if (nested && nsr::avmNumber(nested->get("characterId")) == 504.)
+                            nestedMainMenu = nested;
+                    }
+                    check(nestedMainMenu && nestedMainMenu->type() &&
+                              nestedMainMenu->type()->metadata().name == "MainMenu",
+                          "Bubble Tanks nested MainMenu symbol was not constructed");
+                    const auto buttonValue = nestedMainMenu ? nestedMainMenu->get("_-C6") : nsr::AvmValue{};
+                    const auto button = std::get_if<nsr::AvmObjectPtr>(&buttonValue);
+                    const auto innerValue = button && *button ? (*button)->get("inner_mc") : nsr::AvmValue{};
+                    const auto inner = std::get_if<nsr::AvmObjectPtr>(&innerValue);
+                    check(button && *button && inner && *inner && (*inner)->contains("rollover_txt"),
+                          "Bubble Tanks named MainMenu timeline children were not bound");
                     check(child && child->contains("addChild") && rootForBinding &&
                               (*rootForBinding)->contains("addChild"),
                           "Bubble Tanks document display objects did not expose receiver-local child APIs");

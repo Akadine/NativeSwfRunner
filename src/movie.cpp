@@ -1311,7 +1311,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     warning("Morph-shape placement references an undecoded morph asset");
             }
             if (flags & 32)
-                t.cstring();
+                p.instanceName = t.cstring();
             if (flags & 64) {
                 p.clipDepth = t.u16();
             }

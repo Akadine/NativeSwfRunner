@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QVector>
 #include <QStringList>
+#include <QSet>
 #include <functional>
 #include <deque>
 #include <chrono>
@@ -89,6 +90,7 @@ class AvmObject : public std::enable_shared_from_this<AvmObject> {
     }
 
   private:
+    QJsonObject snapshot(QSet<const AvmObject *> &active, int &budget) const;
     QHash<QString, AvmValue> properties;
     QHash<QString, AvmValue> dictionaryProperties;
     QHash<QString, QVector<AvmFunction>> listeners;
@@ -141,6 +143,10 @@ class Avm2Interpreter {
     size_t drainQueuedEvents() const;
     bool bootstrapDocumentClass(const QString &name) const;
     AvmObjectPtr instantiateClass(const QString &name) const;
+    // Run an ABC instance initializer after timeline children have been
+    // attached. Timeline-linked classes can legally resolve named children
+    // from their constructor path.
+    bool initializeInstance(const AvmObjectPtr &instance) const;
     void advanceTimers(double seconds) const;
     void setSoundAssets(const QHash<uint16_t, qint64> &assets) const;
     void setSoundFormats(const QHash<uint16_t, QString> &formats) const;
