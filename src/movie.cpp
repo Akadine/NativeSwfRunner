@@ -140,6 +140,38 @@ uint16_t Movie::buttonAtPoint(uint64_t tick, QPointF point, QSize size) const {
     return hit(timeline, tick, localPoint, 0, QTransform());
 }
 
+QRectF Movie::characterBounds(uint16_t id, uint64_t tick) const {
+    std::function<QRectF(uint16_t, uint64_t, unsigned)> boundsFor =
+        [&](uint16_t character, uint64_t frameTick, unsigned depth) -> QRectF {
+        if (!character || depth > 32)
+            return {};
+        if (const auto shape = shapes.constFind(character); shape != shapes.cend())
+            return shape->bounds;
+        if (const auto image = images.constFind(character); image != images.cend())
+            return QRectF(0, 0, image->width(), image->height());
+        if (const auto text = editableTextBounds.constFind(character);
+            text != editableTextBounds.cend())
+            return text.value();
+        const auto sprite = sprites.constFind(character);
+        if (sprite == sprites.cend() || sprite->frames.empty())
+            return {};
+        const auto frame = size_t(frameTick % sprite->frames.size());
+        QRectF result;
+        for (const auto &placement : sprite->frames[frame]) {
+            if (!placement.visible || !placement.id)
+                continue;
+            const auto child = boundsFor(placement.id,
+                                         frameTick >= placement.birth ? frameTick - placement.birth : 0,
+                                         depth + 1);
+            if (!child.isEmpty())
+                result = result.isEmpty() ? placement.matrix.mapRect(child)
+                                         : result.united(placement.matrix.mapRect(child));
+        }
+        return result;
+    };
+    return boundsFor(id, tick, 0);
+}
+
 static QString soundFormatName(uint8_t format) {
     switch (format) {
     case 0: return QStringLiteral("PCM LE");

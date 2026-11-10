@@ -383,9 +383,10 @@ void Session::open(const QString &path) {
                 int instantiated = 0;
                 int reported = 0;
                 int nestedInstantiated = 0;
-                std::function<void(const AvmObjectPtr &, uint16_t, unsigned)> bindTimelineChildren;
+                std::function<void(const AvmObjectPtr &, uint16_t, unsigned, const QTransform &)>
+                    bindTimelineChildren;
                 bindTimelineChildren = [&](const AvmObjectPtr &parent, uint16_t spriteId,
-                                            unsigned depth) {
+                                            unsigned depth, const QTransform &parentWorld) {
                     if (!parent || depth > 8 || nestedInstantiated >= 512)
                         return;
                     const auto spriteIt = next->sprites.constFind(spriteId);
@@ -410,10 +411,11 @@ void Session::open(const QString &path) {
                         if (!child)
                             continue;
                         child->set("characterId", double(nested.id));
-                        child->set("x", nested.matrix.dx());
-                        child->set("y", nested.matrix.dy());
-                        child->set("scaleX", nested.matrix.m11());
-                        child->set("scaleY", nested.matrix.m22());
+                        const auto world = parentWorld * nested.matrix;
+                        child->set("x", world.dx());
+                        child->set("y", world.dy());
+                        child->set("scaleX", world.m11());
+                        child->set("scaleY", world.m22());
                         child->set("alpha", nested.alpha);
                         child->set("visible", nested.visible);
                         if (!nested.instanceName.isEmpty()) {
@@ -423,8 +425,13 @@ void Session::open(const QString &path) {
                             child->set("name", nested.className);
                         }
                         parent->addChild(child);
+                        const auto bounds = next->characterBounds(nested.id, 0);
+                        if (!bounds.isEmpty()) {
+                            child->set("width", std::max(1., std::abs(bounds.width())));
+                            child->set("height", std::max(1., std::abs(bounds.height())));
+                        }
                         ++nestedInstantiated;
-                        bindTimelineChildren(child, nested.id, depth + 1);
+                        bindTimelineChildren(child, nested.id, depth + 1, world);
                         if (child->type() && child->type()->metadata().name == "MainMenu")
                             nextAvm2Runtimes.front()->initializeInstance(child);
                       }
@@ -487,7 +494,7 @@ void Session::open(const QString &path) {
                             }
                         }
                         if (parent)
-                            bindTimelineChildren(parent, placement.id, 0);
+                            bindTimelineChildren(parent, placement.id, 0, QTransform());
                     }
                 }
                 if (instantiated)

@@ -3045,6 +3045,22 @@ int main(int argc, char **argv) {
                     const auto inner = std::get_if<nsr::AvmObjectPtr>(&innerValue);
                     check(button && *button && inner && *inner && (*inner)->contains("rollover_txt"),
                           "Bubble Tanks named MainMenu timeline children were not bound");
+                    nsr::AvmObjectPtr developerButton;
+                    std::function<void(const nsr::AvmObjectPtr &)> findDeveloperButton;
+                    findDeveloperButton = [&](const nsr::AvmObjectPtr &object) {
+                        if (!object || developerButton)
+                            return;
+                        if (nsr::avmNumber(object->get("characterId")) == 487.) {
+                            developerButton = object;
+                            return;
+                        }
+                        for (size_t i = 0; i < object->childCount(); ++i)
+                            findDeveloperButton(object->childAt(i));
+                    };
+                    findDeveloperButton(nestedMainMenu);
+                    check(developerButton && nsr::avmNumber(developerButton->get("width")) > 0. &&
+                              nsr::avmNumber(developerButton->get("height")) > 0.,
+                          "Bubble Tanks nested listener target did not receive character bounds");
                     check(child && child->contains("addChild") && rootForBinding &&
                               (*rootForBinding)->contains("addChild"),
                           "Bubble Tanks document display objects did not expose receiver-local child APIs");
