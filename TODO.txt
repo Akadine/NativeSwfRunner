@@ -37,6 +37,8 @@ Verified baseline
 [x] AVM2 class binding accepts both object-wrapped `__construct` values and direct constructor values; Bubble Tanks `MainMenu` now executes its initializer and its bounded named child chain (`_-C6.inner_mc.rollover_txt`) is materialized for diagnostics.
 [x] Nested display binding is cycle-safe for save states, and AVM2 event-listener exceptions are contained and reported through the scoped logger instead of terminating the runner.
 [x] Nested display listener targets receive composed parent transforms and recursive character bounds; Bubble Tanks developer target 487 now has a bounded hit area, although its placement remains offstage and may be a producer hotkey/debug control.
+[x] Keyboard input normalizes Qt key values and named launcher keys to Flash key codes; AVM2 keyboard events expose keyCode/charCode and modifier flags, and Button2 key conditions are covered by both numeric and named-key regression inputs.
+[x] Malformed terminal AVM2 branch operands recover as bounded method termination when the producer leaves an unreachable branch opcode without a full displacement; valid branches retain normal signed-offset behavior.
 [x] Latest complete archive snapshot covers 4,589 local SWFs: 1,858 playable, 1,241 timeline-only, 289 inspect-error, and 1,201 timeout at a five-second per-file bound; inspect errors improved by 62 against the prior five-second scan.
 [x] The Armor Games archive contains Bubble Tanks 2, Bubble Tanks Arenas, and three Bubble Tanks Tower Defense revisions (one in `SWF GAMES/Bubble Tanks`, two in Armor Games); the Tower Defense files are tracked as version variants of one game. Bubble Tanks 2 and the Tower Defense revisions reach bounded inspect output, while Arenas still exceeds the current inspect timeout and requires a separate large-movie probe.
 [x] The corpus scanner now emits a live stdout progress bar while preserving the JSON/TSV report output.
@@ -50,7 +52,7 @@ Archive findings
 
 Remaining runtime work
 ----------------------
-[ ] Verify full Bubble Tanks projectile collision, stage transitions, score/health, progress, and gameplay beyond launcher-facing safety checkpoints; identify and bind the remaining onstage menu object/listener path instead of binding offstage Button 448 (1038,636 in the 650x550 stage).
+[ ] Verify full Bubble Tanks projectile collision, stage transitions, score/health, progress, and gameplay beyond launcher-facing safety checkpoints; identify and bind the remaining onstage menu object/listener path instead of binding offstage Button 448 (1038,636 in the 650x550 stage). Preserve the game's keyboard hotkey path while waiting for the delayed Play Game animation.
 [ ] Add bounded large-movie startup handling for Bubble Tanks Arenas and compare its tutorial, path-editing, tower-upgrade/merge, constrained-map, enemy-movement, and offline-save behavior with the three Tower Defense revisions.
 [x] Probe display-tree children and timeline state directly while keeping `_‑FV` service placeholders offline; deterministic geometry is exposed, but gameplay scalars remain unavailable.
 [x] Apply the same offline-service filtering to addChildAt as addChild so malformed producer calls cannot leak service placeholders into the display tree.

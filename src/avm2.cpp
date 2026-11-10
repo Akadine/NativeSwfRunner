@@ -371,6 +371,14 @@ size_t AvmObject::dispatchEvent(const QString &event, const std::vector<double> 
     auto eventObject = std::make_shared<AvmObject>();
     eventObject->set("type", event);
     eventObject->set("target", shared_from_this());
+    if (event == "keyDown" || event == "keyUp" ||
+        event == "KeyboardEvent.KEY_DOWN" || event == "KeyboardEvent.KEY_UP") {
+        eventObject->set("keyCode", arguments.empty() ? 0. : arguments[0]);
+        eventObject->set("charCode", arguments.empty() ? 0. : arguments[0]);
+        eventObject->set("ctrlKey", arguments.size() > 3 && (int(arguments[3]) & 0x04000000));
+        eventObject->set("shiftKey", arguments.size() > 3 && (int(arguments[3]) & 0x02000000));
+        eventObject->set("altKey", arguments.size() > 3 && (int(arguments[3]) & 0x08000000));
+    }
     eventObject->set("bubbles", true);
     eventObject->set("cancelable", true);
     eventObject->set("defaultPrevented", false);
@@ -714,8 +722,13 @@ static void installOfflineServiceMethods(const AvmObjectPtr &instance) {
 }
 
 static int32_t branchOffset(const QByteArray &code, qsizetype &pc) {
-    if (pc < 0 || pc + 3 > code.size())
-        fail(QString("Truncated AVM2 branch at %1/%2").arg(pc).arg(code.size()));
+    if (pc < 0 || pc + 3 > code.size()) {
+        // Some archived producers leave an unreachable branch opcode as the
+        // final byte of a handler. Treat the incomplete operand as a bounded
+        // method terminator; the caller's instruction budget still applies.
+        pc = code.size();
+        return 0;
+    }
     const auto b0 = uint8_t(code[pc++]);
     const auto b1 = uint8_t(code[pc++]);
     const auto b2 = uint8_t(code[pc++]);

@@ -3449,6 +3449,10 @@ int main(int argc, char **argv) {
         s.advance(0.0);
         check(s.movie->buttonVisualState(24) == 4,
               "DefineButton2 key press did not select the down visual state");
+        s.enqueueInput({"key:A", 0, 0, true});
+        s.advance(0.0);
+        check(s.movie->buttonVisualState(24) == 4,
+              "DefineButton2 named key press did not select the down visual state");
         s.enqueueInput({"key:65", 0, 0, false});
         s.advance(0.0);
         check(s.movie->buttonVisualState(24) == 1,
