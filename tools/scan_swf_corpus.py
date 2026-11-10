@@ -10,7 +10,7 @@ import os
 import re
 import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 
@@ -99,8 +99,35 @@ def main() -> int:
     files = sorted(
         path for path in args.root.rglob("*") if path.is_file() and path.suffix.lower() == ".swf"
     )
+    total = len(files)
+    rows_by_path: dict[str, dict[str, object]] = {}
+    completed = 0
+    counts: dict[str, int] = {}
+
+    def show_progress() -> None:
+        width = 40
+        ratio = completed / total if total else 1.0
+        filled = min(width, int(ratio * width))
+        bar = "#" * filled + "-" * (width - filled)
+        summary = " ".join(f"{key}={counts[key]}" for key in
+                           ("playable", "timeline-only", "inspect-error", "timeout")
+                           if counts.get(key, 0))
+        sys.stdout.write(f"\rArchive scan [{bar}] {completed}/{total}"
+                         + (f" {summary}" if summary else ""))
+        sys.stdout.flush()
+
+    show_progress()
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        rows = list(pool.map(lambda path: inspect(path, args.runner, args.timeout), files))
+        pending = {pool.submit(inspect, path, args.runner, args.timeout): path for path in files}
+        for future in as_completed(pending):
+            row = future.result()
+            rows_by_path[str(pending[future])] = row
+            completed += 1
+            status = str(row.get("status", "inspect-error"))
+            counts[status] = counts.get(status, 0) + 1
+            show_progress()
+    sys.stdout.write("\n")
+    rows = [rows_by_path[str(path)] for path in files]
     if args.format == "json":
         rendered = json.dumps(rows, indent=2) + "\n"
     else:

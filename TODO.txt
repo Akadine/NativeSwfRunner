@@ -34,19 +34,21 @@ Verified baseline
 [x] A bounded six-second worker probe reaches tick 12, emits only expected frame/sound responses, preserves the display child counts, and leaves exposed `Plays` at 0; no additional gameplay object construction is observable yet.
 [x] Bubble Tanks display-tree probes now verify deterministic hit-test bounds for the bound timeline child at inside and outside points; this is a geometry checkpoint, not full projectile collision semantics.
 [x] Bubble Tanks constructor regression verifies receiver-local child APIs and that offline service placeholders do not leak into the document display tree.
-[x] Latest complete archive snapshot covers 4,589 local SWFs: 1,872 playable, 1,240 timeline-only, 283 inspect-error, and 1,194 timeout at a five-second per-file bound.
+[x] Latest complete archive snapshot covers 4,589 local SWFs: 1,858 playable, 1,241 timeline-only, 289 inspect-error, and 1,201 timeout at a five-second per-file bound; inspect errors improved by 62 against the prior five-second scan.
+[x] The corpus scanner now emits a live stdout progress bar while preserving the JSON/TSV report output.
 [x] Full CTest suite passes: runtime, audio backend, worker protocol, and SWF format tests (4/4).
 
 Archive findings
 ----------------
 [x] Button2 filter, convolution, color-table, truncation, unknown-kind, ClipAction, tag 25/93, bitmap-stroke, nested-background, and reserved PlaceObject3 diagnostics are absent from refreshed scans.
 [x] Archive scans remain repeatable against user-provided SWFs without copying them into the repository.
-[ ] Rescan the complete local archive after the current runtime cluster and update counts; retain the five-second comparison profile and reserve 15–20 seconds for the capstone pass.
+[x] Rescan the complete local archive after the current runtime cluster and update counts; retain the five-second comparison profile and reserve 15–20 seconds for the capstone pass.
 
 Remaining runtime work
 ----------------------
 [ ] Verify full Bubble Tanks projectile collision, stage transitions, score/health, progress, and gameplay beyond launcher-facing safety checkpoints; identify and bind the remaining onstage menu object/listener path instead of binding offstage Button 448 (1038,636 in the 650x550 stage).
 [x] Probe display-tree children and timeline state directly while keeping `_‑FV` service placeholders offline; deterministic geometry is exposed, but gameplay scalars remain unavailable.
+[x] Apply the same offline-service filtering to addChildAt as addChild so malformed producer calls cannot leak service placeholders into the display tree.
 [ ] Recover newly identified malformed/state-less Button records only when structure is bounded and unambiguous.
 [ ] Expand AVM2 native/interpreted coverage against generated fixtures and the local archive while retaining explicit diagnostics for unsupported opcodes and the malformed-method case.
 [ ] Add runtime support for the highest-impact unsupported SWF tags and built-ins identified by refreshed corpus diagnostics.
@@ -60,6 +62,7 @@ Remaining test work
 [x] Add scoped `NSR_TRACE_INPUT` diagnostics for pointer button targets and Button placement bounds; the startup probe confirms the Button asset is not placed in the active timeline frame.
 [x] Add a Bubble Tanks display-tree geometry regression checkpoint covering deterministic inside/outside hit testing.
 [x] Add a Bubble Tanks display-tree regression for receiver-local child APIs and detached offline service placeholders.
+[x] Validate the archive scanner's progress output and report generation after a clean rebuild.
 [ ] Add positive and negative fixtures for each newly implemented AVM2 opcode/builtin or unsupported-tag recovery.
 [ ] Rescan the local archive after each runtime cluster and record playable/timeline/error/timeout deltas.
 [ ] Run the final higher-limit archive scan after runtime blockers stabilize.

@@ -666,6 +666,12 @@ static void installDisplayListMethods(const AvmObjectPtr &instance) {
     }
 }
 
+static bool isOfflineServiceObject(const AvmObjectPtr &object) {
+    return object && (avmTruthy(object->get("__offlineService")) ||
+                      (object->contains("Start") && object->contains("_-N") &&
+                       object->contains("_-bU") && !object->contains("characterId")));
+}
+
 static void installOfflineServiceMethods(const AvmObjectPtr &instance) {
     if (!instance)
         return;
@@ -894,8 +900,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                             Logger::global().scoped("avm2.bootstrap").debug(
                                 "constructed " + classCopy->metadata().name.toStdString() +
                                 " initializer=" + std::to_string(initializer) +
-                                " listeners=" + instance->eventListenerNames().join(", ").toStdString() +
-                                " hasAddChild=" + (instance->contains("addChild") ? "1" : "0"));
+                                " listeners=" + instance->eventListenerNames().join(", ").toStdString());
                         } catch (const std::exception &error) {
                             Logger::global().scoped("avm2.bootstrap").debug(
                                 "initializer " + std::to_string(body->method) +
@@ -3839,10 +3844,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     result = std::move(combined);
                 } else if (property == "addChild" && !args.empty()) {
                     if (const auto child = std::get_if<AvmObjectPtr>(&args[0])) {
-                        const bool offlineService = *child &&
-                            (avmTruthy((*child)->get("__offlineService")) ||
-                             ((*child)->contains("Start") && (*child)->contains("_-N") &&
-                              (*child)->contains("_-bU") && !(*child)->contains("characterId")));
+                        const bool offlineService = isOfflineServiceObject(*child);
                         result = offlineService ? AvmValue(*child) : AvmValue((*object)->addChild(*child));
                         if (traceMethod)
                             Logger::global().scoped("avm2.trace").debug(
@@ -3856,8 +3858,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                 " offline=" + (offlineService ? "1" : "0"));
                     }
                 } else if (property == "addChildAt" && args.size() >= 2) {
-                    if (const auto child = std::get_if<AvmObjectPtr>(&args[0]))
+                    if (const auto child = std::get_if<AvmObjectPtr>(&args[0]); child && !isOfflineServiceObject(*child))
                         result = (*object)->addChildAt(*child, size_t(std::max(0., avmNumber(args[1]))));
+                    else if (const auto child = std::get_if<AvmObjectPtr>(&args[0]))
+                        result = *child;
                 } else if (property == "removeChild" && !args.empty()) {
                     if (const auto child = std::get_if<AvmObjectPtr>(&args[0]))
                         (*object)->removeChild(*child);
