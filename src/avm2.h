@@ -10,6 +10,7 @@
 #include <QStringList>
 #include <functional>
 #include <deque>
+#include <chrono>
 #include <memory>
 #include <optional>
 #include <variant>
@@ -120,6 +121,15 @@ class Avm2Interpreter {
   public:
     explicit Avm2Interpreter(const Abc &abc) : abc(abc) {}
 
+    // The launcher supplies the SWF load start so inspection can report the
+    // first bytecode lookup without relying on logger wall-clock timestamps.
+    void setExecutionStart(std::chrono::steady_clock::time_point start) const {
+        executionStart = start;
+        hasExecutionStart = true;
+        firstOpcodeMs.reset();
+    }
+    std::optional<long long> firstOpcodeLookupMs() const { return firstOpcodeMs; }
+
     AvmValue run(const Body &body, const std::vector<AvmValue> &args = {},
                  AvmObjectPtr receiver = {}, uint64_t instructionBudget = 1000000) const;
     size_t dispatchGlobalEvent(const QString &event,
@@ -180,6 +190,9 @@ class Avm2Interpreter {
     mutable std::deque<SoundEvent> soundEvents;
     mutable QString assetRoot;
     mutable bool networkFallbackEnabled = false;
+    mutable std::chrono::steady_clock::time_point executionStart{};
+    mutable bool hasExecutionStart = false;
+    mutable std::optional<long long> firstOpcodeMs;
     mutable QVector<std::shared_ptr<Movie>> nestedMovies;
     mutable QVector<QByteArray> nestedMoviePayloads;
     // Each nested SWF owns an independent AVM2 heap/event scope when its ABC

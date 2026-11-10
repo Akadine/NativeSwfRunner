@@ -18,6 +18,7 @@ NATIVE_RE = re.compile(r"Native methods: (\d+) / interpreted (\d+) / rejected (\
 PLAYABLE_RE = re.compile(r"^Playable: (yes|no)$", re.MULTILINE)
 CAPABILITY_RE = re.compile(r"^Capability: ([a-z-]+)$", re.MULTILINE)
 SWF_RE = re.compile(r"^SWF (\d+) · (\d+) × (\d+) · ([0-9.]+) FPS$", re.MULTILINE)
+FIRST_OPCODE_RE = re.compile(r"^First opcode lookup: ([0-9]+(?:\.[0-9]+)?) ms$", re.MULTILINE)
 
 
 def inspect(path: Path, runner: Path, timeout: float) -> dict[str, object]:
@@ -51,6 +52,7 @@ def inspect(path: Path, runner: Path, timeout: float) -> dict[str, object]:
     capability = CAPABILITY_RE.search(output)
     native = NATIVE_RE.search(output)
     movie = SWF_RE.search(output)
+    first_opcode = FIRST_OPCODE_RE.search(output)
     if completed.returncode != 0 or not playable:
         status = "inspect-error"
     elif playable.group(1) == "yes":
@@ -75,6 +77,8 @@ def inspect(path: Path, runner: Path, timeout: float) -> dict[str, object]:
         result["rejected"] = int(native.group(3))
     if capability:
         result["capability"] = capability.group(1)
+    if first_opcode:
+        result["first_opcode_ms"] = float(first_opcode.group(1))
     return result
 
 
@@ -100,6 +104,29 @@ def main() -> int:
         path for path in args.root.rglob("*") if path.is_file() and path.suffix.lower() == ".swf"
     )
     total = len(files)
+    # JSON reports retain first-opcode timings. Reusing them on a later scan
+    # gives each known SWF its own load budget instead of paying the global
+    # worst-case timeout for every file.
+    timing_cache: dict[str, float] = {}
+    if args.output and args.output.is_file() and args.output.suffix.lower() == ".json":
+        try:
+            cached = json.loads(args.output.read_text(encoding="utf-8"))
+            if isinstance(cached, list):
+                for row in cached:
+                    if isinstance(row, dict) and isinstance(row.get("first_opcode_ms"), (int, float)):
+                        timing_cache[str(row.get("path", ""))] = float(row["first_opcode_ms"])
+        except (OSError, ValueError, TypeError):
+            pass
+
+    def timeout_for(path: Path) -> float:
+        measured = timing_cache.get(str(path))
+        if measured is None:
+            return args.timeout
+        # One measured second of headroom, with a small floor for very fast
+        # fixtures. This is intentionally per-SWF so fast files do not wait
+        # behind the slowest item in a large archive.
+        return max(0.25, measured / 1000.0 + 1.0)
+
     rows_by_path: dict[str, dict[str, object]] = {}
     completed = 0
     counts: dict[str, int] = {}
@@ -117,15 +144,60 @@ def main() -> int:
         sys.stdout.flush()
 
     show_progress()
+
+    def record(row: dict[str, object], path: Path) -> None:
+        """Store a result and keep the live status counters consistent."""
+        nonlocal completed
+        key = str(path)
+        previous = rows_by_path.get(key)
+        if previous is not None:
+            old_status = str(previous.get("status", "inspect-error"))
+            counts[old_status] = max(0, counts.get(old_status, 0) - 1)
+        else:
+            completed += 1
+        rows_by_path[key] = row
+        status = str(row.get("status", "inspect-error"))
+        counts[status] = counts.get(status, 0) + 1
+
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        pending = {pool.submit(inspect, path, args.runner, args.timeout): path for path in files}
+        pending = {pool.submit(inspect, path, args.runner, timeout_for(path)): path for path in files}
         for future in as_completed(pending):
             row = future.result()
-            rows_by_path[str(pending[future])] = row
-            completed += 1
-            status = str(row.get("status", "inspect-error"))
-            counts[status] = counts.get(status, 0) + 1
+            record(row, pending[future])
             show_progress()
+
+    # A successful large SWF gives us an empirical load-to-first-opcode
+    # bound. Give timed-out files one additional second beyond that bound on
+    # a single retry pass, while never reducing the caller's timeout floor.
+    observed = [
+        float(row["first_opcode_ms"])
+        for row in rows_by_path.values()
+        if row.get("status") != "timeout" and "first_opcode_ms" in row
+    ]
+    if observed:
+        max_first_opcode_ms = max(observed)
+        retry_timeout = max(args.timeout, max_first_opcode_ms / 1000.0 + 1.0)
+        timed_out = [path for path in files if rows_by_path[str(path)].get("status") == "timeout"]
+        if timed_out and retry_timeout > args.timeout:
+            sys.stdout.write(
+                f"\nRetrying {len(timed_out)} timed-out SWFs with "
+                f"{retry_timeout:.3f}s timeout (max first opcode "
+                f"{max_first_opcode_ms:.1f}ms + 1s)\n"
+            )
+            sys.stdout.flush()
+            with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+                pending = {
+                    pool.submit(inspect, path, args.runner, max(timeout_for(path), retry_timeout)): path
+                    for path in timed_out
+                }
+                for future in as_completed(pending):
+                    row = future.result()
+                    record(row, pending[future])
+                    show_progress()
+        sys.stdout.write(
+            f"\nObserved first-opcode maximum: {max_first_opcode_ms:.1f}ms; "
+            f"per-SWF timeout budget: {retry_timeout:.3f}s\n"
+        )
     sys.stdout.write("\n")
     rows = [rows_by_path[str(path)] for path in files]
     if args.format == "json":
@@ -143,6 +215,7 @@ def main() -> int:
             "interpreted",
             "rejected",
             "capability",
+            "first_opcode_ms",
         ]
         # DictWriter expects a file-like object; use a tiny adapter to keep the
         # report dependency-free and preserve tabs/newlines in diagnostics-free rows.

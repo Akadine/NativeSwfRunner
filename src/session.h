@@ -4,6 +4,7 @@
 #include "timer.h"
 #include <QJsonObject>
 #include <QImage>
+#include <chrono>
 #include <deque>
 namespace nsr {
 struct InputEvent {
@@ -27,6 +28,7 @@ class Session {
     // before compiling the current runtime. Assets always come from movie.
     bool compilationPlanLoaded = false;
     bool focused = true;
+    std::chrono::steady_clock::time_point executionStart{};
     bool pointerPressed = false;
     uint16_t pointerButtonTarget = 0;
     uint16_t pressedButtonTarget = 0;
@@ -74,6 +76,7 @@ class Session {
     QByteArray debugStateDigest() const;
     QJsonObject debugScalarState() const;
     std::vector<SoundEvent> takeSoundEvents();
+    std::optional<long long> firstOpcodeLookupMs() const;
     // Execute the portable subset of AVM1 records used by frame, clip, and
     // button actions. Event binding supplies the record group at dispatch time.
     bool executeActionRecords(const QVector<ActionRecord> &records);

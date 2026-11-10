@@ -80,7 +80,8 @@ QString Session::capabilityState() const {
 
 void Session::open(const QString &path) {
     auto logger = Logger::global().scoped("session");
-    const auto phaseStart = std::chrono::steady_clock::now();
+    executionStart = std::chrono::steady_clock::now();
+    const auto phaseStart = executionStart;
     const auto logPhase = [&](const char *phase) {
         const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
                                  std::chrono::steady_clock::now() - phaseStart)
@@ -149,6 +150,20 @@ void Session::open(const QString &path) {
                     logger.debug("input trace button host root frame=" +
                                  std::to_string(rootFrame) + " id=" +
                                  std::to_string(placement->id));
+        if (const auto menuSprite = next->sprites.constFind(451); menuSprite != next->sprites.cend()) {
+            for (size_t menuFrame = 0; menuFrame < menuSprite->frames.size(); ++menuFrame) {
+                QStringList placements;
+                for (auto placement = menuSprite->frames[menuFrame].cbegin();
+                     placement != menuSprite->frames[menuFrame].cend() && placements.size() < 16;
+                     ++placement)
+                    placements << (QString::number(placement.key()) + "=" +
+                                   QString::number(placement->id) + "@" +
+                                   QString::number(placement->matrix.dx(), 'f', 2) + "," +
+                                   QString::number(placement->matrix.dy(), 'f', 2));
+                logger.debug("input trace menu sprite=451 frame=" + std::to_string(menuFrame) +
+                             " placements=" + placements.join(',').toStdString());
+            }
+        }
         for (auto spriteIt = next->sprites.cbegin(); spriteIt != next->sprites.cend(); ++spriteIt)
             for (size_t spriteFrame = 0; spriteFrame < spriteIt->frames.size(); ++spriteFrame)
                 for (auto placement = spriteIt->frames[spriteFrame].cbegin();
@@ -194,6 +209,18 @@ void Session::open(const QString &path) {
                     logger.debug("input trace sprite=" + std::to_string(it->id) +
                                  " frame=" + std::to_string(nestedFrame) +
                                  " placements=" + nestedPlacements.join(',').toStdString());
+                    if (it->id == 1982 && nestedFrame == 1) {
+                        for (auto nested = sprite->frames[nestedFrame].cbegin();
+                             nested != sprite->frames[nestedFrame].cend(); ++nested)
+                            if (nested->id == 451)
+                                logger.debug("input trace menu host sprite=1982 frame=1 id=451 matrix=" +
+                                             std::to_string(nested->matrix.m11()) + "," +
+                                             std::to_string(nested->matrix.m12()) + "," +
+                                             std::to_string(nested->matrix.m21()) + "," +
+                                             std::to_string(nested->matrix.m22()) + "," +
+                                             std::to_string(nested->matrix.dx()) + "," +
+                                             std::to_string(nested->matrix.dy()));
+                    }
                 }
             }
         }
@@ -252,6 +279,8 @@ void Session::open(const QString &path) {
     nextAvm2Runtimes.reserve(next->abc.size());
     for (const auto &abc : next->abc)
         nextAvm2Runtimes.push_back(std::make_unique<Avm2Interpreter>(abc));
+    for (const auto &runtime : nextAvm2Runtimes)
+        runtime->setExecutionStart(executionStart);
     QHash<uint16_t, qint64> soundAssets;
     QHash<uint16_t, QString> soundFormats;
     for (auto it = next->sounds.cbegin(); it != next->sounds.cend(); ++it)
@@ -466,6 +495,18 @@ void Session::open(const QString &path) {
                 " interpreted=" + std::to_string(compilation.interpreted) +
                 " rejected=" + std::to_string(compilation.rejected) +
                 " avm2-startup=" + std::to_string(avm2Probed));
+}
+
+std::optional<long long> Session::firstOpcodeLookupMs() const {
+    std::optional<long long> result;
+    for (const auto &runtime : avm2Runtimes) {
+        if (!runtime)
+            continue;
+        const auto value = runtime->firstOpcodeLookupMs();
+        if (value && (!result || *value < *result))
+            result = value;
+    }
+    return result;
 }
 
 QImage Session::renderFrame(QSize size, int asset) const {

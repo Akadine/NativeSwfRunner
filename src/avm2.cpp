@@ -2662,6 +2662,13 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             fail("AVM2 instruction budget exceeded");
         const auto instructionStart = pc;
         const auto op = uint8_t(body.code[pc++]);
+        if (hasExecutionStart && !firstOpcodeMs) {
+            firstOpcodeMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                 std::chrono::steady_clock::now() - executionStart)
+                                 .count();
+            Logger::global().scoped("avm2.timing").info(
+                "First opcode lookup: " + std::to_string(*firstOpcodeMs) + " ms");
+        }
         currentOp = op;
         if (traceMethod)
             Logger::global().scoped("avm2.trace").debug(

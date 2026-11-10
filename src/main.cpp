@@ -718,6 +718,7 @@ int main(int argc, char **argv) {
                       << "\nCapability: " << s.capabilityState().toStdString() << '\n';
             std::cout << "Compilation plan: " << (artifact.codeCurrent ? "validated" : "missing/stale")
                       << '\n';
+            std::optional<long long> firstOpcodeMs = s.firstOpcodeLookupMs();
             for (const auto &line : s.compilation.coverageReport())
                 std::cout << "Coverage: " << line.toStdString() << '\n';
             bool startupProbeDiagnosticPrinted = false;
@@ -771,7 +772,11 @@ int main(int argc, char **argv) {
                             continue;
                         try {
                             Avm2Interpreter interpreter(abc);
+                            interpreter.setExecutionStart(s.executionStart);
                             interpreter.run(*startup, {}, {}, startupInstructionBudget);
+                            if (const auto elapsed = interpreter.firstOpcodeLookupMs();
+                                elapsed && (!firstOpcodeMs || *elapsed < *firstOpcodeMs))
+                                firstOpcodeMs = elapsed;
                             ++passed;
                         } catch (const std::exception &error) {
                             const std::string reason = error.what();
@@ -810,6 +815,8 @@ int main(int argc, char **argv) {
                     }
                 }
             }
+            if (firstOpcodeMs)
+                std::cout << "First opcode lookup: " << *firstOpcodeMs << " ms\n";
             for (auto &w : s.movie->warnings)
                 std::cout << w.toStdString() << '\n';
             for (auto &diagnostic : s.compilation.diagnostics)
