@@ -36,3 +36,5 @@ Use short imperative commit subjects, for example `Refresh delayed timeline disp
 ## Repository Safety
 
 SWFs may be copyrighted user-provided material. Never redistribute them or local compiled code. Keep source-hash validation and offline network behavior intact; changes that bypass those safeguards require explicit design documentation and tests.
+
+After every commit, clear temporary files created under `/tmp` so diagnostics and scans do not accumulate between sessions. Preserve unrelated system-managed temporary directories.
