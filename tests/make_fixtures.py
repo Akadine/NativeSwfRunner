@@ -69,6 +69,69 @@ def abc():
     for method,stack,locals_,code in [(0,1,1,bytes([0x24,7,0x29,0x47])),(1,2,2,bytes([0xd1,0x24,2,0xa2,0x24,5,0xa0,0x48]))]:
         a+=bytes([method,stack,locals_,0,0])+var(len(code))+code+bytes([0,0])
     return a
+def constructsuper_chain_abc():
+    # Exercise constructsuper across a three-class inheritance chain.
+    a = u16(16) + u16(46) + bytes([0, 0, 0])
+    strings = [b'Grandparent', b'Parent', b'Derived', b'fromGrandparent', b'fromParent']
+    a += bytes([len(strings) + 1]) + b''.join(var(len(value)) + value for value in strings)
+    a += bytes([2, 0x16, 0]) + bytes([1])
+    a += bytes([6])
+    for name in range(1, 6):
+        a += bytes([7, 1, name])
+    a += bytes([5])
+    for _ in range(5):
+        a += bytes([0, 0, 0, 0])
+    a += bytes([0])  # metadata
+    a += bytes([3])  # classes
+    for name, base, initializer in ((1, 0, 0), (2, 1, 1), (3, 2, 2)):
+        a += var(name) + var(base) + bytes([0, 0]) + var(initializer) + bytes([0])
+    for _ in range(3):
+        a += bytes([3, 0])  # class initializer 3, no static traits
+    a += bytes([1, 4, 0])  # script initializer 4, no traits
+    bodies = [
+        bytes([0xd0, 0x24, 42, 0x61, 4, 0x47]),
+        bytes([0xd0, 0x49, 0, 0xd0, 0x24, 43, 0x61, 5, 0x47]),
+        bytes([0xd0, 0x49, 0, 0x47]),
+        bytes([0x47]),
+        bytes([0x47]),
+    ]
+    a += bytes([len(bodies)])
+    for method, code in enumerate(bodies):
+        a += var(method) + bytes([2, 1, 0, 1]) + var(len(code)) + code + bytes([0, 0])
+    return a
+def trait_override_abc():
+    # The derived Start trait must shadow the identically named base trait.
+    a = u16(16) + u16(46) + bytes([0, 0, 0])
+    strings = [b'BaseScreen', b'DerivedScreen', b'Start']
+    a += bytes([len(strings) + 1]) + b''.join(var(len(value)) + value for value in strings)
+    a += bytes([2, 0x16, 0]) + bytes([1])
+    a += bytes([4])
+    for name in range(1, 4):
+        a += bytes([7, 1, name])
+    a += bytes([7])
+    for _ in range(7):
+        a += bytes([0, 0, 0, 0])  # no params, return type, name, or flags
+    a += bytes([0])  # metadata
+    a += bytes([2])  # classes
+    for name, base_name, initializer, start_method in ((1, 0, 0, 2), (2, 1, 1, 3)):
+        a += var(name) + var(base_name) + bytes([0, 0]) + var(initializer) + bytes([1])
+        a += var(3) + bytes([1]) + var(0) + var(start_method)  # method trait Start
+    a += var(4) + bytes([0])  # base class initializer, no static traits
+    a += var(5) + bytes([0])  # derived class initializer, no static traits
+    a += bytes([1]) + var(6) + bytes([0])  # script initializer, no traits
+    bodies = [
+        bytes([0xd0, 0x30, 0x47]),  # BaseScreen instance initializer
+        bytes([0xd0, 0x30, 0x47]),  # DerivedScreen instance initializer
+        bytes([0x24, 42, 0x48]),    # BaseScreen.Start returns 42
+        bytes([0x24, 84, 0x48]),    # DerivedScreen.Start returns 84
+        bytes([0x47]),              # BaseScreen class initializer
+        bytes([0x47]),              # DerivedScreen class initializer
+        bytes([0x47]),              # script initializer
+    ]
+    a += bytes([len(bodies)])
+    for method, code in enumerate(bodies):
+        a += var(method) + bytes([1, 1, 0, 0]) + var(len(code)) + code + bytes([0, 0])
+    return a
 def startup_listener_abc():
     # Script initializer registers a closure on the global event target. The
     # callback stores a marker so the SWF-backed session test can verify input.
@@ -146,6 +209,15 @@ def finally_cleanup_abc():
     a += bytes([1, 5, 8, 9, 0, 0]) + bytes([0])
     return a
 (out/'numeric.abc').write_bytes(abc())
+# Register a supplied callback at a supplied frame on the supplied receiver.
+# Tests drive frame entry separately to distinguish registration from execution.
+registration = u16(16) + u16(46) + bytes([0, 0, 0])
+registration += bytes([2]) + var(14) + b'addFrameScript'
+registration += bytes([2, 0x16, 0, 0, 2, 7, 1, 1])
+registration += bytes([1, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1])
+registration_code = bytes([0xd0, 0xd1, 0xd2, 0x4f, 1, 2, 0x47])
+registration += bytes([0, 3, 3, 0, 0]) + var(len(registration_code)) + registration_code + bytes([0, 0])
+(out/'frame-script-registration.abc').write_bytes(registration)
 base=tag(9,bytes([24,34,52]))+tag(32,square())
 static=movie(base+tag(26,bytes([6])+u16(1)+u16(1)+matrix(2000,2000))+tag(1))
 for kind in (b'F',b'C',b'Z'):(out/f'square-{kind.decode()}.swf').write_bytes(swf(static,kind))
@@ -163,6 +235,12 @@ avm2_tags+=tag(26,bytes([5])+u16(1)+matrix(4000,2000))+tag(1)
 (out/'avm2-demo.swf').write_bytes(swf(movie(avm2_tags,2),b'C'))
 (out/'avm2-demo-fws.swf').write_bytes(swf(movie(avm2_tags,2),b'F'))
 (out/'avm2-demo-zws.swf').write_bytes(swf(movie(avm2_tags,2),b'Z'))
+constructsuper_tags = (tag(82, u32(0) + b'constructsuper-chain\0' + constructsuper_chain_abc()) +
+                       base + tag(1))
+(out/'constructsuper-chain-demo.swf').write_bytes(swf(movie(constructsuper_tags)))
+trait_override_tags = (tag(82, u32(0) + b'trait-override\0' + trait_override_abc()) +
+                       base + tag(1))
+(out/'trait-override-demo.swf').write_bytes(swf(movie(trait_override_tags)))
 startup_listener_tags = (tag(82, u32(0) + b'startup-listener\0' + startup_listener_abc()) +
                          base + tag(1))
 (out/'avm2-startup-listener-demo.swf').write_bytes(swf(movie(startup_listener_tags)))
@@ -189,6 +267,16 @@ cleanup_tags = (tag(82, u32(0) + b'cleanup\0' + finally_cleanup_abc()) + base +
 # Metadata and asset fixtures exercise loader behavior without ActionScript.
 symbol_class = tag(76, u16(2) + u16(0) + b'DemoRoot\0' + u16(1) + b'ChildRoot\0') + base
 (out/'symbolclass-demo.swf').write_bytes(swf(movie(symbol_class + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))))
+# A late root placement owns a two-frame child animation. Named controls must
+# use time since placement, just like rendering, rather than the global tick.
+late_control = (tag(26, bytes([38]) + u16(1) + u16(1) + matrix(16000, 0) + b'control\0') + tag(1) +
+                tag(26, bytes([5]) + u16(1) + matrix(2000, 0)) + tag(1) + tag(0))
+late_binding = (tag(69, u32(8)) + tag(82, u32(0) + b'late-binding\0' + startup_listener_abc()) + base +
+                tag(39, u16(10) + u16(2) + late_control) +
+                tag(76, u16(2) + u16(0) + b'Sprite\0' + u16(10) + b'MovieClip\0') +
+                tag(1) + tag(26, bytes([38]) + u16(1) + u16(10) + matrix(1000, 1000) + b'wrapper\0') +
+                tag(1) + tag(1) + tag(1))
+(out/'late-timeline-binding-demo.swf').write_bytes(swf(movie(late_binding, 4)))
 # ExportAssets is linkage metadata used by loaders and libraries. Keep this
 # fixture deliberately small so the parser test also covers the empty-name
 # rejection path without proprietary assets.

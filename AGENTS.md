@@ -23,7 +23,13 @@ Regenerate test fixtures with `python3 tests/make_fixtures.py`. Use bounded `--d
 
 ## Coding Style
 
-Use C++20, four-space indentation, braces on the same line, and descriptive `camelCase` functions with `PascalCase` types. Keep reusable behavior in focused classes and headers; prefer existing scoped `Logger` records over `std::cout`/`std::cerr` probes. Bound recursion, input queues, method execution, and corpus scans. Do not add Qt dependencies to FlashLite.
+-Use C++20, four-space indentation, braces on the same line, and descriptive `camelCase` functions with `PascalCase` types. Keep reusable behavior in focused classes and headers; prefer existing scoped `Logger` records over `std::cout`/`std::cerr` probes. Bound recursion, input queues, method execution, and corpus scans. Do not add Qt dependencies to FlashLite.
+-If python is needed in the same project, follow the same guidlines as for C++20.
+
+## Commentary Guidelines
+
+-Use full docstring style (JSDoc) comments so methods can be inspected in IDEs by the comments. If the language does not allow for it just use JSDoc guidelines.
+-Use minimal comment in method bodies for code that comments itself (easy stuff), be more descriptive for tricky stuff.
 
 ## Testing Guidelines
 
@@ -37,4 +43,15 @@ Use short imperative commit subjects, for example `Refresh delayed timeline disp
 
 SWFs may be copyrighted user-provided material. Never redistribute them or local compiled code. Keep source-hash validation and offline network behavior intact; changes that bypass those safeguards require explicit design documentation and tests.
 
-After every commit, clear temporary files created under `/tmp` so diagnostics and scans do not accumulate between sessions. Preserve unrelated system-managed temporary directories.
+Store project debug logs, screenshots, scans, and other temporary diagnostics under `debug-tmp/`; its contents are ignored except for the tracked `.gitkeep`. Clear its contents when the artifacts are no longer needed, preserving `.gitkeep`. Do not use or clean unrelated system-managed temporary directories.
+
+## Resources
+
+Without copying code form any 3rd party, you are to use external resources such as Lightspark, Ruffle, and JPEXs (among others) to compare implementation details and to figure out undocumented parts of AVM/ABC. Be aware that those resources may actually contain bugs.
+
+### JPEXS asset inspection
+
+- For a visual/runtime mismatch, inspect the SWF as a container with JPEXS Free Flash Decompiler (FFDec): review its frame/timeline hierarchy, sprites, scripts, and media assets, then compare relevant character IDs and placements with NativeSwfRunner's logs.
+- Export assets and decompiled views into `debug-tmp/<swf-stem>/jpexs-export/`. Keep modified SWF copies used for asset swaps in that same ignored per-movie directory; never overwrite the user's source SWF or check extracted media into the repository.
+- Record the source SWF hash, FFDec version/commit, export or swap performed, and corresponding runtime observation in a short note under `debug-tmp/<swf-stem>/` so the result can be reproduced. Treat FFDec's display/decompilation as another reference to test, not as ground truth.
+- When FFDec is unavailable, note that in the debug record and continue with the other inspection paths; don't silently substitute unverified export results.

@@ -69,6 +69,8 @@ class AvmObject : public std::enable_shared_from_this<AvmObject> {
     void removeChildren();
     size_t dispatchEvent(const QString &event, const std::vector<double> &arguments = {},
                          bool capture = false);
+    bool onStage() const;
+    void setOnStage(bool staged, const AvmObjectPtr &stage = {});
     AvmObjectPtr addChild(AvmObjectPtr child);
     AvmObjectPtr addChildAt(AvmObjectPtr child, size_t index);
     void removeChild(AvmObjectPtr child);
@@ -132,6 +134,11 @@ class Avm2Interpreter {
     }
     std::optional<long long> firstOpcodeLookupMs() const { return firstOpcodeMs; }
 
+    /**
+     * Execute one ABC method body with the supplied arguments and receiver.
+     * The instruction budget bounds malformed or non-terminating bytecode;
+     * unsupported operations retain interpreter diagnostics at the call site.
+     */
     AvmValue run(const Body &body, const std::vector<AvmValue> &args = {},
                  AvmObjectPtr receiver = {}, uint64_t instructionBudget = 1000000) const;
     size_t dispatchGlobalEvent(const QString &event,
@@ -147,6 +154,7 @@ class Avm2Interpreter {
     // attached. Timeline-linked classes can legally resolve named children
     // from their constructor path.
     bool initializeInstance(const AvmObjectPtr &instance) const;
+    bool executeTimelineFrame(const AvmObjectPtr &instance, uint64_t frame) const;
     void advanceTimers(double seconds) const;
     void setSoundAssets(const QHash<uint16_t, qint64> &assets) const;
     void setSoundFormats(const QHash<uint16_t, QString> &formats) const;

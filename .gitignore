@@ -13,4 +13,6 @@
 /artifacts/
 *.nsr-artifact
 *.nsr-code
+/debug-tmp/*
+!/debug-tmp/.gitkeep
 __pycache__/

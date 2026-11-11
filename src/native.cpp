@@ -183,7 +183,7 @@ static bool numericProgram(const Abc &a, const Body &body) {
             push();
             break;
         case 0x25:
-            r.u16();
+            r.var(32);
             push();
             break;
         case 0x2d:
@@ -358,12 +358,13 @@ static double interpret(const NumericProgram &program, const std::vector<double>
             break;
         }
         case 0x24:
-            stack.push_back(double(int8_t(body.code[pc++])));
+            stack.push_back(double(uint8_t(body.code[pc++])));
             break;
         case 0x25: {
-            const auto lo = uint8_t(body.code[pc++]);
-            const auto hi = uint8_t(body.code[pc++]);
-            stack.push_back(double(int16_t(lo | (uint16_t(hi) << 8))));
+            Reader valueReader(body.code.mid(pc));
+            const auto value = valueReader.var(32);
+            pc += valueReader.pos;
+            stack.push_back(double(int32_t(value)));
             break;
         }
         case 0x26:
@@ -658,10 +659,10 @@ static llvm::Function *lower(const Abc &a, const Body &body, llvm::Module &mod,
             case 0x09:
                 break;
             case 0x24:
-                push(constant(int8_t(r.u8())));
+                push(constant(r.u8()));
                 break;
             case 0x25:
-                push(constant(int16_t(r.var())));
+                push(constant(int32_t(r.var(32))));
                 break;
             case 0x26:
                 push(constant(1));

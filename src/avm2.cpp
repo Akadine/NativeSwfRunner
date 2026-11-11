@@ -38,6 +38,17 @@ static QString avmPropertyName(const QString &raw) {
     return separator >= 0 ? raw.mid(separator + 2) : raw;
 }
 
+/**
+ * Return whether an AVM2 property name belongs in the opt-in provider trace.
+ * Normalize only a real namespace separator so obfuscated leading characters survive.
+ */
+static bool isProviderTraceName(const QString &raw) {
+    static const QStringList names{
+        "_-FV", "_-Ef", "_-fX", "_-Et", "_-8d", "_-N", "_-bU", "_-cD",
+        "Start", "load", "loadBytes", "getDefinition", "registerClass"};
+    return names.contains(avmPropertyName(raw));
+}
+
 static QString dictionaryKey(const AvmValue &value) {
     if (const auto object = std::get_if<AvmObjectPtr>(&value); object && *object)
         return QString("object:") + QString::number(quintptr(object->get()), 16);
@@ -351,8 +362,49 @@ void AvmObject::removeChildren() {
         if (child) {
             child->parent.reset();
             child->set("parent", std::monostate{});
+            child->dispatchEvent("removed");
+            child->setOnStage(false);
         }
     children.clear();
+}
+
+bool AvmObject::onStage() const {
+    return avmTruthy(get("__onStage")) || avmTruthy(get("isStage"));
+}
+
+void AvmObject::setOnStage(bool staged, const AvmObjectPtr &stage) {
+    if (contains("__timelineOwner") && !avmTruthy(get("__timelinePlaced")))
+        staged = false;
+    auto stageObject = stage;
+    if (staged && !stageObject) {
+        if (avmTruthy(get("isStage")))
+            stageObject = std::const_pointer_cast<AvmObject>(shared_from_this());
+        else if (const auto stageValue = get("stage");
+                 const auto value = std::get_if<AvmObjectPtr>(&stageValue))
+            stageObject = *value;
+    }
+    const auto wasOnStage = onStage();
+    if (avmTruthy(get("isStage"))) {
+        set("__onStage", staged);
+    } else if (staged && stageObject) {
+        set("stage", stageObject);
+        set("__onStage", true);
+    } else {
+        remove("stage");
+        set("__onStage", false);
+        staged = false;
+    }
+    if (!wasOnStage && staged)
+        dispatchEvent("addedToStage");
+    else if (wasOnStage && !staged)
+        dispatchEvent("removedFromStage");
+    for (const auto &child : children) {
+        if (!child)
+            continue;
+        const bool childIsPlaced = !child->contains("__timelineOwner") ||
+                                   avmTruthy(child->get("__timelinePlaced"));
+        child->setOnStage(staged && childIsPlaced, stageObject);
+    }
 }
 
 size_t AvmObject::dispatchEvent(const QString &event, const std::vector<double> &arguments,
@@ -463,8 +515,13 @@ AvmObjectPtr AvmObject::addChild(AvmObjectPtr child) {
     child->set("parent", shared_from_this());
     children.push_back(child);
     child->dispatchEvent("added");
-    if (contains("stage") || avmTruthy(get("isStage")))
-        child->dispatchEvent("addedToStage");
+    const auto stageValue = get("stage");
+    const auto stage = avmTruthy(get("isStage"))
+                           ? std::optional<AvmObjectPtr>(shared_from_this())
+                           : std::get_if<AvmObjectPtr>(&stageValue)
+                                 ? std::optional<AvmObjectPtr>(*std::get_if<AvmObjectPtr>(&stageValue))
+                                 : std::optional<AvmObjectPtr>{};
+    child->setOnStage(onStage(), stage.value_or(AvmObjectPtr{}));
     return child;
 }
 
@@ -475,8 +532,13 @@ AvmObjectPtr AvmObject::addChildAt(AvmObjectPtr child, size_t index) {
     child->set("parent", shared_from_this());
     children.insert(int(std::min(index, size_t(children.size()))), child);
     child->dispatchEvent("added");
-    if (contains("stage") || avmTruthy(get("isStage")))
-        child->dispatchEvent("addedToStage");
+    const auto stageValue = get("stage");
+    const auto stage = avmTruthy(get("isStage"))
+                           ? std::optional<AvmObjectPtr>(shared_from_this())
+                           : std::get_if<AvmObjectPtr>(&stageValue)
+                                 ? std::optional<AvmObjectPtr>(*std::get_if<AvmObjectPtr>(&stageValue))
+                                 : std::optional<AvmObjectPtr>{};
+    child->setOnStage(onStage(), stage.value_or(AvmObjectPtr{}));
     return child;
 }
 
@@ -487,7 +549,7 @@ void AvmObject::removeChild(AvmObjectPtr child) {
     if (child) {
         child->set("parent", std::monostate{});
         child->dispatchEvent("removed");
-        child->dispatchEvent("removedFromStage");
+        child->setOnStage(false);
     }
 }
 
@@ -500,7 +562,7 @@ AvmObjectPtr AvmObject::removeChildAt(size_t index) {
         child->parent.reset();
         child->set("parent", std::monostate{});
         child->dispatchEvent("removed");
-        child->dispatchEvent("removedFromStage");
+        child->setOnStage(false);
     }
     return child;
 }
@@ -703,6 +765,14 @@ static void installDisplayListMethods(const AvmObjectPtr &instance) {
     }
 }
 
+static bool isDocumentRoot(const AvmObjectPtr &global, const AvmObjectPtr &object) {
+    if (!global)
+        return false;
+    const auto value = global->get("root");
+    const auto root = std::get_if<AvmObjectPtr>(&value);
+    return root && *root == object;
+}
+
 static bool isOfflineServiceObject(const AvmObjectPtr &object) {
     return object && (avmTruthy(object->get("__offlineService")) ||
                       (object->contains("Start") && object->contains("_-N") &&
@@ -792,6 +862,20 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     base = candidate;
                     break;
                 }
+            if (qEnvironmentVariable("NSR_TRACE_CLASS_LINKAGE") == metadata.name) {
+                const auto baseValue = global ? global->get(metadata.base) : AvmValue{};
+                const auto baseObject = std::get_if<AvmObjectPtr>(&baseValue);
+                const auto constructorValue = baseObject && *baseObject
+                                                  ? (*baseObject)->get("__construct")
+                                                  : AvmValue{};
+                Logger::global().scoped("avm2.linkage").debug(
+                    "class=" + metadata.name.toStdString() +
+                    " declaredBase=" + metadata.base.toStdString() +
+                    " resolvedBase=" +
+                    (base ? base->metadata().name.toStdString() : "<none>") +
+                    " globalBaseKind=" + std::to_string(baseValue.index()) +
+                    " globalBaseConstructorKind=" + std::to_string(constructorValue.index()));
+            }
             classes.push_back(std::make_shared<AvmClass>(metadata, std::move(base)));
         }
     if (initializeRuntime)
@@ -804,9 +888,27 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     eventTargets.push_back(instance);
                     installDisplayListMethods(instance);
                     const auto baseName = classCopy->metadata().base;
-                    if (classCopy->inherits("MovieClip") ||
-                        classCopy->inherits("flash.display::MovieClip") ||
-                        baseName.endsWith("MovieClip")) {
+                    /**
+                     * Recognize display classes even when Flash's native base
+                     * type is recorded as a name rather than an ABC AvmClass.
+                     */
+                    const auto isDisplayObjectName = [](QString name) {
+                        if (name.contains("::"))
+                            name = name.section("::", -1);
+                        return name == "DisplayObject" || name == "InteractiveObject" ||
+                               name == "DisplayObjectContainer" || name == "Sprite" ||
+                               name == "Shape" || name == "Bitmap" || name == "MovieClip" ||
+                               name == "SimpleButton" || name == "Stage" || name == "Loader";
+                    };
+                    bool displayObjectClass = false;
+                    for (auto current = classCopy; current; current = current->parent()) {
+                        if (isDisplayObjectName(current->metadata().name) ||
+                            isDisplayObjectName(current->metadata().base)) {
+                            displayObjectClass = true;
+                            break;
+                        }
+                    }
+                    if (displayObjectClass) {
                         instance->set("x", 0.);
                         instance->set("y", 0.);
                         instance->set("scaleX", 1.);
@@ -828,18 +930,39 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                             const auto dy = avmNumber(v[1]) - avmNumber(instance->get("y"));
                             return (dx >= 0. && dx <= w && dy >= 0. && dy <= h) ? 1. : 0.;
                         }));
+                    }
+                    if (classCopy->inherits("MovieClip") ||
+                        classCopy->inherits("flash.display::MovieClip") ||
+                        baseName.endsWith("MovieClip")) {
                         instance->set("addFrameScript", AvmFunction([](const std::vector<double> &) {
                             return 0.;
                         }));
                         instance->set("currentFrame", 1.);
                         instance->set("playing", true);
+                        instance->set("stop", AvmFunction([instance](const std::vector<double> &) {
+                            if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+                                Logger::global().scoped("avm2.timeline").debug(
+                                    "stop instance=" +
+                                    std::to_string(avmNumber(instance->get("characterId"))) +
+                                    " name=" + avmString(instance->get("name")).toStdString());
+                            instance->set("playing", false);
+                            instance->set("__timelineExplicitFrame", true);
+                            return 0.;
+                        }));
+                        instance->set("play", AvmFunction([instance](const std::vector<double> &) {
+                            instance->set("playing", true);
+                            instance->set("__timelineExplicitFrame", true);
+                            return 0.;
+                        }));
                         instance->set("gotoAndStop",
                                       AvmFunction([this, instance](const std::vector<double> &v) {
                                           if (v.empty())
                                               return 0.;
                                           instance->set("currentFrame", std::max(1., v[0]));
+                                          instance->set("__timelineExplicitFrame", true);
                                           instance->set("playing", false);
-                                          requestedFrame = uint64_t(std::max(1., v[0])) - 1;
+                                          if (isDocumentRoot(globalState, instance))
+                                              requestedFrame = uint64_t(std::max(1., v[0])) - 1;
                                           return 0.;
                                       }));
                         instance->set("gotoAndPlay",
@@ -847,8 +970,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                           if (v.empty())
                                               return 0.;
                                           instance->set("currentFrame", std::max(1., v[0]));
+                                          instance->set("__timelineExplicitFrame", true);
                                           instance->set("playing", true);
-                                          requestedFrame = uint64_t(std::max(1., v[0])) - 1;
+                                          if (isDocumentRoot(globalState, instance))
+                                              requestedFrame = uint64_t(std::max(1., v[0])) - 1;
                                           return 0.;
                                       }));
                     }
@@ -892,13 +1017,25 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                             return instance->hasEventListener(avmString((*activeAvmCallArguments)[0])) ? 1. : 0.;
                         return 0.;
                     }));
-                    for (auto current = classCopy; current; current = current->parent()) {
+                    std::vector<AvmClassPtr> instanceTraitHierarchy;
+                    for (auto current = classCopy; current; current = current->parent())
+                        instanceTraitHierarchy.push_back(current);
+                    // Install inherited traits first so the most-derived class
+                    // wins when it overrides a method with the same name.
+                    for (auto classIt = instanceTraitHierarchy.rbegin();
+                         classIt != instanceTraitHierarchy.rend(); ++classIt) {
+                        const auto &current = *classIt;
                         for (const auto &trait : current->metadata().instanceTraits) {
                             if (qEnvironmentVariableIsSet("NSR_TRACE_METHOD"))
                                 Logger::global().scoped("avm2.trace").debug(
                                     "class " + classCopy->metadata().name.toStdString() +
                                     " trait " + trait.name.toStdString() +
                                     " kind=" + std::to_string(trait.kind) +
+                                    " slot=" + std::to_string(trait.slot) +
+                                    " type=" +
+                                    (trait.type < abc.names.size()
+                                         ? abc.names[trait.type].toStdString()
+                                         : std::string("<invalid>")) +
                                     " value=" + std::to_string(trait.value));
                             if ((trait.kind != 1 && trait.kind != 2 && trait.kind != 3 && trait.kind != 5) ||
                                 trait.name.isEmpty())
@@ -2172,11 +2309,18 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     object->set("invalidate", AvmFunction([](const std::vector<double> &) { return 0.; }));
                 }
                 object->set("stop", AvmFunction([object](const std::vector<double> &) {
+                                if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+                                    Logger::global().scoped("avm2.timeline").debug(
+                                        "stop instance=" +
+                                        std::to_string(avmNumber(object->get("characterId"))) +
+                                        " name=" + avmString(object->get("name")).toStdString());
                                 object->set("playing", false);
+                                object->set("__timelineExplicitFrame", true);
                                 return 0.;
                             }));
                 object->set("play", AvmFunction([object](const std::vector<double> &) {
                                 object->set("playing", true);
+                                object->set("__timelineExplicitFrame", true);
                                 return 0.;
                             }));
                 object->set("gotoAndStop",
@@ -2184,6 +2328,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                 if (!v.empty())
                                     object->set("currentFrame", std::max(1., v[0]));
                                 if (!v.empty())
+                                    object->set("__timelineExplicitFrame", true);
+                                if (!v.empty() && isDocumentRoot(globalState, object))
                                     requestedFrame = uint64_t(std::max(1., v[0])) - 1;
                                 object->set("playing", false);
                                 return 0.;
@@ -2193,6 +2339,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                 if (!v.empty())
                                     object->set("currentFrame", std::max(1., v[0]));
                                 if (!v.empty())
+                                    object->set("__timelineExplicitFrame", true);
+                                if (!v.empty() && isDocumentRoot(globalState, object))
                                     requestedFrame = uint64_t(std::max(1., v[0])) - 1;
                                 object->set("playing", true);
                                 return 0.;
@@ -2202,11 +2350,13 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                 const auto total =
                                     std::max(1., avmNumber(object->get("totalFrames")));
                                 object->set("currentFrame", std::min(total, frame + 1.));
+                                object->set("__timelineExplicitFrame", true);
                                 return 0.;
                             }));
                 object->set("prevFrame", AvmFunction([object](const std::vector<double> &) {
                                 const auto frame = avmNumber(object->get("currentFrame"));
                                 object->set("currentFrame", std::max(1., frame - 1.));
+                                object->set("__timelineExplicitFrame", true);
                                 return 0.;
                             }));
                 eventTargets.push_back(object);
@@ -2431,6 +2581,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
     }
     if (const auto value = global->get("stage"); std::holds_alternative<AvmObjectPtr>(value))
         stageObject = std::get<AvmObjectPtr>(value);
+    if (stageObject) {
+        stageObject->set("isStage", true);
+        stageObject->setOnStage(true, stageObject);
+    }
     if (!global->contains("ExternalInterface")) {
         auto external = std::make_shared<AvmObject>();
         external->set("available", false);
@@ -2674,7 +2828,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
     uint8_t currentOp = 0;
     bool traceMethodOk = false;
     const auto traceMethodId = qEnvironmentVariable("NSR_TRACE_METHOD").toUInt(&traceMethodOk);
-    const bool traceMethod = traceMethodOk && traceMethodId == body.method;
+    const auto traceMethodClass = qEnvironmentVariable("NSR_TRACE_METHOD_CLASS");
+    const auto receiverClass = receiver && receiver->type()
+                                   ? receiver->type()->metadata().name
+                                   : QString();
+    const bool traceMethod = traceMethodOk && traceMethodId == body.method &&
+                             (traceMethodClass.isEmpty() || receiverClass == traceMethodClass);
     auto pop = [&]() {
         if (stack.empty())
             fail(QString("AVM2 operand stack underflow at opcode 0x%1")
@@ -2699,6 +2858,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
     };
     qsizetype pc = 0;
     uint64_t instructions = 0;
+    bool recoveredInvalidBranch = false;
     while (pc < body.code.size()) {
         if (++instructions > instructionBudget)
             fail("AVM2 instruction budget exceeded");
@@ -2717,7 +2877,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 "method " + std::to_string(body.method) + " pc=" +
                 std::to_string(instructionStart) + " opcode=0x" +
                 QString::number(op, 16).toStdString() +
-                " stack=" + std::to_string(stack.size()));
+                " stack=" + std::to_string(stack.size()) +
+                " codeSize=" + std::to_string(body.code.size()) +
+                " receiver=" + (receiverClass.isEmpty() ? "<global>"
+                                                          : receiverClass.toStdString()));
         try {
             switch (op) {
             case 0x00: // bkpt (debugger hint)
@@ -2731,8 +2894,6 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             }
             case 0x02:
             case 0x09:
-            case 0xf0: // legacy producer breakpoint/debugline marker
-            case 0xf1: // legacy producer nop/debugfile marker
                 break;
             case 0xef: { // debug: consume debugger metadata without changing runtime state
                 if (pc >= body.code.size())
@@ -2749,6 +2910,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 pc += extraReader.pos;
                 break;
             }
+            case 0xf0: // debugline: consume source line metadata
+            case 0xf1: // debugfile: consume string-pool index
             case 0xf2: { // bkptline: consume source line breakpoint metadata
                 Reader reader(body.code.mid(pc));
                 reader.var();
@@ -2886,32 +3049,58 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 Reader countReader(body.code.mid(pc));
                 const auto count = countReader.var();
                 pc += countReader.pos;
-                for (uint32_t n = 0; n < count; ++n)
-                    pop();
+                std::vector<AvmValue> constructorArgs(count);
+                for (auto it = constructorArgs.rbegin(); it != constructorArgs.rend(); ++it)
+                    *it = pop();
+                const auto receiver = pop();
+                const auto object = std::get_if<AvmObjectPtr>(&receiver);
+                if (!object || !*object)
+                    fail("AVM2 constructsuper receiver is not an object");
+                const auto type = (*object)->type();
+                const auto currentClass = std::find_if(
+                    runtimeClasses.cbegin(), runtimeClasses.cend(),
+                    [&body](const AvmClassPtr &candidate) {
+                        return candidate &&
+                               candidate->metadata().instanceInitializer == body.method;
+                    });
+                const auto owner = currentClass != runtimeClasses.cend() ? *currentClass : type;
+                const auto base = owner ? owner->parent() : AvmClassPtr{};
+                if (!base)
+                    break;
+                const auto initializer = base->metadata().instanceInitializer;
+                const auto target = std::find_if(
+                    abc.bodies.cbegin(), abc.bodies.cend(),
+                    [initializer](const Body &candidate) { return candidate.method == initializer; });
+                if (target != abc.bodies.cend())
+                    run(*target, constructorArgs, *object);
                 break;
             }
             case 0x10: { // jump
+                const auto branchPc = pc;
                 const auto offset = branchOffset(body.code, pc);
+                if (traceMethod)
+                    Logger::global().scoped("avm2.trace").debug(
+                        "branch opcodePc=" + std::to_string(instructionStart) +
+                        " operandPc=" + std::to_string(branchPc) +
+                        " raw=" + body.code.mid(branchPc, 3).toHex().toStdString() +
+                        " offset=" + std::to_string(offset) +
+                        " base=" + std::to_string(pc));
                 pc += offset;
                 break;
             }
             case 0x1b: { // lookupswitch
-                // Switch offsets are signed 24-bit values relative to the
-                // opcode, with a four-byte alignment gap after the opcode.
-                while (pc & 3)
-                    ++pc;
+                // AVM2 operands follow the opcode without alignment padding;
+                // all switch offsets are relative to the opcode itself.
                 const auto readSwitchOffset = [&] {
                     const auto offset = branchOffset(body.code, pc);
                     return qsizetype(instructionStart) + offset;
                 };
                 const auto defaultTarget = readSwitchOffset();
-                if (pc + 4 > body.code.size())
-                    fail("Truncated AVM2 lookupswitch count");
-                const auto caseCount = uint32_t(uint8_t(body.code[pc])) |
-                                       (uint32_t(uint8_t(body.code[pc + 1])) << 8) |
-                                       (uint32_t(uint8_t(body.code[pc + 2])) << 16) |
-                                       (uint32_t(uint8_t(body.code[pc + 3])) << 24);
-                pc += 4;
+                Reader countReader(body.code.mid(pc));
+                const auto caseCount = countReader.var();
+                pc += countReader.pos;
+                if (caseCount >= uint64_t(body.code.size() - pc) / 3)
+                    fail("Truncated AVM2 lookupswitch table");
                 const auto selector = int64_t(avmNumber(pop()));
                 qsizetype target = defaultTarget;
                 for (uint32_t n = 0; n <= caseCount; ++n) {
@@ -2919,15 +3108,26 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     if (int64_t(selector) == int64_t(n))
                         target = candidate;
                 }
+                if (target < 0 || target >= body.code.size())
+                    fail("AVM2 lookupswitch target out of bounds");
                 pc = target;
                 break;
             }
             case 0x11:   // iftrue
             case 0x12: { // iffalse
+                const auto branchPc = pc;
                 const auto offset = branchOffset(body.code, pc);
+                if (traceMethod)
+                    Logger::global().scoped("avm2.trace").debug(
+                        "branch opcodePc=" + std::to_string(instructionStart) +
+                        " operandPc=" + std::to_string(branchPc) +
+                        " raw=" + body.code.mid(branchPc, 3).toHex().toStdString() +
+                        " offset=" + std::to_string(offset) +
+                        " base=" + std::to_string(pc));
                 const auto condition = avmTruthy(pop());
-                if ((op == 0x11 && condition) || (op == 0x12 && !condition))
+                if ((op == 0x11 && condition) || (op == 0x12 && !condition)) {
                     pc += offset;
+                }
                 break;
             }
             case 0x0c:
@@ -2942,7 +3142,16 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             case 0x18:
             case 0x19:
             case 0x1a: {
+                const auto branchPc = pc;
                 const auto offset = branchOffset(body.code, pc);
+                if (traceMethod)
+                    Logger::global().scoped("avm2.trace").debug(
+                        "branch opcodePc=" + std::to_string(instructionStart) +
+                        " opcode=0x" + QString::number(op, 16).toStdString() +
+                        " operandPc=" + std::to_string(branchPc) +
+                        " raw=" + body.code.mid(branchPc, 3).toHex().toStdString() +
+                        " offset=" + std::to_string(offset) +
+                        " base=" + std::to_string(pc));
                 const auto rhs = avmNumber(pop()), lhs = avmNumber(pop());
                 bool take = false;
                 if (op == 0x0c)
@@ -2965,8 +3174,14 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     take = lhs > rhs;
                 else
                     take = lhs >= rhs;
-                if (take)
+                if (traceMethod)
+                    Logger::global().scoped("avm2.trace").debug(
+                        "branch compare lhs=" + std::to_string(lhs) +
+                        " rhs=" + std::to_string(rhs) +
+                        " taken=" + std::to_string(take));
+                if (take) {
                     pc += offset;
+                }
                 break;
             }
             case 0x20:
@@ -2995,15 +3210,15 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             case 0x24:
                 if (pc >= body.code.size())
                     fail("Truncated pushbyte");
-                stack.emplace_back(double(int8_t(body.code[pc++])));
+                stack.emplace_back(double(uint8_t(body.code[pc++])));
                 break;
             case 0x25: {
-                if (pc + 2 > body.code.size())
-                    fail("Truncated pushshort");
-                const auto lo = uint8_t(body.code[pc++]);
-                const auto hi = uint8_t(body.code[pc++]);
-                auto value = uint16_t(lo) | (uint16_t(hi) << 8);
-                stack.emplace_back(double(int16_t(value)));
+                Reader reader(body.code.mid(pc));
+                // ASC-4181 producers encode this as U32 despite the U30
+                // operand in the AVM2 reference; Lightspark accepts U32.
+                const auto value = reader.var(32);
+                pc += reader.pos;
+                stack.emplace_back(double(int32_t(value)));
                 break;
             }
             case 0x26:
@@ -3228,6 +3443,28 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 const auto property = rawName.contains("::")
                                           ? rawName.mid(rawName.lastIndexOf("::") + 2)
                                           : rawName;
+                if (traceMethod) {
+                    const auto type = (*object)->type();
+                    const auto objectValue = std::get_if<AvmObjectPtr>(&value);
+                    Logger::global().scoped("avm2.trace").debug(
+                        "method " + std::to_string(body.method) + " write " +
+                        property.toStdString() + " receiver=" +
+                        (type ? type->metadata().name.toStdString() : "<none>") +
+                        " valueKind=" + std::to_string(value.index()) +
+                        " value=" + avmString(value).toStdString() +
+                        (objectValue && *objectValue
+                             ? " valueMembers=" + (*objectValue)->propertyNames().join(',').toStdString()
+                             : std::string()));
+                }
+                if (qEnvironmentVariable("NSR_TRACE_PROPERTY") == property) {
+                    const auto type = (*object)->type();
+                    Logger::global().scoped("avm2.property").debug(
+                        "method " + std::to_string(body.method) + " write=" +
+                        property.toStdString() + " receiver=" +
+                        (type ? type->metadata().name.toStdString() : "<none>") +
+                        " valueKind=" + std::to_string(value.index()) +
+                        " valueNumber=" + std::to_string(avmNumber(value)));
+                }
                 (*object)->set(property, std::move(value));
                 if ((property == "text" || property == "htmlText") && (*object)->contains("textWidth")) {
                     const auto text = avmString((*object)->get(property));
@@ -3330,6 +3567,20 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         global->set(shortName, placeholder);
                     result = placeholder;
                 }
+                if (qEnvironmentVariableIsSet("NSR_TRACE_PROVIDER") &&
+                    isProviderTraceName(name)) {
+                    const auto object = std::get_if<AvmObjectPtr>(&result);
+                    Logger::global().scoped("avm2.provider").debug(
+                        "method " + std::to_string(body.method) + " opcode=0x" +
+                        QString::number(op, 16).toStdString() + " lookup=" +
+                        name.toStdString() + " found=" + (found ? "1" : "0") +
+                        " valueKind=" + std::to_string(result.index()) +
+                        ((object && *object)
+                             ? " members=" + (*object)->propertyNames().join(',').toStdString() +
+                                   " offline=" +
+                                   (isOfflineServiceObject(*object) ? "1" : "0")
+                             : std::string()));
+                }
                 stack.push_back(std::move(result));
                 break;
             }
@@ -3350,9 +3601,28 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 stack.emplace_back(0.);
                 break;
             }
-            case 0x65:   // getscopeobject
+            case 0x65: { // getscopeobject has a one-byte index
+                if (pc >= body.code.size())
+                    fail("Truncated getscopeobject");
+                const auto operandPc = pc;
+                const auto index = uint8_t(body.code[pc++]);
+                if (qEnvironmentVariableIsSet("NSR_TRACE_SCOPEOBJECT"))
+                    Logger::global().scoped("avm2.scope").debug(
+                        "method=" + std::to_string(body.method) +
+                        " codeSize=" + std::to_string(body.code.size()) +
+                        " operandPc=" + std::to_string(operandPc) +
+                        " index=" + std::to_string(index) +
+                        " nextByte=" +
+                        (pc < body.code.size()
+                             ? QString::number(uint8_t(body.code[pc]), 16).toStdString()
+                             : std::string("<end>")));
+                if (index >= scopes.size())
+                    fail("AVM2 scope object index out of bounds");
+                stack.emplace_back(scopes[index]);
+                break;
+            }
             case 0x67:   // getouterscope (shared scope model)
-            case 0xd9: { // getscopeobject (wide opcode spelling)
+            case 0xd9: { // producer wide spelling
                 Reader reader(body.code.mid(pc));
                 const auto index = reader.var();
                 pc += reader.pos;
@@ -3424,6 +3694,18 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 const auto property = rawProperty.contains("::")
                                           ? rawProperty.mid(rawProperty.lastIndexOf("::") + 2)
                                           : rawProperty;
+                if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE") &&
+                    (property == "play" || property == "gotoAndPlay" ||
+                     property == "gotoAndStop")) {
+                    const auto object = std::get_if<AvmObjectPtr>(&receiver);
+                    if (object && *object &&
+                        avmNumber((*object)->get("characterId")) == 1982.)
+                        Logger::global().scoped("avm2.timeline").debug(
+                            "controller call method=" + std::to_string(body.method) +
+                            " property=" + property.toStdString() +
+                            " frame=" + avmString((*object)->get("currentFrame")).toStdString() +
+                            " name=" + avmString((*object)->get("name")).toStdString());
+                }
                 if (traceMethod)
                     Logger::global().scoped("avm2.trace").debug(
                         "method " + std::to_string(body.method) + " call " +
@@ -3474,12 +3756,42 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     stack.emplace_back(std::monostate{});
                     break;
                 }
+                AvmValue result;
                 if (property == "numChildren")
-                    stack.emplace_back(double((*object)->childCount()));
+                    result = double((*object)->childCount());
                 else if (property == "length" && (*object)->contains("length"))
-                    stack.push_back((*object)->get("length"));
+                    result = (*object)->get("length");
                 else
-                    stack.push_back((*object)->get(property));
+                    result = (*object)->get(property);
+                if (traceMethod) {
+                    const auto type = (*object)->type();
+                    const auto objectValue = std::get_if<AvmObjectPtr>(&result);
+                    Logger::global().scoped("avm2.trace").debug(
+                        "method " + std::to_string(body.method) + " read " +
+                        property.toStdString() + " receiver=" +
+                        (type ? type->metadata().name.toStdString() : "<none>") +
+                        " resultKind=" + std::to_string(result.index()) +
+                        " result=" + avmString(result).toStdString() +
+                        (objectValue && *objectValue
+                             ? " resultMembers=" + (*objectValue)->propertyNames().join(',').toStdString()
+                             : std::string()));
+                }
+                if (qEnvironmentVariable("NSR_TRACE_PROPERTY") == property) {
+                    const auto type = (*object)->type();
+                    const auto nested = std::get_if<AvmObjectPtr>(&result);
+                    Logger::global().scoped("avm2.property").debug(
+                        "method " + std::to_string(body.method) + " read=" +
+                        property.toStdString() + " receiver=" +
+                        (type ? type->metadata().name.toStdString() : "<none>") +
+                        " receiverId=" +
+                        std::to_string(avmNumber((*object)->get("characterId"))) +
+                        " resultKind=" + std::to_string(result.index()) +
+                        " resultNumber=" + std::to_string(avmNumber(result)) +
+                        (nested && *nested
+                             ? " resultMembers=" + (*nested)->propertyNames().join(',').toStdString()
+                             : std::string()));
+                }
+                stack.push_back(std::move(result));
                 break;
             }
             case 0x46:   // callproperty
@@ -3501,10 +3813,72 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 const auto property = rawProperty.contains("::")
                                           ? rawProperty.mid(rawProperty.lastIndexOf("::") + 2)
                                           : rawProperty;
+                if (qEnvironmentVariableIsSet("NSR_TRACE_PROVIDER") &&
+                    isProviderTraceName(property)) {
+                    const auto object = std::get_if<AvmObjectPtr>(&receiver);
+                    Logger::global().scoped("avm2.provider").debug(
+                        "method " + std::to_string(body.method) + " call=" +
+                        rawProperty.toStdString() + " argc=" + std::to_string(args.size()) +
+                        " receiverKind=" + std::to_string(receiver.index()) +
+                        ((object && *object)
+                             ? " members=" + (*object)->propertyNames().join(',').toStdString() +
+                                   " offline=" +
+                                   (isOfflineServiceObject(*object) ? "1" : "0")
+                             : std::string()));
+                }
+                if (qEnvironmentVariableIsSet("NSR_TRACE_OFFLINE")) {
+                    if (const auto object = std::get_if<AvmObjectPtr>(&receiver);
+                        object && *object &&
+                        (isOfflineServiceObject(*object) || property == "_-cD")) {
+                        QStringList argumentDescriptions;
+                        for (const auto &argument : args) {
+                            auto description = QString("type=%1 value=%2")
+                                                   .arg(argument.index())
+                                                   .arg(avmString(argument));
+                            if (const auto argumentObject = std::get_if<AvmObjectPtr>(&argument);
+                                argumentObject && *argumentObject)
+                                description += " members=" +
+                                               (*argumentObject)->propertyNames().join(',');
+                            argumentDescriptions << description;
+                        }
+                        Logger::global().scoped("avm2.offline").debug(
+                            "offline receiver=" + QString::number(quintptr(object->get()), 16).toStdString() +
+                            " method=" + property.toStdString() +
+                            " argc=" + std::to_string(args.size()) +
+                            " listeners=" + (*object)->eventListenerNames().join(',').toStdString() +
+                            " members=" + (*object)->propertyNames().join(',').toStdString() +
+                            " args=" + argumentDescriptions.join(" | ").toStdString());
+                    }
+                }
                 if (traceMethod)
                     Logger::global().scoped("avm2.trace").debug(
                         "method " + std::to_string(body.method) + " invoke " +
                         property.toStdString() + " argc=" + std::to_string(args.size()));
+                if (traceMethod &&
+                    (property == "_-Ym" || property == "_-FB" || property == "_-GL" ||
+                     property == "_-FN" || property == "_-fJ")) {
+                    const auto object = std::get_if<AvmObjectPtr>(&receiver);
+                    const auto member = object && *object ? (*object)->get(property) : AvmValue{};
+                    const auto memberObject = std::get_if<AvmObjectPtr>(&member);
+                    const auto kind = std::holds_alternative<std::monostate>(member) ? "undefined"
+                                      : std::holds_alternative<AvmObjectPtr>(member) ? "object"
+                                      : std::holds_alternative<AvmCallablePtr>(member) ? "callable"
+                                      : std::holds_alternative<AvmFunction>(member) ? "function"
+                                      : std::holds_alternative<AvmConstructor>(member) ? "constructor"
+                                                                                       : "other";
+                    Logger::global().scoped("avm2.trace").debug(
+                        "method " + std::to_string(body.method) + " member " +
+                        property.toStdString() + " kind=" + kind +
+                        (object && *object
+                             ? " receiverClass=" + ((*object)->type()
+                                                        ? (*object)->type()->metadata().name.toStdString()
+                                                        : std::string("<none>"))
+                             : std::string()) +
+                        (memberObject && *memberObject
+                             ? " members=" + (*memberObject)->propertyNames().join(',').toStdString() +
+                                   " offline=" + (isOfflineServiceObject(*memberObject) ? "1" : "0")
+                             : " value=" + avmString(member).toStdString()));
+                }
                 if (const auto string = std::get_if<QString>(&receiver)) {
                     AvmValue result = std::monostate{};
                     if (property == "toUpperCase")
@@ -3894,22 +4268,32 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 } else if (property == "addChild" && !args.empty()) {
                     if (const auto child = std::get_if<AvmObjectPtr>(&args[0])) {
                         const bool offlineService = isOfflineServiceObject(*child);
+                        if (!offlineService && *child)
+                            (*child)->set("__runtimeCreatedDisplayObject", true);
                         result = offlineService ? AvmValue(*child) : AvmValue((*object)->addChild(*child));
                         if (traceMethod)
                             Logger::global().scoped("avm2.trace").debug(
                                 "addChild parentId=" + std::to_string(avmNumber((*object)->get("characterId"))) +
                                 " parentName=" + avmString((*object)->get("name")).toStdString() +
+                                " parentClass=" + ((*object)->type()
+                                    ? (*object)->type()->metadata().name.toStdString() : std::string("<none>")) +
                                 " childId=" + ((*child) ? std::to_string(avmNumber((*child)->get("characterId")))
                                                           : std::string("<null>")) +
                                 " childName=" + ((*child) ? avmString((*child)->get("name")).toStdString()
                                                            : std::string("<null>")) +
+                                " childClass=" + ((*child && (*child)->type())
+                                    ? (*child)->type()->metadata().name.toStdString() : std::string("<none>")) +
+                                " childBase=" + ((*child && (*child)->type())
+                                    ? (*child)->type()->metadata().base.toStdString() : std::string("<none>")) +
                                 " parentChildren=" + std::to_string((*object)->childCount()) +
                                 " offline=" + (offlineService ? "1" : "0"));
                     }
                 } else if (property == "addChildAt" && args.size() >= 2) {
-                    if (const auto child = std::get_if<AvmObjectPtr>(&args[0]); child && !isOfflineServiceObject(*child))
+                    if (const auto child = std::get_if<AvmObjectPtr>(&args[0]); child && !isOfflineServiceObject(*child)) {
+                        if (*child)
+                            (*child)->set("__runtimeCreatedDisplayObject", true);
                         result = (*object)->addChildAt(*child, size_t(std::max(0., avmNumber(args[1]))));
-                    else if (const auto child = std::get_if<AvmObjectPtr>(&args[0]))
+                    } else if (const auto child = std::get_if<AvmObjectPtr>(&args[0]))
                         result = *child;
                 } else if (property == "removeChild" && !args.empty()) {
                     if (const auto child = std::get_if<AvmObjectPtr>(&args[0]))
@@ -3952,14 +4336,16 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         const auto frame = std::max(0., avmNumber(args[i]));
                         if (!frameScripts || !*frameScripts)
                             break;
-                        (*frameScripts)->set(QString::number(int(frame)), args[i + 1]);
+                        const auto key = QString::number(int(frame));
+                        const auto &callback = args[i + 1];
+                        if (std::holds_alternative<AvmFunction>(callback) ||
+                            std::holds_alternative<AvmEventFunction>(callback) ||
+                            (std::holds_alternative<AvmCallablePtr>(callback) &&
+                             std::get<AvmCallablePtr>(callback)))
+                            (*frameScripts)->set(key, callback);
+                        else
+                            (*frameScripts)->remove(key);
                         ++registered;
-                        // The first two frame callbacks are entered during
-                        // construction for class-backed timeline symbols. Run
-                        // them once after registration so old SWFs can install
-                        // input/timer listeners during their startup path.
-                        if (int(frame) <= 1)
-                            avmCall(args[i + 1], {});
                     }
                     if (traceMethod)
                         Logger::global().scoped("avm2.trace").debug(
@@ -4100,10 +4486,14 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 } else {
                     const auto callable = (*object)->get(property);
                     if (qEnvironmentVariableIsSet("NSR_TRACE_METHOD") &&
-                        std::holds_alternative<std::monostate>(callable))
+                        std::holds_alternative<std::monostate>(callable)) {
+                        const auto type = (*object)->type();
                         Logger::global().scoped("avm2.trace").debug(
                             "unresolved call " + property.toStdString() + " on object properties=" +
-                            (*object)->propertyNames().join(",").toStdString());
+                            (*object)->propertyNames().join(",").toStdString() +
+                            " class=" + (type ? type->metadata().name.toStdString() : "<none>") +
+                            " base=" + (type ? type->metadata().base.toStdString() : "<none>"));
+                    }
                     result = invokeAvmCall(callable, args);
                     const auto tracedResultProperty = qEnvironmentVariable("NSR_TRACE_RESULT_PROPERTY");
                     if (!tracedResultProperty.isEmpty() && property == tracedResultProperty) {
@@ -4175,30 +4565,35 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 auto object = std::get_if<AvmObjectPtr>(&receiver);
                 if (!object || !*object)
                     fail("AVM2 constructor receiver is not an object");
-            const auto rawProperty = abc.names[index];
-            auto property = rawProperty.mid(rawProperty.lastIndexOf("::") + 2);
-            // A few builtins are emitted as unqualified constructprop names.
-            // Preserve the raw spelling for those names; obfuscated user
-            // classes continue through the conservative placeholder path.
-            if (!rawProperty.contains("::") &&
-                (rawProperty == "Array" || rawProperty == "Object" ||
-                 rawProperty == "Vector" || rawProperty == "Date" ||
-                 rawProperty == "String" || rawProperty == "Number" ||
-                 rawProperty == "Boolean"))
-                property = rawProperty;
-            if (traceMethod)
-                Logger::global().scoped("avm2.trace").debug(
-                    "method " + std::to_string(body.method) + " construct " +
-                    property.toStdString() + " argc=" + std::to_string(constructorArgs.size()));
-            auto constructorValue = (*object)->get("__construct");
-            auto constructor = std::get_if<AvmConstructor>(&constructorValue);
-            if (!constructor && global) {
-                const auto fallback = global->get(property);
-                if (const auto fallbackObject = std::get_if<AvmObjectPtr>(&fallback);
-                    fallbackObject && *fallbackObject)
-                    constructorValue = (*fallbackObject)->get("__construct");
-                constructor = std::get_if<AvmConstructor>(&constructorValue);
-            }
+                const auto rawProperty = abc.names[index];
+                auto property = rawProperty;
+                const auto namespaceSeparator = rawProperty.lastIndexOf("::");
+                if (namespaceSeparator >= 0)
+                    property = rawProperty.mid(namespaceSeparator + 2);
+                if (traceMethod)
+                    Logger::global().scoped("avm2.trace").debug(
+                        "method " + std::to_string(body.method) + " construct " +
+                        property.toStdString() + " argc=" + std::to_string(constructorArgs.size()));
+                if (qEnvironmentVariableIsSet("NSR_TRACE_PROVIDER") &&
+                    isProviderTraceName(rawProperty)) {
+                    Logger::global().scoped("avm2.provider").debug(
+                        "method " + std::to_string(body.method) + " construct=" +
+                        rawProperty.toStdString() + " argc=" +
+                        std::to_string(constructorArgs.size()) +
+                        " receiverMembers=" + (*object)->propertyNames().join(',').toStdString());
+                }
+                auto constructorValue = (*object)->get(property);
+                if (const auto constructorObject = std::get_if<AvmObjectPtr>(&constructorValue);
+                    constructorObject && *constructorObject)
+                    constructorValue = (*constructorObject)->get("__construct");
+                auto constructor = std::get_if<AvmConstructor>(&constructorValue);
+                if (!constructor && global && global != *object) {
+                    const auto fallback = global->get(property);
+                    if (const auto fallbackObject = std::get_if<AvmObjectPtr>(&fallback);
+                        fallbackObject && *fallbackObject)
+                        constructorValue = (*fallbackObject)->get("__construct");
+                    constructor = std::get_if<AvmConstructor>(&constructorValue);
+                }
             const bool unresolvedConstructor = !constructor;
             auto instance = constructor ? (*constructor)() : std::make_shared<AvmObject>();
             if (unresolvedConstructor) {
@@ -4206,7 +4601,36 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 installEventDispatcherMethods(instance);
                 installOfflineServiceMethods(instance);
                 Logger::global().scoped("avm2.bootstrap").debug(
-                    "constructed unresolved local service object " + property.toStdString());
+                    "constructed unresolved local service object " + property.toStdString() +
+                    (qEnvironmentVariableIsSet("NSR_TRACE_OFFLINE")
+                         ? " object=" + QString::number(quintptr(instance.get()), 16).toStdString()
+                         : std::string()));
+                if (qEnvironmentVariableIsSet("NSR_TRACE_OFFLINE")) {
+                    const auto receiverObject = std::get_if<AvmObjectPtr>(&receiver);
+                    const auto globalValue = global ? global->get(property) : AvmValue{};
+                    const auto globalObject = std::get_if<AvmObjectPtr>(&globalValue);
+                    const auto globalConstructor = globalObject && *globalObject
+                                                       ? (*globalObject)->get("__construct")
+                                                       : AvmValue{};
+                    QStringList matchingClasses;
+                    for (const auto &candidate : classes)
+                        if (candidate->metadata().name == property ||
+                            candidate->metadata().name.endsWith("::" + property))
+                            matchingClasses << candidate->metadata().name;
+                    Logger::global().scoped("avm2.offline").debug(
+                        "unresolved constructor raw=" + rawProperty.toStdString() +
+                        " receiverClass=" + (receiverObject && *receiverObject &&
+                                                      (*receiverObject)->type()
+                                                  ? (*receiverObject)->type()->metadata().name.toStdString()
+                                                  : std::string("<none>")) +
+                        " receiverCtorType=" +
+                        std::to_string(receiverObject && *receiverObject
+                                           ? (*receiverObject)->get("__construct").index()
+                                           : size_t(0)) +
+                        " globalType=" + std::to_string(globalValue.index()) +
+                        " globalCtorType=" + std::to_string(globalConstructor.index()) +
+                        " runtimeClasses=" + matchingClasses.join(',').toStdString());
+                }
             }
             if ((property == "Array" || property.startsWith("Vector")) && instance) {
                     if (constructorArgs.size() == 1 &&
@@ -4716,9 +5140,11 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             case 0xd0:
             case 0xd1:
             case 0xd2:
-            case 0xd3:
-                stack.push_back(local(op - 0xd0));
+            case 0xd3: {
+                const auto index = uint32_t(op - 0xd0);
+                stack.push_back(local(index));
                 break;
+            }
             case 0xd4:
             case 0xd5:
             case 0xd6:
@@ -4808,8 +5234,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 stack.emplace_back(value);
                 break;
             }
-            case 0x70: // negate
-                stack.emplace_back(-avmNumber(pop()));
+            case 0x70: // convert_s
+                stack.emplace_back(avmString(pop()));
                 break;
             case 0x8f: { // negate_p: consume number context, then negate
                 Reader reader(body.code.mid(pc));
@@ -4827,20 +5253,20 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             case 0xc4: // negate_i
                 stack.emplace_back(double(-int32_t(avmNumber(pop()))));
                 break;
-            case 0x71: // increment
+            case 0x71: // esc_xelem
+            case 0x72: // esc_xattr
+                stack.emplace_back(avmString(pop()));
+                break;
+            case 0x90: // negate
+                stack.emplace_back(-avmNumber(pop()));
+                break;
+            case 0x91: // increment
                 stack.emplace_back(avmNumber(pop()) + 1.);
                 break;
-            case 0x72: // decrement
+            case 0x93: // decrement
                 stack.emplace_back(avmNumber(pop()) - 1.);
                 break;
-            case 0x90: // increment_i
-                stack.emplace_back(double(int32_t(avmNumber(pop())) + 1));
-                break;
-            case 0x91: // decrement_i
-                stack.emplace_back(double(int32_t(avmNumber(pop())) - 1));
-                break;
             case 0x92:   // inclocal
-            case 0x93:   // declocal
             case 0x94:   // declocal (standard spelling)
             case 0xeb:   // declocal_i (producer spelling)
             case 0xed:   // declocal (wide producer spelling)
@@ -4990,9 +5416,17 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             pc = qsizetype(handler->target);
             continue;
         }
-        if (pc < 0 || pc > body.code.size())
-            fail("Invalid AVM2 branch target");
+        if (pc < 0 || pc > body.code.size()) {
+            Logger::global().scoped("avm2.branch").warn(
+                QString("invalid target %1 after opcode 0x%2 at byte %3 in method %4; terminating method")
+                    .arg(pc).arg(currentOp, 2, 16, QChar('0')).arg(instructionStart).arg(body.method)
+                    .toStdString());
+            pc = body.code.size();
+            recoveredInvalidBranch = true;
+        }
     }
+    if (recoveredInvalidBranch)
+        return std::monostate{};
     fail("AVM2 method has no return");
     return std::monostate{};
 }
@@ -5001,10 +5435,33 @@ size_t Avm2Interpreter::dispatchGlobalEvent(const QString &event,
                                             const std::vector<double> &arguments) const {
     const bool keyboard = event == "keyDown" || event == "keyUp" ||
                           event == "KeyboardEvent.KEY_DOWN" || event == "KeyboardEvent.KEY_UP";
+    const bool enterFrame = event == "enterFrame" || event == "Event.ENTER_FRAME";
+    const auto onStage = [enterFrame](const AvmObjectPtr &target) {
+        return target && (!enterFrame || !target->contains("__timelineOwner") ||
+                          avmTruthy(target->get("__timelinePlaced")));
+    };
+    const bool traceDispatch = qEnvironmentVariableIsSet("NSR_TRACE_EVENT_DISPATCH");
+    if (traceDispatch && enterFrame && stageObject)
+        Logger::global().scoped("avm2.event").debug(
+            "broadcast " + event.toStdString() + " to stage listeners=" +
+            stageObject->eventListenerNames().join(',').toStdString());
+    if (traceDispatch && enterFrame) {
+        for (const auto &target : eventTargets) {
+            if (!target || !target->eventListenerNames().contains(event))
+                continue;
+            const auto type = target->type();
+            Logger::global().scoped("avm2.event").debug(
+                "enterFrame target sameAsStage=" + std::to_string(target == stageObject) +
+                " isStage=" + std::to_string(avmTruthy(target->get("isStage"))) +
+                " character=" + std::to_string(int(avmNumber(target->get("characterId")))) +
+                " name=" + avmString(target->get("name")).toStdString() +
+                " class=" + (type ? type->metadata().name.toStdString() : std::string("<none>")));
+        }
+    }
     if (keyboard) {
         size_t focusedDelivered = 0;
         for (const auto &target : eventTargets)
-            if (target && avmTruthy(target->get("focused")))
+            if (onStage(target) && avmTruthy(target->get("focused")))
                 focusedDelivered += target->dispatchEvent(event, arguments);
         if (focusedDelivered)
             return focusedDelivered;
@@ -5013,9 +5470,12 @@ size_t Avm2Interpreter::dispatchGlobalEvent(const QString &event,
     if (stageObject && stageObject != globalState)
         delivered += stageObject->dispatchEvent(event, arguments);
     for (const auto &target : eventTargets)
-        if (target && target != stageObject && target != globalState &&
+        if (onStage(target) && target != stageObject && target != globalState &&
             (!keyboard || !avmTruthy(target->get("focused"))))
             delivered += target->dispatchEvent(event, arguments);
+    if (traceDispatch && enterFrame)
+        Logger::global().scoped("avm2.event").debug(
+            "broadcast " + event.toStdString() + " delivered=" + std::to_string(delivered));
     return delivered;
 }
 
@@ -5024,6 +5484,7 @@ size_t Avm2Interpreter::dispatchPointerEvent(const QString &event, double x, dou
     // Newest display instances are topmost. A target that exposes the
     // standard hitTestPoint method receives the event and bubbles it through
     // its parent chain; stage/global listeners remain the safe fallback.
+    AvmObjectPtr fallbackTarget;
     for (auto it = eventTargets.crbegin(); it != eventTargets.crend(); ++it) {
         const auto &target = *it;
         if (!target || !avmTruthy(target->get("visible")) ||
@@ -5032,6 +5493,14 @@ size_t Avm2Interpreter::dispatchPointerEvent(const QString &event, double x, dou
         const auto hitTest = target->get("hitTestPoint");
         if (!std::holds_alternative<AvmFunction>(hitTest) ||
             !avmTruthy(avmCall(hitTest, {x, y})))
+            continue;
+        if (!fallbackTarget)
+            fallbackTarget = target;
+        // Several class-backed timeline wrappers have stage-sized fallback
+        // bounds. Prefer a later, more specific hit object that actually owns
+        // this event; otherwise an inert wrapper can swallow a menu click.
+        if (!target->hasEventListener(event) &&
+            !target->hasEventListener("click"))
             continue;
         if (target->contains("characterId"))
             Logger::global().scoped("avm2.event").debug(
@@ -5045,6 +5514,14 @@ size_t Avm2Interpreter::dispatchPointerEvent(const QString &event, double x, dou
         if (stageObject && stageObject != target)
             delivered += stageObject->dispatchEvent(event, arguments);
         if (globalState && globalState != target && globalState != stageObject)
+            delivered += globalState->dispatchEvent(event, arguments);
+        return delivered;
+    }
+    if (fallbackTarget) {
+        size_t delivered = fallbackTarget->dispatchEvent(event, arguments);
+        if (stageObject && stageObject != fallbackTarget)
+            delivered += stageObject->dispatchEvent(event, arguments);
+        if (globalState && globalState != fallbackTarget && globalState != stageObject)
             delivered += globalState->dispatchEvent(event, arguments);
         return delivered;
     }
@@ -5163,15 +5640,14 @@ bool Avm2Interpreter::bootstrapDocumentClass(const QString &name) const {
     // native Stage object before dispatching startup input/events so parent
     // bubbling and hit testing see the same ownership relationship as the
     // decoded timeline.
-    if (stageObject && stageObject != instance &&
-        std::holds_alternative<std::monostate>(instance->get("parent")))
-        stageObject->addChild(instance);
     globalState->set("root", instance);
     eventTargets.push_back(std::move(instance));
     const auto root = std::get<AvmObjectPtr>(globalState->get("root"));
+    if (stageObject && stageObject != root &&
+        std::holds_alternative<std::monostate>(root->get("parent")))
+        stageObject->addChild(root);
     logger.debug("document root listeners=" + root->eventListenerNames().join(", ").toStdString() +
                  " targets=" + std::to_string(eventTargets.size()));
-    dispatchGlobalEvent("addedToStage");
     logger.info("document root bootstrapped: " + name.toStdString());
     return true;
 }
@@ -5195,6 +5671,36 @@ AvmObjectPtr Avm2Interpreter::instantiateClass(const QString &name) const {
     if (!constructor)
         return {};
     return (*constructor)();
+}
+
+bool Avm2Interpreter::executeTimelineFrame(const AvmObjectPtr &instance, uint64_t frame) const {
+    if (!instance)
+        return true;
+    const auto key = QString::number(frame);
+    if (avmString(instance->get("__lastFrameScript")) == key)
+        return true;
+    // Record frame entry even when it has no callback, so returning to an
+    // earlier scripted frame executes it again. Mark before calling to bound
+    // recursive navigation back into the same frame.
+    instance->set("__lastFrameScript", key);
+    const auto tableValue = instance->get("__frameScripts");
+    const auto table = std::get_if<AvmObjectPtr>(&tableValue);
+    if (!table || !*table || !(*table)->contains(key))
+        return true;
+    try {
+        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+            Logger::global().scoped("avm2.timeline").debug(
+                "frame entry instance=" +
+                std::to_string(avmNumber(instance->get("characterId"))) +
+                " frame=" + std::to_string(frame));
+        avmCall((*table)->get(key), {});
+        return true;
+    } catch (const std::exception &error) {
+        instance->set("playing", false);
+        Logger::global().scoped("avm2.timeline").warn(
+            "frame script " + key.toStdString() + " failed: " + error.what());
+        return false;
+    }
 }
 
 bool Avm2Interpreter::initializeInstance(const AvmObjectPtr &instance) const {

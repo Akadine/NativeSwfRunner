@@ -2,6 +2,7 @@
 #include "abc.h"
 #include "text_editor.h"
 #include <QBrush>
+#include <QHash>
 #include <QImage>
 #include <QJsonObject>
 #include <QMap>
@@ -49,6 +50,24 @@ struct Placement {
     QVector3D colorMul{1, 1, 1};
     QVector3D colorAdd{0, 0, 0};
     uint64_t birth = 0;
+};
+inline QString timelineInstanceKey(const QString &parentPath, uint16_t depth,
+                                   const Placement &placement) {
+    return parentPath + "/" + QString::number(depth) + ":" +
+           QString::number(placement.id) + ":" +
+           QString::number(placement.instanceName.size()) + ":" + placement.instanceName;
+}
+struct TimelineRenderOverride {
+    std::optional<uint64_t> frame;
+    std::optional<QTransform> matrix;
+    std::optional<double> alpha;
+    std::optional<bool> visible;
+};
+struct RuntimeRenderItem {
+    uint16_t characterId = 0;
+    uint64_t frame = 0;
+    QTransform matrix;
+    double alpha = 1.;
 };
 struct ButtonRecord {
     uint8_t stateFlags = 0;
@@ -223,7 +242,9 @@ struct Movie {
     size_t decodedBytes = 0, placements = 0, geometryRecords = 0;
     static std::unique_ptr<Movie> load(const QString &path);
     static std::unique_ptr<Movie> loadBytes(const QByteArray &bytes, QString virtualPath = {});
-    QImage render(uint64_t tick, QSize size, int asset = -1) const;
+    QImage render(uint64_t tick, QSize size, int asset = -1,
+                  const QHash<QString, TimelineRenderOverride> *frameOverrides = nullptr,
+                  const QVector<RuntimeRenderItem> &runtimeItems = {}) const;
     // Resolve a decoded button state without coupling display/input code to
     // SWF record layout. State masks use up=1, over=2, down=4.
     uint16_t buttonStateCharacter(uint16_t buttonId, uint8_t stateMask) const;
@@ -236,9 +257,13 @@ struct Movie {
     QVector<QByteArray> frameScriptsAt(uint64_t frame) const;
     std::optional<uint64_t> frameForLabel(const QString &label) const;
     void drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recursion = 0,
-                       QVector3D colorMul = {1, 1, 1}, QVector3D colorAdd = {0, 0, 0}) const;
+                       QVector3D colorMul = {1, 1, 1}, QVector3D colorAdd = {0, 0, 0},
+                       const QHash<QString, TimelineRenderOverride> *frameOverrides = nullptr,
+                       const QString &instancePath = {}) const;
     void drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned recursion = 0,
-                      QVector3D colorMul = {1, 1, 1}, QVector3D colorAdd = {0, 0, 0}) const;
+                      QVector3D colorMul = {1, 1, 1}, QVector3D colorAdd = {0, 0, 0},
+                      const QHash<QString, TimelineRenderOverride> *frameOverrides = nullptr,
+                      const QString &instancePath = {}) const;
     QString summary() const;
     // Runtime/front-end integrations call this after replacing a display
     // resource or mutating an asset generation that may be cached.

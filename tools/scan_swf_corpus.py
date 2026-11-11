@@ -15,7 +15,7 @@ from pathlib import Path
 
 
 NATIVE_RE = re.compile(r"Native methods: (\d+) / interpreted (\d+) / rejected (\d+)")
-PLAYABLE_RE = re.compile(r"^Playable: (yes|no)$", re.MULTILINE)
+PARSABLE_RE = re.compile(r"^Parsable: (yes|no)$", re.MULTILINE)
 CAPABILITY_RE = re.compile(r"^Capability: ([a-z-]+)$", re.MULTILINE)
 SWF_RE = re.compile(r"^SWF (\d+) · (\d+) × (\d+) · ([0-9.]+) FPS$", re.MULTILINE)
 FIRST_OPCODE_RE = re.compile(r"^First opcode lookup: ([0-9]+(?:\.[0-9]+)?) ms$", re.MULTILINE)
@@ -36,6 +36,7 @@ def inspect(path: Path, runner: Path, timeout: float) -> dict[str, object]:
         return {
             "path": str(path),
             "status": "timeout",
+            "parsable": "unknown",
             "returncode": None,
             "diagnostics": str(exc),
         }
@@ -43,26 +44,31 @@ def inspect(path: Path, runner: Path, timeout: float) -> dict[str, object]:
         return {
             "path": str(path),
             "status": "inspect-error",
+            "parsable": "unknown",
             "returncode": None,
             "diagnostics": str(exc),
         }
 
     output = (completed.stdout + completed.stderr).strip()
-    playable = PLAYABLE_RE.search(output)
+    parse_result = PARSABLE_RE.search(output)
     capability = CAPABILITY_RE.search(output)
     native = NATIVE_RE.search(output)
     movie = SWF_RE.search(output)
     first_opcode = FIRST_OPCODE_RE.search(output)
-    if completed.returncode != 0 or not playable:
+    if not parse_result:
         status = "inspect-error"
-    elif playable.group(1) == "yes":
-        status = "playable"
+        parsable = "unknown"
+    elif parse_result.group(1) == "yes":
+        status = "parsable"
+        parsable = "yes"
     else:
-        status = "timeline-only"
+        status = "not-parsable"
+        parsable = "no"
 
     result: dict[str, object] = {
         "path": str(path),
         "status": status,
+        "parsable": parsable,
         "returncode": completed.returncode,
         "diagnostics": output,
     }
@@ -137,7 +143,7 @@ def main() -> int:
         filled = min(width, int(ratio * width))
         bar = "#" * filled + "-" * (width - filled)
         summary = " ".join(f"{key}={counts[key]}" for key in
-                           ("playable", "timeline-only", "inspect-error", "timeout")
+                           ("parsable", "not-parsable", "inspect-error", "timeout")
                            if counts.get(key, 0))
         sys.stdout.write(f"\rArchive scan [{bar}] {completed}/{total}"
                          + (f" {summary}" if summary else ""))
@@ -206,6 +212,7 @@ def main() -> int:
         fields = [
             "path",
             "status",
+            "parsable",
             "returncode",
             "version",
             "width",

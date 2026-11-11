@@ -50,7 +50,7 @@ Runtime state is available only for features the current interpreter can represe
 - Vector shape definitions 1–4, solid/gradient fills, basic strokes, JPEG/PNG/GIF bitmap tags, JPEG alpha, lossless bitmap tags, nested sprites, basic placement/removal, and alpha transforms.
 - Sound definition extraction, local asset lookup, playback scheduling, looping, completion callbacks, channel position, transforms, concurrent runtime channels, SWF ADPCM-to-WAV decoding, and launcher MP3/PCM preview mixing. Nellymoser/Speex payloads are handed to platform backends with explicit codec names and extensions.
 - ABC structural parsing and a small native compiler for straight-line numeric methods, stack/local operations, constants, and arithmetic. Unsupported bytecode is rejected explicitly; it is never silently treated as a no-op or run through another player's interpreter.
-- AVM2 rejection coverage grouped by opcode and owning class is shown in the diagnostics pane and `--inspect` output. The interpreter also handles aligned `lookupswitch` control flow with bounded execution.
+- AVM2 rejection coverage grouped by opcode and owning class is shown in the diagnostics pane and `--inspect` output. The interpreter handles AVM2 `lookupswitch` tables with variable-length case counts and bounded execution.
 - Bounds/resource checks, unsupported-feature reporting, and regression tests.
 
 ## Remaining compatibility work
@@ -107,6 +107,14 @@ Headless inspection:
 
 ```bash
 QT_QPA_PLATFORM=offscreen ./build/native-swf-runner --inspect /path/to/game.swf
+```
+
+To render one library character at a nested timeline tick, pass an output PNG,
+character ID, and optional tick:
+
+```bash
+QT_QPA_PLATFORM=offscreen ./build/native-swf-runner --inspect /path/to/game.swf \
+  debug-tmp/character.png 448 81
 ```
 
 Normal launches open the runner window. For deterministic diagnostics, use the

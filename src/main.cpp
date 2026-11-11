@@ -700,9 +700,11 @@ int main(int argc, char **argv) {
         }
     }
     if (argc >= 3 && QString(argv[1]) == "--inspect") {
+        bool parsable = false;
         try {
             auto inspectLogger = Logger::global();
-            inspectLogger.setMinimum(qEnvironmentVariableIsSet("NSR_TRACE_INPUT")
+            inspectLogger.setMinimum(qEnvironmentVariableIsSet("NSR_TRACE_INPUT") ||
+                                             qEnvironmentVariableIsSet("NSR_TRACE_PROVIDER")
                                          ? LogLevel::Debug
                                          : LogLevel::Info);
             inspectLogger.setSink([](const LogRecord &record) {
@@ -712,11 +714,61 @@ int main(int argc, char **argv) {
             });
             Session s;
             s.open(QString::fromLocal8Bit(argv[2]));
+            parsable = true;
+            if (qEnvironmentVariableIsSet("NSR_TRACE_LINKAGE")) {
+                const QSet<QString> targets{
+                    "_-fX", "_-Et", "_-8d", "_-Ef", "_-c-", "_-8y", "_-Hf",
+                    "_-6F", "_-Ol", "SpriteLayer2", "SpriteLayer3", "SpriteLayer4"};
+                /** Preserve unqualified class names; trim only an actual namespace. */
+                const auto shortName = [](const QString &name) {
+                    const auto separator = name.lastIndexOf("::");
+                    return separator >= 0 ? name.mid(separator + 2) : name;
+                };
+                for (size_t block = 0; block < s.movie->abc.size(); ++block)
+                    for (const auto &klass : s.movie->abc[block].classInfo)
+                        if (targets.contains(shortName(klass.name)))
+                            inspectLogger.scoped("movie.linkage").debug(
+                                "ABC class block=" + std::to_string(block) + " name=" +
+                                klass.name.toStdString());
+                for (size_t block = 0; block < s.movie->abc.size(); ++block) {
+                    for (const auto &name : s.movie->abc[block].classNames)
+                        if (targets.contains(shortName(name)))
+                            inspectLogger.scoped("movie.linkage").debug(
+                                "ABC class-name block=" + std::to_string(block) + " name=" +
+                                name.toStdString());
+                    for (const auto &name : s.movie->abc[block].scriptTraits)
+                        if (targets.contains(shortName(name)))
+                            inspectLogger.scoped("movie.linkage").debug(
+                                "ABC script-trait block=" + std::to_string(block) + " name=" +
+                                name.toStdString());
+                }
+                for (auto it = s.movie->symbolClasses.cbegin();
+                     it != s.movie->symbolClasses.cend(); ++it)
+                    if (targets.contains(shortName(it.value())))
+                        inspectLogger.scoped("movie.linkage").debug(
+                            "SymbolClass id=" + std::to_string(it.key()) + " name=" +
+                            it.value().toStdString());
+                for (auto it = s.movie->imports.cbegin(); it != s.movie->imports.cend(); ++it)
+                    for (auto symbol = it.value().cbegin(); symbol != it.value().cend(); ++symbol)
+                        if (targets.contains(shortName(symbol.value())))
+                            inspectLogger.scoped("movie.linkage").debug(
+                                "ImportAssets url=" + it.key().toStdString() + " id=" +
+                                std::to_string(symbol.key()) + " name=" + symbol.value().toStdString());
+                for (auto it = s.movie->exports.cbegin(); it != s.movie->exports.cend(); ++it)
+                    if (targets.contains(it.value()))
+                        inspectLogger.scoped("movie.linkage").debug(
+                            "ExportAssets id=" + std::to_string(it.key()) + " name=" +
+                            it.value().toStdString());
+                for (auto it = s.movie->binaryData.cbegin(); it != s.movie->binaryData.cend(); ++it)
+                    inspectLogger.scoped("movie.linkage").debug(
+                        "BinaryData id=" + std::to_string(it.key()) + " bytes=" +
+                        std::to_string(it.value().size()) + " prefix=" +
+                        it.value().left(16).toHex().toStdString());
+            }
             const auto artifact = GameArtifactManager().inspect(QString::fromLocal8Bit(argv[2]));
             std::cout << s.movie->summary().toStdString()
                       << "\nNative methods: " << s.compilation.compiled << " / interpreted "
                       << s.compilation.interpreted << " / rejected " << s.compilation.rejected
-                      << "\nPlayable: " << (s.playable ? "yes" : "no")
                       << "\nCapability: " << s.capabilityState().toStdString() << '\n';
             std::cout << "Compilation plan: " << (artifact.codeCurrent ? "validated" : "missing/stale")
                       << '\n';
@@ -837,12 +889,30 @@ int main(int argc, char **argv) {
             for (auto &diagnostic : s.compilation.diagnostics)
                 std::cout << "compile: " << diagnostic.toStdString() << '\n';
             if (argc >= 4) {
-                auto image = s.renderFrame({650, 550});
+                int asset = -1;
+                if (argc >= 5) {
+                    bool ok = false;
+                    asset = QString::fromLocal8Bit(argv[4]).toInt(&ok);
+                    if (!ok || asset < 0)
+                        fail("Inspection render asset must be a non-negative character ID");
+                }
+                uint64_t renderTick = 0;
+                if (argc >= 6) {
+                    bool ok = false;
+                    const auto requested = QString::fromLocal8Bit(argv[5]).toULongLong(&ok);
+                    if (!ok || requested > 1000000)
+                        fail("Inspection render tick must be from 0 through 1000000");
+                    renderTick = requested;
+                }
+                auto image = asset < 0 ? s.movie->render(renderTick, {650, 550})
+                                       : s.movie->render(renderTick, {650, 550}, asset);
                 if (!image.save(QString::fromLocal8Bit(argv[3])))
                     fail("Failed to save inspection render");
             }
+            std::cout << "Parsable: yes\n";
             return 0;
         } catch (const std::exception &e) {
+            std::cout << "Parsable: " << (parsable ? "yes" : "no") << '\n';
             std::cerr << e.what() << '\n';
             return 1;
         }

@@ -2458,14 +2458,17 @@ static QPainter::CompositionMode blendMode(uint8_t mode) {
 }
 
 void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recursion,
-                          QVector3D colorMul, QVector3D colorAdd) const {
+                          QVector3D colorMul, QVector3D colorAdd,
+                          const QHash<QString, TimelineRenderOverride> *frameOverrides,
+                          const QString &instancePath) const {
     if (recursion > 64 || !renderBudget)
         return;
     --renderBudget;
     if (buttonAssets.contains(id)) {
         const auto stateId = buttonStateCharacter(id, buttonVisualStates.value(id, 1));
         if (stateId && stateId != id) {
-            drawCharacter(p, stateId, tick, recursion + 1, colorMul, colorAdd);
+            drawCharacter(p, stateId, tick, recursion + 1, colorMul, colorAdd,
+                          frameOverrides, instancePath);
             return;
         }
     }
@@ -2508,7 +2511,8 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
             p.drawImage(QPointF(0, 0), image);
         }
     } else if (sprite != sprites.cend())
-        drawTimeline(p, *sprite, tick, recursion + 1, colorMul, colorAdd);
+        drawTimeline(p, *sprite, tick, recursion + 1, colorMul, colorAdd,
+                     frameOverrides, instancePath);
     else if (placeholders.contains(id)) {
         // Keep text/button/edit fields visible at a deterministic fallback size
         // when the SWF's font glyph table is unavailable. This preserves the
@@ -2688,7 +2692,9 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
     }
 }
 void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned recursion,
-                         QVector3D colorMul, QVector3D colorAdd) const {
+                         QVector3D colorMul, QVector3D colorAdd,
+                         const QHash<QString, TimelineRenderOverride> *frameOverrides,
+                         const QString &instancePath) const {
     if (t.frames.empty() || recursion > 64)
         return;
     auto index = tick % t.frames.size();
@@ -2702,13 +2708,36 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
         if (populated != t.frames.cend())
             index = size_t(std::distance(t.frames.cbegin(), populated));
     }
-    auto &frame = t.frames[index];
-    for (auto it = frame.begin(); it != frame.end(); ++it) {
-        if (!it->visible)
+    const auto &frame = t.frames[index];
+    if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE") &&
+        (instancePath == QStringLiteral("root") || instancePath.contains(":1982:") ||
+         instancePath.contains(":451:") || instancePath.contains(":450:"))) {
+        QStringList ids;
+        for (auto it = frame.cbegin(); it != frame.cend() && ids.size() < 12; ++it) {
+            const auto kind = shapes.contains(it->id) ? QStringLiteral("shape")
+                              : sprites.contains(it->id) ? QStringLiteral("sprite")
+                              : images.contains(it->id) ? QStringLiteral("bitmap")
+                              : textAssets.contains(it->id) ? textAssets.value(it->id)
+                                                            : QStringLiteral("unknown");
+            ids << QStringLiteral("%1=%2[%6]@%3,%4 a=%5")
+                       .arg(it.key())
+                       .arg(it->id)
+                       .arg(it->matrix.dx())
+                       .arg(it->matrix.dy())
+                       .arg(it->alpha)
+                       .arg(kind);
+        }
+        Logger::global().scoped("movie.timeline").debug(
+            instancePath.toStdString() + " tick=" + std::to_string(tick) +
+            " frame=" + std::to_string(index) + " placements=" + ids.join(',').toStdString());
+    }
+    for (auto it = frame.cbegin(); it != frame.cend(); ++it) {
+        const auto &placement = it.value();
+        if (!placement.visible)
             continue;
         p.save();
-        p.setCompositionMode(blendMode(it->blendMode));
-        if (it->clipDepth == 0) {
+        p.setCompositionMode(blendMode(placement.blendMode));
+        if (placement.clipDepth == 0) {
             for (auto mask = frame.cbegin(); mask != it; ++mask) {
                 if (!mask->clipDepth || mask->clipDepth < it.key() || !shapes.contains(mask->id))
                     continue;
@@ -2719,36 +2748,50 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
                 p.setClipPath(mask->matrix.map(clip), Qt::IntersectClip);
             }
         }
-        p.setTransform(it->matrix, true);
-        if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT") && buttonAssets.contains(it->id)) {
+        const auto instanceKey = timelineInstanceKey(instancePath, it.key(), placement);
+        const auto overrideIt = frameOverrides ? frameOverrides->constFind(instanceKey)
+                                               : QHash<QString, TimelineRenderOverride>::const_iterator{};
+        const auto hasOverride = frameOverrides && overrideIt != frameOverrides->cend();
+        const auto localMatrix = hasOverride && overrideIt->matrix
+                                     ? *overrideIt->matrix
+                                     : placement.matrix;
+        if (hasOverride && overrideIt->visible && !*overrideIt->visible) {
+            p.restore();
+            continue;
+        }
+        p.setTransform(localMatrix, true);
+        if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT") && buttonAssets.contains(placement.id)) {
             const auto transform = p.transform();
             Logger::global().scoped("movie.button").debug(
-                "render button=" + std::to_string(it->id) + " tick=" +
+                "render button=" + std::to_string(placement.id) + " tick=" +
                 std::to_string(tick) + " transform=" + std::to_string(transform.m11()) + "," +
                 std::to_string(transform.m12()) + "," + std::to_string(transform.m21()) + "," +
                 std::to_string(transform.m22()) + "," + std::to_string(transform.dx()) + "," +
                 std::to_string(transform.dy()));
         }
-        p.setOpacity(p.opacity() * it->alpha);
-        const auto combinedMul = QVector3D(colorMul.x() * it->colorMul.x(),
-                                           colorMul.y() * it->colorMul.y(),
-                                           colorMul.z() * it->colorMul.z());
-        const auto combinedAdd = colorAdd + it->colorAdd;
+        p.setOpacity(p.opacity() *
+                     (hasOverride && overrideIt->alpha ? *overrideIt->alpha : placement.alpha));
+        const auto combinedMul = QVector3D(colorMul.x() * placement.colorMul.x(),
+                                           colorMul.y() * placement.colorMul.y(),
+                                           colorMul.z() * placement.colorMul.z());
+        const auto combinedAdd = colorAdd + placement.colorAdd;
         // Child timelines continue advancing after placement. Using the
         // parent's modulo frame index here freezes long nested timelines when
         // the parent has only a short root timeline (Bubble Tanks reaches
         // Button 448 through sprite 450 frame 81).
         auto age = tick;
-        if (!it->clipDepth) {
-            const auto childTick = age >= it->birth ? age - it->birth : 0;
-            if ((it->filterCount > 0 || it->cacheAsBitmap) && p.device()) {
-                const auto filterType = it->filterData.size() >= 2
-                                            ? uint8_t(it->filterData.at(1))
+        if (!placement.clipDepth) {
+            auto childTick = age >= placement.birth ? age - placement.birth : 0;
+            if (hasOverride && overrideIt->frame)
+                childTick = *overrideIt->frame;
+            if ((placement.filterCount > 0 || placement.cacheAsBitmap) && p.device()) {
+                const auto filterType = placement.filterData.size() >= 2
+                                            ? uint8_t(placement.filterData.at(1))
                                             : uint8_t(255);
                 const auto width = p.device()->width();
                 const auto height = p.device()->height();
                 const quint64 cacheKey = (quint64(it.key()) << 48) ^
-                                         (quint64(it->id) << 32) ^ childTick;
+                                         (quint64(placement.id) << 32) ^ childTick;
                 const auto transformKey = qHash(QStringLiteral("%1,%2,%3,%4,%5,%6,%7")
                                                     .arg(p.transform().m11())
                                                     .arg(p.transform().m12())
@@ -2759,7 +2802,7 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
                                                     .arg(p.opacity()));
                 const auto keyedCache = cacheKey ^ (quint64(transformKey) << 1);
                 QImage filtered;
-                const auto cached = it->cacheAsBitmap
+                const auto cached = placement.cacheAsBitmap
                                         ? placementBitmapCache.constFind(keyedCache)
                                         : placementBitmapCache.cend();
                 if (cached != placementBitmapCache.cend() &&
@@ -2773,15 +2816,15 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
                     layerPainter.setRenderHint(QPainter::SmoothPixmapTransform);
                     layerPainter.setTransform(p.transform());
                     layerPainter.setOpacity(p.opacity());
-                    drawCharacter(layerPainter, it->id, childTick, recursion + 1,
-                                  combinedMul, combinedAdd);
+                    drawCharacter(layerPainter, placement.id, childTick, recursion + 1,
+                                  combinedMul, combinedAdd, frameOverrides, instanceKey);
                     layerPainter.end();
                     filtered = layer;
-                if (filterType == 1 && it->filterData.size() >= 6) {
-                    const auto blurX = uint32_t(uint8_t(it->filterData.at(2))) |
-                                       (uint32_t(uint8_t(it->filterData.at(3))) << 8) |
-                                       (uint32_t(uint8_t(it->filterData.at(4))) << 16) |
-                                       (uint32_t(uint8_t(it->filterData.at(5))) << 24);
+                if (filterType == 1 && placement.filterData.size() >= 6) {
+                    const auto blurX = uint32_t(uint8_t(placement.filterData.at(2))) |
+                                       (uint32_t(uint8_t(placement.filterData.at(3))) << 8) |
+                                       (uint32_t(uint8_t(placement.filterData.at(4))) << 16) |
+                                       (uint32_t(uint8_t(placement.filterData.at(5))) << 24);
                     filtered = renderBlurFilter(layer, std::max(1, int(blurX / 65536u / 2u)));
                 } else if (filterType == 2) {
                     filtered = renderGlowFilter(layer, QColor(255, 255, 255, 140), 4);
@@ -2793,7 +2836,7 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
                     // they still affect the display instead of disappearing.
                     filtered = renderBlurFilter(layer, 4);
                 }
-                    if (it->cacheAsBitmap) {
+                    if (placement.cacheAsBitmap) {
                         if (placementBitmapCache.size() >= 16)
                             placementBitmapCache.erase(placementBitmapCache.begin());
                         placementBitmapCache.insert(keyedCache, filtered);
@@ -2803,13 +2846,16 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
                 p.setOpacity(1.0);
                 p.drawImage(0, 0, filtered);
             } else {
-                drawCharacter(p, it->id, childTick, recursion + 1, combinedMul, combinedAdd);
+                drawCharacter(p, placement.id, childTick, recursion + 1,
+                              combinedMul, combinedAdd, frameOverrides, instanceKey);
             }
         }
         p.restore();
     }
 }
-QImage Movie::render(uint64_t tick, QSize size, int asset) const {
+QImage Movie::render(uint64_t tick, QSize size, int asset,
+                     const QHash<QString, TimelineRenderOverride> *frameOverrides,
+                     const QVector<RuntimeRenderItem> &runtimeItems) const {
     if (size.width() < 1 || size.height() < 1 || int64_t(size.width()) * size.height() > 16777216)
         fail("Invalid render resolution");
     if (placementCacheSourceHash != hash || placementCacheSize != size) {
@@ -2846,9 +2892,21 @@ QImage Movie::render(uint64_t tick, QSize size, int asset) const {
     p.scale(scale, scale);
     p.translate(-bounds.topLeft());
     if (asset < 0)
-        drawTimeline(p, timeline, tick);
+        drawTimeline(p, timeline, tick, 0, {1, 1, 1}, {0, 0, 0},
+                     frameOverrides, QStringLiteral("root"));
     else
         drawCharacter(p, asset, tick);
+    if (asset < 0) {
+        for (const auto &item : runtimeItems) {
+            if (!item.characterId || item.alpha <= 0.)
+                continue;
+            p.save();
+            p.setOpacity(p.opacity() * std::clamp(item.alpha, 0., 1.));
+            p.setTransform(item.matrix, true);
+            drawCharacter(p, item.characterId, item.frame);
+            p.restore();
+        }
+    }
     return image;
 }
 std::optional<uint64_t> Movie::frameForLabel(const QString &label) const {

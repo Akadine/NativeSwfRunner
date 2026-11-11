@@ -2,6 +2,7 @@
 #include "avm2.h"
 #include "movie.h"
 #include "timer.h"
+#include <QHash>
 #include <QJsonObject>
 #include <QImage>
 #include <chrono>
@@ -92,6 +93,7 @@ class Session {
     QHash<QString, AvmValue> avm1Globals;
     std::vector<std::unique_ptr<Avm2Interpreter>> avm2Runtimes;
     std::vector<SoundEvent> timelineSoundEvents;
+    QHash<QString, TimelineRenderOverride> timelineFrameOverrides;
     TimerScheduler timers;
     mutable uint64_t profileFrameCount = 0;
     mutable uint64_t profileRenderCount = 0;

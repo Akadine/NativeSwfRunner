@@ -15,6 +15,7 @@
 #include <chrono>
 #include <functional>
 #include <iterator>
+#include <numbers>
 #include <QJsonArray>
 namespace nsr {
 static int keyCodeForInput(const QString &value) {
@@ -72,6 +73,82 @@ static bool buttonConditionMatches(const ClipActionSet &set, uint32_t mask) {
     if (mask == 128u)
         return (condition & 0x0040u) != 0;
     return false;
+}
+static QTransform timelineMatrix(const QTransform &base, double baseAlpha, bool baseVisible,
+                                 const AvmObjectPtr &instance,
+                                 TimelineRenderOverride &override) {
+    const auto observeNumber = [&](const QString &property, double baseValue) {
+        const auto observedName = QStringLiteral("__timelineObserved_") + property;
+        const auto changedName = QStringLiteral("__timelineChanged_") + property;
+        const auto current = avmNumber(instance->get(property));
+        const auto observed = avmNumber(instance->get(observedName));
+        if (instance->contains(observedName) && std::abs(current - observed) > 1e-6)
+            instance->set(changedName, true);
+        const auto changed = avmTruthy(instance->get(changedName));
+        const auto value = changed ? current : baseValue;
+        if (!changed)
+            instance->set(property, value);
+        instance->set(observedName, value);
+        if (changed)
+            return std::optional<double>(value);
+        return std::optional<double>{};
+    };
+    const auto baseScaleX = std::hypot(base.m11(), base.m12());
+    const auto baseScaleY = std::hypot(base.m21(), base.m22());
+    const auto baseRotation = std::atan2(base.m12(), base.m11()) * 180. / std::numbers::pi;
+    const auto x = observeNumber(QStringLiteral("x"), base.dx());
+    const auto y = observeNumber(QStringLiteral("y"), base.dy());
+    const auto scaleX = observeNumber(QStringLiteral("scaleX"), baseScaleX);
+    const auto scaleY = observeNumber(QStringLiteral("scaleY"), baseScaleY);
+    const auto rotation = observeNumber(QStringLiteral("rotation"), baseRotation);
+    const auto hasTransformOverride = x || y || scaleX || scaleY || rotation;
+    const auto visibleName = QStringLiteral("__timelineObserved_visible");
+    const auto currentVisible = avmTruthy(instance->get("visible"));
+    if (instance->contains(visibleName) && currentVisible != avmTruthy(instance->get(visibleName)))
+        instance->set("__timelineChanged_visible", true);
+    if (avmTruthy(instance->get("__timelineChanged_visible")))
+        override.visible = currentVisible;
+    else {
+        instance->set("visible", baseVisible);
+        instance->set(visibleName, baseVisible);
+    }
+    const auto alphaName = QStringLiteral("__timelineObserved_alpha");
+    const auto currentAlpha = avmNumber(instance->get("alpha"));
+    if (instance->contains(alphaName) && std::abs(currentAlpha - avmNumber(instance->get(alphaName))) > 1e-6)
+        instance->set("__timelineChanged_alpha", true);
+    if (avmTruthy(instance->get("__timelineChanged_alpha")))
+        override.alpha = std::clamp(currentAlpha, 0., 1.);
+    else {
+        instance->set("alpha", baseAlpha);
+        instance->set(alphaName, baseAlpha);
+    }
+    if (!hasTransformOverride)
+        return base;
+    const auto sx = scaleX.value_or(baseScaleX);
+    const auto sy = scaleY.value_or(baseScaleY);
+    const auto radians = rotation.value_or(baseRotation) * std::numbers::pi / 180.;
+    const auto c = std::cos(radians);
+    const auto s = std::sin(radians);
+    const auto tx = x.value_or(base.dx());
+    const auto ty = y.value_or(base.dy());
+    override.matrix = QTransform(c * sx, s * sx, -s * sy, c * sy, tx, ty);
+    return *override.matrix;
+}
+static void initializeTimelineProperties(const AvmObjectPtr &instance,
+                                         const QTransform &matrix, double alpha, bool visible) {
+    const auto scaleX = std::hypot(matrix.m11(), matrix.m12());
+    const auto scaleY = std::hypot(matrix.m21(), matrix.m22());
+    const auto rotation = std::atan2(matrix.m12(), matrix.m11()) * 180. / std::numbers::pi;
+    for (const auto &[name, value] :
+         {std::pair<QString, double>{QStringLiteral("x"), matrix.dx()},
+          {QStringLiteral("y"), matrix.dy()}, {QStringLiteral("scaleX"), scaleX},
+          {QStringLiteral("scaleY"), scaleY}, {QStringLiteral("rotation"), rotation},
+          {QStringLiteral("alpha"), alpha}}) {
+        instance->set(name, value);
+        instance->set(QStringLiteral("__timelineObserved_") + name, value);
+    }
+    instance->set("visible", visible);
+    instance->set("__timelineObserved_visible", visible);
 }
 static bool restoreCompilationPlan(const QJsonObject &plan, std::vector<Abc> &files) {
     if (plan.isEmpty() || !plan.value("methods").isArray())
@@ -244,6 +321,35 @@ void Session::open(const QString &path) {
                     logger.debug("input trace sprite=" + std::to_string(it->id) +
                                  " frame=" + std::to_string(nestedFrame) +
                                  " placements=" + nestedPlacements.join(',').toStdString());
+                    if (it->id == 1982 && nestedFrame == 0) {
+                        for (auto nested = sprite->frames[nestedFrame].cbegin();
+                             nested != sprite->frames[nestedFrame].cend(); ++nested)
+                            logger.debug("input trace startup placement id=" +
+                                         std::to_string(nested->id) + " matrix=" +
+                                         std::to_string(nested->matrix.m11()) + "," +
+                                         std::to_string(nested->matrix.m12()) + "," +
+                                         std::to_string(nested->matrix.m21()) + "," +
+                                         std::to_string(nested->matrix.m22()) + "," +
+                                         std::to_string(nested->matrix.dx()) + "," +
+                                         std::to_string(nested->matrix.dy()));
+                    }
+                    if (it->id == 1982 && nestedFrame == 1) {
+                        for (auto nested = sprite->frames[nestedFrame].cbegin();
+                             nested != sprite->frames[nestedFrame].cend(); ++nested) {
+                            const auto linked = next->symbolClasses.value(nested->id);
+                            logger.debug("input trace frame-one symbol id=" +
+                                         std::to_string(nested->id) + " name=" +
+                                         nested->instanceName.toStdString() + " class=" +
+                                         nested->className.toStdString() + " linked=" +
+                                         linked.toStdString() + " matrix=" +
+                                         std::to_string(nested->matrix.m11()) + "," +
+                                         std::to_string(nested->matrix.m12()) + "," +
+                                         std::to_string(nested->matrix.m21()) + "," +
+                                         std::to_string(nested->matrix.m22()) + "," +
+                                         std::to_string(nested->matrix.dx()) + "," +
+                                         std::to_string(nested->matrix.dy()));
+                        }
+                    }
                     if (it->id == 1982 && nestedFrame == 1) {
                         for (auto nested = sprite->frames[nestedFrame].cbegin();
                              nested != sprite->frames[nestedFrame].cend(); ++nested)
@@ -417,10 +523,11 @@ void Session::open(const QString &path) {
                 int instantiated = 0;
                 int reported = 0;
                 int nestedInstantiated = 0;
-                std::function<void(const AvmObjectPtr &, uint16_t, unsigned, const QTransform &)>
-                    bindTimelineChildren;
+                std::function<void(const AvmObjectPtr &, uint16_t, unsigned,
+                                   const QTransform &, const QString &)> bindTimelineChildren;
                 bindTimelineChildren = [&](const AvmObjectPtr &parent, uint16_t spriteId,
-                                            unsigned depth, const QTransform &parentWorld) {
+                                            unsigned depth, const QTransform &parentWorld,
+                                            const QString &parentPath) {
                     if (!parent || depth > 8 || nestedInstantiated >= 512)
                         return;
                     const auto spriteIt = next->sprites.constFind(spriteId);
@@ -428,10 +535,12 @@ void Session::open(const QString &path) {
                         return;
                     QSet<QString> boundKeys;
                     for (const auto &frame : spriteIt->frames) {
-                      for (const auto &nested : frame) {
+                      for (auto placementIt = frame.cbegin(); placementIt != frame.cend();
+                           ++placementIt) {
+                        const auto &nested = placementIt.value();
                         if (!nested.id || nestedInstantiated >= 512)
                             continue;
-                        const auto key = QString::number(nested.id) + ":" + nested.instanceName;
+                        const auto key = timelineInstanceKey(parentPath, placementIt.key(), nested);
                         const bool linkedClass = next->symbolClasses.contains(nested.id);
                         if ((!linkedClass && nested.instanceName.isEmpty()) || boundKeys.contains(key))
                             continue;
@@ -446,14 +555,11 @@ void Session::open(const QString &path) {
                             continue;
                         child->set("characterId", double(nested.id));
                         child->set("__timelineOwner", double(spriteId));
+                        child->set("__timelinePlaced", false);
                         child->set("__timelineInstanceName", nested.instanceName);
+                        child->set("__timelineInstanceKey", key);
                         const auto world = parentWorld * nested.matrix;
-                        child->set("x", world.dx());
-                        child->set("y", world.dy());
-                        child->set("scaleX", world.m11());
-                        child->set("scaleY", world.m22());
-                        child->set("alpha", nested.alpha);
-                        child->set("visible", nested.visible);
+                        initializeTimelineProperties(child, world, nested.alpha, nested.visible);
                         if (!nested.instanceName.isEmpty()) {
                             child->set("name", nested.instanceName);
                             parent->set(nested.instanceName, child);
@@ -467,7 +573,7 @@ void Session::open(const QString &path) {
                             child->set("height", std::max(1., std::abs(bounds.height())));
                         }
                         ++nestedInstantiated;
-                        bindTimelineChildren(child, nested.id, depth + 1, world);
+                        bindTimelineChildren(child, nested.id, depth + 1, world, key);
                         if (child->type() && child->type()->metadata().name == "MainMenu")
                             nextAvm2Runtimes.front()->initializeInstance(child);
                       }
@@ -475,7 +581,10 @@ void Session::open(const QString &path) {
                 };
                 if (bindFrame == next->timeline.frames.size())
                     bindFrame = 0;
-                for (const auto &placement : next->timeline.frames[bindFrame]) {
+                const auto &rootPlacements = next->timeline.frames[bindFrame];
+                for (auto placementIt = rootPlacements.cbegin();
+                     placementIt != rootPlacements.cend(); ++placementIt) {
+                    const auto &placement = placementIt.value();
                     if (reported < 32 && next->symbolClasses.contains(placement.id)) {
                         logger.debug("first-frame symbol id=" + std::to_string(placement.id) +
                                      " class=" + next->symbolClasses.value(placement.id).toStdString() +
@@ -493,13 +602,13 @@ void Session::open(const QString &path) {
                     if (auto child = nextAvm2Runtimes.front()->instantiateClass(name)) {
                         child->set("characterId", double(placement.id));
                         child->set("__timelineOwner", 0.);
+                        child->set("__timelinePlaced", true);
                         child->set("__timelineInstanceName", placement.instanceName);
-                        child->set("x", placement.matrix.dx());
-                        child->set("y", placement.matrix.dy());
-                        child->set("scaleX", placement.matrix.m11());
-                        child->set("scaleY", placement.matrix.m22());
-                        child->set("alpha", placement.alpha);
-                        child->set("visible", placement.visible);
+                        child->set("__timelineInstanceKey",
+                                   timelineInstanceKey(QStringLiteral("root"), placementIt.key(),
+                                                       placement));
+                        initializeTimelineProperties(child, placement.matrix, placement.alpha,
+                                                     placement.visible);
                         if (!placement.instanceName.isEmpty()) {
                             child->set("name", placement.instanceName);
                             (*root)->set(placement.instanceName, child);
@@ -520,19 +629,25 @@ void Session::open(const QString &path) {
                     }
                 }
                 for (size_t i = 0; i < next->timeline.frames.size(); ++i) {
-                    for (const auto &placement : next->timeline.frames[i]) {
+                    const auto &rootFrame = next->timeline.frames[i];
+                    for (auto placementIt = rootFrame.cbegin();
+                         placementIt != rootFrame.cend(); ++placementIt) {
+                        const auto &placement = placementIt.value();
                         if (placement.id == 0 || !next->sprites.contains(placement.id))
                             continue;
+                        const auto key = timelineInstanceKey(QStringLiteral("root"),
+                                                             placementIt.key(), placement);
                         AvmObjectPtr parent;
                         for (size_t childIndex = 0; childIndex < (*root)->childCount(); ++childIndex) {
                             auto candidate = (*root)->childAt(childIndex);
-                            if (candidate && avmNumber(candidate->get("characterId")) == placement.id) {
+                            if (candidate &&
+                                avmString(candidate->get("__timelineInstanceKey")) == key) {
                                 parent = std::move(candidate);
                                 break;
                             }
                         }
                         if (parent)
-                            bindTimelineChildren(parent, placement.id, 0, QTransform());
+                            bindTimelineChildren(parent, placement.id, 0, QTransform(), key);
                     }
                 }
                 if (instantiated)
@@ -633,7 +748,86 @@ QImage Session::renderFrame(QSize size, int asset) const {
     const bool profileFrames = qEnvironmentVariableIsSet("NSR_PROFILE_FRAMES");
     const auto renderStart = profileFrames ? std::chrono::steady_clock::now()
                                            : std::chrono::steady_clock::time_point{};
-    auto frame = movie->render(tick, size, asset);
+    auto renderTick = tick;
+    if (asset < 0 && !avm2Runtimes.empty() && !movie->timeline.frames.empty()) {
+        const auto rootValue = avm2Runtimes.front()->globalProperty("root");
+        const auto root = std::get_if<AvmObjectPtr>(&rootValue);
+        if (root && *root && avmTruthy((*root)->get("__timelineExplicitFrame")))
+            renderTick = uint64_t(std::clamp(avmNumber((*root)->get("currentFrame")), 1.,
+                                            double(movie->timeline.frames.size())) - 1.);
+    }
+    QVector<RuntimeRenderItem> runtimeItems;
+    if (asset < 0 && !avm2Runtimes.empty()) {
+        const auto rootValue = avm2Runtimes.front()->globalProperty("root");
+        const auto root = std::get_if<AvmObjectPtr>(&rootValue);
+        if (root && *root) {
+            QHash<QString, uint16_t> linkedClasses;
+            for (auto it = movie->symbolClasses.cbegin(); it != movie->symbolClasses.cend(); ++it)
+                linkedClasses.insert(it.value(), it.key());
+            const auto classId = [&](const AvmObjectPtr &object) {
+                auto id = uint16_t(std::clamp(avmNumber(object->get("characterId")), 0., 65535.));
+                if (!id && object->type()) {
+                    auto name = object->type()->metadata().name;
+                    if (linkedClasses.contains(name))
+                        id = linkedClasses.value(name);
+                    else if (name.contains("::")) {
+                        name = name.section("::", -1);
+                        id = linkedClasses.value(name, 0);
+                    }
+                }
+                return id;
+            };
+            std::function<void(const AvmObjectPtr &, const QTransform &, double, bool, unsigned)> collect;
+            collect = [&](const AvmObjectPtr &parent, const QTransform &parentMatrix,
+                          double parentAlpha, bool parentVisible, unsigned depth) {
+                if (!parent || depth > 32)
+                    return;
+                for (size_t i = 0; i < parent->childCount(); ++i) {
+                    const auto child = parent->childAt(i);
+                    if (!child)
+                        continue;
+                    auto local = QTransform();
+                    const auto sx = child->contains("scaleX")
+                                        ? avmNumber(child->get("scaleX")) : 1.;
+                    const auto sy = child->contains("scaleY")
+                                        ? avmNumber(child->get("scaleY")) : 1.;
+                    const auto radians = avmNumber(child->get("rotation")) *
+                                         std::numbers::pi / 180.;
+                    const auto c = std::cos(radians), s = std::sin(radians);
+                    local = QTransform(c * sx, s * sx, -s * sy, c * sy,
+                                        avmNumber(child->get("x")), avmNumber(child->get("y")));
+                    const bool isTimelineBound = child->contains("__timelineOwner");
+                    const auto world = isTimelineBound ? local : parentMatrix * local;
+                    const auto childAlpha = child->contains("alpha")
+                                                ? avmNumber(child->get("alpha")) : 1.;
+                    const auto alpha = parentAlpha * std::clamp(childAlpha, 0., 1.);
+                    const auto visible = parentVisible &&
+                                         (!child->contains("visible") || avmTruthy(child->get("visible")));
+                    if (visible && !isTimelineBound &&
+                        avmTruthy(child->get("__runtimeCreatedDisplayObject"))) {
+                        const auto id = classId(child);
+                        if (id)
+                            runtimeItems.push_back({id,
+                                uint64_t(std::max(0., avmNumber(child->get("currentFrame")) - 1.)),
+                                world, alpha});
+                    }
+                    collect(child, world, alpha, visible, depth + 1);
+                }
+            };
+            collect(*root, QTransform(), 1., true, 0);
+        }
+    }
+    if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE")) {
+        QStringList ids;
+        for (const auto &item : runtimeItems)
+            ids << QString::number(item.characterId) + "@" +
+                       QString::number(item.matrix.dx(), 'f', 1) + "," +
+                       QString::number(item.matrix.dy(), 'f', 1);
+        Logger::global().scoped("session.timeline").debug(
+            "runtime render items=" + std::to_string(runtimeItems.size()) +
+            " id@position=" + ids.join(',').toStdString());
+    }
+    auto frame = movie->render(renderTick, size, asset, &timelineFrameOverrides, runtimeItems);
     if (asset >= 0 || frame.isNull()) {
         if (profileFrames && ++profileRenderCount % 25 == 0) {
             const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
@@ -692,6 +886,7 @@ void Session::close() {
     pressedButtonTarget = 0;
     avm1Globals.clear();
     timelineSoundEvents.clear();
+    timelineFrameOverrides.clear();
 }
 AvmValue Session::avm2GlobalProperty(size_t runtime, const QString &name) const {
     if (runtime >= avm2Runtimes.size() || !avm2Runtimes[runtime])
@@ -732,6 +927,7 @@ std::vector<SoundEvent> Session::takeSoundEvents() {
     return events;
 }
 void Session::refreshBoundTimeline(uint64_t frame) {
+    timelineFrameOverrides.clear();
     if (!movie || avm2Runtimes.empty())
         return;
     const auto rootValue = avm2Runtimes.front()->globalProperty("root");
@@ -751,11 +947,15 @@ void Session::refreshBoundTimeline(uint64_t frame) {
         }
         return index;
     };
-    std::function<void(const AvmObjectPtr &, const QTransform &)> refresh;
-    refresh = [&](const AvmObjectPtr &parent, const QTransform &parentWorld) {
-        if (!parent)
+    std::function<void(const AvmObjectPtr &, const QTransform &, uint64_t, unsigned)> refresh;
+    refresh = [&](const AvmObjectPtr &parent, const QTransform &parentWorld,
+                  uint64_t localTick, unsigned depth) {
+        if (!parent || depth > 32)
             return;
         const auto parentVisible = !parent->contains("visible") || avmTruthy(parent->get("visible"));
+        const auto parentPath = parent == *root
+                                   ? QStringLiteral("root")
+                                   : avmString(parent->get("__timelineInstanceKey"));
         for (size_t i = 0; i < parent->childCount(); ++i) {
             const auto child = parent->childAt(i);
             if (!child)
@@ -772,31 +972,123 @@ void Session::refreshBoundTimeline(uint64_t frame) {
                 timeline = &*sprite;
             QTransform world = parentWorld;
             bool placed = false;
+            bool objectVisible = parentVisible;
+            bool placementAgeStarted = false;
+            uint64_t childTick = localTick;
             if (timeline && id && !timeline->frames.empty()) {
-                const auto index = frameIndex(*timeline, frame, owner == 0);
+                const auto index = frameIndex(*timeline, localTick, owner == 0);
                 const auto wantedName = avmString(child->get("__timelineInstanceName"));
+                const auto wantedKey = avmString(child->get("__timelineInstanceKey"));
                 const auto &placements = timeline->frames[index];
-                for (const auto &placement : placements) {
+                for (auto placementIt = placements.cbegin(); placementIt != placements.cend();
+                     ++placementIt) {
+                    const auto &placement = placementIt.value();
                     if (placement.id != id ||
                         (!wantedName.isEmpty() && placement.instanceName != wantedName))
                         continue;
-                    world = parentWorld * placement.matrix;
-                    child->set("x", world.dx());
-                    child->set("y", world.dy());
-                    child->set("scaleX", world.m11());
-                    child->set("scaleY", world.m22());
-                    child->set("alpha", placement.alpha);
-                    child->set("visible", parentVisible && placement.visible);
+                    const bool wasPlaced = avmTruthy(child->get("__timelinePlaced"));
+                    const auto instanceKey = timelineInstanceKey(parentPath, placementIt.key(),
+                                                                 placement);
+                    if (!wantedKey.isEmpty() && instanceKey != wantedKey)
+                        continue;
+                    child->set("__timelineInstanceKey", instanceKey);
+                    child->set("__timelinePlaced", true);
+                    if (!wasPlaced)
+                        child->set("__timelinePlayheadStarted", false);
+                    placementAgeStarted = localTick >= placement.birth;
+                    const auto stageValue = parent->get("stage");
+                    const auto stage = std::get_if<AvmObjectPtr>(&stageValue);
+                    child->setOnStage(parent->onStage(), stage ? *stage : AvmObjectPtr{});
+                    TimelineRenderOverride renderOverride;
+                    const auto worldBase = parentWorld * placement.matrix;
+                    world = timelineMatrix(worldBase, placement.alpha, placement.visible,
+                                           child, renderOverride);
+                    if (renderOverride.matrix) {
+                        bool invertible = false;
+                        const auto inverseParent = parentWorld.inverted(&invertible);
+                        if (invertible)
+                            renderOverride.matrix = inverseParent * *renderOverride.matrix;
+                    }
+                    objectVisible = parentVisible &&
+                                    (renderOverride.visible.value_or(placement.visible));
+                    child->set("__timelineWorldX", world.dx());
+                    child->set("__timelineWorldY", world.dy());
+                    childTick = localTick >= placement.birth ? localTick - placement.birth : 0;
                     placed = true;
+                    renderOverride.frame = childTick;
+                    timelineFrameOverrides.insert(instanceKey, renderOverride);
                     break;
                 }
-                if (!placed)
-                    child->set("visible", false);
+                if (!placed && child->contains("__timelineOwner")) {
+                    child->set("__timelinePlaced", false);
+                    child->setOnStage(false);
+                    continue;
+                }
             }
-            refresh(child, world);
+            const auto sprite = movie->sprites.constFind(id);
+            if (sprite != movie->sprites.cend() && !sprite->frames.empty()) {
+                const auto total = sprite->frames.size();
+                child->set("totalFrames", double(total));
+                const bool explicitFrame = avmTruthy(child->get("__timelineExplicitFrame"));
+                auto current = std::clamp(avmNumber(child->get("currentFrame")), 1.,
+                                          double(total));
+                const auto lastTick = uint64_t(std::max(
+                    0., avmNumber(child->get("__timelineLastSessionTick"))));
+                const bool playheadStarted = avmTruthy(child->get("__timelinePlayheadStarted"));
+                if (!playheadStarted) {
+                    if (!explicitFrame)
+                        current = 1.;
+                    if (placementAgeStarted)
+                        child->set("__timelinePlayheadStarted", true);
+                } else if (avmTruthy(child->get("playing")) && frame > lastTick) {
+                    current = double((uint64_t(current - 1.) + frame - lastTick) % total + 1);
+                }
+                child->set("currentFrame", current);
+                child->set("__timelineLastSessionTick", double(frame));
+                // Each placed MovieClip owns its playhead. A stopped parent
+                // selects which child instances exist, but does not freeze a
+                // playing child's local timeline.
+                childTick = uint64_t(current - 1.);
+                const auto instanceKey = avmString(child->get("__timelineInstanceKey"));
+                if (!instanceKey.isEmpty())
+                    timelineFrameOverrides[instanceKey].frame = childTick;
+                if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE") &&
+                    (id == 1982 || id == 451 || id == 450))
+                    Logger::global().scoped("session.timeline").debug(
+                        "instance=" + std::to_string(id) + " key=" +
+                        instanceKey.toStdString() + " session=" + std::to_string(frame) +
+                        " local=" + std::to_string(childTick) + " frame=" +
+                        std::to_string(uint64_t(avmNumber(child->get("currentFrame")))) +
+                        " playing=" + (avmTruthy(child->get("playing")) ? "1" : "0") +
+                        " explicit=" + (explicitFrame ? "1" : "0"));
+            }
+            refresh(child, world, childTick, depth + 1);
+            if (placed && objectVisible) {
+                const auto sprite = movie->sprites.constFind(id);
+                if (sprite != movie->sprites.cend() && !sprite->frames.empty())
+                    avm2Runtimes.front()->executeTimelineFrame(child, childTick % sprite->frames.size());
+            }
         }
     };
-    refresh(*root, QTransform());
+    auto rootTick = frame;
+    if (avmTruthy((*root)->get("__timelineExplicitFrame"))) {
+        const auto total = std::max<size_t>(1, movie->timeline.frames.size());
+        auto current = std::clamp(avmNumber((*root)->get("currentFrame")), 1., double(total));
+        const auto lastTick = uint64_t(std::max(
+            0., avmNumber((*root)->get("__timelineLastSessionTick"))));
+        const bool hasLastTick = (*root)->contains("__timelineLastSessionTick");
+        if (hasLastTick && avmTruthy((*root)->get("playing")) && frame > lastTick)
+            current = double((uint64_t(current - 1.) + frame - lastTick) % total + 1);
+        (*root)->set("currentFrame", current);
+        (*root)->set("__timelineLastSessionTick", double(frame));
+        rootTick = uint64_t(current - 1.);
+    } else if (!movie->timeline.frames.empty()) {
+        (*root)->set("currentFrame", double(frame % movie->timeline.frames.size() + 1));
+    }
+    refresh(*root, QTransform(), rootTick, 0);
+    if (!movie->timeline.frames.empty())
+        avm2Runtimes.front()->executeTimelineFrame(
+            *root, frameIndex(movie->timeline, rootTick, true));
 }
 void Session::queueFrameSounds(uint64_t frame) {
     if (!movie)
@@ -1209,6 +1501,12 @@ void Session::advance(double seconds) {
     fractional -= frames;
     for (uint64_t frame = 0; frame < frames; ++frame) {
         ++tick;
+        // ENTER_FRAME is broadcast to timeline instances that were on stage
+        // for the previous display-list state, before this frame's scripts.
+        // Those handlers can change play state and transforms used below.
+        for (const auto &runtime : avm2Runtimes)
+            if (runtime)
+                runtime->dispatchGlobalEvent("enterFrame", {double(tick)});
         refreshBoundTimeline(tick);
         for (const auto &runtime : avm2Runtimes)
             if (runtime)
@@ -1239,8 +1537,6 @@ void Session::advance(double seconds) {
             if (paused)
                 break;
         }
-        for (const auto &runtime : avm2Runtimes)
-            runtime->dispatchGlobalEvent("enterFrame", {double(tick)});
     }
     if (profileFrames && ++profileFrameCount % 25 == 0) {
         const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
@@ -1330,7 +1626,7 @@ void Session::restore(const QString &path) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         fail(file.errorString());
-    if (file.size() > 4 * 1024 * 1024)
+    if (file.size() > 20 * 1024 * 1024)
         fail("Save state is too large");
     QJsonParseError error;
     auto doc = QJsonDocument::fromJson(file.readAll(), &error);

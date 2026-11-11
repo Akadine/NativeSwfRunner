@@ -19,3 +19,13 @@ The extraction is deliberately incremental. There is no claim that FlashLite cur
 The modified library is LGPL-3.0-or-later. Full license texts are included in `licenses/LGPL-3.0.txt` and `licenses/GPL-3.0.txt`. Preserve upstream copyright notices and provide the modified library source when distributing it under these terms. The library is built as a shared object and its source/build instructions are supplied here.
 
 The runner uses Qt, LLVM, zlib, and liblzma; those dependencies retain their own licenses. No Adobe Flash Player binaries, third-party game assets, or compiled game code are bundled. Test SWFs are generated from original test data in `tests/make_fixtures.py`.
+
+## Behavioral reference, 2026-11-09
+
+For the Bubble Tanks startup investigation, Lightspark's `MovieClip.cpp`
+(`addFrameScript`, `executeFrameScript`) and `abc_interpreter.cpp`
+(`lookupswitch` operand parsing) were read as behavioral references. Registration
+and frame-entry execution are separate operations; a non-function unregisters
+the callback. AVM2 switch tables have contiguous operands and a variable-length
+case count. The corresponding runner changes and regression data were written
+independently; no upstream implementation code was copied.

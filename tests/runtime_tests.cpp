@@ -35,6 +35,44 @@ int main(int argc, char **argv) {
         if (argc != 2)
             return 2;
         {
+            const auto registration = nsr::Abc::parse(
+                bytes(QString::fromLocal8Bit(argv[1]) + "/frame-script-registration.abc"),
+                "frame-script-registration");
+            nsr::Avm2Interpreter runtime(registration);
+            auto clip = std::make_shared<nsr::AvmObject>();
+            int calls = 0;
+            nsr::AvmFunction callback = [&calls](const std::vector<double> &) {
+                return double(++calls);
+            };
+            for (const auto frame : {0., 1., 3.})
+                runtime.run(registration.bodies.front(), {frame, callback}, clip);
+            check(calls == 0, "addFrameScript executed callbacks during registration");
+            check(runtime.executeTimelineFrame(clip, 0) && calls == 1 &&
+                      runtime.executeTimelineFrame(clip, 0) && calls == 1 &&
+                      runtime.executeTimelineFrame(clip, 1) && calls == 2 &&
+                      runtime.executeTimelineFrame(clip, 2) && calls == 2 &&
+                      runtime.executeTimelineFrame(clip, 3) && calls == 3,
+                  "Frame callbacks did not follow distinct frame entries");
+            runtime.executeTimelineFrame(clip, 0);
+            check(calls == 4, "Reentering a scripted frame did not run its callback");
+            runtime.run(registration.bodies.front(), {3., nsr::AvmValue{}}, clip);
+            runtime.executeTimelineFrame(clip, 3);
+            check(calls == 4, "Non-callable addFrameScript did not remove the callback");
+            check(runtime.bootstrapDocumentClass("MovieClip"),
+                  "Timeline navigation fixture did not construct its document root");
+            const auto root = std::get<nsr::AvmObjectPtr>(runtime.globalProperty("root"));
+            const auto nestedClip = runtime.instantiateClass("MovieClip");
+            root->addChild(nestedClip);
+            nsr::avmCall(nestedClip->get("gotoAndStop"), {3.});
+            check(!runtime.takeFrameRequest() &&
+                      nsr::avmNumber(nestedClip->get("currentFrame")) == 3. &&
+                      !nsr::avmTruthy(nestedClip->get("playing")),
+                  "Nested MovieClip navigation rewound the document timeline");
+            nsr::avmCall(root->get("gotoAndPlay"), {2.});
+            check(runtime.takeFrameRequest() == std::optional<uint64_t>(1),
+                  "Document MovieClip navigation did not request its frame");
+        }
+        {
             nsr::Reader malformed(QByteArray::fromHex("ffffffff7f"));
             bool rejected = false;
             try {
@@ -338,6 +376,15 @@ int main(int argc, char **argv) {
             extendedIntegerBody.code = QByteArray::fromHex("2402c148");
             check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 1.,
                   "AVM2 opcode 0xc1 decrement_i did not execute");
+            extendedIntegerBody.code = QByteArray::fromHex("24029348");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 1.,
+                  "AVM2 opcode 0x93 decrement consumed a nonexistent operand");
+            extendedIntegerBody.code = QByteArray::fromHex("24029048");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == -2.,
+                  "AVM2 opcode 0x90 negate did not execute");
+            extendedIntegerBody.code = QByteArray::fromHex("24029148");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 3.,
+                  "AVM2 opcode 0x91 increment did not execute");
             extendedIntegerBody.code = QByteArray::fromHex("c301d148");
             check(nsr::avmNumber(interpreter.run(extendedIntegerBody, {3.})) == 2.,
                   "AVM2 opcode 0xc3 declocal_i did not execute");
@@ -353,6 +400,22 @@ int main(int argc, char **argv) {
             extendedIntegerBody.code = QByteArray::fromHex("24032404c748");
             check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 12.,
                   "AVM2 opcode 0xc7 multiply_i did not execute");
+            extendedIntegerBody.code = QByteArray::fromHex("25800148");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 128.,
+                  "AVM2 pushshort did not consume its variable-length operand");
+            extendedIntegerBody.code = QByteArray::fromHex("25808080800448");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 1073741824.,
+                  "AVM2 pushshort rejected the ASC U32 operand form");
+            extendedIntegerBody.code = QByteArray::fromHex("25808080800848");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == -2147483648.,
+                  "AVM2 pushshort did not preserve ASC U32 signed conversion");
+            nsr::Body scopeObjectBody;
+            scopeObjectBody.locals = 1;
+            for (int i = 0; i < 128; ++i)
+                scopeObjectBody.code.append(QByteArray::fromHex("2030"));
+            scopeObjectBody.code.append(QByteArray::fromHex("658048"));
+            check(std::holds_alternative<nsr::AvmObjectPtr>(interpreter.run(scopeObjectBody)),
+                  "AVM2 getscopeobject did not consume its U8 operand");
             extendedIntegerBody.code = QByteArray::fromHex("2402e348");
             check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 2.,
                   "AVM2 opcode 0xe3 convert_u did not execute");
@@ -523,9 +586,17 @@ int main(int argc, char **argv) {
             check(budgetRejected, "AVM2 per-method instruction budget did not stop a loop");
             nsr::Body nopBody;
             nopBody.locals = 1;
-            nopBody.code = QByteArray::fromHex("f1242a48");
+            nopBody.code = QByteArray::fromHex("02242a48");
             check(nsr::avmNumber(argumentsInterpreter.run(nopBody)) == 42.,
                   "AVM2 nop opcode did not preserve execution");
+            nsr::Body debugMetadataBody;
+            debugMetadataBody.locals = 1;
+            debugMetadataBody.code = QByteArray::fromHex("f08001242a48");
+            check(nsr::avmNumber(argumentsInterpreter.run(debugMetadataBody)) == 42.,
+                  "AVM2 debugline did not consume its U30 operand");
+            debugMetadataBody.code = QByteArray::fromHex("f18001242a48");
+            check(nsr::avmNumber(argumentsInterpreter.run(debugMetadataBody)) == 42.,
+                  "AVM2 debugfile did not consume its U30 operand");
             nsr::Body breakpointBody;
             breakpointBody.locals = 1;
             breakpointBody.code = QByteArray::fromHex("00242a48");
@@ -907,7 +978,7 @@ int main(int argc, char **argv) {
             classAbc.classInfo = {thingInfo};
             auto classBody = classAbc.bodies[1];
             classBody.locals = 1;
-            classBody.code = QByteArray::fromHex("60014a010048");
+            classBody.code = QByteArray::fromHex("644a010048");
             classAbc.bodies[1].locals = 1;
             classAbc.bodies[1].code = QByteArray::fromHex("d0242a610147");
             nsr::Avm2Interpreter classInterpreter(classAbc);
@@ -919,6 +990,109 @@ int main(int argc, char **argv) {
                       constructed->contains("dispatchEvent") &&
                       constructed->contains("hasEventListener"),
                   "AVM2 constructed instances did not expose EventDispatcher methods");
+            nsr::Abc superConstructorAbc;
+            superConstructorAbc.names = {QString(), "fromGrandparent", "fromParent"};
+            nsr::ClassInfo grandparentInfo;
+            grandparentInfo.name = "Grandparent";
+            grandparentInfo.base = "flash.display::Sprite";
+            grandparentInfo.instanceInitializer = 0;
+            grandparentInfo.classInitializer = 3;
+            nsr::ClassInfo parentInfo;
+            parentInfo.name = "Parent";
+            parentInfo.base = "Grandparent";
+            parentInfo.instanceInitializer = 1;
+            parentInfo.classInitializer = 4;
+            nsr::ClassInfo derivedInfo;
+            derivedInfo.name = "Derived";
+            derivedInfo.base = "Parent";
+            derivedInfo.instanceInitializer = 2;
+            derivedInfo.classInitializer = 5;
+            superConstructorAbc.classInfo = {grandparentInfo, parentInfo, derivedInfo};
+            nsr::Body grandparentInitializer;
+            grandparentInitializer.method = 0;
+            grandparentInitializer.locals = 1;
+            grandparentInitializer.code = QByteArray::fromHex("d0242a610147");
+            nsr::Body parentInitializer;
+            parentInitializer.method = 1;
+            parentInitializer.locals = 1;
+            parentInitializer.code = QByteArray::fromHex("d04900d0242b610247");
+            nsr::Body derivedInitializer;
+            derivedInitializer.method = 2;
+            derivedInitializer.locals = 1;
+            derivedInitializer.code = QByteArray::fromHex("d0490047");
+            superConstructorAbc.bodies = {
+                grandparentInitializer, parentInitializer, derivedInitializer};
+            nsr::Avm2Interpreter superConstructorInterpreter(superConstructorAbc);
+            nsr::Body initializeSuperRuntime;
+            initializeSuperRuntime.locals = 1;
+            initializeSuperRuntime.code = QByteArray::fromHex("47");
+            superConstructorInterpreter.run(initializeSuperRuntime);
+            const auto derived = superConstructorInterpreter.instantiateClass("Derived");
+            check(derived && nsr::avmNumber(derived->get("fromGrandparent")) == 42. &&
+                      nsr::avmNumber(derived->get("fromParent")) == 43.,
+                  "AVM2 constructsuper did not run each superclass initializer once");
+            const auto chainMovie = nsr::Movie::load(dir + "/constructsuper-chain-demo.swf");
+            check(chainMovie && chainMovie->abc.size() == 1,
+                  "Generated constructsuper chain SWF did not load its ABC");
+            nsr::Avm2Interpreter fixtureSuperInterpreter(chainMovie->abc.front());
+            fixtureSuperInterpreter.run(chainMovie->abc.front().bodies.at(4));
+            const auto fixtureDerived = fixtureSuperInterpreter.instantiateClass("Derived");
+            check(fixtureDerived &&
+                      nsr::avmNumber(fixtureDerived->get("fromGrandparent")) == 42. &&
+                      nsr::avmNumber(fixtureDerived->get("fromParent")) == 43.,
+                  "SWF-backed three-level constructsuper chain did not initialize all classes");
+            const auto overrideMovie = nsr::Movie::load(dir + "/trait-override-demo.swf");
+            check(overrideMovie && overrideMovie->abc.size() == 1 &&
+                      overrideMovie->abc.front().classInfo.size() == 2,
+                  "Generated trait override SWF did not load its classes");
+            nsr::Avm2Interpreter overrideInterpreter(overrideMovie->abc.front());
+            overrideInterpreter.run(overrideMovie->abc.front().bodies.at(6));
+            const auto baseScreen = overrideInterpreter.instantiateClass("BaseScreen");
+            const auto derivedScreen = overrideInterpreter.instantiateClass("DerivedScreen");
+            const auto baseStart = baseScreen
+                                       ? nsr::avmNumber(nsr::avmCall(baseScreen->get("Start"), {}))
+                                       : -1.;
+            const auto derivedStart = derivedScreen
+                                          ? nsr::avmNumber(nsr::avmCall(derivedScreen->get("Start"), {}))
+                                          : -1.;
+            const auto overrideFailure =
+                "Derived AVM2 method trait did not override the inherited method (base=" +
+                std::to_string(baseStart) + ", derived=" + std::to_string(derivedStart) + ")";
+            check(baseScreen && derivedScreen &&
+                      baseStart == 42. && derivedStart == 84.,
+                  overrideFailure.c_str());
+            auto underscoredClassAbc = classAbc;
+            underscoredClassAbc.names[1] = "_-fX";
+            underscoredClassAbc.classInfo[0].name = "_-fX";
+            underscoredClassAbc.bodies[1].code = QByteArray::fromHex("d0242a610147");
+            nsr::Avm2Interpreter underscoredClassInterpreter(underscoredClassAbc);
+            nsr::Body underscoredConstruct;
+            underscoredConstruct.locals = 1;
+            underscoredConstruct.code = QByteArray::fromHex("644a010048");
+            const auto underscoredValue = underscoredClassInterpreter.run(underscoredConstruct);
+            const auto underscoredInstance = std::get_if<nsr::AvmObjectPtr>(&underscoredValue);
+            check(underscoredInstance && *underscoredInstance && (*underscoredInstance)->type() &&
+                      (*underscoredInstance)->type()->metadata().name == "_-fX" &&
+                      nsr::avmNumber((*underscoredInstance)->get("_-fX")) == 42.,
+                  "AVM2 constructprop altered an unqualified underscore-prefixed class name");
+            auto spriteClassAbc = abc;
+            nsr::ClassInfo spriteLayerInfo;
+            spriteLayerInfo.name = "SpriteLayer3";
+            spriteLayerInfo.base = "flash.display::Sprite";
+            spriteLayerInfo.instanceInitializer = 1;
+            spriteClassAbc.classInfo = {spriteLayerInfo};
+            spriteClassAbc.bodies[1].code = QByteArray::fromHex("47");
+            nsr::Avm2Interpreter spriteClassInterpreter(spriteClassAbc);
+            nsr::Body initializeSpriteRuntime;
+            initializeSpriteRuntime.locals = 1;
+            initializeSpriteRuntime.code = QByteArray::fromHex("47");
+            spriteClassInterpreter.run(initializeSpriteRuntime);
+            const auto spriteLayer = spriteClassInterpreter.instantiateClass("SpriteLayer3");
+            check(spriteLayer && nsr::avmNumber(spriteLayer->get("x")) == 0. &&
+                      nsr::avmNumber(spriteLayer->get("y")) == 0. &&
+                      nsr::avmNumber(spriteLayer->get("scaleX")) == 1. &&
+                      nsr::avmNumber(spriteLayer->get("scaleY")) == 1.,
+                  "AVM2 Sprite-derived instances did not receive finite display transforms");
             auto geometryAbc = abc;
             geometryAbc.names.resize(3);
             geometryAbc.names[1] = "flash.geom::Point";
@@ -926,7 +1100,7 @@ int main(int argc, char **argv) {
             nsr::Avm2Interpreter geometryInterpreter(geometryAbc);
             nsr::Body pointBody;
             pointBody.locals = 1;
-            pointBody.code = QByteArray::fromHex("6001240324054a010248");
+            pointBody.code = QByteArray::fromHex("64240324054a010248");
             auto point = std::get<nsr::AvmObjectPtr>(geometryInterpreter.run(pointBody));
             check(point && nsr::avmNumber(point->get("x")) == 3. &&
                       nsr::avmNumber(point->get("y")) == 5.,
@@ -939,7 +1113,7 @@ int main(int argc, char **argv) {
                   "Point offset method failed");
             nsr::Body rectangleBody;
             rectangleBody.locals = 1;
-            rectangleBody.code = QByteArray::fromHex("600224012402240324044a020448");
+            rectangleBody.code = QByteArray::fromHex("6424012402240324044a020448");
             auto rectangle = std::get<nsr::AvmObjectPtr>(geometryInterpreter.run(rectangleBody));
             check(rectangle && nsr::avmNumber(rectangle->get("x")) == 1. &&
                       nsr::avmNumber(rectangle->get("y")) == 2. &&
@@ -960,7 +1134,7 @@ int main(int argc, char **argv) {
             nsr::Avm2Interpreter eventInterpreter(eventAbc);
             nsr::Body eventBody;
             eventBody.locals = 1;
-            eventBody.code = QByteArray::fromHex("60012c0126264a010348");
+            eventBody.code = QByteArray::fromHex("642c0126264a010348");
             auto eventObject = std::get<nsr::AvmObjectPtr>(eventInterpreter.run(eventBody));
             check(!std::holds_alternative<std::monostate>(eventInterpreter.globalProperty("addEventListener")),
                   "AVM2 global EventDispatcher methods were not installed");
@@ -984,6 +1158,56 @@ int main(int argc, char **argv) {
             startupAbc.bodies = {startupInit, startupCallback};
             nsr::Avm2Interpreter startupInterpreter(startupAbc);
             startupInterpreter.run(startupInit);
+            auto timelineTarget = startupInterpreter.instantiateClass("MovieClip");
+            bool timelineEnterFrame = false;
+            timelineTarget->set("__timelineOwner", 1.);
+            timelineTarget->set("__timelinePlaced", false);
+            timelineTarget->addEventListener("enterFrame", [&timelineEnterFrame](const std::vector<double> &) {
+                timelineEnterFrame = true;
+                return 0.;
+            });
+            check(startupInterpreter.dispatchGlobalEvent("enterFrame", {1.}) == 0 &&
+                      !timelineEnterFrame,
+                  "Offstage timeline instance received ENTER_FRAME");
+            timelineTarget->set("__timelinePlaced", true);
+            check(startupInterpreter.dispatchGlobalEvent("enterFrame", {2.}) == 1 &&
+                      timelineEnterFrame,
+                  "Onstage timeline instance did not receive ENTER_FRAME");
+            auto stageRoot = std::make_shared<nsr::AvmObject>();
+            stageRoot->set("isStage", true);
+            stageRoot->setOnStage(true, stageRoot);
+            auto displayRoot = std::make_shared<nsr::AvmObject>();
+            int rootStageEntries = 0;
+            displayRoot->addEventListener("addedToStage", [&rootStageEntries](const std::vector<double> &) {
+                ++rootStageEntries;
+                return 0.;
+            });
+            stageRoot->addChild(displayRoot);
+            auto delayedClip = std::make_shared<nsr::AvmObject>();
+            delayedClip->set("__timelineOwner", 2.);
+            delayedClip->set("__timelinePlaced", false);
+            int childStageEntries = 0;
+            int childStageRemovals = 0;
+            delayedClip->addEventListener("addedToStage", [&childStageEntries](const std::vector<double> &) {
+                ++childStageEntries;
+                return 0.;
+            });
+            delayedClip->addEventListener("removedFromStage", [&childStageRemovals](const std::vector<double> &) {
+                ++childStageRemovals;
+                return 0.;
+            });
+            displayRoot->addChild(delayedClip);
+            check(rootStageEntries == 1 && childStageEntries == 0 && !delayedClip->onStage(),
+                  "Offstage timeline child received stage membership on attachment");
+            delayedClip->set("__timelinePlaced", true);
+            delayedClip->setOnStage(displayRoot->onStage(), stageRoot);
+            check(childStageEntries == 1 && delayedClip->onStage() &&
+                      std::get<nsr::AvmObjectPtr>(delayedClip->get("stage")) == stageRoot,
+                  "Timeline child entering the active display list missed addedToStage");
+            delayedClip->set("__timelinePlaced", false);
+            delayedClip->setOnStage(false);
+            check(childStageRemovals == 1 && !delayedClip->onStage(),
+                  "Timeline child leaving the active display list missed removedFromStage");
             check(startupInterpreter.dispatchGlobalEvent("mouseDown", {100., 100.}) == 1 &&
                       nsr::avmNumber(startupInterpreter.globalProperty("hit")) == 42.,
                   "AVM2 startup listener did not receive global pointer input");
@@ -1097,7 +1321,7 @@ int main(int argc, char **argv) {
             nsr::Avm2Interpreter textInterpreter(textAbc);
             nsr::Body textBody;
             textBody.locals = 1;
-            textBody.code = QByteArray::fromHex("60014a010048");
+            textBody.code = QByteArray::fromHex("644a010048");
             auto textField = std::get<nsr::AvmObjectPtr>(textInterpreter.run(textBody));
             textField->set("text", QString("Bubble Tanks"));
             textField->set("maxChars", 5.);
@@ -1208,7 +1432,7 @@ int main(int argc, char **argv) {
             nsr::Avm2Interpreter timerInterpreter(timerAbc);
             nsr::Body timerBody;
             timerBody.locals = 1;
-            timerBody.code = QByteArray::fromHex("60014a010048");
+            timerBody.code = QByteArray::fromHex("644a010048");
             auto timer = std::get<nsr::AvmObjectPtr>(timerInterpreter.run(timerBody));
             check(timer && timer->contains("start") && timer->contains("stop") &&
                       nsr::avmNumber(timer->get("currentCount")) == 0.,
@@ -1356,7 +1580,7 @@ int main(int argc, char **argv) {
             nsr::Avm2Interpreter requestInterpreter(netAbc);
             nsr::Body requestBody;
             requestBody.locals = 1;
-            requestBody.code = QByteArray::fromHex("60012c014a010148");
+            requestBody.code = QByteArray::fromHex("642c014a010148");
             auto request = std::get<nsr::AvmObjectPtr>(requestInterpreter.run(requestBody));
             const auto requestHeaders = request ? request->get("requestHeaders") : nsr::AvmValue{};
             check(request && nsr::avmString(request->get("url")) ==
@@ -1377,7 +1601,7 @@ int main(int argc, char **argv) {
             serializedAbc.names[2] = "toString";
             nsr::Avm2Interpreter serializedVariablesInterpreter(serializedAbc);
             nsr::Body serializedVariablesBody = requestBody;
-            serializedVariablesBody.code = QByteArray::fromHex("60012c014a010146020048");
+            serializedVariablesBody.code = QByteArray::fromHex("642c014a010146020048");
             const auto serializedVariables = serializedVariablesInterpreter.run(serializedVariablesBody);
             check(nsr::avmString(serializedVariables) == "encoded=a%3Db&mode=arcade&score=42",
                   "URLVariables serialization failed");
@@ -1633,7 +1857,7 @@ int main(int argc, char **argv) {
             soundInterpreter.setSoundFormats({{7, QString("PCM LE")}, {13, QString("codec 1")} });
             nsr::Body soundBody;
             soundBody.locals = 1;
-            soundBody.code = QByteArray::fromHex("60014a010048");
+            soundBody.code = QByteArray::fromHex("644a010048");
             auto soundObject = std::get<nsr::AvmObjectPtr>(soundInterpreter.run(soundBody));
             auto secondSound = std::get<nsr::AvmObjectPtr>(soundInterpreter.run(soundBody));
             secondSound->set("assetId", 7.);
@@ -1720,7 +1944,7 @@ int main(int argc, char **argv) {
             nsr::Avm2Interpreter displayInterpreter(displayAbc);
             nsr::Body spriteBody;
             spriteBody.locals = 1;
-            spriteBody.code = QByteArray::fromHex("60014a010048");
+            spriteBody.code = QByteArray::fromHex("644a010048");
             auto spriteObject = std::get<nsr::AvmObjectPtr>(displayInterpreter.run(spriteBody));
             auto secondSprite = std::get<nsr::AvmObjectPtr>(displayInterpreter.run(spriteBody));
             int focusedKeys = 0;
@@ -1820,7 +2044,7 @@ int main(int argc, char **argv) {
             nsr::avmCall(spriteObject->get("stopDrag"), {});
             check(!nsr::avmTruthy(spriteObject->get("dragging")), "Sprite stopDrag failed");
             nsr::Body movieClipBody = spriteBody;
-            movieClipBody.code = QByteArray::fromHex("60024a010048");
+            movieClipBody.code = QByteArray::fromHex("644a020048");
             auto movieClip = std::get<nsr::AvmObjectPtr>(displayInterpreter.run(movieClipBody));
             check(movieClip && nsr::avmTruthy(movieClip->get("playing")) &&
                       nsr::avmNumber(movieClip->get("currentFrame")) == 1.,
@@ -1828,13 +2052,13 @@ int main(int argc, char **argv) {
             nsr::avmCall(movieClip->get("gotoAndStop"), {4.});
             check(!nsr::avmTruthy(movieClip->get("playing")) &&
                       nsr::avmNumber(movieClip->get("currentFrame")) == 4. &&
-                      displayInterpreter.takeFrameRequest() == 3,
+                      !displayInterpreter.takeFrameRequest(),
                   "MovieClip gotoAndStop behavior failed");
             movieClip->set("totalFrames", 5.);
             nsr::avmCall(movieClip->get("gotoAndPlay"), {2.});
             check(nsr::avmTruthy(movieClip->get("playing")) &&
                       nsr::avmNumber(movieClip->get("currentFrame")) == 2. &&
-                      displayInterpreter.takeFrameRequest() == 1,
+                      !displayInterpreter.takeFrameRequest(),
                   "MovieClip gotoAndPlay behavior failed");
             nsr::avmCall(movieClip->get("nextFrame"), {});
             nsr::avmCall(movieClip->get("nextFrame"), {});
@@ -1842,7 +2066,7 @@ int main(int argc, char **argv) {
             check(nsr::avmNumber(movieClip->get("currentFrame")) == 3.,
                   "MovieClip nextFrame or prevFrame behavior failed");
             nsr::Body stageBody = spriteBody;
-            stageBody.code = QByteArray::fromHex("60034a010048");
+            stageBody.code = QByteArray::fromHex("644a030048");
             auto stage = std::get<nsr::AvmObjectPtr>(displayInterpreter.run(stageBody));
             check(stage && stage->contains("graphics") && stage->contains("invalidate") &&
                       nsr::avmNumber(stage->get("stageWidth")) == 650.,
@@ -1857,7 +2081,7 @@ int main(int argc, char **argv) {
             nsr::Body vectorCtor;
             vectorCtor.locals = 1;
             vectorCtor.maxStack = 4;
-            vectorCtor.code = QByteArray::fromHex("600124024a010148");
+            vectorCtor.code = QByteArray::fromHex("6424024a010148");
             nsr::Avm2Interpreter vectorInterpreter(vectorAbc);
             auto vectorValue = vectorInterpreter.run(vectorCtor);
             auto vector = std::get<nsr::AvmObjectPtr>(vectorValue);
@@ -1866,11 +2090,11 @@ int main(int argc, char **argv) {
                       nsr::avmNumber(vector->get("length")) == 2.,
                   "Typed Vector construction failed");
             nsr::Body vectorOps = vectorCtor;
-            vectorOps.code = QByteArray::fromHex("600124024a01012a240946020148");
+            vectorOps.code = QByteArray::fromHex("6424024a01012a240946020148");
             check(nsr::avmNumber(vectorInterpreter.run(vectorOps)) == 3.,
                   "Vector push failed");
             nsr::Body vectorInsert = vectorCtor;
-            vectorInsert.code = QByteArray::fromHex("600124024a01012a2400240746030229660548");
+            vectorInsert.code = QByteArray::fromHex("6424024a01012a2400240746030229660548");
             check(nsr::avmNumber(vectorInterpreter.run(vectorInsert)) == 3.,
                   "Vector insertAt failed");
             nsr::Body nestedVector = vectorCtor;
@@ -1879,7 +2103,7 @@ int main(int argc, char **argv) {
                                      ->get("__vectorType")) == "Vector.<int>",
                   "Multidimensional Vector type was not preserved");
             nsr::Body badVector = vectorCtor;
-            badVector.code = QByteArray::fromHex("600124014a0101240146040148");
+            badVector.code = QByteArray::fromHex("6424014a0101240146040148");
             bool vectorBounds = false;
             try {
                 vectorInterpreter.run(badVector);
@@ -2091,13 +2315,23 @@ int main(int argc, char **argv) {
             auto switched = abc;
             // pushbyte 0; lookupswitch (default -> 0, case 0 -> 42).
             switched.bodies[1].code.clear();
-            for (const auto byte : {0x24, 0x00, 0x1b, 0x00, 0x0f, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                    0x00, 0x0c, 0x00, 0x00, 0x24, 0x2a, 0x48, 0x24, 0x00,
-                                    0x48})
+            for (const auto byte : {0x24, 0x00, 0x1b, 0x0b, 0x00, 0x00, 0x00,
+                                    0x08, 0x00, 0x00, 0x24, 0x2a, 0x48, 0x24, 0x00, 0x48})
                 switched.bodies[1].code.append(char(byte));
             nsr::Avm2Interpreter interpreter(switched);
             check(nsr::avmNumber(interpreter.run(switched.bodies[1])) == 42.,
                   "AVM2 lookupswitch control flow failed");
+            switched.bodies[1].code[1] = char(1);
+            check(nsr::avmNumber(interpreter.run(switched.bodies[1])) == 0.,
+                  "AVM2 lookupswitch default branch failed");
+            switched.bodies[1].code = QByteArray::fromHex("24001b000000ffffffff03");
+            bool truncatedSwitchRejected = false;
+            try {
+                interpreter.run(switched.bodies[1]);
+            } catch (const std::exception &error) {
+                truncatedSwitchRejected = QString::fromUtf8(error.what()).contains("lookupswitch table");
+            }
+            check(truncatedSwitchRejected, "Oversized AVM2 lookupswitch table was not bounded");
         }
         auto scoped = abc;
         scoped.bodies[1].code.prepend(QByteArray::fromHex("d030"));
@@ -2401,6 +2635,11 @@ int main(int argc, char **argv) {
         auto image = s.movie->render(0, {650, 550});
         check(image.pixelColor(110, 110) == QColor(55, 201, 235), "Shape fill incorrect");
         check(image.pixelColor(10, 10) == QColor(24, 34, 52), "Background incorrect");
+        const QVector<nsr::RuntimeRenderItem> runtimeItems{
+            {1, 0, QTransform::fromTranslate(300., 200.), 1.}};
+        const auto composedImage = s.movie->render(0, {650, 550}, -1, nullptr, runtimeItems);
+        check(composedImage.pixelColor(310, 210) == QColor(55, 201, 235),
+              "Runtime-created display object was not composited over the timeline");
         s.open(dir + "/as3-timeline.swf");
         check(s.playable, "AS3 flag alone incorrectly requires scripts");
         s.open(dir + "/nested.swf");
@@ -2410,6 +2649,32 @@ int main(int argc, char **argv) {
         s.open(dir + "/nested-frame-action-demo.swf");
         check(s.playable && s.paused && s.movie->sprites.value(3).frameScripts.contains(0),
               "Nested sprite frame action was not retained or executed");
+        s.open(dir + "/late-timeline-binding-demo.swf");
+        {
+            const auto rootValue = s.avm2GlobalProperty(0, "root");
+            const auto root = std::get_if<nsr::AvmObjectPtr>(&rootValue);
+            check(root && *root, "Late timeline fixture did not construct its document root");
+            const auto wrapperValue = (*root)->get("wrapper");
+            const auto wrapper = std::get_if<nsr::AvmObjectPtr>(&wrapperValue);
+            check(wrapper && *wrapper, "Late timeline wrapper was not bound");
+            const auto controlValue = (*wrapper)->get("control");
+            const auto control = std::get_if<nsr::AvmObjectPtr>(&controlValue);
+            check(control && *control && nsr::avmNumber((*control)->get("x")) == 850.,
+                  "Late timeline control did not start offstage");
+            auto scripts = std::make_shared<nsr::AvmObject>();
+            int delayedFrameCalls = 0;
+            scripts->set("1", nsr::AvmFunction([&delayedFrameCalls](const std::vector<double> &) {
+                return double(++delayedFrameCalls);
+            }));
+            (*wrapper)->set("__frameScripts", scripts);
+            s.advance(1. / s.movie->swf.fps);
+            check(nsr::avmNumber((*control)->get("x")) == 850. && delayedFrameCalls == 0,
+                  "Late timeline control advanced before its placement age");
+            s.advance(1. / s.movie->swf.fps);
+            check(nsr::avmNumber((*control)->get("x")) == 150. &&
+                      nsr::avmTruthy((*control)->get("visible")) && delayedFrameCalls == 1,
+                  "Late timeline control did not animate into its composed onstage position");
+        }
         s.open(dir + "/animated-child.swf");
         check(s.playable, "Animated child rejected");
         check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235),
@@ -3016,9 +3281,18 @@ int main(int argc, char **argv) {
                     stage && *stage) {
                     const auto rootValueForBinding = bubble.avm2GlobalProperty(0, "root");
                     const auto rootForBinding = std::get_if<nsr::AvmObjectPtr>(&rootValueForBinding);
-                    const auto child = rootForBinding && *rootForBinding && (*rootForBinding)->childCount() > 0
-                                           ? (*rootForBinding)->childAt(0)
-                                           : nsr::AvmObjectPtr{};
+                    nsr::AvmObjectPtr child;
+                    size_t offlineChildCount = 0;
+                    if (rootForBinding && *rootForBinding)
+                        for (size_t i = 0; i < (*rootForBinding)->childCount(); ++i) {
+                            const auto candidate = (*rootForBinding)->childAt(i);
+                            if (!candidate)
+                                continue;
+                            if (nsr::avmTruthy(candidate->get("__offlineService")))
+                                ++offlineChildCount;
+                            if (nsr::avmNumber(candidate->get("characterId")) == 1982.)
+                                child = candidate;
+                        }
                     const auto rootParentValue = rootForBinding && *rootForBinding
                                                      ? (*rootForBinding)->get("parent")
                                                      : nsr::AvmValue{};
@@ -3026,7 +3300,8 @@ int main(int argc, char **argv) {
                     check(rootForBinding && *rootForBinding &&
                               rootParent && *rootParent == *stage,
                           "Bubble Tanks document root was not attached to Stage");
-                    check(rootForBinding && *rootForBinding && (*rootForBinding)->childCount() == 1,
+                    check(rootForBinding && *rootForBinding && (*rootForBinding)->childCount() >= 4 &&
+                              offlineChildCount == 0,
                           "Bubble Tanks offline service placeholders leaked into the document display tree");
                     check(child && nsr::avmNumber(child->get("characterId")) == 1982,
                           "Bubble Tanks bound timeline child was not attached to document root");
@@ -3081,6 +3356,50 @@ int main(int argc, char **argv) {
                               *frameScripts && (*frameScripts)->contains("0") &&
                               (*frameScripts)->contains("1"),
                           "Bubble Tanks frame callbacks were not bound or registered");
+                    bubble.advance(4.0 / bubble.movie->swf.fps);
+                    check(!nsr::avmTruthy((*rootForBinding)->get("playing")) &&
+                              nsr::avmNumber((*rootForBinding)->get("currentFrame")) == 1.,
+                          "Bubble Tanks root stop was bypassed during offline startup");
+                    check(!nsr::avmTruthy(nestedMainMenu->get("__timelinePlaced")) &&
+                              !nestedMainMenu->onStage(),
+                          "Bubble Tanks menu child was placed before its stopped parent timeline reached birth");
+                    // A separate manual resume is diagnostic only: it exercises
+                    // display-list content beyond the authored root stop while
+                    // keeping the normal startup assertion above intact.
+                    nsr::avmCall((*rootForBinding)->get("play"), {});
+                    nsr::avmCall(child->get("play"), {});
+                    bubble.advance(4.0 / bubble.movie->swf.fps);
+                    check(nsr::avmTruthy(nestedMainMenu->get("__timelinePlaced")) &&
+                              nestedMainMenu->onStage(),
+                          "Bubble Tanks menu child did not enter Stage after diagnostic root resume");
+                    nsr::AvmObjectPtr stoppedTimelineParent;
+                    nsr::AvmObjectPtr independentTimelineChild;
+                    std::function<void(const nsr::AvmObjectPtr &, const nsr::AvmObjectPtr &)> findIndependentChild;
+                    findIndependentChild = [&](const nsr::AvmObjectPtr &object,
+                                               const nsr::AvmObjectPtr &parent) {
+                        if (!object || independentTimelineChild)
+                            return;
+                        const auto id = nsr::avmNumber(object->get("characterId"));
+                        if (id == 450.) {
+                            independentTimelineChild = object;
+                            stoppedTimelineParent = parent;
+                            return;
+                        }
+                        for (size_t i = 0; i < object->childCount(); ++i)
+                            findIndependentChild(object->childAt(i), object);
+                    };
+                    findIndependentChild(child, {});
+                    check(stoppedTimelineParent && independentTimelineChild &&
+                              !nsr::avmTruthy(stoppedTimelineParent->get("playing")) &&
+                              nsr::avmTruthy(independentTimelineChild->get("playing")),
+                          "Bubble Tanks independent child-playhead probe did not find the expected stopped parent");
+                    const auto independentStartFrame =
+                        nsr::avmNumber(independentTimelineChild->get("currentFrame"));
+                    for (int frame = 0; frame < 4; ++frame)
+                        bubble.advance(1.0 / bubble.movie->swf.fps);
+                    check(nsr::avmNumber(independentTimelineChild->get("currentFrame")) !=
+                              independentStartFrame,
+                          "Bubble Tanks playing child froze while its parent MovieClip was stopped");
                     bubbleLog.debug("bound timeline child characterId=1982 hit-test=true");
                 }
                 const auto rootValue = bubble.avm2GlobalProperty(0, "root");
@@ -3198,6 +3517,8 @@ int main(int argc, char **argv) {
                 const auto stageFrame = bubble.tick;
                 const auto statePath = QDir(repoRoot).filePath(".bubble-tanks-test.nsstate");
                 bubble.save(statePath);
+                check(bytes(statePath).size() > 4 * 1024 * 1024,
+                      "Bubble Tanks snapshot no longer exercises the large-state restore limit");
                 nsr::Session bubbleRestored;
                 bubbleRestored.restore(statePath);
                 check(bubbleRestored.paused && bubbleRestored.pauseReason == nsr::PauseReason::Game &&
