@@ -68,7 +68,7 @@ void QtDisplaySurface::setPausedOverlay(bool paused) {
 
 void QtDisplaySurface::paintEvent(QPaintEvent *) {
     QPainter painter(this);
-    painter.fillRect(rect(), QColor("#0c1019"));
+    painter.fillRect(rect(), Qt::black);
     if (frame.isNull()) {
         painter.setPen(QColor("#9facbf"));
         auto textFont = font();

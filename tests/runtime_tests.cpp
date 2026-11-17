@@ -3,6 +3,7 @@
 #include "artifact.h"
 #include "audio.h"
 #include "asset_resolver.h"
+#include "display.h"
 #include "filter.h"
 #include "library.h"
 #include "logger.h"
@@ -3186,6 +3187,20 @@ int main(int argc, char **argv) {
                   stageClipImage.pixelColor(110, 605) == QColor(Qt::black) &&
                   stageClipImage.pixelColor(10, 10) == QColor(Qt::black),
               "Stage overflow was not clipped to the fitted stage with black letterboxing");
+        {
+            nsr::QtDisplaySurface canvas;
+            QImage stageImage(400, 200, QImage::Format_ARGB32_Premultiplied);
+            stageImage.fill(QColor(240, 40, 40));
+            canvas.resize(600, 600);
+            canvas.present(stageImage);
+            canvas.show();
+            app.processEvents();
+            const auto presented = canvas.grab().toImage();
+            check(presented.pixelColor(300, 20) == QColor(Qt::black) &&
+                      presented.pixelColor(300, 300) == QColor(240, 40, 40),
+                  "Runner letterbox bars were not black around the aspect-fitted movie stage");
+            canvas.hide();
+        }
         s.open(dir + "/level-stack-root-demo.swf");
         const auto levelStackImage = s.renderFrame({650, 550});
         check(levelStackImage.pixelColor(110, 110) == QColor(240, 40, 40),
