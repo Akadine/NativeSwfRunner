@@ -1,0 +1,132 @@
+{
+  "format": "NativeSwfRunner.avm1-schema",
+  "schemaVersion": 1,
+  "swfVersion": 3,
+  "inherits": "swf2.json",
+  "actions": [
+    {
+      "opcode": 0,
+      "name": "End",
+      "introducedVersion": 3,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "terminates_during_action_decoding",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 1,
+      "name": "ReservedNoOp",
+      "introducedVersion": 3,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 45,
+      "name": "FSCommand2",
+      "introducedVersion": 3,
+      "operandSchema": "none; short-action envelope because 0x2D < 0x80",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "stop_action_block_unsupported",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 137,
+      "name": "StrictMode",
+      "introducedVersion": 3,
+      "operandSchema": [
+        "U8 flag"
+      ],
+      "operandShape": {
+        "kind": "fixed",
+        "fields": [
+          {
+            "name": "strict",
+            "encoding": "u8"
+          }
+        ]
+      },
+      "disposition": "validate_then_ignore",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 138,
+      "name": "WaitForFrame",
+      "introducedVersion": 3,
+      "operandSchema": [
+        "U16LE frame",
+        "U8 skipCount"
+      ],
+      "operandShape": {
+        "kind": "fixed",
+        "fields": [
+          {
+            "name": "frame",
+            "encoding": "u16le"
+          },
+          {
+            "name": "skipCount",
+            "encoding": "u8"
+          }
+        ]
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 139,
+      "name": "SetTarget",
+      "introducedVersion": 3,
+      "operandSchema": [
+        "CSTRING target"
+      ],
+      "operandShape": {
+        "kind": "fixed",
+        "fields": [
+          {
+            "name": "target",
+            "encoding": "cstring"
+          }
+        ]
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 140,
+      "name": "GotoLabel",
+      "introducedVersion": 3,
+      "operandSchema": [
+        "CSTRING label"
+      ],
+      "operandShape": {
+        "kind": "fixed",
+        "fields": [
+          {
+            "name": "label",
+            "encoding": "cstring"
+          }
+        ]
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    }
+  ]
+}

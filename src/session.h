@@ -5,8 +5,14 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QImage>
+#include <QPointF>
+#include <QRectF>
+#include <QSet>
+#include <array>
 #include <chrono>
 #include <deque>
+#include <optional>
+#include <vector>
 namespace nsr {
 struct InputEvent {
     QString type;
@@ -16,12 +22,35 @@ struct InputEvent {
     int modifiers = 0;
 };
 enum class PauseReason { Startup, Runner, Game, Unsupported };
+/** Optional counters used by the deterministic benchmark path. */
+struct SessionExecutionMetrics {
+    /** Enable counter updates; disabled during ordinary playback. */
+    bool enabled = false;
+    /** Count frame-clock iterations actually entered by Session::advance. */
+    uint64_t simulationTicks = 0;
+    /** Count validated AVM1 records that reached runtime dispatch. */
+    uint64_t avm1ActionDispatches = 0;
+    /** Timeline refresh cost is measured only while execution metrics are enabled. */
+    uint64_t timelineRefreshNanoseconds = 0;
+    uint64_t timelineRefreshCalls = 0;
+    uint64_t fullTimelineRefreshNanoseconds = 0;
+    uint64_t subtreeTimelineRefreshNanoseconds = 0;
+    uint64_t rootNavigationRefreshNanoseconds = 0;
+    uint64_t rootNavigationRefreshCalls = 0;
+    /** Per-opcode costs are collected only with NSR_PROFILE_AVM1_OPCODE_COSTS. */
+    std::array<uint64_t, 256> avm1OpcodeNanoseconds{};
+    std::array<uint64_t, 256> avm1OpcodeSamples{};
+};
 class Session {
   public:
     std::unique_ptr<Movie> movie;
     std::unique_ptr<NativeCompiler> compiler;
     CompileResult compilation;
     uint64_t tick = 0;
+    uint64_t renderRevision = 0;
+    /** Monotonic count of simulation frame-clock iterations for worker pacing. */
+    uint64_t simulationFrameSequence = 0;
+    SessionExecutionMetrics metrics;
     double speed = 1;
     QSize resolution{650, 550};
     bool paused = true, playable = false;
@@ -31,16 +60,30 @@ class Session {
     bool focused = true;
     std::chrono::steady_clock::time_point executionStart{};
     bool pointerPressed = false;
+    AvmObjectPtr avm1DraggedObject;
+    QPointF pointerStagePosition;
+    QPointF dragOffset;
+    bool hasPointerStagePosition = false;
+    bool dragConstrained = false;
+    QRectF dragBounds;
     uint16_t pointerButtonTarget = 0;
+    QString pointerButtonParentPath;
     uint16_t pressedButtonTarget = 0;
+    QString pressedButtonParentPath;
     PauseReason pauseReason = PauseReason::Startup;
     // Stable capability label used by the launcher, worker protocol, and
     // external corpus scanner. It distinguishes a usable runtime from a
     // renderable timeline that cannot execute gameplay.
     QString capabilityState() const;
-    void open(const QString &path);
+    void open(const QString &path, bool compileNative = true);
     void close();
-    QImage renderFrame(QSize size, int asset = -1) const;
+    /** Enable execution counters on this session and its AVM2 runtimes. */
+    void setExecutionMetricsEnabled(bool enabled);
+    /** Return interpreted ABC opcode dispatches across session runtimes. */
+    uint64_t avm2InstructionDispatchCount() const;
+    QImage renderFrame(QSize size, int asset = -1,
+                       bool transparentBackground = false,
+                       unsigned levelDepth = 0) const;
     void advance(double seconds);
     bool gotoLabel(const QString &label, bool play = false);
     void enqueueInput(InputEvent event) {
@@ -69,6 +112,8 @@ class Session {
     }
     void setFocus(bool value) {
         focused = value;
+        if (!focused)
+            avm1PressedKeys.clear();
     }
     void save(const QString &path) const;
     void restore(const QString &path);
@@ -80,19 +125,71 @@ class Session {
     std::optional<long long> firstOpcodeLookupMs() const;
     // Execute the portable subset of AVM1 records used by frame, clip, and
     // button actions. Event binding supplies the record group at dispatch time.
-    bool executeActionRecords(const QVector<ActionRecord> &records);
+    bool executeActionRecords(const QVector<ActionRecord> &records,
+                              std::vector<QString> inheritedConstantPool = {},
+                              AvmObjectPtr target = {},
+                              std::vector<AvmValue> *sharedStack = nullptr,
+                              std::vector<AvmValue> *sharedRegisters = nullptr,
+                              std::vector<QString> *sharedConstantPool = nullptr);
     bool dispatchClipActions(uint32_t mask, int keyCode = -1);
+    bool dispatchClipActions(const QVector<ClipActionSet> &sets, uint32_t mask,
+                             int keyCode = -1, AvmObjectPtr target = {});
 
   private:
-    void refreshBoundTimeline(uint64_t frame);
+    struct Avm1LoadedLevel {
+        std::shared_ptr<Session> session;
+        AvmObjectPtr levelObject;
+        QHash<int, int> soundIds;
+        QHash<int, int> streamIds;
+    };
+    struct TimelineParentCache {
+        std::weak_ptr<AvmObject> parent;
+        uint64_t childRevision = 0;
+        QHash<QString, std::weak_ptr<AvmObject>> byInstanceKey;
+        QHash<const AvmObject *, size_t> childOrder;
+        QVector<std::weak_ptr<AvmObject>> dynamicClones;
+        QVector<std::weak_ptr<AvmObject>> fallbackChildren;
+        QVector<std::weak_ptr<AvmObject>> activeChildren;
+    };
+    bool loadAvm1Level(int level, const QString &url);
+    void unloadAvm1Level(int level);
+    void updateAvm1DraggedObject();
+    void refreshBoundTimeline(uint64_t frame, bool executeFrameScripts = true,
+                              const AvmObjectPtr &onlySubtree = {});
     bool runFrameScript(uint64_t frame);
-    void queueFrameSounds(uint64_t frame);
+    bool dispatchAvm1TimelineClipActions(uint32_t mask, int keyCode = -1);
+    uint64_t avm1ElapsedMilliseconds() const;
+    void queueFrameSounds(uint64_t frame, bool includeRootTimeline = true);
     void queueButtonSounds(uint16_t buttonId, int transition);
     double fractional = 0;
     std::deque<InputEvent> input;
     QHash<QString, AvmValue> avm1Globals;
+    QSet<int> avm1PressedKeys;
+    QHash<const AvmObject *, std::shared_ptr<TimelineParentCache>> timelineParentCaches;
+    std::vector<QHash<QString, AvmValue>> avm1LocalScopes;
+    std::vector<AvmObjectPtr> avm1WithScopes;
+    std::vector<std::optional<AvmValue>> avm1FunctionReturns;
+    bool avm1FunctionCallSucceeded = true;
+    unsigned avm1NavigationDepth = 0;
+    unsigned avm1ActionExecutionDepth = 0;
+    bool avm1DrainingDeferredRootFrameScripts = false;
+    QVector<uint64_t> avm1DeferredRootFrameScripts;
+    uint64_t avm1Clock = 0;
+    uint64_t avm1GetTimeOffsetMs = 0;
+    uint64_t avm1RandomState = 0x9e3779b97f4a7c15ULL;
+    AvmObjectPtr avm1Root;
+    AvmObjectPtr avm1ExecutionTarget;
+    QHash<QString, AvmObjectPtr> avm1TimelineInstances;
+    QSet<QString> avm1InstanceNames;
+    AvmObjectPtr avm1KeyObject;
+    AvmObjectPtr avm1MathObject;
+    QString avm1TargetPath = QStringLiteral("_root");
+    bool avm1CurrentActionIsRoot = true;
     std::vector<std::unique_ptr<Avm2Interpreter>> avm2Runtimes;
     std::vector<SoundEvent> timelineSoundEvents;
+    QHash<int, Avm1LoadedLevel> avm1LoadedLevels;
+    // A locally loaded AVM1 level can address the host movie with `_level0/:var`.
+    Session *avm1ParentSession = nullptr;
     QHash<QString, TimelineRenderOverride> timelineFrameOverrides;
     TimerScheduler timers;
     mutable uint64_t profileFrameCount = 0;

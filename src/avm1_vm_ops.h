@@ -1,0 +1,465 @@
+#pragma once
+
+#include "vm_instruction.h"
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace nsr {
+double avmNumber(const AvmValue &value);
+QString avmString(const AvmValue &value);
+
+namespace avm1vm {
+
+/**
+ * Apply AVM1 arithmetic coercion: SWF 1–6 null/undefined become zero, and SWF
+ * 1–4 also turn NaN conversions into zero. Versionless synthetic records keep
+ * the current typed behavior.
+ */
+inline double legacyNumber(const AvmValue &value, uint8_t swfVersion) {
+    if (swfVersion > 0 && swfVersion < 7 &&
+        (std::holds_alternative<std::monostate>(value) ||
+         std::holds_alternative<std::nullptr_t>(value)))
+        return 0.;
+    const auto number = avmNumber(value);
+    return swfVersion > 0 && swfVersion < 5 && std::isnan(number) ? 0. : number;
+}
+
+/** Convert an AVM1 integer operand with its source SWF version's coercion. */
+inline int32_t toInt32(const AvmValue &value, uint8_t swfVersion) {
+    const auto number = legacyNumber(value, swfVersion);
+    if (!std::isfinite(number) || number == 0.)
+        return 0;
+    constexpr double modulus = 4294967296.;
+    auto wrapped = std::fmod(std::trunc(number), modulus);
+    if (wrapped < 0.)
+        wrapped += modulus;
+    const auto unsignedValue = uint32_t(wrapped);
+    const auto signedValue = unsignedValue < 0x80000000u
+                                 ? int64_t(unsignedValue)
+                                 : int64_t(unsignedValue) - int64_t(0x100000000ull);
+    return int32_t(signedValue);
+}
+
+/** Preserve the lack of a Boolean AVM value in SWF 1–4 action results. */
+inline AvmValue booleanResult(bool value, uint8_t swfVersion) {
+    if (swfVersion > 0 && swfVersion < 5)
+        return value ? 1. : 0.;
+    return value;
+}
+
+/**
+ * Apply the AVM1 primitive conversion used by abstract comparisons and Add2.
+ * Ordinary objects stringify in this subset; user-defined valueOf/toString
+ * methods remain unsupported.
+ */
+inline AvmValue toPrimitive(const AvmValue &value) {
+    if (std::holds_alternative<AvmObjectPtr>(value))
+        return avmString(value);
+    return value;
+}
+
+/** Compare AVM1 primitives, leaving unordered numeric comparisons undefined. */
+inline std::optional<bool> abstractLess(const AvmValue &leftValue,
+                                        const AvmValue &rightValue) {
+    const auto left = toPrimitive(leftValue);
+    const auto right = toPrimitive(rightValue);
+    if (const auto leftString = std::get_if<QString>(&left);
+        leftString && std::holds_alternative<QString>(right))
+        return *leftString < std::get<QString>(right);
+    const auto lhs = avmNumber(left);
+    const auto rhs = avmNumber(right);
+    if (std::isnan(lhs) || std::isnan(rhs))
+        return {};
+    return lhs < rhs;
+}
+
+/** Apply AVM1 abstract equality to primitive and object values. */
+inline bool abstractEquals(const AvmValue &leftValue, const AvmValue &rightValue) {
+    if (const auto leftObject = std::get_if<AvmObjectPtr>(&leftValue)) {
+        if (const auto rightObject = std::get_if<AvmObjectPtr>(&rightValue))
+            return *leftObject == *rightObject;
+    }
+    if ((std::holds_alternative<std::monostate>(leftValue) &&
+         std::holds_alternative<std::nullptr_t>(rightValue)) ||
+        (std::holds_alternative<std::nullptr_t>(leftValue) &&
+         std::holds_alternative<std::monostate>(rightValue)))
+        return true;
+    if (leftValue.index() == rightValue.index()) {
+        if (std::holds_alternative<std::monostate>(leftValue) ||
+            std::holds_alternative<std::nullptr_t>(leftValue))
+            return true;
+        if (const auto left = std::get_if<bool>(&leftValue))
+            return *left == std::get<bool>(rightValue);
+        if (const auto left = std::get_if<double>(&leftValue)) {
+            const auto right = std::get<double>(rightValue);
+            return !std::isnan(*left) && !std::isnan(right) && *left == right;
+        }
+        if (const auto left = std::get_if<QString>(&leftValue))
+            return *left == std::get<QString>(rightValue);
+    }
+    if (std::holds_alternative<AvmObjectPtr>(leftValue) ||
+        std::holds_alternative<AvmObjectPtr>(rightValue))
+        return abstractEquals(toPrimitive(leftValue), toPrimitive(rightValue));
+    if (std::holds_alternative<bool>(leftValue) || std::holds_alternative<bool>(rightValue))
+        return abstractEquals(avmNumber(leftValue), avmNumber(rightValue));
+    if ((std::holds_alternative<double>(leftValue) &&
+         std::holds_alternative<QString>(rightValue)) ||
+        (std::holds_alternative<QString>(leftValue) &&
+         std::holds_alternative<double>(rightValue))) {
+        const auto left = avmNumber(leftValue);
+        const auto right = avmNumber(rightValue);
+        return !std::isnan(left) && !std::isnan(right) && left == right;
+    }
+    return false;
+}
+
+/** Apply the same-type equality used by AVM1 StrictEquals. */
+inline bool strictEquals(const AvmValue &left, const AvmValue &right) {
+    if (left.index() != right.index())
+        return false;
+    if (std::holds_alternative<std::monostate>(left) ||
+        std::holds_alternative<std::nullptr_t>(left))
+        return true;
+    if (const auto lhs = std::get_if<double>(&left)) {
+        const auto rhs = std::get<double>(right);
+        return !std::isnan(*lhs) && !std::isnan(rhs) && *lhs == rhs;
+    }
+    if (const auto lhs = std::get_if<bool>(&left))
+        return *lhs == std::get<bool>(right);
+    if (const auto lhs = std::get_if<QString>(&left))
+        return *lhs == std::get<QString>(right);
+    if (const auto lhs = std::get_if<AvmObjectPtr>(&left))
+        return *lhs == std::get<AvmObjectPtr>(right);
+    if (const auto lhs = std::get_if<AvmCallablePtr>(&left))
+        return *lhs == std::get<AvmCallablePtr>(right);
+    return false;
+}
+
+/** Evaluate one supported AVM1 unary action using runtime object classification. */
+template <typename IsMovieClip>
+inline AvmValue evaluateUnary(const VmInstruction &instruction, AvmValue value,
+                              IsMovieClip &&isMovieClip) {
+    switch (instruction.sourceOpcode) {
+    case 0x12: {
+        const auto number = legacyNumber(value, instruction.sourceVersion);
+        return booleanResult(std::isnan(number) || number == 0.,
+                             instruction.sourceVersion);
+    }
+    case 0x18: {
+        const auto number = avmNumber(value);
+        return std::isfinite(number) ? std::trunc(number) : 0.;
+    }
+    case 0x14:
+    case 0x31:
+        return double(avmString(value).size());
+    case 0x44:
+        if (std::holds_alternative<std::monostate>(value))
+            return QStringLiteral("undefined");
+        if (std::holds_alternative<std::nullptr_t>(value))
+            return QStringLiteral("object");
+        if (std::holds_alternative<double>(value))
+            return QStringLiteral("number");
+        if (std::holds_alternative<bool>(value))
+            return QStringLiteral("boolean");
+        if (std::holds_alternative<QString>(value))
+            return QStringLiteral("string");
+        if (const auto object = std::get_if<AvmObjectPtr>(&value))
+            return isMovieClip(*object) ? QStringLiteral("movieclip")
+                                        : QStringLiteral("object");
+        return QStringLiteral("function");
+    case 0x4a:
+        return avmNumber(value);
+    case 0x4b:
+        return avmString(value);
+    case 0x50:
+        return avmNumber(value) + 1.;
+    case 0x51:
+        return avmNumber(value) - 1.;
+    default:
+        return std::monostate{};
+    }
+}
+
+/** Evaluate one supported AVM1 binary action using AVM1's left/right order. */
+inline AvmValue evaluateBinary(const VmInstruction &instruction, AvmValue left,
+                               AvmValue right) {
+    switch (instruction.sourceOpcode) {
+    case 0x0a:
+        return legacyNumber(left, instruction.sourceVersion) +
+               legacyNumber(right, instruction.sourceVersion);
+    case 0x0b:
+        return legacyNumber(left, instruction.sourceVersion) -
+               legacyNumber(right, instruction.sourceVersion);
+    case 0x0c:
+        return legacyNumber(left, instruction.sourceVersion) *
+               legacyNumber(right, instruction.sourceVersion);
+    case 0x0d: {
+        const auto first = legacyNumber(left, instruction.sourceVersion);
+        const auto second = legacyNumber(right, instruction.sourceVersion);
+        if (second == 0. && instruction.sourceVersion > 0 &&
+            instruction.sourceVersion < 5)
+            return QStringLiteral("#ERROR#");
+        return first / second;
+    }
+    case 0x3f:
+        return std::fmod(avmNumber(left), avmNumber(right));
+    case 0x47: {
+        const auto leftValue = toPrimitive(left);
+        const auto rightValue = toPrimitive(right);
+        if (std::holds_alternative<QString>(leftValue) ||
+            std::holds_alternative<QString>(rightValue))
+            return avmString(leftValue) + avmString(rightValue);
+        return legacyNumber(leftValue, instruction.sourceVersion) +
+               legacyNumber(rightValue, instruction.sourceVersion);
+    }
+    case 0x60:
+    case 0x62: {
+        const auto lhs = uint32_t(toInt32(left, instruction.sourceVersion));
+        const auto rhs = uint32_t(toInt32(right, instruction.sourceVersion));
+        const auto bits = instruction.sourceOpcode == 0x60 ? (lhs & rhs) : (lhs ^ rhs);
+        const auto signedValue = bits < 0x80000000u
+                                     ? int64_t(bits)
+                                     : int64_t(bits) - int64_t(0x100000000ull);
+        return double(signedValue);
+    }
+    case 0x21:
+        return avmString(left) + avmString(right);
+    case 0x0e:
+    case 0x0f: {
+        const auto lhs = legacyNumber(left, instruction.sourceVersion);
+        const auto rhs = legacyNumber(right, instruction.sourceVersion);
+        return booleanResult(instruction.sourceOpcode == 0x0e ? lhs == rhs : lhs < rhs,
+                             instruction.sourceVersion);
+    }
+    case 0x10:
+    case 0x11: {
+        const auto lhs = legacyNumber(left, instruction.sourceVersion);
+        const auto rhs = legacyNumber(right, instruction.sourceVersion);
+        const bool leftTruthy = lhs != 0. && !std::isnan(lhs);
+        const bool rightTruthy = rhs != 0. && !std::isnan(rhs);
+        return booleanResult(instruction.sourceOpcode == 0x10
+                                 ? leftTruthy && rightTruthy
+                                 : leftTruthy || rightTruthy,
+                             instruction.sourceVersion);
+    }
+    case 0x13:
+        return booleanResult(avmString(left) == avmString(right),
+                             instruction.sourceVersion);
+    case 0x29:
+        return booleanResult(avmString(left) < avmString(right),
+                             instruction.sourceVersion);
+    case 0x48: {
+        const auto result = abstractLess(left, right);
+        return result ? AvmValue(*result) : AvmValue(std::monostate{});
+    }
+    case 0x49:
+        return abstractEquals(left, right);
+    case 0x66:
+        return strictEquals(left, right);
+    case 0x67: {
+        const auto result = abstractLess(right, left);
+        return result ? AvmValue(*result) : AvmValue(std::monostate{});
+    }
+    case 0x68:
+        return avmString(left) > avmString(right);
+    default:
+        return std::monostate{};
+    }
+}
+
+/** Evaluate AVM1 StringExtract while preserving its stack order and index rules. */
+inline AvmValue evaluateTernary(const VmInstruction &instruction, AvmValue sourceValue,
+                                AvmValue startValue, AvmValue countValue) {
+    if (instruction.sourceOpcode != 0x15 && instruction.sourceOpcode != 0x35)
+        return std::monostate{};
+    const auto count = toInt32(countValue, instruction.sourceVersion);
+    const auto oneBasedStart = toInt32(startValue, instruction.sourceVersion);
+    const auto source = avmString(sourceValue);
+    const auto start = std::clamp<qint64>(qint64(oneBasedStart) - 1, 0,
+                                          source.size());
+    const auto end = count < 0
+                         ? qint64(source.size())
+                         : std::min<qint64>(source.size(), start + qint64(count));
+    return source.mid(qsizetype(start), qsizetype(end - start));
+}
+
+/** Execute a lowered AVM1 value action with shared stack effects. */
+template <typename Pop, typename IsMovieClip>
+inline bool executeValueOperation(const VmInstruction &instruction,
+                                  std::vector<AvmValue> &stack, Pop &&pop,
+                                  IsMovieClip &&isMovieClip) {
+    if (instruction.source != VmSource::Avm1)
+        return false;
+    if (instruction.opcode == VmOpcode::TernaryOperation) {
+        auto result = executeVmTernaryOperation(
+            std::forward<Pop>(pop), [&](AvmValue source, AvmValue start, AvmValue count) {
+                return evaluateTernary(instruction, std::move(source),
+                                       std::move(start), std::move(count));
+            });
+        stack.push_back(std::move(result));
+        return true;
+    }
+    if (instruction.opcode != VmOpcode::UnaryOperation &&
+        instruction.opcode != VmOpcode::BinaryOperation)
+        return false;
+    const auto evaluateUnaryWithHost = [&](const VmInstruction &lowered,
+                                           AvmValue value) {
+        return evaluateUnary(lowered, std::move(value), isMovieClip);
+    };
+    return executeVmValueOperation(instruction, stack, std::forward<Pop>(pop),
+                                   evaluateUnaryWithHost, evaluateBinary);
+}
+
+template <typename Pop>
+inline bool executeValueOperation(const VmInstruction &instruction,
+                                  std::vector<AvmValue> &stack, Pop &&pop) {
+    return executeValueOperation(instruction, stack, std::forward<Pop>(pop),
+                                 [](const AvmObjectPtr &) { return false; });
+}
+
+/** Lower and execute a source-specific fallback action through the same policy path. */
+template <typename Pop, typename IsMovieClip>
+inline bool executeValueOperation(uint8_t sourceOpcode, uint8_t sourceVersion,
+                                  uint32_t sourceOffset,
+                                  std::vector<AvmValue> &stack, Pop &&pop,
+                                  IsMovieClip &&isMovieClip) {
+    return executeValueOperation(
+        lowerAvm1Action(sourceOpcode, sourceVersion, sourceOffset), stack,
+        std::forward<Pop>(pop), std::forward<IsMovieClip>(isMovieClip));
+}
+
+template <typename Pop>
+inline bool executeValueOperation(uint8_t sourceOpcode, uint8_t sourceVersion,
+                                  uint32_t sourceOffset,
+                                  std::vector<AvmValue> &stack, Pop &&pop) {
+    return executeValueOperation(
+        lowerAvm1Action(sourceOpcode, sourceVersion, sourceOffset), stack,
+        std::forward<Pop>(pop));
+}
+
+/** Execute AVM1 variable stack effects while the runtime owns name resolution. */
+template <typename Pop, typename LoadVariable, typename StoreVariable>
+inline bool executeVariableOperation(const VmInstruction &instruction,
+                                     std::vector<AvmValue> &stack, Pop &&pop,
+                                     LoadVariable &&loadVariable,
+                                     StoreVariable &&storeVariable) {
+    if (instruction.source != VmSource::Avm1)
+        return false;
+    if (instruction.opcode == VmOpcode::LoadVariable) {
+        auto name = avmString(pop());
+        stack.push_back(loadVariable(name));
+        return true;
+    }
+    if (instruction.opcode == VmOpcode::StoreVariable) {
+        auto value = pop();
+        auto name = avmString(pop());
+        storeVariable(name, value);
+        return true;
+    }
+    return false;
+}
+
+/** Execute AVM1 member stack effects while the runtime owns object behavior. */
+template <typename Pop, typename GetMember, typename SetMember>
+inline bool executeMemberOperation(const VmInstruction &instruction,
+                                   std::vector<AvmValue> &stack, Pop &&pop,
+                                   GetMember &&getMember,
+                                   SetMember &&setMember) {
+    if (instruction.source != VmSource::Avm1)
+        return false;
+    return nsr::executeVmMemberOperation(
+        instruction, stack, std::forward<Pop>(pop),
+        [](const AvmValue &value) { return avmString(value); },
+        std::forward<GetMember>(getMember), std::forward<SetMember>(setMember));
+}
+
+/** Store the stack top in an AVM1 register without consuming it. */
+template <typename Registers>
+inline bool executeRegisterOperation(const VmInstruction &instruction,
+                                     const std::vector<AvmValue> &stack,
+                                     Registers &registers) {
+    if (instruction.source != VmSource::Avm1 ||
+        instruction.opcode != VmOpcode::StoreRegister)
+        return false;
+    if (stack.empty() || instruction.immediate >= registers.size())
+        return false;
+    registers[instruction.immediate] = stack.back();
+    return true;
+}
+
+/** Pop the AVM1 random bound, push its result, and delegate PRNG state to the host. */
+template <typename Pop, typename Generate>
+inline bool executeRandomNumberOperation(const VmInstruction &instruction,
+                                         std::vector<AvmValue> &stack, Pop &&pop,
+                                         Generate &&generate) {
+    if (instruction.source != VmSource::Avm1 ||
+        instruction.opcode != VmOpcode::RandomNumberOperation)
+        return false;
+    const auto maximum = avmNumber(pop());
+    stack.push_back(generate(maximum));
+    return true;
+}
+
+/** Replace an AVM1 constant pool with strings decoded by the action front end. */
+inline bool executeConstantPoolOperation(const VmInstruction &instruction,
+                                         std::vector<QString> &constantPool) {
+    if (instruction.source != VmSource::Avm1 ||
+        instruction.opcode != VmOpcode::LoadConstantPool)
+        return false;
+    constantPool.clear();
+    constantPool.reserve(instruction.operands.size());
+    for (const auto &operand : instruction.operands) {
+        if (operand.kind != VmOperandKind::Literal) {
+            constantPool.clear();
+            return false;
+        }
+        const auto value = std::get_if<QString>(&operand.literal);
+        if (!value) {
+            constantPool.clear();
+            return false;
+        }
+        constantPool.push_back(*value);
+    }
+    return true;
+}
+
+/** Execute AVM1 counted array/object initializers with shared operand order. */
+template <typename Pop, typename NormalizeCount, typename Underflow,
+          typename Create, typename SetElement, typename SetProperty, typename Finish>
+inline bool executeLiteralInitializer(
+    const VmInstruction &instruction, std::vector<AvmValue> &stack, Pop &&pop,
+    NormalizeCount &&normalizeCount, Underflow &&underflow, Create &&create,
+    SetElement &&setElement, SetProperty &&setProperty, Finish &&finish) {
+    if (instruction.source != VmSource::Avm1 ||
+        (instruction.opcode != VmOpcode::InitArray &&
+         instruction.opcode != VmOpcode::InitObject))
+        return false;
+    const bool isArray = instruction.opcode == VmOpcode::InitArray;
+    const auto count = normalizeCount(pop());
+    if (!count) {
+        stack.emplace_back(std::monostate{});
+        return true;
+    }
+    if ((isArray && *count > stack.size()) ||
+        (!isArray && *count > stack.size() / 2)) {
+        underflow();
+        return true;
+    }
+    auto target = create(instruction);
+    if (isArray) {
+        for (uint32_t index = 0; index < *count; ++index)
+            setElement(target, index, pop());
+    } else {
+        for (uint32_t index = 0; index < *count; ++index) {
+            auto value = pop();
+            auto name = pop();
+            setProperty(target, index, std::move(name), std::move(value));
+        }
+    }
+    stack.push_back(finish(std::move(target), *count, isArray));
+    return true;
+}
+
+} // namespace avm1vm
+} // namespace nsr

@@ -1,13 +1,19 @@
 #include "worker_client.h"
+#include "logger.h"
 
 #include <QCoreApplication>
 #include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <algorithm>
+#include <cmath>
 
 namespace nsr {
 
 WorkerClient::WorkerClient() {
+    QObject::connect(&process, &QProcess::readyReadStandardError, [this] {
+        drainStandardError();
+    });
     QObject::connect(&process, &QProcess::readyReadStandardOutput, [this] {
         pending += process.readAllStandardOutput();
         while (!pending.isEmpty()) {
@@ -25,6 +31,7 @@ WorkerClient::WorkerClient() {
                     return;
                 const auto image = QImage::fromData(pending.mid(newline + 1, length), "PNG");
                 pending.remove(0, newline + 1 + length);
+                renderInFlight = false;
                 if (!image.isNull() && frameHandler)
                     frameHandler(image, pendingTick);
                 continue;
@@ -51,11 +58,32 @@ WorkerClient::WorkerClient() {
                                   .toJson(QJsonDocument::Compact));
                 process.write("\n");
             }
-            if (type == "frame") {
+            if (type == "advanced") {
                 bool ok = false;
                 pendingTick = object["tick"].toString().toULongLong(&ok);
                 if (!ok)
                     pendingTick = 0;
+                const auto simulationFrames =
+                    object["simulationFrameSequence"].toString().toULongLong(&ok);
+                if (ok) {
+                    if (simulationFrames > lastSimulationFrameSequence)
+                        renderAfterSimulationStep = true;
+                    lastSimulationFrameSequence = simulationFrames;
+                }
+                tickInFlight = false;
+                if (statusHandler)
+                    statusHandler(QStringLiteral("advanced:%1:%2")
+                                      .arg(pendingTick)
+                                      .arg(object["paused"].toBool() ? 1 : 0));
+            } else if (type == "frame") {
+                bool ok = false;
+                pendingTick = object["tick"].toString().toULongLong(&ok);
+                if (!ok)
+                    pendingTick = 0;
+                lastSimulationFrameSequence =
+                    object["simulationFrameSequence"].toString().toULongLong(&ok);
+                if (!ok)
+                    lastSimulationFrameSequence = 0;
             } else if (type == "sound" && soundHandler) {
                 soundHandler(object);
             } else if (statusHandler)
@@ -78,18 +106,60 @@ WorkerClient::~WorkerClient() {
     stop();
 }
 
+void WorkerClient::drainStandardError() {
+    const auto bytes = process.readAllStandardError();
+    if (!captureStandardError)
+        return;
+    pendingStandardError += bytes;
+    while (true) {
+        const auto newline = pendingStandardError.indexOf('\n');
+        if (newline < 0)
+            break;
+        const auto line = pendingStandardError.left(newline).trimmed();
+        pendingStandardError.remove(0, newline + 1);
+        if (!line.isEmpty()) {
+            if (qEnvironmentVariableIsSet("NSR_TRACE_WORKER_TIMING") &&
+                line.startsWith("[INFO] [worker.timing]"))
+                Logger::global().scoped("worker.timing").info(line.toStdString());
+            else
+                Logger::global().scoped("worker.stderr").debug(line.toStdString());
+        }
+    }
+    if (pendingStandardError.size() > 64 * 1024) {
+        Logger::global().scoped("worker.stderr").debug(
+            pendingStandardError.left(4096).toStdString());
+        pendingStandardError.clear();
+    }
+}
+
 void WorkerClient::start(const QString &workerExecutable, const QString &swfPath,
-                         FrameHandler frame, StatusHandler status, SoundHandler sound) {
+                         FrameHandler frame, StatusHandler status, SoundHandler sound,
+                         bool compileNative) {
     stop();
     frameHandler = std::move(frame);
     statusHandler = std::move(status);
     soundHandler = std::move(sound);
     this->workerExecutable = workerExecutable;
     this->swfPath = swfPath;
+    this->compileNative = compileNative;
     exitedUnexpectedly = false;
     pending.clear();
+    pendingStandardError.clear();
+    captureStandardError = qEnvironmentVariableIsSet("NSR_TRACE_INPUT") ||
+                           qEnvironmentVariableIsSet("NSR_TRACE_WORKER_TIMING");
     pendingTick = 0;
-    process.start(workerExecutable, {"--worker", swfPath});
+    lastSimulationFrameSequence = 0;
+    tickInFlight = false;
+    renderInFlight = false;
+    renderRequested = false;
+    pendingTickSeconds = 0.;
+    pendingTickSpeed = 1.;
+    pendingTickFrameRate = 12.;
+    renderAfterSimulationStep = false;
+    QStringList arguments{"--worker", swfPath};
+    if (!compileNative)
+        arguments.push_back("-nocompile");
+    process.start(workerExecutable, arguments);
 }
 
 void WorkerClient::restart() {
@@ -98,7 +168,8 @@ void WorkerClient::restart() {
     auto frame = frameHandler;
     auto status = statusHandler;
     auto sound = soundHandler;
-    start(workerExecutable, swfPath, std::move(frame), std::move(status), std::move(sound));
+    start(workerExecutable, swfPath, std::move(frame), std::move(status), std::move(sound),
+          compileNative);
 }
 
 void WorkerClient::send(const QJsonObject &command) {
@@ -106,6 +177,48 @@ void WorkerClient::send(const QJsonObject &command) {
         return;
     process.write(QJsonDocument(command).toJson(QJsonDocument::Compact));
     process.write("\n");
+}
+
+void WorkerClient::advance(double seconds, double speed, double frameRate) {
+    if (!running() || !std::isfinite(seconds) || seconds <= 0.)
+        return;
+    pendingTickSeconds += seconds;
+    pendingTickSpeed = speed;
+    pendingTickFrameRate = std::max(1., frameRate);
+}
+
+void WorkerClient::requestRender() {
+    renderRequested = true;
+}
+
+bool WorkerClient::dispatchIfIdle() {
+    if (!running() || tickInFlight || renderInFlight)
+        return false;
+    const auto frameInterval = workerSimulationStepSeconds(
+        pendingTickSeconds, pendingTickFrameRate, pendingTickSpeed);
+    const bool simulationFrameDue = frameInterval > 0. &&
+                                    pendingTickSeconds + 1e-9 >= frameInterval;
+    // Run all elapsed simulation time before presenting its latest state.
+    // Session::advance iterates every movie frame in the batch, so scripts and
+    // collision checks still run for intermediate frames even when they are not
+    // individually rendered. This mirrors Flash's frame skipping under load.
+    if (simulationFrameDue) {
+        const auto step = workerCatchUpStepSeconds(pendingTickSeconds);
+        pendingTickSeconds -= step;
+        renderAfterSimulationStep = false;
+        renderRequested = false;
+        tickInFlight = true;
+        send({{"command", "tick"}, {"seconds", step}, {"speed", pendingTickSpeed}});
+        return false;
+    }
+    if (renderAfterSimulationStep || renderRequested) {
+        renderRequested = false;
+        renderAfterSimulationStep = false;
+        renderInFlight = true;
+        send({{"command", "render"}});
+        return true;
+    }
+    return false;
 }
 
 void WorkerClient::stop() {
@@ -122,6 +235,14 @@ void WorkerClient::stop() {
     soundHandler = {};
     pending.clear();
     exitedUnexpectedly = false;
+    tickInFlight = false;
+    renderInFlight = false;
+    renderRequested = false;
+    renderAfterSimulationStep = false;
+    pendingTickSeconds = 0.;
+    pendingTickSpeed = 1.;
+    pendingTickFrameRate = 12.;
+    lastSimulationFrameSequence = 0;
 }
 
 bool WorkerClient::running() const {

@@ -1,0 +1,526 @@
+{
+  "format": "NativeSwfRunner.avm1-schema",
+  "schemaVersion": 1,
+  "swfVersion": 5,
+  "inherits": "swf4.json",
+  "actions": [
+    {
+      "opcode": 58,
+      "name": "Delete",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "stop_action_block_unsupported",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 59,
+      "name": "Delete2",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 60,
+      "name": "DefineLocal",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 61,
+      "name": "CallFunction",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 62,
+      "name": "Return",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 63,
+      "name": "Modulo",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 64,
+      "name": "NewObject",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 65,
+      "name": "DefineLocal2",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 66,
+      "name": "InitArray",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 67,
+      "name": "InitObject",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 68,
+      "name": "TypeOf",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 69,
+      "name": "TargetPath",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "stop_action_block_unsupported",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 70,
+      "name": "Enumerate",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 71,
+      "name": "Add2",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 72,
+      "name": "Less2",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 73,
+      "name": "Equals2",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 74,
+      "name": "ToNumber",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 75,
+      "name": "ToString",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 76,
+      "name": "PushDuplicate",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 77,
+      "name": "StackSwap",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 78,
+      "name": "GetMember",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 79,
+      "name": "SetMember",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 80,
+      "name": "Increment",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 81,
+      "name": "Decrement",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 82,
+      "name": "CallMethod",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 83,
+      "name": "NewMethod",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "stop_action_block_unsupported",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 96,
+      "name": "BitAnd",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 97,
+      "name": "BitOr",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "stop_action_block_unsupported",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 98,
+      "name": "BitXor",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 99,
+      "name": "BitLShift",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "stop_action_block_unsupported",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 100,
+      "name": "BitRShift",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "stop_action_block_unsupported",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 101,
+      "name": "BitURShift",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "stop_action_block_unsupported",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 135,
+      "name": "StoreRegister",
+      "introducedVersion": 5,
+      "operandSchema": [
+        "U8 register"
+      ],
+      "operandShape": {
+        "kind": "fixed",
+        "fields": [
+          {
+            "name": "register",
+            "encoding": "u8"
+          }
+        ]
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 136,
+      "name": "ConstantPool",
+      "introducedVersion": 5,
+      "operandSchema": [
+        "U16LE count",
+        "count * CSTRING value"
+      ],
+      "operandShape": {
+        "kind": "counted",
+        "count": {
+          "name": "constantCount",
+          "encoding": "u16le"
+        },
+        "item": {
+          "encoding": "cstring"
+        }
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 148,
+      "name": "With",
+      "introducedVersion": 5,
+      "operandSchema": "U16LE codeSize; require payload end here; then codeSize body bytes follow ActionLength",
+      "operandShape": {
+        "kind": "extended-body",
+        "metadataFields": [
+          {
+            "name": "codeSize",
+            "encoding": "u16le"
+          }
+        ],
+        "body": {
+          "lengthFrom": "codeSize",
+          "outsideActionLength": true
+        }
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "with",
+      "available": true
+    },
+    {
+      "opcode": 155,
+      "name": "DefineFunction",
+      "introducedVersion": 5,
+      "operandSchema": "CSTRING functionName; U16LE parameterCount; repeat parameterCount times (CSTRING parameterName); U16LE codeSize; body follows ActionLength",
+      "operandShape": {
+        "kind": "extended-body",
+        "metadataFields": [
+          {
+            "name": "functionName",
+            "encoding": "cstring"
+          },
+          {
+            "name": "parameterCount",
+            "encoding": "u16le"
+          },
+          {
+            "name": "parameters",
+            "encoding": "repeated",
+            "countFrom": "parameterCount",
+            "item": {
+              "encoding": "cstring"
+            }
+          },
+          {
+            "name": "codeSize",
+            "encoding": "u16le"
+          }
+        ],
+        "body": {
+          "lengthFrom": "codeSize",
+          "outsideActionLength": true
+        }
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "define-function",
+      "available": true
+    }
+  ]
+}

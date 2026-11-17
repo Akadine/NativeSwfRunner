@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QImage>
+#include <QTimer>
 #include <QWidget>
 #include <functional>
 
@@ -15,6 +16,8 @@ class DisplaySurface {
     virtual void present(const QImage &frame) = 0;
     virtual void showMessage(const QString &message) = 0;
     virtual void setInputHandler(std::function<void(const QString &, int, int, bool)> handler) = 0;
+    virtual void setFocusHandler(std::function<void(bool)> handler) = 0;
+    virtual QPoint framePoint(const QPoint &widgetPoint) const = 0;
 };
 
 class QtDisplaySurface final : public QWidget, public DisplaySurface {
@@ -22,8 +25,10 @@ class QtDisplaySurface final : public QWidget, public DisplaySurface {
     explicit QtDisplaySurface(QWidget *parent = nullptr);
     void present(const QImage &frame) override;
     void showMessage(const QString &message) override;
+    void setPausedOverlay(bool paused);
     void setInputHandler(std::function<void(const QString &, int, int, bool)> handler) override;
-    QPoint framePoint(const QPoint &widgetPoint) const;
+    void setFocusHandler(std::function<void(bool)> handler) override;
+    QPoint framePoint(const QPoint &widgetPoint) const override;
 
   protected:
     void paintEvent(QPaintEvent *) override;
@@ -32,11 +37,18 @@ class QtDisplaySurface final : public QWidget, public DisplaySurface {
     void mouseMoveEvent(QMouseEvent *) override;
     void keyPressEvent(QKeyEvent *) override;
     void keyReleaseEvent(QKeyEvent *) override;
+    void focusInEvent(QFocusEvent *) override;
+    void focusOutEvent(QFocusEvent *) override;
 
   private:
     QImage frame;
     QString message = "Open a SWF to begin";
+    bool pausedOverlay = false;
     std::function<void(const QString &, int, int, bool)> inputHandler;
+    std::function<void(bool)> focusHandler;
+    QTimer mouseMoveThrottle;
+    QPoint pendingMouseMove;
+    bool hasPendingMouseMove = false;
 };
 
 } // namespace nsr

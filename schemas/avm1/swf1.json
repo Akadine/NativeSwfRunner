@@ -1,0 +1,118 @@
+{
+  "format": "NativeSwfRunner.avm1-schema",
+  "schemaVersion": 1,
+  "swfVersion": 1,
+  "inherits": null,
+  "actions": [
+    {
+      "opcode": 4,
+      "name": "NextFrame",
+      "introducedVersion": 1,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 5,
+      "name": "PreviousFrame",
+      "introducedVersion": 1,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 6,
+      "name": "Play",
+      "introducedVersion": 1,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 7,
+      "name": "Stop",
+      "introducedVersion": 1,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 8,
+      "name": "ToggleQuality",
+      "introducedVersion": 1,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "ignore_and_continue",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 129,
+      "name": "GotoFrame",
+      "introducedVersion": 1,
+      "operandSchema": [
+        "U16LE frame"
+      ],
+      "operandShape": {
+        "kind": "fixed",
+        "fields": [
+          {
+            "name": "frame",
+            "encoding": "u16le"
+          }
+        ]
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 131,
+      "name": "GetURL",
+      "introducedVersion": 1,
+      "operandSchema": [
+        "CSTRING url",
+        "CSTRING target"
+      ],
+      "operandShape": {
+        "kind": "fixed",
+        "fields": [
+          {
+            "name": "url",
+            "encoding": "cstring"
+          },
+          {
+            "name": "target",
+            "encoding": "cstring"
+          }
+        ]
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    }
+  ]
+}

@@ -10,9 +10,11 @@
 #include <QFile>
 #include <QCryptographicHash>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTextStream>
+#include <QElapsedTimer>
 #include <algorithm>
 
 namespace nsr {
@@ -32,22 +34,44 @@ static void sendFrame(const QByteArray &png) {
 }
 
 static void sendSoundEvents(QTextStream &out, Session &session) {
-    for (const auto &event : session.takeSoundEvents())
+    for (const auto &event : session.takeSoundEvents()) {
+        QJsonArray positions, leftLevels, rightLevels;
+        for (const auto value : event.envelopePositions44)
+            positions.append(double(value));
+        for (const auto value : event.envelopeLeftLevels)
+            leftLevels.append(int(value));
+        for (const auto value : event.envelopeRightLevels)
+            rightLevels.append(int(value));
         reply(out, {{"type", "sound"},
                     {"action", event.action},
                     {"asset", int(event.assetId)},
                     {"stream", event.stream},
                     {"position", event.position},
                     {"volume", event.volume},
-                    {"pan", event.pan}});
+                    {"pan", event.pan},
+                    {"syncNoMultiple", event.syncNoMultiple},
+                    {"hasInPoint", event.hasInPoint},
+                    {"inPoint", double(event.inPoint)},
+                    {"hasOutPoint", event.hasOutPoint},
+                    {"outPoint", double(event.outPoint)},
+                    {"hasLoops", event.hasLoops},
+                    {"loopCount", int(event.loopCount)},
+                    {"envelopePositions44", positions},
+                    {"envelopeLeftLevels", leftLevels},
+                    {"envelopeRightLevels", rightLevels}});
+    }
 }
 
-int runWorker(int argc, char **argv) {
+int runWorker(int argc, char **argv, bool compileNative) {
     if (argc < 3)
         return 2;
     try {
         auto logger = Logger::global();
-        logger.setMinimum(LogLevel::Debug);
+        const auto configuredLogLevel = qEnvironmentVariable("NSR_LOG_LEVEL").trimmed();
+        logger.setMinimum(configuredLogLevel.compare(QStringLiteral("info"),
+                                                       Qt::CaseInsensitive) == 0
+                              ? LogLevel::Info
+                              : LogLevel::Debug);
         logger.setSink([](const LogRecord &record) {
             QTextStream error(stderr);
             error << '[' << logLevelName(record.level) << ']';
@@ -70,9 +94,41 @@ int runWorker(int argc, char **argv) {
                 fail("The runnable's original SWF has changed.");
         }
         Session session;
-        session.open(sourcePath);
+        session.open(sourcePath, compileNative);
         const auto artifact = GameArtifactManager().inspect(sourcePath);
         QTextStream in(stdin), out(stdout);
+        const bool traceTiming = qEnvironmentVariableIsSet("NSR_TRACE_WORKER_TIMING");
+        QElapsedTimer timingWindow;
+        timingWindow.start();
+        quint64 timingFrames = 0;
+        quint64 timingTicks = 0;
+        quint64 timingRenders = 0;
+        qint64 timingTickUs = 0;
+        qint64 timingMaxTickUs = 0;
+        qint64 timingRenderUs = 0;
+        qint64 timingMaxRenderUs = 0;
+        const auto reportTiming = [&] {
+            if (!traceTiming || timingWindow.elapsed() < 1000)
+                return;
+            const auto elapsedMs = timingWindow.restart();
+            const auto simFps = elapsedMs > 0 ? timingFrames * 1000. / elapsedMs : 0.;
+            const auto renderFps = elapsedMs > 0 ? timingRenders * 1000. / elapsedMs : 0.;
+            logger.scoped("worker.timing").info(
+                QString("window_ms=%1 frames=%2 sim_fps=%3 ticks=%4 tick_avg_ms=%5 "
+                        "tick_max_ms=%6 renders=%7 render_fps=%8 render_avg_ms=%9 "
+                        "render_max_ms=%10 frames_per_render=%11")
+                    .arg(elapsedMs).arg(timingFrames).arg(simFps, 0, 'f', 1)
+                    .arg(timingTicks)
+                    .arg(timingTicks ? timingTickUs / (1000. * timingTicks) : 0., 0, 'f', 3)
+                    .arg(timingMaxTickUs / 1000., 0, 'f', 3)
+                    .arg(timingRenders).arg(renderFps, 0, 'f', 1)
+                    .arg(timingRenders ? timingRenderUs / (1000. * timingRenders) : 0., 0, 'f', 3)
+                    .arg(timingMaxRenderUs / 1000., 0, 'f', 3)
+                    .arg(timingRenders ? double(timingFrames) / timingRenders : 0., 0, 'f', 2)
+                    .toStdString());
+            timingFrames = timingTicks = timingRenders = 0;
+            timingTickUs = timingMaxTickUs = timingRenderUs = timingMaxRenderUs = 0;
+        };
         reply(out, {{"type", "ready"},
                     {"protocol", 2},
                     {"frames", "png-binary"},
@@ -88,7 +144,9 @@ int runWorker(int argc, char **argv) {
             QBuffer buffer(&encoded);
             buffer.open(QIODevice::WriteOnly);
             image.save(&buffer, "PNG");
-            reply(out, {{"type", "frame"}, {"tick", QString::number(session.tick)}});
+            reply(out, {{"type", "frame"}, {"tick", QString::number(session.tick)},
+                        {"simulationFrameSequence",
+                         QString::number(session.simulationFrameSequence)}});
             sendFrame(encoded);
         };
         QString line;
@@ -113,12 +171,41 @@ int runWorker(int argc, char **argv) {
                     continue;
                 }
                 reply(out, {{"type", "negotiated"}, {"frames", "png-binary"}});
+                renderFrame();
+                sendSoundEvents(out, session);
                 continue;
             }
             if (name == "tick") {
+                if (command.contains("speed"))
+                    session.speed = std::clamp(command["speed"].toDouble(session.speed),
+                                               .05, 100.);
+                const auto previousFrame = session.simulationFrameSequence;
+                QElapsedTimer operationTimer;
+                operationTimer.start();
                 session.advance(command["seconds"].toDouble());
-                renderFrame();
+                const auto elapsedUs = operationTimer.nsecsElapsed() / 1000;
+                ++timingTicks;
+                timingFrames += session.simulationFrameSequence - previousFrame;
+                timingTickUs += elapsedUs;
+                timingMaxTickUs = std::max(timingMaxTickUs, elapsedUs);
+                reply(out, {{"type", "advanced"},
+                            {"tick", QString::number(session.tick)},
+                            {"simulationFrameSequence",
+                             QString::number(session.simulationFrameSequence)},
+                            {"paused", session.paused}});
                 sendSoundEvents(out, session);
+                reportTiming();
+                continue;
+            }
+            if (name == "render") {
+                QElapsedTimer operationTimer;
+                operationTimer.start();
+                renderFrame();
+                const auto elapsedUs = operationTimer.nsecsElapsed() / 1000;
+                ++timingRenders;
+                timingRenderUs += elapsedUs;
+                timingMaxRenderUs = std::max(timingMaxRenderUs, elapsedUs);
+                reportTiming();
                 continue;
             }
             if (name == "pause") {
@@ -159,10 +246,17 @@ int runWorker(int argc, char **argv) {
                 continue;
             }
             if (name == "input") {
-                session.enqueueInput({command["event"].toString(), command["x"].toInt(),
+                const auto event = command["event"].toString();
+                session.enqueueInput({event, command["x"].toInt(),
                                       command["y"].toInt(), command["pressed"].toBool(),
                                       command["modifiers"].toInt()});
-                reply(out, {{"type", "input-accepted"}});
+                // Adobe dispatches a button transition's action list after
+                // the state change. Consume input on arrival instead of
+                // leaving it behind the next movie-frame timer tick.
+                session.advance(0.);
+                sendSoundEvents(out, session);
+                if (event != "mousemove")
+                    reply(out, {{"type", "input-accepted"}});
                 continue;
             }
             if (name == "save") {

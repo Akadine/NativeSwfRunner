@@ -1,4 +1,5 @@
 #include "avm2.h"
+#include "avm1_vm_ops.h"
 #include "artifact.h"
 #include "audio.h"
 #include "asset_resolver.h"
@@ -8,6 +9,8 @@
 #include "reader.h"
 #include "session.h"
 #include "timer.h"
+#include "vm_instruction.h"
+#include "worker_client.h"
 #include <QApplication>
 #include <QCryptographicHash>
 #include <QDir>
@@ -16,10 +19,55 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <iostream>
+#include <limits>
+#include <thread>
+#include <utility>
+
+static std::atomic_uint64_t runtimeAssertions{0};
+
+class RuntimeProgress final {
+public:
+    RuntimeProgress()
+        : started(std::chrono::steady_clock::now()), reporter([this] { report(); }) {}
+
+    ~RuntimeProgress() {
+        stopped.store(true, std::memory_order_relaxed);
+        if (reporter.joinable())
+            reporter.join();
+        print(true);
+    }
+
+private:
+    void report() {
+        while (!stopped.load(std::memory_order_relaxed)) {
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+            if (!stopped.load(std::memory_order_relaxed))
+                print(false);
+        }
+    }
+
+    void print(bool final) const {
+        const auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::steady_clock::now() - started).count();
+        const auto minutes = elapsed / 60;
+        const auto seconds = elapsed % 60;
+        std::cout << '\r' << (final ? "[runtime-tests done] " : "[runtime-tests] ")
+                  << runtimeAssertions.load(std::memory_order_relaxed)
+                  << " assertions passed · " << minutes << ':' << (seconds < 10 ? "0" : "")
+                  << seconds << " elapsed" << (final ? '\n' : ' ') << std::flush;
+    }
+
+    std::chrono::steady_clock::time_point started;
+    std::atomic_bool stopped{false};
+    std::thread reporter;
+};
+
 static void check(bool v, const char *s) {
+    runtimeAssertions.fetch_add(1, std::memory_order_relaxed);
     if (!v)
         throw std::runtime_error(s);
 }
@@ -31,9 +79,23 @@ static QByteArray bytes(const QString &p) {
 }
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
+    RuntimeProgress progress;
     try {
         if (argc != 2)
             return 2;
+        check(!nsr::workerSimulationIsBehind(0.) &&
+                  !nsr::workerSimulationIsBehind(nsr::workerRenderTickLagTolerance) &&
+                  nsr::workerSimulationIsBehind(nsr::workerRenderTickLagTolerance + .001) &&
+                  std::abs(nsr::workerCatchUpFrameStepSeconds(.25, 12., 1.) - 1. / 12.) <
+                      1e-12 &&
+                  nsr::workerCatchUpFrameStepSeconds(.03, 12., 1.) == .03 &&
+                  std::abs(nsr::workerCatchUpFrameStepSeconds(.1, 12., 10.) - 1. / 120.) <
+                      1e-12 &&
+                  nsr::workerSimulationStepSeconds(.25, 12., 1.) == 1. / 12. &&
+                  std::abs(nsr::workerSimulationStepSeconds(.25, 12., 10.) - 1. / 120.) <
+                      1e-12 &&
+                  nsr::workerSimulationStepSeconds(2., 1., .5) == 2.,
+              "Worker frame-sized simulation pacing is invalid");
         {
             const auto registration = nsr::Abc::parse(
                 bytes(QString::fromLocal8Bit(argv[1]) + "/frame-script-registration.abc"),
@@ -83,6 +145,45 @@ int main(int argc, char **argv) {
             }
             check(rejected && malformed.pos == 5,
                   "Oversized variable integer was not bounded and classified");
+        }
+        {
+            nsr::Reader operand(QByteArray::fromHex("ffac02ee"), 1);
+            check(operand.var() == 300 && operand.pos == 2 && operand.remaining() == 1 &&
+                      operand.u8() == 0xee && operand.remaining() == 0,
+                  "Offset binary reader did not retain slice-relative positions");
+            nsr::Reader text(QByteArray::fromHex("78616263007a"), 1);
+            check(text.cstring() == "abc" && text.pos == 4 && text.remaining() == 1 &&
+                      text.u8() == 'z',
+                  "Offset binary reader did not bound NUL strings to its backing data");
+        }
+        {
+            const QByteArray methodCode = QByteArray::fromHex("ffac02ee");
+            nsr::VarintReader operand(methodCode, 1);
+            const bool offsetValid = operand.var() == 300 && operand.pos == 2;
+            bool truncatedRejected = false;
+            const QByteArray truncatedCode = QByteArray::fromHex("80");
+            nsr::VarintReader truncated(truncatedCode);
+            try {
+                truncated.var();
+            } catch (const std::exception &error) {
+                truncatedRejected = QString::fromUtf8(error.what()).contains(
+                    "Truncated binary data at byte 1");
+            }
+            bool oversizedRejected = false;
+            const QByteArray oversizedCode = QByteArray::fromHex("ffffffff7f");
+            nsr::VarintReader oversized(oversizedCode);
+            try {
+                oversized.var();
+            } catch (const std::exception &error) {
+                oversizedRejected = QString::fromUtf8(error.what()).contains(
+                                        "Oversized variable integer at byte 4") &&
+                                    oversized.pos == 5;
+            }
+            const QByteArray wideCode = QByteArray::fromHex("ffffffff0f");
+            nsr::VarintReader wide(wideCode);
+            check(offsetValid && truncatedRejected && oversizedRejected &&
+                      wide.var(32) == 0xffffffffu && wide.pos == 5,
+                  "Non-owning ABC varint reader changed offsets or bounded integer handling");
         }
         {
             const auto candidates = nsr::AssetResolver::plan(
@@ -172,18 +273,48 @@ int main(int argc, char **argv) {
             adpcm.channels = 1;
             adpcm.samples = 2;
             // 2-bit SWF ADPCM: code width, zero predictor, zero step index,
-            // and one zero delta. The decoder must ignore byte padding using
-            // the declared sample count.
+            // and two zero deltas. The predictor initializes decoder state;
+            // each emitted sample comes from a code, as in Ruffle's decoder.
             adpcm.data = QByteArray::fromHex("00000000");
             const auto decodedAdpcm = nsr::decodeSwfAdpcm(adpcm);
-            if (!(decodedAdpcm.size() == 4 && decodedAdpcm == QByteArray::fromHex("00000300") &&
+            if (!(decodedAdpcm.size() == 4 && decodedAdpcm == QByteArray::fromHex("03000600") &&
                   nsr::audioPayload(adpcm).startsWith("RIFF")))
                 throw std::runtime_error("SWF ADPCM decoding failed: bytes=" +
                                          std::to_string(decodedAdpcm.size()) +
                                          " payload=" +
                                          std::to_string(nsr::audioPayload(adpcm).size()) +
                                          " hex=" + decodedAdpcm.toHex().toStdString());
+            {
+                QByteArray blockData;
+                int bitPosition = 0;
+                const auto writeBits = [&](uint32_t value, int count) {
+                    for (int bit = count - 1; bit >= 0; --bit, ++bitPosition) {
+                        const auto byteIndex = bitPosition / 8;
+                        if (byteIndex >= blockData.size())
+                            blockData.append(char(0));
+                        if ((value >> bit) & 1u)
+                            blockData[byteIndex] = char(uint8_t(blockData[byteIndex]) |
+                                                        (1u << (7 - bitPosition % 8)));
+                    }
+                };
+                writeBits(0, 2); // 2-bit code width
+                writeBits(0, 16); // first block predictor
+                writeBits(0, 6); // first block step index
+                for (int i = 0; i < 4095; ++i)
+                    writeBits(0, 2);
+                writeBits(1000, 16); // second block predictor initializes sample 4095
+                writeBits(0, 6);
+                writeBits(0, 2);
+                adpcm.samples = 4097;
+                adpcm.data = blockData;
+                const auto restartedAdpcm = nsr::decodeSwfAdpcm(adpcm);
+                check(restartedAdpcm.size() == 4097 * 2 &&
+                          uint8_t(restartedAdpcm[4095 * 2]) == 0xeb &&
+                          uint8_t(restartedAdpcm[4095 * 2 + 1]) == 0x03,
+                      "SWF ADPCM predictor was not reset at the 4095-frame block boundary");
+            }
             adpcm.data = QByteArray::fromHex("00");
+            adpcm.samples = 2;
             check(nsr::decodeSwfAdpcm(adpcm).isEmpty() && nsr::audioPayload(adpcm).isEmpty(),
                   "Malformed SWF ADPCM was accepted");
         }
@@ -343,8 +474,62 @@ int main(int argc, char **argv) {
             check(bytes(logPath).contains("file message"), "Logger file sink failed");
             logger.setSink({});
         }
+        if (qEnvironmentVariableIsSet("NSR_TRACE_TEST_SESSION_OPEN")) {
+            auto logger = nsr::Logger::global();
+            auto traceMovie = std::make_shared<QString>();
+            logger.setSink([traceMovie](const nsr::LogRecord &record) {
+                if (record.scope == "session" && record.message.rfind("opening ", 0) == 0) {
+                    *traceMovie = QString::fromStdString(record.message);
+                    std::cerr << "[test.session] " << record.message << '\n';
+                }
+                if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_OPCODES") &&
+                    traceMovie->contains("avm1-with-literals-demo.swf") &&
+                    record.scope == "avm1.step")
+                    std::cerr << "[test.avm1] " << record.message << '\n';
+            });
+        }
         auto abc = nsr::Abc::parse(bytes(dir + "/numeric.abc"), "test");
         check(abc.methods.size() == 2 && abc.bodies.size() == 2, "ABC method count");
+        {
+            auto coerceAbc = nsr::Abc::parse(
+                bytes(dir + "/avm2-coerce-u30-demo.abc"), "avm2-coerce-u30-demo");
+            nsr::NativeCompiler compiler;
+            const auto result = compiler.compile({coerceAbc});
+            check(result.compiled == 2 && result.rejected == 0 &&
+                      compiler.invoke(0, 1, {18.5}) == 18.5,
+                  "AVM2 coerce did not consume its U30 multiname operand in native decoding");
+            nsr::Avm2Interpreter interpreter(coerceAbc);
+            check(nsr::avmNumber(interpreter.run(coerceAbc.bodies[1], {18.5})) == 18.5,
+                  "AVM2 interpreter coerce U30 fixture disagreed with native decoding");
+            auto truncated = coerceAbc;
+            truncated.bodies[1].code = QByteArray::fromHex("d180");
+            bool interpreterRejected = false;
+            try {
+                interpreter.run(truncated.bodies[1], {18.5});
+            } catch (...) {
+                interpreterRejected = true;
+            }
+            nsr::NativeCompiler truncatedCompiler;
+            const auto truncatedResult = truncatedCompiler.compile({truncated});
+            check(interpreterRejected && truncatedResult.rejected == 1,
+                  "Truncated AVM2 coerce multiname U30 was not rejected");
+        }
+        {
+            nsr::Abc lexicalAbc;
+            lexicalAbc.names.push_back("undefined");
+            lexicalAbc.names.push_back("MissingLibraryClass");
+            nsr::Avm2Interpreter lexicalInterpreter(lexicalAbc);
+            nsr::Body lexicalBody;
+            lexicalBody.code = QByteArray::fromHex("600148");
+            check(std::holds_alternative<std::monostate>(lexicalInterpreter.run(lexicalBody)),
+                  "AVM2 getlex undefined resolved as an offline service placeholder");
+            lexicalBody.code = QByteArray::fromHex("600248");
+            const auto missingLibraryValue = lexicalInterpreter.run(lexicalBody);
+            const auto missingLibrary = std::get_if<nsr::AvmObjectPtr>(&missingLibraryValue);
+            check(missingLibrary && *missingLibrary &&
+                      nsr::avmTruthy((*missingLibrary)->get("__offlineService")),
+                  "Unknown AVM2 lexical name did not retain offline service fallback");
+        }
         {
             nsr::Abc displayAbc;
             displayAbc.classInfo.push_back({"Root", "MovieClip", {}, 0, 0, {}, {}});
@@ -363,13 +548,76 @@ int main(int argc, char **argv) {
                   "AVM2 document root was not attached to the Stage display hierarchy");
         }
         {
+            const auto stageRootAbc = nsr::Abc::parse(
+                bytes(dir + "/document-root-stage-demo.abc"), "document-root-stage-demo");
+            nsr::Avm2Interpreter stageRootInterpreter(stageRootAbc);
+            stageRootInterpreter.setLinkedSymbols(
+                {{"Root", nsr::AvmLinkedSymbol{19, QSizeF(304., 255.)}}});
+            stageRootInterpreter.run(stageRootAbc.bodies.back());
+            check(stageRootInterpreter.bootstrapDocumentClass("Root"),
+                  "AVM2 document root with stage-reading initializer failed to bootstrap");
+            const auto rootValue = stageRootInterpreter.globalProperty("root");
+            const auto stageValue = stageRootInterpreter.globalProperty("stage");
+            const auto root = std::get_if<nsr::AvmObjectPtr>(&rootValue);
+            const auto stage = std::get_if<nsr::AvmObjectPtr>(&stageValue);
+            const auto stageDuringInit = root && *root ? (*root)->get("stageDuringInit")
+                                                       : nsr::AvmValue{};
+            const auto observedStage = root && *root
+                                           ? std::get_if<nsr::AvmObjectPtr>(&stageDuringInit)
+                                           : nullptr;
+            check(root && *root && stage && *stage && observedStage && *observedStage == *stage,
+                  "AVM2 document root did not expose Stage during its instance initializer");
+            check(nsr::avmNumber((*root)->get("characterId")) == 19. &&
+                      nsr::avmNumber((*root)->get("widthDuringInit")) == 304.,
+                  "AVM2 linked display class did not receive its SWF bounds before initialization");
+            check((*stage)->childCount() == 1 && (*root)->onStage(),
+                  "AVM2 document root Stage context did not become an attached display root");
+        }
+        {
+            nsr::Abc metricsAbc;
+            nsr::Body metricsBody;
+            metricsBody.code = QByteArray::fromHex("240548");
+            metricsAbc.bodies.push_back(metricsBody);
+            nsr::Avm2Interpreter metricsInterpreter(metricsAbc);
+            metricsInterpreter.run(metricsAbc.bodies.front());
+            check(metricsInterpreter.instructionDispatchCount() == 0,
+                  "ABC dispatch metrics were active during ordinary interpretation");
+            metricsInterpreter.setInstructionMetricsEnabled(true);
+            metricsInterpreter.run(metricsAbc.bodies.front());
+            check(metricsInterpreter.instructionDispatchCount() == 2,
+                  "Opt-in ABC metrics did not count interpreted opcode dispatches");
+        }
+        {
             auto body = abc.bodies[1];
             body.code = QByteArray::fromHex("242a48");
             nsr::Avm2Interpreter interpreter(abc);
             check(nsr::avmNumber(interpreter.run(body, {18.5})) == 42.,
                   "AVM2 basic interpreter failed");
             nsr::Body extendedIntegerBody;
-            extendedIntegerBody.locals = 2;
+            extendedIntegerBody.locals = 3;
+            extendedIntegerBody.code = QByteArray::fromHex("d1d29848");
+            check(nsr::avmString(interpreter.run(
+                      extendedIntegerBody, {QStringLiteral("left"), QStringLiteral("right")})) ==
+                      "leftright",
+                  "AVM2 canonical concat did not preserve string operand order");
+            extendedIntegerBody.code = QByteArray::fromHex("24029548");
+            check(nsr::avmString(interpreter.run(extendedIntegerBody)) == "number",
+                  "AVM2 canonical typeof did not preserve the numeric type name");
+            extendedIntegerBody.code = QByteArray::fromHex("d024011e48");
+            check(nsr::avmString(interpreter.run(
+                      extendedIntegerBody, {}, std::make_shared<nsr::AvmObject>())) == "1",
+                  "AVM2 canonical nextname did not preserve object/index operand order");
+            auto enumerationObject = std::make_shared<nsr::AvmObject>();
+            enumerationObject->set("1", QStringLiteral("second"));
+            extendedIntegerBody.code = QByteArray::fromHex("d024012348");
+            check(nsr::avmString(interpreter.run(extendedIntegerBody, {}, enumerationObject)) ==
+                      "second",
+                  "AVM2 canonical nextvalue did not preserve object/index operand order");
+            enumerationObject->set("length", 2.);
+            extendedIntegerBody.code = QByteArray::fromHex("d024011f48");
+            const auto hasNext = interpreter.run(extendedIntegerBody, {}, enumerationObject);
+            check(std::get_if<bool>(&hasNext) && std::get<bool>(hasNext),
+                  "AVM2 canonical hasnext did not return its availability flag");
             extendedIntegerBody.code = QByteArray::fromHex("2402c048");
             check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 3.,
                   "AVM2 opcode 0xc0 increment_i did not execute");
@@ -385,12 +633,41 @@ int main(int argc, char **argv) {
             extendedIntegerBody.code = QByteArray::fromHex("24029148");
             check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 3.,
                   "AVM2 opcode 0x91 increment did not execute");
+            extendedIntegerBody.code = QByteArray::fromHex("24015048");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == -1.,
+                  "AVM2 opcode 0x50 sxi1 did not sign extend its low bit");
+            extendedIntegerBody.code = QByteArray::fromHex("d15148");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody, {255.})) == -1.,
+                  "AVM2 opcode 0x51 sxi8 did not sign extend its low byte");
+            extendedIntegerBody.code = QByteArray::fromHex("d15248");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody, {32768.})) == -32768.,
+                  "AVM2 opcode 0x52 sxi16 did not sign extend its low word");
             extendedIntegerBody.code = QByteArray::fromHex("c301d148");
             check(nsr::avmNumber(interpreter.run(extendedIntegerBody, {3.})) == 2.,
                   "AVM2 opcode 0xc3 declocal_i did not execute");
             extendedIntegerBody.code = QByteArray::fromHex("2402c448");
             check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == -2.,
                   "AVM2 opcode 0xc4 negate_i did not execute");
+            extendedIntegerBody.code = QByteArray::fromHex("d1c048");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody, {2147483647.})) ==
+                      -2147483648.,
+                  "AVM2 opcode 0xc0 increment_i did not wrap at 32 bits");
+            extendedIntegerBody.code = QByteArray::fromHex("d1c148");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody, {-2147483648.})) ==
+                      2147483647.,
+                  "AVM2 opcode 0xc1 decrement_i did not wrap at 32 bits");
+            extendedIntegerBody.code = QByteArray::fromHex("d1c448");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody, {-2147483648.})) ==
+                      -2147483648.,
+                  "AVM2 opcode 0xc4 negate_i did not wrap at 32 bits");
+            extendedIntegerBody.code = QByteArray::fromHex("c201d148");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody, {2147483647.})) ==
+                      -2147483648.,
+                  "AVM2 opcode 0xc2 inclocal_i did not wrap at 32 bits");
+            extendedIntegerBody.code = QByteArray::fromHex("c301d148");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody, {-2147483648.})) ==
+                      2147483647.,
+                  "AVM2 opcode 0xc3 declocal_i did not wrap at 32 bits");
             extendedIntegerBody.code = QByteArray::fromHex("24022403c548");
             check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 5.,
                   "AVM2 opcode 0xc5 add_i did not execute");
@@ -400,6 +677,48 @@ int main(int argc, char **argv) {
             extendedIntegerBody.code = QByteArray::fromHex("24032404c748");
             check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 12.,
                   "AVM2 opcode 0xc7 multiply_i did not execute");
+            extendedIntegerBody.code = QByteArray::fromHex("d1d19e48");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody, {2147483647.})) == -2.,
+                  "AVM2 opcode 0x9e integer addition did not wrap at 32 bits");
+            extendedIntegerBody.code = QByteArray::fromHex("d124019e48");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody, {4294967295.})) == 0. &&
+                      nsr::avmNumber(interpreter.run(extendedIntegerBody,
+                                                     {std::numeric_limits<double>::quiet_NaN()})) ==
+                          1. &&
+                      nsr::avmNumber(interpreter.run(
+                          extendedIntegerBody,
+                          {std::numeric_limits<double>::infinity()})) == 1.,
+                  "AVM2 integer arithmetic did not apply ToInt32 modulo and non-finite rules");
+            extendedIntegerBody.code = QByteArray::fromHex("d124019f48");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody, {-2147483648.})) ==
+                      2147483647.,
+                  "AVM2 opcode 0x9f integer subtraction did not wrap at 32 bits");
+            extendedIntegerBody.code = QByteArray::fromHex("d1d1c548");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody, {2147483647.})) == -2.,
+                  "AVM2 opcode 0xc5 integer addition did not wrap at 32 bits");
+            extendedIntegerBody.code = QByteArray::fromHex("d12401c648");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody, {-2147483648.})) ==
+                      2147483647.,
+                  "AVM2 opcode 0xc6 integer subtraction did not wrap at 32 bits");
+            extendedIntegerBody.code = QByteArray::fromHex("d1d1c748");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody, {65536.})) == 0.,
+                  "AVM2 opcode 0xc7 integer multiplication did not wrap at 32 bits");
+            extendedIntegerBody.code = QByteArray::fromHex("d17348");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody,
+                                                  {std::numeric_limits<double>::quiet_NaN()})) ==
+                      0.,
+                  "AVM2 convert_i did not map NaN to zero");
+            extendedIntegerBody.code = QByteArray::fromHex("d17448");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody, {-1.})) == 4294967295.,
+                  "AVM2 convert_u did not wrap negative values modulo 2^32");
+            extendedIntegerBody.code = QByteArray::fromHex("d18348");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody,
+                                                  {std::numeric_limits<double>::infinity()})) ==
+                      0.,
+                  "AVM2 coerce_i did not map infinity to zero");
+            extendedIntegerBody.code = QByteArray::fromHex("d18848");
+            check(nsr::avmNumber(interpreter.run(extendedIntegerBody, {-1.})) == 4294967295.,
+                  "AVM2 coerce_u did not wrap negative values modulo 2^32");
             extendedIntegerBody.code = QByteArray::fromHex("25800148");
             check(nsr::avmNumber(interpreter.run(extendedIntegerBody)) == 128.,
                   "AVM2 pushshort did not consume its variable-length operand");
@@ -538,6 +857,70 @@ int main(int argc, char **argv) {
             jumpBody.code = QByteArray::fromHex("242a1003000024002948");
             check(nsr::avmNumber(argumentsInterpreter.run(jumpBody)) == 42.,
                   "AVM2 opcode 0x10 branch did not reach its target");
+            nsr::Body negativeBranchTarget;
+            negativeBranchTarget.locals = 1;
+            negativeBranchTarget.code = QByteArray::fromHex("10f6ffff");
+            nsr::Body oversizedBranchTarget;
+            oversizedBranchTarget.locals = 1;
+            oversizedBranchTarget.code = QByteArray::fromHex("100a0000");
+            check(std::holds_alternative<std::monostate>(
+                      argumentsInterpreter.run(negativeBranchTarget)) &&
+                      std::holds_alternative<std::monostate>(
+                          argumentsInterpreter.run(oversizedBranchTarget)),
+                  "AVM2 relative branches outside the method were not safely recovered");
+            nsr::Body truncatedBranch;
+            truncatedBranch.locals = 1;
+            truncatedBranch.code = QByteArray::fromHex("10");
+            bool truncatedBranchStopped = false;
+            try {
+                argumentsInterpreter.run(truncatedBranch);
+            } catch (const std::exception &error) {
+                truncatedBranchStopped =
+                    QString::fromUtf8(error.what()).contains("no return");
+            }
+            check(truncatedBranchStopped,
+                  "Truncated AVM2 branch operand was not bounded at method end");
+            const auto branchComparisonMovie =
+                nsr::Movie::load(dir + "/branch-comparison-demo.swf");
+            check(branchComparisonMovie && branchComparisonMovie->abc.size() == 1 &&
+                      branchComparisonMovie->abc.front().bodies.size() == 1,
+                  "Generated branch-comparison SWF did not load its ABC method");
+            nsr::Avm2Interpreter branchComparisonInterpreter(
+                branchComparisonMovie->abc.front());
+            const auto &branchComparisonBody =
+                branchComparisonMovie->abc.front().bodies.front();
+            const auto equalEmptyStrings = branchComparisonInterpreter.run(
+                branchComparisonBody, {QString(), QString()});
+            check(nsr::avmNumber(equalEmptyStrings) == 0.,
+                  "AVM2 ifne treated equal empty strings as unequal");
+            const auto equalTextStrings = branchComparisonInterpreter.run(
+                branchComparisonBody, {QString("profile"), QString("profile")});
+            check(nsr::avmNumber(equalTextStrings) == 0.,
+                  "AVM2 ifne numerically coerced equal strings");
+            const auto unequalStrings = branchComparisonInterpreter.run(
+                branchComparisonBody, {QString("profile"), QString("other")});
+            check(nsr::avmNumber(unequalStrings) == 42.,
+                  "AVM2 ifne failed to branch for unequal strings");
+            const auto looseNumericString = branchComparisonInterpreter.run(
+                branchComparisonBody, {QString("42"), 42.});
+            check(nsr::avmNumber(looseNumericString) == 0.,
+                  "AVM2 ifne did not use abstract equality for string and number");
+            auto strictNotEqualBody = branchComparisonBody;
+            strictNotEqualBody.code[2] = char(0x1a);
+            const auto strictMixedTypes = branchComparisonInterpreter.run(
+                strictNotEqualBody, {QString("42"), 42.});
+            check(nsr::avmNumber(strictMixedTypes) == 42.,
+                  "AVM2 ifstrictne treated string and number as equal");
+            nsr::Body equalsBody;
+            equalsBody.locals = 3;
+            equalsBody.code = QByteArray::fromHex("d1d2ab48");
+            check(nsr::avmTruthy(branchComparisonInterpreter.run(
+                      equalsBody, {QString("42"), 42.})),
+                  "AVM2 equals did not use abstract equality");
+            equalsBody.code = QByteArray::fromHex("d1d2ac48");
+            check(!nsr::avmTruthy(branchComparisonInterpreter.run(
+                      equalsBody, {QString("42"), 42.})),
+                  "AVM2 strictequals did not preserve operand types");
             nsr::Body legacyAddBody;
             legacyAddBody.locals = 1;
             legacyAddBody.code = QByteArray::fromHex("242a242b9a48");
@@ -696,11 +1079,31 @@ int main(int argc, char **argv) {
             deleteDescendantsBody.code = QByteArray::fromHex("240a5b00242a48");
             check(nsr::avmNumber(argumentsInterpreter.run(deleteDescendantsBody)) == 42.,
                   "AVM2 deldescendants fallback did not preserve execution");
-            nsr::Body activationBody;
-            activationBody.locals = 1;
-            activationBody.code = QByteArray::fromHex("5747");
-            check(std::holds_alternative<std::monostate>(argumentsInterpreter.run(activationBody)),
-                  "AVM2 newactivation did not create an activation scope");
+            QFile activationAbcFile(dir + "/activation-trait-demo.abc");
+            check(activationAbcFile.open(QIODevice::ReadOnly),
+                  "Generated activation-trait ABC fixture was missing");
+            const auto activationAbc = nsr::Abc::parse(activationAbcFile.readAll(),
+                                                       "activation-trait-demo");
+            const auto activationBody = activationAbc.bodies.at(1);
+            check((activationAbc.methods[1].flags & 0x02) &&
+                      activationBody.activationTraits.size() == 1,
+                  "ABC parser did not retain NEED_ACTIVATION or body traits");
+            nsr::Avm2Interpreter activationInterpreter(activationAbc);
+            const auto activationValue = activationInterpreter.run(activationBody);
+            const auto activationObject = std::get_if<nsr::AvmObjectPtr>(&activationValue);
+            check(activationObject && *activationObject &&
+                      std::holds_alternative<std::monostate>((*activationObject)->get("activationValue")),
+                  "AVM2 newactivation did not return an object with its activation traits");
+            auto invalidActivationBody = activationBody;
+            invalidActivationBody.method = 0;
+            bool rejectedUnflaggedActivation = false;
+            try {
+                activationInterpreter.run(invalidActivationBody);
+            } catch (const std::exception &) {
+                rejectedUnflaggedActivation = true;
+            }
+            check(rejectedUnflaggedActivation,
+                  "AVM2 newactivation without NEED_ACTIVATION was not rejected");
             auto callbackAbc = abc;
             callbackAbc.bodies.clear();
             nsr::Body callbackCaller;
@@ -1061,6 +1464,27 @@ int main(int argc, char **argv) {
             check(baseScreen && derivedScreen &&
                       baseStart == 42. && derivedStart == 84.,
                   overrideFailure.c_str());
+            const auto staticTraitMovie = nsr::Movie::load(dir + "/static-trait-demo.swf");
+            check(staticTraitMovie && staticTraitMovie->abc.size() == 1 &&
+                      staticTraitMovie->abc.front().classInfo.size() == 1,
+                  "Generated static-trait SWF did not load its ABC class");
+            nsr::Avm2Interpreter staticTraitInterpreter(staticTraitMovie->abc.front());
+            staticTraitInterpreter.run(staticTraitMovie->abc.front().bodies.at(3));
+            const auto staticClassValue = staticTraitInterpreter.globalProperty("StaticFixture");
+            const auto staticClass = std::get_if<nsr::AvmObjectPtr>(&staticClassValue);
+            const auto staticCounter = staticClass && *staticClass
+                                           ? nsr::avmNumber((*staticClass)->get("counter"))
+                                           : -1.;
+            const auto readCounter = staticClass && *staticClass
+                                         ? nsr::avmNumber(nsr::avmCall(
+                                               (*staticClass)->get("readCounter"), {}))
+                                         : -1.;
+            const auto staticTraitFailure =
+                "AVM2 class initializer/static method did not share its class object (slot=" +
+                std::to_string(staticCounter) + ", getter=" +
+                std::to_string(readCounter) + ")";
+            check(staticClass && *staticClass && staticCounter == 42. && readCounter == 42.,
+                  staticTraitFailure.c_str());
             auto underscoredClassAbc = classAbc;
             underscoredClassAbc.names[1] = "_-fX";
             underscoredClassAbc.classInfo[0].name = "_-fX";
@@ -1751,6 +2175,28 @@ int main(int argc, char **argv) {
             localDisplayLoaderInterpreter.restoreSnapshot(nestedState);
             check(localDisplayLoaderInterpreter.nestedMovieCount() == 1,
                   "Nested Movie state was not restored");
+            QFile nestedBranchResource(libraryRoot.path() + "/nested-branch.swf");
+            check(nestedBranchResource.open(QIODevice::WriteOnly),
+                  "Cannot create nested branch-end SWF fixture");
+            nestedBranchResource.write(bytes(dir + "/nested-frame-branch-end-demo.swf"));
+            nestedBranchResource.close();
+            localDisplayLoader->set("url", QString("nested-branch.swf"));
+            nsr::avmCall(localDisplayLoader->get("load"), {});
+            check(localDisplayLoaderInterpreter.nestedMovieCount() == 2 &&
+                      localDisplayLoaderInterpreter.executeNestedFrameScripts(1, 0) &&
+                      !localDisplayLoaderInterpreter.executeNestedFrameScripts(1, 1) &&
+                      localDisplayLoaderInterpreter.executeNestedFrameScripts(1, 2),
+                  "Nested AVM1 block-end, SWF 6 ActionIf, or shared stack behavior failed");
+            QFile nestedPushResource(libraryRoot.path() + "/nested-push-swf3.swf");
+            check(nestedPushResource.open(QIODevice::WriteOnly),
+                  "Cannot create nested SWF 3 ActionPush fixture");
+            nestedPushResource.write(bytes(dir + "/nested-frame-push-unavailable-swf3-demo.swf"));
+            nestedPushResource.close();
+            localDisplayLoader->set("url", QString("nested-push-swf3.swf"));
+            nsr::avmCall(localDisplayLoader->get("load"), {});
+            check(localDisplayLoaderInterpreter.nestedMovieCount() == 3 &&
+                      localDisplayLoaderInterpreter.executeNestedFrameScripts(2, 0),
+                  "Nested SWF3 ActionPush was rejected despite Ruffle's version-agnostic decoder");
             netAbc.names[1] = "flash.net::LocalConnection";
             nsr::Avm2Interpreter connectionInterpreter(netAbc);
             auto connection = std::get<nsr::AvmObjectPtr>(connectionInterpreter.run(timerBody));
@@ -2218,7 +2664,7 @@ int main(int argc, char **argv) {
             const auto result = jit.compile({activation});
             check(result.rejected == 0 && result.compiled == 2 && result.interpreted == 0 &&
                       jit.invoke(0, 1, {18.5}) == 42.,
-                  "NEED_ACTIVATION metadata incorrectly blocked native execution");
+                  "NEED_ACTIVATION incorrectly blocked an ordinary method call");
         }
         {
             auto defaultLocal = abc;
@@ -2507,6 +2953,43 @@ int main(int argc, char **argv) {
             nsr::Avm2Interpreter inInterpreter(abc);
             check(nsr::avmTruthy(inInterpreter.run(inBody, {}, inObject)),
                   "AVM2 in opcode 0xb4 did not find an object property");
+            inBody.code = QByteArray::fromHex("2400d0ea48");
+            check(nsr::avmTruthy(inInterpreter.run(inBody, {}, inObject)),
+                  "AVM2 wide in opcode 0xea did not find an object property");
+        }
+        {
+            nsr::Avm2Interpreter typeInterpreter(abc);
+            bool typeChecksReturnedFalse = true;
+            for (const auto opcode : {uint8_t(0xb1), uint8_t(0xb3), uint8_t(0xe9)}) {
+                nsr::Body typeBody;
+                typeBody.locals = 1;
+                typeBody.code = QByteArray::fromHex("2020") + QByteArray(1, char(opcode)) +
+                                QByteArray::fromHex("48");
+                const auto result = typeInterpreter.run(typeBody, {});
+                const auto booleanResult = std::get_if<bool>(&result);
+                typeChecksReturnedFalse = typeChecksReturnedFalse && booleanResult &&
+                                          !*booleanResult;
+            }
+            check(typeChecksReturnedFalse,
+                  "AVM2 instance/type binary operations changed null handling");
+            for (const auto opcode : {uint8_t(0xb2), uint8_t(0xe8)}) {
+                nsr::Body isTypeBody;
+                isTypeBody.locals = 1;
+                isTypeBody.code = QByteArray::fromHex("20") + QByteArray(1, char(opcode)) +
+                                  QByteArray::fromHex("0048");
+                const auto result = typeInterpreter.run(isTypeBody, {});
+                const auto booleanResult = std::get_if<bool>(&result);
+                typeChecksReturnedFalse = typeChecksReturnedFalse && booleanResult &&
+                                          !*booleanResult;
+            }
+            check(typeChecksReturnedFalse,
+                  "AVM2 istype immediate lowering changed null handling");
+            nsr::Body asTypeLateBody;
+            asTypeLateBody.locals = 1;
+            asTypeLateBody.code = QByteArray::fromHex("20208748");
+            check(std::holds_alternative<std::nullptr_t>(
+                      typeInterpreter.run(asTypeLateBody, {})),
+                  "AVM2 astypelate changed undefined-type handling");
         }
         auto underflow = abc;
         underflow.bodies[1].code = QByteArray::fromHex("a048");
@@ -2526,6 +3009,18 @@ int main(int argc, char **argv) {
         }
         nsr::Session s;
         {
+            nsr::Session metricsSession;
+            metricsSession.open(dir + "/avm1-arithmetic-demo.swf", false);
+            metricsSession.setExecutionMetricsEnabled(true);
+            check(metricsSession.executeActionRecords({nsr::ActionRecord{0x01, {}}}) &&
+                      metricsSession.metrics.avm1ActionDispatches == 1,
+                  "Opt-in AVM1 dispatch metrics did not count a validated action record");
+            metricsSession.resume();
+            metricsSession.advance(.25);
+            check(metricsSession.metrics.simulationTicks > 0,
+                  "Opt-in simulation metrics did not count advanced timeline ticks");
+        }
+        {
             QTemporaryDir artifactDir;
             check(artifactDir.isValid(), "Artifact test directory unavailable");
             nsr::GameArtifactManager artifacts(artifactDir.path());
@@ -2533,6 +3028,22 @@ int main(int argc, char **argv) {
                                                     QCoreApplication::applicationFilePath());
             check(!artifact.isEmpty() && artifacts.inspect(dir + "/square-C.swf").current,
                   "Compiled worker artifact was not manifest-validated");
+            for (const auto &profile : {QStringLiteral("swf1.json"),
+                                        QStringLiteral("swf2.json"),
+                                        QStringLiteral("swf3.json"),
+                                        QStringLiteral("swf4.json"),
+                                        QStringLiteral("swf5.json"),
+                                        QStringLiteral("swf6.json"),
+                                        QStringLiteral("swf7.json")}) {
+                QFile sourceProfile(QDir(QCoreApplication::applicationDirPath())
+                                        .filePath("schemas/avm1/" + profile));
+                QFile copiedProfile(QDir(QFileInfo(artifact).absolutePath())
+                                        .filePath("schemas/avm1/" + profile));
+                check(sourceProfile.open(QIODevice::ReadOnly) &&
+                          copiedProfile.open(QIODevice::ReadOnly) &&
+                          sourceProfile.readAll() == copiedProfile.readAll(),
+                      "Worker artifact did not receive an AVM1 schema profile");
+            }
             nsr::CompileResult compilationManifest;
             compilationManifest.compiled = 3;
             compilationManifest.interpreted = 1;
@@ -2629,6 +3140,35 @@ int main(int argc, char **argv) {
             check(!artifacts.inspect(dir + "/square-C.swf").current,
                   "Artifact with mismatched target ABI was reused");
         }
+        s.open(dir + "/shape1-max-styles-demo.swf");
+        check(s.movie->shapes.contains(120) &&
+                  !s.movie->warnings.join(" ").contains("Shape 120:"),
+              "Shape1 count 255 was incorrectly read as an extended style count");
+        s.open(dir + "/shape4-fill0-direction-demo.swf");
+        const auto shape4 = s.movie->shapes.value(122);
+        const auto shape4Path = shape4.layers.empty() ? QPainterPath{}
+                                                       : shape4.layers.front().path;
+        const auto shape4Start = shape4Path.elementCount() > 0
+                                     ? shape4Path.elementAt(0)
+                                     : QPainterPath::Element{};
+        const auto shape4Next = shape4Path.elementCount() > 1
+                                    ? shape4Path.elementAt(1)
+                                    : QPainterPath::Element{};
+        check(shape4.fillRule == Qt::WindingFill &&
+                  shape4Path.fillRule() == Qt::WindingFill,
+              "Shape4 UsesFillWindingRule was not preserved by the shape renderer");
+        check(shape4Path.elementCount() >= 5 &&
+                  qFuzzyCompare(shape4Start.x, 0.) && qFuzzyCompare(shape4Start.y, 0.) &&
+                  qFuzzyCompare(shape4Next.x, 0.) && qFuzzyCompare(shape4Next.y, 40.),
+              "FillStyle0 contour edges were not reversed before stitching");
+        check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(240, 40, 40),
+              "Shape4 FillStyle0 contour did not render with its parsed style");
+        s.open(dir + "/shape-open-fill-edge-link-demo.swf");
+        const auto linkedFillPath = s.movie->shapes.value(123).layers.front().path;
+        check(linkedFillPath.contains(QPointF(5., 5.)),
+              "Out-of-order fill edges were not linked at both contour ends");
+        check(s.movie->render(0, {650, 550}).pixelColor(120, 110) == QColor(240, 40, 40),
+              "Out-of-order fill contour did not reach the rendered image");
         s.open(dir + "/square-C.swf");
         check(s.playable && s.capabilityState() == "interactive",
               "Simple movie capability was not interactive");
@@ -2640,6 +3180,71 @@ int main(int argc, char **argv) {
         const auto composedImage = s.movie->render(0, {650, 550}, -1, nullptr, runtimeItems);
         check(composedImage.pixelColor(310, 210) == QColor(55, 201, 235),
               "Runtime-created display object was not composited over the timeline");
+        s.open(dir + "/stage-edge-clip-demo.swf");
+        const auto stageClipImage = s.movie->render(0, {650, 650});
+        check(stageClipImage.pixelColor(110, 585) == QColor(240, 40, 40) &&
+                  stageClipImage.pixelColor(110, 605) == QColor(Qt::black) &&
+                  stageClipImage.pixelColor(10, 10) == QColor(Qt::black),
+              "Stage overflow was not clipped to the fitted stage with black letterboxing");
+        s.open(dir + "/level-stack-root-demo.swf");
+        const auto levelStackImage = s.renderFrame({650, 550});
+        check(levelStackImage.pixelColor(110, 110) == QColor(40, 220, 80),
+              "Loaded AVM1 levels did not stack above _level0 in ascending level order");
+        s.open(dir + "/avm1-drag-start-end-demo.swf");
+        s.resume();
+        check(!s.movie->clipActionsAtPoint(0, QPointF(110, 110), s.resolution).isEmpty(),
+              "Drag fixture has no hit-tested ClipAction target");
+        const auto dragPosition = [&s] {
+            const auto state = s.debugScalarState();
+            return QPointF(state.value("avm1.clip._root.dragger.x").toDouble(-1.),
+                           state.value("avm1.clip._root.dragger.y").toDouble(-1.));
+        };
+        s.enqueueInput({"mouse", 110, 110, true});
+        s.advance(0.);
+        const QVector<QPoint> circularPath{QPoint(150, 110), QPoint(150, 150),
+                                           QPoint(110, 150), QPoint(110, 110)};
+        const QVector<QPointF> circularPositions{QPointF(140., 100.), QPointF(140., 140.),
+                                                  QPointF(100., 140.), QPointF(100., 100.)};
+        for (qsizetype i = 0; i < circularPath.size(); ++i) {
+            const auto &point = circularPath[i];
+            s.enqueueInput({"mousemove", point.x(), point.y(), false});
+            s.advance(0.);
+            const auto actualPosition = dragPosition();
+            check(actualPosition == circularPositions[i],
+                  ("AVM1 unconstrained drag missed circular point: expected " +
+                   QString::number(circularPositions[i].x()) + "," +
+                   QString::number(circularPositions[i].y()) + " got " +
+                   QString::number(actualPosition.x()) + "," +
+                   QString::number(actualPosition.y())).toStdString().c_str());
+        }
+        const auto draggedImage = s.renderFrame({650, 550});
+        const auto dragStarted = nsr::avmTruthy(s.avm1GlobalProperty("dragStarted"));
+        check(dragStarted && dragPosition() == QPointF(100., 100.) &&
+                  draggedImage.pixelColor(110, 110) == QColor(240, 40, 40),
+              "AVM1 StartDrag did not follow an unconstrained circular pointer path");
+        s.enqueueInput({"mouse", 110, 110, false});
+        s.advance(0.);
+        s.enqueueInput({"mousemove", 260, 210, false});
+        s.advance(0.);
+        const auto releasedImage = s.renderFrame({650, 550});
+        check(dragPosition() == QPointF(100., 100.) &&
+                  releasedImage.pixelColor(110, 110) == QColor(240, 40, 40) &&
+                  releasedImage.pixelColor(260, 210) == QColor(24, 34, 52),
+              "AVM1 EndDrag did not stop following pointer movement");
+        const auto testConstrainedDrag = [&s, &dir, &dragPosition](const QString &fixture,
+                                                                   QPointF expected) {
+            s.open(dir + "/" + fixture);
+            s.resume();
+            s.enqueueInput({"mouse", 110, 110, true});
+            s.advance(0.);
+            s.enqueueInput({"mousemove", 210, 210, false});
+            s.advance(0.);
+            check(nsr::avmTruthy(s.avm1GlobalProperty("dragStarted")) &&
+                      dragPosition() == expected,
+                  ("AVM1 constrained StartDrag failed for " + fixture).toStdString().c_str());
+        };
+        testConstrainedDrag("avm1-drag-horizontal-demo.swf", {200., 100.});
+        testConstrainedDrag("avm1-drag-vertical-demo.swf", {100., 200.});
         s.open(dir + "/as3-timeline.swf");
         check(s.playable, "AS3 flag alone incorrectly requires scripts");
         s.open(dir + "/nested.swf");
@@ -2647,8 +3252,8 @@ int main(int argc, char **argv) {
         check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235),
               "Nested sprite render incorrect");
         s.open(dir + "/nested-frame-action-demo.swf");
-        check(s.playable && s.paused && s.movie->sprites.value(3).frameScripts.contains(0),
-              "Nested sprite frame action was not retained or executed");
+        check(s.playable && !s.paused && s.movie->sprites.value(3).frameScripts.contains(0),
+              "Nested sprite Stop action incorrectly stopped the root timeline");
         s.open(dir + "/late-timeline-binding-demo.swf");
         {
             const auto rootValue = s.avm2GlobalProperty(0, "root");
@@ -2691,6 +3296,11 @@ int main(int argc, char **argv) {
               "Nested child failed after parent removal and replacement");
         s.open(dir + "/native-demo.swf");
         check(s.playable && s.compilation.compiled == 2, "Native demo not playable");
+        nsr::Session interpretedOnly;
+        interpretedOnly.open(dir + "/native-demo.swf", false);
+        check(interpretedOnly.playable && interpretedOnly.compilation.compiled == 0 &&
+                  interpretedOnly.compilation.interpreted == 2,
+              "No-compile mode did not load the SWF through the interpreter path");
         s.speed = 2;
         s.advance(.2);
         check(s.tick == 12, "Speed control does not affect timeline");
@@ -2812,12 +3422,21 @@ int main(int argc, char **argv) {
         s.open(dir + "/sound-demo.swf");
         check(s.playable && s.movie->sounds.contains(7) && s.movie->sounds[7].samples == 4,
               "Sound demo asset was not decoded");
+        s.open(dir + "/button-sound-envelope-demo.swf");
+        check(s.movie->buttonSounds.value(71).size() == 4 &&
+                  s.movie->buttonSounds.value(71).front().soundId == 70,
+              "DefineButtonSound envelope levels shifted later transition IDs");
+        s.open(dir + "/sound-mp3-latency-demo.swf");
+        check(s.movie->sounds.value(12).latencySeek == -7 &&
+                  s.movie->sounds.value(12).data == QByteArray::fromHex("fffb906473696e676c652d6d7033"),
+              "DefineSound MP3 latency seek was discarded or included in frame data");
         s.open(dir + "/sound-adpcm-demo.swf");
         check(s.playable && s.movie->sounds.value(11).format == "ADPCM" &&
                   nsr::audioPayload(s.movie->sounds.value(11)).startsWith("RIFF"),
               "SWF ADPCM sound was not decoded to a playable WAV payload");
         s.open(dir + "/sound-timeline-demo.swf");
-        check(s.playable && s.movie->frameSounds.value(0).contains(7) &&
+        check(s.playable && s.movie->timeline.frameSounds.value(0).size() == 1 &&
+                  s.movie->timeline.frameSounds.value(0).front().soundId == 7 &&
                   s.movie->streamSounds.size() == 1 &&
                   s.movie->streamSounds.front().data == QByteArray("pcm-stream-block") &&
                   s.movie->streamSounds.front().format == "PCM LE" &&
@@ -2831,6 +3450,116 @@ int main(int argc, char **argv) {
                               return event.action == "start" && event.assetId == 7;
                           }),
               "StartSound did not dispatch a timeline sound event");
+        s.open(dir + "/sound-sprite-timeline-demo.swf");
+        const auto &soundSprite = s.movie->sprites[90];
+        check(s.playable && s.movie->timeline.frameSounds.isEmpty() &&
+                  soundSprite.frameSounds.value(0).size() == 1 &&
+                  soundSprite.frameSounds.value(0).front().soundId == 7 &&
+                  soundSprite.frameSounds.value(1).size() == 1 &&
+                  soundSprite.frameSounds.value(1).front().soundId == 7,
+              "Nested StartSound cues were not retained on their sprite timeline");
+        auto spriteSoundEvents = s.takeSoundEvents();
+        check(spriteSoundEvents.size() == 1 && spriteSoundEvents.front().assetId == 7,
+              "Nested frame-zero sound did not fire exactly once when its sprite was placed");
+        s.advance(1.01 / (s.movie->swf.fps * s.speed));
+        spriteSoundEvents = s.takeSoundEvents();
+        check(s.tick == 1 && spriteSoundEvents.size() == 1 &&
+                  spriteSoundEvents.front().assetId == 7,
+              "Nested frame-one sound did not follow the sprite playhead");
+        s.open(dir + "/avm1-stop-sounds-demo.swf");
+        const auto stopSoundsRecords = nsr::Movie::decodeActionRecords(
+            s.movie->frameScripts.value(0).front(), s.movie->swf.version);
+        s.takeSoundEvents();
+        check(s.playable, "SWF 3 StopSounds fixture did not parse");
+        check(stopSoundsRecords.size() == 2 && stopSoundsRecords[0].opcode == 0x09 &&
+                  stopSoundsRecords[0].payload.isEmpty() &&
+                  stopSoundsRecords[1].opcode == 0x07 && stopSoundsRecords[1].offset == 1,
+              "StopSounds consumed operands or shifted the following action");
+        check(s.paused, "Following Stop action did not execute after StopSounds");
+        check(s.executeActionRecords(stopSoundsRecords),
+              "StopSounds failed when dispatched in an active action block");
+        const auto stopSoundsEvents = s.takeSoundEvents();
+        check(std::any_of(stopSoundsEvents.cbegin(), stopSoundsEvents.cend(),
+                          [](const nsr::SoundEvent &event) {
+                              return event.action == "stopAll";
+                          }),
+              "StopSounds did not queue a global runtime audio stop");
+        s.open(dir + "/avm1-set-target2-demo.swf");
+        const auto setTarget2Records = nsr::Movie::decodeActionRecords(
+            s.movie->frameScripts.value(0).front(), s.movie->swf.version);
+        const auto firstSetTarget2 = std::find_if(
+            setTarget2Records.cbegin(), setTarget2Records.cend(),
+            [](const auto &record) { return record.opcode == 0x20; });
+        const auto setTarget2RootValue = s.avm1GlobalProperty("_root");
+        const auto setTarget2Root = std::get_if<nsr::AvmObjectPtr>(&setTarget2RootValue);
+        const auto clipValue = setTarget2Root && *setTarget2Root
+                                   ? (*setTarget2Root)->get("clip")
+                                   : nsr::AvmValue{};
+        const auto otherValue = setTarget2Root && *setTarget2Root
+                                    ? (*setTarget2Root)->get("other")
+                                    : nsr::AvmValue{};
+        const auto clipObject = std::get_if<nsr::AvmObjectPtr>(&clipValue);
+        const auto otherObject = std::get_if<nsr::AvmObjectPtr>(&otherValue);
+        check(s.playable && firstSetTarget2 != setTarget2Records.cend() &&
+                  firstSetTarget2->payload.isEmpty() &&
+                  std::next(firstSetTarget2) != setTarget2Records.cend() &&
+                  std::next(firstSetTarget2)->offset == firstSetTarget2->offset + 1,
+              "SetTarget2 was not decoded as a one-byte operandless action");
+        const auto childNumber = clipObject && *clipObject
+                                    ? nsr::avmNumber((*clipObject)->get("childValue"))
+                                    : -999.;
+        const auto rootNumber = nsr::avmNumber(s.avm1GlobalProperty("rootValue"));
+        const auto setTarget2Description =
+            "SetTarget2 state mismatch: clip=" + std::to_string(bool(clipObject && *clipObject)) +
+            " child=" + std::to_string(childNumber) + " root=" +
+            std::to_string(rootNumber) + " paused=" + std::to_string(s.paused);
+        check(clipObject && *clipObject && otherObject && *otherObject &&
+                  childNumber == 42. &&
+                  nsr::avmNumber((*otherObject)->get("siblingValue")) == 23. &&
+                  rootNumber == 17. && s.paused,
+              setTarget2Description.c_str());
+        for (const auto [version, expectedPlaying] : {
+                 std::pair{6, false}, std::pair{7, true}}) {
+            s.open(dir + QString("/avm1-set-target2-undefined-swf%1-demo.swf").arg(version));
+            const auto undefinedRootValue = s.avm1GlobalProperty("_root");
+            const auto undefinedRoot = std::get_if<nsr::AvmObjectPtr>(&undefinedRootValue);
+            const auto undefinedClipValue = undefinedRoot && *undefinedRoot
+                                                ? (*undefinedRoot)->get("clip")
+                                                : nsr::AvmValue{};
+            const auto undefinedClip = std::get_if<nsr::AvmObjectPtr>(&undefinedClipValue);
+            check(s.playable && undefinedClip && *undefinedClip &&
+                      nsr::avmTruthy((*undefinedClip)->get("playing")) == expectedPlaying,
+                  "SetTarget2 undefined target did not follow the SWF 6/7 target reset split");
+        }
+        s.open(dir + "/sound-info-boundary-demo.swf");
+        const auto soundCues = s.movie->timeline.frameSounds.value(0);
+        check(soundCues.size() == 1 && soundCues.front().soundId == 7 &&
+                  soundCues.front().info.syncStop && soundCues.front().info.syncNoMultiple &&
+                  soundCues.front().info.inPoint == 120 &&
+                  soundCues.front().info.outPoint == 2400 &&
+                  soundCues.front().info.loopCount == 3 &&
+                  soundCues.front().info.envelope.size() == 1 &&
+                  soundCues.front().info.envelope.front().position44 == 600 &&
+                  soundCues.front().info.envelope.front().leftLevel == 0x7fff &&
+                  soundCues.front().info.envelope.front().rightLevel == 0x4000 &&
+                  s.movie->backgroundFrames.value(0) == QColor(17, 34, 51),
+              "StartSound SOUNDINFO fields were lost or shifted the following tag");
+        const auto soundInfoEvents = s.takeSoundEvents();
+        check(soundInfoEvents.size() == 1 && soundInfoEvents.front().action == "stop" &&
+                  soundInfoEvents.front().assetId == 7 && soundInfoEvents.front().hasInPoint &&
+                  soundInfoEvents.front().inPoint == 120 && soundInfoEvents.front().hasOutPoint &&
+                  soundInfoEvents.front().outPoint == 2400 && soundInfoEvents.front().hasLoops &&
+                  soundInfoEvents.front().loopCount == 3 &&
+                  soundInfoEvents.front().syncNoMultiple &&
+                  soundInfoEvents.front().envelopePositions44 == QVector<uint32_t>{600} &&
+                  soundInfoEvents.front().envelopeLeftLevels == QVector<uint16_t>{0x7fff} &&
+                  soundInfoEvents.front().envelopeRightLevels == QVector<uint16_t>{0x4000},
+              "StartSound SOUNDINFO was not retained on the runtime event");
+        s.open(dir + "/sound-info-truncated-boundary-demo.swf");
+        check(s.movie->warnings.join(" ").contains("StartSound decode failed") &&
+                  s.movie->timeline.frameSounds.value(0).isEmpty() &&
+                  s.movie->backgroundFrames.value(0) == QColor(17, 34, 51),
+              "Truncated StartSound SOUNDINFO crossed its tag boundary");
         s.open(dir + "/sound-stream-adpcm-demo.swf");
         check(s.playable && s.movie->streamSounds.size() == 1 &&
                   s.movie->streamSounds.front().format == "ADPCM" &&
@@ -2845,15 +3574,35 @@ int main(int argc, char **argv) {
                   !s.movie->warnings.join(" ").contains("Tag 60") &&
                   !s.movie->warnings.join(" ").contains("Tag 61"),
               "DefineVideoStream/VideoFrame metadata was not retained safely");
+        s.open(dir + "/import-assets-demo.swf");
+        check(s.playable && s.movie->imports.value("local-library.swf").value(81) ==
+                                      "ImportedShape" && s.movie->shapes.contains(1) &&
+                  !s.movie->warnings.join(" ").contains("Tag 57"),
+              "ImportAssets tag 57 count or symbol records shifted later tags");
         s.open(dir + "/import-assets2-demo.swf");
         check(s.playable && s.movie->imports.value("local-library.swf").value(81) ==
-                                      "ImportedShape" &&
-                  !s.movie->warnings.join(" ").contains("Tag 57"),
-              "ImportAssets2 linkage metadata was not retained safely");
+                                      "ImportedShape" && s.movie->shapes.contains(1) &&
+                  !s.movie->warnings.join(" ").contains("Tag 71"),
+              "ImportAssets2 tag 71 reserved bytes or symbol records were not decoded");
+        bool badImportAssets2 = false;
+        try {
+            s.open(dir + "/bad-import-assets2-demo.swf");
+        } catch (...) {
+            badImportAssets2 = true;
+        }
+        check(badImportAssets2,
+              "Truncated ImportAssets2 tag 71 header was accepted");
         s.open(dir + "/sound-stream-mp3-demo.swf");
         check(s.playable && s.movie->streamSounds.size() == 1 &&
                   s.movie->streamSounds.front().format == "MP3" &&
                   s.movie->streamSounds.front().samples == 1152 &&
+                  s.movie->streamSounds.front().streamSampleCount == 1 &&
+                  s.movie->streamSounds.front().latencySeek == -3 &&
+                  s.movie->streamSounds.front().streamBlocks.size() == 1 &&
+                  s.movie->streamSounds.front().streamBlocks.front().sampleCount == 1152 &&
+                  s.movie->streamSounds.front().streamBlocks.front().seekSamples == -3 &&
+                  s.movie->streamSounds.front().streamBlocks.front().data ==
+                      QByteArray::fromHex("fffb906473747265616d") &&
                   s.movie->streamSounds.front().data ==
                       QByteArray::fromHex("fffb906473747265616d") &&
                   nsr::isPlayableSoundFormat(s.movie->streamSounds.front().format) &&
@@ -2866,6 +3615,14 @@ int main(int argc, char **argv) {
                               return event.action == "start" && event.stream;
                           }),
               "Streamed audio did not dispatch a backend playback event");
+        bool truncatedMp3HeadRejected = false;
+        try {
+            s.open(dir + "/sound-stream-mp3-truncated-head-demo.swf");
+        } catch (const std::exception &) {
+            truncatedMp3HeadRejected = true;
+        }
+        check(truncatedMp3HeadRejected,
+              "Truncated MP3 SoundStreamHead latency seek was silently accepted");
         nsr::Session soundStateSession;
         soundStateSession.open(dir + "/sound-timeline-demo.swf");
         soundStateSession.pause();
@@ -2879,19 +3636,1460 @@ int main(int argc, char **argv) {
                               return event.action == "start" && event.assetId == 7;
                           }),
               "Pending timeline sound event was not restored");
+        s.open(dir + "/avm1-add2-demo.swf");
+        const auto avm1NumericSum = s.avm1GlobalProperty("numericSum");
+        const auto avm1StringSum = s.avm1GlobalProperty("stringSum");
+        const auto avm1MixedSum = s.avm1GlobalProperty("mixedSum");
+        check(s.playable && std::get_if<double>(&avm1NumericSum) &&
+                  std::get<double>(avm1NumericSum) == 13. &&
+                  std::get_if<QString>(&avm1StringSum) &&
+                  std::get<QString>(avm1StringSum) == "leftright" &&
+                  std::get_if<QString>(&avm1MixedSum) &&
+                  std::get<QString>(avm1MixedSum) == "score=12",
+              "AVM1 ActionAdd2 did not preserve numeric addition and left-to-right concatenation");
+        s.open(dir + "/avm1-delete2-swf3-compat-demo.swf");
+        const auto deleteResult = s.avm1GlobalProperty("deleteResult");
+        const auto deleteTarget = s.avm1GlobalProperty("deleteTarget");
+        const auto afterDeleteUnderflow = s.avm1GlobalProperty("afterDeleteUnderflow");
+        const auto deleteActions = nsr::Movie::decodeActionRecords(
+            s.movie->timeline.frameScripts.value(0).front(), s.movie->swf.version);
+        const auto deleteAction = std::find_if(deleteActions.cbegin(), deleteActions.cend(),
+                                               [](const nsr::ActionRecord &record) {
+                                                   return record.opcode == 0x3b;
+                                               });
+        check(deleteAction != deleteActions.cend() && deleteAction->schemaDefined &&
+                  deleteAction->available &&
+                  deleteAction->validation == nsr::Avm1RecordValidation::Valid,
+              "SWF3 Delete2 was not admitted by the compatibility action catalog");
+        check(std::next(deleteAction) != deleteActions.cend() &&
+                  std::next(deleteAction)->opcode == 0x1d &&
+                  std::next(deleteAction)->offset == deleteAction->offset + 1,
+              "SWF3 Delete2 changed the next-action boundary");
+        check(s.playable, "SWF3 Delete2 fixture did not remain playable");
+        check(std::get_if<bool>(&deleteResult) && std::get<bool>(deleteResult),
+              "SWF3 Delete2 did not return true after deleting a defined variable");
+        check(std::holds_alternative<std::monostate>(deleteTarget),
+              "SWF3 Delete2 left the deleted variable defined");
+        check(std::get_if<double>(&afterDeleteUnderflow) &&
+                  std::get<double>(afterDeleteUnderflow) == 1.,
+              "SWF3 Delete2 underflow stopped the action block instead of using undefined");
+        s.open(dir + "/avm1-string-add-demo.swf");
+        const auto avm1StringAdd = s.avm1GlobalProperty("stringAddResult");
+        check(std::get_if<QString>(&avm1StringAdd) &&
+                  std::get<QString>(avm1StringAdd) == "leftright",
+              "AVM1 ActionStringAdd did not concatenate stack strings in operand order");
+        s.open(dir + "/avm1-bitwise-demo.swf");
+        const auto bitAndResult = s.avm1GlobalProperty("andResult");
+        const auto bitXorResult = s.avm1GlobalProperty("xorResult");
+        const auto coercedAnd = s.avm1GlobalProperty("coercedAnd");
+        const auto bitwiseBlocks = s.movie->timeline.frameScripts.value(0);
+        const auto bitwiseRecords = bitwiseBlocks.isEmpty()
+                                        ? QVector<nsr::ActionRecord>{}
+                                        : nsr::Movie::decodeActionRecords(
+                                              bitwiseBlocks.front(), s.movie->swf.version);
+        bool bitwiseBoundariesValid = true;
+        for (qsizetype recordIndex = 0; recordIndex < bitwiseRecords.size(); ++recordIndex) {
+            const auto &record = bitwiseRecords[recordIndex];
+            if (record.opcode != 0x60 && record.opcode != 0x62)
+                continue;
+            bitwiseBoundariesValid = bitwiseBoundariesValid && record.payload.isEmpty() &&
+                                     recordIndex + 1 < bitwiseRecords.size() &&
+                                     bitwiseRecords[recordIndex + 1].opcode == 0x1d &&
+                                     bitwiseRecords[recordIndex + 1].offset == record.offset + 1;
+        }
+        check(s.playable && std::get_if<double>(&bitAndResult) &&
+                  std::get<double>(bitAndResult) == 0x12345678 &&
+                  std::get_if<double>(&bitXorResult) &&
+                  std::get<double>(bitXorResult) == -252645136. &&
+                  std::get_if<double>(&coercedAnd) &&
+                  std::get<double>(coercedAnd) == 4. && bitwiseBoundariesValid,
+              "AVM1 BitAnd/BitXor conversion, result, or one-byte record boundary was wrong");
+        {
+            QStringList traceMessages;
+            auto logger = nsr::Logger::global();
+            logger.setMinimum(nsr::LogLevel::Debug);
+            logger.setSink([&traceMessages](const nsr::LogRecord &record) {
+                if (record.scope == "avm1.trace")
+                    traceMessages << QString::fromStdString(record.message);
+            });
+            s.open(dir + "/avm1-trace-demo.swf");
+            logger.setSink({});
+            const auto traceResult = s.avm1GlobalProperty("traceAfter");
+            const auto traceBlocks = s.movie->timeline.frameScripts.value(0);
+            const auto traceRecords = traceBlocks.isEmpty()
+                                          ? QVector<nsr::ActionRecord>{}
+                                          : nsr::Movie::decodeActionRecords(
+                                                traceBlocks.front(), s.movie->swf.version);
+            const auto trace = std::find_if(traceRecords.cbegin(), traceRecords.cend(),
+                                            [](const nsr::ActionRecord &record) {
+                                                return record.opcode == 0x26;
+                                            });
+            check(s.playable && std::get_if<double>(&traceResult) &&
+                      std::get<double>(traceResult) == 42. &&
+                      traceMessages == QStringList{QStringLiteral("trace-payload")} &&
+                      trace != traceRecords.cend() && trace->payload.isEmpty() &&
+                      std::next(trace) != traceRecords.cend() &&
+                      std::next(trace)->offset == trace->offset + 1,
+                  "AVM1 Trace did not consume its stack value, preserve its one-byte boundary, and continue");
+        }
+        s.open(dir + "/avm1-undefined-add2-swf6-demo.swf");
+        const auto swf6UndefinedAdd = s.avm1GlobalProperty("undefinedAdd");
+        s.open(dir + "/avm1-undefined-add2-swf7-demo.swf");
+        const auto swf7UndefinedAdd = s.avm1GlobalProperty("undefinedAdd");
+        check(std::get_if<double>(&swf6UndefinedAdd) &&
+                  std::get<double>(swf6UndefinedAdd) == 5. &&
+                  std::get_if<double>(&swf7UndefinedAdd) &&
+                  std::isnan(std::get<double>(swf7UndefinedAdd)),
+              "AVM1 ActionAdd2 did not apply the SWF 7 undefined-to-number behavior change");
+        s.open(dir + "/avm1-arithmetic-demo.swf");
+        const auto avm1Add = s.avm1GlobalProperty("addValue");
+        const auto avm1Subtract = s.avm1GlobalProperty("subtractValue");
+        const auto avm1Multiply = s.avm1GlobalProperty("multiplyValue");
+        const auto avm1Divide = s.avm1GlobalProperty("divideValue");
+        check(s.playable && std::get_if<double>(&avm1Add) &&
+                  std::get<double>(avm1Add) == 15. &&
+                  std::get_if<double>(&avm1Subtract) &&
+                  std::get<double>(avm1Subtract) == 17. &&
+                  std::get_if<double>(&avm1Multiply) &&
+                  std::get<double>(avm1Multiply) == 42. &&
+                  std::get_if<double>(&avm1Divide) &&
+                  std::get<double>(avm1Divide) == 5.,
+              "AVM1 numeric arithmetic opcode cluster did not preserve operations and stack order");
+        s.open(dir + "/avm1-with-literals-demo.swf");
+        const auto avm1ArrayObject = s.avm1GlobalProperty("arrayValue");
+        const auto avm1ArrayElement = s.avm1GlobalProperty("arrayElement");
+        const auto avm1InsideWith = s.avm1GlobalProperty("insideWith");
+        const auto avm1OutsideWith = s.avm1GlobalProperty("outsideWith");
+        check(s.playable, "AVM1 literals fixture did not load as playable");
+        const auto avm1ArrayElementType = [&avm1ArrayElement]() {
+            if (const auto value = std::get_if<double>(&avm1ArrayElement))
+                return std::string("number ") + std::to_string(*value);
+            if (const auto value = std::get_if<QString>(&avm1ArrayElement))
+                return std::string("string ") + value->toStdString();
+            if (std::get_if<nsr::AvmObjectPtr>(&avm1ArrayElement))
+                return std::string("object");
+            if (std::holds_alternative<std::nullptr_t>(avm1ArrayElement))
+                return std::string("null");
+            return std::string("undefined/other");
+        }();
+        const auto arrayObject = std::get_if<nsr::AvmObjectPtr>(&avm1ArrayObject);
+        check(arrayObject && *arrayObject,
+              "AVM1 InitArray did not assign its newly initialized object");
+        const auto avm1ArrayFirst = (*arrayObject)->get(QStringLiteral("0"));
+        check(std::get_if<double>(&avm1ArrayFirst) &&
+                  std::get<double>(avm1ArrayFirst) == 6.,
+              "AVM1 InitArray did not place the leftmost literal at index zero");
+        const auto avm1ArrayElementError =
+            std::string("AVM1 InitArray member lookup did not produce a number: ") +
+            avm1ArrayElementType;
+        check(std::get_if<double>(&avm1ArrayElement), avm1ArrayElementError.c_str());
+        check(std::get<double>(avm1ArrayElement) == 6.,
+              "AVM1 InitArray did not preserve element order through member lookup");
+        check(std::get_if<double>(&avm1InsideWith) &&
+                  std::get<double>(avm1InsideWith) == 17. &&
+                  std::get_if<double>(&avm1OutsideWith) &&
+                  std::get<double>(avm1OutsideWith) == 23.,
+              "AVM1 With did not share its stack and scope with the enclosing action block");
+        const auto sharedStackProgram = nsr::Movie::decodeActionRecords(
+            QByteArray::fromHex("4c4d17"), 6);
+        const auto avm1AddInstruction = nsr::lowerAvm1Action(0x0a, 3, 4);
+        const auto avm1NotInstruction = nsr::lowerAvm1Action(0x12, 3, 8);
+        const auto avm1StringAddInstruction = nsr::lowerAvm1Action(0x21, 4, 12);
+        const auto avm1Less2Instruction = nsr::lowerAvm1Action(0x48, 6, 16);
+        const bool avm1ValueOperationsLowered =
+            avm1AddInstruction.opcode == nsr::VmOpcode::BinaryOperation &&
+            avm1AddInstruction.source == nsr::VmSource::Avm1 &&
+            avm1AddInstruction.sourceVersion == 3 &&
+            avm1NotInstruction.opcode == nsr::VmOpcode::UnaryOperation &&
+            avm1StringAddInstruction.opcode == nsr::VmOpcode::BinaryOperation &&
+            avm1Less2Instruction.opcode == nsr::VmOpcode::BinaryOperation &&
+            avm1Less2Instruction.sourceOffset == 16;
+        bool allAvm1ValueOpsLowered = avm1ValueOperationsLowered;
+        for (const auto opcode : {uint8_t(0x0a), uint8_t(0x0b), uint8_t(0x0c),
+                                  uint8_t(0x0d), uint8_t(0x0e), uint8_t(0x0f),
+                                  uint8_t(0x10), uint8_t(0x11), uint8_t(0x13),
+                                  uint8_t(0x21), uint8_t(0x29), uint8_t(0x3f),
+                                  uint8_t(0x47), uint8_t(0x48), uint8_t(0x49),
+                                  uint8_t(0x60), uint8_t(0x62), uint8_t(0x66),
+                                  uint8_t(0x67), uint8_t(0x68)})
+            allAvm1ValueOpsLowered = allAvm1ValueOpsLowered &&
+                                     nsr::lowerAvm1Action(opcode, 6, 20).opcode ==
+                                         nsr::VmOpcode::BinaryOperation;
+        for (const auto opcode : {uint8_t(0x12), uint8_t(0x4a), uint8_t(0x4b),
+                                  uint8_t(0x50), uint8_t(0x51)})
+            allAvm1ValueOpsLowered = allAvm1ValueOpsLowered &&
+                                     nsr::lowerAvm1Action(opcode, 6, 20).opcode ==
+                                         nsr::VmOpcode::UnaryOperation;
+        nsr::Movie avm1ProgramCacheMovie;
+        const auto cachedActions = QByteArray::fromHex("960f00006869000501072a0000000402080100");
+        const auto cachedProgram = avm1ProgramCacheMovie.avm1Program(cachedActions, 6);
+        const auto reusedProgram = avm1ProgramCacheMovie.avm1Program(cachedActions, 6);
+        const auto otherVersionProgram = avm1ProgramCacheMovie.avm1Program(cachedActions, 7);
+        check(cachedProgram == reusedProgram && cachedProgram != otherVersionProgram &&
+                  cachedProgram->sourceBytes == cachedActions &&
+                  otherVersionProgram->swfVersion == 7,
+              "AVM1 program cache lost exact bytecode or SWF-version identity");
+        nsr::Movie boundedAvm1ProgramCacheMovie;
+        const auto makeCacheLimitActions = [](int index) {
+            QByteArray payload;
+            payload.append(char(0));
+            payload.append(QByteArray::number(index));
+            payload.append(char(0));
+            QByteArray actions;
+            actions.append(char(0x96));
+            actions.append(char(payload.size() & 0xff));
+            actions.append(char((payload.size() >> 8) & 0xff));
+            actions.append(payload);
+            actions.append(char(0));
+            return actions;
+        };
+        int nextCacheLimitIndex = 0;
+        while (boundedAvm1ProgramCacheMovie.avm1Programs.size() < 4096 &&
+               nextCacheLimitIndex < 10000) {
+            boundedAvm1ProgramCacheMovie.avm1Program(
+                makeCacheLimitActions(nextCacheLimitIndex++), 6);
+        }
+        const auto overflowCacheActions = makeCacheLimitActions(nextCacheLimitIndex);
+        const auto uncachedOverflowProgram =
+            boundedAvm1ProgramCacheMovie.avm1Program(overflowCacheActions, 6);
+        const auto repeatedOverflowProgram =
+            boundedAvm1ProgramCacheMovie.avm1Program(overflowCacheActions, 6);
+        check(boundedAvm1ProgramCacheMovie.avm1Programs.size() == 4096 &&
+                  uncachedOverflowProgram != repeatedOverflowProgram &&
+                  uncachedOverflowProgram->sourceBytes.isEmpty() &&
+                  boundedAvm1ProgramCacheMovie.avm1Programs.size() == 4096,
+              "AVM1 program cache exceeded its entry bound or retained an overflow program");
+        nsr::Movie byteBoundedAvm1ProgramCacheMovie;
+        const auto makeLargeCacheActions = [](int index) {
+            auto value = QByteArray::number(index);
+            value.append(QByteArray(4094 - value.size(), 'x'));
+            QByteArray payload;
+            payload.append(char(0));
+            payload.append(value);
+            payload.append(char(0));
+            QByteArray actions;
+            actions.append(char(0x96));
+            actions.append(char(payload.size() & 0xff));
+            actions.append(char((payload.size() >> 8) & 0xff));
+            actions.append(payload);
+            actions.append(char(0));
+            return actions;
+        };
+        QByteArray byteOverflowActions;
+        std::shared_ptr<const nsr::Avm1Program> byteOverflowProgram;
+        int largeCacheIndex = 0;
+        while (largeCacheIndex < 10000 && !byteOverflowProgram) {
+            auto actions = makeLargeCacheActions(largeCacheIndex++);
+            const auto retainedBytesBefore = byteBoundedAvm1ProgramCacheMovie
+                                                 .avm1ProgramCacheBytes;
+            auto program = byteBoundedAvm1ProgramCacheMovie.avm1Program(actions, 6);
+            if (byteBoundedAvm1ProgramCacheMovie.avm1ProgramCacheBytes ==
+                retainedBytesBefore) {
+                byteOverflowActions = std::move(actions);
+                byteOverflowProgram = std::move(program);
+            }
+        }
+        const auto repeatedByteOverflowProgram =
+            byteBoundedAvm1ProgramCacheMovie.avm1Program(byteOverflowActions, 6);
+        check(byteOverflowProgram &&
+                  byteBoundedAvm1ProgramCacheMovie.avm1ProgramCacheBytes >
+                      8 * 1024 * 1024 &&
+                  byteBoundedAvm1ProgramCacheMovie.avm1ProgramCacheBytes <=
+                      16 * 1024 * 1024 &&
+                  byteOverflowProgram != repeatedByteOverflowProgram &&
+                  byteOverflowProgram->sourceBytes.isEmpty(),
+              "AVM1 program cache exceeded its byte bound or retained an overflow program");
+        const auto compiledPushProgram = nsr::Movie::decodeActionRecords(
+            cachedActions, 6);
+        const auto compiledJumpProgram = nsr::Movie::decodeActionRecords(
+            QByteArray::fromHex("990200000006"), 6);
+        size_t resolvedJumpIndex = 0;
+        const auto resolvedJumpResult = compiledJumpProgram.size() == 2
+            ? nsr::applyVmBranchTarget(compiledJumpProgram[0].vmInstruction,
+                                       size_t(compiledJumpProgram.size()), resolvedJumpIndex)
+            : nsr::VmBranchResult::Invalid;
+        auto invalidJumpInstruction = compiledJumpProgram.isEmpty()
+                                          ? nsr::VmInstruction{}
+                                          : compiledJumpProgram[0].vmInstruction;
+        invalidJumpInstruction.branchTargetIndex =
+            std::numeric_limits<uint32_t>::max();
+        size_t invalidJumpIndex = 7;
+        const auto invalidJumpResult = nsr::applyVmBranchTarget(
+            invalidJumpInstruction, size_t(compiledJumpProgram.size()), invalidJumpIndex);
+        auto endJumpInstruction = invalidJumpInstruction;
+        endJumpInstruction.branchTarget = nsr::VmBranchTarget::End;
+        size_t endJumpIndex = 0;
+        const auto endJumpResult = nsr::applyVmBranchTarget(
+            endJumpInstruction, size_t(compiledJumpProgram.size()), endJumpIndex);
+        std::vector<nsr::AvmValue> binaryOperandStack{7., 2.};
+        const auto binaryOperandResult = nsr::executeVmBinaryOperation(
+            [&binaryOperandStack]() -> nsr::AvmValue {
+                auto value = std::move(binaryOperandStack.back());
+                binaryOperandStack.pop_back();
+                return value;
+            },
+            [](nsr::AvmValue left, nsr::AvmValue right) -> nsr::AvmValue {
+                return nsr::avmNumber(left) * 10. + nsr::avmNumber(right);
+            });
+        std::vector<nsr::AvmValue> unaryOperandStack{3.};
+        const auto unaryOperandResult = nsr::executeVmUnaryOperation(
+            [&unaryOperandStack]() -> nsr::AvmValue {
+                auto value = std::move(unaryOperandStack.back());
+                unaryOperandStack.pop_back();
+                return value;
+            },
+            [](nsr::AvmValue value) -> nsr::AvmValue {
+                return nsr::avmNumber(value) * 2.;
+            });
+        std::vector<nsr::AvmValue> canonicalBinaryStack{9., 4.};
+        const auto canonicalBinaryInstruction = nsr::lowerAbcInstruction(0xa1, 24);
+        const auto canonicalBinaryExecuted = nsr::executeVmValueOperation(
+            canonicalBinaryInstruction, canonicalBinaryStack,
+            [&canonicalBinaryStack]() -> nsr::AvmValue {
+                auto value = std::move(canonicalBinaryStack.back());
+                canonicalBinaryStack.pop_back();
+                return value;
+            },
+            [](const nsr::VmInstruction &, nsr::AvmValue value) { return value; },
+            [](const nsr::VmInstruction &instruction, nsr::AvmValue left,
+               nsr::AvmValue right) -> nsr::AvmValue {
+                if (instruction.sourceOpcode == 0xa1)
+                    return nsr::avmNumber(left) - nsr::avmNumber(right);
+                return std::monostate{};
+            });
+        std::vector<nsr::AvmValue> canonicalUnaryStack{3.};
+        const auto canonicalUnaryInstruction = nsr::lowerAbcInstruction(0x90, 28);
+        const auto canonicalUnaryExecuted = nsr::executeVmValueOperation(
+            canonicalUnaryInstruction, canonicalUnaryStack,
+            [&canonicalUnaryStack]() -> nsr::AvmValue {
+                auto value = std::move(canonicalUnaryStack.back());
+                canonicalUnaryStack.pop_back();
+                return value;
+            },
+            [](const nsr::VmInstruction &instruction,
+               nsr::AvmValue value) -> nsr::AvmValue {
+                return instruction.sourceOpcode == 0x90
+                           ? nsr::AvmValue(-nsr::avmNumber(value))
+                           : std::move(value);
+            },
+            [](const nsr::VmInstruction &, nsr::AvmValue left,
+               nsr::AvmValue) { return left; });
+        std::vector<nsr::AvmValue> sharedStack{1., 2.};
+        std::vector<nsr::AvmValue> pushRegisters(3);
+        pushRegisters[2] = 84.;
+        const std::vector<QString> pushConstants{QStringLiteral("zero"),
+                                                  QStringLiteral("one")};
+        QHash<QString, nsr::AvmValue> vmAvm1Variables;
+        vmAvm1Variables.insert(QStringLiteral("score"), 12.);
+        auto vmAvm1MemberObject = std::make_shared<nsr::AvmObject>();
+        vmAvm1MemberObject->set(QStringLiteral("health"), 3.);
+        bool vmJumpCallback = false;
+        bool vmConditionalCallback = false;
+        const auto dispatchVmInstruction =
+            [&](const nsr::VmInstruction &instruction,
+                std::vector<nsr::AvmValue> &stack) {
+                return nsr::executeVmInstruction(
+                    instruction, stack,
+                    [&pushRegisters](uint16_t index) -> std::optional<nsr::AvmValue> {
+                        return index < pushRegisters.size()
+                                   ? std::optional<nsr::AvmValue>(pushRegisters[index])
+                                   : std::nullopt;
+                    },
+                    [&pushConstants](uint16_t index) -> std::optional<nsr::AvmValue> {
+                        return size_t(index) < pushConstants.size()
+                                   ? std::optional<nsr::AvmValue>(pushConstants[index])
+                                   : std::nullopt;
+                    },
+                    [&vmJumpCallback](const nsr::VmInstruction &) {
+                        vmJumpCallback = true;
+                        return true;
+                    },
+                    [&vmConditionalCallback](const nsr::VmInstruction &) {
+                        vmConditionalCallback = true;
+                        return true;
+                    },
+                    [](nsr::VmOpcode) {},
+                    [](const nsr::VmInstruction &) { return false; },
+                    [&](const nsr::VmInstruction &initializer) {
+                        auto popValue = [&]() {
+                            auto value = std::move(stack.back());
+                            stack.pop_back();
+                            return value;
+                        };
+                        if (nsr::avm1vm::executeRegisterOperation(
+                                initializer, stack, pushRegisters))
+                            return true;
+                        if (nsr::avm1vm::executeMemberOperation(
+                                initializer, stack, popValue,
+                                [](nsr::AvmValue target, const QString &name) {
+                                    if (const auto object =
+                                            std::get_if<nsr::AvmObjectPtr>(&target);
+                                        object && *object)
+                                        return (*object)->get(name);
+                                    return nsr::AvmValue(std::monostate{});
+                                },
+                                [](nsr::AvmValue target, const QString &name,
+                                   nsr::AvmValue value) {
+                                    if (const auto object =
+                                            std::get_if<nsr::AvmObjectPtr>(&target);
+                                        object && *object)
+                                        (*object)->set(name, std::move(value));
+                                }))
+                            return true;
+                        if (nsr::avm1vm::executeVariableOperation(
+                                initializer, stack, popValue,
+                                [&vmAvm1Variables](const QString &name) {
+                                    return vmAvm1Variables.value(name);
+                                },
+                                [&vmAvm1Variables](const QString &name,
+                                                   const nsr::AvmValue &value) {
+                                    vmAvm1Variables.insert(name, value);
+                                }))
+                            return true;
+                        return nsr::avm1vm::executeLiteralInitializer(
+                            initializer, stack, popValue,
+                            [](nsr::AvmValue countValue)
+                                -> std::optional<uint32_t> {
+                                const auto value = nsr::avmNumber(countValue);
+                                if (!std::isfinite(value) || value < 0. ||
+                                    value > 4096.)
+                                    return std::nullopt;
+                                return uint32_t(std::trunc(value));
+                            },
+                            [] { throw std::runtime_error("initializer underflow"); },
+                            [](const nsr::VmInstruction &) {
+                                return std::make_shared<nsr::AvmObject>();
+                            },
+                            [](const nsr::AvmObjectPtr &object, uint32_t index,
+                               nsr::AvmValue value) {
+                                object->set(QString::number(index), std::move(value));
+                            },
+                            [](const nsr::AvmObjectPtr &object, uint32_t,
+                               nsr::AvmValue name, nsr::AvmValue value) {
+                                object->set(nsr::avmString(name), std::move(value));
+                            },
+                            [](nsr::AvmObjectPtr object, uint32_t count,
+                               bool isArray) {
+                                if (isArray)
+                                    object->set(QStringLiteral("length"),
+                                                double(count));
+                                return nsr::AvmValue(std::move(object));
+                            });
+                    });
+            };
+        std::vector<nsr::AvmValue> loweredPushStack;
+        bool loweredPushExecuted = false;
+        if (compiledPushProgram.size() == 1) {
+            loweredPushExecuted = dispatchVmInstruction(
+                compiledPushProgram[0].vmInstruction, loweredPushStack) ==
+                                  nsr::VmExecutionResult::Executed;
+        }
+        bool sharedSwap = false, sharedDuplicate = false, sharedPop = false;
+        if (sharedStackProgram.size() == 3) {
+            sharedSwap = dispatchVmInstruction(
+                             sharedStackProgram[1].vmInstruction, sharedStack) ==
+                         nsr::VmExecutionResult::Executed;
+            sharedDuplicate = dispatchVmInstruction(
+                                  sharedStackProgram[0].vmInstruction, sharedStack) ==
+                              nsr::VmExecutionResult::Executed;
+            sharedPop = dispatchVmInstruction(
+                            sharedStackProgram[2].vmInstruction, sharedStack) ==
+                        nsr::VmExecutionResult::Executed;
+        }
+        std::vector<nsr::AvmValue> branchDispatchStack;
+        const auto vmJumpResult = dispatchVmInstruction(
+            nsr::lowerAvm1Action(0x99, 6, 0), branchDispatchStack);
+        const auto vmConditionalResult = dispatchVmInstruction(
+            nsr::lowerAvm1Action(0x9d, 6, 3), branchDispatchStack);
+        std::vector<nsr::AvmValue> returnValueStack{
+            10., 99., QStringLiteral("returned")};
+        const auto returnValueResult = dispatchVmInstruction(
+            nsr::lowerAbcInstruction(0x48, 24), returnValueStack);
+        std::vector<nsr::AvmValue> returnVoidStack{10., QStringLiteral("discarded")};
+        const auto returnVoidResult = dispatchVmInstruction(
+            nsr::lowerAbcInstruction(0x47, 25), returnVoidStack);
+        std::vector<nsr::AvmValue> emptyReturnValueStack;
+        bool returnUnderflowReported = false;
+        const auto emptyReturnValueResult = nsr::executeVmInstruction(
+            nsr::lowerAvm1Action(0x3e, 6, 26), emptyReturnValueStack,
+            [](uint16_t) -> std::optional<nsr::AvmValue> { return std::nullopt; },
+            [](uint16_t) -> std::optional<nsr::AvmValue> { return std::nullopt; },
+            [](const nsr::VmInstruction &) { return false; },
+            [](const nsr::VmInstruction &) -> std::optional<bool> { return std::nullopt; },
+            [&returnUnderflowReported](nsr::VmOpcode) { returnUnderflowReported = true; },
+            [](const nsr::VmInstruction &) { return false; },
+            [](const nsr::VmInstruction &) { return false; });
+        bool vmNotTakenCallback = false;
+        const auto vmNotTakenResult = nsr::executeVmControlFlow(
+            nsr::lowerAvm1Action(0x9d, 6, 4), false,
+            [&vmNotTakenCallback](const nsr::VmInstruction &) {
+                vmNotTakenCallback = true;
+                return true;
+            });
+        bool vmIfFalseCallback = false;
+        const auto vmIfFalseResult = nsr::executeVmControlFlow(
+            nsr::lowerAbcInstruction(0x12, 28), false,
+            [&vmIfFalseCallback](const nsr::VmInstruction &) {
+                vmIfFalseCallback = true;
+                return true;
+            });
+        std::vector<nsr::AvmValue> vmCallOperandStack{1., 2., 3.};
+        const auto vmCallArguments = nsr::popVmArguments(
+            2, [&vmCallOperandStack] {
+                auto value = std::move(vmCallOperandStack.back());
+                vmCallOperandStack.pop_back();
+                return value;
+            });
+        std::vector<nsr::AvmValue> vmArrayInitializerStack{10., 20., 2.};
+        const auto vmArrayInitializerResult = dispatchVmInstruction(
+            nsr::lowerAvm1Action(0x42, 6, 40), vmArrayInitializerStack);
+        std::vector<nsr::AvmValue> vmObjectInitializerStack{
+            QStringLiteral("first"), 1., QStringLiteral("second"), 2., 2.};
+        const auto vmObjectInitializerResult = dispatchVmInstruction(
+            nsr::lowerAvm1Action(0x43, 6, 41), vmObjectInitializerStack);
+        std::vector<nsr::AvmValue> vmLoadVariableStack{QStringLiteral("score")};
+        const auto vmLoadVariableResult = dispatchVmInstruction(
+            nsr::lowerAvm1Action(0x1c, 6, 42), vmLoadVariableStack);
+        std::vector<nsr::AvmValue> vmStoreVariableStack{
+            QStringLiteral("score"), 18.};
+        const auto vmStoreVariableResult = dispatchVmInstruction(
+            nsr::lowerAvm1Action(0x1d, 6, 43), vmStoreVariableStack);
+        std::vector<nsr::AvmValue> vmGetMemberStack{
+            vmAvm1MemberObject, QStringLiteral("health")};
+        const auto vmGetMemberResult = dispatchVmInstruction(
+            nsr::lowerAvm1Action(0x4e, 6, 44), vmGetMemberStack);
+        std::vector<nsr::AvmValue> vmSetMemberStack{
+            vmAvm1MemberObject, QStringLiteral("health"), 9.};
+        const auto vmSetMemberResult = dispatchVmInstruction(
+            nsr::lowerAvm1Action(0x4f, 6, 45), vmSetMemberStack);
+        auto vmStoreRegister = nsr::lowerAvm1Action(0x87, 6, 46);
+        vmStoreRegister.immediate = 2;
+        std::vector<nsr::AvmValue> vmStoreRegisterStack{77.};
+        const auto vmStoreRegisterResult = dispatchVmInstruction(
+            vmStoreRegister, vmStoreRegisterStack);
+        const auto abcDuplicate = nsr::lowerAbcInstruction(0x2a, 12);
+        const auto abcJump = nsr::lowerAbcInstruction(0x10, 20);
+        auto abcKillLocal = nsr::lowerAbcInstruction(0x08, 32);
+        auto abcGetLocal = nsr::lowerAbcInstruction(0x62, 33);
+        auto abcSetLocal = nsr::lowerAbcInstruction(0x63, 34);
+        auto abcGetScopeObject = nsr::lowerAbcInstruction(0x65, 37);
+        const auto abcGetOuterScope = nsr::lowerAbcInstruction(0x67, 38);
+        const auto abcGetOuterScopeWide = nsr::lowerAbcInstruction(0xd9, 39);
+        const auto abcGetGlobalScope = nsr::lowerAbcInstruction(0x64, 40);
+        const auto abcGetGlobalScopeWide = nsr::lowerAbcInstruction(0xd8, 41);
+        const auto abcPushWith = nsr::lowerAbcInstruction(0x1c, 42);
+        const auto abcPopScope = nsr::lowerAbcInstruction(0x1d, 43);
+        const auto abcPushScope = nsr::lowerAbcInstruction(0x30, 44);
+        const auto abcPushByteLiteral = nsr::lowerAbcInstruction(0x24, 45);
+        const auto abcHasNext = nsr::lowerAbcInstruction(0x1f, 28);
+        auto abcNewArray = nsr::lowerAbcInstruction(0x56, 46);
+        abcNewArray.immediate = 2;
+        auto abcNewObject = nsr::lowerAbcInstruction(0x55, 47);
+        abcNewObject.immediate = 2;
+        abcKillLocal.immediate = 1;
+        abcGetLocal.immediate = 1;
+        abcSetLocal.immediate = 1;
+        abcGetScopeObject.immediate = 1;
+        const auto abcCompactGetLocal = nsr::lowerAbcInstruction(0xd3, 35);
+        const auto abcCompactSetLocal = nsr::lowerAbcInstruction(0xd7, 36);
+        std::vector<nsr::AvmValue> abcLocals{10., 20., 30., 40.};
+        const auto loadAbcLocal = [&abcLocals](uint32_t index)
+            -> std::optional<nsr::AvmValue> {
+            if (index >= abcLocals.size())
+                return std::nullopt;
+            return abcLocals[index];
+        };
+        const auto storeAbcLocal = [&abcLocals](uint32_t index, nsr::AvmValue &&value) {
+            if (index >= abcLocals.size())
+                return false;
+            abcLocals[index] = std::move(value);
+            return true;
+        };
+        const auto clearAbcLocal = [&abcLocals](uint32_t index) {
+            if (index < abcLocals.size())
+                abcLocals[index] = std::monostate{};
+            return true;
+        };
+        const std::vector<nsr::AvmValue> abcScopes{
+            QStringLiteral("outer-scope"), QStringLiteral("inner-scope")};
+        const auto loadAbcScope = [&abcScopes](uint32_t index)
+            -> std::optional<nsr::AvmValue> {
+            if (index >= abcScopes.size())
+                return std::nullopt;
+            return abcScopes[index];
+        };
+        std::vector<nsr::AvmValue> abcLocalStack{84.};
+        const bool abcLocalStoreExecuted = nsr::executeVmLocalOperation(
+            abcSetLocal, abcLocalStack, loadAbcLocal, storeAbcLocal, clearAbcLocal);
+        const bool abcLocalLoadExecuted = nsr::executeVmLocalOperation(
+            abcGetLocal, abcLocalStack, loadAbcLocal, storeAbcLocal, clearAbcLocal);
+        const bool abcLocalClearExecuted = nsr::executeVmLocalOperation(
+            abcKillLocal, abcLocalStack, loadAbcLocal, storeAbcLocal, clearAbcLocal);
+        auto abcOutOfRangeKill = abcKillLocal;
+        abcOutOfRangeKill.immediate = 99;
+        const bool abcOutOfRangeKillExecuted = nsr::executeVmLocalOperation(
+            abcOutOfRangeKill, abcLocalStack, loadAbcLocal, storeAbcLocal,
+            clearAbcLocal);
+        std::vector<nsr::AvmValue> emptyLocalStack;
+        const bool abcLocalStoreUnderflow = nsr::executeVmLocalOperation(
+            abcSetLocal, emptyLocalStack, loadAbcLocal, storeAbcLocal, clearAbcLocal);
+        const auto dispatchAbcFrame = [&](const nsr::VmInstruction &instruction,
+                                          std::vector<nsr::AvmValue> &stack) {
+            return nsr::executeVmInstruction(
+                instruction, stack,
+                [](uint16_t) -> std::optional<nsr::AvmValue> { return std::nullopt; },
+                [](uint16_t) -> std::optional<nsr::AvmValue> { return std::nullopt; },
+                [](const nsr::VmInstruction &) { return false; },
+                [](const nsr::VmInstruction &) -> std::optional<bool> {
+                    return std::nullopt;
+                },
+                [](nsr::VmOpcode) {},
+                [&](const nsr::VmInstruction &valueInstruction) {
+                    auto popValue = [&]() {
+                        auto value = std::move(stack.back());
+                        stack.pop_back();
+                        return value;
+                    };
+                    return nsr::executeVmBinaryExpansion(
+                        valueInstruction, stack, popValue,
+                        [](const nsr::VmInstruction &, nsr::AvmValue left,
+                           nsr::AvmValue right) {
+                            return std::array<nsr::AvmValue, 3>{
+                                std::move(left), std::move(right), true};
+                        });
+                },
+                [&](const nsr::VmInstruction &localInstruction) {
+                    if (localInstruction.opcode == nsr::VmOpcode::ConstructObject) {
+                        auto popValue = [&]() {
+                            auto value = std::move(stack.back());
+                            stack.pop_back();
+                            return value;
+                        };
+                        return nsr::executeVmObjectConstruction(
+                            localInstruction, stack, popValue,
+                            [](const nsr::VmInstruction &) {
+                                return std::make_shared<nsr::AvmObject>();
+                            },
+                            [](const nsr::AvmObjectPtr &object, uint32_t,
+                               nsr::AvmValue name, nsr::AvmValue value) {
+                                object->set(nsr::avmString(name), std::move(value));
+                            },
+                            [](nsr::AvmObjectPtr object, uint32_t) {
+                                return nsr::AvmValue(std::move(object));
+                            });
+                    }
+                    if (localInstruction.opcode == nsr::VmOpcode::ConstructArray) {
+                        auto popValue = [&]() {
+                            auto value = std::move(stack.back());
+                            stack.pop_back();
+                            return value;
+                        };
+                        return nsr::executeVmArrayConstruction(
+                            localInstruction, stack, popValue,
+                            [](const nsr::VmInstruction &) {
+                                return std::make_shared<nsr::AvmObject>();
+                            },
+                            [](const nsr::AvmObjectPtr &array, uint32_t index,
+                               uint32_t count, nsr::AvmValue value) {
+                                array->set(QString::number(count - index - 1),
+                                           std::move(value));
+                            },
+                            [](nsr::AvmObjectPtr array, uint32_t count) {
+                                array->set("length", double(count));
+                                return nsr::AvmValue(std::move(array));
+                            });
+                    }
+                    if (localInstruction.opcode == nsr::VmOpcode::PushLiteral)
+                        return nsr::executeVmPushLiteral(
+                            localInstruction, stack, 255.);
+                    if (localInstruction.opcode == nsr::VmOpcode::PushScope ||
+                        localInstruction.opcode == nsr::VmOpcode::PushWith ||
+                        localInstruction.opcode == nsr::VmOpcode::PopScope)
+                        return true;
+                    if (localInstruction.opcode == nsr::VmOpcode::LoadScope)
+                        return nsr::executeVmScopeLoad(
+                            localInstruction, stack, loadAbcScope);
+                    if (localInstruction.opcode == nsr::VmOpcode::LoadGlobalScope)
+                        return nsr::executeVmScopeLoad(
+                            localInstruction, stack,
+                            [](uint32_t) -> std::optional<nsr::AvmValue> {
+                                return QStringLiteral("global-scope");
+                            });
+                    return nsr::executeVmLocalOperation(
+                        localInstruction, stack, loadAbcLocal, storeAbcLocal,
+                        clearAbcLocal);
+                });
+        };
+        std::vector<nsr::AvmValue> centralLocalStack;
+        const auto centralLocalDispatch = dispatchAbcFrame(
+            abcCompactGetLocal, centralLocalStack);
+        std::vector<nsr::AvmValue> centralScopeStack;
+        const auto centralScopeDispatch = dispatchAbcFrame(
+            abcGetScopeObject, centralScopeStack);
+        std::vector<nsr::AvmValue> centralGlobalScopeStack;
+        const auto centralGlobalScopeDispatch = dispatchAbcFrame(
+            abcGetGlobalScope, centralGlobalScopeStack);
+        std::vector<nsr::AvmValue> scopeStackOperationOperands;
+        std::vector<nsr::AvmValue> emptyDuplicateStack;
+        const auto duplicateDispatch = dispatchAbcFrame(
+            abcDuplicate, emptyDuplicateStack);
+        const auto pushWithDispatch = dispatchAbcFrame(
+            abcPushWith, scopeStackOperationOperands);
+        const auto popScopeDispatch = dispatchAbcFrame(
+            abcPopScope, scopeStackOperationOperands);
+        const auto pushScopeDispatch = dispatchAbcFrame(
+            abcPushScope, scopeStackOperationOperands);
+        std::vector<nsr::AvmValue> canonicalLiteralStack;
+        const auto canonicalLiteralDispatch = dispatchAbcFrame(
+            abcPushByteLiteral, canonicalLiteralStack);
+        std::vector<nsr::AvmValue> canonicalExpansionStack{
+            QStringLiteral("array"), 2.};
+        const auto canonicalExpansionDispatch = dispatchAbcFrame(
+            abcHasNext, canonicalExpansionStack);
+        std::vector<nsr::AvmValue> canonicalArrayStack{
+            QStringLiteral("first"), QStringLiteral("second")};
+        const auto canonicalArrayDispatch = dispatchAbcFrame(
+            abcNewArray, canonicalArrayStack);
+        std::vector<nsr::AvmValue> canonicalObjectStack{
+            QStringLiteral("first"), 1., QStringLiteral("second"), 2.};
+        const auto canonicalObjectDispatch = dispatchAbcFrame(
+            abcNewObject, canonicalObjectStack);
+        auto abcOutOfRangeScope = abcGetScopeObject;
+        abcOutOfRangeScope.immediate = 99;
+        std::vector<nsr::AvmValue> emptyScopeStack;
+        const auto invalidScopeDispatch = dispatchAbcFrame(
+            abcOutOfRangeScope, emptyScopeStack);
+        const bool abcLocalOperationsLowered =
+            abcKillLocal.opcode == nsr::VmOpcode::ClearLocal &&
+            abcGetLocal.opcode == nsr::VmOpcode::LoadLocal &&
+            abcSetLocal.opcode == nsr::VmOpcode::StoreLocal &&
+            abcCompactGetLocal.opcode == nsr::VmOpcode::LoadLocal &&
+            abcCompactGetLocal.immediate == 3 &&
+            abcCompactSetLocal.opcode == nsr::VmOpcode::StoreLocal &&
+            abcCompactSetLocal.immediate == 3 && abcLocalStoreExecuted &&
+            abcGetScopeObject.opcode == nsr::VmOpcode::LoadScope &&
+            abcGetOuterScope.opcode == nsr::VmOpcode::LoadScope &&
+            abcGetOuterScopeWide.opcode == nsr::VmOpcode::LoadScope &&
+            abcGetGlobalScope.opcode == nsr::VmOpcode::LoadGlobalScope &&
+            abcGetGlobalScopeWide.opcode == nsr::VmOpcode::LoadGlobalScope &&
+            abcPushWith.opcode == nsr::VmOpcode::PushWith &&
+            abcPopScope.opcode == nsr::VmOpcode::PopScope &&
+            abcPushScope.opcode == nsr::VmOpcode::PushScope &&
+            abcPushByteLiteral.opcode == nsr::VmOpcode::PushLiteral &&
+            abcHasNext.opcode == nsr::VmOpcode::BinaryExpansion &&
+            abcNewArray.opcode == nsr::VmOpcode::ConstructArray &&
+            abcNewObject.opcode == nsr::VmOpcode::ConstructObject &&
+            abcLocalLoadExecuted && abcLocalClearExecuted &&
+            abcOutOfRangeKillExecuted && !abcLocalStoreUnderflow &&
+            duplicateDispatch == nsr::VmExecutionResult::Executed &&
+            emptyDuplicateStack.size() == 2 &&
+            std::holds_alternative<std::monostate>(emptyDuplicateStack[0]) &&
+            std::holds_alternative<std::monostate>(emptyDuplicateStack[1]) &&
+            centralLocalDispatch == nsr::VmExecutionResult::Executed &&
+            centralLocalStack.size() == 1 &&
+            std::get<double>(centralLocalStack.front()) == 40. &&
+            centralScopeDispatch == nsr::VmExecutionResult::Executed &&
+            centralScopeStack.size() == 1 &&
+            std::get<QString>(centralScopeStack.front()) == "inner-scope" &&
+            centralGlobalScopeDispatch == nsr::VmExecutionResult::Executed &&
+            centralGlobalScopeStack.size() == 1 &&
+            std::get<QString>(centralGlobalScopeStack.front()) == "global-scope" &&
+            pushWithDispatch == nsr::VmExecutionResult::Executed &&
+            popScopeDispatch == nsr::VmExecutionResult::Executed &&
+            pushScopeDispatch == nsr::VmExecutionResult::Executed &&
+            scopeStackOperationOperands.empty() &&
+            canonicalLiteralDispatch == nsr::VmExecutionResult::Executed &&
+            canonicalLiteralStack.size() == 1 &&
+            std::get<double>(canonicalLiteralStack.front()) == 255. &&
+            canonicalExpansionDispatch == nsr::VmExecutionResult::Executed &&
+            canonicalExpansionStack.size() == 3 &&
+            std::get<QString>(canonicalExpansionStack[0]) == "array" &&
+            std::get<double>(canonicalExpansionStack[1]) == 2. &&
+            std::get<bool>(canonicalExpansionStack[2]) &&
+            canonicalArrayDispatch == nsr::VmExecutionResult::Executed &&
+            canonicalArrayStack.size() == 1 &&
+            std::get<QString>(std::get<nsr::AvmObjectPtr>(
+                                  canonicalArrayStack.front())->get("0")) == "first" &&
+            std::get<QString>(std::get<nsr::AvmObjectPtr>(
+                                  canonicalArrayStack.front())->get("1")) == "second" &&
+            nsr::avmNumber(std::get<nsr::AvmObjectPtr>(
+                               canonicalArrayStack.front())->get("length")) == 2. &&
+            canonicalObjectDispatch == nsr::VmExecutionResult::Executed &&
+            canonicalObjectStack.size() == 1 &&
+            nsr::avmNumber(std::get<nsr::AvmObjectPtr>(
+                               canonicalObjectStack.front())->get("first")) == 1. &&
+            nsr::avmNumber(std::get<nsr::AvmObjectPtr>(
+                               canonicalObjectStack.front())->get("second")) == 2. &&
+            invalidScopeDispatch == nsr::VmExecutionResult::Failed &&
+            emptyScopeStack.empty() &&
+            abcLocalStack.size() == 1 && std::get<double>(abcLocalStack.front()) == 84. &&
+            std::holds_alternative<std::monostate>(abcLocals[1]) &&
+            std::get<double>(abcLocals[2]) == 30. &&
+            emptyLocalStack.empty();
+        bool abcComparisonBranchesLowered = true;
+        for (const auto opcode : {uint8_t(0x0c), uint8_t(0x0d), uint8_t(0x0e),
+                                  uint8_t(0x0f), uint8_t(0x13), uint8_t(0x14),
+                                  uint8_t(0x15), uint8_t(0x16), uint8_t(0x17),
+                                  uint8_t(0x18), uint8_t(0x19), uint8_t(0x1a)}) {
+            abcComparisonBranchesLowered =
+                abcComparisonBranchesLowered &&
+                nsr::lowerAbcInstruction(opcode, 24).opcode == nsr::VmOpcode::BranchIf;
+        }
+        bool abcValueOperationsLowered = true;
+        for (const auto opcode : {uint8_t(0x50), uint8_t(0x51), uint8_t(0x52),
+                                  uint8_t(0x70), uint8_t(0x71), uint8_t(0x72),
+                                  uint8_t(0x73), uint8_t(0x74), uint8_t(0x75),
+                                  uint8_t(0x76), uint8_t(0x79), uint8_t(0x7a),
+                                  uint8_t(0x7b), uint8_t(0x81), uint8_t(0x83),
+                                  uint8_t(0x84), uint8_t(0x85), uint8_t(0x88),
+                                  uint8_t(0x95),
+                                  uint8_t(0xdf), uint8_t(0xe0), uint8_t(0xe1),
+                                  uint8_t(0xe2), uint8_t(0xe3), uint8_t(0xe4),
+                                  uint8_t(0xe5),
+                                  uint8_t(0x8f), uint8_t(0x90), uint8_t(0x91),
+                                  uint8_t(0x93),
+                                  uint8_t(0x96), uint8_t(0x97), uint8_t(0xc0),
+                                  uint8_t(0xc1), uint8_t(0xc4)}) {
+            abcValueOperationsLowered =
+                abcValueOperationsLowered &&
+                nsr::lowerAbcInstruction(opcode, 24).opcode ==
+                    nsr::VmOpcode::UnaryOperation;
+        }
+        for (const auto opcode : {uint8_t(0xb2), uint8_t(0xe8)}) {
+            abcValueOperationsLowered =
+                abcValueOperationsLowered &&
+                nsr::lowerAbcInstruction(opcode, 24).opcode ==
+                    nsr::VmOpcode::UnaryOperation;
+        }
+        for (uint16_t opcode = 0x9a; opcode <= 0x9d; ++opcode) {
+            abcValueOperationsLowered =
+                abcValueOperationsLowered &&
+                nsr::lowerAbcInstruction(uint8_t(opcode), 24).opcode ==
+                    nsr::VmOpcode::BinaryOperation;
+        }
+        for (const auto opcode : {uint8_t(0x9e), uint8_t(0x9f), uint8_t(0xc5),
+                                  uint8_t(0xc6), uint8_t(0xc7)}) {
+            abcValueOperationsLowered =
+                abcValueOperationsLowered &&
+                nsr::lowerAbcInstruction(opcode, 24).opcode ==
+                    nsr::VmOpcode::BinaryOperation;
+        }
+        for (uint16_t opcode = 0xa0; opcode <= 0xb0; ++opcode) {
+            abcValueOperationsLowered =
+                abcValueOperationsLowered &&
+                nsr::lowerAbcInstruction(uint8_t(opcode), 24).opcode ==
+                    nsr::VmOpcode::BinaryOperation;
+        }
+        for (uint16_t opcode = 0xb5; opcode <= 0xb9; ++opcode) {
+            abcValueOperationsLowered =
+                abcValueOperationsLowered &&
+                nsr::lowerAbcInstruction(uint8_t(opcode), 24).opcode ==
+                    nsr::VmOpcode::BinaryOperation;
+        }
+        for (const auto opcode : {uint8_t(0x1e), uint8_t(0x23), uint8_t(0x87), uint8_t(0x98), uint8_t(0xb1),
+                                  uint8_t(0xb3), uint8_t(0xb4),
+                                  uint8_t(0xe9), uint8_t(0xea)}) {
+            abcValueOperationsLowered =
+                abcValueOperationsLowered &&
+                nsr::lowerAbcInstruction(opcode, 24).opcode ==
+                    nsr::VmOpcode::BinaryOperation;
+        }
+        std::vector<nsr::AvmValue> abcExpansionStack{QStringLiteral("object"), 1.};
+        const bool abcExpansionExecuted = nsr::executeVmBinaryExpansion(
+            abcHasNext, abcExpansionStack,
+            [&abcExpansionStack] {
+                auto value = std::move(abcExpansionStack.back());
+                abcExpansionStack.pop_back();
+                return value;
+            },
+            [](const nsr::VmInstruction &, nsr::AvmValue left, nsr::AvmValue right) {
+                return std::array<nsr::AvmValue, 3>{
+                    std::move(left), std::move(right), nsr::AvmValue(true)};
+            });
+        check(abcHasNext.opcode == nsr::VmOpcode::BinaryExpansion && abcExpansionExecuted &&
+                  abcExpansionStack.size() == 3 &&
+                  std::get<QString>(abcExpansionStack[0]) == "object" &&
+                  std::get<double>(abcExpansionStack[1]) == 1. &&
+                  std::get<bool>(abcExpansionStack[2]),
+              "Canonical binary expansion did not preserve its 2-in/3-out stack shape");
+        const std::vector<uint8_t> abcProgramBytes{0xa1, 0x20, 0x90, 0x0c};
+        const auto abcOpcodeTable = nsr::lowerAbcOpcodeTable(
+            abcProgramBytes.data(), abcProgramBytes.size());
+        const auto cachedAbcUnary = nsr::lowerAbcInstruction(
+            abcOpcodeTable[2], abcProgramBytes[2], 2);
+        const bool abcOpcodeTableLowered =
+            abcOpcodeTable.size() == abcProgramBytes.size() &&
+            abcOpcodeTable[0] == nsr::VmOpcode::BinaryOperation &&
+            abcOpcodeTable[1] == nsr::VmOpcode::PushLiteral &&
+            cachedAbcUnary.opcode == nsr::VmOpcode::UnaryOperation &&
+            cachedAbcUnary.source == nsr::VmSource::Abc &&
+            cachedAbcUnary.sourceOpcode == 0x90 && cachedAbcUnary.sourceOffset == 2 &&
+            abcOpcodeTable[3] == nsr::VmOpcode::BranchIf;
+        const auto abcBranchTable = nsr::lowerAbcInstruction(0x1b, 30);
+        const auto defaultBranchTableEntry = nsr::vmBranchTableEntry(abcBranchTable, -1, 2);
+        const auto firstBranchTableEntry = nsr::vmBranchTableEntry(abcBranchTable, 0, 2);
+        const auto lastBranchTableEntry = nsr::vmBranchTableEntry(abcBranchTable, 2, 2);
+        const auto pastBranchTableEntry = nsr::vmBranchTableEntry(abcBranchTable, 3, 2);
+        std::vector<nsr::AvmValue> emptyAbcStack;
+        const bool abcEmptyDuplicate = nsr::executeVmStackOperation(
+            abcDuplicate.opcode, emptyAbcStack, true);
+        std::vector<nsr::AvmValue> abcLiteralPushStack;
+        bool abcLiteralPushesLowered = true;
+        for (const auto opcode : {uint8_t(0x20), uint8_t(0x21), uint8_t(0x26),
+                                  uint8_t(0x27), uint8_t(0x28)}) {
+            const auto instruction = nsr::lowerAbcInstruction(opcode, 0);
+            nsr::AvmValue literal;
+            if (opcode == 0x20)
+                literal = nullptr;
+            else if (opcode == 0x21)
+                literal = std::monostate{};
+            else if (opcode == 0x26)
+                literal = true;
+            else if (opcode == 0x27)
+                literal = false;
+            else
+                literal = std::numeric_limits<double>::quiet_NaN();
+            const auto pushed = nsr::executeVmPushLiteral(
+                instruction, abcLiteralPushStack, std::move(literal));
+            abcLiteralPushesLowered = abcLiteralPushesLowered &&
+                                      instruction.opcode == nsr::VmOpcode::PushLiteral && pushed;
+        }
+        std::vector<nsr::AvmValue> abcOperandLiteralStack;
+        const auto executeAbcLiteral = [&abcOperandLiteralStack](uint8_t opcode,
+                                                                 uint32_t offset,
+                                                                 nsr::AvmValue literal) {
+            const auto instruction = nsr::lowerAbcInstruction(opcode, offset);
+            return instruction.opcode == nsr::VmOpcode::PushLiteral &&
+                   nsr::executeVmPushLiteral(
+                       instruction, abcOperandLiteralStack, std::move(literal));
+        };
+        const bool abcOperandLiteralsLowered =
+            executeAbcLiteral(0x24, 4, 255.) && executeAbcLiteral(0x25, 8, -17.) &&
+            executeAbcLiteral(0x2c, 12, QStringLiteral("pool")) &&
+            executeAbcLiteral(0x2d, 16, -9.) &&
+            executeAbcLiteral(0x2e, 20, 4294967295.) &&
+            executeAbcLiteral(0x2f, 24, 3.5) &&
+            executeAbcLiteral(0x22, 28, 0.) &&
+            executeAbcLiteral(0x31, 32, QString()) &&
+            executeAbcLiteral(0x33, 36, 0.) &&
+            executeAbcLiteral(0x54, 40, 0.);
+        check(sharedStackProgram.size() == 3 && sharedSwap && sharedDuplicate && sharedPop &&
+                  sharedStack.size() == 2 && std::get<double>(sharedStack[0]) == 2. &&
+                  std::get<double>(sharedStack[1]) == 1. &&
+                  std::get<double>(binaryOperandResult) == 72. &&
+                  binaryOperandStack.empty() &&
+                  std::get<double>(unaryOperandResult) == 6. &&
+                  unaryOperandStack.empty() &&
+                  canonicalBinaryInstruction.opcode == nsr::VmOpcode::BinaryOperation &&
+                  canonicalBinaryExecuted && canonicalBinaryStack.size() == 1 &&
+                  std::get<double>(canonicalBinaryStack.front()) == 5. &&
+                  canonicalUnaryInstruction.opcode == nsr::VmOpcode::UnaryOperation &&
+                  canonicalUnaryExecuted && canonicalUnaryStack.size() == 1 &&
+                  std::get<double>(canonicalUnaryStack.front()) == -3. &&
+                  vmJumpResult == nsr::VmExecutionResult::ControlFlow &&
+                  vmConditionalResult == nsr::VmExecutionResult::ControlFlow &&
+                  vmNotTakenResult == nsr::VmControlFlowResult::NotTaken &&
+                  !vmNotTakenCallback &&
+                  vmIfFalseResult == nsr::VmControlFlowResult::Taken &&
+                  vmIfFalseCallback &&
+                  vmJumpCallback && vmConditionalCallback &&
+                  sharedStackProgram[0].vmInstruction.source == nsr::VmSource::Avm1 &&
+                  sharedStackProgram[0].vmInstruction.sourceVersion == 6 &&
+                  sharedStackProgram[0].vmInstruction.sourceOffset == 0 &&
+                  abcDuplicate.source == nsr::VmSource::Abc &&
+                  abcDuplicate.sourceOffset == 12 && abcEmptyDuplicate &&
+                  abcJump.opcode == nsr::VmOpcode::Jump &&
+                  abcJump.sourceOpcode == 0x10 && abcJump.sourceOffset == 20 &&
+                  abcValueOperationsLowered && abcLocalOperationsLowered &&
+                  abcOpcodeTableLowered &&
+                  allAvm1ValueOpsLowered &&
+                  emptyAbcStack.size() == 2 &&
+                  std::holds_alternative<std::monostate>(emptyAbcStack[0]) &&
+                  std::holds_alternative<std::monostate>(emptyAbcStack[1]),
+              "AVM1 and ABC stack opcodes did not lower to shared VM operations with provenance");
+        check(!nsr::avm1ConditionTruthy(QStringLiteral("0"), 4) &&
+                  !nsr::avm1ConditionTruthy(QStringLiteral("0"), 6) &&
+                  nsr::avm1ConditionTruthy(QStringLiteral("0"), 7) &&
+                  !nsr::avm1ConditionTruthy(QStringLiteral("not a number"), 4) &&
+                  !nsr::avm1ConditionTruthy(QStringLiteral("not a number"), 6) &&
+                  nsr::avm1ConditionTruthy(QStringLiteral("not a number"), 7),
+              "Shared AVM1 ActionIf truthiness did not preserve the SWF 7 string change");
+        check(abcLiteralPushesLowered && abcLiteralPushStack.size() == 5 &&
+                  std::holds_alternative<std::nullptr_t>(abcLiteralPushStack[0]) &&
+                  std::holds_alternative<std::monostate>(abcLiteralPushStack[1]) &&
+                  std::get<bool>(abcLiteralPushStack[2]) &&
+                  !std::get<bool>(abcLiteralPushStack[3]) &&
+                  std::isnan(std::get<double>(abcLiteralPushStack[4])),
+              "ABC literal pushes did not lower to the shared canonical Push operation");
+        check(abcOperandLiteralsLowered && abcOperandLiteralStack.size() == 10 &&
+                  std::get<double>(abcOperandLiteralStack[0]) == 255. &&
+                  std::get<double>(abcOperandLiteralStack[1]) == -17. &&
+                  std::get<QString>(abcOperandLiteralStack[2]) == "pool" &&
+                  std::get<double>(abcOperandLiteralStack[3]) == -9. &&
+                  std::get<double>(abcOperandLiteralStack[4]) == 4294967295. &&
+                  std::get<double>(abcOperandLiteralStack[5]) == 3.5 &&
+                  std::get<double>(abcOperandLiteralStack[6]) == 0. &&
+                  std::get<QString>(abcOperandLiteralStack[7]).isEmpty() &&
+                  std::get<double>(abcOperandLiteralStack[8]) == 0. &&
+                  std::get<double>(abcOperandLiteralStack[9]) == 0.,
+              "Operand-bearing ABC Push values did not lower to canonical literals");
+        check(vmCallArguments.size() == 2 &&
+                  std::get<double>(vmCallArguments[0]) == 2. &&
+                  std::get<double>(vmCallArguments[1]) == 3. &&
+                  vmCallOperandStack.size() == 1 &&
+                  std::get<double>(vmCallOperandStack.front()) == 1.,
+              "Shared VM call argument extraction changed source argument order");
+        check(vmArrayInitializerResult == nsr::VmExecutionResult::Executed &&
+                  vmArrayInitializerStack.size() == 1 &&
+                  nsr::avmNumber(std::get<nsr::AvmObjectPtr>(
+                      vmArrayInitializerStack.front())->get("0")) == 20. &&
+                  nsr::avmNumber(std::get<nsr::AvmObjectPtr>(
+                      vmArrayInitializerStack.front())->get("1")) == 10. &&
+                  nsr::avmNumber(std::get<nsr::AvmObjectPtr>(
+                      vmArrayInitializerStack.front())->get("length")) == 2.,
+              "AVM1 InitArray changed canonical stack handling or element order");
+        check(vmObjectInitializerResult == nsr::VmExecutionResult::Executed &&
+                  vmObjectInitializerStack.size() == 1 &&
+                  nsr::avmNumber(std::get<nsr::AvmObjectPtr>(
+                      vmObjectInitializerStack.front())->get("first")) == 1. &&
+                  nsr::avmNumber(std::get<nsr::AvmObjectPtr>(
+                      vmObjectInitializerStack.front())->get("second")) == 2.,
+              "AVM1 InitObject changed canonical stack handling or property order");
+        check(vmLoadVariableResult == nsr::VmExecutionResult::Executed &&
+                  vmLoadVariableStack.size() == 1 &&
+                  nsr::avmNumber(vmLoadVariableStack.front()) == 12.,
+              "AVM1 GetVariable did not use canonical stack execution");
+        check(vmStoreVariableResult == nsr::VmExecutionResult::Executed &&
+                  vmStoreVariableStack.empty() &&
+                  nsr::avmNumber(vmAvm1Variables.value("score")) == 18.,
+              "AVM1 SetVariable did not use canonical stack execution");
+        check(vmGetMemberResult == nsr::VmExecutionResult::Executed &&
+                  vmGetMemberStack.size() == 1 &&
+                  nsr::avmNumber(vmGetMemberStack.front()) == 3.,
+              "AVM1 GetMember did not use canonical stack execution");
+        check(vmSetMemberResult == nsr::VmExecutionResult::Executed &&
+                  vmSetMemberStack.empty() &&
+                  nsr::avmNumber(vmAvm1MemberObject->get("health")) == 9.,
+              "AVM1 SetMember did not use canonical stack execution");
+        check(vmStoreRegisterResult == nsr::VmExecutionResult::Executed &&
+                  vmStoreRegisterStack.size() == 1 &&
+                  nsr::avmNumber(vmStoreRegisterStack.front()) == 77. &&
+                  nsr::avmNumber(pushRegisters[2]) == 77.,
+              "AVM1 StoreRegister did not preserve the stack top and store its value");
+        check(returnValueResult == nsr::VmExecutionResult::ReturnedValue &&
+                  returnValueStack.size() == 1 &&
+                  std::get_if<QString>(&returnValueStack.front()) &&
+                  std::get<QString>(returnValueStack.front()) ==
+                      QStringLiteral("returned") &&
+                  returnVoidResult == nsr::VmExecutionResult::ReturnedVoid &&
+                  returnVoidStack.empty() &&
+                  emptyReturnValueResult == nsr::VmExecutionResult::Failed &&
+                  emptyReturnValueStack.empty() && returnUnderflowReported,
+              "Canonical VM returns did not preserve the value, clear the frame stack, or report underflow");
+        check(nsr::vmBranchConditionMet(nsr::VmOpcode::BranchIf, true) &&
+                  !nsr::vmBranchConditionMet(nsr::VmOpcode::BranchIf, false) &&
+                  nsr::vmBranchConditionMet(nsr::VmOpcode::BranchIfTrue, true) &&
+                  !nsr::vmBranchConditionMet(nsr::VmOpcode::BranchIfTrue, false) &&
+                  nsr::vmBranchConditionMet(nsr::VmOpcode::BranchIfFalse, false) &&
+                  !nsr::vmBranchConditionMet(nsr::VmOpcode::BranchIfFalse, true) &&
+                  !nsr::vmBranchConditionMet(nsr::VmOpcode::Jump, true),
+              "Shared VM conditional branch decision did not preserve source branch polarity");
+        check(abcComparisonBranchesLowered &&
+                  abcBranchTable.opcode == nsr::VmOpcode::BranchTable &&
+                  defaultBranchTableEntry == std::optional<size_t>(0) &&
+                  firstBranchTableEntry == std::optional<size_t>(1) &&
+                  lastBranchTableEntry == std::optional<size_t>(3) &&
+                  pastBranchTableEntry == std::optional<size_t>(0),
+              "ABC comparison or table branches did not lower to canonical VM control flow");
+        check(compiledJumpProgram.size() == 2 &&
+                  compiledJumpProgram[0].vmInstruction.opcode == nsr::VmOpcode::Jump &&
+                  compiledJumpProgram[0].vmInstruction.branchTarget ==
+                      nsr::VmBranchTarget::Instruction &&
+                  compiledJumpProgram[0].vmInstruction.branchTargetIndex == 1 &&
+                  resolvedJumpResult == nsr::VmBranchResult::Taken &&
+                  resolvedJumpIndex == 1 &&
+                  invalidJumpResult == nsr::VmBranchResult::Invalid &&
+                  invalidJumpIndex == 7 && endJumpResult == nsr::VmBranchResult::End &&
+                  endJumpIndex == size_t(compiledJumpProgram.size()),
+              "AVM1 Jump did not resolve once to a canonical instruction index");
+        check(compiledPushProgram.size() == 1 &&
+                  compiledPushProgram[0].vmInstruction.opcode == nsr::VmOpcode::PushValues &&
+                  compiledPushProgram[0].vmInstruction.operands.size() == 5 &&
+                  std::get<QString>(compiledPushProgram[0].vmInstruction.operands[0].literal) ==
+                      "hi" &&
+                  std::get<bool>(compiledPushProgram[0].vmInstruction.operands[1].literal) &&
+                  std::get<double>(compiledPushProgram[0].vmInstruction.operands[2].literal) ==
+                      42. &&
+                  compiledPushProgram[0].vmInstruction.operands[3].kind ==
+                      nsr::VmOperandKind::Register &&
+                  compiledPushProgram[0].vmInstruction.operands[3].index == 2 &&
+                  compiledPushProgram[0].vmInstruction.operands[4].kind ==
+                      nsr::VmOperandKind::Constant &&
+                  compiledPushProgram[0].vmInstruction.operands[4].index == 1 &&
+                  loweredPushExecuted && loweredPushStack.size() == 5 &&
+                  std::get<double>(loweredPushStack[3]) == 84. &&
+                  std::get<QString>(loweredPushStack[4]) == "one",
+              "AVM1 ActionPush did not lower typed literals and dynamic references");
+        s.open(dir + "/avm1-stack-math-demo.swf");
+        const auto moduloValue = s.avm1GlobalProperty("moduloValue");
+        const auto duplicateValue = s.avm1GlobalProperty("duplicateValue");
+        const auto swappedDifference = s.avm1GlobalProperty("swappedDifference");
+        const auto convertedNumber = s.avm1GlobalProperty("convertedNumber");
+        const auto convertedString = s.avm1GlobalProperty("convertedString");
+        const auto incrementValue = s.avm1GlobalProperty("incrementValue");
+        const auto decrementValue = s.avm1GlobalProperty("decrementValue");
+        const auto typeOfNumber = s.avm1GlobalProperty("typeOfNumber");
+        const auto typeOfString = s.avm1GlobalProperty("typeOfString");
+        const auto evalValue = s.avm1GlobalProperty("evalValue");
+        const auto absoluteValue = s.avm1GlobalProperty("absoluteValue");
+        check(s.playable && std::get_if<double>(&moduloValue) &&
+                  std::get<double>(moduloValue) == 2. &&
+                  std::get_if<double>(&duplicateValue) &&
+                  std::get<double>(duplicateValue) == 24. &&
+                  std::get_if<double>(&swappedDifference) &&
+                  std::get<double>(swappedDifference) == -7. &&
+                  std::get_if<double>(&convertedNumber) &&
+                  std::get<double>(convertedNumber) == 12.5 &&
+                  std::get_if<QString>(&convertedString) &&
+                  std::get<QString>(convertedString) == "42" &&
+                  std::get_if<double>(&incrementValue) &&
+                  std::get<double>(incrementValue) == 9. &&
+                  std::get_if<double>(&decrementValue) &&
+                  std::get<double>(decrementValue) == 7. &&
+                  std::get_if<QString>(&typeOfNumber) &&
+                  std::get<QString>(typeOfNumber) == "number" &&
+                  std::get_if<QString>(&typeOfString) &&
+                  std::get<QString>(typeOfString) == "string" &&
+                  std::get_if<double>(&evalValue) && std::get<double>(evalValue) == 17. &&
+                  std::get_if<double>(&absoluteValue) &&
+                  std::get<double>(absoluteValue) == 14.,
+              "AVM1 stack, numeric conversion, or Math.abs action cluster failed");
+        s.open(dir + "/avm1-function-demo.swf");
+        const auto avm1FunctionResult = s.avm1GlobalProperty("functionResult");
+        check(s.playable && std::get_if<double>(&avm1FunctionResult) &&
+                  std::get<double>(avm1FunctionResult) == 42.,
+              "AVM1 DefineFunction/CallFunction/Return did not preserve parameter and return values");
+        s.open(dir + "/avm1-new-object-demo.swf");
+        const auto avm1ConstructedObject = s.avm1GlobalProperty("createdObject");
+        const auto newObjectRecords = nsr::Movie::decodeActionRecords(
+            s.movie->frameScripts.value(0).front(), s.movie->swf.version);
+        const auto newObjectIndex = std::find_if(
+            newObjectRecords.cbegin(), newObjectRecords.cend(),
+            [](const nsr::ActionRecord &record) { return record.opcode == 0x40; });
+        check(s.playable, "AVM1 NewObject fixture was not playable");
+        const auto constructedObject = std::get_if<nsr::AvmObjectPtr>(&avm1ConstructedObject);
+        check(constructedObject && *constructedObject,
+              "AVM1 NewObject did not push a constructed object");
+        const auto constructedMember = constructedObject && *constructedObject
+                                           ? (*constructedObject)->get("constructedValue")
+                                           : nsr::AvmValue(std::monostate{});
+        const auto constructedMemberValue = std::get_if<double>(&constructedMember);
+        check(constructedMemberValue && *constructedMemberValue == 42.,
+              "AVM1 NewObject did not assign the constructor argument to this");
+        check(newObjectIndex != newObjectRecords.cend() &&
+                  newObjectIndex->payload.isEmpty() &&
+                  std::next(newObjectIndex) != newObjectRecords.cend() &&
+                  std::next(newObjectIndex)->opcode == 0x1d &&
+                  std::next(newObjectIndex)->offset == newObjectIndex->offset + 1,
+              "AVM1 NewObject did not preserve its operandless boundary and next action");
+        s.open(dir + "/avm1-function-boundary-demo.swf");
+        const auto functionBoundaryActions = nsr::Movie::decodeActionRecords(
+            s.movie->frameScripts.value(0).front(), s.movie->swf.version);
+        check(functionBoundaryActions.size() == 2 &&
+                  functionBoundaryActions[0].opcode == 0x9b &&
+                  functionBoundaryActions[0].payload.size() == 8 &&
+                  functionBoundaryActions[1].opcode == 0x06 &&
+                  functionBoundaryActions[1].offset == 11,
+              "Parameterized ActionDefineFunction did not resume at the next action");
+        s.open(dir + "/bad-avm1-function-parameter-demo.swf");
+        bool truncatedFunctionParameterRejected = false;
+        try {
+            nsr::Movie::decodeActionRecords(s.movie->frameScripts.value(0).front(),
+                                            s.movie->swf.version);
+        } catch (...) {
+            truncatedFunctionParameterRejected = true;
+        }
+        check(truncatedFunctionParameterRejected,
+              "ActionDefineFunction read a parameter name beyond its ActionLength");
+            s.open(dir + "/avm1-function-parameter-counts-demo.swf");
+            const auto twoParameterFunctionRecords = nsr::Movie::decodeActionRecords(
+                s.movie->frameScripts.value(0).front(), s.movie->swf.version);
+            check(twoParameterFunctionRecords.size() == 3 &&
+                      twoParameterFunctionRecords[0].opcode == 0x9b &&
+                      twoParameterFunctionRecords[0].payload.size() == 10 &&
+                      twoParameterFunctionRecords[1].opcode == 0x8e &&
+                      twoParameterFunctionRecords[1].payload.size() == 15 &&
+                      twoParameterFunctionRecords[2].opcode == 0x06 &&
+                      twoParameterFunctionRecords[1].offset == 13 &&
+                      twoParameterFunctionRecords[2].offset == 31,
+                  "Two-parameter DefineFunction records mis-sized their repeat fields or bodies");
+        s.open(dir + "/avm1-function2-register-demo.swf");
+        const auto function2RegisterRecords = nsr::Movie::decodeActionRecords(
+            s.movie->frameScripts.value(0).front(), s.movie->swf.version);
+        const auto function2Result = s.avm1GlobalProperty("function2Result");
+        check(s.playable && std::get_if<double>(&function2Result) &&
+                  std::get<double>(function2Result) == 42.,
+              "DefineFunction2 parameter register failed");
+        check(function2RegisterRecords.size() >= 2 &&
+                  function2RegisterRecords[0].opcode == 0x8e &&
+                  function2RegisterRecords[1].offset ==
+                      function2RegisterRecords[0].offset + 3 +
+                          function2RegisterRecords[0].payload.size(),
+              "DefineFunction2 following-action boundary failed");
+        s.open(dir + "/avm1-function2-preload-root-demo.swf");
+        const auto preloadRootRecords = nsr::Movie::decodeActionRecords(
+            s.movie->frameScripts.value(0).front(), s.movie->swf.version);
+        const auto preloadedRoot = s.avm1GlobalProperty("preloadedRoot");
+        const auto expectedPreloadedRoot = s.avm1GlobalProperty("_root");
+        const auto actualRootObject = std::get_if<nsr::AvmObjectPtr>(&preloadedRoot);
+        const auto expectedRootObject = std::get_if<nsr::AvmObjectPtr>(&expectedPreloadedRoot);
+        check(s.playable && actualRootObject && *actualRootObject &&
+                  expectedRootObject && *expectedRootObject &&
+                  *actualRootObject == *expectedRootObject,
+              "DefineFunction2 PreloadRootFlag did not initialize register 1 from the movie root");
+        check(preloadRootRecords.size() >= 2 && preloadRootRecords[0].opcode == 0x8e &&
+                  preloadRootRecords[0].payload.size() >= 2 &&
+                  preloadRootRecords[1].offset ==
+                      preloadRootRecords[0].offset + 3 + preloadRootRecords[0].payload.size(),
+              "DefineFunction2 PreloadRoot body shifted the following action");
+        for (const auto *flagFixture : {
+                 "avm1-function2-suppress-arguments-demo.swf",
+                 "avm1-function2-root-parent-global-demo.swf"}) {
+            s.open(dir + "/" + flagFixture);
+            const auto flagBlocks = s.movie->timeline.frameScripts.value(0);
+            const auto flagRecords = flagBlocks.isEmpty()
+                                        ? QVector<nsr::ActionRecord>{}
+                                        : nsr::Movie::decodeActionRecords(
+                                              flagBlocks.front(), s.movie->swf.version);
+            check(!flagRecords.isEmpty() && flagRecords.front().opcode == 0x8e &&
+                      !s.executeActionRecords(flagRecords) &&
+                      std::holds_alternative<std::monostate>(
+                          s.avm1GlobalProperty("afterFlagProbe")),
+                  "Unsupported DefineFunction2 flags did not stop safely at their function boundary");
+        }
+        s.open(dir + "/avm1-property-demo.swf");
+        const auto xProperty = s.avm1GlobalProperty("xProperty");
+        const auto currentFrameProperty = s.avm1GlobalProperty("currentFrameProperty");
+        check(s.playable && std::get_if<double>(&xProperty) &&
+                  std::get<double>(xProperty) == 12. &&
+                  std::get_if<double>(&currentFrameProperty) &&
+                  std::get<double>(currentFrameProperty) == 1.,
+              "AVM1 GetProperty/SetProperty did not preserve property index and stack order");
+        s.open(dir + "/avm1-key-hit-test-demo.swf");
+        const auto hitPoint = s.avm1GlobalProperty("hitPoint");
+        const auto missPoint = s.avm1GlobalProperty("missPoint");
+        const auto unresolvedHit = s.avm1GlobalProperty("unresolvedHit");
+        const auto rightDownBefore = s.avm1GlobalProperty("rightDown");
+        const auto keyActionBlocks = s.movie->timeline.frameScripts.value(0);
+        const auto keyRecords = keyActionBlocks.isEmpty()
+                                    ? QVector<nsr::ActionRecord>{}
+                                    : nsr::Movie::decodeActionRecords(
+                                          keyActionBlocks.front(), s.movie->swf.version);
+        check(s.playable && keyActionBlocks.size() == 1,
+              "AVM1 key/hitTest fixture did not produce one playable root action block");
+        check(std::get_if<bool>(&hitPoint) && std::get<bool>(hitPoint),
+              "AVM1 MovieClip.hitTest rejected an in-bounds point");
+        check(std::get_if<bool>(&missPoint) && !std::get<bool>(missPoint),
+              "AVM1 MovieClip.hitTest accepted an out-of-bounds point");
+        check(std::get_if<bool>(&unresolvedHit) && !std::get<bool>(unresolvedHit),
+              "AVM1 MovieClip.hitTest did not return false for an unresolved clip");
+        check(std::get_if<bool>(&rightDownBefore) && !std::get<bool>(rightDownBefore),
+              "AVM1 Key.isDown did not start released");
+        s.enqueueInput({QStringLiteral("key:RIGHT"), 0, 0, true, 0});
+        s.advance(0.);
+        const bool heldActionSucceeded = s.executeActionRecords(keyRecords);
+        const auto rightDownWhileHeld = s.avm1GlobalProperty("rightDown");
+        check(heldActionSucceeded && std::get_if<bool>(&rightDownWhileHeld) &&
+                  std::get<bool>(rightDownWhileHeld),
+              "AVM1 Key.isDown did not observe a held key");
+        s.enqueueInput({QStringLiteral("key:RIGHT"), 0, 0, false, 0});
+        s.advance(0.);
+        const bool releasedActionSucceeded = s.executeActionRecords(keyRecords);
+        const auto rightDownAfterRelease = s.avm1GlobalProperty("rightDown");
+        check(releasedActionSucceeded && std::get_if<bool>(&rightDownAfterRelease) &&
+                  !std::get<bool>(rightDownAfterRelease),
+              "AVM1 Key.isDown did not clear a released key");
+        s.open(dir + "/avm1-greater-demo.swf");
+        const auto avm1NumericGreater = s.avm1GlobalProperty("numericGreater");
+        const auto avm1StringGreater = s.avm1GlobalProperty("stringGreater");
+        check(s.playable && std::get_if<bool>(&avm1NumericGreater) &&
+                  std::get<bool>(avm1NumericGreater) &&
+                  std::get_if<bool>(&avm1StringGreater) &&
+                  std::get<bool>(avm1StringGreater),
+              "AVM1 ActionGreater did not preserve arg2 > arg1 for numbers and strings");
+        s.open(dir + "/avm1-comparison-demo.swf");
+        const auto comparisonIs = [&s](const QString &name, bool expected) {
+            const auto value = s.avm1GlobalProperty(name);
+            return std::get_if<bool>(&value) && std::get<bool>(value) == expected;
+        };
+        check(s.playable &&
+                  comparisonIs("legacyEquals", true) &&
+                  comparisonIs("legacyLess", true) &&
+                  comparisonIs("stringLess", true) &&
+                  comparisonIs("abstractLessString", true) &&
+                  comparisonIs("abstractLessNumber", true) &&
+                  std::holds_alternative<std::monostate>(
+                      s.avm1GlobalProperty("abstractLessNaN")) &&
+                  comparisonIs("abstractEqualsNumberString", true) &&
+                  comparisonIs("abstractEqualsBoolNumber", true) &&
+                  comparisonIs("abstractEqualsNullUndefined", true) &&
+                  comparisonIs("strictEqualsDifferentTypes", false) &&
+                  comparisonIs("strictEqualsSameType", true) &&
+                  comparisonIs("greaterNumber", true) &&
+                  comparisonIs("stringGreater", true),
+              "AVM1 comparison opcode cluster mishandled type coercion or stack order");
+        const auto avm1LegacyBooleanResultsMatch = [&s](bool swf4) {
+            const auto matches = [&s, swf4](const QString &name, bool expected) {
+                const auto value = s.avm1GlobalProperty(name);
+                if (swf4) {
+                    const auto number = std::get_if<double>(&value);
+                    return number && *number == (expected ? 1. : 0.);
+                }
+                const auto boolean = std::get_if<bool>(&value);
+                return boolean && *boolean == expected;
+            };
+            return s.playable &&
+                   matches("equalsTrue", true) && matches("equalsFalse", false) &&
+                   matches("lessTrue", true) && matches("andTrue", true) &&
+                   matches("orFalse", false) && matches("notTrue", true) &&
+                   matches("stringEqualsTrue", true) && matches("stringLessTrue", true);
+        };
+        s.open(dir + "/avm1-boolean-results-swf4-demo.swf");
+        check(avm1LegacyBooleanResultsMatch(true),
+              "SWF 4 legacy comparison/logical actions did not return numeric 0/1");
+        s.open(dir + "/avm1-boolean-results-swf5-demo.swf");
+        check(avm1LegacyBooleanResultsMatch(false),
+              "SWF 5 legacy comparison/logical actions did not return Boolean values");
+        s.open(dir + "/avm1-unicode-string-actions-demo.swf");
+        const auto unicodeStringLength = s.avm1GlobalProperty("stringLength");
+        const auto unicodeMbStringLength = s.avm1GlobalProperty("mbStringLength");
+        const auto unicodeStringExtract = s.avm1GlobalProperty("unicodeExtract");
+        const auto unicodeMbStringExtract = s.avm1GlobalProperty("unicodeMbExtract");
+        check(s.playable && s.movie->swf.version == 6 &&
+                  std::get_if<double>(&unicodeStringLength) &&
+                  std::get<double>(unicodeStringLength) == 3. &&
+                  std::get_if<double>(&unicodeMbStringLength) &&
+                  std::get<double>(unicodeMbStringLength) == 3. &&
+                  std::get_if<QString>(&unicodeStringExtract) &&
+                  std::get<QString>(unicodeStringExtract) == QString::fromUtf8("é") &&
+                  std::get_if<QString>(&unicodeMbStringExtract) &&
+                  std::get<QString>(unicodeMbStringExtract) == QString::fromUtf8("é"),
+              "SWF 6 AVM1 string actions did not preserve UTF-8 character indexing");
+        s.open(dir + "/avm1-divide-zero-swf4-demo.swf");
+        const auto swf4DivideZero = s.avm1GlobalProperty("divideZero");
+        check(s.playable && std::get_if<QString>(&swf4DivideZero) &&
+                  std::get<QString>(swf4DivideZero) == "#ERROR#",
+              "SWF 4 ActionDivide by zero did not return #ERROR#");
+        s.open(dir + "/avm1-divide-zero-swf5-demo.swf");
+        const auto swf5DivideZero = s.avm1GlobalProperty("divideZero");
+        check(s.playable && std::get_if<double>(&swf5DivideZero) &&
+                  std::isinf(std::get<double>(swf5DivideZero)) &&
+                  std::get<double>(swf5DivideZero) > 0.,
+              "SWF 5 ActionDivide by zero did not return positive infinity");
+        s.open(dir + "/avm1-numeric-coercion-swf4-demo.swf");
+        const auto swf4InvalidAdd = s.avm1GlobalProperty("invalidAdd");
+        const auto swf4InvalidSubtract = s.avm1GlobalProperty("invalidSubtract");
+        const auto swf4InvalidMultiply = s.avm1GlobalProperty("invalidMultiply");
+        const auto swf4InvalidDivide = s.avm1GlobalProperty("invalidDivide");
+        const auto swf4InvalidEquals = s.avm1GlobalProperty("invalidEqualsZero");
+        const auto swf4InvalidLess = s.avm1GlobalProperty("invalidLess");
+        check(s.playable && std::get_if<double>(&swf4InvalidAdd) &&
+                  std::get<double>(swf4InvalidAdd) == 2. &&
+                  std::get_if<double>(&swf4InvalidSubtract) &&
+                  std::get<double>(swf4InvalidSubtract) == -2. &&
+                  std::get_if<double>(&swf4InvalidMultiply) &&
+                  std::get<double>(swf4InvalidMultiply) == 0. &&
+                  std::get_if<QString>(&swf4InvalidDivide) &&
+                  std::get<QString>(swf4InvalidDivide) == "#ERROR#" &&
+                  std::get_if<double>(&swf4InvalidEquals) &&
+                  std::get<double>(swf4InvalidEquals) == 1. &&
+                  std::get_if<double>(&swf4InvalidLess) &&
+                  std::get<double>(swf4InvalidLess) == 1.,
+              "SWF 4 legacy numeric actions did not convert invalid strings to zero");
+        s.open(dir + "/avm1-numeric-coercion-swf5-demo.swf");
+        const auto swf5InvalidAdd = s.avm1GlobalProperty("invalidAdd");
+        const auto swf5InvalidSubtract = s.avm1GlobalProperty("invalidSubtract");
+        const auto swf5InvalidMultiply = s.avm1GlobalProperty("invalidMultiply");
+        const auto swf5InvalidDivide = s.avm1GlobalProperty("invalidDivide");
+        const auto swf5InvalidEquals = s.avm1GlobalProperty("invalidEqualsZero");
+        const auto swf5InvalidLess = s.avm1GlobalProperty("invalidLess");
+        check(s.playable && std::get_if<double>(&swf5InvalidAdd) &&
+                  std::isnan(std::get<double>(swf5InvalidAdd)) &&
+                  std::get_if<double>(&swf5InvalidSubtract) &&
+                  std::isnan(std::get<double>(swf5InvalidSubtract)) &&
+                  std::get_if<double>(&swf5InvalidMultiply) &&
+                  std::isnan(std::get<double>(swf5InvalidMultiply)) &&
+                  std::get_if<double>(&swf5InvalidDivide) &&
+                  std::isnan(std::get<double>(swf5InvalidDivide)) &&
+                  std::get_if<bool>(&swf5InvalidEquals) &&
+                  !std::get<bool>(swf5InvalidEquals) &&
+                  std::get_if<bool>(&swf5InvalidLess) &&
+                  !std::get<bool>(swf5InvalidLess),
+              "SWF 5 invalid arithmetic conversion did not preserve NaN");
+        s.open(dir + "/avm1-local-demo.swf");
+        const auto definedLocalResult = s.avm1GlobalProperty("definedLocalResult");
+        const auto replacedLocalResult = s.avm1GlobalProperty("replacedLocalResult");
+        const auto preservedLocalResult = s.avm1GlobalProperty("preservedLocalResult");
+        check(s.playable && std::get_if<double>(&definedLocalResult) &&
+                  std::get<double>(definedLocalResult) == 42. &&
+                  std::get_if<double>(&replacedLocalResult) &&
+                  std::get<double>(replacedLocalResult) == 2. &&
+                  std::get_if<double>(&preservedLocalResult) &&
+                  std::get<double>(preservedLocalResult) == 7. &&
+                  std::holds_alternative<std::monostate>(
+                      s.avm1GlobalProperty("undefinedLocalResult")),
+              "AVM1 ActionDefineLocal/ActionDefineLocal2 lost stack or existing-value semantics");
+        s.open(dir + "/avm1-enumeration-demo.swf");
+        const auto enumerateSentinel = s.avm1GlobalProperty("enumerateSentinelUndefined");
+        const auto enumerate2Sentinel = s.avm1GlobalProperty("enumerate2SentinelUndefined");
+        check(s.playable && std::get_if<bool>(&enumerateSentinel) &&
+                  std::get<bool>(enumerateSentinel) &&
+                  std::get_if<bool>(&enumerate2Sentinel) &&
+                  std::get<bool>(enumerate2Sentinel),
+              "AVM1 ActionEnumerate/ActionEnumerate2 lost object keys or sentinel semantics");
+        s.open(dir + "/avm1-substring-demo.swf");
+        const auto substringNormal = s.avm1GlobalProperty("substringNormal");
+        const auto substringReversed = s.avm1GlobalProperty("substringReversed");
+        check(s.playable && std::get_if<QString>(&substringNormal) &&
+                  std::get<QString>(substringNormal) == "bcd" &&
+                  std::get_if<QString>(&substringReversed) &&
+                  std::get<QString>(substringReversed) == "bcd",
+              "AVM1 String.substring method lost argument or endpoint-order semantics");
         s.open(dir + "/button-sound-demo.swf");
         check(s.playable && s.movie->buttonSounds.value(2).size() == 4 &&
-                  s.movie->buttonSounds.value(2).front() == 7,
+                  s.movie->buttonSounds.value(2).front().soundId == 7 &&
+                  s.movie->buttonSounds.value(2)[0].info.loopCount == 1 &&
+                  s.movie->buttonSounds.value(2)[1].info.loopCount == 2 &&
+                  s.movie->buttonSounds.value(2)[2].info.loopCount == 3 &&
+                  s.movie->buttonSounds.value(2)[3].info.loopCount == 4,
               "DefineButtonSound state transitions were not decoded");
+        s.takeSoundEvents();
+        const auto hasButtonSound = [](const std::vector<nsr::SoundEvent> &events,
+                                       uint16_t loopCount) {
+            return std::any_of(events.cbegin(), events.cend(), [&](const nsr::SoundEvent &event) {
+                return event.action == "start" && event.assetId == 7 && event.hasLoops &&
+                       event.loopCount == loopCount;
+            });
+        };
+        s.enqueueInput({"mousemove", 10, 10, false, 0});
+        s.advance(.01);
+        check(hasButtonSound(s.takeSoundEvents(), 2),
+              "Idle-to-over button transition did not dispatch slot 1 sound");
+        s.enqueueInput({"mousemove", 1000, 1000, false, 0});
+        s.advance(.01);
+        check(hasButtonSound(s.takeSoundEvents(), 1),
+              "Over-to-idle button transition did not dispatch slot 0 sound");
+        s.enqueueInput({"mousemove", 10, 10, false, 0});
+        s.advance(.01);
         s.takeSoundEvents();
         s.enqueueInput({"mouse", 10, 10, true, 0});
         s.advance(.01);
-        const auto buttonSoundEvents = s.takeSoundEvents();
-        check(std::any_of(buttonSoundEvents.cbegin(), buttonSoundEvents.cend(),
-                          [](const nsr::SoundEvent &event) {
-                              return event.action == "start" && event.assetId == 7;
-                          }),
-              "Button sound transition did not dispatch a sound event");
+        check(hasButtonSound(s.takeSoundEvents(), 3),
+              "Over-up-to-over-down button transition did not dispatch slot 2 sound");
+        s.enqueueInput({"mouse", 10, 10, false, 0});
+        s.advance(.01);
+        check(hasButtonSound(s.takeSoundEvents(), 4),
+              "Over-down-to-over-up button transition did not dispatch slot 3 sound");
         s.open(dir + "/bad-button-sound-demo.swf");
         check(!s.playable && s.movie->warnings.join(" ").contains("DefineButtonSound"),
               "Malformed DefineButtonSound was accepted without diagnostics");
@@ -2930,15 +5128,91 @@ int main(int argc, char **argv) {
                   s.movie->scalingGrids.value(1).width() > 0 &&
                   s.movie->fontAlignZones.value(1) == QByteArray("align-zones") &&
                   s.movie->textSettings.value(1) == QByteArray("csm-settings") &&
-                  s.movie->font4Data.value(9).contains("cff-data"),
+                  s.movie->fontNames.value(9) == "DemoFont4" &&
+                  s.movie->font4Data.value(9) == QByteArray("cff-data"),
               "Timeline metadata and scene/frame labels were not retained");
+        bool unterminatedMetadataRejected = false;
+        try {
+            s.open(dir + "/bad-metadata-unterminated-demo.swf");
+        } catch (...) {
+            unterminatedMetadataRejected = true;
+        }
+        check(unterminatedMetadataRejected,
+              "Metadata tag accepted a STRING without a terminator");
+        bool trailingMetadataRejected = false;
+        try {
+            s.open(dir + "/bad-metadata-trailing-demo.swf");
+        } catch (...) {
+            trailingMetadataRejected = true;
+        }
+        check(trailingMetadataRejected,
+              "Metadata tag accepted bytes after the bounded STRING");
+        bool shortFileAttributesRejected = false;
+        try {
+            s.open(dir + "/bad-file-attributes-short-demo.swf");
+        } catch (...) {
+            shortFileAttributesRejected = true;
+        }
+        check(shortFileAttributesRejected,
+              "FileAttributes accepted a truncated four-byte flags field");
+        bool trailingFileAttributesRejected = false;
+        try {
+            s.open(dir + "/bad-file-attributes-trailing-demo.swf");
+        } catch (...) {
+            trailingFileAttributesRejected = true;
+        }
+        check(trailingFileAttributesRejected,
+              "FileAttributes accepted payload bytes after its four-byte flags field");
+        bool truncatedScalingGridRejected = false;
+        try {
+            s.open(dir + "/bad-scaling-grid-truncated-demo.swf");
+        } catch (...) {
+            truncatedScalingGridRejected = true;
+        }
+        check(truncatedScalingGridRejected,
+              "DefineScalingGrid accepted a missing RECT");
+        bool trailingScalingGridRejected = false;
+        try {
+            s.open(dir + "/bad-scaling-grid-trailing-demo.swf");
+        } catch (...) {
+            trailingScalingGridRejected = true;
+        }
+        check(trailingScalingGridRejected,
+              "DefineScalingGrid accepted bytes after its RECT");
+        s.open(dir + "/scene-label-u32-demo.swf");
+        check(s.playable && s.movie->frameLabels.value(0x40000000u) == "gameplay" &&
+                  !s.movie->warnings.join(" ").contains("Scene/frame label data decode failed"),
+              "DefineSceneAndFrameLabelData rejected EncodedU32 fields or null-terminated names");
+        s.open(dir + "/frame-label-pre-v6-demo.swf");
+        check(s.playable && s.movie->frameLabels.value(0) == "legacy" &&
+                  !s.movie->frameAnchors.contains(0),
+              "FrameLabel interpreted an anchor byte before SWF version 6");
         s.open(dir + "/producer-debug-metadata-demo.swf");
-        check(s.playable && s.movie->productInfo == QByteArray::fromRawData("producer\0version\0", 17) &&
+        check(s.playable && s.movie->productInfo.size() == 26 &&
                   s.movie->debugId == QByteArray::fromRawData("\0\1\2\3\4\5\6\7\10\11\12\13\14\15\16\17", 16),
-              "ProductInfo/DebugID metadata tags were not retained");
+              "ProductInfo/DebugID fixed-size metadata was not retained");
+        check(s.movie->background == QColor(12, 34, 56),
+              "Parsing ProductInfo/DebugID did not resume at the following tag");
         check(!s.movie->warnings.join(" ").contains("Tag 41") &&
                   !s.movie->warnings.join(" ").contains("Tag 63"),
               "Recognized producer/debug metadata still emitted unsupported-tag diagnostics");
+        for (const auto &fixture : {"bad-product-info-short-demo.swf",
+                                    "bad-product-info-trailing-demo.swf",
+                                    "bad-debug-id-short-demo.swf",
+                                    "bad-debug-id-trailing-demo.swf",
+                                    "bad-script-limits-short-demo.swf",
+                                    "bad-script-limits-trailing-demo.swf",
+                                    "bad-set-tab-index-short-demo.swf",
+                                    "bad-set-tab-index-trailing-demo.swf"}) {
+            bool rejected = false;
+            try {
+                s.open(dir + "/" + fixture);
+            } catch (...) {
+                rejected = true;
+            }
+            const auto message = std::string(fixture) + " accepted an invalid fixed-size tag payload";
+            check(rejected, message.c_str());
+        }
         s.open(dir + "/button-state-record-demo.swf");
         check(s.movie->buttonRecords.value(41).size() == 1 &&
                   (s.movie->buttonRecords.value(41).front().stateFlags & 0x09) == 0x09 &&
@@ -2962,11 +5236,38 @@ int main(int argc, char **argv) {
         check(s.movie->buttonAtPoint(0, {110, 110}, {650, 550}) == 41 &&
                   s.movie->buttonAtPoint(0, {10, 10}, {650, 550}) == 0,
               "DefineButton hit-state bounds did not map display coordinates safely");
+        s.open(dir + "/button2-render-records-demo.swf");
+        const auto button2Render = s.movie->render(0, {650, 550});
+        check(s.playable && s.movie->buttonRecords.value(107).size() == 2 &&
+                  button2Render.pixelColor(110, 110) == QColor(55, 201, 235) &&
+                  button2Render.pixelColor(190, 110) == QColor(240, 40, 40),
+              "DefineButton2 did not render every matching state record at its depth and transform");
+        s.open(dir + "/button2-hit-transform-demo.swf");
+        check(s.movie->buttonRecords.value(110).size() == 1 &&
+                  s.movie->buttonAtPoint(0, {140, 130}, {650, 550}) == 110 &&
+                  s.movie->buttonAtPoint(0, {110, 110}, {650, 550}) == 0,
+              "DefineButton2 hit testing ignored the hit-state record transform");
+        s.open(dir + "/button2-multiple-hit-records-demo.swf");
+        check(s.movie->buttonRecords.value(127).size() == 2 &&
+                  s.movie->buttonAtPoint(0, {110, 110}, {650, 550}) == 127,
+              "Button2 hit testing stopped before a later valid hit-state record");
+        s.open(dir + "/button2-hit-outline-demo.swf");
+        check(s.movie->buttonAtPoint(0, {110, 110}, {650, 550}) == 126 &&
+                  s.movie->buttonAtPoint(0, {135, 135}, {650, 550}) == 0,
+              "Button hit testing accepted a point outside the authored shape outline");
         s.open(dir + "/button2-filter-record-demo.swf");
         check(s.movie->buttonRecords.value(101).size() == 1 &&
                   s.movie->buttonHitCharacter(101) == 1 &&
                   !s.movie->warnings.join(" ").contains("Button behavior is partially implemented"),
               "Button2 filter-list state record was not decoded safely");
+        s.open(dir + "/button2-filter-order-demo.swf");
+        check(s.movie->buttonRecords.value(107).size() == 1 &&
+                  s.movie->buttonRecords.value(107).front().blendMode == 3 &&
+                  s.movie->buttonRecords.value(108).size() == 1 &&
+                  s.movie->buttonRecords.value(108).front().blendMode == 3 &&
+                  s.movie->buttonRecords.value(109).size() == 1 &&
+                  s.movie->buttonRecords.value(109).front().blendMode == 3,
+              "ButtonRecord2 filter operands shifted the following blend modes");
         s.open(dir + "/button2-unknown-filter-demo.swf");
         check(s.movie->buttonRecords.value(104).size() == 1 &&
                   s.movie->buttonHitCharacter(104) == 1,
@@ -3009,6 +5310,10 @@ int main(int argc, char **argv) {
               "Bitmap suite demo did not load all lossless formats");
         check(!s.movie->render(0, {650, 550}).isNull(),
               "Bitmap suite demo did not render");
+        s.open(dir + "/bitmap-jpeg-eoi-soi-demo.swf");
+        check(s.playable && s.movie->images.value(13).size() == QSize(2, 2) &&
+                  s.movie->images.value(14).size() == QSize(2, 2),
+              "SWF JPEG EOI/SOI recovery did not decode both marker placements");
         s.open(dir + "/clipped-bitmap-demo.swf");
         check(s.playable && s.movie->timeline.frames.front().value(1).clipDepth == 2 &&
                   s.movie->timeline.frames.front().value(2).id == 10 &&
@@ -3028,14 +5333,25 @@ int main(int argc, char **argv) {
                   s.movie->timeline.frames.front().value(1).className == "DemoSprite" &&
                   s.movie->timeline.frames.front().value(1).image &&
                   s.movie->timeline.frames.front().value(1).cacheAsBitmap &&
-                  s.movie->timeline.frames.front().value(1).blendMode == 2,
+                  s.movie->timeline.frames.front().value(1).blendMode == 2 &&
+                  s.movie->timeline.frames.front().value(1).filterCount == 0,
               "PlaceObject3 advanced metadata was not retained");
+        s.open(dir + "/placeobject3-image-character-demo.swf");
+        check(s.playable && !s.movie->timeline.frames.empty() &&
+                  s.movie->timeline.frames.front().value(1).id == 1 &&
+                  s.movie->timeline.frames.front().value(1).image &&
+                  s.movie->timeline.frames.front().value(1).className.isEmpty(),
+              "PlaceObject3 HasImage with HasCharacterID consumed a class name");
+        s.open(dir + "/placeobject3-image-class-demo.swf");
+        check(s.movie && !s.movie->timeline.frames.empty() &&
+                  s.movie->timeline.frames.front().value(1).className == "DemoBitmap" &&
+                  s.movie->timeline.frames.front().value(1).image,
+              "PlaceObject3 HasImage without HasCharacterID missed the implied class name");
         s.open(dir + "/placeobject3-visibility-demo.swf");
         check(s.playable && !s.movie->timeline.frames.empty() &&
-                  s.movie->timeline.frames.front().value(1).surface &&
-                  !s.movie->timeline.frames.front().value(1).visible &&
-                  s.movie->warnings.join(" ").indexOf("Unknown PlaceObject3 advanced flags") < 0,
-              "PlaceObject3 surface/visibility flags were not decoded");
+                  s.movie->timeline.frames.front().value(1).visible &&
+                  s.movie->timeline.frames.front().value(1).opaqueBackground == QColor(1, 2, 3, 4),
+              "PlaceObject3 visibility/opaque-background fields were not decoded");
         s.movie->invalidatePlacementCache();
         check(!s.movie->render(0, {650, 550}).isNull(),
               "Placement cache invalidation made the movie unrenderable");
@@ -3124,16 +5440,516 @@ int main(int argc, char **argv) {
         check(!s.playable && s.paused &&
                   s.movie->warnings.join(" ").contains("Unsupported frame-script action"),
               "AVM1 demo was not rejected explicitly");
+        s.open(dir + "/avm1-push-double-demo.swf");
+        const auto avm1Double = s.avm1GlobalProperty("swfDouble");
+        check(s.playable && std::get_if<double>(&avm1Double) &&
+                  std::get<double>(avm1Double) == 1.5,
+              "AVM1 ActionPush DOUBLE did not decode the SWF word order");
+        s.open(dir + "/avm1-get-url2-demo.swf");
+        const auto avm1AfterGetURL2 = s.avm1GlobalProperty("afterGetURL2");
+        check(s.playable && std::get_if<double>(&avm1AfterGetURL2) &&
+                  std::get<double>(avm1AfterGetURL2) == 7.,
+              "AVM1 GetURL2 did not consume one flag byte and continue offline");
+        s.open(dir + "/avm1-wait-frame-demo.swf");
+        const auto avm1WaitFrame2Result = s.avm1GlobalProperty("waitFrame2Result");
+        check(s.playable && std::get_if<double>(&avm1WaitFrame2Result) &&
+                  std::get<double>(avm1WaitFrame2Result) == 7.,
+              "AVM1 WaitForFrame2 did not consume its frame target from the runtime stack");
+        const auto waitFrameBlocks = s.movie->timeline.frameScripts.value(0);
+        const auto waitFrameRecords = waitFrameBlocks.isEmpty()
+                                          ? QVector<nsr::ActionRecord>{}
+                                          : nsr::Movie::decodeActionRecords(
+                                                waitFrameBlocks.front(), s.movie->swf.version);
+        const auto strictMode = std::find_if(waitFrameRecords.cbegin(), waitFrameRecords.cend(),
+                                             [](const auto &record) {
+                                                 return record.opcode == 0x89;
+                                             });
+        check(strictMode != waitFrameRecords.cend() && strictMode->payload.size() == 1 &&
+                  std::next(strictMode) != waitFrameRecords.cend() &&
+                  std::next(strictMode)->offset == strictMode->offset + 4,
+              "AVM1 StrictMode did not consume its one-byte flag before the next record");
+        for (const auto *malformedAction : {
+                 "avm1-bad-wait-frame2-operands-demo.swf",
+                 "avm1-bad-wait-frame-operands-demo.swf",
+                 "avm1-bad-goto-frame-operands-demo.swf",
+                 "avm1-bad-get-url-operands-demo.swf",
+                 "avm1-bad-get-url-extra-operands-demo.swf",
+                 "avm1-bad-strict-mode-operands-demo.swf",
+                 "avm1-bad-strict-mode-empty-operands-demo.swf",
+                 "avm1-bad-set-target-operands-demo.swf",
+                 "avm1-bad-set-target-extra-operands-demo.swf",
+                 "avm1-bad-goto-label-operands-demo.swf",
+                 "avm1-bad-goto-label-extra-operands-demo.swf",
+                 "avm1-bad-store-register-operands-demo.swf",
+                 "avm1-bad-goto-frame-extra-operands-demo.swf",
+                 "avm1-bad-store-register-extra-operands-demo.swf",
+                 "avm1-bad-wait-frame-extra-operands-demo.swf",
+                 "avm1-bad-wait-frame2-extra-operands-demo.swf"}) {
+            s.open(dir + "/" + malformedAction);
+            const auto blocks = s.movie->timeline.frameScripts.value(0);
+            const auto records = blocks.isEmpty()
+                                     ? QVector<nsr::ActionRecord>{}
+                                     : nsr::Movie::decodeActionRecords(
+                                           blocks.front(), s.movie->swf.version);
+            check(!s.playable && s.paused && records.size() == 2 &&
+                      records[1].opcode == 0x06 &&
+                      records[1].offset == 3 + records[0].payload.size() &&
+                      s.movie->warnings.join(" ").contains("Unsupported frame-script action"),
+                  "Malformed AVM1 action width was accepted or shifted the next record");
+        }
+        for (const auto *malformedAction : {
+                 "avm1-bad-get-url2-empty-operands-demo.swf",
+                 "avm1-bad-get-url2-extra-operands-demo.swf",
+                 "avm1-bad-jump-short-operands-demo.swf",
+                 "avm1-bad-jump-extra-operands-demo.swf",
+                 "avm1-bad-if-short-operands-demo.swf",
+                 "avm1-bad-if-extra-operands-demo.swf"}) {
+            s.open(dir + "/" + malformedAction);
+            const auto blocks = s.movie->timeline.frameScripts.value(0);
+            const auto records = blocks.isEmpty()
+                                     ? QVector<nsr::ActionRecord>{}
+                                     : nsr::Movie::decodeActionRecords(
+                                           blocks.front(), s.movie->swf.version);
+            const uint8_t expectedOpcode = QString::fromLatin1(malformedAction).contains(
+                                               "get-url2")
+                                               ? 0x9a
+                                               : QString::fromLatin1(malformedAction).contains(
+                                                     "jump")
+                                                     ? 0x99
+                                                     : 0x9d;
+            const qsizetype actionIndex = expectedOpcode == 0x9d ? 1 : 0;
+            const bool hasNextRecord = records.size() > actionIndex + 1;
+            const auto actualOpcode = records.size() > actionIndex
+                                          ? records[actionIndex].opcode
+                                          : uint8_t(0xff);
+            const auto actualNextOpcode = hasNextRecord ? records[actionIndex + 1].opcode
+                                                        : uint8_t(0xff);
+            const auto actualNextOffset = hasNextRecord ? records[actionIndex + 1].offset
+                                                        : uint32_t(0xffffffff);
+            const auto expectedNextOffset = records.size() > actionIndex
+                                               ? records[actionIndex].offset + 3 +
+                                                     records[actionIndex].payload.size()
+                                               : uint32_t(0xffffffff);
+            const bool malformedBoundaryPreserved =
+                !s.playable && s.paused && records.size() == actionIndex + 2 &&
+                actualOpcode == expectedOpcode && actualNextOpcode == 0x06 &&
+                actualNextOffset == expectedNextOffset;
+            const auto boundaryMessage =
+                QString("Malformed AVM1 fixed-width action boundary: %1 records=%2 op=%3 next=%4 offset=%5 expected=%6 playable=%7 paused=%8")
+                    .arg(QString::fromLatin1(malformedAction))
+                    .arg(records.size()).arg(actualOpcode).arg(actualNextOpcode)
+                    .arg(actualNextOffset).arg(expectedNextOffset)
+                    .arg(s.playable).arg(s.paused).toStdString();
+            check(malformedBoundaryPreserved, boundaryMessage.c_str());
+        }
+        s.open(dir + "/avm1-unknown-long-action-demo.swf");
+        const auto unknownActionBlocks = s.movie->timeline.frameScripts.value(0);
+        const auto unknownActionRecords = unknownActionBlocks.isEmpty()
+                                              ? QVector<nsr::ActionRecord>{}
+                                              : nsr::Movie::decodeActionRecords(
+                                                    unknownActionBlocks.front());
+        check(unknownActionRecords.size() == 2 &&
+                  unknownActionRecords[0].opcode == 0x80 &&
+                  unknownActionRecords[0].payload == QByteArray::fromHex("0607") &&
+                  unknownActionRecords[1].opcode == 0x04 &&
+                  unknownActionRecords[1].offset == 5,
+              "Unknown AVM1 long action did not resume decoding at its declared end");
+        check(s.movie->warnings.join(" ").contains(
+                  "Unsupported AVM1 action 0x80 at offset 0"),
+              "Unknown AVM1 action diagnostic omitted its opcode or byte offset");
+        s.open(dir + "/avm1-unknown-short-action-demo.swf");
+        const auto unknownShortBlocks = s.movie->timeline.frameScripts.value(0);
+        const auto unknownShortRecords = unknownShortBlocks.isEmpty()
+                                             ? QVector<nsr::ActionRecord>{}
+                                             : nsr::Movie::decodeActionRecords(
+                                                   unknownShortBlocks.front());
+        nsr::Session unknownShortProbe;
+        check(unknownShortRecords.size() == 2 &&
+                  unknownShortRecords[0].opcode == 0x02 &&
+                  unknownShortRecords[0].payload.isEmpty() &&
+                  unknownShortRecords[1].opcode == 0x06 &&
+                  unknownShortRecords[1].offset == 1 &&
+                  !unknownShortProbe.executeActionRecords(unknownShortRecords),
+              "Unknown AVM1 short action failed one-byte framing or stop-on-unknown behavior");
+        s.open(dir + "/avm1-toggle-quality-boundary-demo.swf");
+        const auto toggleQualityBlocks = s.movie->timeline.frameScripts.value(0);
+        nsr::Session toggleQualityProbe;
+        const auto toggleQualityRecords = toggleQualityBlocks.isEmpty()
+                                              ? QVector<nsr::ActionRecord>{}
+                                              : nsr::Movie::decodeActionRecords(
+                                                    toggleQualityBlocks.front(), 3);
+        check(s.playable && !toggleQualityRecords.isEmpty() &&
+                  toggleQualityProbe.executeActionRecords(toggleQualityRecords) &&
+                  toggleQualityRecords.size() == 3 &&
+                  toggleQualityRecords[0].opcode == 0x08 &&
+                  toggleQualityRecords[1].opcode == 0x04 &&
+                  toggleQualityRecords[2].opcode == 0x07,
+              "Known AVM1 ToggleQuality action stopped execution before the next action");
+        s.open(dir + "/unknown-tag-payload-boundary-demo.swf");
+        check(s.movie->background == QColor(0x12, 0x34, 0x56),
+              "Unknown SWF tag payload was not skipped at its declared boundary");
+        bool truncatedUnknownTagRejected = false;
+        try {
+            s.open(dir + "/truncated-unknown-tag-demo.swf");
+        } catch (...) {
+            truncatedUnknownTagRejected = true;
+        }
+        check(truncatedUnknownTagRejected,
+              "Truncated unknown SWF tag payload was accepted at a guessed boundary");
+        s.open(dir + "/opaque-tag-before-doaction-demo.swf");
+        const auto afterOpaque253 = s.avm1GlobalProperty("afterOpaque253");
+        check(s.playable && s.movie->opaqueTags.value(253).size() == 1 &&
+                  std::get_if<double>(&afterOpaque253) &&
+                  std::get<double>(afterOpaque253) == 253.,
+              "Opaque producer tag 253 shifted or swallowed the following DoAction tag");
+        s.open(dir + "/avm1-truncated-unknown-action-demo.swf");
+        check(!s.playable && s.paused &&
+                  s.movie->warnings.join(" ").contains("Unsupported frame-script action"),
+              "Truncated unknown AVM1 long action was accepted");
+        s.open(dir + "/avm1-main-scene-demo.swf");
+        const auto avm1Answer = s.avm1GlobalProperty("answer");
+        check(s.playable && s.paused && s.pauseReason == nsr::PauseReason::Game && s.tick == 2 &&
+                  s.movie->frameForLabel("remember") == std::optional<uint64_t>(3) &&
+                  std::get_if<double>(&avm1Answer) && std::get<double>(avm1Answer) == 3.,
+              "AVM1 loader did not evaluate CallFunction/ConstantPool or resolve Main scene entry");
+        s.open(dir + "/avm1-navigation-entry-demo.swf");
+        const auto destinationEntered = s.avm1GlobalProperty("destinationEntered");
+        check(s.playable && s.paused && s.pauseReason == nsr::PauseReason::Game &&
+                  s.tick == 1 && std::get_if<double>(&destinationEntered) &&
+                  std::get<double>(destinationEntered) == 9.,
+              "AVM1 frame navigation did not execute the destination DoAction before stopping");
+        s.open(dir + "/avm1-startup-seek-clock-demo.swf");
+        const auto startupSeekRootValue = s.avm1GlobalProperty("_root");
+        const auto startupSeekRoot = std::get_if<nsr::AvmObjectPtr>(&startupSeekRootValue);
+        const auto startupSeekChild = startupSeekRoot && *startupSeekRoot
+                                          ? (*startupSeekRoot)->childAt(0)
+                                          : nsr::AvmObjectPtr{};
+        check(s.playable && !s.paused && s.tick == 4 && startupSeekRoot && *startupSeekRoot &&
+                  nsr::avmNumber((*startupSeekRoot)->get("currentFrame")) == 5.,
+              "Startup GotoFrame did not preserve the selected root frame");
+        check(startupSeekChild &&
+                  nsr::avmNumber(startupSeekChild->get("currentFrame")) == 1.,
+              "Startup GotoFrame advanced a newly placed child before its first real tick");
+        s.advance(1. / (s.movie->swf.fps * s.speed));
+        check(s.tick == 5 &&
+                  nsr::avmNumber((*startupSeekRoot)->get("currentFrame")) == 6.,
+              "The initial frame-zero refresh rewound the startup root clock");
+        check(nsr::avmNumber(startupSeekChild->get("currentFrame")) == 2.,
+              "The initial frame-zero refresh rewound the startup child clock");
+        s.open(dir + "/avm1-goto-frame-stop-demo.swf");
+        check(s.playable && s.paused && s.pauseReason == nsr::PauseReason::Game &&
+                  s.tick == 2,
+              "AVM1 GotoFrame skipped the destination frame's Stop action");
+        s.open(dir + "/avm1-goto-frame-action-stops-demo.swf");
+        const auto stoppedGotoRootValue = s.avm1GlobalProperty("_root");
+        const auto stoppedGotoRoot = std::get_if<nsr::AvmObjectPtr>(&stoppedGotoRootValue);
+        check(s.playable && s.paused && s.tick == 2 && stoppedGotoRoot && *stoppedGotoRoot &&
+                  nsr::avmNumber((*stoppedGotoRoot)->get("currentFrame")) == 3.,
+              "SWF3 ActionGotoFrame did not stop at a destination without a Stop script");
+        s.open(dir + "/avm1-stop-boundary-demo.swf");
+        s.resume();
+        s.advance(.25);
+        check(s.paused && s.tick == 2,
+              "AVM1 stopped navigation consumed additional elapsed frames");
+        s.open(dir + "/avm1-branch-end-demo.swf");
+        const auto branchEndScript = s.movie->timeline.frameScripts.value(0);
+        const auto branchEndActions = branchEndScript.isEmpty()
+                                          ? QVector<nsr::ActionRecord>{}
+                                          : nsr::Movie::decodeActionRecords(
+                                                branchEndScript.front(), s.movie->swf.version);
+        check(s.playable && !s.paused && branchEndActions.size() == 2 &&
+                  branchEndActions[1].vmInstruction.opcode == nsr::VmOpcode::BranchIf &&
+                  branchEndActions[1].vmInstruction.branchTarget == nsr::VmBranchTarget::End,
+              "AVM1 conditional branch to the action terminator was rejected");
+        const auto checkAvm1StringZeroBranch = [&s, &dir](int version,
+                                                          double expectedResult) {
+            s.open(dir + QString("/avm1-if-string-zero-swf%1-demo.swf").arg(version));
+            const auto result = s.avm1GlobalProperty("ifResult");
+            const auto scripts = s.movie->timeline.frameScripts.value(0);
+            const auto records = scripts.isEmpty()
+                                     ? QVector<nsr::ActionRecord>{}
+                                     : nsr::Movie::decodeActionRecords(
+                                           scripts.front(), s.movie->swf.version);
+            const auto branch = std::find_if(
+                records.cbegin(), records.cend(), [](const nsr::ActionRecord &record) {
+                    return record.vmInstruction.opcode == nsr::VmOpcode::BranchIf;
+                });
+            return s.playable && s.movie->swf.version == version &&
+                   std::get_if<double>(&result) && std::get<double>(result) == expectedResult &&
+                   branch != records.cend() &&
+                   branch->vmInstruction.branchTarget == nsr::VmBranchTarget::End;
+        };
+        check(checkAvm1StringZeroBranch(4, 1.),
+              "AVM1 ActionIf SWF 4 string truthiness/branch failed");
+        check(checkAvm1StringZeroBranch(6, 1.),
+              "AVM1 ActionIf SWF 6 string truthiness/branch failed");
+        check(checkAvm1StringZeroBranch(7, 0.),
+              "AVM1 ActionIf SWF 7 string truthiness/branch failed");
+        s.open(dir + "/avm1-branch-recovery-demo.swf");
+        const auto branchRecoveryScripts = s.movie->timeline.frameScripts;
+        const auto negativeBranchActions = nsr::Movie::decodeActionRecords(
+            branchRecoveryScripts.value(0).value(0), s.movie->swf.version);
+        const auto positiveBranchActions = nsr::Movie::decodeActionRecords(
+            branchRecoveryScripts.value(0).value(1), s.movie->swf.version);
+        check(s.playable &&
+                  std::holds_alternative<std::monostate>(
+                      s.avm1GlobalProperty("negativeJumpExecuted")) &&
+                  std::holds_alternative<std::monostate>(
+                      s.avm1GlobalProperty("positiveJumpExecuted")) &&
+                  !negativeBranchActions.isEmpty() && !positiveBranchActions.isEmpty() &&
+                  negativeBranchActions.front().vmInstruction.branchTarget ==
+                      nsr::VmBranchTarget::End &&
+                  positiveBranchActions.front().vmInstruction.branchTarget ==
+                      nsr::VmBranchTarget::End,
+              "AVM1 out-of-range branches did not recover at the action block end");
+        s.open(dir + "/avm1-branch-mid-record-demo.swf");
+        const auto midRecordScript = s.movie->timeline.frameScripts.value(0);
+        const auto midRecordActions = midRecordScript.isEmpty()
+                                          ? QVector<nsr::ActionRecord>{}
+                                          : nsr::Movie::decodeActionRecords(
+                                                midRecordScript.front(), s.movie->swf.version);
+        check(!s.playable && s.paused && midRecordActions.size() == 3 &&
+                  midRecordActions[0].opcode == 0x99 &&
+                  midRecordActions[0].vmInstruction.opcode == nsr::VmOpcode::Jump &&
+                  midRecordActions[0].vmInstruction.branchTarget == nsr::VmBranchTarget::Invalid &&
+                  midRecordActions[1].opcode == 0x96 &&
+                  midRecordActions[1].offset == 5 &&
+                  midRecordActions[2].opcode == 0x06 &&
+                  midRecordActions[2].offset == 16,
+              "AVM1 branch into an operand did not stop while preserving decoded records");
+        s.open(dir + "/avm1-child-stop-demo.swf");
+        check(s.playable && !s.paused,
+              "A nested AVM1 Stop action incorrectly stopped the root playhead");
+        s.open(dir + "/avm1-child-navigation-demo.swf");
+        const auto childNavRootValue = s.avm1GlobalProperty("_root");
+        const auto childNavRoot = std::get_if<nsr::AvmObjectPtr>(&childNavRootValue);
+        const auto childNavValue = childNavRoot && *childNavRoot
+                                       ? (*childNavRoot)->get("clip")
+                                       : nsr::AvmValue(std::monostate{});
+        const auto childNav = std::get_if<nsr::AvmObjectPtr>(&childNavValue);
+        const auto childNavFrame = childNav && *childNav
+                                       ? (*childNav)->get("currentFrame")
+                                       : nsr::AvmValue(std::monostate{});
+        check(s.playable && childNav && *childNav &&
+                  std::get_if<double>(&childNavFrame) &&
+                  std::get<double>(childNavFrame) == 2. &&
+                  !nsr::avmTruthy((*childNav)->get("playing")),
+              "AVM1 child gotoAndStop did not resolve and stop at its local frame label");
+        const auto childNavigationDebug = s.debugScalarState();
+        check(childNavigationDebug.value("avm1.clip._root.clip.currentFrame").toDouble() == 2. &&
+                  !s.debugStateDigest().isEmpty(),
+              "AVM1 named-clip state was absent from worker debug telemetry");
+        s.open(dir + "/avm1-child-navigation-play-demo.swf");
+        const auto childPlayRootValue = s.avm1GlobalProperty("_root");
+        const auto childPlayRoot = std::get_if<nsr::AvmObjectPtr>(&childPlayRootValue);
+        const auto childPlayValue = childPlayRoot && *childPlayRoot
+                                        ? (*childPlayRoot)->get("clip")
+                                        : nsr::AvmValue(std::monostate{});
+        const auto childPlay = std::get_if<nsr::AvmObjectPtr>(&childPlayValue);
+        const auto childPlayFrame = childPlay && *childPlay
+                                        ? (*childPlay)->get("currentFrame")
+                                        : nsr::AvmValue(std::monostate{});
+        check(s.playable && childPlay && *childPlay &&
+                  std::get_if<double>(&childPlayFrame) &&
+                  std::get<double>(childPlayFrame) == 3. &&
+                  nsr::avmTruthy((*childPlay)->get("playing")),
+              "AVM1 child gotoAndPlay did not select its requested local frame");
+        s.open(dir + "/avm1-relative-parent-target-demo.swf");
+        const auto parentTargetRootValue = s.avm1GlobalProperty("_root");
+        const auto parentTargetRoot = std::get_if<nsr::AvmObjectPtr>(&parentTargetRootValue);
+        const auto parentTargetValue = parentTargetRoot && *parentTargetRoot
+                                           ? (*parentTargetRoot)->get("parent")
+                                           : nsr::AvmValue(std::monostate{});
+        const auto parentTarget = std::get_if<nsr::AvmObjectPtr>(&parentTargetValue);
+        const auto parentTargetFrame = parentTarget && *parentTarget
+                                           ? (*parentTarget)->get("currentFrame")
+                                           : nsr::AvmValue(std::monostate{});
+        check(s.playable && parentTarget && *parentTarget &&
+                  std::get_if<double>(&parentTargetFrame) &&
+                  std::get<double>(parentTargetFrame) == 2.,
+              "AVM1 SetTarget ../ did not navigate the parent timeline label");
+        s.open(dir + "/avm1-sibling-target-before-refresh-demo.swf");
+        const auto siblingTargetRootValue = s.avm1GlobalProperty("_root");
+        const auto siblingTargetRoot = std::get_if<nsr::AvmObjectPtr>(
+            &siblingTargetRootValue);
+        const auto siblingTargetValue = siblingTargetRoot && *siblingTargetRoot
+                                            ? (*siblingTargetRoot)->get("sibling")
+                                            : nsr::AvmValue(std::monostate{});
+        const auto siblingTarget = std::get_if<nsr::AvmObjectPtr>(&siblingTargetValue);
+        s.advance(1. / (s.movie->swf.fps * s.speed));
+        check(s.playable && siblingTarget && *siblingTarget &&
+                  nsr::avmTruthy((*siblingTarget)->get("playing")),
+              "AVM1 SetTarget ../sibling could not reach a sibling bound later in the same refresh");
+        s.open(dir + "/avm1-frame-step-boundaries-demo.swf");
+        const auto navigationRootValue = s.avm1GlobalProperty("_root");
+        const auto navigationRoot = std::get_if<nsr::AvmObjectPtr>(&navigationRootValue);
+        const auto nextFrameChildValue = navigationRoot && *navigationRoot
+                                             ? (*navigationRoot)->get("skip")
+                                             : nsr::AvmValue(std::monostate{});
+        const auto prevFrameChildValue = navigationRoot && *navigationRoot
+                                             ? (*navigationRoot)->get("prev")
+                                             : nsr::AvmValue(std::monostate{});
+        const auto nextFrameChild = std::get_if<nsr::AvmObjectPtr>(&nextFrameChildValue);
+        const auto prevFrameChild = std::get_if<nsr::AvmObjectPtr>(&prevFrameChildValue);
+        check(s.playable && nextFrameChild && *nextFrameChild &&
+                  nsr::avmNumber((*nextFrameChild)->get("currentFrame")) == 2. &&
+                  !nsr::avmTruthy((*nextFrameChild)->get("playing")),
+              "AVM1 NextFrame did not stop the named child on its next frame");
+        check(prevFrameChild && *prevFrameChild &&
+                  nsr::avmNumber((*prevFrameChild)->get("currentFrame")) == 1. &&
+                  nsr::avmTruthy((*prevFrameChild)->get("playing")),
+              "AVM1 PrevFrame wrapped around at the first child frame");
+        s.advance(2. / s.movie->swf.fps);
+        check(nsr::avmNumber((*nextFrameChild)->get("currentFrame")) == 2. &&
+                  !nsr::avmTruthy((*nextFrameChild)->get("playing")),
+              "AVM1 NextFrame resumed the child at its last frame");
+        s.open(dir + "/avm1-child-goto-frame-demo.swf");
+        s.advance(2. / (s.movie->swf.fps * s.speed));
+        const auto gotoFrameRootValue = s.avm1GlobalProperty("_root");
+        const auto gotoFrameRoot = std::get_if<nsr::AvmObjectPtr>(&gotoFrameRootValue);
+        const auto gotoFrameChild = gotoFrameRoot && *gotoFrameRoot
+                                        ? (*gotoFrameRoot)->childAt(0)
+                                        : nsr::AvmObjectPtr{};
+        const auto gotoFrameCurrent = gotoFrameChild
+                                          ? gotoFrameChild->get("currentFrame")
+                                          : nsr::AvmValue(std::monostate{});
+        const auto gotoFrameDescription =
+            "AVM1 child GotoFrame did not select frame 2 and stop playback (frame=" +
+            std::to_string(nsr::avmNumber(gotoFrameCurrent)) + ", playing=" +
+            std::to_string(nsr::avmTruthy(gotoFrameChild ? gotoFrameChild->get("playing")
+                                                         : nsr::AvmValue(false))) + ")";
+        check(s.playable && gotoFrameChild &&
+                  nsr::avmNumber(gotoFrameCurrent) == 2. &&
+                  !nsr::avmTruthy(gotoFrameChild->get("playing")),
+              gotoFrameDescription.c_str());
+        s.open(dir + "/avm1-stopped-root-child-clock-demo.swf");
+        const auto childFrameOne = s.renderFrame({650, 550});
+        const auto stoppedRenderRevision = s.renderRevision;
+        s.advance(3. / (s.movie->swf.fps * s.speed));
+        const auto childFrameThree = s.renderFrame({650, 550});
+        const auto rootObjectValue = s.avm1GlobalProperty("_root");
+        const auto rootObject = std::get_if<nsr::AvmObjectPtr>(&rootObjectValue);
+        const auto rootCurrentFrame = rootObject && *rootObject
+                                          ? (*rootObject)->get("currentFrame")
+                                          : nsr::AvmValue(std::monostate{});
+        const auto childTargetValue = s.avm1GlobalProperty("clipTarget");
+        const auto childTarget = std::get_if<nsr::AvmObjectPtr>(&childTargetValue);
+        const auto childCurrentFrame = childTarget && *childTarget
+                                           ? (*childTarget)->get("currentFrame")
+                                           : nsr::AvmValue(std::monostate{});
+        const auto clipLocal = childTarget && *childTarget
+                                   ? (*childTarget)->get("clipLocal")
+                                   : nsr::AvmValue(std::monostate{});
+        check(s.playable && s.paused && s.pauseReason == nsr::PauseReason::Game &&
+                  s.tick == 0 && std::get_if<double>(&rootCurrentFrame) &&
+                  std::get<double>(rootCurrentFrame) == 1.,
+              "A stopped AVM1 root advanced beyond its authored frame");
+        check(std::get_if<double>(&childCurrentFrame) &&
+                  std::get<double>(childCurrentFrame) == 2.,
+              "A stopped AVM1 root froze a placed child playhead");
+        check(std::get_if<double>(&clipLocal) && std::get<double>(clipLocal) == 42.,
+              "AVM1 ClipAction did not store a new variable on its target MovieClip");
+        check(childFrameOne.pixelColor(110, 110) == QColor(55, 201, 235) &&
+                  childFrameThree.pixelColor(110, 110) == QColor(240, 40, 40),
+              "A stopped AVM1 root did not render the advancing child clip frame");
+        check(s.renderRevision > stoppedRenderRevision,
+              "A stopped AVM1 root did not signal nested timeline redraws");
+        s.enqueueInput({"key:RIGHT", 0, 0, true});
+        s.advance(0);
+        const auto keyTargetValue = s.avm1GlobalProperty("keyTarget");
+        const auto keyTarget = std::get_if<nsr::AvmObjectPtr>(&keyTargetValue);
+        check(childTarget && *childTarget && keyTarget && *keyTarget == *childTarget,
+              "AVM1 key ClipAction did not execute with the placed clip as this");
+        s.open(dir + "/avm1-goto-label-child-clock-demo.swf");
+        const auto gotoLabelFrameOne = s.renderFrame({650, 550});
+        const auto gotoLabelRenderRevision = s.renderRevision;
+        s.advance(3. / (s.movie->swf.fps * s.speed));
+        const auto gotoLabelFrameThree = s.renderFrame({650, 550});
+        const auto gotoLabelRootValue = s.avm1GlobalProperty("_root");
+        const auto gotoLabelRoot = std::get_if<nsr::AvmObjectPtr>(&gotoLabelRootValue);
+        const auto gotoLabelRootFrame = gotoLabelRoot && *gotoLabelRoot
+                                            ? (*gotoLabelRoot)->get("currentFrame")
+                                            : nsr::AvmValue(std::monostate{});
+        const auto gotoLabelChild = gotoLabelRoot && *gotoLabelRoot
+                                        ? (*gotoLabelRoot)->childAt(0)
+                                        : nsr::AvmObjectPtr{};
+        const auto gotoLabelChildFrame = gotoLabelChild
+                                             ? gotoLabelChild->get("currentFrame")
+                                             : nsr::AvmValue(std::monostate{});
+        check(s.playable && s.paused && s.pauseReason == nsr::PauseReason::Game && s.tick == 0 &&
+                  std::get_if<double>(&gotoLabelRootFrame) &&
+                  std::get<double>(gotoLabelRootFrame) == 1.,
+              "AVM1 GotoLabel did not stop the root at its labeled frame");
+        check(std::get_if<double>(&gotoLabelChildFrame) &&
+                  std::get<double>(gotoLabelChildFrame) == 2. &&
+                  gotoLabelFrameOne.pixelColor(110, 110) == QColor(55, 201, 235) &&
+                  gotoLabelFrameThree.pixelColor(110, 110) == QColor(240, 40, 40),
+              "A stopped AVM1 root froze its child timeline after GotoLabel");
+        check(s.renderRevision > gotoLabelRenderRevision,
+              "A stopped AVM1 root did not signal child redraws after GotoLabel");
         s.open(dir + "/frame-script-demo.swf");
-        check(s.playable && s.tick == 1 && !s.paused,
-              "Supported frame script did not execute at startup");
+        check(s.playable && s.tick == 1 && s.paused,
+              "Startup ActionGotoFrame did not stop at its selected frame");
+        s.open(dir + "/avm1-get-time-demo.swf");
+        const auto initialActionTime = nsr::avmNumber(s.avm1GlobalProperty("elapsed"));
+        const auto getTimeBytes = s.movie->timeline.frameScripts.value(0).front();
+        const auto getTimeRecords = nsr::Movie::decodeActionRecords(
+            getTimeBytes, s.movie->swf.version);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        const bool repeatedGetTimeSucceeded = s.executeActionRecords(getTimeRecords);
+        const auto repeatedActionTime = nsr::avmNumber(s.avm1GlobalProperty("elapsed"));
+        check(s.playable && std::isfinite(initialActionTime) && initialActionTime >= 0. &&
+                  repeatedGetTimeSucceeded && repeatedActionTime > initialActionTime,
+              "AVM1 GetTime did not push advancing monotonic milliseconds");
+        QTemporaryDir getTimeStateDir;
+        s.pause(nsr::PauseReason::Runner);
+        const auto getTimeStatePath = getTimeStateDir.filePath("get-time-state.json");
+        s.save(getTimeStatePath);
+        nsr::Session restoredGetTime;
+        restoredGetTime.restore(getTimeStatePath);
+        const bool restoredGetTimeSucceeded =
+            restoredGetTime.executeActionRecords(getTimeRecords);
+        check(getTimeStateDir.isValid() && restoredGetTimeSucceeded &&
+                  nsr::avmNumber(restoredGetTime.avm1GlobalProperty("elapsed")) >=
+                      repeatedActionTime,
+              "AVM1 GetTime moved backward after restoring a save state");
+        s.open(dir + "/avm1-random-number-demo.swf");
+        const auto firstRandomNumber = nsr::avmNumber(s.avm1GlobalProperty("roll"));
+        const auto randomBytes = s.movie->timeline.frameScripts.value(0).front();
+        const auto randomRecords = nsr::Movie::decodeActionRecords(
+            randomBytes, s.movie->swf.version);
+        QTemporaryDir randomStateDir;
+        s.pause(nsr::PauseReason::Runner);
+        const auto randomStatePath = randomStateDir.filePath("random-state.json");
+        s.save(randomStatePath);
+        const bool nextRandomSucceeded = s.executeActionRecords(randomRecords);
+        const auto expectedNextRandom = nsr::avmNumber(s.avm1GlobalProperty("roll"));
+        nsr::Session restoredRandom;
+        restoredRandom.restore(randomStatePath);
+        const bool restoredRandomSucceeded =
+            restoredRandom.executeActionRecords(randomRecords);
+        const auto restoredNextRandom =
+            nsr::avmNumber(restoredRandom.avm1GlobalProperty("roll"));
+        const auto randomResultDescription =
+            "AVM1 RandomNumber failed (first=" + std::to_string(firstRandomNumber) +
+            ", next=" + std::to_string(expectedNextRandom) +
+            ", restored=" + std::to_string(restoredNextRandom) +
+            ", nextOK=" + std::to_string(nextRandomSucceeded) +
+            ", restoredOK=" + std::to_string(restoredRandomSucceeded) +
+            ", playable=" + std::to_string(s.playable) + ")";
+        check(s.playable && randomStateDir.isValid() &&
+                  firstRandomNumber >= 0. && firstRandomNumber < 10. &&
+                  std::trunc(firstRandomNumber) == firstRandomNumber &&
+                  nextRandomSucceeded && restoredRandomSucceeded &&
+                  restoredNextRandom == expectedNextRandom,
+              randomResultDescription.c_str());
         s.open(dir + "/init-action-demo.swf");
         check(s.playable && s.movie->initActions.contains(3) && s.paused &&
                   s.pauseReason == nsr::PauseReason::Game &&
                   !s.movie->warnings.join(" ").contains("Button scripts"),
               "DoInitAction startup behavior was not executed or was misclassified");
         const auto activationCopy = nsr::Movie::decodeActionRecords(
-            QByteArray::fromHex("96060000434f505900960b0000414354495641544544001c1d00"));
+            QByteArray::fromHex("96060000434f505900960b0000414354495641544544001c1d00"), 6);
         check(s.executeActionRecords(activationCopy) &&
                   std::holds_alternative<bool>(s.avm1GlobalProperty("COPY")) &&
                   std::get<bool>(s.avm1GlobalProperty("COPY")),
@@ -3149,6 +5965,13 @@ int main(int argc, char **argv) {
             badPlacement = true;
         }
         check(badPlacement, "Truncated placement demo was accepted");
+        s.open(dir + "/morph-ratio-on-shape-swf3-demo.swf");
+        check(s.playable && s.capabilityState() == "interactive" &&
+                  s.movie->frameScriptsAt(0).isEmpty() && !s.movie->frameScripts.isEmpty() &&
+                  s.movie->warnings.contains(
+                      QStringLiteral("Morph-shape placement references an undecoded morph asset")) &&
+                  !s.movie->render(0, {320, 240}).isNull(),
+              "Recoverable SWF3 warning or later first frame script incorrectly disabled playback");
         s.open(dir + "/morph-demo.swf");
         check(!s.playable && s.paused &&
                   s.movie->warnings.join(" ").contains("Morph-shape interpolation"),
@@ -3159,8 +5982,24 @@ int main(int argc, char **argv) {
                       s.movie->morphEdges.value(14).second.size() &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "Morph edge pairs were not decoded");
+        s.open(dir + "/morph2-alpha-demo.swf");
+        const auto morph2Frame = s.movie->render(0, {650, 550});
+        const auto morph2Pixel = morph2Frame.pixelColor(325, 275);
+        check(s.movie->morphEdges.value(27).first.size() >= 3 &&
+                  s.movie->morphFillPalettes.value(27).first.value(0).alpha() == 0 &&
+                  s.movie->morphFillPalettes.value(27).second.value(0).alpha() == 56 &&
+                  morph2Pixel.red() > 10 && morph2Pixel.red() < 100 &&
+                  morph2Pixel.green() > 20 && morph2Pixel.green() < 100 &&
+                  morph2Pixel.blue() > 30 && morph2Pixel.blue() < 110,
+              "DefineMorphShape2 bounds, alpha styles, or rendering were misdecoded");
+        s.open(dir + "/morph2-line-style-demo.swf");
+        check(s.movie->morphEdges.value(28).first.size() >= 3 &&
+                  s.movie->morphEdges.value(28).second.size() >= 3 &&
+                  s.movie->morphLineStyles.value(28).startColor == QColor(255, 0, 0, 255),
+              "DefineMorphShape2 line-style payload shifted the edge streams");
         s.open(dir + "/morph-multiple-fills-demo.swf");
         check(s.movie->morphEdges.value(18).first.size() >= 3 &&
+                  s.movie->morphFillPalettes.value(18).first.size() == 2 &&
                   s.movie->warnings.join(" ").indexOf("additional fill styles") < 0 &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "Multiple morph fill styles were not consumed safely");
@@ -3182,6 +6021,14 @@ int main(int argc, char **argv) {
         check(s.movie->morphEdges.value(16).first.size() >= 3 &&
                   s.movie->morphFillColors.contains(16),
               "Gradient morph styles were not decoded");
+        s.open(dir + "/morph-curved-gradient-demo.swf");
+        check(s.movie->morphPaths.value(29).size() == 1 &&
+                  s.movie->morphPaths.value(29).front().start.size() >= 10 &&
+                  s.movie->morphPaths.value(29).front().start.size() ==
+                      s.movie->morphPaths.value(29).front().end.size() &&
+                  s.movie->morphFillPalettes.value(29).first.size() == 1 &&
+                  !s.movie->render(0, {650, 550}).isNull(),
+              "Morph curved-edge operand order or paired gradient ratios were misdecoded");
         s.open(dir + "/morph-unequal-open-demo.swf");
         check(s.movie->morphEdges.value(17).first.size() ==
                       s.movie->morphEdges.value(17).second.size() &&
@@ -3236,16 +6083,15 @@ int main(int argc, char **argv) {
                   s.movie->buttonActionRecords.value(*s.movie->buttonAssets.cbegin())[0].opcode == 6 &&
                   s.movie->buttonActionRecords.value(*s.movie->buttonAssets.cbegin())[1].opcode == 7,
               "Button action records were not preserved");
-        // Bubble Tanks is an optional, proprietary demo asset. When it is
-        // present in the repository's SWFs directory, exercise the same
-        // launcher-facing path used by the worker: title rendering, menu
-        // input dispatch, pause/restart, and a paused save state. CI and
-        // source distributions without the game still run the rest of the
-        // deterministic fixture suite.
+        // Armor Games movies are optional, proprietary demo assets. Keep their
+        // long-running gameplay probes behind one opt-in switch while current
+        // work targets AVM1 titles. The BTTD checkpoint can use either archive
+        // folder or the legacy standalone SWFs copy.
         {
             const auto repoRoot = QDir(dir).absoluteFilePath("../..");
             const QStringList bubbleCandidates = {
                 QDir(repoRoot).filePath("SWF GAMES/Bubble Tanks/bubble-tanks-tower-d-13734.swf"),
+                QDir(repoRoot).filePath("SWF GAMES/Armor Games/bubble-tanks-tower-d-13734.swf"),
                 QDir(repoRoot).filePath("SWFs/bubble-tanks-tower-d-13734.swf")};
             const auto bubblePath = std::find_if(
                 bubbleCandidates.cbegin(), bubbleCandidates.cend(),
@@ -3259,10 +6105,23 @@ int main(int argc, char **argv) {
                                                   : *bubblePath)
                                 .toStdString() +
                             " exists=" + std::to_string(bubblePath != bubbleCandidates.cend() ? 1 : 0));
-            if (bubblePath != bubbleCandidates.cend()) {
+            // Set NSR_TEST_ARMOR_GAMES=1 to opt into these large AS3 probes.
+            // Preserve the old variable as a transition alias for local scripts.
+            if (bubblePath != bubbleCandidates.cend() &&
+                (qEnvironmentVariableIsSet("NSR_TEST_ARMOR_GAMES") ||
+                 qEnvironmentVariableIsSet("NSR_TEST_BUBBLE_TANKS"))) {
                 nsr::Session bubble;
                 bubble.open(*bubblePath);
                 bubbleLog.info("opened Bubble Tanks SWF");
+                check(bubble.movie->morphEdges.contains(708) &&
+                          bubble.movie->morphEdges.contains(1326) &&
+                          bubble.movie->morphPaths.contains(708) &&
+                          bubble.movie->morphPaths.contains(1326) &&
+                          !bubble.movie->warnings.join(" ").contains(
+                              "Morph-shape interpolation unavailable for 708") &&
+                          !bubble.movie->warnings.join(" ").contains(
+                              "Morph-shape interpolation unavailable for 1326"),
+                      "Bubble Tanks MorphShape 708/1326 edge streams were not decoded");
                 const auto externalValue = bubble.avm2GlobalProperty(0, "ExternalInterface");
                 const auto external = std::get_if<nsr::AvmObjectPtr>(&externalValue);
                 check(external && *external && !nsr::avmTruthy((*external)->get("available")) &&
@@ -3283,13 +6142,26 @@ int main(int argc, char **argv) {
                     const auto rootForBinding = std::get_if<nsr::AvmObjectPtr>(&rootValueForBinding);
                     nsr::AvmObjectPtr child;
                     size_t offlineChildCount = 0;
+                    QStringList offlineChildDetails;
+                    QStringList rootChildDetails;
                     if (rootForBinding && *rootForBinding)
                         for (size_t i = 0; i < (*rootForBinding)->childCount(); ++i) {
                             const auto candidate = (*rootForBinding)->childAt(i);
                             if (!candidate)
                                 continue;
-                            if (nsr::avmTruthy(candidate->get("__offlineService")))
+                            rootChildDetails << QString("%1:%2")
+                                                    .arg(nsr::avmNumber(candidate->get("characterId")))
+                                                    .arg(candidate->type()
+                                                             ? candidate->type()->metadata().name
+                                                             : QString("<none>"));
+                            if (nsr::avmTruthy(candidate->get("__offlineService"))) {
                                 ++offlineChildCount;
+                                offlineChildDetails << QString("%1:%2")
+                                                          .arg(candidate->type()
+                                                                   ? candidate->type()->metadata().name
+                                                                   : QString("<none>"))
+                                                          .arg(candidate->propertyNames().join(','));
+                            }
                             if (nsr::avmNumber(candidate->get("characterId")) == 1982.)
                                 child = candidate;
                         }
@@ -3300,9 +6172,17 @@ int main(int argc, char **argv) {
                     check(rootForBinding && *rootForBinding &&
                               rootParent && *rootParent == *stage,
                           "Bubble Tanks document root was not attached to Stage");
+                    const auto offlineChildrenFailure =
+                        "Bubble Tanks document root child count=" +
+                        std::to_string(rootForBinding && *rootForBinding
+                                           ? (*rootForBinding)->childCount()
+                                           : 0) +
+                        " children=[" + rootChildDetails.join(" | ").toStdString() +
+                        "] offline service placeholders=[" +
+                        offlineChildDetails.join(" | ").toStdString() + "]";
                     check(rootForBinding && *rootForBinding && (*rootForBinding)->childCount() >= 4 &&
                               offlineChildCount == 0,
-                          "Bubble Tanks offline service placeholders leaked into the document display tree");
+                          offlineChildrenFailure.c_str());
                     check(child && nsr::avmNumber(child->get("characterId")) == 1982,
                           "Bubble Tanks bound timeline child was not attached to document root");
                     nsr::AvmObjectPtr nestedMainMenu;
@@ -3341,9 +6221,25 @@ int main(int argc, char **argv) {
                           "Bubble Tanks document display objects did not expose receiver-local child APIs");
                     const auto hitTest = child ? child->get("hitTestPoint") : nsr::AvmValue{};
                     const auto hit = std::get_if<nsr::AvmFunction>(&hitTest);
-                    check(hit && (*hit)({10., 10.}) != 0.,
-                          "Bubble Tanks bound timeline child did not expose hit-test ownership");
-                    check(hit && (*hit)({325., 275.}) != 0. && (*hit)({900., 900.}) == 0.,
+                    const auto hitX = nsr::avmNumber(child->get("x"));
+                    const auto hitY = nsr::avmNumber(child->get("y"));
+                    const auto hitWidth = nsr::avmNumber(child->get("width"));
+                    const auto hitHeight = nsr::avmNumber(child->get("height"));
+                    const auto insideX = hitX + hitWidth * nsr::avmNumber(child->get("scaleX")) / 2.;
+                    const auto insideY = hitY + hitHeight * nsr::avmNumber(child->get("scaleY")) / 2.;
+                    const auto ownershipHit = hit ? (*hit)({insideX, insideY}) : 0.;
+                    const auto hitOwnershipFailure =
+                        "Bubble Tanks bound timeline child hit-test bounds mismatch: "
+                        "hit=" + std::to_string(ownershipHit) + " visible=" +
+                        (nsr::avmTruthy(child->get("visible")) ? "1" : "0") + " onStage=" +
+                        (child->onStage() ? "1" : "0") + " x=" +
+                        std::to_string(hitX) + " y=" + std::to_string(hitY) + " width=" +
+                        std::to_string(hitWidth) + " height=" + std::to_string(hitHeight) + " scale=" +
+                        std::to_string(nsr::avmNumber(child->get("scaleX"))) + "," +
+                        std::to_string(nsr::avmNumber(child->get("scaleY")));
+                    check(hit && ownershipHit != 0., hitOwnershipFailure.c_str());
+                    check(hit && (*hit)({insideX, insideY}) != 0. &&
+                              (*hit)({900., 900.}) == 0. && (*hit)({10., 10.}) == 0.,
                           "Bubble Tanks display-tree collision bounds were not deterministic");
                     const auto frameScriptsValue = child ? child->get("__frameScripts") : nsr::AvmValue{};
                     const auto frameScripts = std::get_if<nsr::AvmObjectPtr>(&frameScriptsValue);
@@ -3552,56 +6448,652 @@ int main(int argc, char **argv) {
                   s.movie->clipActionRecords.value(1).front().opcode == 4,
               "Valid ClipAction handlers were discarded with a truncated tail");
         {
-            const auto records = nsr::Movie::decodeActionRecords(QByteArray::fromHex("06079902000100"));
+            QByteArray noOperandActions;
+            QVector<uint8_t> noOperandOpcodes;
+            const auto appendOpcodeRange = [&](uint8_t first, uint8_t last) {
+                for (unsigned code = first; code <= last; ++code) {
+                    noOperandActions.append(char(code));
+                    noOperandOpcodes.push_back(uint8_t(code));
+                }
+            };
+            appendOpcodeRange(0x04, 0x15);
+            appendOpcodeRange(0x17, 0x18);
+            appendOpcodeRange(0x1c, 0x1d);
+            appendOpcodeRange(0x20, 0x2c);
+            appendOpcodeRange(0x2d, 0x2d); // JPEXS Flash Lite FSCommand2.
+            appendOpcodeRange(0x30, 0x37);
+            appendOpcodeRange(0x3a, 0x55);
+            appendOpcodeRange(0x60, 0x69);
+            const auto longAfterShortStream = nsr::Movie::decodeActionRecords(
+                noOperandActions + QByteArray::fromHex("810200010006"));
+            bool allShortActionsBounded =
+                longAfterShortStream.size() == noOperandOpcodes.size() + 2;
+            for (qsizetype index = 0; allShortActionsBounded &&
+                                      index < noOperandOpcodes.size(); ++index) {
+                allShortActionsBounded =
+                    longAfterShortStream[index].opcode == noOperandOpcodes[index] &&
+                    longAfterShortStream[index].payload.isEmpty() &&
+                    longAfterShortStream[index].offset == uint32_t(index);
+            }
+            const auto longAfterShortIndex = noOperandOpcodes.size();
+            check(allShortActionsBounded &&
+                      longAfterShortStream[longAfterShortIndex].opcode == 0x81 &&
+                      longAfterShortStream[longAfterShortIndex].payload.size() == 2 &&
+                      longAfterShortStream[longAfterShortIndex + 1].opcode == 0x06 &&
+                      longAfterShortStream[longAfterShortIndex + 1].offset ==
+                          uint32_t(noOperandOpcodes.size() + 5),
+                  "Standard AVM1 operandless action ranges shifted the next long record");
+            const auto swf3Operandless = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("04050607080906"), 3);
+            const auto swf1Play = nsr::Movie::decodeActionRecords(QByteArray::fromHex("06"), 1);
+            const auto defaultVersionPlay = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("06"));
+            const auto swf1StopSounds = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("09"), 1);
+            const auto swf2StopSounds = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("09"), 2);
+            const auto swf1Schema = nsr::Avm1ActionSchema::forSwfVersion(1);
+            const auto unspecifiedSchema = nsr::Avm1ActionSchema::forSwfVersion(0);
+            const auto swf2Schema = nsr::Avm1ActionSchema::forSwfVersion(2);
+            const auto swf3Schema = nsr::Avm1ActionSchema::forSwfVersion(3);
+            const auto swf4Schema = nsr::Avm1ActionSchema::forSwfVersion(4);
+            const auto swf5Schema = nsr::Avm1ActionSchema::forSwfVersion(5);
+            const auto swf6Schema = nsr::Avm1ActionSchema::forSwfVersion(6);
+            const auto swf7Schema = nsr::Avm1ActionSchema::forSwfVersion(7);
+            const auto swf6StrictEquals = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("66"), 6);
+            const auto swf3EmptyPush = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("960000"), 3);
+            const auto malformedGotoFrame = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("81010001"), 3);
+            const auto gotoFrameFields = swf3Schema->actions[0x81]
+                                             .operandShape.value("fields").toArray();
+            const auto getUrlFields = swf3Schema->actions[0x83]
+                                          .operandShape.value("fields").toArray();
+            check(unspecifiedSchema == swf3Schema &&
+                      swf1Schema->swfVersion == 1 &&
+                      !swf1Schema->actions[0x01].defined &&
+                      !swf2Schema->actions[0x01].defined &&
+                      swf3Schema->actions[0x01].available &&
+                      swf1Schema->actions[0x06].available &&
+                      swf1Schema->actions[0x08].available &&
+                      !swf1Schema->actions[0x09].defined &&
+                      swf2Schema->actions[0x08].available &&
+                      swf2Schema->actions[0x09].available &&
+                      !swf1Schema->actions[0x2d].defined &&
+                      !swf2Schema->actions[0x2d].defined &&
+                      swf3Schema->actions[0x2d].defined &&
+                      !swf1Schema->actions[0x89].defined &&
+                      swf3Schema->actions[0x89].defined &&
+                      swf4Schema->swfVersion == 4 &&
+                      !swf3Schema->actions[0x0a].defined &&
+                      swf4Schema->actions[0x0a].available &&
+                      !swf4Schema->actions[0x40].defined &&
+                      swf5Schema->actions[0x40].available &&
+                      !swf5Schema->actions[0x66].defined &&
+                      swf6Schema->actions[0x66].available &&
+                      !swf6Schema->actions[0x8e].defined &&
+                      swf7Schema->actions[0x8e].available &&
+                      swf7Schema->actions[0x8e].recordLayout ==
+                          nsr::Avm1RecordLayout::DefineFunction2 &&
+                      swf6StrictEquals.size() == 1 &&
+                      swf6StrictEquals.front().schemaApplied &&
+                      swf6StrictEquals.front().available &&
+                      swf3Schema->actions[0x08].available &&
+                      swf3Schema->actions[0x8b].available &&
+                      swf3Schema->actions[0x08].disposition ==
+                          nsr::Avm1ActionDisposition::IgnoreAndContinue &&
+                      swf3Schema->actions[0x81].operandShape.value("kind").toString() ==
+                          QStringLiteral("fixed") &&
+                      gotoFrameFields.size() == 1 &&
+                      gotoFrameFields.at(0).toObject().value("encoding").toString() ==
+                          QStringLiteral("u16le") &&
+                      getUrlFields.size() == 2 &&
+                      getUrlFields[0].toObject().value("encoding").toString() ==
+                          QStringLiteral("cstring") &&
+                      getUrlFields[1].toObject().value("encoding").toString() ==
+                          QStringLiteral("cstring"),
+                  "Inherited SWF 1-7 AVM1 profiles lost action availability or operand shapes");
+            check(swf1Play.size() == 1 && swf1Play.front().schemaApplied &&
+                      swf1Play.front().schemaDefined && swf1Play.front().available &&
+                      swf1Play.front().validation == nsr::Avm1RecordValidation::Valid &&
+                      defaultVersionPlay.size() == 1 &&
+                      defaultVersionPlay.front().schemaDefined &&
+                      defaultVersionPlay.front().validation ==
+                          nsr::Avm1RecordValidation::Valid &&
+                      defaultVersionPlay.front().swfVersion == 3 &&
+                      swf1StopSounds.size() == 1 && swf1StopSounds.front().schemaDefined &&
+                      swf1StopSounds.front().available &&
+                      swf1StopSounds.front().validation == nsr::Avm1RecordValidation::Valid &&
+                      swf2StopSounds.size() == 1 && swf2StopSounds.front().schemaDefined &&
+                      swf2StopSounds.front().available &&
+                      swf2StopSounds.front().validation == nsr::Avm1RecordValidation::Valid &&
+                      swf3EmptyPush.size() == 1 && swf3EmptyPush.front().schemaDefined &&
+                      swf3EmptyPush.front().available &&
+                      swf3EmptyPush.front().validation == nsr::Avm1RecordValidation::Valid &&
+                      malformedGotoFrame.size() == 1 &&
+                      malformedGotoFrame.front().validation ==
+                          nsr::Avm1RecordValidation::InvalidOperands,
+                  "Ruffle-compatible AVM1 decoding rejected a known action by SWF version");
+            check(nsr::validateAvm1Operands(swf3Schema->actions[0x81].operandShape,
+                                            QByteArray::fromHex("0100")) &&
+                      !nsr::validateAvm1Operands(swf3Schema->actions[0x81].operandShape,
+                                                 QByteArray::fromHex("01")) &&
+                      !nsr::validateAvm1Operands(swf3Schema->actions[0x81].operandShape,
+                                                 QByteArray::fromHex("010000")) &&
+                      nsr::validateAvm1Operands(swf3Schema->actions[0x83].operandShape,
+                                                QByteArray::fromHex("61006200")) &&
+                      !nsr::validateAvm1Operands(swf3Schema->actions[0x83].operandShape,
+                                                 QByteArray::fromHex("610062")) &&
+                      !nsr::validateAvm1Operands(swf3Schema->actions[0x83].operandShape,
+                                                 QByteArray::fromHex("6100620000")),
+                  "SWF 3 JSON operand shapes accepted short, unterminated, or trailing operands");
+            check(nsr::validateAvm1Operands(swf4Schema->actions[0x96].operandShape,
+                                            QByteArray::fromHex("0068656c6c6f00"), 4) &&
+                      !nsr::validateAvm1Operands(swf4Schema->actions[0x96].operandShape,
+                                                 QByteArray::fromHex("0501"), 4) &&
+                      nsr::validateAvm1Operands(swf5Schema->actions[0x96].operandShape,
+                                                QByteArray::fromHex("0501"), 5) &&
+                      nsr::validateAvm1Operands(swf4Schema->actions[0x9f].operandShape,
+                                                QByteArray::fromHex("01"), 4) &&
+                      nsr::validateAvm1Operands(swf4Schema->actions[0x9f].operandShape,
+                                                QByteArray::fromHex("020000"), 4) &&
+                      !nsr::validateAvm1Operands(swf4Schema->actions[0x9f].operandShape,
+                                                 QByteArray::fromHex("010000"), 4),
+                  "SWF4/5 tagged or conditional AVM1 operand profiles rejected valid records");
+            check(nsr::validateAvm1Operands(swf5Schema->actions[0x9b].operandShape,
+                                            QByteArray::fromHex("000000010000"), 5) &&
+                      !nsr::validateAvm1Operands(swf5Schema->actions[0x9b].operandShape,
+                                                 QByteArray::fromHex("0000000100"), 5) &&
+                      nsr::validateAvm1Operands(swf7Schema->actions[0x8e].operandShape,
+                                                QByteArray::fromHex("000000000000010000"), 7),
+                  "SWF5/7 extended AVM1 operand profiles rejected valid function bodies");
+            check(swf3Operandless.size() == 7 && swf3Operandless[0].opcode == 0x04 &&
+                      swf3Operandless[1].opcode == 0x05 &&
+                      swf3Operandless[2].opcode == 0x06 &&
+                      swf3Operandless[3].opcode == 0x07 &&
+                      swf3Operandless[4].opcode == 0x08 &&
+                      swf3Operandless[5].opcode == 0x09 &&
+                      swf3Operandless[6].opcode == 0x06 &&
+                      swf3Operandless[6].offset == 6 &&
+                      std::all_of(swf3Operandless.cbegin(), swf3Operandless.cend(),
+                                  [](const nsr::ActionRecord &record) {
+                                      return record.payload.isEmpty() && record.schemaDefined &&
+                                             record.available;
+                                  }),
+                  "SWF 3 operandless actions consumed bytes or shifted following records");
+            const auto flashLiteShortAction =
+                nsr::Movie::decodeActionRecords(QByteArray::fromHex("2d06"), 3);
+            check(flashLiteShortAction.size() == 2 &&
+                      flashLiteShortAction[0].opcode == 0x2d &&
+                      flashLiteShortAction[0].payload.isEmpty() &&
+                      flashLiteShortAction[1].opcode == 0x06 &&
+                      flashLiteShortAction[1].offset == 1,
+                  "Flash Lite FSCommand2 short-action boundary consumed a payload");
+            const auto swf3Actions = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("81020001008308006100626c616e6b0006"), 3);
+            check(swf3Actions.size() == 3 && swf3Actions[0].opcode == 0x81 &&
+                      swf3Actions[0].payload.size() == 2 && swf3Actions[1].opcode == 0x83 &&
+                      swf3Actions[1].payload.size() == 8 && swf3Actions[2].opcode == 0x06 &&
+                      swf3Actions[2].offset == 16,
+                  "SWF 3 GotoFrame/GetURL payload widths shifted the following action");
+            const auto swf3StringAndWaitActions = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("8a03000200018b020078008c0300676f0006"), 3);
+            check(swf3StringAndWaitActions.size() == 4 &&
+                      swf3StringAndWaitActions[0].payload.size() == 3 &&
+                      swf3StringAndWaitActions[1].opcode == 0x8b &&
+                      swf3StringAndWaitActions[1].payload == QByteArray::fromHex("7800") &&
+                      swf3StringAndWaitActions[2].opcode == 0x8c &&
+                      swf3StringAndWaitActions[2].payload == QByteArray::fromHex("676f00") &&
+                      swf3StringAndWaitActions[3].opcode == 0x06 &&
+                      swf3StringAndWaitActions[3].offset == 17,
+                  "SWF 3 WaitForFrame/SetTarget/GotoLabel widths shifted the next action");
+            bool truncatedSwf3ActionRejected = false;
+            try {
+                nsr::Movie::decodeActionRecords(QByteArray::fromHex("81020001"), 3);
+            } catch (...) {
+                truncatedSwf3ActionRejected = true;
+            }
+            check(truncatedSwf3ActionRejected,
+                  "Truncated SWF 3 GotoFrame payload was accepted");
+            const QVector<QByteArray> pushValues{
+                QByteArray::fromHex("006100"),
+                QByteArray::fromHex("010000803f"),
+                QByteArray::fromHex("02"),
+                QByteArray::fromHex("03"),
+                QByteArray::fromHex("0400"),
+                QByteArray::fromHex("0501"),
+                QByteArray::fromHex("060000f83f00000000"),
+                QByteArray::fromHex("072a000000")};
+            for (const auto &pushPayload : pushValues) {
+                QByteArray encodedPush = QByteArray::fromHex("96") +
+                                         QByteArray(1, char(pushPayload.size())) +
+                                         QByteArray(1, char(pushPayload.size() >> 8)) +
+                                         pushPayload + QByteArray::fromHex("06");
+                const auto decodedPush = nsr::Movie::decodeActionRecords(encodedPush, 5);
+                nsr::Session pushProbe;
+                check(decodedPush.size() == 2 && decodedPush[0].opcode == 0x96 &&
+                          decodedPush[0].payload == pushPayload &&
+                          decodedPush[1].opcode == 0x06 &&
+                          decodedPush[1].offset == pushPayload.size() + 3 &&
+                          pushProbe.executeActionRecords({decodedPush[0]}),
+                      "AVM1 ActionPush subtype width or following-record boundary was wrong");
+            }
+            const auto pushType0Swf3 = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("96030000610006"), 3);
+            const auto pushType0Swf4 = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("96030000610006"), 4);
+            nsr::Session pushVersion3Probe;
+            nsr::Session pushVersion4Probe;
+            check(pushType0Swf3.size() == 2 && pushType0Swf3[0].swfVersion == 3 &&
+                      pushType0Swf3[1].offset == 6 &&
+                      pushVersion3Probe.executeActionRecords({pushType0Swf3[0]}) &&
+                      pushType0Swf4.size() == 2 && pushType0Swf4[0].swfVersion == 4 &&
+                      pushVersion4Probe.executeActionRecords({pushType0Swf4[0]}),
+                  "Ruffle-compatible ActionPush rejected a known type-0 value in SWF 3");
+            const auto pushNullSwf4 = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("9601000206"), 4);
+            const auto pushNullSwf5 = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("9601000206"), 5);
+            nsr::Session pushNullSwf4Probe;
+            nsr::Session pushNullSwf5Probe;
+            check(pushNullSwf4.size() == 2 && pushNullSwf4[0].available &&
+                      pushNullSwf4[0].validation == nsr::Avm1RecordValidation::Valid &&
+                      pushNullSwf4[1].offset == 4,
+                  "Ruffle-compatible ActionPush rejected a known null operand in SWF 4");
+            check(pushNullSwf4Probe.executeActionRecords({pushNullSwf4[0]}),
+                  "SWF4 ActionPush failed to execute its known null operand");
+            check(pushNullSwf5.size() == 2 && pushNullSwf5[0].swfVersion == 5 &&
+                      pushNullSwf5Probe.executeActionRecords({pushNullSwf5[0]}),
+                  "SWF5 ActionPush failed to execute its known null operand");
+            const nsr::ActionRecord withNestedPush{
+                0x94, QByteArray::fromHex("040096010002"), 0, 4};
+            const nsr::ActionRecord withNestedPushSwf5{
+                0x94, QByteArray::fromHex("040096010002"), 0, 5};
+            std::vector<nsr::AvmValue> withScopeSwf4{
+                std::make_shared<nsr::AvmObject>()};
+            std::vector<nsr::AvmValue> withScopeSwf5{
+                std::make_shared<nsr::AvmObject>()};
+            nsr::Session withPushSwf4Probe;
+            nsr::Session withPushSwf5Probe;
+            check(withPushSwf4Probe.executeActionRecords({withNestedPush}, {}, {},
+                                                         &withScopeSwf4) &&
+                      withPushSwf5Probe.executeActionRecords({withNestedPushSwf5}, {}, {},
+                                                              &withScopeSwf5),
+                  "Nested ActionWith rejected a known Push value by SWF version");
+            QByteArray constantPoolPayload = QByteArray::fromHex("0101");
+            for (int index = 0; index < 257; ++index)
+                constantPoolPayload += QByteArrayLiteral("poolValue\0");
+            const QByteArray constantPushPayload = QByteArray::fromHex("0800090001");
+            QByteArray constantPushStream;
+            constantPushStream.append(char(0x88));
+            constantPushStream.append(char(constantPoolPayload.size()));
+            constantPushStream.append(char(constantPoolPayload.size() >> 8));
+            constantPushStream += constantPoolPayload;
+            constantPushStream += QByteArray::fromHex("960500");
+            constantPushStream += constantPushPayload;
+            constantPushStream += QByteArray::fromHex("06");
+            const auto constantPushRecords =
+                nsr::Movie::decodeActionRecords(constantPushStream, 5);
+            nsr::Session constantPushProbe;
+            std::vector<nsr::AvmValue> pushedConstantValues;
+            std::vector<QString> decodedConstantPool;
+            check(constantPushRecords.size() == 3 &&
+                      constantPushRecords[0].opcode == 0x88 &&
+                      constantPushRecords[1].opcode == 0x96 &&
+                      constantPushRecords[1].payload == constantPushPayload &&
+                      constantPushRecords[2].opcode == 0x06 &&
+                      constantPushRecords[2].offset == 2583 &&
+                      constantPushProbe.executeActionRecords(
+                          {constantPushRecords[0], constantPushRecords[1]}, {}, {},
+                          &pushedConstantValues, nullptr, &decodedConstantPool) &&
+                      decodedConstantPool.size() == 257 &&
+                      std::all_of(decodedConstantPool.cbegin(), decodedConstantPool.cend(),
+                                  [](const QString &value) {
+                                      return value == QStringLiteral("poolValue");
+                                  }) &&
+                      pushedConstantValues.size() == 2 &&
+                      std::all_of(pushedConstantValues.cbegin(), pushedConstantValues.cend(),
+                                  [](const nsr::AvmValue &value) {
+                                      const auto *string = std::get_if<QString>(&value);
+                                      return string && *string == QStringLiteral("poolValue");
+                                  }),
+                  "ActionPush constant8/constant16 widths shifted the following action");
+            const auto replacementPoolRecords = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("88060001006e65770000"), 5);
+            check(replacementPoolRecords.size() == 1 &&
+                      replacementPoolRecords.front().opcode == 0x88 &&
+                      constantPushProbe.executeActionRecords(
+                          {replacementPoolRecords.front()}, {}, {}, nullptr, nullptr,
+                          &decodedConstantPool) &&
+                      decodedConstantPool == std::vector<QString>{QStringLiteral("new")},
+                  "ActionConstantPool did not replace the previous decoded string pool");
+            s.open(dir + "/avm1-constant-pool-boundary-demo.swf");
+            const auto poolBoundaryRecords = nsr::Movie::decodeActionRecords(
+                s.movie->frameScripts.value(0).front(), s.movie->swf.version);
+            nsr::Session validPoolProbe;
+            check(s.playable && poolBoundaryRecords.size() == 2 &&
+                      poolBoundaryRecords[0].opcode == 0x88 &&
+                      poolBoundaryRecords[0].payload.size() == 15 &&
+                      poolBoundaryRecords[1].opcode == 0x06 &&
+                      poolBoundaryRecords[1].offset == 18 &&
+                      validPoolProbe.executeActionRecords({poolBoundaryRecords[0]}),
+                  "Counted ActionConstantPool strings shifted or rejected the next action");
+            s.open(dir + "/bad-avm1-constant-pool-demo.swf");
+            const auto malformedPoolRecords = nsr::Movie::decodeActionRecords(
+                s.movie->frameScripts.value(0).front(), s.movie->swf.version);
+            nsr::Session malformedPoolProbe;
+            check(malformedPoolRecords.size() == 2 &&
+                      malformedPoolRecords[0].opcode == 0x88 &&
+                      malformedPoolRecords[1].opcode == 0x06 &&
+                      malformedPoolRecords[1].offset == 13 &&
+                      !malformedPoolProbe.executeActionRecords(malformedPoolRecords),
+                  "Malformed ActionConstantPool count crossed its bounded payload");
+            const QVector<QByteArray> truncatedPushValues{
+                QByteArray::fromHex("0061"),
+                QByteArray::fromHex("01000080"),
+                QByteArray::fromHex("04"),
+                QByteArray::fromHex("05"),
+                QByteArray::fromHex("060000f83f000000"),
+                QByteArray::fromHex("072a0000"),
+                QByteArray::fromHex("08"),
+                QByteArray::fromHex("0900"),
+                QByteArray::fromHex("0a")};
+            for (const auto &pushPayload : truncatedPushValues) {
+                nsr::Session pushProbe;
+                check(!pushProbe.executeActionRecords(
+                          {nsr::ActionRecord{0x96, pushPayload}}),
+                      "Truncated AVM1 ActionPush subtype was accepted");
+            }
+            const auto unknownPushRecords = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("9602000a0606"), 5);
+            nsr::Session unknownPushProbe;
+            check(unknownPushRecords.size() == 2 &&
+                      unknownPushRecords[0].opcode == 0x96 &&
+                      unknownPushRecords[0].payload == QByteArray::fromHex("0a06") &&
+                      unknownPushRecords[1].opcode == 0x06 &&
+                      unknownPushRecords[1].offset == 5 &&
+                      !unknownPushProbe.executeActionRecords(unknownPushRecords),
+                  "Unknown ActionPush subtype crossed its bounded payload or continued execution");
+            for (const auto flags : {uint8_t(0), uint8_t(1), uint8_t(2), uint8_t(3)}) {
+                const bool hasSceneBias = flags & 2;
+                const QByteArray payload = hasSceneBias
+                                               ? QByteArray::fromHex(flags == 2 ? "020700" : "030700")
+                                               : QByteArray(1, char(flags));
+                QByteArray gotoFrame2Stream = QByteArray::fromHex("9605000701000000");
+                gotoFrame2Stream.append(char(0x9f));
+                gotoFrame2Stream.append(char(payload.size()));
+                gotoFrame2Stream.append(char(0));
+                gotoFrame2Stream += payload;
+                gotoFrame2Stream += QByteArray::fromHex("06");
+                const auto gotoFrame2Records =
+                    nsr::Movie::decodeActionRecords(gotoFrame2Stream, 5);
+                nsr::Session gotoFrame2Probe;
+                check(gotoFrame2Records.size() == 3 &&
+                          gotoFrame2Records[1].opcode == 0x9f &&
+                          gotoFrame2Records[1].payload == payload &&
+                          gotoFrame2Records[2].opcode == 0x06 &&
+                          gotoFrame2Records[2].offset == 11 + payload.size() &&
+                          gotoFrame2Probe.executeActionRecords(
+                              {gotoFrame2Records[0], gotoFrame2Records[1]}),
+                      "AVM1 GotoFrame2 flags or conditional scene-bias width was wrong");
+            }
+            for (const auto payload : {QByteArray::fromHex("02"),
+                                       QByteArray::fromHex("010700"),
+                                       QByteArray::fromHex("04000000")}) {
+                nsr::Session gotoFrame2Probe;
+                check(!gotoFrame2Probe.executeActionRecords(
+                          {nsr::ActionRecord{0x9f, payload}}),
+                      "Malformed AVM1 GotoFrame2 flags/length was accepted");
+            }
+            const auto records = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("06079902000100"), 3);
             check(records.size() == 3 && records[0].opcode == 6 && records[1].opcode == 7 &&
                       records[2].opcode == 0x99 && records[2].offset == 2,
                   "ActionRecord decoder did not preserve offsets and short actions");
             bool malformed = false;
             try {
-                nsr::Movie::decodeActionRecords(QByteArray::fromHex("990200"));
+                nsr::Movie::decodeActionRecords(QByteArray::fromHex("990200"), 4);
             } catch (...) {
                 malformed = true;
             }
             check(malformed, "Malformed ActionRecord payload was accepted");
+            const auto callRecords = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("9e00000400"));
+            check(callRecords.size() == 2 && callRecords[0].opcode == 0x9e &&
+                      callRecords[0].payload.isEmpty() && callRecords[1].opcode == 0x04 &&
+                      callRecords[1].offset == 3,
+                  "Zero-payload ActionCall did not preserve the following action boundary");
+            bool malformedCall = false;
+            try {
+                nsr::Movie::decodeActionRecords(QByteArray::fromHex("9e0100040600"));
+            } catch (...) {
+                malformedCall = true;
+            }
+            check(malformedCall,
+                  "ActionCall accepted a nonzero ActionLength payload");
+            const auto functionRecords = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("9b06006600000001003e0600"), 5);
+            check(functionRecords.size() == 2 && functionRecords[0].opcode == 0x9b &&
+                      functionRecords[0].payload.size() == 7 &&
+                      functionRecords[1].opcode == 0x06 && functionRecords[1].offset == 10,
+                  "ActionDefineFunction body bytes were not included in its decoded boundary");
+            const auto function2Records = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("8e09006600000000000001003e0600"), 7);
+            check(function2Records.size() == 2 && function2Records[0].opcode == 0x8e &&
+                      function2Records[0].payload.size() == 10 &&
+                      function2Records[1].opcode == 0x06 && function2Records[1].offset == 13,
+                  "ActionDefineFunction2 body bytes were not included in its decoded boundary");
+            const auto parameterizedFunction2Records = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("8e0c006600010001000002780001000604"), 7);
+            check(parameterizedFunction2Records.size() == 2 &&
+                      parameterizedFunction2Records[0].opcode == 0x8e &&
+                      parameterizedFunction2Records[0].payload.size() == 13 &&
+                      parameterizedFunction2Records[1].opcode == 0x04 &&
+                      parameterizedFunction2Records[1].offset == 16,
+                  "ActionDefineFunction2 parameter metadata shifted the body/next-action boundary");
+            bool truncatedFunction2ParameterNameRejected = false;
+            try {
+                s.open(dir + "/bad-avm1-function2-parameter-name-boundary-demo.swf");
+                nsr::Movie::decodeActionRecords(
+                    s.movie->frameScripts.value(0).front(), s.movie->swf.version);
+            } catch (...) {
+                truncatedFunction2ParameterNameRejected = true;
+            }
+            check(truncatedFunction2ParameterNameRejected,
+                  "Truncated ActionDefineFunction2 parameter name borrowed the following Play action");
+            const auto withRecords = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("94020003000607000400"), 5);
+            check(withRecords.size() == 2 && withRecords[0].opcode == 0x94 &&
+                      withRecords[0].payload.size() == 5 && withRecords[1].opcode == 0x04 &&
+                      withRecords[1].offset == 8,
+                  "ActionWith body bytes were not included in its decoded boundary");
+            const auto tryRecords = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("8f08000001000000000000060700"), 7);
+            check(tryRecords.size() == 2 && tryRecords[0].opcode == 0x8f &&
+                      tryRecords[0].payload.size() == 9 && tryRecords[1].opcode == 0x07 &&
+                      tryRecords[1].offset == 12,
+                  "ActionTry body bytes were not included in its decoded boundary");
+            const auto tryRegisterRecords = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("8f080004010000000000000607"), 7);
+            check(tryRegisterRecords.size() == 2 && tryRegisterRecords[0].opcode == 0x8f &&
+                      tryRegisterRecords[0].payload.size() == 9 &&
+                      tryRegisterRecords[1].opcode == 0x07 &&
+                      tryRegisterRecords[1].offset == 12,
+                  "ActionTry register catch destination shifted its body boundary");
+            s.open(dir + "/avm1-try-blocks-boundary-demo.swf");
+            const auto allTryBlocksRecords = nsr::Movie::decodeActionRecords(
+                s.movie->frameScripts.value(0).front(), s.movie->swf.version);
+            check(allTryBlocksRecords.size() == 2 &&
+                      allTryBlocksRecords[0].opcode == 0x8f &&
+                      allTryBlocksRecords[0].payload.size() == 14 &&
+                      allTryBlocksRecords[1].opcode == 0x06 &&
+                      allTryBlocksRecords[1].offset == 17,
+                  "ActionTry failed to add try, catch, and finally body sizes");
+            s.open(dir + "/avm1-try-reserved-flags-boundary-demo.swf");
+            const auto reservedTryFlagRecords = nsr::Movie::decodeActionRecords(
+                s.movie->frameScripts.value(0).front(), s.movie->swf.version);
+            check(reservedTryFlagRecords.size() == 2 &&
+                      reservedTryFlagRecords[0].opcode == 0x8f &&
+                      reservedTryFlagRecords[0].payload.size() == 8 &&
+                      reservedTryFlagRecords[1].opcode == 0x06 &&
+                      reservedTryFlagRecords[1].offset == 11,
+                  "ActionTry reserved flag bits changed metadata width or next-action alignment");
+            s.open(dir + "/bad-avm1-try-blocks-truncated-demo.swf");
+            bool truncatedCatchFinallyBodyRejected = false;
+            try {
+                nsr::Movie::decodeActionRecords(s.movie->frameScripts.value(0).front(),
+                                                s.movie->swf.version);
+            } catch (...) {
+                truncatedCatchFinallyBodyRejected = true;
+            }
+            check(truncatedCatchFinallyBodyRejected,
+                  "Truncated ActionTry catch/finally body was accepted");
+            bool truncatedFunctionBodyRejected = false;
+            try {
+                nsr::Movie::decodeActionRecords(QByteArray::fromHex("9b06006600000003003e00"), 5);
+            } catch (...) {
+                truncatedFunctionBodyRejected = true;
+            }
+            check(truncatedFunctionBodyRejected,
+                  "Truncated ActionDefineFunction code body was accepted");
+            bool truncatedFunction2BodyRejected = false;
+            try {
+                nsr::Movie::decodeActionRecords(QByteArray::fromHex("8e0900660000000000000100"), 7);
+            } catch (...) {
+                truncatedFunction2BodyRejected = true;
+            }
+            check(truncatedFunction2BodyRejected,
+                  "Truncated ActionDefineFunction2 code body was accepted");
+            for (const auto malformed : {QByteArray::fromHex("8e02006600"),
+                                          QByteArray::fromHex("8e070066000100000000")}) {
+                bool rejected = false;
+                try {
+                    nsr::Movie::decodeActionRecords(malformed, 7);
+                } catch (...) {
+                    rejected = true;
+                }
+                check(rejected,
+                      "Truncated ActionDefineFunction2 parameter-count metadata was accepted");
+            }
+            bool truncatedWithBodyRejected = false;
+            try {
+                nsr::Movie::decodeActionRecords(QByteArray::fromHex("94020004000600"), 5);
+            } catch (...) {
+                truncatedWithBodyRejected = true;
+            }
+            check(truncatedWithBodyRejected,
+                  "Truncated ActionWith code body was accepted");
+            bool truncatedTryBodyRejected = false;
+            try {
+                nsr::Movie::decodeActionRecords(QByteArray::fromHex("8f08000001000000000000"), 7);
+            } catch (...) {
+                truncatedTryBodyRejected = true;
+            }
+            check(truncatedTryBodyRejected,
+                  "Truncated ActionTry code body was accepted");
+            bool truncatedTryCatchNameRejected = false;
+            try {
+                s.open(dir + "/bad-avm1-try-catch-name-boundary-demo.swf");
+                nsr::Movie::decodeActionRecords(
+                    s.movie->frameScripts.value(0).front(), s.movie->swf.version);
+            } catch (...) {
+                truncatedTryCatchNameRejected = true;
+            }
+            check(truncatedTryCatchNameRejected,
+                  "Truncated ActionTry catch-name borrowed bytes from the following Play action");
+            const auto indexedProperties = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("222300"), 4);
+            check(indexedProperties.size() == 2 && indexedProperties[0].opcode == 0x22 &&
+                      indexedProperties[1].opcode == 0x23 &&
+                      indexedProperties[1].offset == 1,
+                  "Operandless ActionGetProperty/ActionSetProperty boundaries were decoded incorrectly");
             nsr::Session actionSession;
             actionSession.tick = 3;
-            const auto navigation = nsr::Movie::decodeActionRecords(QByteArray::fromHex("0604"));
-            check(actionSession.executeActionRecords(navigation) && actionSession.tick == 4 &&
+            const auto navigation = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("0604"), 3);
+            check(actionSession.executeActionRecords(navigation) && actionSession.tick == 3 &&
                       !actionSession.paused,
-                  "Decoded AVM1 navigation actions did not execute outside frame scripts");
+                  "Decoded AVM1 navigation actions did not safely execute without a movie");
             const auto reserved = nsr::Movie::decodeActionRecords(QByteArray::fromHex("0100"));
             check(actionSession.executeActionRecords(reserved),
                   "Reserved AVM1 button no-op action aborted input processing");
             check(actionSession.executeActionRecords({
-                      nsr::ActionRecord{0x83, QByteArrayLiteral("https://example.invalid\0")},
+                      nsr::ActionRecord{0x96, QByteArray::fromHex("0701000000")},
+                      nsr::ActionRecord{0x83,
+                                        QByteArrayLiteral("https://example.invalid\0_blank\0")},
                       nsr::ActionRecord{0x8b, QByteArrayLiteral("_blank\0")},
                       nsr::ActionRecord{0x8a, QByteArrayLiteral("\0\0\0")},
                       nsr::ActionRecord{0x8d, QByteArrayLiteral("\0")}}),
                   "Offline AVM1 navigation/network synchronization actions were rejected");
-            nsr::ActionRecord pushNumber{0x96, QByteArray::fromHex("072a000000")};
-            nsr::ActionRecord storeRegister{0x87, QByteArray::fromHex("03")};
-            nsr::ActionRecord pushName{0x96, QByteArrayLiteral("\0REG\0")};
-            nsr::ActionRecord pushRegister{0x96, QByteArray::fromHex("0403")};
-            nsr::ActionRecord setVariable{0x1d, QByteArray{}};
-            check(actionSession.executeActionRecords(
-                      {pushNumber, storeRegister, pushName, pushRegister, setVariable}) &&
-                      nsr::avmNumber(actionSession.avm1GlobalProperty("REG")) == 42.,
-                  "AVM1 StoreRegister/Push register actions were rejected");
+            s.open(dir + "/avm1-store-register-boundary-demo.swf");
+            const auto storeRegisterRecords = nsr::Movie::decodeActionRecords(
+                s.movie->frameScripts.value(0).front(), s.movie->swf.version);
+            check(s.playable && storeRegisterRecords.size() == 6 &&
+                      storeRegisterRecords[1].opcode == 0x87 &&
+                      storeRegisterRecords[1].payload == QByteArray::fromHex("03") &&
+                      storeRegisterRecords[1].vmInstruction.opcode ==
+                          nsr::VmOpcode::StoreRegister &&
+                      storeRegisterRecords[1].vmInstruction.immediate == 3 &&
+                      storeRegisterRecords[2].opcode == 0x96 &&
+                      storeRegisterRecords[2].offset == 12 &&
+                      nsr::avmNumber(s.avm1GlobalProperty("registerValue")) == 42.,
+                  "AVM1 StoreRegister operand width or next-action boundary was wrong");
+            s.open(dir + "/avm1-bad-store-register-operands-demo.swf");
+            const auto badStoreRegisterRecords = nsr::Movie::decodeActionRecords(
+                s.movie->frameScripts.value(0).front(), s.movie->swf.version);
+            nsr::Session badStoreRegisterProbe;
+            check(badStoreRegisterRecords.size() == 2 &&
+                      badStoreRegisterRecords[0].opcode == 0x87 &&
+                      badStoreRegisterRecords[0].payload.isEmpty() &&
+                      badStoreRegisterRecords[1].opcode == 0x06 &&
+                      badStoreRegisterRecords[1].offset == 3 &&
+                      !badStoreRegisterProbe.executeActionRecords(badStoreRegisterRecords),
+                  "Malformed AVM1 StoreRegister operand was accepted or crossed its record");
         }
         s.open(dir + "/text-placeholder-demo.swf");
+        const auto textPlaceholderFrame = s.movie->render(0, {650, 550});
         check(!s.movie->textContent.value(30).isEmpty() &&
                   s.movie->textContent.value(30) == "Static Demo" &&
                   !s.movie->warnings.join(" ").contains("Static text rendering") &&
-                  !s.movie->render(0, {650, 550}).isNull(),
+                  !textPlaceholderFrame.isNull() &&
+                  textPlaceholderFrame.pixelColor(210, 40) == QColor(24, 34, 52),
               "Static DefineText fallback rendering or diagnostics failed");
         s.open(dir + "/embedded-font-text-demo.swf");
         check(s.movie->fontGlyphPaths.value(50).size() == 1 &&
                   s.movie->fontGlyphCodes.value(50).value(0) == 65 &&
+                  s.movie->textColors.value(51) == QColor(20, 40, 60, 255) &&
                   s.movie->textGlyphs.value(51).value(0) == 0 &&
                   s.movie->textFontHeights.value(51) > 0. &&
                   s.movie->textAdvances.value(51).size() == 1 &&
+                  s.movie->staticTexts.value(51).runs.size() == 1 &&
+                  s.movie->staticTexts.value(51).runs.front().fontHeight == 800 &&
+                  s.movie->staticTexts.value(51).runs.front().color == QColor(20, 40, 60, 255) &&
+                  !s.movie->buildTextCommands(51).value(0).glyphs.isEmpty() &&
                   !s.movie->render(0, {650, 550}).isNull(),
-              "Embedded DefineFont2 glyph outlines were not mapped into DefineText");
+              "DefineText run semantics were not preserved into the render command");
+        check(s.movie->fontGlyphEmScales.value(50) == 1024.,
+              "DefineFont2 em-square scale was not retained");
+        const auto readableFontCommand = s.movie->buildTextCommands(51).value(0);
+        check(!readableFontCommand.glyphs.isEmpty() &&
+                  readableFontCommand.glyphs.boundingRect().height() > 20. &&
+                  readableFontCommand.glyphs.boundingRect().width() > 0.,
+              "DefineText fallback did not render the authored text at its font height");
+        qputenv("NSR_USE_EMBEDDED_TEXT_OUTLINES", "1");
+        const auto embeddedFontCommand = s.movie->buildTextCommands(51).value(0);
+        qunsetenv("NSR_USE_EMBEDDED_TEXT_OUTLINES");
+        check(embeddedFontCommand.glyphs.fillRule() == Qt::WindingFill &&
+                  embeddedFontCommand.glyphs.boundingRect().height() > 20.,
+              "Opt-in DefineFont2 glyph outline lost winding or authored em-square scale");
+        s.open(dir + "/embedded-font-text2-demo.swf");
+        check(s.movie->textColors.value(56) == QColor(30, 50, 70, 128) &&
+                  s.movie->textGlyphs.value(56).value(0) == 0,
+              "DefineText2 RGBA color or following glyph data was misdecoded");
+        s.open(dir + "/embedded-font-canonical-offset-demo.swf");
+        check(s.movie->fontGlyphPaths.value(57).size() == 1 &&
+                  s.movie->fontGlyphCodes.value(57).value(0) == 65 &&
+                  s.movie->textGlyphs.value(58).value(0) == 0,
+              "Narrow DefineFont2 CodeTableOffset width or glyph offsets were misdecoded");
         s.open(dir + "/embedded-font-wide-demo.swf");
         check(s.movie->fontGlyphPaths.value(52).size() == 2 &&
                   s.movie->fontGlyphCodes.value(52).value(0) == 65 &&
@@ -3616,6 +7108,10 @@ int main(int argc, char **argv) {
                   s.movie->textGlyphs.value(61).value(0) == 0 &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "Legacy DefineFont glyph outline mapping failed");
+        s.open(dir + "/embedded-font-info2-demo.swf");
+        check(s.movie->fontGlyphCodes.value(60) == QVector<uint16_t>{65} &&
+                  s.movie->fontNames.value(60) == QStringLiteral("Embedded"),
+              "DefineFontInfo2 language code shifted its wide code table");
         s.open(dir + "/embedded-font-late-definition-demo.swf");
         check(s.movie->fontGlyphCodes.value(50).value(0) == 65 &&
                   s.movie->textContent.value(51) == "A" &&
@@ -3636,15 +7132,82 @@ int main(int argc, char **argv) {
         s.open(dir + "/embedded-font-missing-glyph-demo.swf");
         check(s.movie->textGlyphs.value(63).value(0) == 1 &&
                   s.movie->textContent.value(63).contains(QChar(0x25a1)) &&
-                  !s.movie->fontGlyphPaths.value(50).value(1).isEmpty() &&
+                  s.movie->fontGlyphPaths.value(50).value(1).isEmpty() &&
                   !s.movie->render(0, {650, 550}).isNull(),
-              "Missing embedded font glyph was not replaced safely");
+              "Missing embedded font glyph did not use text fallback safely");
         s.open(dir + "/edit-text-demo.swf");
         check(s.movie->textContent.value(31) == "Bubble Tanks" &&
                   !s.movie->warnings.join(" ").contains("EditText rendering"),
               "Editable text fixture content was not extracted");
         check(s.movie->editableTextAtPoint(0, {110, 110}, {650, 550}) == 31,
               "Editable text bounds were not available for hit testing");
+        s.open(dir + "/edit-text-variable-demo.swf");
+        const auto boundEditTextImage = s.renderFrame({650, 550});
+        int boundEditTextGlyphPixels = 0;
+        for (int y = 100; y < 120; ++y) {
+            for (int x = 100; x < 150; ++x) {
+                const auto pixel = boundEditTextImage.pixelColor(x, y);
+                if (pixel.red() > 80 && pixel.green() > 70 && pixel.blue() > 100 &&
+                    pixel.blue() > pixel.red() + 15)
+                    ++boundEditTextGlyphPixels;
+            }
+        }
+        const auto boundScore = s.avm1GlobalProperty("score");
+        check(s.movie->editableTextVariables.value(38) == "score" &&
+                  std::get_if<double>(&boundScore) && std::get<double>(boundScore) == 42.,
+              "DefineEditText VariableName did not bind to its AVM1 timeline variable");
+        check(boundEditTextGlyphPixels >= 4,
+              "AVM1 variable value was not rendered into its bound EditText field");
+        s.open(dir + "/edit-text-fit-variable-demo.swf");
+        const auto fittedEditTextImage = s.renderFrame({650, 550});
+        int fittedFinalDigitPixels = 0;
+        for (int y = 100; y < 140; ++y) {
+            for (int x = 130; x < 144; ++x) {
+                const auto pixel = fittedEditTextImage.pixelColor(x, y);
+                if (pixel.red() > 80 && pixel.green() > 70 && pixel.blue() > 100 &&
+                    pixel.blue() > pixel.red() + 15)
+                    ++fittedFinalDigitPixels;
+            }
+        }
+        const auto fittedTime = s.avm1GlobalProperty("time");
+        check(s.playable && s.movie->editableTextVariables.value(39) == "time" &&
+                  std::get_if<double>(&fittedTime) && std::get<double>(fittedTime) == 119. &&
+                  fittedFinalDigitPixels >= 4,
+              "AVM1 EditText clipped the final digit instead of fitting its fallback glyphs");
+        s.open(dir + "/edit-text-border-demo.swf");
+        const auto borderedEditText = s.movie->render(0, {650, 550});
+        check(s.movie->editableTextBorders.value(37),
+              "DefineEditText Border flag 0x0800 was not retained");
+        check(borderedEditText.pixelColor(110, 110) == QColor(Qt::white),
+              "Bordered EditText white background was not rendered at its bounds");
+        check(borderedEditText.pixelColor(100, 110).value() < 240,
+              "Bordered EditText black border was not rendered at its bounds");
+        s.open(dir + "/edit-text-layout-demo.swf");
+        const auto layout = s.movie->editableTextLayouts.value(39);
+        const auto laidOutText = s.movie->render(0, {650, 550});
+        int textMinX = laidOutText.width();
+        int textMaxX = -1;
+        int textMinY = laidOutText.height();
+        int textMaxY = -1;
+        for (int y = 100; y < 120; ++y) {
+            for (int x = 100; x < 150; ++x) {
+                const auto pixel = laidOutText.pixelColor(x, y);
+                if (pixel.red() > 180 && pixel.green() < 80 && pixel.blue() < 80) {
+                    textMinX = std::min(textMinX, x);
+                    textMaxX = std::max(textMaxX, x);
+                    textMinY = std::min(textMinY, y);
+                    textMaxY = std::max(textMaxY, y);
+                }
+            }
+        }
+        check(layout.alignment == 2 && layout.leftMargin == 40 &&
+                  layout.rightMargin == 20 && layout.indent == -20 &&
+                  layout.leading == -40,
+              "DefineEditText alignment, margins, or signed layout fields were not retained");
+        check(textMaxX >= textMinX && textMaxY >= textMinY && textMinX >= 118 &&
+                  textMaxX <= 132 && textMinY >= 100 && textMaxY < 120,
+              "DefineEditText value ignored its centered bounds or escaped its field clip");
+        s.open(dir + "/edit-text-demo.swf");
         s.resume();
         s.enqueueInput({"mouse", 110, 110, true});
         s.advance(0.0);
@@ -3717,8 +7280,11 @@ int main(int argc, char **argv) {
         s.open(dir + "/edit-text-flags-demo.swf");
         check(s.movie->editableTextPassword.value(35) && s.movie->editableTextReadOnly.value(36) &&
                   s.movie->editableTextMaxLength.value(36) == 3 &&
+                  s.movie->textColors.value(36) == QColor(1, 2, 3, 4) &&
+                  s.movie->textFontIds.value(36) == 50 &&
+                  s.movie->textFontHeights.value(36) == 12. &&
                   s.movie->editableTextDisplayValue(35).count(QChar(0x2022)) == 6,
-              "DefineEditText password/read-only/max-length flags were not retained");
+              "DefineEditText font/color/max-length/password/read-only fields were not decoded in order");
         s.movie->setEditableTextTarget(36);
         check(!s.movie->applyEditableText("X"), "Read-only EditText accepted text input");
         s.movie->setEditableTextTarget(35);
@@ -3732,20 +7298,102 @@ int main(int argc, char **argv) {
                   !s.movie->render(0, {650, 550}).isNull(),
               "Event display fixture was not parsed or rendered");
         s.open(dir + "/input-clip-event-demo.swf");
-        check(!s.playable && s.paused && s.movie->clipActionSets.value(1).size() == 3 &&
+        const auto initialClipCounter = s.avm1GlobalProperty("clipCounter");
+        check(s.movie->clipActionSets.value(1).size() == 4 &&
+                  std::get_if<double>(&initialClipCounter) &&
+                  std::get<double>(initialClipCounter) == 0. &&
                   !s.movie->warnings.join(" ").contains("condition filtering is not implemented"),
               "Input ClipAction fixture was not parsed");
         s.resume();
         s.enqueueInput({"key:65", 0, 0, true});
         s.advance(0.0);
-        check(s.tick == 2 && s.takeInput().empty(),
+        const auto clipDownOnce = s.avm1GlobalProperty("clipCounter");
+        check(std::get_if<double>(&clipDownOnce) && std::get<double>(clipDownOnce) == 2. &&
+                  s.takeInput().empty(),
               "Queued keyboard input did not execute repeated SWF ClipActions");
         s.enqueueInput({"key:65", 0, 0, true});
         s.advance(0.0);
-        check(s.tick == 4, "Repeated keyboard input did not remain deterministic");
+        const auto clipDownTwice = s.avm1GlobalProperty("clipCounter");
+        check(std::get_if<double>(&clipDownTwice) && std::get<double>(clipDownTwice) == 4.,
+              "Repeated keyboard input did not remain deterministic");
         s.enqueueInput({"key:65", 0, 0, false});
         s.advance(0.0);
-        check(s.tick == 3, "Keyboard release did not execute the SWF key-up action");
+        const auto clipKeyUp = s.avm1GlobalProperty("clipReleaseCount");
+        check(std::get_if<double>(&clipKeyUp) && std::get<double>(clipKeyUp) == 1.,
+              "Keyboard release did not execute the SWF key-up action");
+        s.enqueueInput({"mouse", 10, 10, true});
+        s.advance(0.0);
+        const auto clipMouseDownOnce = s.avm1GlobalProperty("clipMouseDownCount");
+        check(std::get_if<double>(&clipMouseDownOnce) &&
+                  std::get<double>(clipMouseDownOnce) == 1.,
+              "Initial mouse-down did not execute its ClipAction exactly once");
+        s.advance(1.0 / s.movie->swf.fps);
+        const auto clipMouseDownAfterFrame = s.avm1GlobalProperty("clipMouseDownCount");
+        const auto clipMouseDownAfterFrameCount =
+            std::get_if<double>(&clipMouseDownAfterFrame);
+        check(clipMouseDownAfterFrameCount,
+              "ClipAction counter was not numeric after frame advance");
+        s.enqueueInput({"mouse", 10, 10, true});
+        s.advance(0.0);
+        const auto clipMouseDownRepeated = s.avm1GlobalProperty("clipMouseDownCount");
+        const auto clipMouseDownRepeatedCount = std::get_if<double>(&clipMouseDownRepeated);
+        check(clipMouseDownAfterFrameCount && clipMouseDownRepeatedCount &&
+                  *clipMouseDownRepeatedCount == *clipMouseDownAfterFrameCount &&
+                  s.takeInput().empty(),
+              "Repeated held mouse-down input fired a ClipAction more than once");
+        s.enqueueInput({"mouse", 10, 10, false});
+        s.advance(0.0);
+        s.enqueueInput({"mouse", 10, 10, true});
+        s.advance(0.0);
+        const auto clipMouseDownAfterRelease = s.avm1GlobalProperty("clipMouseDownCount");
+        const auto clipMouseDownAfterReleaseCount =
+            std::get_if<double>(&clipMouseDownAfterRelease);
+        check(clipMouseDownAfterFrameCount && clipMouseDownAfterReleaseCount &&
+                  *clipMouseDownAfterReleaseCount == *clipMouseDownAfterFrameCount + 1.,
+              "Mouse-down did not fire again after a matching release");
+        s.enqueueInput({"mouse", 10, 10, false});
+        s.advance(0.0);
+        s.open(dir + "/input-transition-clip-event-demo.swf");
+        const auto transitionReleaseInitial = s.avm1GlobalProperty("clipReleaseCount");
+        check(s.movie->buttonActionSets.value(24).size() == 1 &&
+                  !s.movie->clipActionSets.value(2).isEmpty() &&
+                  std::get_if<double>(&transitionReleaseInitial) &&
+                  std::get<double>(transitionReleaseInitial) == 0.,
+              "Cross-frame input fixture did not initialize both event targets");
+        check(s.movie->clipActionsAtPoint(s.tick, QPointF(10, 10), s.resolution).isEmpty(),
+              "Cross-frame fixture exposed its future ClipAction before button navigation");
+        s.resume();
+        s.enqueueInput({"mouse", 10, 10, true});
+        s.advance(0.0);
+        s.enqueueInput({"mouse", 10, 10, false});
+        s.advance(0.0);
+        const auto transitionReleaseCount = s.avm1GlobalProperty("clipReleaseCount");
+        check(s.tick == 1, "Button release did not navigate to the next timeline frame");
+        check(std::get_if<double>(&transitionReleaseCount) &&
+                  std::get<double>(transitionReleaseCount) == 0.,
+              "One mouse release activated a MovieClip placed by its Button2 frame navigation");
+        s.enqueueInput({"mouse", 10, 10, true});
+        s.advance(0.0);
+        s.enqueueInput({"mouse", 10, 10, false});
+        s.advance(0.0);
+        const auto transitionReleaseAgain = s.avm1GlobalProperty("clipReleaseCount");
+        check(std::get_if<double>(&transitionReleaseAgain) &&
+                  std::get<double>(transitionReleaseAgain) == 1.,
+              "A fresh mouse release did not activate the current frame's ClipAction");
+        s.open(dir + "/input-transition-clip-event-swf9-demo.swf");
+        check(s.movie->swf.version == 9 &&
+                  s.movie->buttonActionSets.value(24).size() == 1 &&
+                  !s.movie->clipActionSets.value(2).isEmpty(),
+              "SWF9 event-propagation fixture was not parsed");
+        s.resume();
+        s.enqueueInput({"mouse", 10, 10, true});
+        s.advance(0.0);
+        s.enqueueInput({"mouse", 10, 10, false});
+        s.advance(0.0);
+        const auto swf9TransitionReleaseCount = s.avm1GlobalProperty("clipReleaseCount");
+        check(s.tick == 1 && std::get_if<double>(&swf9TransitionReleaseCount) &&
+                  std::get<double>(swf9TransitionReleaseCount) == 1.,
+              "SWF9 Button2 event did not propagate to the next frame's listener");
         s.open(dir + "/button-input-event-demo.swf");
         check(s.playable && !s.paused && s.movie->buttonActionSets.value(23).size() == 1 &&
                   !s.movie->warnings.join(" ").contains("Button behavior is partially implemented"),
@@ -3755,6 +7403,28 @@ int main(int argc, char **argv) {
         s.advance(0.0);
         check(s.tick == 1 && s.takeInput().empty(),
               "Queued mouse input did not execute the SWF button action");
+        s.open(dir + "/button-nested-parent-scope-demo.swf");
+        auto nestedButtonRoot = std::get<nsr::AvmObjectPtr>(s.avm1GlobalProperty("_root"));
+        auto nestedButtonHost = std::get<nsr::AvmObjectPtr>(nestedButtonRoot->get("host"));
+        check(s.playable && s.movie->swf.version == 3 &&
+                  nsr::avmNumber(nestedButtonRoot->get("currentFrame")) == 1. &&
+                  nsr::avmNumber(nestedButtonHost->get("currentFrame")) == 1.,
+              "Nested Button2 scope fixture did not start on host frame 1");
+        s.resume();
+        s.enqueueInput({"mouse", 10, 10, true});
+        s.advance(0.0);
+        check(nsr::avmNumber(nestedButtonRoot->get("currentFrame")) == 1. &&
+                  nsr::avmNumber(nestedButtonHost->get("currentFrame")) == 2.,
+              "Nested Button2 GotoFrame action did not target its containing sprite");
+        s.open(dir + "/avm1-button-label-demo.swf");
+        check(s.playable && s.paused && s.pauseReason == nsr::PauseReason::Game,
+              "AVM1 Stop fixture did not establish an authored stopped menu");
+        s.enqueueInput({"mouse", 10, 10, true});
+        s.advance(0.0);
+        s.enqueueInput({"mouse", 10, 10, false});
+        s.advance(0.0);
+        check(s.tick == 1 && !s.paused && s.takeInput().empty(),
+              "AVM1 button CallMethod did not navigate to its frame label");
         s.open(dir + "/button2-condition-demo.swf");
         check(!s.movie->buttonActionSets.value(22).isEmpty() &&
                   (s.movie->buttonActionSets.value(22).front().eventFlags & 8u),
@@ -3805,6 +7475,19 @@ int main(int argc, char **argv) {
         s.enqueueInput({"mouse", 10, 10, false});
         s.advance(0.0);
         check(s.tick == 0, "DefineButton2 release action did not reverse the timeline");
+        s.open(dir + "/button2-mixed-key-mouse-condition-demo.swf");
+        s.resolution = {650, 550};
+        check(s.movie->buttonActionSets.value(129).size() == 1 &&
+                  (s.movie->buttonActionSets.value(129).front().eventFlags & 4u) &&
+                  s.movie->buttonActionSets.value(129).front().keyCode == 13,
+              "DefineButton2 mixed key/mouse condition was not decoded");
+        s.resume();
+        s.enqueueInput({"mouse", 110, 110, true});
+        s.advance(0.0);
+        s.enqueueInput({"mouse", 110, 110, false});
+        s.advance(0.0);
+        check(s.tick == 1,
+              "DefineButton2 mouse release was incorrectly blocked by its key code");
         s.open(dir + "/button2-hover-actions-demo.swf");
         s.resolution = {650, 550};
         check(s.movie->buttonActionSets.value(100).size() == 2 &&
@@ -3891,6 +7574,10 @@ int main(int argc, char **argv) {
         check(s.gotoLabel("intro", true) && s.tick == 0 && !s.paused,
               "Session labeled play navigation failed");
         check(!s.gotoLabel("missing"), "Unknown frame label was accepted");
+        s.open(dir + "/avm1-case-insensitive-label-demo.swf");
+        check(s.playable && s.movie->frameLabels.value(0) == "Start" &&
+                  s.movie->frameForLabel("start") == 0,
+              "AVM1 frame-label lookup was not ASCII case-insensitive");
         s.open(dir + "/label-edge-demo.swf");
         check(s.playable && s.movie->frameLabels.value(1) == "ümlaut" &&
                   s.movie->frameForLabel("same") == 0 && s.movie->frameForLabel("ümlaut") == 1,
@@ -4002,27 +7689,47 @@ int main(int argc, char **argv) {
             for (const auto &fixture : fixtureFiles) {
                 const auto path = fixtureDir.filePath(fixture);
                 bool rejectedFixture = false;
+                QString fixtureError;
                 try {
                     s.open(path);
                     if (s.movie)
                         check(!s.movie->render(0, {320, 240}).isNull(), "Fixture smoke render failed");
-                } catch (const std::exception &) {
+                } catch (const std::exception &error) {
                     rejectedFixture = true;
+                    fixtureError = QString::fromLocal8Bit(error.what());
                 }
                 const auto expectedRejected = fixture == "bad-bitmap-demo.swf" ||
                                               fixture == "bad-jpeg-demo.swf" ||
                                               fixture == "bad-placement-demo.swf" ||
                                               fixture == "bad-sound-demo.swf" ||
+                                              fixture == "bad-debug-id-short-demo.swf" ||
+                                              fixture == "bad-debug-id-trailing-demo.swf" ||
+                                              fixture == "bad-file-attributes-short-demo.swf" ||
+                                              fixture == "bad-file-attributes-trailing-demo.swf" ||
+                                              fixture == "bad-import-assets2-demo.swf" ||
+                                              fixture == "bad-metadata-trailing-demo.swf" ||
+                                              fixture == "bad-metadata-unterminated-demo.swf" ||
+                                              fixture == "bad-product-info-short-demo.swf" ||
+                                              fixture == "bad-product-info-trailing-demo.swf" ||
+                                              fixture == "bad-scaling-grid-truncated-demo.swf" ||
+                                              fixture == "bad-scaling-grid-trailing-demo.swf" ||
+                                              fixture == "bad-script-limits-short-demo.swf" ||
+                                              fixture == "bad-script-limits-trailing-demo.swf" ||
+                                              fixture == "bad-set-tab-index-short-demo.swf" ||
+                                              fixture == "bad-set-tab-index-trailing-demo.swf" ||
                                               fixture == "bad-frame-label-demo.swf" ||
                                               fixture == "bad-sprite-label-demo.swf" ||
                                               fixture == "bad-symbolclass-demo.swf" ||
+                                              fixture == "sound-stream-mp3-truncated-head-demo.swf" ||
                                               fixture == "deep-nesting-demo.swf" ||
                                               fixture.startsWith("truncated") ||
                                               fixture == "oversize.swf" ||
                                               fixture == "resource-limit-demo.swf" ||
                                               fixture == "duplicate-character.swf";
                 check(rejectedFixture == expectedRejected,
-                      ("Unexpected fixture result: " + fixture).toStdString().c_str());
+                      ("Unexpected fixture result: " + fixture +
+                       (fixtureError.isEmpty() ? QString() : " (" + fixtureError + ")"))
+                          .toStdString().c_str());
             }
         }
         s.close();

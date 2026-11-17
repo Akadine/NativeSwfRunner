@@ -3,18 +3,25 @@
 #include "abc.h"
 #include "asset_resolver.h"
 #include "timer.h"
+#include "vm_instruction.h"
 #include <QHash>
 #include <QImage>
 #include <QJsonObject>
+#include <QSizeF>
 #include <QVector>
 #include <QStringList>
 #include <QSet>
 #include <functional>
 #include <deque>
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <memory>
+#include <mutex>
 #include <optional>
+#include <unordered_map>
 #include <variant>
+#include <vector>
 
 namespace nsr {
 
@@ -23,11 +30,20 @@ class Movie;
 class AvmCallable {
   public:
     using Callback = std::function<AvmValue(const std::vector<AvmValue> &)>;
-    explicit AvmCallable(Callback callback) : callback(std::move(callback)) {}
+    using ConstructorCallback =
+        std::function<AvmValue(const std::vector<AvmValue> &, const AvmObjectPtr &)>;
+    explicit AvmCallable(Callback callback, ConstructorCallback constructor = {})
+        : callback(std::move(callback)), constructor(std::move(constructor)) {}
     AvmValue operator()(const std::vector<AvmValue> &args) const { return callback(args); }
+    bool constructible() const { return bool(constructor); }
+    AvmValue construct(const std::vector<AvmValue> &args,
+                       const AvmObjectPtr &receiver) const {
+        return constructor ? constructor(args, receiver) : AvmValue(std::monostate{});
+    }
 
   private:
     Callback callback;
+    ConstructorCallback constructor;
 };
 struct SoundEvent {
     QString action;
@@ -36,6 +52,20 @@ struct SoundEvent {
     double volume = 1.;
     double pan = 0.;
     bool stream = false;
+    bool syncNoMultiple = false;
+    bool hasInPoint = false;
+    uint32_t inPoint = 0;
+    bool hasOutPoint = false;
+    uint32_t outPoint = 0;
+    bool hasLoops = false;
+    uint16_t loopCount = 0;
+    QVector<uint32_t> envelopePositions44;
+    QVector<uint16_t> envelopeLeftLevels;
+    QVector<uint16_t> envelopeRightLevels;
+};
+struct AvmLinkedSymbol {
+    uint16_t characterId = 0;
+    QSizeF bounds;
 };
 struct NestedMovieFrame {
     QImage image;
@@ -87,6 +117,9 @@ class AvmObject : public std::enable_shared_from_this<AvmObject> {
     size_t childCount() const {
         return children.size();
     }
+    uint64_t childListRevision() const {
+        return childListRevisionValue;
+    }
     AvmClassPtr type() const {
         return classType;
     }
@@ -98,6 +131,7 @@ class AvmObject : public std::enable_shared_from_this<AvmObject> {
     QHash<QString, QVector<AvmFunction>> listeners;
     QHash<QString, QVector<AvmEventFunction>> eventListeners;
     QVector<AvmObjectPtr> children;
+    uint64_t childListRevisionValue = 0;
     std::weak_ptr<AvmObject> parent;
     AvmClassPtr classType;
 };
@@ -124,6 +158,11 @@ class AvmClass : public std::enable_shared_from_this<AvmClass> {
 class Avm2Interpreter {
   public:
     explicit Avm2Interpreter(const Abc &abc) : abc(abc) {}
+
+    /** Enable opt-in counting of interpreted ABC opcode dispatches. */
+    void setInstructionMetricsEnabled(bool enabled) const;
+    /** Return this runtime's dispatch count, including nested SWF runtimes. */
+    uint64_t instructionDispatchCount() const;
 
     // The launcher supplies the SWF load start so inspection can report the
     // first bytecode lookup without relying on logger wall-clock timestamps.
@@ -158,9 +197,11 @@ class Avm2Interpreter {
     void advanceTimers(double seconds) const;
     void setSoundAssets(const QHash<uint16_t, qint64> &assets) const;
     void setSoundFormats(const QHash<uint16_t, QString> &formats) const;
+    void setLinkedSymbols(QHash<QString, AvmLinkedSymbol> symbols) const {
+        linkedSymbols = std::move(symbols);
+    }
     std::vector<SoundEvent> takeSoundEvents() const;
     void setAssetRoot(QString root) const;
-    void setNetworkFallbackEnabled(bool enabled) const { networkFallbackEnabled = enabled; }
     size_t nestedMovieCount() const { return nestedMovies.size(); }
     size_t nestedRuntimeCount(size_t index) const {
         return index < size_t(nestedRuntimes.size()) ? nestedRuntimes[int(index)].size() : 0;
@@ -190,8 +231,21 @@ class Avm2Interpreter {
 
   private:
     const Abc &abc;
+    struct AbcVmProgram {
+        QByteArray sourceCode;
+        std::vector<VmInstructionSpan> instructions;
+        std::vector<int32_t> branchTableOffsets;
+        std::vector<uint32_t> branchTableTargetIndices;
+        // UINT32_MAX marks bytes that are not instruction starts.
+        std::vector<uint32_t> instructionIndexByOffset;
+        size_t metadataBytes = 0;
+        bool instructionStreamValid = true;
+    };
+    /** Return a cached immutable ABC instruction-boundary and VM-op stream. */
+    std::shared_ptr<const AbcVmProgram> programFor(const Body &body) const;
     mutable AvmObjectPtr globalState;
     mutable AvmObjectPtr stageObject;
+    mutable QString documentClassBeingBootstrapped;
     mutable QVector<AvmObjectPtr> eventTargets;
     mutable std::optional<uint64_t> requestedFrame;
     mutable std::vector<AvmClassPtr> runtimeClasses;
@@ -203,10 +257,15 @@ class Avm2Interpreter {
     mutable QHash<uint16_t, QString> soundFormats;
     mutable std::deque<SoundEvent> soundEvents;
     mutable QString assetRoot;
-    mutable bool networkFallbackEnabled = false;
+    mutable QHash<QString, AvmLinkedSymbol> linkedSymbols;
     mutable std::chrono::steady_clock::time_point executionStart{};
     mutable bool hasExecutionStart = false;
     mutable std::optional<long long> firstOpcodeMs;
+    mutable bool instructionMetricsEnabled = false;
+    mutable uint64_t instructionDispatches = 0;
+    mutable std::mutex programCacheMutex;
+    mutable std::unordered_map<const char *, std::shared_ptr<const AbcVmProgram>> programCache;
+    mutable size_t programCacheBytes = 0;
     mutable QVector<std::shared_ptr<Movie>> nestedMovies;
     mutable QVector<QByteArray> nestedMoviePayloads;
     // Each nested SWF owns an independent AVM2 heap/event scope when its ABC
@@ -225,6 +284,8 @@ class Avm2Interpreter {
 
 double avmNumber(const AvmValue &value);
 bool avmTruthy(const AvmValue &value);
+/** Apply AVM1 ActionIf truthiness, including its SWF 7 string rule change. */
+bool avm1ConditionTruthy(const AvmValue &value, uint8_t swfVersion);
 QString avmString(const AvmValue &value);
 AvmValue avmCall(const AvmValue &value, const std::vector<AvmValue> &args);
 

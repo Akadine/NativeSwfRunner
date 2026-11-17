@@ -6,6 +6,7 @@ tests/make_fixtures.py` to regenerate them.
 - `avm2-demo.swf`, `avm2-demo-fws.swf`, and `avm2-demo-zws.swf` exercise AVM2 startup, timelines, and all three SWF container encodings.
 - `symbolclass-demo.swf` checks `SymbolClass` document metadata.
 - `sound-demo.swf` checks embedded sound extraction.
+- `sound-info-boundary-demo.swf` checks all StartSound SOUNDINFO flags and conditional fields, runtime propagation, and alignment to the next tag.
 - `sound-multi-demo.swf` checks multiple embedded sound IDs and formats.
 - `bad-sound-demo.swf` checks rejection of truncated MP3 sound data.
 - `display-list-demo.swf` checks placement and removal across timeline frames.
@@ -19,6 +20,9 @@ tests/make_fixtures.py` to regenerate them.
 - `multi-depth-demo.swf` checks independent display depths and selective removal.
 - `alpha-transform-demo.swf` checks PlaceObject2 alpha color transforms.
 - `mask-demo.swf` checks safe handling of unsupported display-list masks.
+- `stage-edge-clip-demo.swf` checks fitted-stage viewport clipping and black letterboxing independently of clip-depth masks.
+- `level-stack-root-demo.swf` with `stack-level2-demo.swf` and `stack-level3-demo.swf` checks `_level0`/loaded-level z-order and ascending external level composition.
+- `avm1-drag-start-end-demo.swf` checks AVM1 `StartDrag` grab offset around a circular pointer path and `EndDrag` release behavior; horizontal and vertical fixtures check each axis constraint independently.
 - `bad-abc-demo.swf` checks graceful rejection of malformed AVM2 bytecode.
 - `avm1-demo.swf` checks explicit handling of legacy DoAction bytecode.
 - `empty-timeline-demo.swf` checks valid background-only movies.
@@ -35,9 +39,12 @@ tests/make_fixtures.py` to regenerate them.
 - `bad-jpeg-demo.swf` checks rejection of malformed JPEG image data.
 - `asset-placeholder-demo.swf` checks safe diagnostics for unsupported font, video, and filter tags.
 - `truncated-fws.swf`, `truncated.swf`, and `truncated-zws.swf` check malformed FWS, CWS, and ZWS containers.
+- `trailing-fws-demo.swf` checks that FWS parsing honors the declared file length and ignores an external trailer.
 - `resource-limit-demo.swf` checks rejection of an oversized declared tag payload.
 - `deep-nesting-demo.swf` checks the sprite nesting safety limit.
 - `nested-depth-demo.swf` checks several valid nested sprite levels render correctly.
+- `nested-frame-branch-end-demo.swf` checks loaded nested AVM1 block-end recovery, SWF 6 `ActionIf` numeric string truthiness, and shared Push/Pop/Duplicate/Swap execution.
+- `nested-frame-push-unavailable-swf3-demo.swf` checks the Ruffle-compatible path that accepts known `ActionPush` opcodes before their canonical SWF 4 introduction.
 - `replace-depth-demo.swf` checks replacing a character at an existing depth.
 - `nested-replace-demo.swf` checks animated child rendering after parent removal and replacement.
 - `invalid-remove-demo.swf` checks safe handling of removing an empty display depth.
@@ -52,6 +59,8 @@ tests/make_fixtures.py` to regenerate them.
 - `button2-unknown-filter-demo.swf` checks bounded recovery of a valid Button2 state with an unknown filter tail.
 - `button2-filter-overflow-demo.swf` checks bounded recovery of a Button2 filter-list overflow.
 - `button2-color-overflow-demo.swf` checks bounded recovery of an oversized Button2 filter color table.
+- `button2-multiple-hit-records-demo.swf` checks that every Button2 hit-state record contributes to hit testing.
+- `button2-mixed-key-mouse-condition-demo.swf` checks that a key code does not block a matching mouse transition.
 - `bad-sprite-label-demo.swf` checks rejection of unterminated nested sprite labels.
 - `large-bad-sprite-label-demo.swf` checks bounded recovery for an isolated malformed nested label in a large movie.
 - `medium-bad-sprite-label-demo.swf` checks the shared 256 KiB degraded-recovery threshold.
@@ -59,10 +68,29 @@ tests/make_fixtures.py` to regenerate them.
 - The remaining fixtures cover nested sprites, malformed references, compressed files, lossless bitmaps, and unsupported tags.
 - `interaction-display-demo.swf` combines nested transforms and masks for display/hit-test coverage.
 - `edit-text-demo.swf` checks printable DefineEditText content extraction.
+- `avm1-unicode-string-actions-demo.swf` checks all four SWF 6 AVM1 string length/extraction actions on UTF-8 text.
+- `avm1-if-string-zero-swf4-demo.swf`, `avm1-if-string-zero-swf6-demo.swf`, and `avm1-if-string-zero-swf7-demo.swf` check the ActionIf string condition version split.
+- `avm1-goto-frame-action-stops-demo.swf` checks that SWF3 ActionGotoFrame stops at a destination without a Stop frame script.
+- `avm1-child-goto-frame-demo.swf` checks a child MovieClip's ActionGotoFrame redirect and stops that child timeline.
+- `avm1-startup-seek-clock-demo.swf` checks that the initial frame-zero display refresh preserves root and child playhead clocks after a startup GotoFrame.
+- `avm1-relative-parent-target-demo.swf` checks slash-path `SetTarget "../"` resolution and navigation to a parent MovieClip label.
+- `avm1-sibling-target-before-refresh-demo.swf` checks a child frame script targeting a later-bound sibling during the same timeline refresh.
+- `avm1-frame-step-boundaries-demo.swf` checks operandless ActionNextFrame/ActionPrevFrame stop at the next/previous child frame without wrapping or resuming at a boundary.
+- `avm1-undefined-add2-swf6-demo.swf` and `avm1-undefined-add2-swf7-demo.swf` check the SWF 6 to 7 change in undefined-to-number coercion.
+- `avm1-string-add-demo.swf` checks SWF 4 `StringAdd` stack concatenation and execution of following actions.
+- `avm1-new-object-demo.swf` checks `NewObject` argument passing, `this` binding, discarded constructor return, and following-action alignment.
+- `avm1-function2-register-demo.swf` checks a zero-flag `DefineFunction2` parameter register, returned value, and following-action alignment.
+- `avm1-stop-sounds-demo.swf` checks SWF 3 `StopSounds` emits a global stop event and leaves the following operandless `Stop` action aligned and executable.
+- `avm1-set-target2-demo.swf` checks the operandless stack-based target switch, sibling resolution from the action block base, base-target restoration, and next-action alignment.
+- `avm1-set-target2-undefined-swf6-demo.swf` and `avm1-set-target2-undefined-swf7-demo.swf` check the undefined-target reset behavior across the SWF 6/7 version boundary.
+- `avm1-stop-sounds-demo.swf` checks SWF 3 `StopSounds` emits a global stop event and leaves the following operandless `Stop` action aligned and executable.
+- `avm1-get-time-demo.swf` checks ActionGetTime's operandless record and increasing millisecond result.
+- `avm1-random-number-demo.swf` checks ActionRandomNumber's stack maximum and integer range.
 - `event-display-demo.swf` combines button metadata with a rendered display target.
 - `clipped-bitmap-demo.swf` checks bitmap placement under a display-list clip depth.
 - `unsupported-tag-matrix.swf` checks bounded diagnostics for several recognized and unknown unsupported tags.
 - `sound-stream-mp3-demo.swf` checks that non-PCM streamed bytes remain encoded for platform decoder handoff.
+- `sound-info-boundary-demo.swf` and `sound-info-truncated-boundary-demo.swf` check SOUNDINFO conditional field widths, truncation diagnostics, and recovery at the next tag.
 - `binary-data-demo.swf` checks DefineBinaryData retention for local loaders.
 - `timeline-metadata-demo.swf` checks scene/frame labels, Metadata, and DefineFontName retention.
 - `bad-font4-demo.swf` checks bounded diagnostics for truncated DefineFont4 data.

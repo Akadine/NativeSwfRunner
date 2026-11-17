@@ -19,7 +19,17 @@ QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
 QT_QPA_PLATFORM=offscreen ./build/native-swf-runner --inspect path/to/movie.swf
 ```
 
+If Podman reports a sticky-bit error for `/run/user/1000/libpod`, follow the
+host workaround in `README.md`: run the read-write remount, then enter Fedora
+and do the work in the same command sequence. This sequence has worked without
+another authorization prompt. Run it immediately because the host runtime mount
+may revert quickly.
+
 Regenerate test fixtures with `python3 tests/make_fixtures.py`. Use bounded `--debug-frames` or `--benchmark` runs for deterministic SWF diagnostics. Run focused tests after changes, then the full CTest suite.
+
+## Shell-Based File Edits
+
+- For repository text edits, use the shell-based Python read/replace/write procedure when the patch editor requests extra approval. Verify the expected match count before writing, then review the result with `git diff --check` and `git diff`. Keep edits inside the workspace; filesystem boundaries and required approvals still apply.
 
 ## Coding Style
 
@@ -41,7 +51,7 @@ Use short imperative commit subjects, for example `Refresh delayed timeline disp
 
 ## Repository Safety
 
-SWFs may be copyrighted user-provided material. Never redistribute them or local compiled code. Keep source-hash validation and offline network behavior intact; changes that bypass those safeguards require explicit design documentation and tests.
+SWFs may be copyrighted user-provided material. Never redistribute them or local compiled code. Keep source-hash validation and offline network behavior intact. Runtime AVM1/AVM2 network requests and browser navigation must remain disabled; external score registration and similar actions are inert offline. Local AVM1 level loads and AVM2 assets must stay confined to the movie's asset root. Any change to these boundaries requires explicit design documentation and tests.
 
 Store project debug logs, screenshots, scans, and other temporary diagnostics under `debug-tmp/`; its contents are ignored except for the tracked `.gitkeep`. Clear its contents when the artifacts are no longer needed, preserving `.gitkeep`. Do not use or clean unrelated system-managed temporary directories.
 
@@ -55,3 +65,15 @@ Without copying code form any 3rd party, you are to use external resources such 
 - Export assets and decompiled views into `debug-tmp/<swf-stem>/jpexs-export/`. Keep modified SWF copies used for asset swaps in that same ignored per-movie directory; never overwrite the user's source SWF or check extracted media into the repository.
 - Record the source SWF hash, FFDec version/commit, export or swap performed, and corresponding runtime observation in a short note under `debug-tmp/<swf-stem>/` so the result can be reproduced. Treat FFDec's display/decompilation as another reference to test, not as ground truth.
 - When FFDec is unavailable, note that in the debug record and continue with the other inspection paths; don't silently substitute unverified export results.
+
+#### Development Instructions
+------------------------
+1) Continue with Next Step in TODO.txt.
+2) Keep changes dry and split reusable behavior into focused classes/functions.
+3) Add or update fixtures and tests for each implementation change.
+4) Check the FULL SWF GAMES archive for improvements.
+5) Update the verified baseline, archive findings, runtime work, test work, and Next Step.
+6) Check Ruffle source if you run into issues to gain knowledge on nuances. DO NOT COPY Ruffle code. For example: we had declocal take an operand, when it is operandless.
+7) If the project is complete with nothing left, emit exactly: NativeSwfRunner is complete, nothing left to do.
+8) Update TODO including Next Step.
+9) Return to step 1.

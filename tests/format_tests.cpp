@@ -39,6 +39,9 @@ int main(int argc, char **argv) {
                 check(rejected, "Truncated input accepted");
             }
         }
+        auto trailing = flashlite::Swf::parse(bytes(dir / "trailing-fws-demo.swf"));
+        check(trailing.body == reference && trailing.tags.size() == 5,
+              "Bytes beyond the declared FWS length were treated as movie data");
         for (auto name : {"truncated.swf", "truncated-fws.swf", "truncated-zws.swf", "oversize.swf",
                           "resource-limit-demo.swf"}) {
             bool rejected = false;

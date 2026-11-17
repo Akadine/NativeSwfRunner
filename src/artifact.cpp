@@ -190,6 +190,30 @@ QString GameArtifactManager::ensure(const QString &swfPath,
                                           QFileDevice::ExeGroup | QFileDevice::ReadOther |
                                           QFileDevice::ExeOther);
     }
+    const QDir sourceExecutableDirectory(QFileInfo(builderExecutable).absolutePath());
+    const QDir sourceSchemaDirectory(
+        sourceExecutableDirectory.filePath("schemas/avm1"));
+    const auto schemaFiles = sourceSchemaDirectory.entryList(
+        {QStringLiteral("*.json")}, QDir::Files | QDir::Readable, QDir::Name);
+    if (schemaFiles.isEmpty())
+        return {};
+    const auto targetSchemaDirectory = QDir(cacheRoot).filePath("schemas/avm1");
+    if (!QDir().mkpath(targetSchemaDirectory))
+        return {};
+    for (const auto &name : schemaFiles) {
+        QFile source(sourceSchemaDirectory.filePath(name));
+        if (!source.open(QIODevice::ReadOnly) || source.size() > 4 * 1024 * 1024)
+            return {};
+        const auto contents = source.readAll();
+        const auto targetSchemaPath = QDir(targetSchemaDirectory).filePath(name);
+        QFile existing(targetSchemaPath);
+        if (existing.open(QIODevice::ReadOnly) && existing.readAll() == contents)
+            continue;
+        QSaveFile destination(targetSchemaPath);
+        if (!destination.open(QIODevice::WriteOnly) ||
+            destination.write(contents) != contents.size() || !destination.commit())
+            return {};
+    }
     const auto digest = swfDigest(swfPath);
     if (digest.isEmpty())
         return {};

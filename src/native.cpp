@@ -130,7 +130,6 @@ static bool numericProgram(const Abc &a, const Body &body) {
         case 0x74:
         case 0x75:
         case 0x76:
-        case 0x80:
         case 0x82:
         case 0x83:
         case 0x85:
@@ -138,6 +137,11 @@ static bool numericProgram(const Abc &a, const Body &body) {
         case 0x90:
         case 0x91:
         case 0x93:
+            pop();
+            push();
+            break;
+        case 0x80:
+            r.var(); // coerce's multiname index is an encoded U30
             pop();
             push();
             break;
@@ -731,7 +735,6 @@ static llvm::Function *lower(const Abc &a, const Body &body, llvm::Module &mod,
             case 0x74:   // convert_u
             case 0x75:   // convert_d
             case 0x76:   // convert_b
-            case 0x80:   // coerce
             case 0x82:   // coerce_a
             case 0x83:   // coerce_i
             case 0x85:   // coerce_s
@@ -740,6 +743,12 @@ static llvm::Function *lower(const Abc &a, const Body &body, llvm::Module &mod,
                 push(v);
             break;
         } // numeric values already represented as double
+        case 0x80: { // coerce
+            r.var(); // multiname index
+            auto v = pop();
+            push(v);
+            break;
+        }
         case 0x79:
         case 0x7a:
         case 0x7b:

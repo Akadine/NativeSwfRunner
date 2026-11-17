@@ -1,0 +1,3161 @@
+{
+  "format": "NativeSwfRunner.bytecode-catalog",
+  "catalogVersion": 1,
+  "scope": {
+    "vm": "AVM1",
+    "phase": "AVM1 SWF 3-7 (AS1/AS2) versioned inventory in progress",
+    "coverage": "complete 256-byte AVM1 opcode inventory: all 100 standard Ruffle opcodes and identified extensions have entries; unassigned bytes are explicit unknown rows; encoded shapes and SWF file-version availability are inventoried separately from Adobe's action-model groupings, while provider extensions and remaining per-action semantic/source checks remain under audit"
+  },
+  "recordEnvelope": {
+    "short": {
+      "when": "opcode < 0x80",
+      "encodedSize": 1,
+      "payloadBytes": 0
+    },
+    "long": {
+      "when": "opcode >= 0x80",
+      "headerBytes": 3,
+      "length": "U16LE",
+      "encodedSize": "3 + length"
+    },
+    "sources": [
+      "Adobe SWF v19",
+      "RuffleTrace 99182b51",
+      "JPEXS FFDec cde1cc2"
+    ]
+  },
+  "phaseSets": [
+    {
+      "id": "as1-swf1",
+      "evidence": "JPEXS FFDec SWFInputStream groups these action classes in action.swf1; Adobe SWF v10 includes them in the later SWF 3 action model, pp. 69-71",
+      "codes": [
+        "0x04",
+        "0x05",
+        "0x06",
+        "0x07",
+        "0x08",
+        "0x81",
+        "0x83"
+      ],
+      "note": "Adobe's SWF 3 action model is a cumulative model, not the minimum SWF file version. JPEXS classifies these actions in SWF1; Urinal.swf provides a runtime SWF1 sample containing Play (0x06)."
+    },
+    {
+      "id": "as1-swf2",
+      "evidence": "JPEXS FFDec SWFInputStream imports ActionStopSounds from action.swf2; Adobe groups it in the SWF 3 action model",
+      "codes": [
+        "0x09"
+      ],
+      "note": "StopSounds is classified as a SWF2 action by JPEXS even though Adobe lists it in the cumulative SWF 3 model."
+    },
+    {
+      "id": "as1-swf3",
+      "evidence": "JPEXS FFDec SWFInputStream imports WaitForFrame, SetTarget, and GoToLabel from action.swf3; Adobe SWF v10, SWF 3 action model, pp. 69-71",
+      "codes": [
+        "0x00",
+        "0x8A",
+        "0x8B",
+        "0x8C"
+      ],
+      "note": "Adobe's SWF 3 model also lists inherited SWF1 and SWF2 actions. The End marker's exact availability remains under review. Do not infer AS1-only semantics for later actions from this list."
+    },
+    {
+      "id": "as1-swf4",
+      "evidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "codes": [
+        "0x0A",
+        "0x0B",
+        "0x0C",
+        "0x0D",
+        "0x0E",
+        "0x0F",
+        "0x10",
+        "0x11",
+        "0x12",
+        "0x13",
+        "0x14",
+        "0x15",
+        "0x17",
+        "0x18",
+        "0x1C",
+        "0x1D",
+        "0x20",
+        "0x21",
+        "0x22",
+        "0x23",
+        "0x24",
+        "0x25",
+        "0x26",
+        "0x27",
+        "0x28",
+        "0x29",
+        "0x30",
+        "0x31",
+        "0x32",
+        "0x33",
+        "0x34",
+        "0x35",
+        "0x36",
+        "0x37",
+        "0x8D",
+        "0x96",
+        "0x99",
+        "0x9A",
+        "0x9D",
+        "0x9E",
+        "0x9F"
+      ],
+      "note": "Adobe SWF v10 pp. 72-73 enumerates these SWF 4 actions. The inventory includes both movie-control entries previously omitted here: WaitForFrame2 (0x8D) and GotoFrame2 (0x9F)."
+    },
+    {
+      "id": "avm1-swf5",
+      "evidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "codes": [
+        "0x3A",
+        "0x3B",
+        "0x3C",
+        "0x3D",
+        "0x3E",
+        "0x3F",
+        "0x40",
+        "0x41",
+        "0x42",
+        "0x43",
+        "0x44",
+        "0x45",
+        "0x46",
+        "0x47",
+        "0x48",
+        "0x49",
+        "0x4A",
+        "0x4B",
+        "0x4C",
+        "0x4D",
+        "0x4E",
+        "0x4F",
+        "0x50",
+        "0x51",
+        "0x52",
+        "0x53",
+        "0x60",
+        "0x61",
+        "0x62",
+        "0x63",
+        "0x64",
+        "0x65",
+        "0x87",
+        "0x88",
+        "0x94",
+        "0x96",
+        "0x9B"
+      ],
+      "note": "SWF 5 action-model list. ActionPush (0x96) is already a SWF 4 action; only its supported value types expand in SWF 5. This list records model coverage, not exclusive use in SWF 5 files."
+    },
+    {
+      "id": "avm1-swf6",
+      "evidence": "Adobe SWF v10, SWF 6 action model, pp. 111-114",
+      "codes": [
+        "0x54",
+        "0x55",
+        "0x66",
+        "0x67",
+        "0x68"
+      ],
+      "note": "SWF 6 adds InstanceOf, Enumerate2, StrictEquals, Greater, and StringGreater. ActionInstanceOf interface support is a separate SWF 7 semantic extension."
+    },
+    {
+      "id": "avm1-swf7",
+      "evidence": "Adobe SWF v10, SWF 7 action model, pp. 119-121",
+      "codes": [
+        "0x2A",
+        "0x2B",
+        "0x2C",
+        "0x69",
+        "0x8E",
+        "0x8F"
+      ],
+      "note": "SWF 7 adds Throw, CastOp, ImplementsOp, Extends, DefineFunction2, and Try. Adobe identifies CastOp, ImplementsOp, and Extends as the file-format changes supporting ActionScript 2; the other actions are SWF 7-era AVM1 features."
+    }
+  ],
+  "actions": [
+    {
+      "code": "0x00",
+      "name": "End",
+      "swfVersion": 3,
+      "status": "implemented",
+      "payload": "none",
+      "behavior": "ends the current action block",
+      "introducedSwfVersion": 3,
+      "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
+      "runtimeDisposition": "terminates_during_action_decoding"
+    },
+    {
+      "code": "0x01",
+      "name": "ReservedNoOp",
+      "status": "implemented",
+      "payload": "none",
+      "behavior": "runner treats as no-op; reserved in standard catalog",
+      "availabilityEvidence": "NativeSwfRunner compatibility behavior only; not assigned an Adobe/Ruffle standard action or SWF-version introduction",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x02",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x03",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x04",
+      "name": "NextFrame",
+      "swfVersion": 1,
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 1,
+      "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
+      "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionNextFrame in action.swf1; Adobe's SWF 3 model is cumulative.",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x05",
+      "name": "PreviousFrame",
+      "swfVersion": 1,
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 1,
+      "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
+      "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionPrevFrame in action.swf1; Adobe's SWF 3 model is cumulative.",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x06",
+      "name": "Play",
+      "swfVersion": 1,
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 1,
+      "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
+      "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionPlay in action.swf1; directly observed in Urinal.swf, whose header is SWF 1.",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x07",
+      "name": "Stop",
+      "swfVersion": 1,
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 1,
+      "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
+      "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionStop in action.swf1; Adobe's SWF 3 model is cumulative.",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x08",
+      "name": "ToggleQuality",
+      "swfVersion": 1,
+      "status": "safely_bounded_ignored",
+      "payload": "none",
+      "introducedSwfVersion": 1,
+      "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
+      "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionToggleQuality in action.swf1; Adobe's SWF 3 model is cumulative.",
+      "semantics": "Flash Player toggles Stage quality between Low and High/Best. NativeSwfRunner's fixed-quality renderer safely ignores the visual-quality request and continues the action block.",
+      "runtimeDisposition": "ignore_and_continue",
+      "crossReference": "RuffleTrace toggles stage quality and continues; Lightspark c24acca logs the action as not implemented; JPEXS recognizes the standard action mapping."
+    },
+    {
+      "code": "0x09",
+      "name": "StopSounds",
+      "swfVersion": 2,
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 2,
+      "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
+      "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionStopSounds in action.swf2; Adobe's SWF 3 model is cumulative.",
+      "runtimeDisposition": "dispatch_runtime_action",
+      "semantics": "Queues a global stop-all-sounds event for active runtime channels; timeline execution continues. Stream restart when later frames are entered remains constrained by the current stream-audio model."
+    },
+    {
+      "code": "0x0A",
+      "name": "Add",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "versionRules": "For invalid strings, NativeSwfRunner follows RuffleTrace 99182b51 numeric coercion: SWF versions below 5 yield zero; SWF 5 and later yield NaN. Adobe SWF v19 describes nonnumeric operands as zero without stating this version boundary.",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x0B",
+      "name": "Subtract",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "versionRules": "For invalid strings, NativeSwfRunner follows RuffleTrace 99182b51 numeric coercion: SWF versions below 5 yield zero; SWF 5 and later yield NaN. Adobe SWF v19 describes nonnumeric operands as zero without stating this version boundary.",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x0C",
+      "name": "Multiply",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "versionRules": "For invalid strings, NativeSwfRunner follows RuffleTrace 99182b51 numeric coercion: SWF versions below 5 yield zero; SWF 5 and later yield NaN. Adobe SWF v19 describes nonnumeric operands as zero without stating this version boundary.",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x0D",
+      "name": "Divide",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "versionRules": "For a zero divisor, SWF 4 pushes the string #ERROR#; SWF 5 and later push IEEE NaN or infinity. For invalid strings, SWF-versioned numeric coercion maps to zero before SWF 5 and NaN from SWF 5 onward. RuffleTrace 99182b51 implements the same version-sensitive conversion; Adobe SWF v19 does not state its boundary explicitly.",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x0E",
+      "name": "Equals",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "versionRules": "SWF 4 pushes numeric 0 or 1; SWF 5 and later push Boolean. Invalid numeric strings coerce to zero before SWF 5 and NaN from SWF 5 onward in RuffleTrace 99182b51 and NativeSwfRunner; Adobe SWF v19 describes nonnumeric operands as zero without stating a version boundary. RuffleTrace 99182b51 explicitly diverges by returning Boolean for SWF 4.",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x0F",
+      "name": "Less",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "versionRules": "SWF 4 pushes numeric 0 or 1; SWF 5 and later push Boolean. Invalid numeric strings coerce to zero before SWF 5 and NaN from SWF 5 onward in RuffleTrace 99182b51 and NativeSwfRunner; Adobe SWF v19 describes nonnumeric operands as zero without stating a version boundary. RuffleTrace 99182b51 explicitly diverges by returning Boolean for SWF 4.",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x10",
+      "name": "And",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "versionRules": "SWF 4 pushes numeric 0 or 1; SWF 5 and later push Boolean. Invalid numeric strings coerce to zero before SWF 5 and NaN from SWF 5 onward per RuffleTrace 99182b51 and NativeSwfRunner; Adobe SWF v19 does not state the boundary. RuffleTrace 99182b51 explicitly diverges by returning Boolean for SWF 4.",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x11",
+      "name": "Or",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "versionRules": "SWF 4 pushes numeric 0 or 1; SWF 5 and later push Boolean. Invalid numeric strings coerce to zero before SWF 5 and NaN from SWF 5 onward per RuffleTrace 99182b51 and NativeSwfRunner; Adobe SWF v19 does not state the boundary. RuffleTrace 99182b51 explicitly diverges by returning Boolean for SWF 4.",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x12",
+      "name": "Not",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "versionRules": "SWF 4 pushes numeric 0 or 1; SWF 5 and later push Boolean. Invalid numeric strings coerce to zero before SWF 5 and NaN from SWF 5 onward per RuffleTrace 99182b51 and NativeSwfRunner; Adobe SWF v19 does not state the boundary. RuffleTrace 99182b51 explicitly diverges by returning Boolean for SWF 4.",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x13",
+      "name": "StringEquals",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "versionRules": "SWF 4 pushes numeric 0 or 1; SWF 5 and later push Boolean. RuffleTrace 99182b51 explicitly diverges by returning Boolean for SWF 4.",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x14",
+      "name": "StringLength",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "dispatch_runtime_action",
+      "versionRules": "Adobe SWF v10 gives this operandless action without a locale/version rule. RuffleTrace 99182b51 treats SWF 6+ strings as UTF-16 code units; its source still marks SWF 5-and-earlier byte-length behavior TODO. NativeSwfRunner uses QString UTF-16 code units. Legacy locale-dependent behavior remains unresolved.",
+      "referenceBehavior": {
+        "adobe": "SWF v10, SWF 4 action model, pp. 80-82 (StringLength, StringExtract, MBStringLength, MBStringExtract).",
+        "ruffleTrace": "Pinned snapshot 99182b51 action implementation and source comments describe the SWF 5/6 string-index distinction; the legacy locale-dependent byte/character rule is not fully implemented.",
+        "lightspark": "Pinned snapshot c24acca interpreter uses its string character helpers; MBStringLength and MBStringExtract explicitly log that multibyte behavior is not checked."
+      }
+    },
+    {
+      "code": "0x15",
+      "name": "StringExtract",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "dispatch_runtime_action",
+      "versionRules": "Adobe SWF v10 specifies one-based character index/count and empty result for invalid integer operands, without a locale/version rule. RuffleTrace 99182b51 documents SWF 4 substring, locale-dependent characters through SWF 5, and UTF-16 code units from SWF 6; its implementation uses its string index representation. NativeSwfRunner currently uses QString UTF-16 code units. Legacy behavior remains unresolved.",
+      "referenceBehavior": {
+        "adobe": "SWF v10, SWF 4 action model, pp. 80-82 (StringLength, StringExtract, MBStringLength, MBStringExtract).",
+        "ruffleTrace": "Pinned snapshot 99182b51 action implementation and source comments describe the SWF 5/6 string-index distinction; the legacy locale-dependent byte/character rule is not fully implemented.",
+        "lightspark": "Pinned snapshot c24acca interpreter uses its string character helpers; MBStringLength and MBStringExtract explicitly log that multibyte behavior is not checked."
+      }
+    },
+    {
+      "code": "0x16",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x17",
+      "name": "Pop",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x18",
+      "name": "ToInteger",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x19",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x1A",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x1B",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x1C",
+      "name": "GetVariable",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x1D",
+      "name": "SetVariable",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x1E",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x1F",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x20",
+      "name": "SetTarget2",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "dispatch_runtime_action",
+      "semanticEvidence": "Adobe SWF v10 says pop target and set current context; Ruffle activation handles target strings and SWF-versioned undefined behavior; JPEXS identifies the opcode, runtime behavior not independently verified"
+    },
+    {
+      "code": "0x21",
+      "name": "StringAdd",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x22",
+      "name": "GetProperty",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x23",
+      "name": "SetProperty",
+      "status": "implemented",
+      "payload": "none",
+      "behavior": "partial; unsupported property IDs are diagnosed",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x24",
+      "name": "CloneSprite",
+      "status": "safely_bounded_ignored",
+      "payload": "none",
+      "behavior": "Stack inputs [source, target, depth] -> []; pops depth, target, then source and duplicates the source clip at the target name and depth.",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "referenceBehavior": {
+        "adobe": "Defines an operandless ACTIONRECORDHEADER; the runtime pops depth, target, and source, then duplicates the source movie clip.",
+        "ruffle": "The reader maps CloneSprite without reading payload bytes; the runtime pops depth, target, source, rejects a root source or invalid depth, and instantiates a new source-character copy at the source parent and requested depth.",
+        "jpexs": "The SWF4 ActionCloneSprite class is in the parser mapping; this confirms recognition and width, not player behavior.",
+        "lightspark": "The semantic handler was not confirmed in the pinned source snapshot; behavior remains unverified.",
+        "nativeSwfRunner": "The shared operandless-action boundary stream verifies one-byte framing and following-record recovery. Runtime execution remains unsupported; a correct implementation needs parent-depth ordering, target lookup, clone-local playhead/frame scripts, and hit testing, which the current top-layer runtime render-item path does not provide."
+      },
+      "runtimeDisposition": "stop_action_block_unsupported"
+    },
+    {
+      "code": "0x25",
+      "name": "RemoveSprite",
+      "status": "safely_bounded_ignored",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "stop_action_block_unsupported"
+    },
+    {
+      "code": "0x26",
+      "name": "Trace",
+      "status": "implemented",
+      "payload": "none",
+      "behavior": "pops one runtime stack value, emits its string form to the avm1.trace logger, then continues",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "referenceBehavior": {
+        "adobe": "Defines an operandless ACTIONRECORDHEADER; execution traces the value popped from the AVM1 stack.",
+        "ruffle": "Maps Trace as an operandless action and exposes ActionScript trace output through the avm_trace logger.",
+        "jpexs": "FFDec recognizes the SWF 4 action mapping; this confirms recognition and width, not player output semantics."
+      },
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x27",
+      "name": "StartDrag",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x28",
+      "name": "EndDrag",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x29",
+      "name": "StringLess",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "versionRules": "SWF 4 pushes numeric 0 or 1; SWF 5 and later push Boolean. RuffleTrace 99182b51 explicitly diverges by returning Boolean for SWF 4.",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x2A",
+      "name": "Throw",
+      "status": "safely_bounded_ignored",
+      "payload": "none",
+      "introducedSwfVersion": 7,
+      "availabilityEvidence": "Adobe SWF v10, SWF 7 action model, pp. 119-121",
+      "behavior": "pops the value to throw from the AVM1 stack; encoded data is only the action record header",
+      "referenceBehavior": {
+        "adobe": "SWF v10 defines ActionThrow as ACTIONRECORDHEADER (0x2A) and pops the thrown value from the stack.",
+        "ruffleTrace": "Snapshot 99182b51 maps OpCode::Throw directly to Action::Throw without reading operands.",
+        "jpexs": "FFDec snapshot cde1cc2 recognizes 0x2A in its built-in action mapping; Adobe and RuffleTrace establish the operandless encoding."
+      },
+      "runtimeDisposition": "stop_action_block_unsupported"
+    },
+    {
+      "code": "0x2B",
+      "name": "CastOp",
+      "status": "safely_bounded_ignored",
+      "payload": "none",
+      "introducedSwfVersion": 7,
+      "availabilityEvidence": "Adobe SWF v10, SWF 7 action model, pp. 119-121",
+      "behavior": "pops an object and a constructor; pushes the object if it matches the constructor, otherwise null; encoded data is only the action record header",
+      "referenceBehavior": {
+        "adobe": "SWF v10 defines ActionCastOp as ACTIONRECORDHEADER (0x2B); operands and result are on the AVM1 stack.",
+        "ruffleTrace": "Snapshot 99182b51 maps OpCode::CastOp directly to Action::CastOp without reading operands.",
+        "jpexs": "FFDec snapshot cde1cc2 recognizes 0x2B in its built-in action mapping; Adobe and RuffleTrace establish the operandless encoding."
+      },
+      "runtimeDisposition": "stop_action_block_unsupported"
+    },
+    {
+      "code": "0x2C",
+      "name": "ImplementsOp",
+      "status": "safely_bounded_ignored",
+      "payload": "none",
+      "introducedSwfVersion": 7,
+      "availabilityEvidence": "Adobe SWF v10, SWF 7 action model, pp. 119-121",
+      "behavior": "pops a class constructor, an interface count, then that many interface constructors; encoded data is only the action record header",
+      "referenceBehavior": {
+        "adobe": "SWF v10 defines ActionImplementsOp as ACTIONRECORDHEADER (0x2C); the interface count and constructors are stack values, not instruction operands.",
+        "ruffleTrace": "Snapshot 99182b51 maps OpCode::ImplementsOp directly to Action::ImplementsOp without reading operands.",
+        "jpexs": "FFDec snapshot cde1cc2 recognizes 0x2C in its built-in action mapping; Adobe and RuffleTrace establish the operandless encoding."
+      },
+      "runtimeDisposition": "stop_action_block_unsupported"
+    },
+    {
+      "code": "0x2D",
+      "name": "FSCommand2",
+      "status": "safely_bounded_ignored",
+      "payload": "none; short-action envelope because 0x2D < 0x80",
+      "recordBoundary": "one opcode byte",
+      "behavior": "arguments are supplied through the runtime stack; host command is not executed",
+      "provider": "JPEXS Flash Lite",
+      "availabilityEvidence": "JPEXS FFDec parser classification and Flash Lite ActionScript references identify FSCommand2; exact Flash Lite release and minimum SWF file version are not established",
+      "evidence": [
+        "Adobe short-action envelope",
+        "Open Flash AVM1 action index",
+        "JPEXS Flash Lite support issue #2331"
+      ],
+      "runtimeDisposition": "stop_action_block_unsupported"
+    },
+    {
+      "code": "0x2E",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x2F",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x30",
+      "name": "RandomNumber",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "dispatch_runtime_action",
+      "referenceBehavior": {
+        "adobe": "SWF v10, SWF 4 action model, p. 88: pop a maximum, calculate an integer in 0...(maximum-1), and push it.",
+        "ruffleTrace": "Pinned snapshot 99182b51 coerces the maximum to a signed 32-bit integer, returns zero for nonpositive maxima, otherwise generates a 31-bit value and takes its remainder modulo the maximum. Its AVM RNG is based on a cited AVMplus algorithm; this runner uses its own session-local generator and makes no exact-sequence claim.",
+        "lightspark": "Pinned snapshot c24acca classifies and dispatches this operandless action using a runtime stack value; its exact random sequence is not treated as normative.",
+        "jpexs": "Pinned snapshot cde1cc2 recognizes ActionRandomNumber in the standard action reader; this confirms action classification, not runtime behavior."
+      },
+      "versionRules": "Introduced in SWF 4. Adobe specifies the result range but not the PRNG or the maximum's coercion and nonpositive edge behavior. NativeSwfRunner truncates finite maxima toward zero, saturates to signed 32-bit bounds, returns zero for nonpositive values, and otherwise pushes an integer in [0, maximum). The session PRNG state is serialized so save/restore preserves the subsequent sequence; exact Adobe sequence compatibility remains unverified.",
+      "boundaryEvidence": {
+        "positive": "The shared operandless-action stream includes 0x30 and asserts its one-byte span; the generated runtime fixture supplies a stack maximum and asserts an integer result in range.",
+        "nextRecord": "The shared stream decodes following long ActionGotoFrame (0x81) and Play (0x06) at their declared offsets.",
+        "truncation": "Not applicable: 0x30 is a short ACTIONRECORDHEADER with no operand bytes."
+      }
+    },
+    {
+      "code": "0x31",
+      "name": "MBStringLength",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "dispatch_runtime_action",
+      "versionRules": "Adobe SWF v10 says this is multi-byte aware and counts a double-byte character as one character. RuffleTrace 99182b51 and Lightspark c24acca both use their internal string character-length path; Lightspark explicitly logs that its implementation does not check multibyte strings. NativeSwfRunner currently uses QString UTF-16 code units. SWF 6+ Unicode behavior is regression-tested for BMP text; locale-dependent pre-SWF-6 behavior remains unresolved.",
+      "referenceBehavior": {
+        "adobe": "SWF v10, SWF 4 action model, pp. 80-82 (StringLength, StringExtract, MBStringLength, MBStringExtract).",
+        "ruffleTrace": "Pinned snapshot 99182b51 action implementation and source comments describe the SWF 5/6 string-index distinction; the legacy locale-dependent byte/character rule is not fully implemented.",
+        "lightspark": "Pinned snapshot c24acca interpreter uses its string character helpers; MBStringLength and MBStringExtract explicitly log that multibyte behavior is not checked."
+      }
+    },
+    {
+      "code": "0x32",
+      "name": "CharToAscii",
+      "status": "safely_bounded_ignored",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "stop_action_block_unsupported",
+      "referenceBehavior": {
+        "adobe": "SWF v10, SWF 4 action model, pp. 82-83; the action record is ACTIONRECORDHEADER with no encoded operand.",
+        "ruffleTrace": "RuffleTrace 99182b51 labels this SWF 4 ord and documents SWF 6+ UTF-16 code-unit behavior versus byte behavior through SWF 5, but its own implementation notes a TODO for the older case. Lightspark c24acca returns its first character value and returns -1 for an empty string; Adobe does not specify the empty-string result.",
+        "lightspark": "Pinned snapshot c24acca AVM1 interpreter; compare concrete switch case for this opcode. These runtime paths are not independent proof of Adobe player behavior.",
+        "jpexs": "FFDec snapshot cde1cc2 recognizes the opcode as a standard action in its action reader. The opcode mapping is evidence for classification, not runtime semantics."
+      },
+      "versionRules": "RuffleTrace documents SWF 6+ UTF-16 code-unit behavior and byte behavior through SWF 5, but its implementation notes a TODO for the old-player case. Lightspark returns -1 for an empty string; Adobe does not specify that edge case. Do not treat either provider as normative here.",
+      "boundaryEvidence": {
+        "positive": "tests/runtime_tests.cpp short-action stream includes 0x32, 0x33, 0x36, and 0x37 in the 0x30-0x37 operandless range.",
+        "nextRecord": "The same stream asserts each one-byte offset and decodes following long ActionGotoFrame (0x81) plus Play (0x06) at the declared offsets.",
+        "truncation": "Not applicable: these are short ACTIONRECORDHEADER encodings with no operand bytes to truncate. Any byte following the opcode begins the next record."
+      }
+    },
+    {
+      "code": "0x33",
+      "name": "AsciiToChar",
+      "status": "safely_bounded_ignored",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "stop_action_block_unsupported",
+      "referenceBehavior": {
+        "adobe": "SWF v10, SWF 4 action model, pp. 82-83; the action record is ACTIONRECORDHEADER with no encoded operand.",
+        "ruffleTrace": "RuffleTrace 99182b51 documents UTF-16 code units from SWF 6 and bytes through SWF 5. Lightspark c24acca converts the popped value to a 16-bit code and constructs one character. Adobe describes the numeric-to-character conversion but leaves version and edge-case details unstated.",
+        "lightspark": "Pinned snapshot c24acca AVM1 interpreter; compare concrete switch case for this opcode. These runtime paths are not independent proof of Adobe player behavior.",
+        "jpexs": "FFDec snapshot cde1cc2 recognizes the opcode as a standard action in its action reader. The opcode mapping is evidence for classification, not runtime semantics."
+      },
+      "versionRules": "RuffleTrace documents UTF-16 code units from SWF 6 and byte behavior through SWF 5; Lightspark converts the input to a 16-bit character. Adobe does not state this version distinction or all edge cases.",
+      "boundaryEvidence": {
+        "positive": "tests/runtime_tests.cpp short-action stream includes 0x32, 0x33, 0x36, and 0x37 in the 0x30-0x37 operandless range.",
+        "nextRecord": "The same stream asserts each one-byte offset and decodes following long ActionGotoFrame (0x81) plus Play (0x06) at the declared offsets.",
+        "truncation": "Not applicable: these are short ACTIONRECORDHEADER encodings with no operand bytes to truncate. Any byte following the opcode begins the next record."
+      }
+    },
+    {
+      "code": "0x34",
+      "name": "GetTime",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "dispatch_runtime_action",
+      "referenceBehavior": {
+        "adobe": "SWF v10, SWF 4 action model, p. 88: calculate integer milliseconds since Flash Player started and push the result.",
+        "ruffleTrace": "Pinned snapshot 99182b51 uses a monotonic Instant from player context start, converts elapsed milliseconds to u32, and pushes it. It adds a test-oriented fake-time increment for repeated busy-loop calls; NativeSwfRunner uses real monotonic time and does not need that heuristic.",
+        "lightspark": "Pinned snapshot c24acca classifies ActionGetTime as operandless; its runtime timing behavior was not reverified in this pass.",
+        "jpexs": "Pinned snapshot cde1cc2 recognizes ActionGetTime in the standard action reader; this confirms classification, not runtime behavior."
+      },
+      "versionRules": "Introduced in SWF 4. Adobe specifies an integer millisecond count since Player start. NativeSwfRunner measures monotonic elapsed milliseconds from Session::open and narrows modulo 2^32, without tying the value to frame advancement. Save states retain the elapsed counter across restore.",
+      "boundaryEvidence": {
+        "positive": "The shared operandless-action stream includes 0x34 and asserts its one-byte span.",
+        "nextRecord": "The shared stream decodes following long ActionGotoFrame (0x81) and Play (0x06) at their declared offsets.",
+        "truncation": "Not applicable: 0x34 is a short ACTIONRECORDHEADER with no operand bytes."
+      }
+    },
+    {
+      "code": "0x35",
+      "name": "MBStringExtract",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "dispatch_runtime_action",
+      "versionRules": "Adobe SWF v10 specifies one-based character index/count and multi-byte-aware extraction. RuffleTrace 99182b51 documents locale-dependent characters through SWF 5 and UTF-16 code units from SWF 6; Lightspark c24acca explicitly logs that its implementation does not check multibyte strings. NativeSwfRunner currently uses QString UTF-16 code units. SWF 6+ BMP text is regression-tested; locale-dependent pre-SWF-6 behavior remains unresolved.",
+      "referenceBehavior": {
+        "adobe": "SWF v10, SWF 4 action model, pp. 80-82 (StringLength, StringExtract, MBStringLength, MBStringExtract).",
+        "ruffleTrace": "Pinned snapshot 99182b51 action implementation and source comments describe the SWF 5/6 string-index distinction; the legacy locale-dependent byte/character rule is not fully implemented.",
+        "lightspark": "Pinned snapshot c24acca interpreter uses its string character helpers; MBStringLength and MBStringExtract explicitly log that multibyte behavior is not checked."
+      }
+    },
+    {
+      "code": "0x36",
+      "name": "MBCharToAscii",
+      "status": "safely_bounded_ignored",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "stop_action_block_unsupported",
+      "referenceBehavior": {
+        "adobe": "SWF v10, SWF 4 action model, pp. 82-83; the action record is ACTIONRECORDHEADER with no encoded operand.",
+        "ruffleTrace": "Adobe SWF v10 describes multi-byte characters as a 16-bit value assembled high byte then low byte. RuffleTrace 99182b51 documents locale-dependent characters through SWF 5 and UTF-16 code units from SWF 6; Lightspark c24acca explicitly logs that its multibyte behavior is not implemented. Legacy locale behavior remains unverified.",
+        "lightspark": "Pinned snapshot c24acca AVM1 interpreter; compare concrete switch case for this opcode. These runtime paths are not independent proof of Adobe player behavior.",
+        "jpexs": "FFDec snapshot cde1cc2 recognizes the opcode as a standard action in its action reader. The opcode mapping is evidence for classification, not runtime semantics."
+      },
+      "versionRules": "Adobe documents multi-byte characters as a high-byte-first 16-bit value. RuffleTrace distinguishes locale-dependent SWF 5-and-earlier characters from UTF-16 code units in SWF 6+; Lightspark logs multibyte handling as incomplete. Legacy locale behavior is unresolved.",
+      "boundaryEvidence": {
+        "positive": "tests/runtime_tests.cpp short-action stream includes 0x32, 0x33, 0x36, and 0x37 in the 0x30-0x37 operandless range.",
+        "nextRecord": "The same stream asserts each one-byte offset and decodes following long ActionGotoFrame (0x81) plus Play (0x06) at the declared offsets.",
+        "truncation": "Not applicable: these are short ACTIONRECORDHEADER encodings with no operand bytes to truncate. Any byte following the opcode begins the next record."
+      }
+    },
+    {
+      "code": "0x37",
+      "name": "MBAsciiToChar",
+      "status": "safely_bounded_ignored",
+      "payload": "none",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "stop_action_block_unsupported",
+      "referenceBehavior": {
+        "adobe": "SWF v10, SWF 4 action model, pp. 82-83; the action record is ACTIONRECORDHEADER with no encoded operand.",
+        "ruffleTrace": "Adobe SWF v10 describes values >= 256 as two bytes, high byte first. RuffleTrace 99182b51 uses UTF-16 code units from SWF 6 and marks pre-SWF-6 locale-dependent behavior TODO; Lightspark c24acca constructs one character from a 16-bit value but logs multibyte handling as incomplete.",
+        "lightspark": "Pinned snapshot c24acca AVM1 interpreter; compare concrete switch case for this opcode. These runtime paths are not independent proof of Adobe player behavior.",
+        "jpexs": "FFDec snapshot cde1cc2 recognizes the opcode as a standard action in its action reader. The opcode mapping is evidence for classification, not runtime semantics."
+      },
+      "versionRules": "Adobe documents values >=256 as two bytes, high byte first. RuffleTrace uses UTF-16 code units from SWF 6 and leaves earlier locale-dependent behavior TODO; Lightspark handling is incomplete.",
+      "boundaryEvidence": {
+        "positive": "tests/runtime_tests.cpp short-action stream includes 0x32, 0x33, 0x36, and 0x37 in the 0x30-0x37 operandless range.",
+        "nextRecord": "The same stream asserts each one-byte offset and decodes following long ActionGotoFrame (0x81) plus Play (0x06) at the declared offsets.",
+        "truncation": "Not applicable: these are short ACTIONRECORDHEADER encodings with no operand bytes to truncate. Any byte following the opcode begins the next record."
+      }
+    },
+    {
+      "code": "0x38",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x39",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x3A",
+      "name": "Delete",
+      "status": "safely_bounded_ignored",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "stop_action_block_unsupported"
+    },
+    {
+      "code": "0x3B",
+      "name": "Delete2",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94; RuffleTrace 99182b51 maps and dispatches known action opcodes without a SWF-header version gate",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x3C",
+      "name": "DefineLocal",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x3D",
+      "name": "CallFunction",
+      "status": "implemented",
+      "payload": "none",
+      "behavior": "limited function support",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x3E",
+      "name": "Return",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x3F",
+      "name": "Modulo",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x40",
+      "name": "NewObject",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "stack": [
+        "constructor name",
+        "argument count",
+        "arguments"
+      ],
+      "behavior": "Constructs ActionDefineFunction callables with a new this object and discards their return value; other constructor kinds stop as unsupported.",
+      "evidence": {
+        "adobe": "SWF v10, ActionNewObject: name and numArgs are popped before arguments; constructor receives new this, its return is discarded, and the instance is pushed.",
+        "ruffleTrace": "Pinned 99182b51 core/src/avm1/activation.rs pops name, count, and arguments, resolves the constructor, and calls construct.",
+        "jpexs": "Current ActionNewObject.java declares opcode 0x40 with zero payload. Its executor pops name/count/arguments and allocates/pushes an object, while constructor lookup/invocation is left as a TODO.",
+        "lightspark": "Runtime stack behavior not independently checked in this pass."
+      },
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x41",
+      "name": "DefineLocal2",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x42",
+      "name": "InitArray",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x43",
+      "name": "InitObject",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x44",
+      "name": "TypeOf",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x45",
+      "name": "TargetPath",
+      "status": "safely_bounded_ignored",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "stop_action_block_unsupported"
+    },
+    {
+      "code": "0x46",
+      "name": "Enumerate",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x47",
+      "name": "Add2",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x48",
+      "name": "Less2",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x49",
+      "name": "Equals2",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x4A",
+      "name": "ToNumber",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x4B",
+      "name": "ToString",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x4C",
+      "name": "PushDuplicate",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x4D",
+      "name": "StackSwap",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x4E",
+      "name": "GetMember",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x4F",
+      "name": "SetMember",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x50",
+      "name": "Increment",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x51",
+      "name": "Decrement",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x52",
+      "name": "CallMethod",
+      "status": "implemented",
+      "payload": "none",
+      "behavior": "limited method support",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x53",
+      "name": "NewMethod",
+      "status": "safely_bounded_ignored",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "stop_action_block_unsupported"
+    },
+    {
+      "code": "0x54",
+      "name": "InstanceOf",
+      "status": "safely_bounded_ignored",
+      "payload": "none",
+      "introducedSwfVersion": 6,
+      "availabilityEvidence": "Adobe SWF v10, SWF 6 action model, pp. 111-114",
+      "versionRules": "ActionInstanceOf is available in SWF 6; support for interface operands is documented for SWF 7 and later.",
+      "semanticStatus": "safely_bounded_ignored",
+      "referenceBehavior": {
+        "adobe": "SWF v10 ActionInstanceOf is only an ACTIONRECORDHEADER (opcode 0x54, no encoded operands). Its SWF 7 addition is interface-instance semantics, not a new instruction-stream operand.",
+        "ruffleTrace": "Snapshot 99182b51 assigns InstanceOf to opcode 0x54 and maps it directly to Action::InstanceOf without an operand reader.",
+        "jpexs": "FFDec snapshot cde1cc2 includes 0x54 in SWFInputStream.readAction's built-in action mapping. That confirms recognition; operandlessness is grounded in Adobe's action table and RuffleTrace's reader."
+      },
+      "runtimeDisposition": "stop_action_block_unsupported"
+    },
+    {
+      "code": "0x55",
+      "name": "Enumerate2",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 6,
+      "availabilityEvidence": "Adobe SWF v10, SWF 6 action model, pp. 111-114",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x56",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x57",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x58",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x59",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x5A",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x5B",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x5C",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x5D",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x5E",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x5F",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x60",
+      "name": "BitAnd",
+      "status": "implemented",
+      "payload": "none",
+      "behavior": "pops two values, converts each to a signed 32-bit integer using AVM1 numeric coercion, performs bitwise AND, and pushes the signed 32-bit result",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "referenceBehavior": {
+        "adobe": "Operandless ACTIONRECORDHEADER; pops two values, converts them to 32-bit unsigned integers, performs AND, and pushes the resulting signed 32-bit integer.",
+        "ruffle": "Reads no payload bytes; pops two values through AVM1 ToInt32 coercion and pushes the signed bitwise result.",
+        "jpexs": "FFDec recognizes the SWF 5 action mapping; this confirms recognition and width, not runtime semantics.",
+        "lightspark": "No AVM1 runtime handler was verified in the inspected source; behavior remains unconfirmed."
+      },
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x61",
+      "name": "BitOr",
+      "status": "safely_bounded_ignored",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "stop_action_block_unsupported"
+    },
+    {
+      "code": "0x62",
+      "name": "BitXor",
+      "status": "implemented",
+      "payload": "none",
+      "behavior": "pops two values, converts each to a signed 32-bit integer using AVM1 numeric coercion, performs bitwise XOR, and pushes the signed 32-bit result",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "referenceBehavior": {
+        "adobe": "Operandless ACTIONRECORDHEADER; pops two values, converts them to 32-bit unsigned integers, performs XOR, and pushes the resulting signed 32-bit integer.",
+        "ruffle": "Reads no payload bytes; pops two values through AVM1 ToInt32 coercion and pushes the signed bitwise result.",
+        "jpexs": "FFDec recognizes the SWF 5 action mapping; this confirms recognition and width, not runtime semantics.",
+        "lightspark": "No AVM1 runtime handler was verified in the inspected source; behavior remains unconfirmed."
+      },
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x63",
+      "name": "BitLShift",
+      "status": "safely_bounded_ignored",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "stop_action_block_unsupported"
+    },
+    {
+      "code": "0x64",
+      "name": "BitRShift",
+      "status": "safely_bounded_ignored",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "stop_action_block_unsupported"
+    },
+    {
+      "code": "0x65",
+      "name": "BitURShift",
+      "status": "safely_bounded_ignored",
+      "payload": "none",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "stop_action_block_unsupported"
+    },
+    {
+      "code": "0x66",
+      "name": "StrictEquals",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 6,
+      "availabilityEvidence": "Adobe SWF v10, SWF 6 action model, pp. 111-114",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x67",
+      "name": "Greater",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 6,
+      "availabilityEvidence": "Adobe SWF v10, SWF 6 action model, pp. 111-114",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x68",
+      "name": "StringGreater",
+      "status": "implemented",
+      "payload": "none",
+      "introducedSwfVersion": 6,
+      "availabilityEvidence": "Adobe SWF v10, SWF 6 action model, pp. 111-114",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x69",
+      "name": "Extends",
+      "status": "safely_bounded_ignored",
+      "payload": "none",
+      "introducedSwfVersion": 7,
+      "availabilityEvidence": "Adobe SWF v10, SWF 7 action model, pp. 119-121",
+      "behavior": "pops superclass then subclass constructors and links the subclass prototype; encoded data is only the action record header",
+      "referenceBehavior": {
+        "adobe": "SWF v10 defines ActionExtends as ACTIONRECORDHEADER (0x69); superclass and subclass constructors are stack values.",
+        "ruffleTrace": "Snapshot 99182b51 maps OpCode::Extends directly to Action::Extends without reading operands.",
+        "jpexs": "FFDec snapshot cde1cc2 recognizes 0x69 in its built-in action mapping; Adobe and RuffleTrace establish the operandless encoding."
+      },
+      "runtimeDisposition": "stop_action_block_unsupported"
+    },
+    {
+      "code": "0x6A",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x6B",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x6C",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x6D",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x6E",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x6F",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x70",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x71",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x72",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x73",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x74",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x75",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x76",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x77",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x78",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x79",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x7A",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x7B",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x7C",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x7D",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x7E",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x7F",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "single opcode byte; short-action envelope has no payload",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x80",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x81",
+      "name": "GotoFrame",
+      "swfVersion": 1,
+      "status": "implemented",
+      "payload": [
+        "U16LE frame"
+      ],
+      "payloadSchema": {
+        "fields": [
+          {
+            "name": "frame",
+            "type": "U16LE"
+          }
+        ],
+        "exactLength": 2
+      },
+      "introducedSwfVersion": 1,
+      "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
+      "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionGotoFrame in action.swf1; Adobe's SWF 3 model is cumulative.",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x82",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x83",
+      "name": "GetURL",
+      "swfVersion": 1,
+      "status": "implemented",
+      "payload": [
+        "CSTRING url",
+        "CSTRING target"
+      ],
+      "payloadSchema": {
+        "fields": [
+          {
+            "name": "url",
+            "type": "CSTRING"
+          },
+          {
+            "name": "target",
+            "type": "CSTRING"
+          }
+        ],
+        "mustEndAfterFields": true
+      },
+      "behavior": "validated; navigation intentionally offline",
+      "introducedSwfVersion": 1,
+      "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
+      "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionGetURL in action.swf1; Adobe's SWF 3 model is cumulative.",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x84",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x85",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x86",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x87",
+      "name": "StoreRegister",
+      "status": "implemented",
+      "payload": [
+        "U8 register"
+      ],
+      "payloadSchema": {
+        "fields": [
+          {
+            "name": "register",
+            "type": "U8"
+          }
+        ],
+        "exactLength": 1
+      },
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x88",
+      "name": "ConstantPool",
+      "status": "implemented",
+      "payload": [
+        "U16LE count",
+        "count * CSTRING value"
+      ],
+      "payloadSchema": {
+        "fields": [
+          {
+            "name": "count",
+            "type": "U16LE"
+          }
+        ],
+        "repeat": {
+          "countFrom": "count",
+          "item": {
+            "type": "CSTRING"
+          }
+        },
+        "mustEndAfterFieldsAndRepeat": true
+      },
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x89",
+      "name": "StrictMode",
+      "status": "safely_bounded_ignored",
+      "payload": [
+        "U8 flag"
+      ],
+      "payloadSchema": {
+        "fields": [
+          {
+            "name": "flag",
+            "type": "U8"
+          }
+        ],
+        "exactLength": 1
+      },
+      "behavior": "Flash Lite extension; flag ignored",
+      "provider": "JPEXS Flash Lite",
+      "availabilityEvidence": "JPEXS FFDec parser and Flash Lite support issue #2331 identify ActionStrictMode/#strict; exact Flash Lite release and minimum SWF file version are not established",
+      "runtimeDisposition": "validate_then_ignore"
+    },
+    {
+      "code": "0x8A",
+      "name": "WaitForFrame",
+      "swfVersion": 3,
+      "status": "implemented",
+      "payload": [
+        "U16LE frame",
+        "U8 skipCount"
+      ],
+      "payloadSchema": {
+        "fields": [
+          {
+            "name": "frame",
+            "type": "U16LE"
+          },
+          {
+            "name": "skipCount",
+            "type": "U8"
+          }
+        ],
+        "exactLength": 3
+      },
+      "introducedSwfVersion": 3,
+      "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
+      "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionWaitForFrame in action.swf3.",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x8B",
+      "name": "SetTarget",
+      "swfVersion": 3,
+      "status": "implemented",
+      "payload": [
+        "CSTRING target"
+      ],
+      "payloadSchema": {
+        "fields": [
+          {
+            "name": "target",
+            "type": "CSTRING"
+          }
+        ],
+        "mustEndAfterFields": true
+      },
+      "introducedSwfVersion": 3,
+      "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
+      "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionSetTarget in action.swf3.",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x8C",
+      "name": "GotoLabel",
+      "swfVersion": 3,
+      "status": "implemented",
+      "payload": [
+        "CSTRING label"
+      ],
+      "payloadSchema": {
+        "fields": [
+          {
+            "name": "label",
+            "type": "CSTRING"
+          }
+        ],
+        "mustEndAfterFields": true
+      },
+      "introducedSwfVersion": 3,
+      "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
+      "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionGoToLabel in action.swf3.",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x8D",
+      "name": "WaitForFrame2",
+      "status": "implemented",
+      "payload": [
+        "U8 skipCount"
+      ],
+      "payloadSchema": {
+        "fields": [
+          {
+            "name": "skipCount",
+            "type": "U8"
+          }
+        ],
+        "exactLength": 1
+      },
+      "stack": [
+        "pop frame target"
+      ],
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x8E",
+      "name": "DefineFunction2",
+      "status": "implemented",
+      "payload": "CSTRING functionName; U16LE parameterCount; U8 registerCount; U16LE packedFlags; repeat parameterCount times (U8 parameterRegister, CSTRING parameterName); U16LE codeSize; require payload end here; then codeSize body bytes follow ActionLength",
+      "payloadSchema": {
+        "fields": [
+          {
+            "name": "functionName",
+            "type": "CSTRING"
+          },
+          {
+            "name": "parameterCount",
+            "type": "U16LE"
+          },
+          {
+            "name": "registerCount",
+            "type": "U8"
+          },
+          {
+            "name": "packedFlags",
+            "type": "U16LE"
+          }
+        ],
+        "repeat": {
+          "countFrom": "parameterCount",
+          "item": {
+            "fields": [
+              {
+                "name": "parameterRegister",
+                "type": "U8"
+              },
+              {
+                "name": "parameterName",
+                "type": "CSTRING"
+              }
+            ]
+          }
+        },
+        "terminalField": {
+          "name": "codeSize",
+          "type": "U16LE"
+        },
+        "requireMetadataEnd": true,
+        "followingBody": {
+          "lengthFrom": "codeSize",
+          "outside": "ActionLength"
+        }
+      },
+      "recordBoundary": "3-byte action header + ActionLength metadata bytes + codeSize body bytes",
+      "introducedSwfVersion": 7,
+      "availabilityEvidence": "Adobe SWF v10, SWF 7 action model, pp. 119-121",
+      "playerReleaseAvailability": {
+        "minimum": "Flash Player 6 release 65",
+        "evidence": "Adobe SWF v10, p. 115 explicitly states Player 6 release 65 and later support ActionDefineFunction2, although the action appears in the SWF 7 action-model section.",
+        "note": "This describes player implementation support and does not establish which SWF header versions may legally encode the action."
+      },
+      "authoringVersionPolicy": {
+        "minimumSwfVersion": 7,
+        "evidence": "JPEXS SWF_VERSION_DIFF groups ActionDefineFunction2 under SWF 7; current JPEXS release notes say its AS1/2 editor does not emit it for SWF versions below 7.",
+        "note": "This is an authoring policy, not proof that older Flash Player runtimes reject the opcode."
+      },
+      "referenceBehavior": {
+        "ruffleTrace": "swf/src/avm1/read.rs maps DefineFunction2 to its bounded parser without a SWF-version check; Reader.version is currently unused. core/src/avm1/function.rs maps nonzero parameter register indices to local registers and register-zero parameters to named locals, and loads preload/suppress variables into a call frame. This proves decoder acceptance and shows Ruffle's runtime mapping, not Adobe Flash Player runtime acceptance.",
+        "jpexs": "The SWF version diff groups DefineFunction2 under SWF 7; the current AS1/2 editor release notes say it will not emit the action for SWF versions below 7. This is writer policy, not evidence of decoder rejection.",
+        "adobe": "SWF v10 groups the opcode under SWF 7, but p. 115 says Flash Player 6 release 65 and later support it.",
+        "lightspark": "Pinned snapshot c24acca's AVM1 interpreter reads name, U16 parameter count, U8 register count, U16 flags, counted (U8 register, CSTRING name) pairs, U16 code size, then the body. It reads the width of RegisterCount but does not use its value in this path; this is parser evidence, not complete flag/register semantics.",
+        "nativeSwfRunner": "Executes zero-flag DefineFunction2 functions and isolated PreloadRootFlag (wire mask 0x0040). It allocates RegisterCount local slots (indices 0 through RegisterCount-1); parameter register zero binds a named local, and nonzero parameter registers bind the corresponding local slot. Return and nested action decoding are supported. SuppressArgumentsFlag (0x0008), PreloadParentFlag/PreloadGlobalFlag (0x0180), and other preload/suppress combinations remain unsupported; nonzero parameter registers outside the allocated range are rejected."
+      },
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x8F",
+      "name": "Try",
+      "status": "safely_bounded_ignored",
+      "payload": "U8 flags; U16LE trySize; U16LE catchSize; U16LE finallySize; catch destination (U8 register if flags bit 0x04 is set, otherwise CSTRING); require payload end here; then trySize + catchSize + finallySize body bytes follow ActionLength",
+      "payloadSchema": {
+        "fields": [
+          {
+            "name": "flags",
+            "type": "U8",
+            "bits": {
+              "0x01": "CatchBlockFlag",
+              "0x02": "FinallyBlockFlag",
+              "0x04": "CatchInRegisterFlag",
+              "0xF8": "reserved; Adobe specifies zero"
+            }
+          },
+          {
+            "name": "trySize",
+            "type": "U16LE"
+          },
+          {
+            "name": "catchSize",
+            "type": "U16LE"
+          },
+          {
+            "name": "finallySize",
+            "type": "U16LE"
+          }
+        ],
+        "conditionalField": {
+          "when": "flags & 0x04",
+          "then": {
+            "name": "catchRegister",
+            "type": "U8"
+          },
+          "else": {
+            "name": "catchName",
+            "type": "CSTRING"
+          }
+        },
+        "requireMetadataEnd": true,
+        "followingBodies": [
+          {
+            "lengthFrom": "trySize",
+            "order": 0
+          },
+          {
+            "lengthFrom": "catchSize",
+            "order": 1
+          },
+          {
+            "lengthFrom": "finallySize",
+            "order": 2
+          }
+        ],
+        "followingBodiesOutside": "ActionLength"
+      },
+      "constraints": [
+        "The catch destination field is selected only by CatchInRegisterFlag; it remains present even when CatchBlockFlag is clear.",
+        "TrySize, CatchSize, and FinallySize are always present, even when the corresponding catch/finally block flag is clear."
+      ],
+      "recordBoundary": "3-byte action header + ActionLength metadata bytes + all three declared body sizes",
+      "introducedSwfVersion": 7,
+      "availabilityEvidence": "Adobe SWF v10, SWF 7 action model, pp. 119-121",
+      "referenceBehavior": {
+        "adobe": "SWF v10 gives U8 flags, three U16 body sizes, a U8 catch register or CSTRING catch name selected by CatchInRegisterFlag regardless of CatchBlockFlag, followed by try/catch/finally bodies outside ActionLength. CatchSize and FinallySize fields always exist even when their block flags are clear.",
+        "ruffleTrace": "Snapshot 99182b51 reads the same metadata and adds all three body sizes to the action boundary. If the declared ActionLength is under 7, it returns an empty Try and the outer reader resynchronizes at the declared action end rather than rejecting it.",
+        "jpexs": "FFDec snapshot cde1cc2 dispatches 0x8F to its dedicated ActionTry reader in SWFInputStream.java.",
+        "lightspark": "Pinned snapshot c24acca reads the flag, three U16 sizes, and catch destination, then tracks try/catch offsets from those sizes. Its interpreter logs finally blocks as not implemented and has a TODO for finally handling; this is a semantic limitation, not a different operand width."
+      },
+      "runtimeDisposition": "stop_action_block_unsupported"
+    },
+    {
+      "code": "0x90",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x91",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x92",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x93",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x94",
+      "name": "With",
+      "status": "implemented",
+      "payload": "U16LE codeSize; require payload end here; then codeSize body bytes follow ActionLength",
+      "payloadSchema": {
+        "fields": [
+          {
+            "name": "codeSize",
+            "type": "U16LE"
+          }
+        ],
+        "exactLength": 2,
+        "followingBody": {
+          "lengthFrom": "codeSize",
+          "outside": "ActionLength"
+        }
+      },
+      "recordBoundary": "3-byte action header + ActionLength (must be 2) + codeSize body bytes",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x95",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x96",
+      "name": "Push",
+      "status": "implemented",
+      "payload": "repeated (U8 type, type-specific value) through ActionLength: 0 CSTRING; 1 FLOAT32; 2/3 no bytes; 4 U8 register; 5 U8 boolean; 6 SWF_DOUBLE; 7 UI32 integer; 8 U8 constant index; 9 U16 constant index.",
+      "payloadSchema": {
+        "repeatUntil": "ActionLength",
+        "entry": {
+          "typeField": {
+            "name": "type",
+            "type": "U8"
+          },
+          "variants": {
+            "0": [
+              {
+                "type": "CSTRING"
+              }
+            ],
+            "1": [
+              {
+                "type": "FLOAT32LE"
+              }
+            ],
+            "2": [],
+            "3": [],
+            "4": [
+              {
+                "type": "U8",
+                "name": "register"
+              }
+            ],
+            "5": [
+              {
+                "type": "U8",
+                "name": "boolean"
+              }
+            ],
+            "6": [
+              {
+                "type": "SWF_DOUBLE"
+              }
+            ],
+            "7": [
+              {
+                "type": "U32LE",
+                "name": "integer"
+              }
+            ],
+            "8": [
+              {
+                "type": "U8",
+                "name": "constantIndex"
+              }
+            ],
+            "9": [
+              {
+                "type": "U16LE",
+                "name": "constantIndex"
+              }
+            ]
+          },
+          "unknownVariant": "stop-action-execution; do-not-guess-inner-width"
+        }
+      },
+      "versionRules": "Adobe specifies types 0-1 for SWF 4 and types 2-9 for SWF 5 and later. The runner carries the source SWF version through root, sprite, button, clip, and nested action records; execution rejects value types before their minimum version.",
+      "unknownTypePolicy": "Unknown subtype has no verified internal value width. The outer ActionLength bounds the Push record, but the runner stops execution at this action. RuffleTrace 99182b51 warns and continues within the payload; source comments describe compatibility behavior across Flash Player versions.",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Opcode introduced in SWF 4 (Adobe SWF v10, actions table, pp. 72-73); SWF 5 adds Push value types 2-9 (pp. 93-94).",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x97",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x98",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x99",
+      "name": "Jump",
+      "status": "implemented",
+      "payload": [
+        "S16LE displacement"
+      ],
+      "payloadSchema": {
+        "fields": [
+          {
+            "name": "displacement",
+            "type": "S16LE"
+          }
+        ],
+        "exactLength": 2
+      },
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x9A",
+      "name": "GetURL2",
+      "status": "implemented",
+      "payload": [
+        "U8 flags"
+      ],
+      "payloadSchema": {
+        "fields": [
+          {
+            "name": "flags",
+            "type": "U8"
+          }
+        ],
+        "exactLength": 1
+      },
+      "stack": [
+        "pop target",
+        "pop URL"
+      ],
+      "behavior": "validated; navigation intentionally offline",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x9B",
+      "name": "DefineFunction",
+      "status": "implemented",
+      "payload": "CSTRING functionName; U16LE parameterCount; repeat parameterCount times (CSTRING parameterName); U16LE codeSize; body follows ActionLength",
+      "payloadSchema": {
+        "fields": [
+          {
+            "name": "functionName",
+            "type": "CSTRING"
+          },
+          {
+            "name": "parameterCount",
+            "type": "U16LE"
+          }
+        ],
+        "repeat": {
+          "countFrom": "parameterCount",
+          "item": {
+            "type": "CSTRING",
+            "name": "parameterName"
+          }
+        },
+        "terminalField": {
+          "name": "codeSize",
+          "type": "U16LE"
+        },
+        "requireMetadataEnd": true,
+        "followingBody": {
+          "lengthFrom": "codeSize",
+          "outside": "ActionLength"
+        }
+      },
+      "recordBoundary": "3-byte action header + ActionLength metadata bytes + codeSize body bytes",
+      "introducedSwfVersion": 5,
+      "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0x9C",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0x9D",
+      "name": "If",
+      "status": "implemented",
+      "payload": [
+        "S16LE displacement"
+      ],
+      "payloadSchema": {
+        "fields": [
+          {
+            "name": "displacement",
+            "type": "S16LE"
+          }
+        ],
+        "exactLength": 2
+      },
+      "stack": [
+        "pop condition"
+      ],
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "dispatch_runtime_action",
+      "versionRules": "Adobe notes that SWF 4 ActionIf compares its condition to 0 rather than converting it to Boolean. RuffleTrace and Lightspark use numeric string coercion through SWF 6, then treat nonempty strings as true from SWF 7. NativeSwfRunner now uses this version split; malformed numeric strings remain false because zero in SWF 4 and NaN thereafter are both false in a conditional.",
+      "referenceBehavior": {
+        "adobe": "SWF v10, SWF 4 action model, pp. 83-84: condition conversion differs in SWF 4; the action has a signed 16-bit displacement.",
+        "ruffleTrace": "Pinned snapshot 99182b51 ActionIf calls AVM1 value truthiness with the SWF version; string truthiness numerically coerces through SWF 6 and uses nonempty-string semantics from SWF 7.",
+        "lightspark": "Pinned snapshot c24acca ActionIf calls AVM1toBool with the movie SWF version; strings are numerically coerced below version 7, otherwise tested for nonempty content.",
+        "jpexs": "FFDec snapshot cde1cc2 recognizes ActionIf as a signed-displacement action. Its reader mapping corroborates the operand width, not runtime condition semantics."
+      }
+    },
+    {
+      "code": "0x9E",
+      "name": "Call",
+      "status": "safely_bounded_ignored",
+      "payload": [],
+      "payloadSchema": {
+        "fields": [],
+        "exactLength": 0
+      },
+      "constraints": [
+        "ActionLength must be zero"
+      ],
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "runtimeDisposition": "stop_action_block_unsupported"
+    },
+    {
+      "code": "0x9F",
+      "name": "GotoFrame2",
+      "status": "implemented",
+      "payloadSchema": {
+        "fields": [
+          {
+            "name": "flags",
+            "type": "U8",
+            "bits": {
+              "play": 0,
+              "sceneBiasPresent": 1,
+              "reservedZero": "2-7"
+            }
+          },
+          {
+            "name": "sceneBias",
+            "type": "U16LE",
+            "when": "flags.sceneBiasPresent"
+          }
+        ],
+        "exactLength": {
+          "whenSceneBiasPresent": 3,
+          "otherwise": 1
+        }
+      },
+      "behavior": "pops the target frame; play flag controls whether the target plays; optional scene bias is added to the frame number",
+      "introducedSwfVersion": 4,
+      "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
+      "payload": "U8 flags; optional U16LE scene bias when flag bit 1 is set",
+      "runtimeDisposition": "dispatch_runtime_action"
+    },
+    {
+      "code": "0xA0",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xA1",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xA2",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xA3",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xA4",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xA5",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xA6",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xA7",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xA8",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xA9",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xAA",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xAB",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xAC",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xAD",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xAE",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xAF",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xB0",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xB1",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xB2",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xB3",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xB4",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xB5",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xB6",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xB7",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xB8",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xB9",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xBA",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xBB",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xBC",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xBD",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xBE",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xBF",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xC0",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xC1",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xC2",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xC3",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xC4",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xC5",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xC6",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xC7",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xC8",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xC9",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xCA",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xCB",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xCC",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xCD",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xCE",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xCF",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xD0",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xD1",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xD2",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xD3",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xD4",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xD5",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xD6",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xD7",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xD8",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xD9",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xDA",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xDB",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xDC",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xDD",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xDE",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xDF",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xE0",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xE1",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xE2",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xE3",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xE4",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xE5",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xE6",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xE7",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xE8",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xE9",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xEA",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xEB",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xEC",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xED",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xEE",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xEF",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xF0",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xF1",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xF2",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xF3",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xF4",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xF5",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xF6",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xF7",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xF8",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xF9",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xFA",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xFB",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xFC",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xFD",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xFE",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    },
+    {
+      "code": "0xFF",
+      "name": "Unassigned in Adobe/Ruffle standard catalog",
+      "status": "unknown",
+      "payload": "unknown action semantics",
+      "recordBoundary": "ActionLength U16LE bounds the outer record; action-specific or extension body semantics are unknown",
+      "unknownPolicy": "stop the current action block; do not infer semantics or any bytes outside the verified outer record",
+      "runtimeDisposition": "stop_action_block_unknown_semantics"
+    }
+  ],
+  "unknownPolicy": {
+    "unknownOpcode": "stop executing the current action block; only continue decoding when the record envelope and any nested body boundary are verified",
+    "statusVocabulary": [
+      "implemented",
+      "safely_bounded_ignored",
+      "unknown"
+    ]
+  },
+  "runtimeDispositionVocabulary": {
+    "dispatch_runtime_action": "an explicit Session runtime dispatch case exists; semantic compatibility may still be partial",
+    "terminates_during_action_decoding": "the decoder consumes End as the current action-block terminator",
+    "validate_then_ignore": "the payload is validated and the action has no runtime effect",
+    "stop_action_block_unsupported": "the opcode and boundary are known, but execution stops because semantics are not implemented",
+    "stop_action_block_unknown_semantics": "semantics are unknown; stop without inferring any payload beyond the verified outer record"
+  },
+  "inventory": {
+    "opcodeValues": 256,
+    "assignedStandardRuffle": 100,
+    "identifiedExtensions": 2,
+    "unassignedOrReserved": 153,
+    "note": "Unknown rows record only the verified outer action-record boundary. Some producers may define extensions; no extension size is guessed."
+  },
+  "references": {
+    "adobeSwfV10": "https://www.flashrealtime.com/content/dam/Adobe/en/devnet/swf/pdf/swf_file_format_spec_v10.pdf",
+    "adobeSwfV19": "https://open-flash.github.io/mirrors/swf-spec-19.pdf",
+    "ruffleTrace": "local RuffleTrace swf/src/avm1/read.rs and swf/src/avm1/opcode.rs",
+    "jpexs": "https://github.com/jindrapetrik/flacomdoc/blob/master/SWF_VERSION_DIFF.md",
+    "jpexsAuthoringRelease": "https://github.com/jindrapetrik/jpexs-decompiler/releases",
+    "jpexsFlashLiteSupport": "https://www.free-decompiler.com/flash/issues/2331-add-support-for-flash-lite-actionscript",
+    "flashLiteActionScript23": "https://manualzilla.com/doc/7447335/flash-lite-2.x-and-3.x-actionscript-language-reference"
+  }
+}

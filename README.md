@@ -9,6 +9,8 @@ cd ~/GithubProjects/NativeSwfRunner
 ./run.sh
 # Or start the original demonstration movie:
 ./run.sh tests/fixtures/native-demo.swf
+# Force AVM2 methods through the interpreter without native compilation:
+./run.sh -nocompile tests/fixtures/native-demo.swf
 ```
 
 `run.sh` uses the existing `fedora` Distrobox container, where the dependencies are installed. Paths supplied to the runner may be absolute. The game files under `/run/media/Spidey1980/Data/Games` are read without modification.
@@ -74,24 +76,46 @@ On this machine prefix those commands with `distrobox enter fedora --`.
 ### Podman runtime-directory workaround
 
 On this Bazzite/Atomic setup, Podman may report `Failed to obtain podman
-configuration: set sticky bit on /run/user/1000/libpod` because the per-user
-runtime tmpfs has been mounted read-only. From a host terminal, repair it before
-entering the container:
+configuration: set sticky bit on /run/user/1000/libpod`. Check the host runtime
+mount and directory modes before repairing them:
 
 ```bash
-findmnt -no OPTIONS /run/user/1000
-sudo mount -o remount,rw /run/user/1000
-sudo chmod 700 /run/user/1000
-sudo mkdir -p /run/user/1000/libpod
-sudo chmod 1700 /run/user/1000/libpod
-podman info
-distrobox enter fedora
+findmnt -no TARGET,SOURCE,FSTYPE,OPTIONS /run/user/1000
+stat -c '%A %a %U:%G %n' /run/user/1000 /run/user/1000/libpod
 ```
 
-The remount and permission commands must run on the host with `sudo`; running
-them inside the container, or using only an unprivileged `chmod`, cannot change
-the host runtime mount. The runtime directory is temporary and may need this
-repair again after reboot or a new user session.
+The verified host state is a read-write `tmpfs` mount for `/run/user/1000`,
+`/run/user/1000` at mode `700`, and `/run/user/1000/libpod` at mode `1700`, both
+owned by the user. Mode `1700` appears as `drwx-----T`; the uppercase `T` is
+expected because the sticky bit is set while others-execute is unset. If these
+values are correct and Podman still fails, save the error and these diagnostics
+while the failure is happening. Do not add a permanent mount override: the
+systemd-managed per-user runtime directory is temporary, and the `rw` mount
+option is already the expected state.
+
+If `findmnt` reports `ro`, run the host remount followed immediately by Fedora
+work as one command sequence. This sequence has worked without another
+authorization prompt, and the remount can revert with the user session:
+
+```bash
+sudo mount -o remount,rw /run/user/1000 && distrobox enter fedora --no-tty -- bash -lc 'cd /var/home/Spidey1980/GithubProjects/NativeSwfRunner && ninja -C build'
+```
+
+If the mount later flips back to `ro`, the user-local watcher attempts a
+read-write remount immediately and every tenth of a second, without printing output.
+Start it in a separate host Konsole and leave that terminal open while working:
+
+```bash
+sudo /var/home/Spidey1980/.local/bin/podman-runtime-rw-watch.sh
+```
+
+The watcher runs silently until stopped. Press `Ctrl+C` in that Konsole to stop
+it.
+
+If the mount is already `rw` but `libpod` is missing or not mode `1700`, repair
+the directory on the host with `sudo mkdir -p /run/user/1000/libpod` followed by
+`sudo chmod 1700 /run/user/1000/libpod`. Host mount and permission commands
+cannot be replaced with unprivileged commands inside Fedora.
 
 For just the lightweight library, without Qt or LLVM:
 
@@ -127,7 +151,13 @@ QT_QPA_PLATFORM=offscreen ./build/native-swf-runner --debug-frames 300 \
 ```
 
 `--benchmark path [frames]` remains available as an alias with a default of
-120 frames.
+120 frames. It reports elapsed `advance()` and render time separately, plus
+simulation ticks, validated AVM1 action-record dispatches, and interpreted ABC
+opcode dispatches (including nested SWF runtimes). The counters add a small
+conditional per executed action/opcode in benchmark mode and remain disabled in
+ordinary playback; native-compiled method instructions are not counted. Compare
+only benchmark runs with the same instrumentation and compile settings. Movie
+loading and initial nested-timeline setup occur before benchmark counters start.
 
 The worker protocol also accepts `{"command":"debug-state"}`. It returns a
 bounded digest plus scalar global/display-target properties, which is useful for

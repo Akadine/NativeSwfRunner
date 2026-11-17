@@ -10,13 +10,38 @@ namespace nsr {
 inline void fail(const QString &s) {
     throw std::runtime_error(s.toStdString());
 }
+
+/** Decode one bounded variable integer while retaining a slice-relative cursor. */
+inline uint32_t readVarint(const QByteArray &data, qsizetype base, qsizetype &pos,
+                           unsigned width = 30) {
+    uint32_t value = 0;
+    for (unsigned index = 0; index < 5; ++index) {
+        if (pos < 0 || pos >= data.size() - base)
+            fail("Truncated binary data at byte " + QString::number(pos));
+        const auto byte = uint8_t(data[base + pos++]);
+        if (index == 4 && (byte & (width == 30 ? 0xfc : 0xf0)))
+            fail("Oversized variable integer at byte " + QString::number(pos - 1));
+        value |= uint32_t(byte & 127) << (7 * index);
+        if (!(byte & 128))
+            return value;
+    }
+    fail("Invalid variable integer");
+    return 0;
+}
+
 struct Reader {
     QByteArray data;
     qsizetype pos = 0;
+    qsizetype base = 0;
     unsigned bit = 0;
-    explicit Reader(QByteArray d) : data(std::move(d)) {}
+    /** Create a reader at a backing-array offset while keeping pos slice-relative. */
+    explicit Reader(QByteArray d, qsizetype baseOffset = 0)
+        : data(std::move(d)), base(baseOffset) {
+        if (base < 0 || base > data.size())
+            fail("Invalid binary reader offset");
+    }
     qsizetype remaining() const {
-        return data.size() - pos;
+        return data.size() - base - pos;
     }
     void need(qsizetype n) const {
         if (n < 0 || n > remaining())
@@ -24,7 +49,7 @@ struct Reader {
     }
     uint8_t u8() {
         need(1);
-        return uint8_t(data[pos++]);
+        return uint8_t(data[base + pos++]);
     }
     uint16_t u16() {
         auto a = u8();
@@ -36,22 +61,12 @@ struct Reader {
     }
     QByteArray take(qsizetype n) {
         need(n);
-        auto d = data.mid(pos, n);
+        auto d = data.mid(base + pos, n);
         pos += n;
         return d;
     }
     uint32_t var(unsigned width = 30) {
-        uint32_t v = 0;
-        for (unsigned i = 0; i < 5; ++i) {
-            auto b = u8();
-            if (i == 4 && (b & (width == 30 ? 0xfc : 0xf0)))
-                fail("Oversized variable integer at byte " + QString::number(pos - 1));
-            v |= uint32_t(b & 127) << (7 * i);
-            if (!(b & 128))
-                return v;
-        }
-        fail("Invalid variable integer");
-        return 0;
+        return readVarint(data, base, pos, width);
     }
     uint32_t count() {
         auto n = var();
@@ -71,10 +86,10 @@ struct Reader {
         return QString::fromUtf8(take(n));
     }
     QString cstring() {
-        auto end = data.indexOf('\0', pos);
+        auto end = data.indexOf('\0', base + pos);
         if (end < 0)
             fail("Unterminated string");
-        auto s = QString::fromUtf8(take(end - pos));
+        auto s = QString::fromUtf8(take(end - base - pos));
         u8();
         return s;
     }
@@ -84,7 +99,7 @@ struct Reader {
         uint32_t v = 0;
         for (unsigned i = 0; i < n; ++i) {
             need(1);
-            v = (v << 1) | ((uint8_t(data[pos]) >> (7 - bit)) & 1);
+            v = (v << 1) | ((uint8_t(data[base + pos]) >> (7 - bit)) & 1);
             if (++bit == 8) {
                 bit = 0;
                 ++pos;
@@ -130,6 +145,28 @@ struct Reader {
         auto x = sb(n), y = sb(n);
         align();
         return {a, b, c, d, x / 20., y / 20.};
+    }
+};
+
+/**
+ * Read ABC variable-length operands without copying method code. The backing
+ * bytes must outlive the reader; interpreter method bodies satisfy that rule.
+ */
+struct VarintReader {
+    const QByteArray &data;
+    qsizetype base = 0;
+    qsizetype pos = 0;
+
+    explicit VarintReader(const QByteArray &bytes, qsizetype baseOffset = 0)
+        : data(bytes), base(baseOffset) {
+        if (base < 0 || base > data.size())
+            fail("Invalid binary reader offset");
+    }
+    VarintReader(QByteArray &&, qsizetype = 0) = delete;
+
+    /** Read one bounded U30 or U32 operand, preserving a relative cursor. */
+    uint32_t var(unsigned width = 30) {
+        return readVarint(data, base, pos, width);
     }
 };
 } // namespace nsr

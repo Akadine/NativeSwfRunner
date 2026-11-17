@@ -1,0 +1,158 @@
+{
+  "format": "NativeSwfRunner.avm1-schema",
+  "schemaVersion": 1,
+  "swfVersion": 7,
+  "inherits": "swf6.json",
+  "actions": [
+    {
+      "opcode": 42,
+      "name": "Throw",
+      "introducedVersion": 7,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "stop_action_block_unsupported",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 43,
+      "name": "CastOp",
+      "introducedVersion": 7,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "stop_action_block_unsupported",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 44,
+      "name": "ImplementsOp",
+      "introducedVersion": 7,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "stop_action_block_unsupported",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 105,
+      "name": "Extends",
+      "introducedVersion": 7,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "stop_action_block_unsupported",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 142,
+      "name": "DefineFunction2",
+      "introducedVersion": 7,
+      "operandSchema": "CSTRING functionName; U16LE parameterCount; U8 registerCount; U16LE packedFlags; repeat parameterCount times (U8 parameterRegister, CSTRING parameterName); U16LE codeSize; require payload end here; then codeSize body bytes follow ActionLength",
+      "operandShape": {
+        "kind": "extended-body",
+        "metadataFields": [
+          {
+            "name": "functionName",
+            "encoding": "cstring"
+          },
+          {
+            "name": "parameterCount",
+            "encoding": "u16le"
+          },
+          {
+            "name": "registerCount",
+            "encoding": "u8"
+          },
+          {
+            "name": "flags",
+            "encoding": "u16le"
+          },
+          {
+            "name": "parameters",
+            "encoding": "repeated",
+            "countFrom": "parameterCount",
+            "fields": [
+              {
+                "name": "register",
+                "encoding": "u8"
+              },
+              {
+                "name": "name",
+                "encoding": "cstring"
+              }
+            ]
+          },
+          {
+            "name": "codeSize",
+            "encoding": "u16le"
+          }
+        ],
+        "body": {
+          "lengthFrom": "codeSize",
+          "outsideActionLength": true
+        }
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "define-function2",
+      "available": true
+    },
+    {
+      "opcode": 143,
+      "name": "Try",
+      "introducedVersion": 7,
+      "operandSchema": "U8 flags; U16LE trySize; U16LE catchSize; U16LE finallySize; catch destination (U8 register if flags bit 0x04 is set, otherwise CSTRING); require payload end here; then trySize + catchSize + finallySize body bytes follow ActionLength",
+      "operandShape": {
+        "kind": "extended-body",
+        "metadataFields": [
+          {
+            "name": "flags",
+            "encoding": "u8"
+          },
+          {
+            "name": "trySize",
+            "encoding": "u16le"
+          },
+          {
+            "name": "catchSize",
+            "encoding": "u16le"
+          },
+          {
+            "name": "finallySize",
+            "encoding": "u16le"
+          },
+          {
+            "name": "catchDestination",
+            "encoding": "conditional",
+            "when": "flags & 0x04",
+            "then": "u8",
+            "otherwise": "cstring"
+          }
+        ],
+        "body": {
+          "lengthFields": [
+            "trySize",
+            "catchSize",
+            "finallySize"
+          ],
+          "outsideActionLength": true
+        }
+      },
+      "disposition": "stop_action_block_unsupported",
+      "recordLayout": "try",
+      "available": true
+    }
+  ]
+}

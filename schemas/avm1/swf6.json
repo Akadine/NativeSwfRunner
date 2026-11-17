@@ -1,0 +1,73 @@
+{
+  "format": "NativeSwfRunner.avm1-schema",
+  "schemaVersion": 1,
+  "swfVersion": 6,
+  "inherits": "swf5.json",
+  "actions": [
+    {
+      "opcode": 84,
+      "name": "InstanceOf",
+      "introducedVersion": 6,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "stop_action_block_unsupported",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 85,
+      "name": "Enumerate2",
+      "introducedVersion": 6,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 102,
+      "name": "StrictEquals",
+      "introducedVersion": 6,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 103,
+      "name": "Greater",
+      "introducedVersion": 6,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 104,
+      "name": "StringGreater",
+      "introducedVersion": 6,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    }
+  ]
+}

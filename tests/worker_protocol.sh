@@ -9,12 +9,16 @@ trap 'rm -f "$output"; rm -rf "$manifest_dir"' EXIT
 QT_QPA_PLATFORM=offscreen "$runner" --make-runnable "$fixture" "$manifest" >/dev/null
 run_worker() {
   printf '%s\n' \
+    '{"command":"negotiate","frames":"png-binary"}' \
     '{"command":"input","event":"key:A","pressed":true}' \
     '{"command":"input","event":"mouse","x":12,"y":7,"pressed":true,"modifiers":5}' \
     '{"command":"resize","width":800,"height":600}' \
     '{"command":"focus","focused":false}' \
     '{"command":"focus","focused":true}' \
     '{"command":"tick","seconds":0.01}' \
+    '{"command":"render"}' \
+    '{"command":"tick","seconds":0.01,"speed":10}' \
+    '{"command":"render"}' \
     '{"command":"unknown-command"}' \
     '{"command":"quit"}' |
     QT_QPA_PLATFORM=offscreen "$runner" --worker "$1"
@@ -29,6 +33,9 @@ grep -q '"type":"input-accepted"' "$output"
 grep -q '"type":"focus"' "$output"
 grep -q '"type":"resized"' "$output"
 grep -q '"type":"frame"' "$output"
+[ "$(grep -c '"type":"frame"' "$output")" -eq 6 ]
+grep -q '"simulationFrameSequence":"' "$output"
+grep -q '"tick":"3"' "$output"
 grep -q '"type":"error"' "$output"
 [ "$(grep -c '"type":"bye"' "$output")" -eq 2 ]
 [ "$(grep -c '"type":"ready"' "$output")" -eq 2 ]

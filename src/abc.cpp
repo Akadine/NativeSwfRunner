@@ -22,7 +22,7 @@ static void traits(Reader &r, bool &hasTraits, const std::vector<QString> *names
             trait.type = r.var();
             trait.value = r.var();
             if (trait.value)
-                r.u8();
+                trait.valueKind = r.u8();
             break;
         case 1:
         case 2:
@@ -240,7 +240,7 @@ Abc Abc::parse(const QByteArray &bytes, const QString &label) {
                 fail("Invalid exception range");
             b.handlers.push_back({from, to, target, type, name});
         }
-        traits(r, a.hasTraits, &a.names);
+        traits(r, a.hasTraits, &a.names, nullptr, &b.activationTraits);
         a.bodies.push_back(std::move(b));
     }
     if (r.remaining())

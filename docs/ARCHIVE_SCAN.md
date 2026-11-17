@@ -5,16 +5,44 @@ your own local corpus:
 
 ```bash
 python3 tools/scan_swf_corpus.py "SWF GAMES" \
-  --runner build/native-swf-runner --jobs 16 --timeout 5 \
-  --format tsv --output /tmp/nsr-archive.tsv
+  --runner build/native-swf-runner --jobs 16 --timeout 5 --exclude-avm2-titles \
+  --format tsv --output debug-tmp/nsr-archive.tsv
 ```
 
+`--exclude-avm2-titles` skips SWFs under these exact directory names:
+`Bubble Tanks`, `Armor Games`, and `100 Latest-Swf-Games_dec-2011(387mb)`.
+`SWF GAMES 2` remains included because it contains the current SWF3 AVM1 target
+`17.swf`. Omit the switch for a full archive baseline or final scan.
+
+The 2026-11-12 filtered five-second scan inspected 757 SWFs: 734 were
+`Parsable: yes`, 22 were `Parsable: no`, and one timed out. The pre-Function2
+report is `debug-tmp/nsr-swf-corpus-newobject.json`; it recorded 107
+unsupported-action diagnostics across 54 movies, led by `0x8E DefineFunction2`
+(54). After implementing the zero-preload/suppress-flags subset of DefineFunction2,
+the scan found 46 diagnostics across 33 movies (757 inspected; 732 parsable,
+22 not parsable, 3 timeouts); see `debug-tmp/nsr-swf-corpus-function2.json`.
+After implementing `StopSounds`, the scan found 37 diagnostics across 24
+movies. After correcting the `DefineFunction2` flag masks, the refreshed 1.5-second
+scan found 26 diagnostics across 21 movies (757 inspected; 725 `Parsable: yes`,
+22 `Parsable: no`, 10 timeouts). The most frequent stops were `0x24 CloneSprite`
+(11), `0x26 Trace` (6), `0x27 StartDrag` (5), and `0x60 BitAnd` (2). After
+implementing `Trace`, the latest 1.5-second scan found 20 diagnostics across 17
+movies (757 inspected; 726 `Parsable: yes`, 22 `Parsable: no`, 9 timeouts).
+Remaining stops are `0x24 CloneSprite` (11), `0x27 StartDrag` (5), `0x60 BitAnd`
+(2), `0x25 RemoveSprite` (1), and `0x62 BitXor` (1). `Trace`,
+`DefineFunction2`, `StopSounds`, and `SetTarget2` are no longer observed as
+unsupported stops. The latest report is `debug-tmp/nsr-swf-corpus-trace.json`;
+the prior report is `debug-tmp/nsr-swf-corpus-f2-flags.json`. `StringAdd` and
+the supported user-defined `NewObject` path also remain absent from unsupported
+stops. All observed codes have catalog entries; this is an execution coverage
+list, not evidence of unknown operand widths. Timeout counts vary between runs.
+
 The 5-second bound is the standard comparison profile. For the final capstone
-scan, use the same command with `--timeout 15` (or `--timeout 20`) and allow a
-longer wall-clock window so unusually slow movies can finish parsing.
+scan, omit `--exclude-avm2-titles` and use `--timeout 15` (or `--timeout 20`);
+allow a longer wall-clock window so unusually slow movies can finish parsing.
 
 The scanner recursively finds `.swf` files, runs `--inspect` in an offscreen
-process, applies a per-file timeout, and reports `playable`, `timeline-only`,
+process, applies a per-file timeout, and reports parsability, capability,
 `inspect-error`, or `timeout` without copying or modifying source files.
 
 The latest local snapshot contains 4,589 SWFs:
@@ -70,6 +98,14 @@ probes remain common in the external archive.
 Counts vary with timeout and worker scheduling. These figures are a compatibility
 baseline, not a claim that the archive is legally redistributable or that
 `playable` means fully interactive. Re-run the scan after runtime changes.
+
+The 2026-11-12 focused AVM1 scan used `--exclude-avm2-titles`, a 1.5-second
+per-file bound, and 16 workers: 757 inspected, 725 parsable, 22 not parsable,
+and 10 timeouts. It reported 26 unsupported-action diagnostics across 21
+movies, led by CloneSprite (11), Trace (6), StartDrag (5), and BitAnd (2).
+DefineFunction2, StopSounds, and SetTarget2 were absent as unsupported stops.
+The report is kept locally at
+`debug-tmp/nsr-swf-corpus-f2-flags.json`; it is not a checked-in archive.
 
 A current 120-file symlinked sample produced 37 playable, 14 timeline-only,
 27 inspect-error, and 42 timeout results. The sample no longer reported the

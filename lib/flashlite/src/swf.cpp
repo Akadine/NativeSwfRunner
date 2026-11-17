@@ -43,9 +43,12 @@ Swf Swf::parse(std::span<const uint8_t> bytes) {
     Swf s;
     s.version = bytes[3];
     if (bytes[0] == 'F') {
-        if (bytes.size() != size)
+        if (bytes.size() < size)
             throw std::runtime_error("SWF length mismatch");
-        s.body.assign(bytes.begin() + 8, bytes.end());
+        // The declared file length bounds the SWF. Some producers append
+        // unrelated bytes after an FWS movie; those bytes are outside the
+        // container and must not be parsed as additional tags.
+        s.body.assign(bytes.begin() + 8, bytes.begin() + size);
     } else if (bytes[0] == 'C' || bytes[0] == 'Z')
         s.body = decode(bytes.subspan(8), size - 8, bytes[0] == 'Z');
     else

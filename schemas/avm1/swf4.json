@@ -1,0 +1,672 @@
+{
+  "format": "NativeSwfRunner.avm1-schema",
+  "schemaVersion": 1,
+  "swfVersion": 4,
+  "inherits": "swf3.json",
+  "actions": [
+    {
+      "opcode": 10,
+      "name": "Add",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 11,
+      "name": "Subtract",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 12,
+      "name": "Multiply",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 13,
+      "name": "Divide",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 14,
+      "name": "Equals",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 15,
+      "name": "Less",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 16,
+      "name": "And",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 17,
+      "name": "Or",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 18,
+      "name": "Not",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 19,
+      "name": "StringEquals",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 20,
+      "name": "StringLength",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 21,
+      "name": "StringExtract",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 23,
+      "name": "Pop",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 24,
+      "name": "ToInteger",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 28,
+      "name": "GetVariable",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 29,
+      "name": "SetVariable",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 32,
+      "name": "SetTarget2",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 33,
+      "name": "StringAdd",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 34,
+      "name": "GetProperty",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 35,
+      "name": "SetProperty",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 36,
+      "name": "CloneSprite",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "stop_action_block_unsupported",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 37,
+      "name": "RemoveSprite",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "stop_action_block_unsupported",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 38,
+      "name": "Trace",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 39,
+      "name": "StartDrag",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 40,
+      "name": "EndDrag",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 41,
+      "name": "StringLess",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 48,
+      "name": "RandomNumber",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 49,
+      "name": "MBStringLength",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 50,
+      "name": "CharToAscii",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "stop_action_block_unsupported",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 51,
+      "name": "AsciiToChar",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "stop_action_block_unsupported",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 52,
+      "name": "GetTime",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 53,
+      "name": "MBStringExtract",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 54,
+      "name": "MBCharToAscii",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "stop_action_block_unsupported",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 55,
+      "name": "MBAsciiToChar",
+      "introducedVersion": 4,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "stop_action_block_unsupported",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 141,
+      "name": "WaitForFrame2",
+      "introducedVersion": 4,
+      "operandSchema": [
+        "U8 skipCount"
+      ],
+      "operandShape": {
+        "kind": "fixed",
+        "fields": [
+          {
+            "name": "skipCount",
+            "encoding": "u8"
+          }
+        ]
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 150,
+      "name": "Push",
+      "introducedVersion": 4,
+      "operandSchema": "repeated (U8 type, type-specific value) through ActionLength: 0 CSTRING; 1 FLOAT32; 2/3 no bytes; 4 U8 register; 5 U8 boolean; 6 SWF_DOUBLE; 7 UI32 integer; 8 U8 constant index; 9 U16 constant index.",
+      "operandShape": {
+        "kind": "tagged-sequence",
+        "tagEncoding": "u8",
+        "sequenceEndsAt": "ActionLength",
+        "variants": [
+          {
+            "tag": 0,
+            "introducedVersion": 4,
+            "fields": [
+              {
+                "name": "value",
+                "encoding": "cstring"
+              }
+            ]
+          },
+          {
+            "tag": 1,
+            "introducedVersion": 4,
+            "fields": [
+              {
+                "name": "value",
+                "encoding": "float32le"
+              }
+            ]
+          },
+          {
+            "tag": 2,
+            "introducedVersion": 5,
+            "fields": []
+          },
+          {
+            "tag": 3,
+            "introducedVersion": 5,
+            "fields": []
+          },
+          {
+            "tag": 4,
+            "introducedVersion": 5,
+            "fields": [
+              {
+                "name": "register",
+                "encoding": "u8"
+              }
+            ]
+          },
+          {
+            "tag": 5,
+            "introducedVersion": 5,
+            "fields": [
+              {
+                "name": "value",
+                "encoding": "u8-boolean"
+              }
+            ]
+          },
+          {
+            "tag": 6,
+            "introducedVersion": 5,
+            "fields": [
+              {
+                "name": "value",
+                "encoding": "swf-double"
+              }
+            ]
+          },
+          {
+            "tag": 7,
+            "introducedVersion": 5,
+            "fields": [
+              {
+                "name": "value",
+                "encoding": "s32le"
+              }
+            ]
+          },
+          {
+            "tag": 8,
+            "introducedVersion": 5,
+            "fields": [
+              {
+                "name": "constantIndex",
+                "encoding": "u8"
+              }
+            ]
+          },
+          {
+            "tag": 9,
+            "introducedVersion": 5,
+            "fields": [
+              {
+                "name": "constantIndex",
+                "encoding": "u16le"
+              }
+            ]
+          }
+        ]
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 153,
+      "name": "Jump",
+      "introducedVersion": 4,
+      "operandSchema": [
+        "S16LE displacement"
+      ],
+      "operandShape": {
+        "kind": "fixed",
+        "fields": [
+          {
+            "name": "displacement",
+            "encoding": "s16le"
+          }
+        ]
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 154,
+      "name": "GetURL2",
+      "introducedVersion": 4,
+      "operandSchema": [
+        "U8 flags"
+      ],
+      "operandShape": {
+        "kind": "fixed",
+        "fields": [
+          {
+            "name": "flags",
+            "encoding": "u8"
+          }
+        ]
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 157,
+      "name": "If",
+      "introducedVersion": 4,
+      "operandSchema": [
+        "S16LE displacement"
+      ],
+      "operandShape": {
+        "kind": "fixed",
+        "fields": [
+          {
+            "name": "displacement",
+            "encoding": "s16le"
+          }
+        ]
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 158,
+      "name": "Call",
+      "introducedVersion": 4,
+      "operandSchema": [],
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "stop_action_block_unsupported",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 159,
+      "name": "GotoFrame2",
+      "introducedVersion": 4,
+      "operandSchema": "U8 flags; optional U16LE scene bias when flag bit 1 is set",
+      "operandShape": {
+        "kind": "conditional",
+        "fields": [
+          {
+            "name": "flags",
+            "encoding": "u8"
+          },
+          {
+            "name": "sceneBias",
+            "encoding": "u16le",
+            "when": "flags & 0x02"
+          }
+        ]
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard",
+      "available": true
+    }
+  ]
+}

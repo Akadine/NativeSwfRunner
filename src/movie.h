@@ -1,7 +1,10 @@
 #pragma once
 #include "abc.h"
+#include "avm1_schema.h"
 #include "text_editor.h"
+#include "vm_instruction.h"
 #include <QBrush>
+#include <QColor>
 #include <QHash>
 #include <QImage>
 #include <QJsonObject>
@@ -12,6 +15,9 @@
 #include <QSet>
 #include <QVector3D>
 #include <flashlite/swf.h>
+#include <array>
+#include <cstdint>
+#include <memory>
 #include <optional>
 namespace nsr {
 struct Fill {
@@ -28,7 +34,101 @@ struct Layer {
 };
 struct Shape {
     QRectF bounds;
+    Qt::FillRule fillRule = Qt::OddEvenFill;
     std::vector<Layer> layers;
+};
+struct TextGlyph {
+    uint16_t index = 0;
+    int advance = 0; // authored twips
+};
+struct TextRun {
+    uint16_t fontId = 0;
+    uint16_t fontHeight = 0; // authored twips
+    QColor color{230, 210, 255};
+    QPointF offset; // display pixels, relative to the TextMatrix
+    QVector<TextGlyph> glyphs;
+    QString text;
+};
+struct StaticText {
+    QRectF bounds;
+    QTransform matrix;
+    QVector<TextRun> runs;
+};
+struct TextRenderCommand {
+    QPainterPath glyphs; // object-local coordinates, ready for the display transform
+    QColor color;
+};
+struct SoundEnvelopePoint {
+    uint32_t position44 = 0;
+    uint16_t leftLevel = 0;
+    uint16_t rightLevel = 0;
+};
+struct SoundInfo {
+    bool syncStop = false;
+    bool syncNoMultiple = false;
+    std::optional<uint32_t> inPoint;
+    std::optional<uint32_t> outPoint;
+    std::optional<uint16_t> loopCount;
+    QVector<SoundEnvelopePoint> envelope;
+};
+struct TimelineSoundCue {
+    uint16_t soundId = 0;
+    SoundInfo info;
+};
+struct EditableTextLayout {
+    uint8_t alignment = 0;
+    uint16_t leftMargin = 0; // authored twips
+    uint16_t rightMargin = 0; // authored twips
+    int16_t indent = 0; // authored twips; signed in producer output
+    int16_t leading = 0; // authored twips
+};
+/** Precomputed front-end validation result for one decoded action record. */
+enum class Avm1RecordValidation : uint8_t {
+    Unchecked,
+    Valid,
+    UnknownAction,
+    Unavailable,
+    InvalidOperands,
+};
+/** Decoded AVM1 action record plus validated source and canonical VM metadata. */
+struct ActionRecord {
+    uint8_t opcode = 0;
+    QByteArray payload;
+    uint32_t offset = 0;
+    // Preserve the authoring SWF's version for version-gated AVM1 operands,
+    // including actions originating in loaded child movies.
+    uint8_t swfVersion = 0;
+    Avm1ActionDisposition disposition = Avm1ActionDisposition::Unknown;
+    bool schemaDefined = false;
+    bool available = false;
+    bool schemaApplied = false;
+    bool operandsValid = true;
+    /** Canonical VM operation and source location used after dialect validation. */
+    VmInstruction vmInstruction;
+    Avm1RecordValidation validation = Avm1RecordValidation::Unchecked;
+};
+/** Immutable decoded AVM1 action block shared across repeated timeline entries. */
+struct Avm1Program {
+    uint8_t swfVersion = 0;
+    /** Original block bytes used to verify compact cache-key matches. */
+    QByteArray sourceBytes;
+    QVector<ActionRecord> instructions;
+};
+struct ClipActionSet {
+    uint32_t eventFlags = 0;
+    int keyCode = -1;
+    // Button2 producers occasionally use aliases or retain transition bits
+    // that are not represented by the session's semantic masks. Preserve the
+    // original condition so dispatch can make a lossless decision.
+    uint16_t conditionFlags = 0;
+    QVector<ActionRecord> records;
+};
+struct MorphPath {
+    uint32_t fillStyle = 0;
+    uint32_t lineStyle = 0;
+    bool strokeOnly = false;
+    QVector<QPointF> start;
+    QVector<QPointF> end;
 };
 struct Placement {
     uint16_t id = 0;
@@ -41,15 +141,16 @@ struct Placement {
     QString instanceName;
     bool image = false;
     bool cacheAsBitmap = false;
-    bool surface = false;
     bool visible = true;
+    std::optional<QColor> opaqueBackground;
     uint8_t filterCount = 0;
     QByteArray filterData;
     uint16_t clipDepth = 0;
-    double morphRatio = 0;
+    std::optional<double> morphRatio;
     QVector3D colorMul{1, 1, 1};
     QVector3D colorAdd{0, 0, 0};
     uint64_t birth = 0;
+    QVector<ClipActionSet> clipActions;
 };
 inline QString timelineInstanceKey(const QString &parentPath, uint16_t depth,
                                    const Placement &placement) {
@@ -62,12 +163,14 @@ struct TimelineRenderOverride {
     std::optional<QTransform> matrix;
     std::optional<double> alpha;
     std::optional<bool> visible;
+    std::optional<QString> text;
 };
 struct RuntimeRenderItem {
     uint16_t characterId = 0;
     uint64_t frame = 0;
     QTransform matrix;
     double alpha = 1.;
+    QString instanceName;
 };
 struct ButtonRecord {
     uint8_t stateFlags = 0;
@@ -79,19 +182,34 @@ struct ButtonRecord {
 using Frame = QMap<uint16_t, Placement>;
 struct Timeline {
     std::vector<Frame> frames;
+    QMap<uint64_t, QVector<TimelineSoundCue>> frameSounds;
     QMap<uint64_t, QString> labels;
     QMap<uint64_t, QColor> backgroundFrames;
     QSet<uint64_t> anchors;
-    QMap<uint64_t, QByteArray> frameScripts;
-    std::optional<uint64_t> frameForLabel(const QString &label) const;
+    QMap<uint64_t, QVector<QByteArray>> frameScripts;
+    std::optional<uint16_t> streamSoundIndex;
+    std::optional<uint64_t> frameForLabel(const QString &label,
+                                          bool caseInsensitive = false) const;
+};
+struct Scene {
+    QString name;
+    uint32_t offset = 0;
 };
 struct Sound {
     QByteArray data;
     QString format;
     uint32_t samples = 0;
+    uint16_t streamSampleCount = 0;
     double rate = 0;
     uint8_t channels = 1;
     uint8_t bits = 8;
+    int16_t latencySeek = 0;
+    struct StreamBlock {
+        uint16_t sampleCount = 0;
+        int16_t seekSamples = 0;
+        QByteArray data;
+    };
+    QVector<StreamBlock> streamBlocks;
 };
 struct VideoStream {
     uint16_t id = 0;
@@ -113,20 +231,6 @@ struct MorphLineStyle {
     QColor startColor;
     QColor endColor;
 };
-struct ActionRecord {
-    uint8_t opcode = 0;
-    QByteArray payload;
-    uint32_t offset = 0;
-};
-struct ClipActionSet {
-    uint32_t eventFlags = 0;
-    int keyCode = -1;
-    // Button2 producers occasionally use aliases or retain transition bits
-    // that are not represented by the session's semantic masks. Preserve the
-    // original condition so dispatch can make a lossless decision.
-    uint16_t conditionFlags = 0;
-    QVector<ActionRecord> records;
-};
 struct Asset {
     uint16_t id;
     QString kind;
@@ -134,9 +238,14 @@ struct Asset {
 };
 struct Movie {
     static constexpr qsizetype kDegradedRecoveryBytes = 256 * 1024;
-    static QVector<ActionRecord> decodeActionRecords(const QByteArray &bytes);
+    static QVector<ActionRecord> decodeActionRecords(const QByteArray &bytes,
+                                                     uint8_t swfVersion = 0);
+    /** Resolve one immutable AVM1 action block and reuse it across frame entries. */
+    std::shared_ptr<const Avm1Program> avm1Program(const QByteArray &bytes,
+                                                  uint8_t swfVersion = 0) const;
     void resolveStaticTextGlyphs();
     unsigned missingTextGlyphCount(uint16_t textId) const;
+    QVector<TextRenderCommand> buildTextCommands(uint16_t textId) const;
     bool applyEditableKey(int key, int modifiers = 0);
     bool applyEditableText(const QString &value);
     QString takeEditableSubmission();
@@ -150,6 +259,7 @@ struct Movie {
     QString path;
     QByteArray hash;
     flashlite::Swf swf;
+    bool actionScript3 = false;
     QMap<uint16_t, Shape> shapes;
     QMap<uint16_t, QImage> images;
     QMap<uint16_t, QByteArray> binaryData;
@@ -160,6 +270,18 @@ struct Movie {
     QByteArray jpegTables;
     QMap<uint16_t, QRectF> scalingGrids;
     QMap<uint16_t, Timeline> sprites;
+    // Sessions access each Movie on one execution thread. The immutable program
+    // values keep repeated frame-script entries off the byte decoder hot path.
+    // Retention is bounded because movies can contain many unique action blocks.
+    mutable QHash<QByteArray, std::shared_ptr<const Avm1Program>> avm1Programs;
+    mutable qsizetype avm1ProgramCacheBytes = 0;
+    // Repeated access to a shared frame-script QByteArray can bypass whole-block hashing.
+    struct Avm1ProgramHotEntry {
+        const char *sourceData = nullptr;
+        uint8_t swfVersion = 0;
+        std::shared_ptr<const Avm1Program> program;
+    };
+    mutable std::array<Avm1ProgramHotEntry, 16> avm1ProgramHotCache{};
     QMap<uint16_t, Sound> sounds;
     QMap<uint16_t, VideoStream> videoStreams;
     QMap<uint16_t, QVector<QByteArray>> videoFrames;
@@ -168,15 +290,21 @@ struct Movie {
     QVector<Sound> streamSounds;
     QMap<uint16_t, QString> textAssets;
     QMap<uint16_t, QString> textContent;
+    QMap<uint16_t, StaticText> staticTexts;
     QSet<uint16_t> editableTextAssets;
     QMap<uint16_t, QRectF> editableTextBounds;
+    QMap<uint16_t, EditableTextLayout> editableTextLayouts;
+    QMap<uint16_t, bool> editableTextBorders;
     QMap<uint16_t, bool> editableTextMultiline;
     QMap<uint16_t, bool> editableTextReadOnly;
     QMap<uint16_t, bool> editableTextPassword;
     QMap<uint16_t, int> editableTextMaxLength;
+    QMap<uint16_t, QString> editableTextVariables;
     QMap<uint16_t, TextEditor> editableTextEditors;
     mutable uint16_t editableTextTarget = 0;
     QMap<uint16_t, QString> fontNames;
+    QMap<uint16_t, bool> fontBold;
+    QMap<uint16_t, bool> fontItalic;
     QMap<uint16_t, QByteArray> fontAlignZones;
     QMap<uint16_t, QByteArray> font4Data;
     QMap<uint16_t, QByteArray> textSettings;
@@ -187,6 +315,7 @@ struct Movie {
     QByteArray debugId;
     QMap<uint16_t, QVector<uint16_t>> fontGlyphCodes;
     QMap<uint16_t, QVector<QPainterPath>> fontGlyphPaths;
+    QMap<uint16_t, double> fontGlyphEmScales;
     QMap<uint16_t, QVector<uint16_t>> textGlyphs;
     QMap<uint16_t, QVector<int>> textAdvances;
     QMap<uint16_t, QColor> textColors;
@@ -202,12 +331,13 @@ struct Movie {
     // DefineButtonSound maps the four button state transitions to sound
     // character IDs. SoundInfo timing/envelope fields are retained by the
     // timeline/audio layer when it is available.
-    QMap<uint16_t, QVector<uint16_t>> buttonSounds;
+    QMap<uint16_t, QVector<TimelineSoundCue>> buttonSounds;
     QMap<uint16_t, QVector<ActionRecord>> clipActionRecords;
     QMap<uint16_t, QVector<ClipActionSet>> clipActionSets;
     QMap<uint16_t, double> morphRatios;
     QMap<uint16_t, QPair<QRectF, QRectF>> morphBounds;
     QMap<uint16_t, QPair<QVector<QPointF>, QVector<QPointF>>> morphEdges;
+    QMap<uint16_t, QVector<MorphPath>> morphPaths;
     QMap<uint16_t, QPair<QVector<uint32_t>, QVector<uint32_t>>> morphEdgeStyles;
     QMap<uint16_t, QPair<QVector<QColor>, QVector<QColor>>> morphFillPalettes;
     QMap<uint16_t, QPair<QColor, QColor>> morphFillColors;
@@ -216,9 +346,10 @@ struct Movie {
     QMap<uint16_t, MorphLineStyle> morphLineStyles;
     QSet<uint16_t> placeholders;
     Timeline timeline;
+    QVector<Scene> scenes;
     QMap<uint64_t, QString> frameLabels;
     QSet<uint64_t> frameAnchors;
-    QMap<uint64_t, QByteArray> frameScripts;
+    QMap<uint64_t, QVector<QByteArray>> frameScripts;
     // DoInitAction records are keyed by their target sprite. They execute
     // once when the movie is opened, before frame input is delivered.
     QMap<uint16_t, QByteArray> initActions;
@@ -232,10 +363,6 @@ struct Movie {
     // local resources without treating the tag as unsupported.
     QMap<uint16_t, QString> exports;
     QMap<QString, QMap<uint16_t, QString>> imports;
-    // StartSound records are timeline metadata; the runtime can consume these
-    // at frame dispatch time while the parser remains independent of audio
-    // backends.
-    QMap<uint64_t, QVector<uint16_t>> frameSounds;
     QColor background = Qt::white;
     QMap<uint64_t, QColor> backgroundFrames;
     bool scripts = false, complete = true;
@@ -244,7 +371,8 @@ struct Movie {
     static std::unique_ptr<Movie> loadBytes(const QByteArray &bytes, QString virtualPath = {});
     QImage render(uint64_t tick, QSize size, int asset = -1,
                   const QHash<QString, TimelineRenderOverride> *frameOverrides = nullptr,
-                  const QVector<RuntimeRenderItem> &runtimeItems = {}) const;
+                  const QVector<RuntimeRenderItem> &runtimeItems = {},
+                  bool transparentBackground = false) const;
     // Resolve a decoded button state without coupling display/input code to
     // SWF record layout. State masks use up=1, over=2, down=4.
     uint16_t buttonStateCharacter(uint16_t buttonId, uint8_t stateMask) const;
@@ -252,14 +380,23 @@ struct Movie {
     void setButtonVisualState(uint16_t buttonId, uint8_t stateMask) const;
     uint8_t buttonVisualState(uint16_t buttonId) const { return buttonVisualStates.value(buttonId, 1); }
     void setAllButtonVisualStates(uint8_t stateMask) const;
-    uint16_t buttonAtPoint(uint64_t tick, QPointF point, QSize size) const;
+    /** Advance animated MovieClips embedded in the currently visible button state. */
+    void advanceButtonVisualStates() const;
+    uint16_t buttonAtPoint(
+        uint64_t tick, QPointF point, QSize size,
+        const QHash<QString, TimelineRenderOverride> *frameOverrides = nullptr,
+        bool traceInput = false, QString *parentInstancePath = nullptr) const;
+    QVector<ClipActionSet> clipActionsAtPoint(uint64_t tick, QPointF point, QSize size) const;
     QRectF characterBounds(uint16_t id, uint64_t tick = 0) const;
+    bool characterContains(uint16_t id, uint64_t tick, QPointF point,
+                          unsigned recursion = 0) const;
     QVector<QByteArray> frameScriptsAt(uint64_t frame) const;
     std::optional<uint64_t> frameForLabel(const QString &label) const;
     void drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recursion = 0,
                        QVector3D colorMul = {1, 1, 1}, QVector3D colorAdd = {0, 0, 0},
                        const QHash<QString, TimelineRenderOverride> *frameOverrides = nullptr,
-                       const QString &instancePath = {}) const;
+                       const QString &instancePath = {},
+                       std::optional<double> morphRatio = {}) const;
     void drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned recursion = 0,
                       QVector3D colorMul = {1, 1, 1}, QVector3D colorAdd = {0, 0, 0},
                       const QHash<QString, TimelineRenderOverride> *frameOverrides = nullptr,
@@ -278,6 +415,7 @@ struct Movie {
     mutable unsigned renderBudget = 0;
     mutable QHash<quint64, QImage> placementBitmapCache;
     mutable QHash<uint16_t, uint8_t> buttonVisualStates;
+    mutable QHash<uint16_t, uint64_t> buttonVisualFrameTicks;
     mutable QByteArray placementCacheSourceHash;
     mutable QSize placementCacheSize;
     void claim(uint16_t id) {

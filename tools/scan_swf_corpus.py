@@ -95,6 +95,8 @@ def main() -> int:
     parser.add_argument("--timeout", type=float, default=5.0,
                         help="per-SWF inspection timeout in seconds (default: 5)")
     parser.add_argument("--jobs", type=int, default=4, help="parallel inspections (default: 4)")
+    parser.add_argument("--exclude-avm2-titles", action="store_true",
+                        help="exclude SWFs beneath the designated AVM2-title archive directories")
     parser.add_argument("--format", choices=("tsv", "json"), default="tsv")
     parser.add_argument("--output", type=Path, help="write the report here instead of stdout")
     args = parser.parse_args()
@@ -106,9 +108,24 @@ def main() -> int:
     if args.jobs < 1:
         parser.error("--jobs must be positive")
 
-    files = sorted(
-        path for path in args.root.rglob("*") if path.is_file() and path.suffix.lower() == ".swf"
-    )
+    excluded_avm2_title_directories = {
+        "bubble tanks",
+        "armor games",
+        "100 latest-swf-games_dec-2011(387mb)",
+    }
+
+    def included_swf(path: Path) -> bool:
+        if not path.is_file() or path.suffix.lower() != ".swf":
+            return False
+        if not args.exclude_avm2_titles:
+            return True
+        if args.root.name.casefold() in excluded_avm2_title_directories:
+            return False
+        relative_directories = path.relative_to(args.root).parts[:-1]
+        return not any(part.casefold() in excluded_avm2_title_directories
+                       for part in relative_directories)
+
+    files = sorted(path for path in args.root.rglob("*") if included_swf(path))
     total = len(files)
     # JSON reports retain first-opcode timings. Reusing them on a later scan
     # gives each known SWF its own load budget instead of paying the global

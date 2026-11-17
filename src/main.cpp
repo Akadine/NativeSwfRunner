@@ -5,6 +5,7 @@
 #include "library.h"
 #include "logger.h"
 #include "runnable.h"
+#include "runtime_audio_mixer.h"
 #include "session.h"
 #include "worker.h"
 #include "worker_client.h"
@@ -21,6 +22,7 @@
 #include <QDockWidget>
 #include <QDragEnterEvent>
 #include <QDropEvent>
+#include <QEvent>
 #include <QElapsedTimer>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -38,10 +40,16 @@
 #include <QTimer>
 #include <QToolBar>
 #include <QTreeWidget>
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
 #include <QVBoxLayout>
 #include <iostream>
 #include <map>
+#include <memory>
 using namespace nsr;
+enum class RunnerState { Idle = 0, Running = 1, Paused = 2 };
 static QUrl audioSourceUrl(const QString &format, const QString &prefix) {
     const auto suffix = format == "MP3" ? "mp3" : format == "WAV" || format == "ADPCM" ? "wav" :
                         format == "FLAC" ? "flac" : format == "MIDI" ? "mid" :
@@ -50,6 +58,7 @@ static QUrl audioSourceUrl(const QString &format, const QString &prefix) {
 }
 class Window : public QMainWindow {
     Session session;
+    bool compileNative = true;
     SwfLibrary library{QDir::currentPath(), QCoreApplication::applicationDirPath()};
     QtDisplaySurface *canvas = new QtDisplaySurface;
     QLabel *banner = new QLabel;
@@ -58,40 +67,91 @@ class Window : public QMainWindow {
     QPlainTextEdit *log = new QPlainTextEdit;
     QTimer timer;
     QElapsedTimer clock;
-    QAction *play = nullptr, *step = nullptr, *save = nullptr, *restart = nullptr,
-            *closeFile = nullptr, *preview = nullptr;
+    QAction *play = nullptr, *save = nullptr, *restart = nullptr,
+            *closeFile = nullptr, *preview = nullptr, *fullScreen = nullptr;
     int selected = -1;
     bool previewing = false;
+    bool canvasWantsFocus = true;
+    RunnerState runnerState = RunnerState::Idle;
     QMediaPlayer player;
     QAudioOutput audio;
+    std::unique_ptr<RuntimeAudioMixer> runtimeMixer;
     QBuffer audioBuffer;
     QVector<QMediaPlayer *> previewChannels;
     QVector<QAudioOutput *> previewOutputs;
     QVector<QBuffer *> previewBuffers;
     QHash<int, QVector<QMediaPlayer *>> runtimeChannels;
+    QHash<int, QVector<QMediaPlayer *>> runtimeStreamChannels;
+    QHash<int, QVector<QMediaPlayer *>> runtimePreloadedChannels;
     WorkerClient worker;
     GameArtifactManager artifacts;
     QImage workerFrame;
+    bool workerFrameReady = false;
+    bool workerMouseMovePending = false;
+    int workerMouseX = 0;
+    int workerMouseY = 0;
+
+    void flushWorkerMouseMove() {
+        if (!workerMouseMovePending)
+            return;
+        if (!worker.running() || previewing) {
+            workerMouseMovePending = false;
+            return;
+        }
+        workerMouseMovePending = false;
+        worker.send({{"command", "input"}, {"event", "mousemove"},
+                     {"x", workerMouseX}, {"y", workerMouseY}, {"pressed", false}});
+    }
+
+    void restoreCanvasFocus() {
+        if (!isActiveWindow() || !canvas)
+            return;
+        canvasWantsFocus = true;
+        canvas->setFocus(Qt::ActiveWindowFocusReason);
+        session.setFocus(true);
+        if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+            Logger::global().scoped("input.focus")
+                .debug("canvas focus restored on window activation");
+    }
+
+    void pauseForFocusLoss() {
+        if (!session.movie || !session.playable || runnerState != RunnerState::Running)
+            return;
+        runnerState = RunnerState::Paused;
+        clock.invalidate();
+        session.pause();
+        refresh();
+    }
+
+  protected:
+    void changeEvent(QEvent *event) override {
+        QMainWindow::changeEvent(event);
+        if (event->type() == QEvent::WindowActivate)
+            QTimer::singleShot(0, this, [this] { restoreCanvasFocus(); });
+        else if (event->type() == QEvent::WindowStateChange && fullScreen)
+            fullScreen->setChecked(isFullScreen());
+        else if (event->type() == QEvent::WindowDeactivate) {
+            canvasWantsFocus = false;
+            session.setFocus(false);
+            worker.send({{"command", "focus"}, {"focused", false}});
+            pauseForFocusLoss();
+        }
+    }
 
   public:
-    Window() {
+    explicit Window(bool compileNative = true) : compileNative(compileNative) {
         setWindowTitle("Native SWF Runner — development build");
         resize(1120, 800);
         setAcceptDrops(true);
         auto root = new QWidget;
         auto layout = new QVBoxLayout(root);
-        layout->setContentsMargins(16, 12, 16, 12);
-        layout->setSpacing(10);
-        auto heading = new QLabel("NATIVE SWF RUNNER");
-        heading->setStyleSheet("font-size: 19px; font-weight: 700; color: #dce9ff;");
-        layout->addWidget(heading);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(0);
         banner->setWordWrap(true);
         banner->setStyleSheet(
             "background: #1c293b; padding: 10px; border-radius: 6px; color: #c3d7f2;");
-        layout->addWidget(banner);
         layout->addWidget(canvas, 1);
         info->setStyleSheet("color: #8c9eb7; padding: 4px;");
-        layout->addWidget(info);
         setCentralWidget(root);
         auto file = menuBar()->addMenu("&File");
         auto open = file->addAction("&Open SWF…");
@@ -102,45 +162,55 @@ class Window : public QMainWindow {
             if (!path.isEmpty())
                 load(path);
         });
-        closeFile = file->addAction("&Close SWF");
+        closeFile = file->addAction("&Unload game");
         closeFile->setShortcut(QKeySequence("Ctrl+W"));
         connect(closeFile, &QAction::triggered, this, [this] {
             stopSound();
             worker.stop();
             workerFrame = {};
+            workerFrameReady = false;
             session.close();
-            selected = -1;
+            runnerState = RunnerState::Idle;
+            clock.invalidate();
             previewing = false;
+            selected = -1;
             showLibrary();
             log->clear();
             refresh();
+            canvas->showMessage(QString());
         });
         file->addSeparator();
         auto quit = file->addAction("E&xit");
         quit->setShortcut(QKeySequence::Quit);
         connect(quit, &QAction::triggered, this, &QWidget::close);
+        auto view = menuBar()->addMenu("&View");
+        fullScreen = view->addAction("Full screen");
+        fullScreen->setCheckable(true);
+        fullScreen->setShortcuts({QKeySequence("Ctrl+Return"), QKeySequence("Ctrl+Enter")});
+        connect(fullScreen, &QAction::triggered, this, [this](bool enabled) {
+            if (enabled)
+                showFullScreen();
+            else
+                showNormal();
+        });
         auto emulation = menuBar()->addMenu("&Run");
         play = emulation->addAction("Pause / resume");
-        play->setShortcut(Qt::Key_Space);
+        play->setShortcut(QKeySequence("Ctrl+P"));
         connect(play, &QAction::triggered, this, [this] {
-            if (session.paused)
+            if (runnerState == RunnerState::Paused) {
                 session.resume();
-            else
+                runnerState = RunnerState::Running;
+                clock.start();
+            } else if (runnerState == RunnerState::Running) {
                 session.pause();
-            worker.send({{"command", session.paused ? "pause" : "resume"}});
-            clock.restart();
+                runnerState = RunnerState::Paused;
+                clock.invalidate();
+            }
             refresh();
         });
-        step = emulation->addAction("Next frame");
-        step->setShortcut(Qt::Key_N);
-        connect(step, &QAction::triggered, this, [this] {
-            session.pause();
-            ++session.tick;
-            worker.send({{"command", "tick"}, {"seconds", 1.0 / 50.0}});
-            refresh();
-        });
-        restart = emulation->addAction("Restart and recompile");
+        restart = emulation->addAction("Reload game");
         restart->setShortcut(QKeySequence("Ctrl+R"));
+        restart->setToolTip("Reload the current SWF in this runner window");
         connect(restart, &QAction::triggered, this, [this] {
             if (session.movie)
                 load(session.movie->path);
@@ -150,6 +220,7 @@ class Window : public QMainWindow {
             selected = -1;
             previewing = true;
             session.resume();
+            runnerState = RunnerState::Running;
             clock.restart();
             refresh();
         });
@@ -174,12 +245,13 @@ class Window : public QMainWindow {
             if (!path.isEmpty())
                 guard([&] {
                     session.restore(path);
+                    runnerState = session.playable ? RunnerState::Paused : RunnerState::Idle;
                     worker.send({{"command", "restore"}, {"path", path}});
                     stopSound();
                     selected = -1;
                     previewing = false;
                     populate();
-                    clock.restart();
+                    clock.invalidate();
                     refresh();
                 });
         });
@@ -231,13 +303,15 @@ class Window : public QMainWindow {
         });
         auto speeds = options->addMenu("Speed");
         auto group = new QActionGroup(this);
-        for (double speed : {.25, .5, 1., 1.5, 2., 4.}) {
+        for (double speed : {.5, 1., 2., 4., 8.}) {
             auto a = speeds->addAction(QString::number(speed) + "×");
             a->setCheckable(true);
             a->setChecked(speed == 1);
             group->addAction(a);
             connect(a, &QAction::triggered, this, [this, speed] {
                 session.speed = speed;
+                updateRuntimeAudioSpeed(speed);
+                updateTimerInterval();
                 refresh();
             });
         }
@@ -250,11 +324,13 @@ class Window : public QMainWindow {
         connect(tutorial, &QAction::triggered, this, [this] {
             QMessageBox::information(
                 this, "Runner tutorial",
-                "1. File → Open SWF, or drop a local SWF onto the window.\n2. Each open/restart "
+                "1. File → Open SWF, or drop a local SWF onto the window.\n2. Reload game "
+                "reopens the current movie in this runner window. Each load "
                 "creates a fresh in-memory compiler. There is no compilation cache.\n3. Supported "
-                "movies play automatically. Space pauses; N advances one frame.\n4. Options → "
-                "Render resolution controls internal pixels independently of window size. Speed "
-                "changes timeline progression.\n5. F5 saves supported timeline state; F8 reloads "
+                "movies play automatically. Ctrl+P pauses; Ctrl+Enter toggles full screen.\n4. View "
+                "toggles the playback toolbar and debug panels. Options → Render resolution "
+                "controls internal pixels independently of window size. Speed changes timeline "
+                "progression.\n5. F5 saves supported timeline state; F8 reloads "
                 "the SWF, recompiles, verifies its hash, and restores state.\n6. Unsupported games "
                 "stay paused. Inspect their assets or choose Run → Preview timeline without "
                 "scripts. This preview is not gameplay.\n\nThis development build implements an "
@@ -279,14 +355,17 @@ class Window : public QMainWindow {
         toolbar->addAction(open);
         toolbar->addSeparator();
         toolbar->addAction(play);
-        toolbar->addAction(step);
         toolbar->addAction(restart);
+        toolbar->hide();
+        view->addAction(toolbar->toggleViewAction());
         auto dock = new QDockWidget("SWF assets", this);
         assets->setHeaderLabels({"ID / type", "Details"});
         assets->setColumnWidth(0, 120);
         dock->setWidget(assets);
         dock->setMinimumWidth(280);
         addDockWidget(Qt::RightDockWidgetArea, dock);
+        dock->hide();
+        view->addAction(dock->toggleViewAction());
         connect(assets, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *item, int) {
             if (!session.movie) {
                 auto path = item->data(0, Qt::UserRole).toString();
@@ -303,6 +382,8 @@ class Window : public QMainWindow {
             selected = item->data(0, Qt::UserRole).toInt();
             previewing = true;
             session.pause();
+            runnerState = RunnerState::Paused;
+            clock.invalidate();
             if (session.movie->sounds.contains(selected)) {
                 auto &sound = session.movie->sounds[selected];
                 playSoundPreview(sound);
@@ -316,11 +397,34 @@ class Window : public QMainWindow {
         auto diagnostics = new QDockWidget("Compatibility and native compilation", this);
         log->setReadOnly(true);
         log->setMaximumBlockCount(5000);
-        diagnostics->setWidget(log);
+        auto diagnosticPanel = new QWidget(diagnostics);
+        auto diagnosticLayout = new QVBoxLayout(diagnosticPanel);
+        diagnosticLayout->setContentsMargins(6, 6, 6, 6);
+        diagnosticLayout->setSpacing(6);
+        diagnosticLayout->addWidget(banner);
+        diagnosticLayout->addWidget(info);
+        diagnosticLayout->addWidget(log, 1);
+        diagnostics->setWidget(diagnosticPanel);
         addDockWidget(Qt::BottomDockWidgetArea, diagnostics);
+        diagnostics->hide();
+        view->addAction(diagnostics->toggleViewAction());
         resizeDocks({diagnostics}, {150}, Qt::Vertical);
+        view->addSeparator();
+        auto statusBarAction = view->addAction("Status bar");
+        statusBarAction->setCheckable(true);
+        connect(statusBarAction, &QAction::toggled, this,
+                [this](bool visible) { statusBar()->setVisible(visible); });
+        statusBar()->hide();
         auto logger = Logger::global();
-        logger.setMinimum(LogLevel::Debug);
+        const auto configuredLogLevel = qEnvironmentVariable("NSR_LOG_LEVEL").trimmed();
+        logger.setMinimum(configuredLogLevel.compare(QStringLiteral("debug"),
+                                                       Qt::CaseInsensitive) == 0
+                              ? LogLevel::Debug
+                              : LogLevel::Info);
+        QDir logDirectory(QCoreApplication::applicationDirPath());
+        logDirectory.cdUp();
+        logDirectory.mkpath("debug-tmp");
+        logger.setFile(logDirectory.filePath("debug-tmp/runner.log").toStdString());
         logger.setSink([this](const LogRecord &record) {
             const auto line =
                 QString("[%1]%2 %3")
@@ -330,41 +434,118 @@ class Window : public QMainWindow {
                              : QString(" [%1]").arg(QString::fromStdString(record.scope)))
                     .arg(QString::fromStdString(record.message));
             log->appendPlainText(line);
-            statusBar()->showMessage(line, 5000);
+            const bool inputDiagnostic = record.scope.rfind("session.input", 0) == 0 ||
+                                        record.scope.rfind("avm1.button", 0) == 0;
+            if (inputDiagnostic)
+                statusBar()->showMessage(line, 30000);
+            else if (record.level != LogLevel::Debug)
+                statusBar()->showMessage(line, 5000);
         });
+        if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+            logger.setFile("debug-tmp/input-trace.log");
+        if (qEnvironmentVariableIsSet("NSR_TRACE_AUDIO"))
+            logger.setFile("debug-tmp/audio-playback.log");
         canvas->setInputHandler([this](const QString &type, int x, int y, bool pressed) {
+            if (runnerState != RunnerState::Running)
+                return;
             const auto mapped = canvas->framePoint({x, y});
-            session.enqueueInput({type, mapped.x(), mapped.y(), pressed});
-            worker.send({{"command", "input"},
-                         {"event", type},
-                         {"x", mapped.x()},
-                         {"y", mapped.y()},
-                         {"pressed", pressed}});
-            Logger::global().scoped("input").debug(type.toStdString() + " " +
-                                                   (pressed ? "down" : "up"));
+            if (!worker.running() || previewing)
+                session.enqueueInput({type, mapped.x(), mapped.y(), pressed});
+            if (worker.running() && !previewing) {
+                if (type == "mousemove") {
+                    workerMouseX = mapped.x();
+                    workerMouseY = mapped.y();
+                    workerMouseMovePending = true;
+                } else {
+                    flushWorkerMouseMove();
+                    workerMouseMovePending = false;
+                    worker.send({{"command", "input"}, {"event", type}, {"x", mapped.x()},
+                                 {"y", mapped.y()}, {"pressed", pressed}});
+                }
+                worker.requestRender();
+            }
+            if (type != "mousemove" && qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+                Logger::global().scoped("input").debug(type.toStdString() + " " +
+                                                       (pressed ? "down" : "up"));
         });
+        canvas->setFocusHandler([this](bool focused) {
+            if (focused) {
+                canvasWantsFocus = true;
+                session.setFocus(true);
+                worker.send({{"command", "focus"}, {"focused", true}});
+                return;
+            }
+            QTimer::singleShot(0, this, [this] {
+                if (!isActiveWindow())
+                    return;
+                const auto focusWidget = QApplication::focusWidget();
+                const bool canvasFocused = focusWidget == canvas ||
+                                           (focusWidget && canvas->isAncestorOf(focusWidget));
+                canvasWantsFocus = canvasFocused;
+                session.setFocus(canvasFocused);
+                worker.send({{"command", "focus"}, {"focused", canvasFocused}});
+                if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+                    Logger::global().scoped("input.focus")
+                        .debug(canvasFocused ? "canvas focused" : "canvas focus lost");
+            });
+        });
+        connect(qApp, &QGuiApplication::applicationStateChanged, this,
+                [this](Qt::ApplicationState state) {
+                    if (state != Qt::ApplicationActive) {
+                        canvasWantsFocus = false;
+                        session.setFocus(false);
+                        worker.send({{"command", "focus"}, {"focused", false}});
+                        pauseForFocusLoss();
+                        return;
+                    }
+                    QTimer::singleShot(0, this, [this] { restoreCanvasFocus(); });
+                });
         player.setAudioOutput(&audio);
         audio.setVolume(.65);
+        runtimeMixer = std::make_unique<RuntimeAudioMixer>(this);
         connect(&player, &QMediaPlayer::errorOccurred, this,
                 [this](QMediaPlayer::Error, const QString &error) {
                     log->appendPlainText("Audio preview: " + error);
                 });
         connect(&timer, &QTimer::timeout, this, [this] {
-            auto dt = clock.restart() / 1000.;
-            auto previous = session.tick;
-            session.advance(dt);
-            if (worker.needsRestart() && session.movie && !previewing) {
-                Logger::global().scoped("worker").warn("restarting exited worker");
-                worker.restart();
+            switch (runnerState) {
+            case RunnerState::Running: {
+                // Paused and idle time is discarded. Every transition back
+                // to Running restarts the clock before the next timer tick.
+                const auto dt = clock.restart() / 1000.;
+                if (worker.needsRestart() && session.movie && !previewing) {
+                    Logger::global().scoped("worker").warn("restarting exited worker");
+                    workerFrameReady = false;
+                    workerFrame = {};
+                    worker.restart();
+                }
+                // The worker owns gameplay; the UI never executes a duplicate
+                // session. Keep the local session on its initial image until
+                // the worker's first frame arrives.
+                if (session.playable && !previewing && worker.running()) {
+                    if (!workerFrameReady)
+                        return;
+                    flushWorkerMouseMove();
+                    const auto frameRate = std::max(1., session.movie->swf.fps);
+                    worker.advance(dt, session.speed, frameRate);
+                    worker.dispatchIfIdle();
+                } else {
+                    const auto previous = session.tick;
+                    const auto previousRenderRevision = session.renderRevision;
+                    session.advance(dt);
+                    if (previous != session.tick ||
+                        previousRenderRevision != session.renderRevision)
+                        refresh();
+                }
+                break;
             }
-            if (worker.running())
-                worker.send({{"command", "tick"}, {"seconds", dt}});
-            if (previous != session.tick)
-                refresh();
+            case RunnerState::Idle:
+            case RunnerState::Paused:
+                break;
+            }
         });
         timer.setTimerType(Qt::PreciseTimer);
         timer.start(16);
-        clock.start();
         refresh();
         showLibrary();
     }
@@ -373,44 +554,350 @@ class Window : public QMainWindow {
         player.setSource(QUrl());
         audioBuffer.close();
         audioBuffer.setData(QByteArray());
+        if (runtimeMixer)
+            runtimeMixer->stopAll();
         for (auto *channel : previewChannels)
             channel->stop();
         previewChannels.clear();
         previewOutputs.clear();
         previewBuffers.clear();
         runtimeChannels.clear();
+        runtimeStreamChannels.clear();
+        runtimePreloadedChannels.clear();
+    }
+    void preloadShortRuntimeChannels() {
+        if (!session.movie)
+            return;
+        for (auto it = session.movie->sounds.cbegin(); it != session.movie->sounds.cend(); ++it) {
+            const auto &sound = it.value();
+            if (sound.rate <= 0. || sound.samples * 1000. / sound.rate > 1500. ||
+                !isPlayableSoundFormat(sound.format))
+                continue;
+            const auto payload = audioPayload(sound);
+            if (payload.isEmpty())
+                continue;
+            auto &pool = runtimePreloadedChannels[it.key()];
+            for (int copy = 0; copy < 2; ++copy) {
+                auto *channel = createAudioPlayer(
+                    payload, audioSourceUrl(sound.format, "runtime-preloaded"), 0., it.key());
+                if (!channel)
+                    continue;
+                pool.push_back(channel);
+            }
+            if (qEnvironmentVariableIsSet("NSR_TRACE_AUDIO")) {
+                const auto assetId = it.key();
+                for (auto *channel : pool)
+                    connect(channel, &QMediaPlayer::mediaStatusChanged, this,
+                            [channel, assetId](QMediaPlayer::MediaStatus status) {
+                                if (status == QMediaPlayer::LoadedMedia ||
+                                    status == QMediaPlayer::BufferedMedia ||
+                                    status == QMediaPlayer::InvalidMedia)
+                                    Logger::global().scoped("audio").debug(
+                                        "preloaded cue asset=" + std::to_string(assetId) +
+                                        " mediaStatus=" + std::to_string(int(status)));
+                            });
+            }
+        }
+    }
+    void updateRuntimeAudioSpeed(double speed) {
+        const auto rate = std::clamp(speed, .05, 100.);
+        if (runtimeMixer)
+            runtimeMixer->setPlaybackRate(rate);
+        for (auto it = runtimeChannels.cbegin(); it != runtimeChannels.cend(); ++it)
+            for (auto *channel : it.value())
+                if (channel)
+                    channel->setPlaybackRate(rate);
+        for (const auto &channels : runtimeStreamChannels)
+            for (auto *channel : channels)
+                if (channel)
+                    channel->setPlaybackRate(rate);
     }
     void handleRuntimeSound(const QJsonObject &event) {
         const auto assetId = event["asset"].toInt();
         const auto isStream = event["stream"].toBool();
         const auto action = event["action"].toString();
-        if (!session.movie || (isStream ? session.movie->streamSounds.isEmpty()
+        const auto traceAudio = qEnvironmentVariableIsSet("NSR_TRACE_AUDIO");
+        if (action == "stopAll") {
+            if (runtimeMixer)
+                runtimeMixer->stopAll();
+            if (traceAudio) {
+                size_t stopped = 0;
+                for (const auto &channels : runtimeStreamChannels)
+                    stopped += size_t(channels.size());
+                for (const auto &channels : runtimeChannels)
+                    stopped += size_t(channels.size());
+                Logger::global().scoped("audio").debug(
+                    "stopAll channels=" + std::to_string(stopped));
+            }
+            for (const auto &channels : runtimeChannels)
+                for (auto *channel : channels)
+                    channel->stop();
+            for (const auto &channels : runtimeStreamChannels)
+                for (auto *channel : channels)
+                    channel->stop();
+            runtimeChannels.clear();
+            runtimeStreamChannels.clear();
+            return;
+        }
+        if (!session.movie || (isStream ? assetId < 0 ||
+                                               assetId >= session.movie->streamSounds.size()
                                        : !session.movie->sounds.contains(assetId)))
             return;
         if (action == "stop") {
-            for (auto *channel : runtimeChannels.value(assetId))
-                channel->stop();
-            runtimeChannels.remove(assetId);
+            if (isStream) {
+                if (traceAudio)
+                    Logger::global().scoped("audio").debug(
+                        "stop stream asset=" + std::to_string(assetId) + " channels=" +
+                        std::to_string(runtimeStreamChannels.value(assetId).size()));
+                for (auto *channel : runtimeStreamChannels.take(assetId))
+                    if (channel)
+                        channel->stop();
+            } else {
+                if (runtimeMixer)
+                    runtimeMixer->stop(uint16_t(assetId));
+                if (traceAudio)
+                    Logger::global().scoped("audio").debug(
+                        "stop asset=" + std::to_string(assetId) + " channels=" +
+                        std::to_string(runtimeChannels.value(assetId).size()));
+                for (auto *channel : runtimeChannels.value(assetId))
+                    channel->stop();
+                runtimeChannels.remove(assetId);
+            }
             return;
         }
         if (action == "transform") {
-            for (auto *channel : runtimeChannels.value(assetId))
+            if (!isStream && runtimeMixer)
+                runtimeMixer->transform(uint16_t(assetId), event["volume"].toDouble(1.),
+                                        event["pan"].toDouble());
+            const auto channels = isStream ? runtimeStreamChannels.value(assetId)
+                                           : runtimeChannels.value(assetId);
+            for (auto *channel : channels)
                 if (auto *output = channel->audioOutput())
                     output->setVolume(std::clamp(event["volume"].toDouble(), 0., 1.));
             return;
         }
         if (action != "start")
             return;
-        const auto &sound = isStream ? session.movie->streamSounds.front()
+        if (!isStream && event["syncNoMultiple"].toBool()) {
+            const auto active = runtimeChannels.value(assetId);
+            if (std::any_of(active.cbegin(), active.cend(), [](const QMediaPlayer *player) {
+                    return player && player->playbackState() == QMediaPlayer::PlayingState;
+                }))
+                return;
+        }
+        const auto &sound = isStream ? session.movie->streamSounds[assetId]
                                      : session.movie->sounds[assetId];
         if (!isPlayableSoundFormat(sound.format))
             return;
+        if (!isStream && runtimeMixer && runtimeMixer->supports(sound)) {
+            SoundEvent request;
+            request.action = action;
+            request.assetId = uint16_t(assetId);
+            request.position = event["position"].toDouble();
+            request.volume = event["volume"].toDouble(1.);
+            request.pan = event["pan"].toDouble();
+            request.syncNoMultiple = event["syncNoMultiple"].toBool();
+            request.hasInPoint = event["hasInPoint"].toBool();
+            request.inPoint = uint32_t(std::max(0., event["inPoint"].toDouble()));
+            request.hasOutPoint = event["hasOutPoint"].toBool();
+            request.outPoint = uint32_t(std::max(0., event["outPoint"].toDouble()));
+            request.hasLoops = event["hasLoops"].toBool();
+            request.loopCount = uint16_t(std::clamp(event["loopCount"].toInt(), 0, 65535));
+            for (const auto &value : event["envelopePositions44"].toArray())
+                request.envelopePositions44.push_back(
+                    uint32_t(std::max(0., value.toDouble())));
+            for (const auto &value : event["envelopeLeftLevels"].toArray())
+                request.envelopeLeftLevels.push_back(
+                    uint16_t(std::clamp(value.toInt(), 0, 65535)));
+            for (const auto &value : event["envelopeRightLevels"].toArray())
+                request.envelopeRightLevels.push_back(
+                    uint16_t(std::clamp(value.toInt(), 0, 65535)));
+            runtimeMixer->start(request, sound);
+            return;
+        }
+        if (!isStream && sound.rate > 0. && sound.samples * 1000. / sound.rate <= 1500. &&
+            (!event["hasLoops"].toBool() || event["loopCount"].toInt() <= 1)) {
+            const auto left = event["envelopeLeftLevels"].toArray();
+            const auto right = event["envelopeRightLevels"].toArray();
+            bool constantMonoGain = left.isEmpty() && right.isEmpty();
+            double monoGain = 1.;
+            if (!left.isEmpty() && left.size() == right.size()) {
+                const auto first = std::max(left.at(0).toDouble(), right.at(0).toDouble());
+                constantMonoGain = true;
+                monoGain = first / 32768.;
+                for (qsizetype i = 1; i < left.size(); ++i) {
+                    const auto gain = std::max(left.at(i).toDouble(), right.at(i).toDouble());
+                    if (std::abs(gain - first) > 1.) {
+                        constantMonoGain = false;
+                        break;
+                    }
+                }
+            }
+            if (constantMonoGain) {
+                auto volume = std::clamp(event["volume"].toDouble(1.), 0., 1.);
+                volume *= monoGain;
+                for (auto *channel : runtimePreloadedChannels.value(assetId)) {
+                    if (!channel || channel->playbackState() == QMediaPlayer::PlayingState)
+                        continue;
+                    const auto status = channel->mediaStatus();
+                    if (status != QMediaPlayer::LoadedMedia &&
+                        status != QMediaPlayer::BufferedMedia &&
+                        status != QMediaPlayer::EndOfMedia)
+                        continue;
+                    if (auto *output = channel->audioOutput())
+                        output->setVolume(std::clamp(volume, 0., 1.));
+                    channel->setPlaybackRate(std::clamp(session.speed, .05, 100.));
+                    channel->setPosition(0);
+                    channel->play();
+                    if (traceAudio)
+                        Logger::global().scoped("audio").debug(
+                            "start preloaded cue asset=" + std::to_string(assetId) +
+                            " volume=" + std::to_string(volume) +
+                            " mediaStatus=" + std::to_string(int(status)));
+                    return;
+                }
+            }
+        }
         const auto payload = audioPayload(sound);
+        const auto loopCount = event["hasLoops"].toBool()
+                                   ? std::max(1, event["loopCount"].toInt())
+                                   : 1;
+        if (traceAudio)
+            Logger::global().scoped("audio").debug(
+                "start asset=" + std::to_string(assetId) + " stream=" +
+                std::to_string(isStream ? 1 : 0) + " format=" + sound.format.toStdString() +
+                " rawBytes=" + std::to_string(sound.data.size()) + " payloadBytes=" +
+                std::to_string(payload.size()) + " samples=" + std::to_string(sound.samples) +
+                " rate=" + std::to_string(sound.rate) + " loops=" +
+                std::to_string(loopCount));
         auto *channel = createAudioPlayer(payload, audioSourceUrl(sound.format, "runtime"),
                                            std::clamp(event["volume"].toDouble(1.), 0., 1.),
                                            isStream ? -1 : assetId);
         if (!channel)
             return;
+        channel->setPlaybackRate(std::clamp(session.speed, .05, 100.));
+        if (isStream)
+            runtimeStreamChannels[assetId].push_back(channel);
+        const auto hasInPoint = event["hasInPoint"].toBool();
+        const auto hasOutPoint = event["hasOutPoint"].toBool();
+        const auto sampleRate = std::max(1., sound.rate);
+        const auto inMs = hasInPoint
+                              ? qint64(std::max(0., event["inPoint"].toDouble()) * 1000. / sampleRate)
+                              : 0;
+        const auto outMs = hasOutPoint
+                               ? qint64(std::max(0., event["outPoint"].toDouble()) * 1000. / sampleRate)
+                               : qint64(sound.samples * 1000. / sampleRate);
+        const auto hasSampleRange = (hasInPoint || hasOutPoint) && outMs > inMs;
+        // QMediaPlayer's backend may report EndOfMedia before honoring loops
+        // for a source supplied through setSourceDevice. Keep the backend to
+        // one pass and repeat the source ourselves so SWF StartSound loop
+        // counts work consistently for device-backed audio buffers.
+        channel->setLoops(1);
+        if (!hasSampleRange && loopCount > 1) {
+            auto remainingLoops = std::make_shared<int>(loopCount - 1);
+            connect(channel, &QMediaPlayer::mediaStatusChanged, channel,
+                    [channel, remainingLoops, assetId, traceAudio](QMediaPlayer::MediaStatus status) {
+                        if (status != QMediaPlayer::EndOfMedia || *remainingLoops <= 0)
+                            return;
+                        --*remainingLoops;
+                        if (traceAudio)
+                            Logger::global().scoped("audio").debug(
+                                "repeat asset=" + std::to_string(assetId) +
+                                " remaining=" + std::to_string(*remainingLoops));
+                        channel->setPosition(0);
+                        channel->play();
+                    });
+        }
+        if (traceAudio) {
+            auto audioLogger = Logger::global().scoped("audio");
+            connect(channel, &QMediaPlayer::mediaStatusChanged, channel,
+                    [audioLogger, assetId](QMediaPlayer::MediaStatus status) {
+                        audioLogger.debug("asset=" + std::to_string(assetId) +
+                                          " mediaStatus=" + std::to_string(int(status)));
+                    });
+            connect(channel, &QMediaPlayer::playbackStateChanged, channel,
+                    [audioLogger, assetId](QMediaPlayer::PlaybackState state) {
+                        audioLogger.debug("asset=" + std::to_string(assetId) +
+                                          " playbackState=" + std::to_string(int(state)));
+                    });
+            connect(channel, &QMediaPlayer::durationChanged, channel,
+                    [audioLogger, assetId](qint64 duration) {
+                        audioLogger.debug("asset=" + std::to_string(assetId) +
+                                          " durationMs=" + std::to_string(duration));
+                    });
+        }
+        const auto baseVolume = std::clamp(event["volume"].toDouble(1.), 0., 1.);
+        // A looping StartSound envelope is measured across the complete
+        // played sequence. QMediaPlayer::position() wraps to zero for each
+        // loop, so preserve the elapsed loop count when applying it.
+        const auto envelopeLoopMs = std::max<qint64>(
+            1, qint64(sound.samples * 1000. / sampleRate));
+        auto envelopeLoopIndex = std::make_shared<qint64>(0);
+        auto previousEnvelopePosition = std::make_shared<qint64>(-1);
+        if (hasInPoint)
+            channel->setPosition(inMs);
+        if (hasSampleRange) {
+            auto remaining = std::make_shared<int>(loopCount);
+            connect(channel, &QMediaPlayer::positionChanged, channel,
+                    [channel, inMs, outMs, remaining](qint64 position) {
+                        if (position < outMs)
+                            return;
+                        if (--*remaining > 0) {
+                            channel->setPosition(inMs);
+                            channel->play();
+                        } else {
+                            channel->stop();
+                        }
+                    });
+        }
+        const auto envelopePositions = event["envelopePositions44"].toArray();
+        const auto envelopeLeft = event["envelopeLeftLevels"].toArray();
+        const auto envelopeRight = event["envelopeRightLevels"].toArray();
+        if (envelopePositions.size() && envelopePositions.size() == envelopeLeft.size() &&
+            envelopePositions.size() == envelopeRight.size()) {
+            connect(channel, &QMediaPlayer::positionChanged, channel,
+                    [channel, envelopePositions, envelopeLeft, envelopeRight, baseVolume,
+                     monoSource = sound.channels == 1, envelopeLoopMs,
+                     envelopeLoopIndex, previousEnvelopePosition,
+                     trackLoops = !hasSampleRange && loopCount > 1](qint64 ms) {
+                        if (trackLoops && *previousEnvelopePosition >= 0 &&
+                            ms + envelopeLoopMs / 2 < *previousEnvelopePosition)
+                            ++*envelopeLoopIndex;
+                        *previousEnvelopePosition = ms;
+                        const auto elapsedMs = double(ms) +
+                                               double(*envelopeLoopIndex) * envelopeLoopMs;
+                        const auto position44 = elapsedMs * 44.1;
+                        qsizetype upper = 0;
+                        while (upper < envelopePositions.size() &&
+                               envelopePositions[upper].toDouble() < position44)
+                            ++upper;
+                        const auto lower = std::max<qsizetype>(0, upper - 1);
+                        upper = std::min<qsizetype>(upper, envelopePositions.size() - 1);
+                        const auto x0 = envelopePositions[lower].toDouble();
+                        const auto x1 = envelopePositions[upper].toDouble();
+                        const auto level = [lower, upper, x0, x1, position44,
+                                            &envelopeLeft, &envelopeRight](bool left) {
+                            const auto a = left ? envelopeLeft[lower].toDouble()
+                                                : envelopeRight[lower].toDouble();
+                            const auto b = left ? envelopeLeft[upper].toDouble()
+                                                : envelopeRight[upper].toDouble();
+                            const auto t = x1 > x0 ? std::clamp((position44 - x0) / (x1 - x0),
+                                                                0., 1.) : 0.;
+                            return a + (b - a) * t;
+                        };
+                        const auto left = level(true);
+                        const auto right = level(false);
+                        // QAudioOutput has no balance control. A mono source
+                        // cannot be panned per channel, so averaging a hard-pan
+                        // envelope would attenuate it by half (the cave boom's
+                        // authored envelope does exactly that).
+                        const auto envelopeGain = monoSource
+                                                      ? std::max(left, right) / 32768.
+                                                      : (left + right) / (2. * 32768.);
+                        if (auto *output = channel->audioOutput())
+                            output->setVolume(std::clamp(baseVolume * envelopeGain, 0., 1.));
+                    });
+        }
         connect(channel, &QMediaPlayer::errorOccurred, this,
                 [this, sound, assetId](QMediaPlayer::Error, const QString &error) {
                     Logger::global().scoped("audio").warn(error.toStdString());
@@ -440,8 +927,24 @@ class Window : public QMainWindow {
         previewChannels.push_back(channel);
         previewOutputs.push_back(output);
         previewBuffers.push_back(buffer);
-        if (assetId >= 0)
+        if (assetId >= 0) {
             runtimeChannels[assetId].push_back(channel);
+            if (qEnvironmentVariableIsSet("NSR_TRACE_AUDIO")) {
+                connect(channel, &QMediaPlayer::playbackStateChanged, this,
+                        [assetId](QMediaPlayer::PlaybackState state) {
+                            Logger::global().scoped("audio").debug(
+                                "player state asset=" + std::to_string(assetId) +
+                                " state=" + std::to_string(int(state)));
+                        });
+                connect(channel, &QMediaPlayer::errorOccurred, this,
+                        [assetId](QMediaPlayer::Error error, const QString &message) {
+                            Logger::global().scoped("audio").debug(
+                                "player error asset=" + std::to_string(assetId) +
+                                " code=" + std::to_string(int(error)) +
+                                " message=" + message.toStdString());
+                        });
+            }
+        }
         return channel;
     }
     void decodeToWav(const Sound &sound, std::function<void(const QByteArray &, const QString &)> done) {
@@ -523,33 +1026,56 @@ class Window : public QMainWindow {
         }
     }
     void load(const QString &path) {
+        // Reload can pass session.movie->path directly. Session::open replaces
+        // that Movie on success, so retain a value copy before opening it.
+        const QString gamePath = path;
         guard([&] {
-            statusBar()->showMessage("Loading SWF and compiling supported methods into memory…");
+            statusBar()->showMessage(compileNative
+                                         ? "Loading SWF and compiling supported methods into memory…"
+                                         : "Loading SWF through the interpreter (-nocompile)…");
             QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
-            session.open(path);
+            session.open(gamePath, compileNative);
+            // Clear the previous movie's audio before the new worker can emit
+            // its first sound events.
+            stopSound();
+            runnerState = session.playable ? RunnerState::Running : RunnerState::Idle;
+            updateTimerInterval();
             const auto workerExecutable =
-                artifacts.ensure(path, QCoreApplication::applicationFilePath());
+                artifacts.ensure(gamePath, QCoreApplication::applicationFilePath());
             if (workerExecutable.isEmpty())
                 fail("Unable to build the cached worker executable.");
+            workerFrame = {};
+            workerFrameReady = false;
             worker.start(
-                workerExecutable, path,
+                workerExecutable, gamePath,
                 [this](const QImage &frame, uint64_t tick) {
                     workerFrame = frame;
+                    workerFrameReady = true;
                     session.tick = tick;
-                    canvas->present(frame);
+                    refresh();
                 },
                 [this](const QString &status) {
-                    Logger::global().scoped("worker").debug(status.toStdString());
+                    if (status.startsWith("advanced:")) {
+                        const auto fields = status.split(':');
+                        if (fields.size() == 3) {
+                            session.tick = fields[1].toULongLong();
+                            session.paused = fields[2] == "1";
+                        }
+                    } else if (status != "input-accepted") {
+                        Logger::global().scoped("worker").debug(status.toStdString());
+                    }
                 },
                 [this](const QJsonObject &event) {
                     handleRuntimeSound(event);
-                });
-            stopSound();
+                }, compileNative);
+            preloadShortRuntimeChannels();
             selected = -1;
-            workerFrame = {};
             previewing = false;
             populate();
-            clock.restart();
+            if (runnerState == RunnerState::Running)
+                clock.start();
+            else
+                clock.invalidate();
             refresh();
         });
     }
@@ -632,17 +1158,18 @@ class Window : public QMainWindow {
         bool loaded = bool(session.movie);
         bool running = loaded && (session.playable || previewing);
         play->setEnabled(running);
-        step->setEnabled(running);
         save->setEnabled(loaded && session.paused && !previewing);
         restart->setEnabled(loaded);
         closeFile->setEnabled(loaded);
         preview->setEnabled(loaded);
         if (!loaded) {
+            canvas->setPausedOverlay(false);
             banner->setText("Open a SWF • Fresh compilation each run • No compiled-code cache");
             info->setText("Development build · Drop a local SWF here");
             canvas->showMessage("Open a SWF to begin");
             setWindowTitle("Native SWF Runner — development build");
         } else {
+            canvas->setPausedOverlay(runnerState == RunnerState::Paused && session.playable);
             banner->setText(
                 previewing
                     ? "ASSET / TIMELINE PREVIEW — scripts are not running; this is not gameplay."
@@ -667,6 +1194,12 @@ class Window : public QMainWindow {
         }
         statusBar()->showMessage(loaded ? session.movie->path : "Ready");
     }
+    void updateTimerInterval() {
+        // This is only the wall-clock sampling cadence. Session::advance scales
+        // elapsed simulation time by the selected speed and catches up every
+        // due movie frame before the worker renders.
+        timer.setInterval(16);
+    }
     void dragEnterEvent(QDragEnterEvent *e) override {
         if (e->mimeData()->hasUrls() && e->mimeData()->urls().size() == 1 &&
             e->mimeData()->urls()[0].isLocalFile())
@@ -678,10 +1211,22 @@ class Window : public QMainWindow {
     }
 };
 int main(int argc, char **argv) {
+    bool compileNative = true;
+    QVector<char *> filteredArguments;
+    filteredArguments.reserve(argc);
+    filteredArguments.push_back(argv[0]);
+    for (int i = 1; i < argc; ++i) {
+        if (QString::fromLocal8Bit(argv[i]) == "-nocompile")
+            compileNative = false;
+        else
+            filteredArguments.push_back(argv[i]);
+    }
+    argc = filteredArguments.size();
+    argv = filteredArguments.data();
     QApplication app(argc, argv);
     QApplication::setApplicationName("Native SWF Runner");
     if (argc >= 3 && QString(argv[1]) == "--worker")
-        return nsr::runWorker(argc, argv);
+        return nsr::runWorker(argc, argv, compileNative);
     if (argc >= 4 && QString(argv[1]) == "--make-runnable") {
         try {
             const auto swf = QString::fromLocal8Bit(argv[2]);
@@ -704,7 +1249,15 @@ int main(int argc, char **argv) {
         try {
             auto inspectLogger = Logger::global();
             inspectLogger.setMinimum(qEnvironmentVariableIsSet("NSR_TRACE_INPUT") ||
-                                             qEnvironmentVariableIsSet("NSR_TRACE_PROVIDER")
+                                             qEnvironmentVariableIsSet("NSR_TRACE_PROVIDER") ||
+                                             qEnvironmentVariableIsSet("NSR_TRACE_METHOD") ||
+                                             qEnvironmentVariableIsSet("NSR_TRACE_METHOD_CLASS") ||
+                                             qEnvironmentVariableIsSet("NSR_TRACE_METHOD_ABC") ||
+                                             qEnvironmentVariableIsSet("NSR_TRACE_CALLS") ||
+                                             qEnvironmentVariableIsSet("NSR_TRACE_TRAITS") ||
+                                             qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE") ||
+                                             qEnvironmentVariableIsSet("NSR_TRACE_MORPH") ||
+                                             qEnvironmentVariableIsSet("NSR_TRACE_SHAPE")
                                          ? LogLevel::Debug
                                          : LogLevel::Info);
             inspectLogger.setSink([](const LogRecord &record) {
@@ -713,7 +1266,7 @@ int main(int argc, char **argv) {
                           << record.message << '\n';
             });
             Session s;
-            s.open(QString::fromLocal8Bit(argv[2]));
+            s.open(QString::fromLocal8Bit(argv[2]), compileNative);
             parsable = true;
             if (qEnvironmentVariableIsSet("NSR_TRACE_LINKAGE")) {
                 const QSet<QString> targets{
@@ -783,7 +1336,95 @@ int main(int argc, char **argv) {
                                           " keyCode=" + std::to_string(set.keyCode) +
                                           " flags=0x" +
                                           QString::number(set.eventFlags, 16).toStdString());
+                    if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT")) {
+                        QStringList records;
+                        for (const auto &record : set.records) {
+                            auto description = QStringLiteral("%1@%2[%3]")
+                                                   .arg(record.opcode, 2, 16, QLatin1Char('0'))
+                                                   .arg(record.offset)
+                                                   .arg(record.payload.size());
+                            if (!record.payload.isEmpty())
+                                description += QStringLiteral("{") +
+                                               QString::fromLatin1(record.payload.toHex()) +
+                                               QStringLiteral("}");
+                            if (record.schemaApplied)
+                                description += record.schemaDefined && record.available
+                                                   ? QStringLiteral("=available")
+                                                   : QStringLiteral("=blocked");
+                            records.push_back(description);
+                        }
+                        buttonLogger.debug(
+                            "button " + std::to_string(it.key()) + " condition=0x" +
+                            QString::number(set.conditionFlags, 16).toStdString() +
+                            " eventMask=" + std::to_string(set.eventFlags) +
+                            " records=" + records.join(',').toStdString());
+                    }
                 }
+            }
+            auto clipLogger = inspectLogger.scoped("swf.clip-actions");
+            for (auto it = s.movie->clipActionSets.cbegin();
+                 it != s.movie->clipActionSets.cend(); ++it)
+                for (const auto &set : it.value())
+                    if (set.keyCode >= 0)
+                        clipLogger.info("character " + std::to_string(it.key()) +
+                                        " keyCode=" + std::to_string(set.keyCode) +
+                                        " eventMask=" + std::to_string(set.eventFlags) +
+                                        " actions=" + std::to_string(set.records.size()));
+            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_SCHEMA")) {
+                std::array<size_t, 256> uses{};
+                std::array<bool, 256> outsideSchema{};
+                const auto collect = [&uses, &outsideSchema](
+                                         const QVector<ActionRecord> &records) {
+                    for (const auto &record : records) {
+                        ++uses[record.opcode];
+                        outsideSchema[record.opcode] |=
+                            record.schemaApplied && (!record.schemaDefined || !record.available);
+                    }
+                };
+                const auto collectStream = [&s, &collect](const QByteArray &bytes) {
+                    try {
+                        collect(Movie::decodeActionRecords(bytes, s.movie->swf.version));
+                    } catch (const std::exception &) {
+                    }
+                };
+                for (auto it = s.movie->frameScripts.cbegin();
+                     it != s.movie->frameScripts.cend(); ++it)
+                    for (const auto &bytes : it.value())
+                        collectStream(bytes);
+                for (auto it = s.movie->initActions.cbegin();
+                     it != s.movie->initActions.cend(); ++it)
+                    collectStream(it.value());
+                for (auto it = s.movie->sprites.cbegin(); it != s.movie->sprites.cend(); ++it)
+                    for (auto frame = it->frameScripts.cbegin();
+                         frame != it->frameScripts.cend(); ++frame)
+                        for (const auto &bytes : frame.value())
+                            collectStream(bytes);
+                for (auto it = s.movie->buttonActionSets.cbegin();
+                     it != s.movie->buttonActionSets.cend(); ++it)
+                    for (const auto &set : it.value())
+                        collect(set.records);
+                for (auto it = s.movie->clipActionSets.cbegin();
+                     it != s.movie->clipActionSets.cend(); ++it)
+                    for (const auto &set : it.value())
+                        collect(set.records);
+
+                const auto schema = Avm1ActionSchema::forSwfVersion(s.movie->swf.version);
+                QStringList listed;
+                for (size_t opcode = 0; opcode < uses.size(); ++opcode) {
+                    if (!uses[opcode])
+                        continue;
+                    const auto &definition = schema->actions[opcode];
+                    listed.push_back(
+                        QStringLiteral("%1:%2 x%3%4")
+                            .arg(int(opcode), 2, 16, QLatin1Char('0'))
+                            .arg(definition.defined ? definition.name
+                                                    : QStringLiteral("unknown"))
+                            .arg(uses[opcode])
+                            .arg(outsideSchema[opcode] ? QStringLiteral(" [outside schema]")
+                                                       : QString()));
+                }
+                buttonLogger.info("AVM1 used opcodes across frame, sprite, button, and clip "
+                                  "actions: " + listed.join(", ").toStdString());
             }
             std::optional<long long> firstOpcodeMs = s.firstOpcodeLookupMs();
             for (const auto &line : s.compilation.coverageReport())
@@ -891,10 +1532,13 @@ int main(int argc, char **argv) {
             if (argc >= 4) {
                 int asset = -1;
                 if (argc >= 5) {
-                    bool ok = false;
-                    asset = QString::fromLocal8Bit(argv[4]).toInt(&ok);
-                    if (!ok || asset < 0)
-                        fail("Inspection render asset must be a non-negative character ID");
+                    const auto requestedAsset = QString::fromLocal8Bit(argv[4]);
+                    if (requestedAsset != QStringLiteral("root")) {
+                        bool ok = false;
+                        asset = requestedAsset.toInt(&ok);
+                        if (!ok || asset < 0)
+                            fail("Inspection render asset must be 'root' or a non-negative character ID");
+                    }
                 }
                 uint64_t renderTick = 0;
                 if (argc >= 6) {
@@ -908,6 +1552,28 @@ int main(int argc, char **argv) {
                                        : s.movie->render(renderTick, {650, 550}, asset);
                 if (!image.save(QString::fromLocal8Bit(argv[3])))
                     fail("Failed to save inspection render");
+                if (qEnvironmentVariableIsSet("NSR_PROBE_BUTTON_GRID")) {
+                    bool ok = false;
+                    const auto requestedStep = qEnvironmentVariableIntValue(
+                        "NSR_PROBE_BUTTON_GRID", &ok);
+                    const int step = ok ? std::clamp(requestedStep, 5, 100) : 20;
+                    QHash<uint16_t, QPoint> firstHit;
+                    for (int y = 0; y <= 550; y += step)
+                        for (int x = 0; x <= 650; x += step) {
+                            const auto id = s.movie->buttonAtPoint(
+                                renderTick, QPointF(x, y), {650, 550});
+                            if (id && !firstHit.contains(id))
+                                firstHit.insert(id, QPoint(x, y));
+                        }
+                    QList<uint16_t> buttonIds = firstHit.keys();
+                    std::sort(buttonIds.begin(), buttonIds.end());
+                    for (const auto id : buttonIds) {
+                        const auto point = firstHit.value(id);
+                        std::cout << "Button hit probe tick=" << renderTick
+                                  << " id=" << id << " firstPoint=" << point.x()
+                                  << ',' << point.y() << '\n';
+                    }
+                }
             }
             std::cout << "Parsable: yes\n";
             return 0;
@@ -920,6 +1586,26 @@ int main(int argc, char **argv) {
     if ((argc >= 3 && QString(argv[1]) == "--benchmark") ||
         (argc >= 4 && QString(argv[1]) == "--debug-frames")) {
         try {
+            if (qEnvironmentVariableIsSet("NSR_TRACE_METHOD") ||
+                qEnvironmentVariableIsSet("NSR_TRACE_CALLS") ||
+                qEnvironmentVariableIsSet("NSR_TRACE_TRAITS") ||
+                qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE") ||
+                qEnvironmentVariableIsSet("NSR_TRACE_AVM1_DISPLAY") ||
+                qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_RABBIT") ||
+                qEnvironmentVariableIsSet("NSR_PROFILE_FRAMES")) {
+                auto traceLogger = Logger::global();
+                traceLogger.setMinimum(LogLevel::Debug);
+                traceLogger.setSink([](const LogRecord &record) {
+                    if (record.scope == "avm2.trace" || record.scope == "session.timeline" ||
+                        record.scope == "movie.timeline" || record.scope == "avm1.timeline" ||
+                        record.scope == "avm1.target" || record.scope == "avm1" ||
+                        record.scope == "avm1.display" || record.scope == "movie.rabbit" ||
+                        record.scope == "session.rabbit" ||
+                        record.scope == "session.profile")
+                        std::cerr << '[' << logLevelName(record.level) << "] ["
+                                  << record.scope << "] " << record.message << '\n';
+                });
+            }
             const auto mode = QString::fromLocal8Bit(argv[1]);
             int frames = 120;
             QString source;
@@ -940,23 +1626,75 @@ int main(int argc, char **argv) {
                 }
             }
             Session s;
-            s.open(source);
+            s.open(source, compileNative);
+            if (mode == "--debug-frames" &&
+                qEnvironmentVariableIsSet("NSR_DEBUG_LABEL")) {
+                const auto label = qEnvironmentVariable("NSR_DEBUG_LABEL");
+                if (!s.gotoLabel(label, true))
+                    fail(QStringLiteral("--debug-frames could not navigate to label %1")
+                             .arg(label));
+            }
+            s.setExecutionMetricsEnabled(mode == "--benchmark");
+            const auto logDebugTimelineState = [&s] {
+                if (!qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+                    return;
+                const auto scalars = s.debugScalarState();
+                Logger::global().scoped("session.timeline").debug(
+                    "debug root state sessionTick=" + std::to_string(s.tick) +
+                    " currentFrame=" +
+                    std::to_string(scalars.value("avm1.root.currentFrame").toDouble()) +
+                    " playing=" +
+                    (scalars.value("avm1.root.playing").toBool() ? "1" : "0") +
+                    " paused=" + (s.paused ? "1" : "0"));
+            };
+            logDebugTimelineState();
             const auto initialDigest = s.debugStateDigest();
             QElapsedTimer timer;
             timer.start();
+            int advancedFrames = 0;
+            qint64 advanceNanoseconds = 0;
+            qint64 renderNanoseconds = 0;
             for (int i = 0; i < frames; ++i) {
-                s.resume();
+                if (mode == "--debug-frames" && s.paused &&
+                    s.pauseReason != PauseReason::Game)
+                    break;
+                if (mode == "--benchmark")
+                    s.resume();
+                auto phaseStart = std::chrono::steady_clock::now();
                 s.advance(1. / 50.);
-                if (s.movie)
+                logDebugTimelineState();
+                advanceNanoseconds += std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                          std::chrono::steady_clock::now() - phaseStart)
+                                          .count();
+                ++advancedFrames;
+                if (s.movie) {
+                    phaseStart = std::chrono::steady_clock::now();
                     s.renderFrame(s.resolution);
+                    renderNanoseconds += std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                             std::chrono::steady_clock::now() - phaseStart)
+                                             .count();
+                }
+            }
+            if (mode == "--debug-frames" && argc >= 5) {
+                const auto image = s.renderFrame(s.resolution);
+                if (!image.save(QString::fromLocal8Bit(argv[4])))
+                    fail("Failed to save debug frame render");
             }
             const auto elapsed = timer.elapsed();
             std::cout << (mode == "--debug-frames" ? "Debug frames: " : "Benchmark: ")
-                      << frames << " requested, tick " << s.tick << " in " << elapsed << " ms"
-                      << (frames ? " (" + std::to_string(elapsed / double(frames)) + " ms/frame)"
+                      << (mode == "--debug-frames" ? advancedFrames : frames)
+                      << " advanced of " << frames << " requested, tick " << s.tick << " in "
+                      << elapsed << " ms"
+                      << (advancedFrames ? " (" + std::to_string(elapsed / double(advancedFrames)) + " ms/frame)"
                                  : "")
                       << " state=" << initialDigest.toStdString() << "->"
                       << s.debugStateDigest().toStdString() << "\n";
+            if (mode == "--benchmark")
+                std::cout << "  simulation_ticks=" << s.metrics.simulationTicks
+                          << " avm1_action_dispatches=" << s.metrics.avm1ActionDispatches
+                          << " abc_opcode_dispatches=" << s.avm2InstructionDispatchCount()
+                          << " advance_ms=" << advanceNanoseconds / 1.0e6
+                          << " render_ms=" << renderNanoseconds / 1.0e6 << "\n";
             return 0;
         } catch (const std::exception &e) {
             std::cerr << e.what() << '\n';
@@ -972,7 +1710,7 @@ int main(int argc, char **argv) {
         "background:#223047; color:#c5d4e7; padding:6px; border:0; } QTreeWidget::item:selected { "
         "background:#305275; } QToolButton { color:#dce6f3; padding:8px; } QToolButton:disabled { "
         "color:#657187; }");
-    Window w;
+    Window w(compileNative);
     w.show();
     if (argc >= 2) {
         auto input = QString::fromLocal8Bit(argv[1]);

@@ -1,8 +1,11 @@
 #include "avm2.h"
 #include "asset_resolver.h"
+#include "avm1_vm_ops.h"
 #include "audio.h"
 #include "logger.h"
 #include "movie.h"
+#include "reader.h"
+#include "vm_instruction.h"
 
 #include <QJsonArray>
 #include <QDateTime>
@@ -25,6 +28,51 @@ namespace nsr {
 // argument vector available during the call so those methods can preserve
 // object identity without changing the portable public value types.
 static thread_local const std::vector<AvmValue> *activeAvmCallArguments = nullptr;
+
+/** Convert a number to the unsigned 32-bit value specified by AVM2's ToUint32. */
+static uint32_t avmToUint32(double number) {
+    if (!std::isfinite(number) || number == 0.)
+        return 0;
+    // Keep the common signed/unsigned ranges on a direct conversion path;
+    // convert only out-of-range inputs through modulo arithmetic.
+    if (number >= -2147483648. && number < 4294967296.) {
+        if (number < 0.)
+            return uint32_t(int32_t(number));
+        return uint32_t(number);
+    }
+    const auto integer = std::trunc(number);
+    auto wrapped = std::fmod(integer, 4294967296.);
+    if (wrapped < 0.)
+        wrapped += 4294967296.;
+    return uint32_t(wrapped);
+}
+
+/** Convert an AVM value using its AVM2 Number conversion and ToUint32. */
+static uint32_t avmToUint32(const AvmValue &value) {
+    return avmToUint32(avmNumber(value));
+}
+
+/** Convert an AVM2 number to its signed two's-complement ToInt32 value. */
+static int32_t avmToInt32(double number) {
+    const auto bits = avmToUint32(number);
+    const auto signedValue = bits < 0x80000000u
+                                 ? int64_t(bits)
+                                 : int64_t(bits) - int64_t(0x100000000ull);
+    return int32_t(signedValue);
+}
+
+/** Convert an AVM value using its AVM2 Number conversion and ToInt32. */
+static int32_t avmToInt32(const AvmValue &value) {
+    return avmToInt32(avmNumber(value));
+}
+
+/** Convert the two's-complement result bits of an AVM2 int opcode to a number. */
+static double avmInt32Result(uint32_t bits) {
+    const auto value = bits < 0x80000000u
+                           ? int64_t(bits)
+                           : int64_t(bits) - int64_t(0x100000000ull);
+    return double(value);
+}
 
 class AvmThrown final : public std::runtime_error {
   public:
@@ -358,6 +406,8 @@ QStringList AvmObject::eventListenerNames() const {
 }
 
 void AvmObject::removeChildren() {
+    if (!children.isEmpty())
+        ++childListRevisionValue;
     for (const auto &child : children)
         if (child) {
             child->parent.reset();
@@ -389,9 +439,11 @@ void AvmObject::setOnStage(bool staged, const AvmObjectPtr &stage) {
     } else if (staged && stageObject) {
         set("stage", stageObject);
         set("__onStage", true);
+        remove("__provisionalStage");
     } else {
         remove("stage");
         set("__onStage", false);
+        remove("__provisionalStage");
         staged = false;
     }
     if (!wasOnStage && staged)
@@ -514,6 +566,7 @@ AvmObjectPtr AvmObject::addChild(AvmObjectPtr child) {
     child->parent = shared_from_this();
     child->set("parent", shared_from_this());
     children.push_back(child);
+    ++childListRevisionValue;
     child->dispatchEvent("added");
     const auto stageValue = get("stage");
     const auto stage = avmTruthy(get("isStage"))
@@ -522,6 +575,10 @@ AvmObjectPtr AvmObject::addChild(AvmObjectPtr child) {
                                  ? std::optional<AvmObjectPtr>(*std::get_if<AvmObjectPtr>(&stageValue))
                                  : std::optional<AvmObjectPtr>{};
     child->setOnStage(onStage(), stage.value_or(AvmObjectPtr{}));
+    if (!onStage() && avmTruthy(get("__provisionalStage")) && stage) {
+        child->set("stage", *stage);
+        child->set("__provisionalStage", true);
+    }
     return child;
 }
 
@@ -531,6 +588,7 @@ AvmObjectPtr AvmObject::addChildAt(AvmObjectPtr child, size_t index) {
     child->parent = shared_from_this();
     child->set("parent", shared_from_this());
     children.insert(int(std::min(index, size_t(children.size()))), child);
+    ++childListRevisionValue;
     child->dispatchEvent("added");
     const auto stageValue = get("stage");
     const auto stage = avmTruthy(get("isStage"))
@@ -539,11 +597,18 @@ AvmObjectPtr AvmObject::addChildAt(AvmObjectPtr child, size_t index) {
                                  ? std::optional<AvmObjectPtr>(*std::get_if<AvmObjectPtr>(&stageValue))
                                  : std::optional<AvmObjectPtr>{};
     child->setOnStage(onStage(), stage.value_or(AvmObjectPtr{}));
+    if (!onStage() && avmTruthy(get("__provisionalStage")) && stage) {
+        child->set("stage", *stage);
+        child->set("__provisionalStage", true);
+    }
     return child;
 }
 
 void AvmObject::removeChild(AvmObjectPtr child) {
+    const auto before = children.size();
     children.removeAll(child);
+    if (children.size() != before)
+        ++childListRevisionValue;
     if (child && child->parent.lock().get() == this)
         child->parent.reset();
     if (child) {
@@ -558,6 +623,7 @@ AvmObjectPtr AvmObject::removeChildAt(size_t index) {
         return {};
     auto child = children[int(index)];
     children.removeAt(int(index));
+    ++childListRevisionValue;
     if (child) {
         child->parent.reset();
         child->set("parent", std::monostate{});
@@ -582,6 +648,7 @@ void AvmObject::setChildIndex(AvmObjectPtr child, size_t index) {
         return;
     children.removeAt(int(current));
     children.insert(int(std::min(index, size_t(children.size()))), child);
+    ++childListRevisionValue;
 }
 
 void AvmObject::swapChildren(AvmObjectPtr first, AvmObjectPtr second) {
@@ -589,6 +656,7 @@ void AvmObject::swapChildren(AvmObjectPtr first, AvmObjectPtr second) {
     if (a == size_t(-1) || b == size_t(-1) || a == b)
         return;
     children.swapItemsAt(int(a), int(b));
+    ++childListRevisionValue;
 }
 
 AvmValue AvmObject::valueAt(size_t index) const {
@@ -651,6 +719,19 @@ bool avmTruthy(const AvmValue &value) {
     return true;
 }
 
+bool avm1ConditionTruthy(const AvmValue &value, uint8_t swfVersion) {
+    if (const auto string = std::get_if<QString>(&value)) {
+        if (swfVersion > 0 && swfVersion < 7) {
+            auto number = avmNumber(*string);
+            if (swfVersion < 5 && std::isnan(number))
+                number = 0.;
+            return !std::isnan(number) && number != 0.;
+        }
+        return !string->isEmpty();
+    }
+    return avmTruthy(value);
+}
+
 QString avmString(const AvmValue &value) {
     if (std::holds_alternative<std::monostate>(value))
         return "undefined";
@@ -663,6 +744,65 @@ QString avmString(const AvmValue &value) {
     if (auto string = std::get_if<QString>(&value))
         return *string;
     return "[object Object]";
+}
+
+/** Compare values using AVM2 strict equality semantics. */
+static bool avmStrictEquals(const AvmValue &lhs, const AvmValue &rhs) {
+    if (lhs.index() != rhs.index())
+        return false;
+    if (std::holds_alternative<std::monostate>(lhs) ||
+        std::holds_alternative<std::nullptr_t>(lhs))
+        return true;
+    if (const auto left = std::get_if<double>(&lhs)) {
+        const auto right = std::get<double>(rhs);
+        return !std::isnan(*left) && !std::isnan(right) && *left == right;
+    }
+    if (const auto left = std::get_if<bool>(&lhs))
+        return *left == std::get<bool>(rhs);
+    if (const auto left = std::get_if<QString>(&lhs))
+        return *left == std::get<QString>(rhs);
+    if (const auto left = std::get_if<AvmObjectPtr>(&lhs))
+        return *left == std::get<AvmObjectPtr>(rhs);
+    if (const auto left = std::get_if<AvmCallablePtr>(&lhs))
+        return *left == std::get<AvmCallablePtr>(rhs);
+    // std::function does not expose callable identity. Treat independently
+    // stored function wrappers as distinct until the value model carries it.
+    return false;
+}
+
+/** Compare primitive AVM2 values using abstract equality. */
+static bool avmAbstractEquals(const AvmValue &lhs, const AvmValue &rhs) {
+    if (lhs.index() == rhs.index())
+        return avmStrictEquals(lhs, rhs);
+    if ((std::holds_alternative<std::monostate>(lhs) &&
+         std::holds_alternative<std::nullptr_t>(rhs)) ||
+        (std::holds_alternative<std::nullptr_t>(lhs) &&
+         std::holds_alternative<std::monostate>(rhs)))
+        return true;
+    if (std::holds_alternative<bool>(lhs))
+        return avmAbstractEquals(AvmValue(avmNumber(lhs)), rhs);
+    if (std::holds_alternative<bool>(rhs))
+        return avmAbstractEquals(lhs, AvmValue(avmNumber(rhs)));
+    if ((std::holds_alternative<double>(lhs) && std::holds_alternative<QString>(rhs)) ||
+        (std::holds_alternative<QString>(lhs) && std::holds_alternative<double>(rhs))) {
+        const auto left = avmNumber(lhs), right = avmNumber(rhs);
+        return !std::isnan(left) && !std::isnan(right) && left == right;
+    }
+    return false;
+}
+
+/** Return AVM2 relational comparison for primitive values, or no result for NaN. */
+static std::optional<int> avmRelationalCompare(const AvmValue &lhs, const AvmValue &rhs) {
+    if (const auto left = std::get_if<QString>(&lhs)) {
+        if (const auto right = std::get_if<QString>(&rhs)) {
+            const auto order = QString::compare(*left, *right, Qt::CaseSensitive);
+            return order < 0 ? -1 : order > 0 ? 1 : 0;
+        }
+    }
+    const auto left = avmNumber(lhs), right = avmNumber(rhs);
+    if (std::isnan(left) || std::isnan(right))
+        return {};
+    return left < right ? -1 : left > right ? 1 : 0;
 }
 
 AvmValue avmCall(const AvmValue &value, const std::vector<AvmValue> &args) {
@@ -808,8 +948,413 @@ static int32_t branchOffset(const QByteArray &code, qsizetype &pc) {
     return int32_t(value);
 }
 
+/** Identify ABC encodings whose complete instruction is just its opcode byte. */
+static bool abcOpcodeHasNoOperands(uint8_t opcode) {
+    switch (opcode) {
+    case 0x00: case 0x01: case 0x02: case 0x03:
+    case 0x07: case 0x09: case 0x0a: case 0x0b:
+    case 0x1c: case 0x1d: case 0x1e: case 0x1f:
+    case 0x20: case 0x21: case 0x23: case 0x26: case 0x27: case 0x28:
+    case 0x29: case 0x2a: case 0x2b: case 0x30: case 0x34:
+    case 0x35: case 0x36: case 0x37: case 0x38: case 0x39: case 0x3a:
+    case 0x3b: case 0x3c: case 0x3d: case 0x3e:
+    case 0x47: case 0x48:
+    case 0x50: case 0x51: case 0x52: case 0x57: case 0x64: case 0x69: case 0x6b:
+    case 0x70: case 0x71: case 0x72: case 0x73: case 0x74: case 0x75: case 0x76:
+    case 0x77: case 0x78:
+    case 0x79: case 0x7a: case 0x7b:
+    case 0x81: case 0x82: case 0x83: case 0x84: case 0x85: case 0x87: case 0x88:
+    case 0x89: case 0x8a: case 0x90: case 0x91: case 0x93: case 0x95: case 0x96:
+    case 0x97: case 0x98:
+    case 0x9a: case 0x9b: case 0x9c: case 0x9d: case 0x9e: case 0x9f:
+    case 0xa0: case 0xa1: case 0xa2: case 0xa3: case 0xa4: case 0xa5: case 0xa6:
+    case 0xa7: case 0xa8: case 0xa9: case 0xaa: case 0xab: case 0xac: case 0xad:
+    case 0xae: case 0xaf: case 0xb0: case 0xb1: case 0xb3: case 0xb4:
+    case 0xc0: case 0xc1: case 0xc4: case 0xc5: case 0xc6: case 0xc7:
+    case 0xd0: case 0xd1: case 0xd2: case 0xd3: case 0xd4: case 0xd5: case 0xd6:
+    case 0xd7: case 0xd8:
+    case 0xdf: case 0xe0: case 0xe1: case 0xe2: case 0xe3: case 0xe4: case 0xe5:
+    case 0xe6: case 0xe7: case 0xe9: case 0xea: case 0xf3: case 0xf5:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/** Decode instruction starts and operand spans before caching an ABC program. */
+static bool decodeAbcInstructionSpans(
+    const QByteArray &code, std::vector<VmInstructionSpan> &instructions,
+    std::vector<uint32_t> &instructionIndexByOffset,
+    std::vector<int32_t> &branchTableOffsets,
+    std::vector<uint32_t> &branchTableTargetIndices, size_t maxMetadataBytes) {
+    if (uint64_t(code.size()) >= UINT32_MAX)
+        return false;
+
+    const auto codeSize = size_t(code.size());
+    if (codeSize > maxMetadataBytes / sizeof(uint32_t))
+        return false;
+    const auto offsetMapBytes = codeSize * sizeof(uint32_t);
+    instructions.clear();
+    branchTableOffsets.clear();
+    branchTableTargetIndices.clear();
+    instructions.reserve(std::min(codeSize / 2 + 1,
+                                  (maxMetadataBytes - offsetMapBytes) /
+                                      sizeof(VmInstructionSpan)));
+    instructionIndexByOffset.assign(codeSize, UINT32_MAX);
+    if (instructionIndexByOffset.capacity() > maxMetadataBytes / sizeof(uint32_t) ||
+        instructions.capacity() >
+            (maxMetadataBytes - offsetMapBytes) / sizeof(VmInstructionSpan))
+        return false;
+
+    qsizetype offset = 0;
+    while (offset < code.size()) {
+        const auto instructionOffset = offset;
+        const auto opcode = uint8_t(code[offset++]);
+        const auto operandOffset = offset;
+        std::array<uint32_t, 4> sourceOperands{};
+        uint8_t sourceOperandCount = 0;
+        const auto branchTableOffset = uint32_t(branchTableOffsets.size());
+        uint32_t branchTableCount = 0;
+        const auto recordOperand = [&sourceOperands, &sourceOperandCount](uint32_t value) {
+            if (sourceOperandCount >= sourceOperands.size())
+                fail("Too many operands in one ABC instruction");
+            sourceOperands[sourceOperandCount++] = value;
+        };
+        const auto consumeVar = [&code, &offset, &recordOperand](unsigned width = 30) {
+            VarintReader reader(code, offset);
+            const auto value = reader.var(width);
+            offset += reader.pos;
+            recordOperand(value);
+        };
+        const auto consumeByteOperand = [&code, &offset, &recordOperand] {
+            if (offset >= code.size())
+                fail("Truncated ABC byte operand");
+            recordOperand(uint8_t(code[offset++]));
+        };
+        const auto readS24 = [&code, &offset] {
+            if (offset + 3 > code.size())
+                fail("Truncated ABC branch operand");
+            uint32_t bits = uint8_t(code[offset]) |
+                            (uint32_t(uint8_t(code[offset + 1])) << 8) |
+                            (uint32_t(uint8_t(code[offset + 2])) << 16);
+            offset += 3;
+            if (bits & 0x800000u)
+                bits |= 0xff000000u;
+            return bits < 0x80000000u
+                       ? int32_t(bits)
+                       : int32_t(int64_t(bits) - int64_t(0x100000000ull));
+        };
+        const auto consumeS24 = [&readS24, &recordOperand] {
+            recordOperand(uint32_t(readS24()));
+        };
+
+        if (opcode >= 0x0c && opcode <= 0x1a) {
+            consumeS24();
+        } else {
+            switch (opcode) {
+            case 0x1b: { // lookupswitch: default S24, U30 case count, then count+1 S24s
+                consumeS24();
+                VarintReader countReader(code, offset);
+                const auto caseCount = countReader.var();
+                offset += countReader.pos;
+                recordOperand(caseCount);
+                const auto entryCount = uint64_t(caseCount) + 1;
+                if (entryCount > uint64_t(code.size() - offset) / 3)
+                    fail("Truncated ABC lookupswitch table");
+                if (entryCount > UINT32_MAX - branchTableOffsets.size())
+                    return false;
+                branchTableCount = uint32_t(entryCount);
+                for (uint64_t entry = 0; entry < entryCount; ++entry) {
+                    branchTableOffsets.push_back(readS24());
+                    branchTableTargetIndices.push_back(UINT32_MAX);
+                    const auto instructionBytes = instructions.capacity() * sizeof(VmInstructionSpan);
+                    const auto indexBytes = instructionIndexByOffset.capacity() * sizeof(uint32_t);
+                    if (instructionBytes > maxMetadataBytes - indexBytes ||
+                        branchTableOffsets.capacity() * sizeof(int32_t) >
+                            maxMetadataBytes - instructionBytes - indexBytes ||
+                        branchTableTargetIndices.capacity() * sizeof(uint32_t) >
+                            maxMetadataBytes - instructionBytes - indexBytes -
+                                branchTableOffsets.capacity() * sizeof(int32_t))
+                        return false;
+                }
+                break;
+            }
+            case 0x04: // getsuper
+            case 0x05: // setsuper
+            case 0x06: // dxns
+            case 0x08: // kill
+            case 0x22: // pushfloat
+            case 0x25: // pushshort (producer dialects use U32-width varints)
+            case 0x2c: // pushstring
+            case 0x2d: // pushint
+            case 0x2e: // pushuint
+            case 0x2f: // pushdouble
+            case 0x31: // pushnamespace
+            case 0x33: // pushdecimal
+            case 0x54: // pushfloat4
+            case 0x40: // newfunction
+            case 0x41: // call
+            case 0x42: // construct
+            case 0x49: // constructsuper
+            case 0x53: // applytype
+            case 0x55: // newobject
+            case 0x56: // newarray
+            case 0x58: // newclass
+            case 0x59: // getdescendants
+            case 0x5a: // newcatch
+            case 0x5b: // findpropglobalstrict
+            case 0x5c: // findpropglobal
+            case 0x5d: // findpropstrict
+            case 0x5e: // findproperty
+            case 0x5f: // finddef
+            case 0x60: // getlex
+            case 0x61: // setproperty
+            case 0x62: // getlocal
+            case 0x63: // setlocal
+            case 0x67: // getouterscope
+            case 0xd9: // producer wide spelling of getouterscope
+            case 0x66: // getproperty
+            case 0x68: // initproperty
+            case 0x6a: // deleteproperty
+            case 0x6c: // getslot
+            case 0xdb: // producer wide spelling of getslot
+            case 0x6d: // setslot
+            case 0xdc: // producer wide spelling of setslot
+            case 0x6e: // getglobalslot
+            case 0xdd: // producer wide spelling of getglobalslot
+            case 0x6f: // setglobalslot
+            case 0xde: // producer wide spelling of setglobalslot
+            case 0x80: // coerce
+            case 0x86: // astype
+            case 0x8f: // negate_p
+            case 0x92: // inclocal
+            case 0x94: // declocal
+            case 0xb2: // istype
+            case 0xb5: // add_p
+            case 0xb6: // subtract_p
+            case 0xb7: // multiply_p
+            case 0xb8: // divide_p
+            case 0xb9: // modulo_p
+            case 0xc2: // inclocal_i
+            case 0xc3: // declocal_i
+            case 0xeb: // producer spelling of declocal_i
+            case 0xed: // producer spelling of declocal
+            case 0xe8: // producer spelling of istype
+                consumeVar(opcode == 0x25 ? 32 : 30);
+                break;
+            case 0x43: // callmethod
+            case 0x44: // callstatic
+            case 0x45: // callsuper
+            case 0x46: // callproperty
+            case 0x4a: // constructprop
+            case 0x4b: // callsuperid
+            case 0x4c: // callproplex
+            case 0x4d: // callinterface
+            case 0x4e: // callsupervoid
+            case 0x4f: // callpropvoid
+            case 0x32: // hasnext2
+                consumeVar();
+                consumeVar();
+                break;
+            case 0x24: // pushbyte
+            case 0x65: // getscopeobject
+                consumeByteOperand();
+                break;
+            case 0xef: // debug: U8, U30, U8, U30
+                consumeByteOperand();
+                consumeVar();
+                consumeByteOperand();
+                consumeVar();
+                break;
+            case 0xf0: // debugline
+            case 0xf1: // debugfile
+            case 0xf2: // bkptline
+                consumeVar();
+                break;
+            default:
+                if (!abcOpcodeHasNoOperands(opcode))
+                    return false;
+                break;
+            }
+        }
+
+        if (instructions.size() >= UINT32_MAX ||
+            instructions.size() + 1 >
+                (maxMetadataBytes - offsetMapBytes) / sizeof(VmInstructionSpan))
+            return false;
+        const auto index = uint32_t(instructions.size());
+        instructionIndexByOffset[size_t(instructionOffset)] = index;
+        auto instruction = lowerAbcInstruction(
+            lowerAbcOpcode(opcode), opcode, uint32_t(instructionOffset));
+        instruction.sourceOperands = sourceOperands;
+        instruction.sourceOperandCount = sourceOperandCount;
+        if (sourceOperandCount == 1)
+            instruction.immediate = sourceOperands[0];
+        instructions.push_back({std::move(instruction), uint32_t(operandOffset),
+                                uint32_t(offset), branchTableOffset,
+                                branchTableCount});
+        if (instructions.capacity() >
+            (maxMetadataBytes - offsetMapBytes) / sizeof(VmInstructionSpan))
+            return false;
+        const auto instructionBytes = instructions.capacity() * sizeof(VmInstructionSpan);
+        const auto indexBytes = instructionIndexByOffset.capacity() * sizeof(uint32_t);
+        if (instructionBytes > maxMetadataBytes - indexBytes ||
+            branchTableOffsets.capacity() * sizeof(int32_t) >
+                maxMetadataBytes - instructionBytes - indexBytes ||
+            branchTableTargetIndices.capacity() * sizeof(uint32_t) >
+                maxMetadataBytes - instructionBytes - indexBytes -
+                    branchTableOffsets.capacity() * sizeof(int32_t))
+            return false;
+    }
+    for (auto &span : instructions) {
+        const auto opcode = span.instruction.sourceOpcode;
+        if (opcode == 0x1b && span.instruction.sourceOperandCount >= 2) {
+            const auto defaultBits = span.instruction.sourceOperands[0];
+            const auto defaultOffset = defaultBits < 0x80000000u
+                                           ? int64_t(defaultBits)
+                                           : int64_t(defaultBits) -
+                                                 int64_t(0x100000000ull);
+            const auto defaultTarget = int64_t(span.instruction.sourceOffset) +
+                                       defaultOffset;
+            if (defaultTarget < 0 || defaultTarget >= int64_t(codeSize)) {
+                span.instruction.branchTarget = VmBranchTarget::Invalid;
+            } else {
+                const auto targetIndex = instructionIndexByOffset[size_t(defaultTarget)];
+                if (targetIndex != UINT32_MAX) {
+                    span.instruction.branchTarget = VmBranchTarget::Instruction;
+                    span.instruction.branchTargetIndex = targetIndex;
+                }
+            }
+            if (span.branchTableOffset > branchTableOffsets.size() ||
+                span.branchTableCount > branchTableOffsets.size() - span.branchTableOffset ||
+                span.branchTableOffset > branchTableTargetIndices.size() ||
+                span.branchTableCount >
+                    branchTableTargetIndices.size() - span.branchTableOffset)
+                return false;
+            for (uint32_t entry = 0; entry < span.branchTableCount; ++entry) {
+                const auto tableIndex = span.branchTableOffset + entry;
+                const auto target = int64_t(span.instruction.sourceOffset) +
+                                    branchTableOffsets[tableIndex];
+                if (target < 0 || target >= int64_t(codeSize))
+                    continue;
+                const auto targetIndex = instructionIndexByOffset[size_t(target)];
+                if (targetIndex != UINT32_MAX)
+                    branchTableTargetIndices[tableIndex] = targetIndex;
+            }
+            continue;
+        }
+        if (opcode != 0x10 && (opcode < 0x0c || opcode > 0x1a))
+            continue;
+        if (span.instruction.sourceOperandCount != 1)
+            continue;
+        const auto bits = span.instruction.sourceOperands[0];
+        const auto offset = bits < 0x80000000u
+                                ? int64_t(bits)
+                                : int64_t(bits) - int64_t(0x100000000ull);
+        const auto target = int64_t(span.nextOffset) + offset;
+        if (target < 0 || target > int64_t(codeSize)) {
+            span.instruction.branchTarget = VmBranchTarget::Invalid;
+            continue;
+        }
+        if (target == int64_t(codeSize)) {
+            span.instruction.branchTarget = VmBranchTarget::End;
+            span.instruction.branchTargetOffset = uint32_t(codeSize);
+            continue;
+        }
+        const auto targetIndex = instructionIndexByOffset[size_t(target)];
+        if (targetIndex == UINT32_MAX)
+            continue;
+        span.instruction.branchTarget = VmBranchTarget::Instruction;
+        span.instruction.branchTargetIndex = targetIndex;
+        span.instruction.branchTargetOffset = uint32_t(target);
+    }
+    return true;
+}
+
+void Avm2Interpreter::setInstructionMetricsEnabled(bool enabled) const {
+    instructionMetricsEnabled = enabled;
+    for (const auto &runtimeGroup : nestedRuntimes)
+        for (const auto &runtime : runtimeGroup)
+            if (runtime)
+                runtime->setInstructionMetricsEnabled(enabled);
+}
+
+uint64_t Avm2Interpreter::instructionDispatchCount() const {
+    auto count = instructionDispatches;
+    for (const auto &runtimeGroup : nestedRuntimes)
+        for (const auto &runtime : runtimeGroup)
+            if (runtime)
+                count += runtime->instructionDispatchCount();
+    return count;
+}
+
+std::shared_ptr<const Avm2Interpreter::AbcVmProgram>
+Avm2Interpreter::programFor(const Body &body) const {
+    constexpr size_t maxProgramEntries = 4096;
+    constexpr size_t maxProgramBytes = 16 * 1024 * 1024;
+
+    const auto *key = body.code.constData();
+    {
+        std::lock_guard<std::mutex> lock(programCacheMutex);
+        const auto found = programCache.find(key);
+        if (found != programCache.end() && found->second->sourceCode == body.code)
+            return found->second;
+        if (programCache.size() >= maxProgramEntries ||
+            programCacheBytes >= maxProgramBytes)
+            return {};
+    }
+
+    auto program = std::make_shared<AbcVmProgram>();
+    // QByteArray is implicitly shared; retaining it keeps the cache key's
+    // backing storage alive without duplicating the source method bytes.
+    program->sourceCode = body.code;
+    try {
+        if (!decodeAbcInstructionSpans(body.code, program->instructions,
+                                       program->instructionIndexByOffset,
+                                       program->branchTableOffsets,
+                                       program->branchTableTargetIndices,
+                                       maxProgramBytes))
+            program->instructionStreamValid = false;
+    } catch (const std::exception &) {
+        // Keep malformed or not-yet-described dialect forms on the established
+        // bytecode interpreter path until their boundaries are known exactly.
+        program->instructionStreamValid = false;
+    }
+    if (!program->instructionStreamValid) {
+        std::vector<VmInstructionSpan>().swap(program->instructions);
+        std::vector<uint32_t>().swap(program->instructionIndexByOffset);
+        std::vector<int32_t>().swap(program->branchTableOffsets);
+        std::vector<uint32_t>().swap(program->branchTableTargetIndices);
+    }
+    program->metadataBytes =
+        program->instructions.capacity() * sizeof(VmInstructionSpan) +
+        program->instructionIndexByOffset.capacity() * sizeof(uint32_t) +
+        program->branchTableOffsets.capacity() * sizeof(int32_t) +
+        program->branchTableTargetIndices.capacity() * sizeof(uint32_t);
+
+    std::lock_guard<std::mutex> lock(programCacheMutex);
+    const auto found = programCache.find(key);
+    if (found != programCache.end() && found->second->sourceCode == body.code)
+        return found->second;
+    if (programCache.size() < maxProgramEntries &&
+        program->metadataBytes <= maxProgramBytes - programCacheBytes) {
+        programCache.emplace(key, program);
+        programCacheBytes += program->metadataBytes;
+    }
+    return program;
+}
+
 AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &args,
                               AvmObjectPtr receiver, uint64_t instructionBudget) const {
+    const bool traceTimelineEnabled = qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE");
+    const bool traceTraitsEnabled = qEnvironmentVariableIsSet("NSR_TRACE_TRAITS");
+    const bool traceCallsEnabled = qEnvironmentVariableIsSet("NSR_TRACE_CALLS");
+    const bool traceProviderEnabled = qEnvironmentVariableIsSet("NSR_TRACE_PROVIDER");
+    const bool traceScopeObjectEnabled = qEnvironmentVariableIsSet("NSR_TRACE_SCOPEOBJECT");
+    const bool traceOfflineEnabled = qEnvironmentVariableIsSet("NSR_TRACE_OFFLINE");
+    const auto tracePropertyFilter = qEnvironmentVariable("NSR_TRACE_PROPERTY");
+    const auto traceResultPropertyFilter = qEnvironmentVariable("NSR_TRACE_RESULT_PROPERTY");
+    const auto traceClassLinkageName = qEnvironmentVariable("NSR_TRACE_CLASS_LINKAGE");
     // The parser records the number of exception entries, but the compact
     // runtime does not yet expose their handler ranges. Execute the normal
     // path instead of rejecting the whole method up front; this is valid for
@@ -830,13 +1375,25 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
     for (size_t i = 0; i < args.size() && i + 1 < locals.size(); ++i)
         locals[i + 1] = args[i];
     std::vector<AvmValue> stack;
+    // maxStack is decoded from the ABC method header. Reserve the usual small
+    // operand stacks up front so the dispatch loop avoids repeated growth;
+    // cap the hint so unusually large declarations do not force a large
+    // allocation for every short-lived callback invocation.
+    stack.reserve(std::min<uint32_t>(body.maxStack, 256));
     std::vector<AvmObjectPtr> scopes{global};
     // Method bodies commonly resolve inherited MovieClip APIs (such as
     // addFrameScript) through findpropstrict/getlex rather than an explicit
     // getlocal0. Include the receiver as the innermost scope so those traits
     // resolve with normal instance shadowing semantics.
-    if (receiver)
+    if (receiver) {
+        if (receiver->type() && global) {
+            const auto classValue = global->get(receiver->type()->metadata().name);
+            if (const auto classObject = std::get_if<AvmObjectPtr>(&classValue);
+                classObject && *classObject)
+                scopes.push_back(*classObject);
+        }
         scopes.push_back(receiver);
+    }
     if (body.method < abc.methods.size() &&
         (abc.methods[body.method].flags & (0x01 | 0x04))) {
         // NEED_ARGUMENTS and NEED_REST expose a per-call array-like object.
@@ -862,7 +1419,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     base = candidate;
                     break;
                 }
-            if (qEnvironmentVariable("NSR_TRACE_CLASS_LINKAGE") == metadata.name) {
+            if (traceClassLinkageName == metadata.name) {
                 const auto baseValue = global ? global->get(metadata.base) : AvmValue{};
                 const auto baseObject = std::get_if<AvmObjectPtr>(&baseValue);
                 const auto constructorValue = baseObject && *baseObject
@@ -883,8 +1440,16 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             auto classObject = std::make_shared<AvmObject>();
             auto classCopy = klass;
             classObject->set(
-                "__construct", AvmConstructor([this, classCopy] {
+                "__construct", AvmConstructor([this, classCopy, traceTraitsEnabled, traceCallsEnabled,
+                                                traceTimelineEnabled] {
                     auto instance = classCopy->construct();
+                    if (classCopy->metadata().name == documentClassBeingBootstrapped && stageObject) {
+                        // Flash exposes stage to the document class constructor. Keep the root
+                        // logically offstage until construction completes so addedToStage events
+                        // still run after listeners have been installed.
+                        instance->set("stage", stageObject);
+                        instance->set("__provisionalStage", true);
+                    }
                     eventTargets.push_back(instance);
                     installDisplayListMethods(instance);
                     const auto baseName = classCopy->metadata().base;
@@ -931,6 +1496,19 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                             return (dx >= 0. && dx <= w && dy >= 0. && dy <= h) ? 1. : 0.;
                         }));
                     }
+                    auto linkedSymbol = linkedSymbols.constFind(classCopy->metadata().name);
+                    if (linkedSymbol == linkedSymbols.cend()) {
+                        auto shortName = classCopy->metadata().name;
+                        const auto separator = shortName.lastIndexOf("::");
+                        if (separator >= 0)
+                            shortName = shortName.mid(separator + 2);
+                        linkedSymbol = linkedSymbols.constFind(shortName);
+                    }
+                    if (linkedSymbol != linkedSymbols.cend()) {
+                        instance->set("characterId", double(linkedSymbol->characterId));
+                        instance->set("width", linkedSymbol->bounds.width());
+                        instance->set("height", linkedSymbol->bounds.height());
+                    }
                     if (classCopy->inherits("MovieClip") ||
                         classCopy->inherits("flash.display::MovieClip") ||
                         baseName.endsWith("MovieClip")) {
@@ -939,8 +1517,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         }));
                         instance->set("currentFrame", 1.);
                         instance->set("playing", true);
-                        instance->set("stop", AvmFunction([instance](const std::vector<double> &) {
-                            if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+                        instance->set("stop", AvmFunction([instance, traceTimelineEnabled](const std::vector<double> &) {
+                            if (traceTimelineEnabled)
                                 Logger::global().scoped("avm2.timeline").debug(
                                     "stop instance=" +
                                     std::to_string(avmNumber(instance->get("characterId"))) +
@@ -1026,7 +1604,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                          classIt != instanceTraitHierarchy.rend(); ++classIt) {
                         const auto &current = *classIt;
                         for (const auto &trait : current->metadata().instanceTraits) {
-                            if (qEnvironmentVariableIsSet("NSR_TRACE_METHOD"))
+                            if (traceTraitsEnabled)
                                 Logger::global().scoped("avm2.trace").debug(
                                     "class " + classCopy->metadata().name.toStdString() +
                                     " trait " + trait.name.toStdString() +
@@ -1047,11 +1625,18 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                             if (method == abc.bodies.end())
                                 continue;
                     const auto *body = &*method;
+                            const auto ownerClass = current->metadata().name;
+                            const auto ownerAbc = abc.name;
                             auto callable = std::make_shared<AvmCallable>(
-                                [this, body, instance](const std::vector<AvmValue> &values) {
-                                    if (qEnvironmentVariableIsSet("NSR_TRACE_METHOD"))
+                                [this, body, instance, ownerClass, ownerAbc,
+                                 traceCallsEnabled,
+                                 traitName = trait.name](const std::vector<AvmValue> &values) {
+                                    if (traceCallsEnabled)
                                         Logger::global().scoped("avm2.trace").debug(
-                                            "invoke trait method " + std::to_string(body->method) +
+                                            "invoke trait abc=" + ownerAbc.toStdString() +
+                                            " class=" + ownerClass.toStdString() +
+                                            " name=" + traitName.toStdString() +
+                                            " method=" + std::to_string(body->method) +
                                             " args=" + std::to_string(values.size()));
                                     try {
                                         return run(*body, values, instance);
@@ -1095,7 +1680,73 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     }
                     return instance;
                 }));
-            // Static traits live on the class object itself.  Older games use
+            // Static slots must exist before class initializers or script
+            // initializers execute. Static accessors also need the class object
+            // as their receiver so getlex can resolve private static traits.
+            for (const auto &trait : classCopy->metadata().classTraits) {
+                if (traceTraitsEnabled)
+                    Logger::global().scoped("avm2.trace").debug(
+                        "class " + classCopy->metadata().name.toStdString() +
+                        " static trait " + trait.name.toStdString() +
+                        " kind=" + std::to_string(trait.kind) +
+                        " slot=" + std::to_string(trait.slot) +
+                        " type=" + (trait.type < abc.names.size()
+                                        ? abc.names[trait.type].toStdString()
+                                        : std::string("<invalid>")) +
+                        " value=" + std::to_string(trait.value));
+                if ((trait.kind != 0 && trait.kind != 6) || trait.name.isEmpty())
+                    continue;
+                auto value = AvmValue(std::monostate{});
+                if (trait.value) {
+                    switch (trait.valueKind) {
+                    case 0x01:
+                        if (trait.value < abc.strings.size())
+                            value = abc.strings[trait.value];
+                        break;
+                    case 0x03:
+                        if (trait.value < abc.ints.size())
+                            value = double(abc.ints[trait.value]);
+                        break;
+                    case 0x04:
+                        if (trait.value < abc.uints.size())
+                            value = double(abc.uints[trait.value]);
+                        break;
+                    case 0x06:
+                        if (trait.value < abc.doubles.size())
+                            value = abc.doubles[trait.value];
+                        break;
+                    case 0x0a:
+                        value = false;
+                        break;
+                    case 0x0b:
+                        value = true;
+                        break;
+                    case 0x0c:
+                        value = std::monostate{};
+                        break;
+                    default:
+                        break;
+                    }
+                } else if (trait.type < abc.names.size()) {
+                    auto type = abc.names[trait.type];
+                    if (type.contains("::"))
+                        type = type.section("::", -1);
+                    if (type == "int" || type == "uint")
+                        value = 0.;
+                    else if (type == "Number")
+                        value = std::numeric_limits<double>::quiet_NaN();
+                    else if (type == "Boolean")
+                        value = false;
+                }
+                classObject->set(trait.name, value);
+                const auto separator = trait.name.lastIndexOf("::");
+                if (separator >= 0 && separator + 2 < trait.name.size()) {
+                    const auto shortName = trait.name.mid(separator + 2);
+                    if (!classObject->contains(shortName))
+                        classObject->set(shortName, std::move(value));
+                }
+            }
+            // Static traits live on the class object itself. Older games use
             // these methods during ABC startup to install global listeners or
             // configure display defaults before the document class is made.
             for (auto current = classCopy; current; current = current->parent()) {
@@ -1110,9 +1761,17 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     if (method == abc.bodies.end())
                         continue;
                     const auto *body = &*method;
+                    const auto ownerClass = current->metadata().name;
                     classObject->set(trait.name, std::make_shared<AvmCallable>(
-                        [this, body](const std::vector<AvmValue> &values) {
-                            return run(*body, values);
+                        [this, body, classObject, ownerClass, traceCallsEnabled,
+                         traitName = trait.name](const std::vector<AvmValue> &values) {
+                            if (traceCallsEnabled)
+                                Logger::global().scoped("avm2.trace").debug(
+                                    "invoke static trait class=" + ownerClass.toStdString() +
+                                    " name=" + traitName.toStdString() + " method=" +
+                                    std::to_string(body->method) +
+                                    " args=" + std::to_string(values.size()));
+                            return run(*body, values, classObject);
                         }));
                 }
             }
@@ -1346,7 +2005,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 auto path = avmString(stream->get("url"));
                 if (path.startsWith("http://") || path.startsWith("https://")) {
                     AssetResolveOptions options;
-                    options.allowNetwork = networkFallbackEnabled;
+                    options.allowNetwork = false;
                     options.enforceAssetRoot = true;
                     const auto resolved = AssetResolver::resolve(path, assetRoot, options);
                     if (resolved.ok) {
@@ -1583,7 +2242,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     value |= uint32_t(uint8_t((*data)[position + i])) << (8 * i);
                 bytes->set("position", double(position + 4));
                 bytes->set("bytesAvailable", double(data->size() - position - 4));
-                return double(int32_t(value));
+                return avmInt32Result(value);
             }));
             bytes->set("clear", AvmFunction([bytes, data](const std::vector<double> &) {
                 data->clear();
@@ -1796,7 +2455,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 if (v.size() < 2)
                     return 0.;
                 const auto key = (quint64(uint32_t(int(v[1]))) << 32) | uint32_t(int(v[0]));
-                return double(pixels->value(key, uint32_t(avmNumber(bitmap->get("fillColor")))));
+                return double(pixels->value(key, avmToUint32(bitmap->get("fillColor"))));
             }));
             bitmap->set("copyPixels", AvmFunction([pixels](const std::vector<double> &v) {
                 // Numeric compatibility form: source pixels are copied from the origin
@@ -1878,7 +2537,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 auto path = avmString(loader->get("url"));
                 if (path.startsWith("http://") || path.startsWith("https://")) {
                     AssetResolveOptions options;
-                    options.allowNetwork = networkFallbackEnabled;
+                    options.allowNetwork = false;
                     options.enforceAssetRoot = true;
                     const auto resolved = AssetResolver::resolve(path, assetRoot, options);
                     if (resolved.ok) {
@@ -1987,7 +2646,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             loader->set("load", AvmFunction([this, loader, info](const std::vector<double> &) {
                 auto path = avmString(loader->get("url"));
                 AssetResolveOptions options;
-                options.allowNetwork = networkFallbackEnabled;
+                options.allowNetwork = false;
                 options.enforceAssetRoot = true;
                 const auto resolved = AssetResolver::resolve(path, assetRoot, options);
                 if (resolved.ok) {
@@ -2060,6 +2719,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                             QVector<std::shared_ptr<Avm2Interpreter>> childRuntimes;
                             for (const auto &childAbc : nestedPtr->abc) {
                                 auto childRuntime = std::make_shared<Avm2Interpreter>(childAbc);
+                                childRuntime->setInstructionMetricsEnabled(
+                                    instructionMetricsEnabled);
                                 if (!childAbc.bodies.empty()) {
                                     try {
                                         childRuntime->run(childAbc.bodies.front(), {}, {}, 100000);
@@ -2172,11 +2833,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         (*mouse)->set("show", AvmFunction([](const std::vector<double> &) { return 0.; }));
     }
     installQualifiedBuiltin("flash.events::EventDispatcher");
-    auto installDisplayBuiltin = [this, &global](const QString &name, bool movieClip) {
+    auto installDisplayBuiltin = [this, &global, traceTimelineEnabled](const QString &name,
+                                                                        bool movieClip) {
         auto klass = std::make_shared<AvmObject>();
         klass->set("__displayBuiltin", true);
         klass->set(
-            "__construct", AvmConstructor([this, movieClip, name] {
+            "__construct", AvmConstructor([this, movieClip, name, traceTimelineEnabled] {
                 auto object = std::make_shared<AvmObject>();
                 installDisplayListMethods(object);
                 object->set("x", 0.);
@@ -2308,16 +2970,17 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     object->set("displayState", QString("normal"));
                     object->set("invalidate", AvmFunction([](const std::vector<double> &) { return 0.; }));
                 }
-                object->set("stop", AvmFunction([object](const std::vector<double> &) {
-                                if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
-                                    Logger::global().scoped("avm2.timeline").debug(
-                                        "stop instance=" +
-                                        std::to_string(avmNumber(object->get("characterId"))) +
-                                        " name=" + avmString(object->get("name")).toStdString());
-                                object->set("playing", false);
-                                object->set("__timelineExplicitFrame", true);
-                                return 0.;
-                            }));
+                object->set(
+                    "stop", AvmFunction([object, traceTimelineEnabled](const std::vector<double> &) {
+                        if (traceTimelineEnabled)
+                            Logger::global().scoped("avm2.timeline").debug(
+                                "stop instance=" +
+                                std::to_string(avmNumber(object->get("characterId"))) +
+                                " name=" + avmString(object->get("name")).toStdString());
+                        object->set("playing", false);
+                        object->set("__timelineExplicitFrame", true);
+                        return 0.;
+                    }));
                 object->set("play", AvmFunction([object](const std::vector<double> &) {
                                 object->set("playing", true);
                                 object->set("__timelineExplicitFrame", true);
@@ -2816,8 +3479,12 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                      });
             if (body == abc.bodies.end())
                 continue;
+            AvmObjectPtr classObject;
+            const auto classValue = globalState->get(klass->metadata().name);
+            if (const auto object = std::get_if<AvmObjectPtr>(&classValue))
+                classObject = *object;
             try {
-                run(*body, {}, {});
+                run(*body, {}, classObject);
             } catch (const std::exception &error) {
                 Logger::global().scoped("avm2.bootstrap").debug(
                     "class initializer " + klass->metadata().name.toStdString() + " (" +
@@ -2829,16 +3496,25 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
     bool traceMethodOk = false;
     const auto traceMethodId = qEnvironmentVariable("NSR_TRACE_METHOD").toUInt(&traceMethodOk);
     const auto traceMethodClass = qEnvironmentVariable("NSR_TRACE_METHOD_CLASS");
+    const auto traceMethodAbc = qEnvironmentVariable("NSR_TRACE_METHOD_ABC");
+    const bool traceProvider = traceProviderEnabled;
+    const bool traceScopeObject = traceScopeObjectEnabled;
+    const bool traceTimeline = traceTimelineEnabled;
+    const bool traceOffline = traceOfflineEnabled;
+    const bool traceCalls = traceCallsEnabled;
+    const auto &traceProperty = tracePropertyFilter;
+    const auto &traceResultProperty = traceResultPropertyFilter;
     const auto receiverClass = receiver && receiver->type()
                                    ? receiver->type()->metadata().name
                                    : QString();
     const bool traceMethod = traceMethodOk && traceMethodId == body.method &&
-                             (traceMethodClass.isEmpty() || receiverClass == traceMethodClass);
+                             (traceMethodClass.isEmpty() || receiverClass == traceMethodClass) &&
+                             (traceMethodAbc.isEmpty() || abc.name == traceMethodAbc);
     auto pop = [&]() {
         if (stack.empty())
             fail(QString("AVM2 operand stack underflow at opcode 0x%1")
                      .arg(currentOp, 2, 16, QChar('0')));
-        auto value = stack.back();
+        auto value = std::move(stack.back());
         stack.pop_back();
         return value;
     };
@@ -2857,13 +3533,823 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         return locals[index];
     };
     qsizetype pc = 0;
+    const auto pushAbcLiteral = [&](const VmInstruction &instruction,
+                                    const VmInstructionSpan *decoded) {
+        const auto op = instruction.sourceOpcode;
+        const auto varOperand = [&](unsigned index, unsigned width = 30) {
+            if (decoded) {
+                if (index >= decoded->instruction.sourceOperandCount)
+                    fail("Missing decoded ABC literal operand");
+                if (index + 1 == decoded->instruction.sourceOperandCount)
+                    pc = qsizetype(decoded->nextOffset);
+                return decoded->instruction.sourceOperands[index];
+            }
+            VarintReader reader(body.code, pc);
+            const auto value = reader.var(width);
+            pc += reader.pos;
+            return value;
+        };
+        AvmValue literal;
+        if (op == 0x22) {
+            varOperand(0);
+            literal = 0.; // ABC 46 has no decoded float constant pool
+        } else if (op == 0x33 || op == 0x54) {
+            varOperand(0);
+            literal = 0.; // decimal and float4 pools are not represented here
+        } else if (op == 0x24) {
+            if (decoded) {
+                if (!decoded->instruction.sourceOperandCount)
+                    fail("Missing decoded ABC byte literal");
+                pc = qsizetype(decoded->nextOffset);
+                literal = double(decoded->instruction.sourceOperands[0]);
+            } else {
+                if (pc >= body.code.size())
+                    fail("Truncated pushbyte");
+                literal = double(uint8_t(body.code[pc++]));
+            }
+        } else if (op == 0x25) {
+            // ASC-4181 producers encode this as U32 despite the U30
+            // operand in the AVM2 reference; Lightspark accepts U32.
+            const auto value = varOperand(0, 32);
+            literal = double(avmToInt32(double(value)));
+        } else if (op >= 0x2c && op <= 0x2f) {
+            const auto index = varOperand(0);
+            if (op == 0x2c) {
+                if (index >= abc.strings.size())
+                    fail("Invalid AVM2 string constant");
+                literal = abc.strings[index];
+            } else if (op == 0x2d) {
+                if (index >= abc.ints.size())
+                    fail("Invalid AVM2 integer constant");
+                literal = double(abc.ints[index]);
+            } else if (op == 0x2e) {
+                if (index >= abc.uints.size())
+                    fail("Invalid AVM2 unsigned integer constant");
+                literal = double(abc.uints[index]);
+            } else {
+                if (index >= abc.doubles.size())
+                    fail("Invalid AVM2 double constant");
+                literal = abc.doubles[index];
+            }
+        } else if (op == 0x31) {
+            varOperand(0);
+            literal = QString(); // namespace pool currently resolves to empty names
+        } else if (op == 0x20) {
+            literal = nullptr;
+        } else if (op == 0x21) {
+            literal = std::monostate{};
+        } else if (op == 0x26) {
+            literal = true;
+        } else if (op == 0x27) {
+            literal = false;
+        } else {
+            literal = std::numeric_limits<double>::quiet_NaN();
+        }
+        if (!executeVmPushLiteral(instruction, stack, std::move(literal)))
+            fail("Invalid canonical ABC literal push");
+    };
     uint64_t instructions = 0;
     bool recoveredInvalidBranch = false;
+    const auto applyBranchTarget = [&](const VmInstruction &instruction,
+                                       qsizetype base, int32_t offset,
+                                       uint8_t opcode, qsizetype opcodeOffset) {
+        if (instruction.branchTarget == VmBranchTarget::Instruction) {
+            pc = qsizetype(instruction.branchTargetOffset);
+            return;
+        }
+        if (instruction.branchTarget == VmBranchTarget::End) {
+            pc = body.code.size();
+            return;
+        }
+        const auto target = base + offset;
+        if (target < 0 || target > body.code.size()) {
+            Logger::global().scoped("avm2.branch").warn(
+                QString("invalid target %1 after opcode 0x%2 at byte %3 in method %4; terminating method")
+                    .arg(target).arg(opcode, 2, 16, QChar('0')).arg(opcodeOffset)
+                    .arg(body.method)
+                    .toStdString());
+            pc = body.code.size();
+            recoveredInvalidBranch = true;
+            return;
+        }
+        pc = target;
+    };
+    const auto dispatchBranch = [&](const VmInstruction &instruction, bool condition,
+                                    qsizetype base, int32_t offset, uint8_t opcode,
+                                    qsizetype opcodeOffset) {
+        return executeVmControlFlow(
+            instruction, condition,
+            [&](const VmInstruction &lowered) {
+                applyBranchTarget(lowered, base, offset, opcode, opcodeOffset);
+                return true;
+            });
+    };
+    const auto evaluateUnaryOperation = [this](const VmInstruction &instruction,
+                                               AvmValue value) -> AvmValue {
+        switch (instruction.sourceOpcode) {
+        case 0xb2:
+        case 0xe8: {
+            bool matches = false;
+            if (instruction.immediate < abc.names.size()) {
+                const auto typeName = avmPropertyName(abc.names[instruction.immediate]);
+                if (const auto object = std::get_if<AvmObjectPtr>(&value); object && *object)
+                    matches = (*object)->type() && (*object)->type()->inherits(typeName);
+            }
+            return matches;
+        }
+        case 0x95: {
+            QString type = "undefined";
+            if (std::holds_alternative<std::nullptr_t>(value) ||
+                std::holds_alternative<AvmObjectPtr>(value))
+                type = "object";
+            else if (std::holds_alternative<QString>(value))
+                type = "string";
+            else if (std::holds_alternative<bool>(value))
+                type = "boolean";
+            else if (std::holds_alternative<double>(value))
+                type = "number";
+            return type;
+        }
+        case 0x73:
+        case 0x83:
+        case 0xe2: return double(avmToInt32(value));
+        case 0x74:
+        case 0x88:
+        case 0xe3: return double(avmToUint32(value));
+        case 0x75:
+        case 0x79:
+        case 0x7a:
+        case 0x84:
+        case 0xe4: return avmNumber(value);
+        case 0x76:
+        case 0x81:
+        case 0xe5: return avmTruthy(value);
+        case 0x70:
+        case 0x71:
+        case 0x72:
+        case 0x85:
+        case 0xdf:
+        case 0xe0:
+        case 0xe1: return avmString(value);
+        case 0x7b: return value;
+        case 0x50: return (avmToInt32(value) & 1) ? -1. : 0.;
+        case 0x51: {
+            const auto byte = uint32_t(avmToInt32(value)) & 0xffu;
+            return double(byte < 0x80u ? int32_t(byte) : int32_t(byte) - 0x100);
+        }
+        case 0x52: {
+            const auto word = uint32_t(avmToInt32(value)) & 0xffffu;
+            return double(word < 0x8000u ? int32_t(word) : int32_t(word) - 0x10000);
+        }
+        case 0x8f: return -avmNumber(value);
+        case 0x90: return -avmNumber(value);
+        case 0x91: return avmNumber(value) + 1.;
+        case 0x93: return avmNumber(value) - 1.;
+        case 0x96: return !avmTruthy(value);
+        case 0x97: return avmInt32Result(~uint32_t(avmToInt32(value)));
+        case 0xc0:
+            return avmInt32Result(uint32_t(avmToInt32(value)) + 1u);
+        case 0xc1:
+            return avmInt32Result(uint32_t(avmToInt32(value)) - 1u);
+        case 0xc4:
+            return avmInt32Result(0u - uint32_t(avmToInt32(value)));
+        default:
+            fail("Invalid canonical ABC unary operation");
+            return std::monostate{};
+        }
+    };
+    const auto evaluateBinaryOperation = [](const VmInstruction &instruction,
+                                            AvmValue left,
+                                            AvmValue right) -> AvmValue {
+        const auto opcode = instruction.sourceOpcode;
+        switch (opcode) {
+        case 0x1e: {
+            const auto index = uint32_t(std::max(0., avmNumber(right)));
+            const auto object = std::get_if<AvmObjectPtr>(&left);
+            return object && *object ? AvmValue(QString::number(index))
+                                     : AvmValue(QString());
+        }
+        case 0x23: {
+            const auto index = uint32_t(std::max(0., avmNumber(right)));
+            const auto object = std::get_if<AvmObjectPtr>(&left);
+            return object && *object ? (*object)->valueAt(index)
+                                     : AvmValue(std::monostate{});
+        }
+        case 0x98:
+            return avmString(left) + avmString(right);
+        case 0x9a:
+        case 0xa0:
+            if (std::holds_alternative<QString>(left) ||
+                std::holds_alternative<QString>(right))
+                return avmString(left) + avmString(right);
+            return avmNumber(left) + avmNumber(right);
+        case 0x9b:
+        case 0xa1:
+            return avmNumber(left) - avmNumber(right);
+        case 0x9c:
+        case 0xa2:
+            return avmNumber(left) * avmNumber(right);
+        case 0x9e:
+        case 0xc5:
+        case 0x9f:
+        case 0xc6:
+        case 0xc7: {
+            const auto lhs = uint32_t(avmToInt32(left));
+            const auto rhs = uint32_t(avmToInt32(right));
+            uint32_t bits = 0;
+            switch (opcode) {
+            case 0x9e:
+            case 0xc5: bits = lhs + rhs; break;
+            case 0x9f:
+            case 0xc6: bits = lhs - rhs; break;
+            case 0xc7: bits = lhs * rhs; break;
+            default: fail("Invalid canonical ABC integer operation");
+            }
+            return avmInt32Result(bits);
+        }
+        case 0x9d:
+        case 0xa3:
+            return avmNumber(left) / avmNumber(right);
+        case 0xa4:
+            return std::fmod(avmNumber(left), avmNumber(right));
+        case 0xa5:
+        case 0xa6:
+        case 0xa7:
+        case 0xa8:
+        case 0xa9:
+        case 0xaa: {
+            const auto signedLhs = avmToInt32(left);
+            const auto lhs = uint32_t(signedLhs);
+            const auto rhs = avmToUint32(right);
+            uint32_t bits = 0;
+            switch (opcode) {
+            case 0xa5: bits = lhs << (rhs & 31u); break;
+            case 0xa6: bits = uint32_t(signedLhs >> (rhs & 31u)); break;
+            case 0xa7: bits = lhs >> (rhs & 31u); break;
+            case 0xa8: bits = lhs & rhs; break;
+            case 0xa9: bits = lhs | rhs; break;
+            case 0xaa: bits = lhs ^ rhs; break;
+            default: fail("Invalid canonical ABC bitwise operation");
+            }
+            return avmInt32Result(bits);
+        }
+        case 0xab:
+            return avmAbstractEquals(left, right);
+        case 0xac:
+            return avmStrictEquals(left, right);
+        case 0xb1:
+        case 0xb3:
+        case 0xe9: {
+            bool matches = false;
+            if (const auto typeObject = std::get_if<AvmObjectPtr>(&right);
+                typeObject && *typeObject) {
+                const auto typeName = avmString((*typeObject)->get("name"));
+                if (const auto object = std::get_if<AvmObjectPtr>(&left); object && *object)
+                    matches = (*object)->type() && (*object)->type()->inherits(typeName);
+            }
+            return matches;
+        }
+        case 0x87:
+            return std::holds_alternative<std::monostate>(right)
+                       ? AvmValue(std::nullptr_t{})
+                       : std::move(left);
+        case 0xb4:
+        case 0xea: {
+            const auto name = avmString(left);
+            const auto object = std::get_if<AvmObjectPtr>(&right);
+            return bool(object && *object &&
+                        ((*object)->contains(name) ||
+                         (*object)->containsDictionaryValue(left) ||
+                         (*object)->containsDictionaryValue(AvmValue(name))));
+        }
+        case 0xad:
+        case 0xae:
+        case 0xaf:
+        case 0xb0: {
+            const auto lhs = avmNumber(left), rhs = avmNumber(right);
+            switch (opcode) {
+            case 0xad: return lhs < rhs;
+            case 0xae: return lhs <= rhs;
+            case 0xaf: return lhs > rhs;
+            case 0xb0: return lhs >= rhs;
+            default: fail("Invalid canonical ABC relational operation");
+            }
+            return false;
+        }
+        case 0xb5:
+        case 0xb6:
+        case 0xb7:
+        case 0xb8:
+        case 0xb9: {
+            const auto lhs = avmNumber(left), rhs = avmNumber(right);
+            switch (opcode) {
+            case 0xb5: return lhs + rhs;
+            case 0xb6: return lhs - rhs;
+            case 0xb7: return lhs * rhs;
+            case 0xb8: return lhs / rhs;
+            case 0xb9: return std::fmod(lhs, rhs);
+            default: fail("Invalid canonical ABC number-context operation");
+            }
+            return std::monostate{};
+        }
+        default:
+            fail("Invalid canonical ABC binary operation");
+            return std::monostate{};
+        }
+    };
+    const auto evaluateBinaryExpansion = [](const VmInstruction &, AvmValue objectValue,
+                                            AvmValue indexValue) {
+        const auto index = uint32_t(std::max(0., avmNumber(indexValue)));
+        const auto object = std::get_if<AvmObjectPtr>(&objectValue);
+        const auto length = object && *object
+                                ? uint32_t(std::max(0., avmNumber((*object)->get("length"))))
+                                : 0u;
+        const auto hasNext = bool(object && *object && index < length);
+        return std::array<AvmValue, 3>{
+            std::move(objectValue), double(index + 1), hasNext};
+    };
+    qsizetype activeInstructionOffset = -1;
+    const VmInstructionSpan *activeDecodedInstruction = nullptr;
+    const auto writeAbcProperty = [&](AvmValue receiver, uint32_t index,
+                                      AvmValue value) {
+        const auto object = std::get_if<AvmObjectPtr>(&receiver);
+        if (!object || !*object)
+            return;
+        const auto &rawName = abc.names[index];
+        const auto property = rawName.contains("::")
+                                  ? rawName.mid(rawName.lastIndexOf("::") + 2)
+                                  : rawName;
+        if (traceMethod) {
+            const auto type = (*object)->type();
+            const auto objectValue = std::get_if<AvmObjectPtr>(&value);
+            Logger::global().scoped("avm2.trace").debug(
+                "method " + std::to_string(body.method) + " write " +
+                property.toStdString() + " receiver=" +
+                (type ? type->metadata().name.toStdString() : "<none>") +
+                " valueKind=" + std::to_string(value.index()) +
+                " value=" + avmString(value).toStdString() +
+                (objectValue && *objectValue
+                     ? " valueMembers=" + (*objectValue)->propertyNames().join(',').toStdString()
+                     : std::string()));
+        }
+        if (traceProperty == property) {
+            const auto type = (*object)->type();
+            Logger::global().scoped("avm2.property").debug(
+                "method " + std::to_string(body.method) + " write=" +
+                property.toStdString() + " receiver=" +
+                (type ? type->metadata().name.toStdString() : "<none>") +
+                " valueKind=" + std::to_string(value.index()) +
+                " valueNumber=" + std::to_string(avmNumber(value)));
+        }
+        if (rawName != property && (*object)->contains(rawName))
+            (*object)->set(rawName, value);
+        (*object)->set(property, std::move(value));
+        if ((property == "text" || property == "htmlText") &&
+            (*object)->contains("textWidth")) {
+            const auto text = avmString((*object)->get(property));
+            (*object)->set("text", text);
+            (*object)->set("htmlText", text);
+            (*object)->set("textWidth", double(text.size() * 8));
+            (*object)->set("textHeight", double(text.count('\n') + 1) * 16.);
+        }
+    };
+    const auto readAbcProperty = [&](AvmValue receiver, uint32_t index) {
+        const auto &rawProperty = abc.names[index];
+        const auto property = rawProperty.contains("::")
+                                  ? rawProperty.mid(rawProperty.lastIndexOf("::") + 2)
+                                  : rawProperty;
+        if (traceTimeline &&
+            (property == "play" || property == "gotoAndPlay" ||
+             property == "gotoAndStop")) {
+            const auto object = std::get_if<AvmObjectPtr>(&receiver);
+            if (object && *object &&
+                avmNumber((*object)->get("characterId")) == 1982.)
+                Logger::global().scoped("avm2.timeline").debug(
+                    "controller call method=" + std::to_string(body.method) +
+                    " property=" + property.toStdString() +
+                    " frame=" + avmString((*object)->get("currentFrame")).toStdString() +
+                    " name=" + avmString((*object)->get("name")).toStdString());
+        }
+        if (traceMethod)
+            Logger::global().scoped("avm2.trace").debug(
+                "method " + std::to_string(body.method) + " call " +
+                property.toStdString() + " argc=" + std::to_string(args.size()));
+        if (property == "addEventListener")
+            Logger::global().scoped("avm2.event").debug(
+                "encountered addEventListener in method " + std::to_string(body.method));
+        if (const auto jsonObject = std::get_if<AvmObjectPtr>(&receiver);
+            jsonObject && *jsonObject && avmTruthy((*jsonObject)->get("__json"))) {
+            AvmValue result = std::monostate{};
+            if (property == "parse" && !args.empty())
+                result = avmJsonParse(avmString(args.front()));
+            else if (property == "stringify" && !args.empty())
+                result = avmJsonStringify(args.front());
+            return result;
+        }
+        if (const auto xmlObject = std::get_if<AvmObjectPtr>(&receiver);
+            xmlObject && *xmlObject && (*xmlObject)->contains("__xml")) {
+            AvmValue result = std::monostate{};
+            const auto xml = avmString((*xmlObject)->get("__xml"));
+            if (property == "toString" || property == "toXMLString")
+                result = xml;
+            else if (property == "hasSimpleContent")
+                result = true;
+            else if (property == "length")
+                result = 1.;
+            else if (property == "name") {
+                const auto start = xml.indexOf('<') + 1;
+                const auto end = xml.indexOf(QRegularExpression("[^A-Za-z0-9_:$-]"), start);
+                result = start > 0 ? xml.mid(start, (end > start ? end : xml.size()) - start)
+                                   : QString();
+            }
+            return result;
+        }
+        if (const auto string = std::get_if<QString>(&receiver)) {
+            if (property == "length")
+                return AvmValue(double(string->size()));
+            return AvmValue(std::monostate{});
+        }
+        auto object = std::get_if<AvmObjectPtr>(&receiver);
+        if (!object || !*object)
+            return AvmValue(std::monostate{});
+        AvmValue result;
+        if (property == "numChildren")
+            result = double((*object)->childCount());
+        else if (property == "length" && (*object)->contains("length"))
+            result = (*object)->get("length");
+        else
+            result = (*object)->get(property);
+        if (traceMethod) {
+            const auto type = (*object)->type();
+            const auto objectValue = std::get_if<AvmObjectPtr>(&result);
+            Logger::global().scoped("avm2.trace").debug(
+                "method " + std::to_string(body.method) + " read " +
+                property.toStdString() + " receiver=" +
+                (type ? type->metadata().name.toStdString() : "<none>") +
+                " resultKind=" + std::to_string(result.index()) +
+                " result=" + avmString(result).toStdString() +
+                (objectValue && *objectValue
+                     ? " resultMembers=" + (*objectValue)->propertyNames().join(',').toStdString()
+                     : std::string()));
+        }
+        if (traceProperty == property) {
+            const auto type = (*object)->type();
+            const auto nested = std::get_if<AvmObjectPtr>(&result);
+            Logger::global().scoped("avm2.property").debug(
+                "method " + std::to_string(body.method) + " read=" +
+                property.toStdString() + " receiver=" +
+                (type ? type->metadata().name.toStdString() : "<none>") +
+                " receiverId=" +
+                std::to_string(avmNumber((*object)->get("characterId"))) +
+                " resultKind=" + std::to_string(result.index()) +
+                " resultNumber=" + std::to_string(avmNumber(result)) +
+                (nested && *nested
+                     ? " resultMembers=" + (*nested)->propertyNames().join(',').toStdString()
+                     : std::string()));
+        }
+        return result;
+    };
+    const auto dispatchCanonicalVmInstruction = [&](const VmInstruction &instruction) {
+        return executeVmInstruction(
+            instruction, stack,
+            [](uint16_t) -> std::optional<AvmValue> { return std::nullopt; },
+            [](uint16_t) -> std::optional<AvmValue> { return std::nullopt; },
+            [](const VmInstruction &) { return false; },
+            [](const VmInstruction &) -> std::optional<bool> { return std::nullopt; },
+            [](VmOpcode) {},
+            [&](const VmInstruction &valueInstruction) {
+                return executeVmBinaryExpansion(
+                    valueInstruction, stack, pop, evaluateBinaryExpansion);
+            },
+            [&](const VmInstruction &frameInstruction) {
+                switch (frameInstruction.opcode) {
+                case VmOpcode::SetMember:
+                    if (frameInstruction.source != VmSource::Abc)
+                        return false;
+                    return executeVmMemberOperation(
+                        frameInstruction, stack, pop,
+                        [](const AvmValue &value) { return avmString(value); },
+                        [](AvmValue, const QString &) -> AvmValue {
+                            return std::monostate{};
+                        },
+                        [&](AvmValue receiver, const QString &name, AvmValue value) {
+                            const auto object = std::get_if<AvmObjectPtr>(&receiver);
+                            if (!object || !*object)
+                                fail("AVM2 setpropertylate receiver is not an object");
+                            (*object)->set(name, std::move(value));
+                        });
+                case VmOpcode::DeleteMember:
+                    if (frameInstruction.source != VmSource::Abc)
+                        return false;
+                    return executeVmDeleteMember(
+                        frameInstruction, stack, pop,
+                        [](const AvmValue &key) { return avmString(key); },
+                        [&](AvmValue receiver, const AvmValue &key,
+                            const QString &name) -> AvmValue {
+                            const auto object = std::get_if<AvmObjectPtr>(&receiver);
+                            if (!object || !*object)
+                                fail("AVM2 deletepropertylate receiver is not an object");
+                            (*object)->remove(name);
+                            (*object)->removeDictionaryValue(key);
+                            (*object)->removeDictionaryValue(AvmValue(name));
+                            return true;
+                        });
+                case VmOpcode::DeleteProperty:
+                    if (frameInstruction.source != VmSource::Abc)
+                        return false;
+                    return executeVmDeleteProperty(
+                        frameInstruction, stack, pop,
+                        [&](AvmValue receiver, uint32_t index) -> AvmValue {
+                            const auto object = std::get_if<AvmObjectPtr>(&receiver);
+                            if (!object || !*object)
+                                fail("AVM2 deleteproperty receiver is not an object");
+                            const auto &rawName = abc.names[index];
+                            const auto property = rawName.contains("::")
+                                                      ? rawName.mid(rawName.lastIndexOf("::") + 2)
+                                                      : rawName;
+                            (*object)->remove(property);
+                            return true;
+                        });
+                case VmOpcode::ReadProperty:
+                    if (frameInstruction.source != VmSource::Abc)
+                        return false;
+                    return executeVmPropertyRead(
+                        frameInstruction, stack, pop, readAbcProperty);
+                case VmOpcode::ReadNamedProperty:
+                case VmOpcode::WriteNamedProperty:
+                    if (frameInstruction.source != VmSource::Abc)
+                        return false;
+                    return executeVmNamedPropertyOperation(
+                        frameInstruction, stack, pop,
+                        [&](AvmValue receiver, uint32_t index) -> AvmValue {
+                            const auto object = std::get_if<AvmObjectPtr>(&receiver);
+                            if (!object || !*object)
+                                fail(frameInstruction.sourceOpcode == 0x04
+                                         ? "AVM2 getsuper receiver is not an object"
+                                         : "AVM2 setsuper receiver is not an object");
+                            return (*object)->get(abc.names[index]);
+                        },
+                        [&](AvmValue receiver, uint32_t index, AvmValue value) {
+                            const auto object = std::get_if<AvmObjectPtr>(&receiver);
+                            if (!object || !*object)
+                                fail("AVM2 setsuper receiver is not an object");
+                            (*object)->set(abc.names[index], std::move(value));
+                        });
+                case VmOpcode::WriteProperty:
+                    if (frameInstruction.source != VmSource::Abc)
+                        return false;
+                    return executeVmPropertyWrite(
+                        frameInstruction, stack, pop,
+                        [] { return AvmValue(std::monostate{}); },
+                        [&] { return AvmValue(scopes.back()); },
+                        [&](AvmValue receiver, uint32_t index, AvmValue value) {
+                            writeAbcProperty(std::move(receiver), index,
+                                             std::move(value));
+                        });
+                case VmOpcode::ReadSlot:
+                case VmOpcode::WriteSlot:
+                case VmOpcode::ReadGlobalSlot:
+                case VmOpcode::WriteGlobalSlot:
+                    return executeVmSlotOperation(
+                        frameInstruction, stack, pop,
+                        [&](const AvmValue &receiver, uint32_t slot) -> AvmValue {
+                            const auto object = std::get_if<AvmObjectPtr>(&receiver);
+                            if (!object || !*object)
+                                fail("AVM2 getslot receiver is not an object");
+                            return (*object)->get("slot" + QString::number(slot));
+                        },
+                        [&](const AvmValue &receiver, uint32_t slot, AvmValue &&value) {
+                            const auto object = std::get_if<AvmObjectPtr>(&receiver);
+                            if (!object || !*object)
+                                fail("AVM2 setslot receiver is not an object");
+                            (*object)->set("slot" + QString::number(slot),
+                                           std::move(value));
+                        },
+                        [&](uint32_t slot) -> AvmValue {
+                            return global->get("slot" + QString::number(slot));
+                        },
+                        [&](uint32_t slot, AvmValue value) {
+                            global->set("slot" + QString::number(slot),
+                                        std::move(value));
+                        });
+                case VmOpcode::UpdateLocal: {
+                    const auto index = frameInstruction.immediate;
+                    if (index < 256 && index >= locals.size())
+                        locals.resize(index + 1);
+                    if (index >= locals.size())
+                        fail(QString("Invalid AVM2 local register (%1/%2)")
+                                 .arg(index)
+                                 .arg(locals.size()));
+                    return executeVmLocalUpdate(
+                        frameInstruction,
+                        [&](uint32_t localIndex) -> std::optional<AvmValue> {
+                            return local(localIndex);
+                        },
+                        [&](uint32_t localIndex, AvmValue &&updated) {
+                            locals[localIndex] = std::move(updated);
+                            return true;
+                        },
+                        [](const AvmValue &value) { return avmNumber(value); },
+                        [](double value) { return avmToInt32(value); },
+                        [](uint32_t bits) { return avmInt32Result(bits); });
+                }
+                case VmOpcode::ConstructObject:
+                    return executeVmObjectConstruction(
+                        frameInstruction, stack, pop,
+                        [](const VmInstruction &) {
+                            return std::make_shared<AvmObject>();
+                        },
+                        [](const AvmObjectPtr &object, uint32_t, AvmValue name,
+                           AvmValue value) {
+                            object->set(avmString(name), std::move(value));
+                        },
+                        [](AvmObjectPtr object, uint32_t) {
+                            return AvmValue(std::move(object));
+                        });
+                case VmOpcode::ConstructArray:
+                    return executeVmArrayConstruction(
+                        frameInstruction, stack, pop,
+                        [](const VmInstruction &) {
+                            return std::make_shared<AvmObject>();
+                        },
+                        [](const AvmObjectPtr &array, uint32_t index, uint32_t count,
+                           AvmValue value) {
+                            array->set(QString::number(count - index - 1),
+                                       std::move(value));
+                        },
+                        [](AvmObjectPtr array, uint32_t count) {
+                            array->set("length", double(count));
+                            return AvmValue(std::move(array));
+                        });
+                case VmOpcode::PushLiteral:
+                    pushAbcLiteral(frameInstruction, activeDecodedInstruction);
+                    return true;
+                case VmOpcode::PushScope:
+                case VmOpcode::PushWith: {
+                    auto value = stack.empty() ? AvmValue(std::monostate{}) : pop();
+                    auto object = std::get_if<AvmObjectPtr>(&value);
+                    if (!object || !*object) {
+                        auto boxed = std::make_shared<AvmObject>();
+                        boxed->set("value", std::move(value));
+                        scopes.push_back(std::move(boxed));
+                    } else {
+                        scopes.push_back(*object);
+                    }
+                    return true;
+                }
+                case VmOpcode::PopScope:
+                    if (scopes.size() <= 1)
+                        fail("AVM2 scope stack underflow");
+                    scopes.pop_back();
+                    return true;
+                case VmOpcode::LoadScope:
+                    return executeVmScopeLoad(
+                        frameInstruction, stack,
+                        [&](uint32_t index) -> std::optional<AvmValue> {
+                            if (index >= scopes.size())
+                                fail("AVM2 scope object index out of bounds");
+                            return scopes[index];
+                        });
+                case VmOpcode::LoadGlobalScope:
+                    return executeVmScopeLoad(
+                        frameInstruction, stack,
+                        [&](uint32_t) -> std::optional<AvmValue> { return global; });
+                case VmOpcode::ClearLocal:
+                case VmOpcode::LoadLocal:
+                case VmOpcode::StoreLocal:
+                    return executeVmLocalOperation(
+                        frameInstruction, stack,
+                        [&](uint32_t index) -> std::optional<AvmValue> {
+                            return local(index);
+                        },
+                        [&](uint32_t index, AvmValue &&value) {
+                            if (frameInstruction.sourceOpcode == 0x63) {
+                                if (index < 256 && index >= locals.size())
+                                    locals.resize(index + 1);
+                                if (index >= locals.size())
+                                    fail(QString("Invalid AVM2 local register (%1/%2)")
+                                             .arg(index)
+                                             .arg(locals.size()));
+                            } else if (!index || index >= uint32_t(locals.size())) {
+                                fail(QString("Invalid AVM2 local register (%1/%2)")
+                                         .arg(index)
+                                         .arg(locals.size()));
+                            }
+                            locals[index] = std::move(value);
+                            return true;
+                        },
+                        [&](uint32_t index) {
+                            if (index < locals.size())
+                                locals[index] = std::monostate{};
+                            return true;
+                        });
+                default:
+                    return false;
+                }
+            });
+    };
+    const auto vmProgram = programFor(body);
+    const auto decodedInstructionAt = [&vmProgram](qsizetype offset)
+        -> const VmInstructionSpan * {
+        if (!vmProgram || !vmProgram->instructionStreamValid || offset < 0 ||
+            size_t(offset) >= vmProgram->instructionIndexByOffset.size())
+            return nullptr;
+        const auto index = vmProgram->instructionIndexByOffset[size_t(offset)];
+        if (index == UINT32_MAX || index >= vmProgram->instructions.size())
+            return nullptr;
+        return &vmProgram->instructions[index];
+    };
+    // Sequential execution walks this cursor; unresolved branches resync through the byte map.
+    size_t decodedInstructionCursor = 0;
+    VmInstruction fallbackInstruction;
+    const auto readSourceOperand = [&](qsizetype offset, unsigned index,
+                                       unsigned width = 30) {
+        const auto *decoded = offset == activeInstructionOffset
+                                  ? activeDecodedInstruction
+                                  : decodedInstructionAt(offset);
+        if (decoded) {
+            if (index >= decoded->instruction.sourceOperandCount)
+                fail("Missing decoded ABC operand");
+            if (index + 1 == decoded->instruction.sourceOperandCount)
+                pc = qsizetype(decoded->nextOffset);
+            return decoded->instruction.sourceOperands[index];
+        }
+        VarintReader reader(body.code, pc);
+        const auto value = reader.var(width);
+        pc += reader.pos;
+        return value;
+    };
+    const auto readSourceByte = [&](qsizetype offset, unsigned index) {
+        const auto *decoded = offset == activeInstructionOffset
+                                  ? activeDecodedInstruction
+                                  : decodedInstructionAt(offset);
+        if (decoded) {
+            if (index >= decoded->instruction.sourceOperandCount)
+                fail("Missing decoded ABC byte operand");
+            if (index + 1 == decoded->instruction.sourceOperandCount)
+                pc = qsizetype(decoded->nextOffset);
+            return uint8_t(decoded->instruction.sourceOperands[index]);
+        }
+        if (pc >= body.code.size())
+            fail("Truncated ABC byte operand");
+        return uint8_t(body.code[pc++]);
+    };
+    const auto readSourceS24 = [&](qsizetype offset) {
+        const auto *decoded = offset == activeInstructionOffset
+                                  ? activeDecodedInstruction
+                                  : decodedInstructionAt(offset);
+        if (decoded) {
+            if (!decoded->instruction.sourceOperandCount)
+                fail("Missing decoded ABC branch operand");
+            pc = qsizetype(decoded->nextOffset);
+            const auto bits = decoded->instruction.sourceOperands[0];
+            const auto signedValue = bits < 0x80000000u
+                                         ? int64_t(bits)
+                                         : int64_t(bits) - int64_t(0x100000000ull);
+            return int32_t(signedValue);
+        }
+        return branchOffset(body.code, pc);
+    };
     while (pc < body.code.size()) {
         if (++instructions > instructionBudget)
             fail("AVM2 instruction budget exceeded");
+        if (instructionMetricsEnabled)
+            ++instructionDispatches;
         const auto instructionStart = pc;
-        const auto op = uint8_t(body.code[pc++]);
+        const VmInstructionSpan *decodedInstruction = nullptr;
+        if (vmProgram && vmProgram->instructionStreamValid &&
+            decodedInstructionCursor < vmProgram->instructions.size() &&
+            vmProgram->instructions[decodedInstructionCursor].instruction.sourceOffset ==
+                uint32_t(instructionStart)) {
+            decodedInstruction = &vmProgram->instructions[decodedInstructionCursor];
+        } else {
+            decodedInstruction = decodedInstructionAt(instructionStart);
+            if (decodedInstruction && vmProgram)
+                decodedInstructionCursor = size_t(
+                    decodedInstruction - vmProgram->instructions.data());
+        }
+        activeInstructionOffset = instructionStart;
+        activeDecodedInstruction = decodedInstruction;
+        const auto &instructionForDispatch = [&](uint8_t opcode) -> const VmInstruction & {
+            if (decodedInstruction)
+                return decodedInstruction->instruction;
+            fallbackInstruction = lowerAbcInstruction(opcode, uint32_t(instructionStart));
+            return fallbackInstruction;
+        };
+        const auto readBranchOffset = [&](const VmInstruction &instruction) {
+            if (!traceMethod && decodedInstruction &&
+                (instruction.branchTarget == VmBranchTarget::Instruction ||
+                 instruction.branchTarget == VmBranchTarget::End)) {
+                pc = qsizetype(decodedInstruction->nextOffset);
+                return int32_t(0);
+            }
+            return readSourceS24(instructionStart);
+        };
+        const auto op = decodedInstruction
+                            ? decodedInstruction->instruction.sourceOpcode
+                            : uint8_t(body.code[pc]);
+        pc = decodedInstruction ? qsizetype(decodedInstruction->operandOffset) : pc + 1;
+        bool pcSetByBranch = false;
         if (hasExecutionStart && !firstOpcodeMs) {
             firstOpcodeMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                                  std::chrono::steady_clock::now() - executionStart)
@@ -2874,7 +4360,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         currentOp = op;
         if (traceMethod)
             Logger::global().scoped("avm2.trace").debug(
-                "method " + std::to_string(body.method) + " pc=" +
+                "abc=" + (abc.name.isEmpty() ? "<unnamed>" : abc.name.toStdString()) +
+                " class=" + (receiverClass.isEmpty() ? "<global>" : receiverClass.toStdString()) +
+                " method " + std::to_string(body.method) + " pc=" +
                 std::to_string(instructionStart) + " opcode=0x" +
                 QString::number(op, 16).toStdString() +
                 " stack=" + std::to_string(stack.size()) +
@@ -2882,7 +4370,46 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 " receiver=" + (receiverClass.isEmpty() ? "<global>"
                                                           : receiverClass.toStdString()));
         try {
-            switch (op) {
+            const auto *canonicalInstruction =
+                decodedInstruction ? &decodedInstruction->instruction : nullptr;
+            const bool canonicalValueInstruction =
+                canonicalInstruction &&
+                (canonicalInstruction->opcode == VmOpcode::UnaryOperation ||
+                 canonicalInstruction->opcode == VmOpcode::BinaryOperation);
+            if (canonicalValueInstruction) {
+                // The immutable stream already decoded this instruction's operand
+                // boundary and canonical operation. Skip the source-opcode switch
+                // on the common value-operation path.
+                pc = qsizetype(decodedInstruction->nextOffset);
+                if (!executeVmValueOperation(*canonicalInstruction, stack, pop,
+                                             evaluateUnaryOperation,
+                                             evaluateBinaryOperation))
+                    fail("ABC value opcode did not execute through the shared VM");
+            }
+            if (!canonicalValueInstruction) {
+                switch (op) {
+            case 0x20:
+            case 0x21:
+            case 0x22:
+            case 0x24:
+            case 0x25:
+            case 0x26:
+            case 0x27:
+            case 0x28:
+            case 0x2c:
+            case 0x2d:
+            case 0x2e:
+            case 0x2f:
+            case 0x31:
+            case 0x33:
+            case 0x34:
+            case 0x54: {
+                const auto &instruction = instructionForDispatch(op);
+                if (dispatchCanonicalVmInstruction(instruction) !=
+                    VmExecutionResult::Executed)
+                    fail("ABC literal push did not execute through the shared VM");
+                break;
+            }
             case 0x00: // bkpt (debugger hint)
                 break;
             case 0x01: // bkpt: debugger breakpoint marker, no operands
@@ -2896,26 +4423,16 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             case 0x09:
                 break;
             case 0xef: { // debug: consume debugger metadata without changing runtime state
-                if (pc >= body.code.size())
-                    fail("Truncated AVM2 debug instruction");
-                ++pc; // debug_type
-                Reader indexReader(body.code.mid(pc));
-                indexReader.var();
-                pc += indexReader.pos;
-                if (pc >= body.code.size())
-                    fail("Truncated AVM2 debug register");
-                ++pc; // register
-                Reader extraReader(body.code.mid(pc));
-                extraReader.var();
-                pc += extraReader.pos;
+                readSourceByte(instructionStart, 0); // debug_type
+                readSourceOperand(instructionStart, 1);
+                readSourceByte(instructionStart, 2); // register
+                readSourceOperand(instructionStart, 3);
                 break;
             }
             case 0xf0: // debugline: consume source line metadata
             case 0xf1: // debugfile: consume string-pool index
             case 0xf2: { // bkptline: consume source line breakpoint metadata
-                Reader reader(body.code.mid(pc));
-                reader.var();
-                pc += reader.pos;
+                readSourceOperand(instructionStart, 0);
                 break;
             }
             case 0xf3: // timestamp: debugger timing marker, no runtime stack effect
@@ -2924,20 +4441,19 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 Logger::global().scoped("avm2.compat").debug("ignored verifypass opcode 0xf5");
                 break;
             case 0x06: { // dxns: set default XML namespace
-                Reader reader(body.code.mid(pc));
-                reader.var();
-                pc += reader.pos;
+                readSourceOperand(instructionStart, 0);
                 break;
             }
             case 0x07: // dxnslate: set default XML namespace from the stack
                 pop();
                 break;
             case 0x08: { // kill: clear a local register
-                Reader reader(body.code.mid(pc));
-                const auto index = reader.var();
-                pc += reader.pos;
-                if (index < locals.size())
-                    locals[index] = std::monostate{};
+                const auto &instruction = instructionForDispatch(op);
+                if (!decodedInstruction)
+                    fallbackInstruction.immediate = readSourceOperand(instructionStart, 0);
+                if (dispatchCanonicalVmInstruction(instruction) !=
+                    VmExecutionResult::Executed)
+                    fail("ABC kill did not execute through the shared VM");
                 break;
             }
             case 0x0a: // lf32x4: domain-memory fallback (float4 is not represented yet)
@@ -2947,23 +4463,6 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             case 0x0b: // sf32x4: discard value and address until float4 memory exists
                 pop();
                 pop();
-                break;
-            case 0x22: { // pushfloat: float pool is unavailable in ABC 46
-                Reader reader(body.code.mid(pc));
-                reader.var();
-                pc += reader.pos;
-                stack.emplace_back(0.);
-                break;
-            }
-            case 0x31: { // pushnamespace: namespace pool is represented as a string
-                Reader reader(body.code.mid(pc));
-                reader.var();
-                pc += reader.pos;
-                stack.emplace_back(QString());
-                break;
-            }
-            case 0x34: // pushdnan: decimal NaN fallback
-                stack.emplace_back(std::numeric_limits<double>::quiet_NaN());
                 break;
             case 0x35: // li8: domain-memory fallback
                 pop();
@@ -2993,17 +4492,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 pop();
                 pop();
                 break;
-            case 0x33: { // pushdecimal: decimal pool is not represented yet
-                Reader reader(body.code.mid(pc));
-                reader.var();
-                pc += reader.pos;
-                stack.emplace_back(0.);
-                break;
-            }
             case 0x59: { // getdescendants
-                Reader reader(body.code.mid(pc));
-                const auto index = reader.var();
-                pc += reader.pos;
+                const auto index = readSourceOperand(instructionStart, 0);
                 const auto receiver = pop();
                 const auto result = std::make_shared<AvmObject>();
                 const auto wanted = index < abc.names.size() ? avmPropertyName(abc.names[index]) : QString();
@@ -3026,9 +4516,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 break;
             }
             case 0x5a: { // newcatch: create a bounded catch-scope object
-                Reader reader(body.code.mid(pc));
-                const auto index = reader.var();
-                pc += reader.pos;
+                const auto index = readSourceOperand(instructionStart, 0);
                 if (index >= body.handlers.size())
                     fail(QString("AVM2 newcatch index out of bounds (%1/%2")
                              .arg(index)
@@ -3046,12 +4534,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 break;
             }
             case 0x49: { // constructsuper
-                Reader countReader(body.code.mid(pc));
-                const auto count = countReader.var();
-                pc += countReader.pos;
-                std::vector<AvmValue> constructorArgs(count);
-                for (auto it = constructorArgs.rbegin(); it != constructorArgs.rend(); ++it)
-                    *it = pop();
+                const auto count = readSourceOperand(instructionStart, 0);
+                auto constructorArgs = popVmArguments(count, pop);
                 const auto receiver = pop();
                 const auto object = std::get_if<AvmObjectPtr>(&receiver);
                 if (!object || !*object)
@@ -3076,8 +4560,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 break;
             }
             case 0x10: { // jump
+                const auto &instruction = instructionForDispatch(op);
                 const auto branchPc = pc;
-                const auto offset = branchOffset(body.code, pc);
+                const auto offset = readBranchOffset(instruction);
                 if (traceMethod)
                     Logger::global().scoped("avm2.trace").debug(
                         "branch opcodePc=" + std::to_string(instructionStart) +
@@ -3085,38 +4570,111 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         " raw=" + body.code.mid(branchPc, 3).toHex().toStdString() +
                         " offset=" + std::to_string(offset) +
                         " base=" + std::to_string(pc));
-                pc += offset;
+                if (instruction.opcode != VmOpcode::Jump)
+                    fail("ABC branch did not lower to a shared jump operation");
+                if (dispatchBranch(instruction, true, pc, offset, op, instructionStart) !=
+                    VmControlFlowResult::Taken)
+                    fail("ABC jump did not execute as canonical VM control flow");
+                if (instruction.branchTarget == VmBranchTarget::Instruction)
+                    decodedInstructionCursor = instruction.branchTargetIndex;
+                pcSetByBranch = true;
                 break;
             }
             case 0x1b: { // lookupswitch
-                // AVM2 operands follow the opcode without alignment padding;
-                // all switch offsets are relative to the opcode itself.
-                const auto readSwitchOffset = [&] {
+                const auto &instruction = instructionForDispatch(op);
+                if (instruction.opcode != VmOpcode::BranchTable)
+                    fail("ABC lookupswitch did not lower to a shared branch table");
+                uint32_t caseCount = 0;
+                qsizetype defaultTarget = 0;
+                uint32_t defaultTargetIndex = UINT32_MAX;
+                if (decodedInstruction) {
+                    const auto &decoded = decodedInstruction->instruction;
+                    if (decoded.sourceOperandCount < 2)
+                        fail("Missing decoded ABC lookupswitch header");
+                    caseCount = decoded.sourceOperands[1];
+                    if (decoded.branchTarget == VmBranchTarget::Instruction &&
+                        decoded.branchTargetIndex < vmProgram->instructions.size()) {
+                        defaultTargetIndex = decoded.branchTargetIndex;
+                        defaultTarget = qsizetype(vmProgram->instructions[
+                            decoded.branchTargetIndex].instruction.sourceOffset);
+                    } else {
+                        const auto defaultBits = decoded.sourceOperands[0];
+                        const auto defaultOffset = defaultBits < 0x80000000u
+                                                       ? int64_t(defaultBits)
+                                                       : int64_t(defaultBits) -
+                                                             int64_t(0x100000000ull);
+                        defaultTarget =
+                            qsizetype(int64_t(instructionStart) + defaultOffset);
+                    }
+                    if (decodedInstruction->branchTableCount != uint64_t(caseCount) + 1 ||
+                        decodedInstruction->branchTableOffset >
+                            vmProgram->branchTableOffsets.size() ||
+                        decodedInstruction->branchTableCount >
+                            vmProgram->branchTableOffsets.size() -
+                                decodedInstruction->branchTableOffset ||
+                        decodedInstruction->branchTableOffset >
+                            vmProgram->branchTableTargetIndices.size() ||
+                        decodedInstruction->branchTableCount >
+                            vmProgram->branchTableTargetIndices.size() -
+                                decodedInstruction->branchTableOffset)
+                        fail("Invalid decoded ABC lookupswitch table span");
+                    pc = qsizetype(decodedInstruction->nextOffset);
+                } else {
+                    // AVM2 switch offsets are relative to the opcode itself.
                     const auto offset = branchOffset(body.code, pc);
-                    return qsizetype(instructionStart) + offset;
-                };
-                const auto defaultTarget = readSwitchOffset();
-                Reader countReader(body.code.mid(pc));
-                const auto caseCount = countReader.var();
-                pc += countReader.pos;
-                if (caseCount >= uint64_t(body.code.size() - pc) / 3)
-                    fail("Truncated AVM2 lookupswitch table");
+                    defaultTarget = instructionStart + offset;
+                    VarintReader countReader(body.code, pc);
+                    caseCount = countReader.var();
+                    pc += countReader.pos;
+                    if (caseCount >= uint64_t(body.code.size() - pc) / 3)
+                        fail("Truncated AVM2 lookupswitch table");
+                }
                 const auto selector = int64_t(avmNumber(pop()));
+                const auto selectedEntry = vmBranchTableEntry(
+                    instruction, selector, size_t(caseCount));
+                if (!selectedEntry)
+                    fail("Invalid canonical ABC branch table");
                 qsizetype target = defaultTarget;
-                for (uint32_t n = 0; n <= caseCount; ++n) {
-                    const auto candidate = readSwitchOffset();
-                    if (int64_t(selector) == int64_t(n))
-                        target = candidate;
+                uint32_t selectedTargetIndex = *selectedEntry ? UINT32_MAX
+                                                               : defaultTargetIndex;
+                if (decodedInstruction) {
+                    if (*selectedEntry) {
+                        const auto tableIndex = decodedInstruction->branchTableOffset +
+                                                uint32_t(*selectedEntry - 1);
+                        const auto targetIndex =
+                            vmProgram->branchTableTargetIndices[tableIndex];
+                        if (targetIndex != UINT32_MAX &&
+                            targetIndex < vmProgram->instructions.size()) {
+                            selectedTargetIndex = targetIndex;
+                            target = qsizetype(vmProgram->instructions[targetIndex]
+                                                   .instruction.sourceOffset);
+                        } else {
+                            const auto relative =
+                                vmProgram->branchTableOffsets[tableIndex];
+                            target = qsizetype(int64_t(instructionStart) + relative);
+                        }
+                    }
+                } else {
+                    for (uint32_t n = 0; n <= caseCount; ++n) {
+                        const auto relative = branchOffset(body.code, pc);
+                        const auto candidate = instructionStart + relative;
+                        if (*selectedEntry == size_t(n) + 1)
+                            target = candidate;
+                    }
                 }
                 if (target < 0 || target >= body.code.size())
                     fail("AVM2 lookupswitch target out of bounds");
                 pc = target;
+                if (selectedTargetIndex != UINT32_MAX)
+                    decodedInstructionCursor = selectedTargetIndex;
+                pcSetByBranch = true;
                 break;
             }
             case 0x11:   // iftrue
             case 0x12: { // iffalse
+                const auto &instruction = instructionForDispatch(op);
                 const auto branchPc = pc;
-                const auto offset = branchOffset(body.code, pc);
+                const auto offset = readBranchOffset(instruction);
                 if (traceMethod)
                     Logger::global().scoped("avm2.trace").debug(
                         "branch opcodePc=" + std::to_string(instructionStart) +
@@ -3125,9 +4683,15 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         " offset=" + std::to_string(offset) +
                         " base=" + std::to_string(pc));
                 const auto condition = avmTruthy(pop());
-                if ((op == 0x11 && condition) || (op == 0x12 && !condition)) {
-                    pc += offset;
-                }
+                const auto outcome = dispatchBranch(
+                    instruction, condition, pc, offset, op, instructionStart);
+                if (outcome == VmControlFlowResult::NotApplicable ||
+                    outcome == VmControlFlowResult::Failed)
+                    fail("ABC conditional branch did not execute as canonical VM control flow");
+                pcSetByBranch = outcome == VmControlFlowResult::Taken;
+                if (pcSetByBranch &&
+                    instruction.branchTarget == VmBranchTarget::Instruction)
+                    decodedInstructionCursor = instruction.branchTargetIndex;
                 break;
             }
             case 0x0c:
@@ -3142,8 +4706,11 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             case 0x18:
             case 0x19:
             case 0x1a: {
+                const auto &instruction = instructionForDispatch(op);
+                if (instruction.opcode != VmOpcode::BranchIf)
+                    fail("ABC comparison branch did not lower to a shared conditional branch");
                 const auto branchPc = pc;
-                const auto offset = branchOffset(body.code, pc);
+                const auto offset = readBranchOffset(instruction);
                 if (traceMethod)
                     Logger::global().scoped("avm2.trace").debug(
                         "branch opcodePc=" + std::to_string(instructionStart) +
@@ -3152,115 +4719,77 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         " raw=" + body.code.mid(branchPc, 3).toHex().toStdString() +
                         " offset=" + std::to_string(offset) +
                         " base=" + std::to_string(pc));
-                const auto rhs = avmNumber(pop()), lhs = avmNumber(pop());
-                bool take = false;
-                if (op == 0x0c)
-                    take = !(lhs < rhs);
-                else if (op == 0x0d)
-                    take = !(lhs <= rhs);
-                else if (op == 0x0e)
-                    take = !(lhs > rhs);
-                else if (op == 0x0f)
-                    take = !(lhs >= rhs);
-                else if (op == 0x13 || op == 0x19)
-                    take = lhs == rhs;
-                else if (op == 0x14 || op == 0x1a)
-                    take = lhs != rhs;
-                else if (op == 0x15)
-                    take = lhs < rhs;
-                else if (op == 0x16)
-                    take = lhs <= rhs;
-                else if (op == 0x17)
-                    take = lhs > rhs;
-                else
-                    take = lhs >= rhs;
-                if (traceMethod)
-                    Logger::global().scoped("avm2.trace").debug(
-                        "branch compare lhs=" + std::to_string(lhs) +
-                        " rhs=" + std::to_string(rhs) +
-                        " taken=" + std::to_string(take));
-                if (take) {
-                    pc += offset;
-                }
+                const auto take = executeVmBinaryOperation(
+                    pop, [&](AvmValue lhs, AvmValue rhs) {
+                        bool condition = false;
+                        if (op == 0x13)
+                            condition = avmAbstractEquals(lhs, rhs);
+                        else if (op == 0x14)
+                            condition = !avmAbstractEquals(lhs, rhs);
+                        else if (op == 0x19)
+                            condition = avmStrictEquals(lhs, rhs);
+                        else if (op == 0x1a)
+                            condition = !avmStrictEquals(lhs, rhs);
+                        else {
+                            const auto comparison = avmRelationalCompare(lhs, rhs);
+                            if (op == 0x0c)
+                                condition = !comparison || *comparison >= 0;
+                            else if (op == 0x0d)
+                                condition = !comparison || *comparison > 0;
+                            else if (op == 0x0e)
+                                condition = !comparison || *comparison <= 0;
+                            else if (op == 0x0f)
+                                condition = !comparison || *comparison < 0;
+                            else if (op == 0x15)
+                                condition = comparison && *comparison < 0;
+                            else if (op == 0x16)
+                                condition = comparison && *comparison <= 0;
+                            else if (op == 0x17)
+                                condition = comparison && *comparison > 0;
+                            else
+                                condition = comparison && *comparison >= 0;
+                        }
+                        if (traceMethod)
+                            Logger::global().scoped("avm2.trace").debug(
+                                "branch compare lhsKind=" + std::to_string(lhs.index()) +
+                                " lhs=" + avmString(lhs).left(80).toStdString() +
+                                " rhsKind=" + std::to_string(rhs.index()) +
+                                " rhs=" + avmString(rhs).left(80).toStdString() +
+                                " taken=" + std::to_string(condition));
+                        return condition;
+                    });
+                const auto outcome = dispatchBranch(
+                    instruction, take, pc, offset, op, instructionStart);
+                if (outcome == VmControlFlowResult::NotApplicable ||
+                    outcome == VmControlFlowResult::Failed)
+                    fail("ABC comparison branch did not execute as canonical VM control flow");
+                pcSetByBranch = outcome == VmControlFlowResult::Taken;
+                if (pcSetByBranch &&
+                    instruction.branchTarget == VmBranchTarget::Instruction)
+                    decodedInstructionCursor = instruction.branchTargetIndex;
                 break;
             }
-            case 0x20:
-                stack.emplace_back(nullptr);
-                break;
-            case 0x21:
-                stack.emplace_back(std::monostate{});
-                break;
             case 0x1c:   // pushwith
+            case 0x1d:   // popscope
             case 0x30: { // pushscope
-                auto value = stack.empty() ? AvmValue(std::monostate{}) : pop();
-                auto object = std::get_if<AvmObjectPtr>(&value);
-                if (!object || !*object) {
-                    auto boxed = std::make_shared<AvmObject>();
-                    boxed->set("value", std::move(value));
-                    scopes.push_back(std::move(boxed));
-                } else
-                    scopes.push_back(*object);
+                const auto &instruction = instructionForDispatch(op);
+                if (dispatchCanonicalVmInstruction(instruction) !=
+                    VmExecutionResult::Executed)
+                    fail("ABC scope-stack operation did not execute through the shared VM");
                 break;
             }
-            case 0x1d: // popscope
-                if (scopes.size() <= 1)
-                    fail("AVM2 scope stack underflow");
-                scopes.pop_back();
-                break;
-            case 0x24:
-                if (pc >= body.code.size())
-                    fail("Truncated pushbyte");
-                stack.emplace_back(double(uint8_t(body.code[pc++])));
-                break;
-            case 0x25: {
-                Reader reader(body.code.mid(pc));
-                // ASC-4181 producers encode this as U32 despite the U30
-                // operand in the AVM2 reference; Lightspark accepts U32.
-                const auto value = reader.var(32);
-                pc += reader.pos;
-                stack.emplace_back(double(int32_t(value)));
-                break;
-            }
-            case 0x26:
-                stack.emplace_back(true);
-                break;
-            case 0x27:
-                stack.emplace_back(false);
-                break;
-            case 0x28:
-                stack.emplace_back(std::numeric_limits<double>::quiet_NaN());
-                break;
-            case 0x29:
-                pop();
-                break;
-            case 0x2a: {
-                auto value = stack.empty() ? AvmValue(std::monostate{}) : pop();
-                stack.push_back(value);
-                stack.push_back(value);
-                break;
-            }
-            case 0x2b: {
-                auto value = pop(), previous = pop();
-                stack.push_back(value);
-                stack.push_back(previous);
-                break;
-            }
-            case 0x2c: {
-                Reader reader(body.code.mid(pc));
-                const auto index = reader.var();
-                pc += reader.pos;
-                if (index >= abc.strings.size())
-                    fail("Invalid AVM2 string constant");
-                stack.emplace_back(abc.strings[index]);
+            case 0x29: // pop
+            case 0x2a: // dup
+            case 0x2b: { // swap
+                const auto &instruction = instructionForDispatch(op);
+                if (dispatchCanonicalVmInstruction(instruction) !=
+                    VmExecutionResult::Executed)
+                    fail("AVM2 stack underflow in shared stack operation");
                 break;
             }
             case 0x32: { // hasnext2
-                Reader reader(body.code.mid(pc));
-                const auto objectIndex = reader.var();
-                pc += reader.pos;
-                Reader indexReader(body.code.mid(pc));
-                const auto index = indexReader.var();
-                pc += indexReader.pos;
+                const auto objectIndex = readSourceOperand(instructionStart, 0);
+                const auto index = readSourceOperand(instructionStart, 1);
                 if (objectIndex >= locals.size() || index >= locals.size())
                     fail("Invalid AVM2 hasnext2 local register");
                 const auto object = std::get_if<AvmObjectPtr>(&locals[objectIndex]);
@@ -3276,78 +4805,86 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 }
                 break;
             }
-            case 0x1e: { // nextname
-                const auto index = uint32_t(std::max(0., avmNumber(pop())));
-                const auto objectValue = pop();
-                const auto object = std::get_if<AvmObjectPtr>(&objectValue);
-                stack.emplace_back(object && *object ? QString::number(index) : QString());
-                break;
-            }
             case 0x1f: { // hasnext
-                const auto index = uint32_t(std::max(0., avmNumber(pop())));
-                const auto objectValue = pop();
-                const auto object = std::get_if<AvmObjectPtr>(&objectValue);
-                const auto length =
-                    object && *object ? uint32_t(std::max(0., avmNumber((*object)->get("length"))))
-                                      : 0u;
-                stack.push_back(objectValue);
-                stack.push_back(double(index + 1));
-                stack.push_back(object && *object && index < length);
-                break;
-            }
-            case 0x23: { // nextvalue
-                const auto index = uint32_t(std::max(0., avmNumber(pop())));
-                const auto objectValue = pop();
-                const auto object = std::get_if<AvmObjectPtr>(&objectValue);
-                stack.push_back(object && *object ? (*object)->valueAt(index)
-                                                  : AvmValue(std::monostate{}));
-                break;
-            }
-            case 0x2d:
-            case 0x2e:
-            case 0x2f: {
-                Reader reader(body.code.mid(pc));
-                const auto index = reader.var();
-                pc += reader.pos;
-                if (op == 0x2d) {
-                    if (index >= abc.ints.size())
-                        fail("Invalid AVM2 integer constant");
-                    stack.emplace_back(double(abc.ints[index]));
-                } else if (op == 0x2e) {
-                    if (index >= abc.uints.size())
-                        fail("Invalid AVM2 unsigned constant");
-                    stack.emplace_back(double(abc.uints[index]));
-                } else {
-                    if (index >= abc.doubles.size())
-                        fail("Invalid AVM2 double constant");
-                    stack.emplace_back(abc.doubles[index]);
-                }
+                const auto &instruction = instructionForDispatch(op);
+                if (dispatchCanonicalVmInstruction(instruction) !=
+                    VmExecutionResult::Executed)
+                    fail("ABC hasnext did not execute through the shared VM");
                 break;
             }
             case 0x56: { // newarray
-                Reader reader(body.code.mid(pc));
-                const auto count = reader.var();
-                pc += reader.pos;
-                auto array = std::make_shared<AvmObject>();
-                for (uint32_t n = 0; n < count; ++n)
-                    array->set(QString::number(count - n - 1), pop());
-                array->set("length", double(count));
-                stack.emplace_back(std::move(array));
+                const auto &instruction = instructionForDispatch(op);
+                if (!decodedInstruction)
+                    fallbackInstruction.immediate = readSourceOperand(instructionStart, 0);
+                if (dispatchCanonicalVmInstruction(instruction) !=
+                    VmExecutionResult::Executed)
+                    fail("ABC newarray did not execute through the shared VM");
                 break;
             }
             case 0x57: { // newactivation
-                // Method activation traits are represented by an ordinary
-                // lexical object in this compact runtime.  Keeping it in
-                // the scope chain is sufficient for getlex/setlex and lets
-                // constructors that use local activation state continue
-                // without rejecting the entire document class.
-                scopes.push_back(std::make_shared<AvmObject>());
+                if (body.method >= abc.methods.size() ||
+                    !(abc.methods[body.method].flags & 0x02))
+                    fail("AVM2 newactivation used without NEED_ACTIVATION method flag");
+                auto activation = std::make_shared<AvmObject>();
+                for (const auto &trait : body.activationTraits) {
+                    if (trait.kind != 0 && trait.kind != 6)
+                        fail("AVM2 activation method/accessor traits are unsupported");
+                    if (trait.name.isEmpty())
+                        fail("AVM2 activation trait has no name");
+                    AvmValue value = std::monostate{};
+                    if (trait.type && trait.type < abc.names.size()) {
+                        auto type = abc.names[trait.type];
+                        if (type.contains("::"))
+                            type = type.section("::", -1);
+                        if (type == "int" || type == "uint")
+                            value = 0.;
+                        else if (type == "Number")
+                            value = std::numeric_limits<double>::quiet_NaN();
+                        else if (type == "Boolean")
+                            value = false;
+                        else
+                            value = nullptr;
+                    }
+                    if (trait.value) {
+                        switch (trait.valueKind) {
+                        case 0x01:
+                            if (trait.value < abc.strings.size())
+                                value = abc.strings[trait.value];
+                            break;
+                        case 0x03:
+                            if (trait.value < abc.ints.size())
+                                value = double(abc.ints[trait.value]);
+                            break;
+                        case 0x04:
+                            if (trait.value < abc.uints.size())
+                                value = double(abc.uints[trait.value]);
+                            break;
+                        case 0x06:
+                            if (trait.value < abc.doubles.size())
+                                value = abc.doubles[trait.value];
+                            break;
+                        case 0x0a:
+                            value = false;
+                            break;
+                        case 0x0b:
+                            value = true;
+                            break;
+                        case 0x0c:
+                            value = nullptr;
+                            break;
+                        default:
+                            fail("Unsupported AVM2 activation trait constant kind");
+                        }
+                    }
+                    activation->set(avmPropertyName(trait.name), std::move(value));
+                }
+                // newactivation produces a value; bytecode decides whether and
+                // when to add it to the lexical scope with pushscope.
+                stack.emplace_back(std::move(activation));
                 break;
             }
             case 0x58: { // newclass
-                Reader reader(body.code.mid(pc));
-                const auto classIndex = reader.var();
-                pc += reader.pos;
+                const auto classIndex = readSourceOperand(instructionStart, 0);
                 if (classIndex >= classes.size())
                     fail("Invalid AVM2 class index");
                 if (!stack.empty())
@@ -3357,197 +4894,108 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 break;
             }
             case 0x55: { // newobject
-                Reader reader(body.code.mid(pc));
-                const auto count = reader.var();
-                pc += reader.pos;
-                auto object = std::make_shared<AvmObject>();
-                for (uint32_t n = 0; n < count; ++n) {
-                    auto value = pop();
-                    auto name = avmString(pop());
-                    object->set(name, std::move(value));
-                }
-                stack.emplace_back(std::move(object));
+                const auto &instruction = instructionForDispatch(op);
+                if (!decodedInstruction)
+                    fallbackInstruction.immediate = readSourceOperand(instructionStart, 0);
+                if (dispatchCanonicalVmInstruction(instruction) !=
+                    VmExecutionResult::Executed)
+                    fail("ABC newobject did not execute through the shared VM");
                 break;
             }
-            case 0x04: { // getsuper
-                Reader reader(body.code.mid(pc));
-                const auto index = reader.var();
-                pc += reader.pos;
-                if (index >= abc.names.size())
-                    fail("Invalid AVM2 super property name");
-                const auto receiver = pop();
-                const auto object = std::get_if<AvmObjectPtr>(&receiver);
-                if (!object || !*object)
-                    fail("AVM2 getsuper receiver is not an object");
-                stack.push_back((*object)->get(abc.names[index]));
-                break;
-            }
+            case 0x04:   // getsuper
             case 0x05: { // setsuper
-                Reader reader(body.code.mid(pc));
-                const auto index = reader.var();
-                pc += reader.pos;
-                if (index >= abc.names.size())
+                const auto &instruction = instructionForDispatch(op);
+                if (!decodedInstruction)
+                    fallbackInstruction.immediate = readSourceOperand(instructionStart, 0);
+                if (instruction.immediate >= abc.names.size())
                     fail("Invalid AVM2 super property name");
-                const auto value = pop();
-                const auto receiver = pop();
-                const auto object = std::get_if<AvmObjectPtr>(&receiver);
-                if (!object || !*object)
-                    fail("AVM2 setsuper receiver is not an object");
-                (*object)->set(abc.names[index], value);
+                if (dispatchCanonicalVmInstruction(instruction) !=
+                    VmExecutionResult::Executed)
+                    fail("ABC super property operation did not execute through the shared VM");
                 break;
             }
             case 0x6a: { // deleteproperty
-                Reader reader(body.code.mid(pc));
-                const auto index = reader.var();
-                pc += reader.pos;
-                if (index >= abc.names.size())
+                const auto &instruction = instructionForDispatch(op);
+                if (!decodedInstruction)
+                    fallbackInstruction.immediate = readSourceOperand(instructionStart, 0);
+                if (instruction.immediate >= abc.names.size())
                     fail("Invalid AVM2 delete property name");
-                const auto receiver = pop();
-                const auto object = std::get_if<AvmObjectPtr>(&receiver);
-                if (!object || !*object)
-                    fail("AVM2 deleteproperty receiver is not an object");
-                const auto rawName = abc.names[index];
-                const auto property = rawName.contains("::")
-                                          ? rawName.mid(rawName.lastIndexOf("::") + 2)
-                                          : rawName;
-                (*object)->remove(property);
-                stack.emplace_back(true);
+                if (dispatchCanonicalVmInstruction(instruction) !=
+                    VmExecutionResult::Executed)
+                    fail("ABC property delete did not execute through the shared VM");
                 break;
             }
             case 0x6b: { // deletepropertylate
-                const auto key = pop();
-                const auto name = avmString(key);
-                const auto receiver = pop();
-                const auto object = std::get_if<AvmObjectPtr>(&receiver);
-                if (!object || !*object)
-                    fail("AVM2 deletepropertylate receiver is not an object");
-                (*object)->remove(name);
-                (*object)->removeDictionaryValue(key);
-                (*object)->removeDictionaryValue(AvmValue(name));
-                stack.emplace_back(true);
+                const auto &instruction = instructionForDispatch(op);
+                if (dispatchCanonicalVmInstruction(instruction) !=
+                    VmExecutionResult::Executed)
+                    fail("ABC dynamic property delete did not execute through the shared VM");
                 break;
             }
             case 0x61:   // setproperty
             case 0x68: { // initproperty
-                Reader reader(body.code.mid(pc));
-                const auto index = reader.var();
-                pc += reader.pos;
-                if (index >= abc.names.size())
+                const auto &instruction = instructionForDispatch(op);
+                if (!decodedInstruction)
+                    fallbackInstruction.immediate = readSourceOperand(instructionStart, 0);
+                if (instruction.immediate >= abc.names.size())
                     fail("Invalid AVM2 property name");
-                auto value = stack.empty() ? AvmValue(std::monostate{}) : pop();
-                auto receiver = stack.empty() ? AvmValue(scopes.back()) : pop();
-                auto object = std::get_if<AvmObjectPtr>(&receiver);
-                if (!object || !*object)
-                    break;
-                const auto rawName = abc.names[index];
-                const auto property = rawName.contains("::")
-                                          ? rawName.mid(rawName.lastIndexOf("::") + 2)
-                                          : rawName;
-                if (traceMethod) {
-                    const auto type = (*object)->type();
-                    const auto objectValue = std::get_if<AvmObjectPtr>(&value);
-                    Logger::global().scoped("avm2.trace").debug(
-                        "method " + std::to_string(body.method) + " write " +
-                        property.toStdString() + " receiver=" +
-                        (type ? type->metadata().name.toStdString() : "<none>") +
-                        " valueKind=" + std::to_string(value.index()) +
-                        " value=" + avmString(value).toStdString() +
-                        (objectValue && *objectValue
-                             ? " valueMembers=" + (*objectValue)->propertyNames().join(',').toStdString()
-                             : std::string()));
-                }
-                if (qEnvironmentVariable("NSR_TRACE_PROPERTY") == property) {
-                    const auto type = (*object)->type();
-                    Logger::global().scoped("avm2.property").debug(
-                        "method " + std::to_string(body.method) + " write=" +
-                        property.toStdString() + " receiver=" +
-                        (type ? type->metadata().name.toStdString() : "<none>") +
-                        " valueKind=" + std::to_string(value.index()) +
-                        " valueNumber=" + std::to_string(avmNumber(value)));
-                }
-                (*object)->set(property, std::move(value));
-                if ((property == "text" || property == "htmlText") && (*object)->contains("textWidth")) {
-                    const auto text = avmString((*object)->get(property));
-                    (*object)->set("text", text);
-                    (*object)->set("htmlText", text);
-                    (*object)->set("textWidth", double(text.size() * 8));
-                    (*object)->set("textHeight", double(text.count('\n') + 1) * 16.);
-                }
+                if (dispatchCanonicalVmInstruction(instruction) !=
+                    VmExecutionResult::Executed)
+                    fail("ABC property write did not execute through the shared VM");
                 break;
             }
             case 0x69: { // setpropertylate
-                const auto value = pop();
-                const auto name = avmString(pop());
-                const auto receiver = pop();
-                const auto object = std::get_if<AvmObjectPtr>(&receiver);
-                if (!object || !*object)
-                    fail("AVM2 setpropertylate receiver is not an object");
-                (*object)->set(name, std::move(value));
+                const auto &instruction = instructionForDispatch(op);
+                if (dispatchCanonicalVmInstruction(instruction) !=
+                    VmExecutionResult::Executed)
+                    fail("ABC dynamic property write did not execute through the shared VM");
                 break;
             }
             case 0x6c:   // getslot
-            case 0xdb: { // getslot (wide opcode spelling)
-                Reader reader(body.code.mid(pc));
-                const auto slot = reader.var();
-                pc += reader.pos;
-                auto receiver = pop();
-                auto object = std::get_if<AvmObjectPtr>(&receiver);
-                if (!object || !*object)
-                    fail("AVM2 getslot receiver is not an object");
-                stack.push_back((*object)->get("slot" + QString::number(slot)));
-                break;
-            }
+            case 0xdb:   // getslot (wide opcode spelling)
             case 0x6d:   // setslot
-            case 0xdc: { // setslot (wide opcode spelling)
-                Reader reader(body.code.mid(pc));
-                const auto slot = reader.var();
-                pc += reader.pos;
-                auto value = pop();
-                auto receiver = pop();
-                auto object = std::get_if<AvmObjectPtr>(&receiver);
-                if (!object || !*object)
-                    fail("AVM2 setslot receiver is not an object");
-                (*object)->set("slot" + QString::number(slot), std::move(value));
-                break;
-            }
+            case 0xdc:   // setslot (wide opcode spelling)
             case 0x6e:   // getglobalslot
-            case 0xdd: { // getglobalslot (wide opcode spelling)
-                Reader reader(body.code.mid(pc));
-                const auto slot = reader.var();
-                pc += reader.pos;
-                stack.push_back(global->get("slot" + QString::number(slot)));
-                break;
-            }
+            case 0xdd:   // getglobalslot (wide opcode spelling)
             case 0x6f:   // setglobalslot
             case 0xde: { // setglobalslot (wide opcode spelling)
-                Reader reader(body.code.mid(pc));
-                const auto slot = reader.var();
-                pc += reader.pos;
-                global->set("slot" + QString::number(slot), pop());
+                const auto &instruction = instructionForDispatch(op);
+                if (!decodedInstruction)
+                    fallbackInstruction.immediate = readSourceOperand(instructionStart, 0);
+                if (dispatchCanonicalVmInstruction(instruction) !=
+                    VmExecutionResult::Executed)
+                    fail("ABC slot operation did not execute through the shared VM");
                 break;
             }
             case 0x5f:   // finddef
             case 0x60: { // getlex
-                Reader reader(body.code.mid(pc));
-                const auto index = reader.var();
-                pc += reader.pos;
+                const auto index = readSourceOperand(instructionStart, 0);
                 if (index >= abc.names.size())
                     fail("Invalid AVM2 lexical name");
                 const auto &name = abc.names[index];
                 const auto shortName = avmPropertyName(name);
                 AvmValue result = std::monostate{};
                 bool found = false;
+                int foundScope = -1;
                 for (auto it = scopes.rbegin(); it != scopes.rend(); ++it) {
                     if ((*it)->contains(name)) {
                         result = (*it)->get(name);
                         found = true;
+                        foundScope = int(std::distance(scopes.begin(), it.base()) - 1);
                         break;
                     }
                     if (shortName != name && (*it)->contains(shortName)) {
                         result = (*it)->get(shortName);
                         found = true;
+                        foundScope = int(std::distance(scopes.begin(), it.base()) - 1);
                         break;
                     }
+                }
+                if (!found && shortName == "undefined") {
+                    // `undefined` is an AVM2 builtin value, not an unknown
+                    // library name eligible for an offline-service stub.
+                    found = true;
+                    foundScope = 0;
                 }
                 if (!found) {
                     // Keep startup resilient when a SWF references a library namespace that
@@ -3567,7 +5015,14 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         global->set(shortName, placeholder);
                     result = placeholder;
                 }
-                if (qEnvironmentVariableIsSet("NSR_TRACE_PROVIDER") &&
+                if (traceMethod && (shortName == "_-FK" || shortName == "_-d6"))
+                    Logger::global().scoped("avm2.trace").debug(
+                        "method " + std::to_string(body.method) + " lexical " +
+                        shortName.toStdString() + " found=" + (found ? "1" : "0") +
+                        " scope=" + std::to_string(foundScope) +
+                        " valueKind=" + std::to_string(result.index()) +
+                        " value=" + avmString(result).toStdString());
+                if (traceProvider &&
                     isProviderTraceName(name)) {
                     const auto object = std::get_if<AvmObjectPtr>(&result);
                     Logger::global().scoped("avm2.provider").debug(
@@ -3585,72 +5040,65 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 break;
             }
             case 0x53: { // applytype
-                Reader reader(body.code.mid(pc));
-                const auto count = reader.var();
-                pc += reader.pos;
+                const auto count = readSourceOperand(instructionStart, 0);
                 for (uint32_t i = 0; i < count; ++i)
                     pop();
                 const auto base = pop();
                 stack.push_back(std::move(base));
                 break;
             }
-            case 0x54: { // pushfloat4: float4 pool is unavailable in this runtime
-                Reader reader(body.code.mid(pc));
-                reader.var();
-                pc += reader.pos;
-                stack.emplace_back(0.);
-                break;
-            }
-            case 0x65: { // getscopeobject has a one-byte index
-                if (pc >= body.code.size())
-                    fail("Truncated getscopeobject");
+            case 0x65:   // getscopeobject
+            case 0x67:   // getouterscope
+            case 0xd9: { // producer wide spelling of getouterscope
+                const auto &instruction = instructionForDispatch(op);
                 const auto operandPc = pc;
-                const auto index = uint8_t(body.code[pc++]);
-                if (qEnvironmentVariableIsSet("NSR_TRACE_SCOPEOBJECT"))
+                if (!decodedInstruction) {
+                    fallbackInstruction.immediate = op == 0x65
+                                                        ? readSourceByte(instructionStart, 0)
+                                                        : readSourceOperand(instructionStart, 0);
+                } else {
+                    pc = qsizetype(decodedInstruction->nextOffset);
+                }
+                if (op == 0x65 && traceScopeObject)
                     Logger::global().scoped("avm2.scope").debug(
                         "method=" + std::to_string(body.method) +
                         " codeSize=" + std::to_string(body.code.size()) +
                         " operandPc=" + std::to_string(operandPc) +
-                        " index=" + std::to_string(index) +
+                        " index=" + std::to_string(instruction.immediate) +
                         " nextByte=" +
                         (pc < body.code.size()
                              ? QString::number(uint8_t(body.code[pc]), 16).toStdString()
                              : std::string("<end>")));
-                if (index >= scopes.size())
-                    fail("AVM2 scope object index out of bounds");
-                stack.emplace_back(scopes[index]);
-                break;
-            }
-            case 0x67:   // getouterscope (shared scope model)
-            case 0xd9: { // producer wide spelling
-                Reader reader(body.code.mid(pc));
-                const auto index = reader.var();
-                pc += reader.pos;
-                if (index >= scopes.size())
-                    fail("AVM2 scope object index out of bounds");
-                stack.emplace_back(scopes[index]);
+                if (dispatchCanonicalVmInstruction(instruction) !=
+                    VmExecutionResult::Executed)
+                    fail("ABC scope load did not execute through the shared VM");
                 break;
             }
             case 0x64: // getglobalscope
-            case 0xd8: // getglobalscope (wide opcode spelling)
-                stack.emplace_back(global);
+            case 0xd8: { // getglobalscope (wide opcode spelling)
+                const auto &instruction = instructionForDispatch(op);
+                if (dispatchCanonicalVmInstruction(instruction) !=
+                    VmExecutionResult::Executed)
+                    fail("ABC global-scope load did not execute through the shared VM");
                 break;
+            }
         case 0x5b:   // findpropglobalstrict
         case 0x5c:   // findpropglobal
         case 0x5d:   // findpropstrict
         case 0x5e: { // findproperty
-                Reader reader(body.code.mid(pc));
-                const auto index = reader.var();
-                pc += reader.pos;
+                const auto index = readSourceOperand(instructionStart, 0);
                 if (index >= abc.names.size())
                     fail("Invalid AVM2 property name");
                 const auto &name = abc.names[index];
                 const auto shortName = avmPropertyName(name);
+                int foundScope = -1;
                 for (auto it = scopes.rbegin(); it != scopes.rend(); ++it) {
                     if ((*it)->contains(name)) {
+                        foundScope = int(std::distance(scopes.begin(), it.base()) - 1);
                         stack.emplace_back(*it);
                         goto found_property_scope;
                     } else if (shortName != name && (*it)->contains(shortName)) {
+                        foundScope = int(std::distance(scopes.begin(), it.base()) - 1);
                         stack.emplace_back(*it);
                         goto found_property_scope;
                     }
@@ -3681,139 +5129,37 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                         stack.emplace_back(global);
                 }
             found_property_scope:
+                if (traceMethod && (shortName == "_-FK" || shortName == "_-d6"))
+                    Logger::global().scoped("avm2.trace").debug(
+                        "method " + std::to_string(body.method) + " findproperty " +
+                        shortName.toStdString() + " scope=" + std::to_string(foundScope));
                 break;
             }
             case 0x66: { // getproperty
-                Reader reader(body.code.mid(pc));
-                const auto index = reader.var();
-                pc += reader.pos;
-                if (index >= abc.names.size())
+                const auto &instruction = instructionForDispatch(op);
+                if (!decodedInstruction)
+                    fallbackInstruction.immediate = readSourceOperand(instructionStart, 0);
+                if (instruction.immediate >= abc.names.size())
                     fail("Invalid AVM2 property name");
-                auto receiver = pop();
-                const auto &rawProperty = abc.names[index];
-                const auto property = rawProperty.contains("::")
-                                          ? rawProperty.mid(rawProperty.lastIndexOf("::") + 2)
-                                          : rawProperty;
-                if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE") &&
-                    (property == "play" || property == "gotoAndPlay" ||
-                     property == "gotoAndStop")) {
-                    const auto object = std::get_if<AvmObjectPtr>(&receiver);
-                    if (object && *object &&
-                        avmNumber((*object)->get("characterId")) == 1982.)
-                        Logger::global().scoped("avm2.timeline").debug(
-                            "controller call method=" + std::to_string(body.method) +
-                            " property=" + property.toStdString() +
-                            " frame=" + avmString((*object)->get("currentFrame")).toStdString() +
-                            " name=" + avmString((*object)->get("name")).toStdString());
-                }
-                if (traceMethod)
-                    Logger::global().scoped("avm2.trace").debug(
-                        "method " + std::to_string(body.method) + " call " +
-                        property.toStdString() + " argc=" + std::to_string(args.size()));
-                if (property == "addEventListener")
-                    Logger::global().scoped("avm2.event").debug(
-                        "encountered addEventListener in method " + std::to_string(body.method));
-                if (const auto jsonObject = std::get_if<AvmObjectPtr>(&receiver);
-                    jsonObject && *jsonObject && avmTruthy((*jsonObject)->get("__json"))) {
-                    AvmValue result = std::monostate{};
-                    if (property == "parse" && !args.empty())
-                        result = avmJsonParse(avmString(args.front()));
-                    else if (property == "stringify" && !args.empty())
-                        result = avmJsonStringify(args.front());
-                    if (op == 0x46 || op == 0x4c)
-                        stack.push_back(std::move(result));
-                    break;
-                }
-                if (const auto xmlObject = std::get_if<AvmObjectPtr>(&receiver);
-                    xmlObject && *xmlObject && (*xmlObject)->contains("__xml")) {
-                    AvmValue result = std::monostate{};
-                    const auto xml = avmString((*xmlObject)->get("__xml"));
-                    if (property == "toString" || property == "toXMLString")
-                        result = xml;
-                    else if (property == "hasSimpleContent")
-                        result = true;
-                    else if (property == "length")
-                        result = 1.;
-                    else if (property == "name") {
-                        const auto start = xml.indexOf('<') + 1;
-                        const auto end = xml.indexOf(QRegularExpression("[^A-Za-z0-9_:$-]"), start);
-                        result = start > 0 ? xml.mid(start, (end > start ? end : xml.size()) - start)
-                                           : QString();
-                    }
-                    if (op == 0x46 || op == 0x4c)
-                        stack.push_back(std::move(result));
-                    break;
-                }
-                if (const auto string = std::get_if<QString>(&receiver)) {
-                    if (property == "length")
-                        stack.emplace_back(double(string->size()));
-                    else
-                        stack.emplace_back(std::monostate{});
-                    break;
-                }
-                auto object = std::get_if<AvmObjectPtr>(&receiver);
-                if (!object || !*object) {
-                    stack.emplace_back(std::monostate{});
-                    break;
-                }
-                AvmValue result;
-                if (property == "numChildren")
-                    result = double((*object)->childCount());
-                else if (property == "length" && (*object)->contains("length"))
-                    result = (*object)->get("length");
-                else
-                    result = (*object)->get(property);
-                if (traceMethod) {
-                    const auto type = (*object)->type();
-                    const auto objectValue = std::get_if<AvmObjectPtr>(&result);
-                    Logger::global().scoped("avm2.trace").debug(
-                        "method " + std::to_string(body.method) + " read " +
-                        property.toStdString() + " receiver=" +
-                        (type ? type->metadata().name.toStdString() : "<none>") +
-                        " resultKind=" + std::to_string(result.index()) +
-                        " result=" + avmString(result).toStdString() +
-                        (objectValue && *objectValue
-                             ? " resultMembers=" + (*objectValue)->propertyNames().join(',').toStdString()
-                             : std::string()));
-                }
-                if (qEnvironmentVariable("NSR_TRACE_PROPERTY") == property) {
-                    const auto type = (*object)->type();
-                    const auto nested = std::get_if<AvmObjectPtr>(&result);
-                    Logger::global().scoped("avm2.property").debug(
-                        "method " + std::to_string(body.method) + " read=" +
-                        property.toStdString() + " receiver=" +
-                        (type ? type->metadata().name.toStdString() : "<none>") +
-                        " receiverId=" +
-                        std::to_string(avmNumber((*object)->get("characterId"))) +
-                        " resultKind=" + std::to_string(result.index()) +
-                        " resultNumber=" + std::to_string(avmNumber(result)) +
-                        (nested && *nested
-                             ? " resultMembers=" + (*nested)->propertyNames().join(',').toStdString()
-                             : std::string()));
-                }
-                stack.push_back(std::move(result));
+                if (dispatchCanonicalVmInstruction(instruction) !=
+                    VmExecutionResult::Executed)
+                    fail("ABC property read did not execute through the shared VM");
                 break;
             }
             case 0x46:   // callproperty
             case 0x4c:   // callproplex (local object stack contract)
             case 0x4f: { // callpropvoid
-                Reader reader(body.code.mid(pc));
-                const auto index = reader.var();
-                pc += reader.pos;
-                Reader countReader(body.code.mid(pc));
-                const auto count = countReader.var();
-                pc += countReader.pos;
+                const auto index = readSourceOperand(instructionStart, 0);
+                const auto count = readSourceOperand(instructionStart, 1);
                 if (index >= abc.names.size())
                     fail("Invalid AVM2 call property name");
-                std::vector<AvmValue> args(count);
-                for (auto it = args.rbegin(); it != args.rend(); ++it)
-                    *it = pop();
+                auto args = popVmArguments(count, pop);
                 auto receiver = pop();
                 const auto &rawProperty = abc.names[index];
                 const auto property = rawProperty.contains("::")
                                           ? rawProperty.mid(rawProperty.lastIndexOf("::") + 2)
                                           : rawProperty;
-                if (qEnvironmentVariableIsSet("NSR_TRACE_PROVIDER") &&
+                if (traceProvider &&
                     isProviderTraceName(property)) {
                     const auto object = std::get_if<AvmObjectPtr>(&receiver);
                     Logger::global().scoped("avm2.provider").debug(
@@ -3826,7 +5172,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                    (isOfflineServiceObject(*object) ? "1" : "0")
                              : std::string()));
                 }
-                if (qEnvironmentVariableIsSet("NSR_TRACE_OFFLINE")) {
+                if (traceOffline) {
                     if (const auto object = std::get_if<AvmObjectPtr>(&receiver);
                         object && *object &&
                         (isOfflineServiceObject(*object) || property == "_-cD")) {
@@ -4485,7 +5831,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     }
                 } else {
                     const auto callable = (*object)->get(property);
-                    if (qEnvironmentVariableIsSet("NSR_TRACE_METHOD") &&
+                    if (traceCalls &&
                         std::holds_alternative<std::monostate>(callable)) {
                         const auto type = (*object)->type();
                         Logger::global().scoped("avm2.trace").debug(
@@ -4495,8 +5841,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                             " base=" + (type ? type->metadata().base.toStdString() : "<none>"));
                     }
                     result = invokeAvmCall(callable, args);
-                    const auto tracedResultProperty = qEnvironmentVariable("NSR_TRACE_RESULT_PROPERTY");
-                    if (!tracedResultProperty.isEmpty() && property == tracedResultProperty) {
+                    if (!traceResultProperty.isEmpty() && property == traceResultProperty) {
                         if (const auto resultObject = std::get_if<AvmObjectPtr>(&result);
                             resultObject && *resultObject) {
                             const auto scalars = (*resultObject)->debugScalarState(128);
@@ -4507,7 +5852,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                 QJsonDocument(scalars).toJson(QJsonDocument::Compact).toStdString());
                         } else {
                             Logger::global().scoped("avm2.trace").debug(
-                                "result " + property.toStdString() + " is not an object");
+                                "result " + property.toStdString() +
+                                " kind=" + std::to_string(result.index()) +
+                                " value=" + avmString(result).left(120).toStdString());
                         }
                     }
                 }
@@ -4519,15 +5866,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             case 0x44:   // callstatic
             case 0x4b:   // callsuperid
             case 0x4d: { // callinterface
-                Reader methodReader(body.code.mid(pc));
-                const auto methodIndex = methodReader.var();
-                pc += methodReader.pos;
-                Reader countReader(body.code.mid(pc));
-                const auto count = countReader.var();
-                pc += countReader.pos;
-                std::vector<AvmValue> args(count);
-                for (auto it = args.rbegin(); it != args.rend(); ++it)
-                    *it = pop();
+                const auto methodIndex = readSourceOperand(instructionStart, 0);
+                const auto count = readSourceOperand(instructionStart, 1);
+                auto args = popVmArguments(count, pop);
                 const auto receiver = pop();
                 AvmValue result = std::monostate{};
                 if (op == 0x44) {
@@ -4550,17 +5891,11 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 break;
             }
             case 0x4a: { // constructprop
-                Reader reader(body.code.mid(pc));
-                const auto index = reader.var();
-                pc += reader.pos;
-                Reader countReader(body.code.mid(pc));
-                const auto count = countReader.var();
-                pc += countReader.pos;
+                const auto index = readSourceOperand(instructionStart, 0);
+                const auto count = readSourceOperand(instructionStart, 1);
                 if (index >= abc.names.size())
                     fail("Invalid AVM2 constructor name");
-                std::vector<AvmValue> constructorArgs(count);
-                for (auto it = constructorArgs.rbegin(); it != constructorArgs.rend(); ++it)
-                    *it = pop();
+                auto constructorArgs = popVmArguments(count, pop);
                 auto receiver = pop();
                 auto object = std::get_if<AvmObjectPtr>(&receiver);
                 if (!object || !*object)
@@ -4574,7 +5909,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                     Logger::global().scoped("avm2.trace").debug(
                         "method " + std::to_string(body.method) + " construct " +
                         property.toStdString() + " argc=" + std::to_string(constructorArgs.size()));
-                if (qEnvironmentVariableIsSet("NSR_TRACE_PROVIDER") &&
+                if (traceProvider &&
                     isProviderTraceName(rawProperty)) {
                     Logger::global().scoped("avm2.provider").debug(
                         "method " + std::to_string(body.method) + " construct=" +
@@ -4602,10 +5937,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 installOfflineServiceMethods(instance);
                 Logger::global().scoped("avm2.bootstrap").debug(
                     "constructed unresolved local service object " + property.toStdString() +
-                    (qEnvironmentVariableIsSet("NSR_TRACE_OFFLINE")
+                    (traceOffline
                          ? " object=" + QString::number(quintptr(instance.get()), 16).toStdString()
                          : std::string()));
-                if (qEnvironmentVariableIsSet("NSR_TRACE_OFFLINE")) {
+                if (traceOffline) {
                     const auto receiverObject = std::get_if<AvmObjectPtr>(&receiver);
                     const auto globalValue = global ? global->get(property) : AvmValue{};
                     const auto globalObject = std::get_if<AvmObjectPtr>(&globalValue);
@@ -4873,9 +6208,7 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 break;
             }
             case 0x40: { // newfunction
-                Reader reader(body.code.mid(pc));
-                const auto method = reader.var();
-                pc += reader.pos;
+                const auto method = readSourceOperand(instructionStart, 0);
                 auto target = std::find_if(abc.bodies.begin(), abc.bodies.end(),
                                            [method](const Body &candidate) {
                                                return candidate.method == method;
@@ -4897,29 +6230,19 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 break;
             }
             case 0x41: { // call
-                Reader countReader(body.code.mid(pc));
-                const auto count = countReader.var();
-                pc += countReader.pos;
-                std::vector<AvmValue> args(count);
-                for (auto it = args.rbegin(); it != args.rend(); ++it)
-                    *it = pop();
+                const auto count = readSourceOperand(instructionStart, 0);
+                auto args = popVmArguments(count, pop);
                 const auto function = pop();
                 stack.push_back(invokeAvmCall(function, args));
                 break;
             }
             case 0x45:   // callsuper
             case 0x4e: { // callsupervoid
-                Reader reader(body.code.mid(pc));
-                const auto index = reader.var();
-                pc += reader.pos;
-                Reader countReader(body.code.mid(pc));
-                const auto count = countReader.var();
-                pc += countReader.pos;
+                const auto index = readSourceOperand(instructionStart, 0);
+                const auto count = readSourceOperand(instructionStart, 1);
                 if (index >= abc.names.size())
                     fail("Invalid AVM2 super method name");
-                std::vector<AvmValue> args(count);
-                for (auto it = args.rbegin(); it != args.rend(); ++it)
-                    *it = pop();
+                auto args = popVmArguments(count, pop);
                 if (locals.empty() || !std::holds_alternative<AvmObjectPtr>(locals[0]))
                     fail("AVM2 callsuper has no receiver");
                 const auto receiver = std::get<AvmObjectPtr>(locals[0]);
@@ -4929,12 +6252,8 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 break;
             }
             case 0x42: { // construct
-                Reader countReader(body.code.mid(pc));
-                const auto count = countReader.var();
-                pc += countReader.pos;
-                std::vector<AvmValue> constructorArgs(count);
-                for (auto it = constructorArgs.rbegin(); it != constructorArgs.rend(); ++it)
-                    *it = pop();
+                const auto count = readSourceOperand(instructionStart, 0);
+                auto constructorArgs = popVmArguments(count, pop);
                 const auto constructor = pop();
                 const auto constructResult = [&](const AvmValue &value) -> AvmObjectPtr {
                     if (const auto native = std::get_if<AvmConstructor>(&value))
@@ -4994,220 +6313,146 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                 break;
             }
         case 0x47:
-            stack.clear();
-            return std::monostate{};
         case 0x48: {
-            auto value = pop();
-            stack.clear();
-            return value;
-            }
-            case 0x62: {
-                Reader reader(body.code.mid(pc));
-                const auto index = reader.var();
-                pc += reader.pos;
-                stack.push_back(local(index));
+            const auto &instruction = instructionForDispatch(op);
+            const auto result = dispatchCanonicalVmInstruction(instruction);
+            if (result == VmExecutionResult::ReturnedVoid)
+                return std::monostate{};
+            if (result == VmExecutionResult::ReturnedValue && !stack.empty())
+                return std::move(stack.back());
+            if (result == VmExecutionResult::Failed)
+                fail("AVM2 returnvalue operand stack underflow");
+            fail("ABC return did not execute through the shared VM");
+            return std::monostate{};
+        }
+            case 0x62: // getlocal
+            case 0xd0:
+            case 0xd1:
+            case 0xd2:
+            case 0xd3: { // getlocal0-3
+                const auto &instruction = instructionForDispatch(op);
+                if (!decodedInstruction && op == 0x62)
+                    fallbackInstruction.immediate = readSourceOperand(instructionStart, 0);
+                if (dispatchCanonicalVmInstruction(instruction) !=
+                    VmExecutionResult::Executed)
+                    fail("ABC local load did not execute through the shared VM");
                 break;
             }
-            case 0xdf: { // convert_s (wide opcode spelling)
-                stack.emplace_back(avmString(pop()));
-                break;
-            }
-            case 0x73:   // convert_i
-            case 0xe2: { // convert_i (wide opcode spelling)
-                stack.emplace_back(double(int32_t(avmNumber(pop()))));
-                break;
-            }
-            case 0x74:   // convert_u
-            case 0xe3: { // convert_u (wide opcode spelling)
-                stack.emplace_back(double(uint32_t(avmNumber(pop()))));
-                break;
-            }
-            case 0x75: // convert_d
-            case 0xe4: // convert_d (wide opcode spelling)
-                stack.emplace_back(avmNumber(pop()));
-                break;
-            case 0x76: // convert_b
-            case 0xe5: // convert_b (wide opcode spelling)
-                stack.emplace_back(avmTruthy(pop()));
-                break;
             case 0x77: // convert_o
             case 0xe6: // convert_o (wide opcode spelling)
-                break;
-            case 0xe0: // esc_xelem (wide opcode spelling)
-            case 0xe1: // esc_xattr (wide opcode spelling)
-                stack.emplace_back(avmString(pop()));
                 break;
             case 0x78: // checkfilter
             case 0x8a: // checkfilter producer spelling
             case 0xe7: // checkfilter (wide opcode spelling)
                 break;
-            case 0x79: // convert_f: bounded numeric conversion
-                stack.emplace_back(avmNumber(pop()));
-                break;
-            case 0x7a: // unplus: unary numeric plus
-                stack.emplace_back(avmNumber(pop()));
-                break;
-            case 0x7b: // convert_f4: float4 unavailable; preserve scalar value
-                stack.emplace_back(pop());
-                break;
-            case 0x87: { // astypelate
-                const auto type = pop();
-                const auto value = pop();
-                stack.push_back(std::holds_alternative<std::monostate>(type) ?
-                                    AvmValue(std::nullptr_t{}) : value);
-                break;
-            }
             case 0xb2:   // istype
             case 0xe8: { // istype (wide opcode spelling)
-                Reader reader(body.code.mid(pc));
-                const auto index = reader.var();
-                pc += reader.pos;
-                const auto value = pop();
-                bool matches = false;
-                if (index < abc.names.size()) {
-                    const auto typeName = avmPropertyName(abc.names[index]);
-                    if (const auto object = std::get_if<AvmObjectPtr>(&value); object && *object)
-                        matches = (*object)->type() && (*object)->type()->inherits(typeName);
-                }
-                stack.emplace_back(matches);
-                break;
-            }
-            case 0xb3:   // istypelate
-            case 0xe9: { // istypelate (wide opcode spelling)
-                const auto type = pop();
-                const auto value = pop();
-                bool matches = false;
-                if (const auto typeObject = std::get_if<AvmObjectPtr>(&type);
-                    typeObject && *typeObject) {
-                    const auto typeName = avmString((*typeObject)->get("name"));
-                    if (const auto object = std::get_if<AvmObjectPtr>(&value); object && *object)
-                        matches = (*object)->type() && (*object)->type()->inherits(typeName);
-                }
-                stack.emplace_back(matches);
-                break;
-            }
-            case 0xb1: { // instanceof
-                const auto type = pop();
-                const auto value = pop();
-                bool matches = false;
-                if (const auto typeObject = std::get_if<AvmObjectPtr>(&type);
-                    typeObject && *typeObject) {
-                    const auto typeName = avmString((*typeObject)->get("name"));
-                    if (const auto object = std::get_if<AvmObjectPtr>(&value); object && *object)
-                        matches = (*object)->type() && (*object)->type()->inherits(typeName);
-                }
-                stack.emplace_back(matches);
+                const auto &instruction = instructionForDispatch(op);
+                if (!decodedInstruction)
+                    fallbackInstruction.immediate = readSourceOperand(instructionStart, 0);
+                if (!executeVmValueOperation(instruction, stack, pop,
+                                             evaluateUnaryOperation,
+                                             evaluateBinaryOperation))
+                    fail("ABC istype did not execute through the shared VM");
                 break;
             }
             case 0x80:   // coerce
             case 0x86: { // astype
-                Reader coercionReader(body.code.mid(pc));
-                coercionReader.var();
-                pc += coercionReader.pos;
+                readSourceOperand(instructionStart, 0);
                 break;
             }
-            case 0x81: // coerce_b
-                stack.emplace_back(avmTruthy(pop()));
-                break;
             case 0x82: // coerce_a
             case 0x89: // coerce_o
                 break;
-            case 0x83: // coerce_i
-                stack.emplace_back(double(int32_t(avmNumber(pop()))));
-                break;
-            case 0x84: // coerce_d
-                stack.emplace_back(avmNumber(pop()));
-                break;
-            case 0x85: // coerce_s
-                stack.emplace_back(avmString(pop()));
-                break;
-            case 0x88: // coerce_u
-                stack.emplace_back(double(uint32_t(avmNumber(pop()))));
-                break;
-            case 0x63: {
-                Reader reader(body.code.mid(pc));
-                const auto index = reader.var();
-                pc += reader.pos;
-                if (index < 256 && index >= locals.size())
-                    locals.resize(index + 1);
-                if (index >= locals.size())
-                    fail(QString("Invalid AVM2 local register (%1/%2)")
-                             .arg(index)
-                             .arg(locals.size()));
-                locals[index] = pop();
-                break;
-            }
-            case 0xd0:
-            case 0xd1:
-            case 0xd2:
-            case 0xd3: {
-                const auto index = uint32_t(op - 0xd0);
-                stack.push_back(local(index));
-                break;
-            }
+            case 0x63: // setlocal
             case 0xd4:
             case 0xd5:
             case 0xd6:
-            case 0xd7: {
-                const auto index = uint32_t(op - 0xd4);
-                if (!index || index >= uint32_t(locals.size()))
-                    fail(QString("Invalid AVM2 local register (%1/%2)")
-                             .arg(index)
-                             .arg(locals.size()));
-                locals[index] = pop();
+            case 0xd7: { // setlocal0-3
+                const auto &instruction = instructionForDispatch(op);
+                if (!decodedInstruction && op == 0x63)
+                    fallbackInstruction.immediate = readSourceOperand(instructionStart, 0);
+                if (stack.empty())
+                    (void)pop(); // preserve the AVM2 operand-stack underflow diagnostic
+                if (dispatchCanonicalVmInstruction(instruction) !=
+                    VmExecutionResult::Executed)
+                    fail("ABC local store did not execute through the shared VM");
                 break;
             }
-            case 0x98: { // concat
-                const auto rhs = avmString(pop());
-                const auto lhs = avmString(pop());
-                stack.emplace_back(lhs + rhs);
-                break;
-            }
-            case 0x9e:   // add_i
-            case 0x9f: { // subtract_i
-                const auto rhs = int32_t(avmNumber(pop()));
-                const auto lhs = int32_t(avmNumber(pop()));
-                stack.emplace_back(double(op == 0x9e ? lhs + rhs : lhs - rhs));
-                break;
-            }
-            case 0xc5:   // add_i (extended opcode)
-            case 0xc6:   // subtract_i
-            case 0xc7: { // multiply_i
-                const auto rhs = int32_t(avmNumber(pop()));
-                const auto lhs = int32_t(avmNumber(pop()));
-                int32_t value = 0;
-                if (op == 0xc5)
-                    value = lhs + rhs;
-                else if (op == 0xc6)
-                    value = lhs - rhs;
-                else
-                    value = lhs * rhs;
-                stack.emplace_back(double(value));
-                break;
-            }
-            case 0x9a: // add (legacy producer spelling)
-            case 0x9b: // subtract (legacy producer spelling)
-            case 0x9c: // multiply (legacy producer spelling)
-            case 0x9d: // divide (legacy producer spelling)
+            case 0x50:
+            case 0x51:
+            case 0x52:
+            case 0x70:
+            case 0x71:
+            case 0x72:
+            case 0x73:
+            case 0x74:
+            case 0x75:
+            case 0x76:
+            case 0x79:
+            case 0x7a:
+            case 0x7b:
+            case 0x81:
+            case 0x83:
+            case 0x84:
+            case 0x85:
+            case 0x88:
+            case 0x95:
+            case 0xdf:
+            case 0xe0:
+            case 0xe1:
+            case 0xe2:
+            case 0xe3:
+            case 0xe4:
+            case 0xe5:
+            case 0x90:
+            case 0x91:
+            case 0x93:
+            case 0x96:
+            case 0x97:
+            case 0xc0:
+            case 0xc1:
+            case 0xc4:
+            case 0x9a:
+            case 0x1e:
+            case 0x23:
+            case 0x9b:
+            case 0x9c:
+            case 0x9d:
+            case 0x9e:
+            case 0x9f:
             case 0xa0:
             case 0xa1:
             case 0xa2:
             case 0xa3:
-            case 0xa4: {
-                auto rhs = pop(), lhs = pop();
-                if ((op == 0x9a || op == 0xa0) &&
-                    (std::holds_alternative<QString>(lhs) || std::holds_alternative<QString>(rhs)))
-                    stack.emplace_back(avmString(lhs) + avmString(rhs));
-                else if (op == 0x9a || op == 0xa0)
-                    stack.emplace_back(avmNumber(lhs) + avmNumber(rhs));
-                else if (op == 0x9b || op == 0xa1)
-                    stack.emplace_back(avmNumber(lhs) - avmNumber(rhs));
-                else if (op == 0x9c || op == 0xa2)
-                    stack.emplace_back(avmNumber(lhs) * avmNumber(rhs));
-                else if (op == 0x9d || op == 0xa3)
-                    stack.emplace_back(avmNumber(lhs) / avmNumber(rhs));
-                else
-                    stack.emplace_back(std::fmod(avmNumber(lhs), avmNumber(rhs)));
+            case 0xa4:
+            case 0xa5:
+            case 0xa6:
+            case 0xa7:
+            case 0xa8:
+            case 0xa9:
+            case 0xaa:
+            case 0xab:
+            case 0xac:
+            case 0xad:
+            case 0xae:
+            case 0xaf:
+            case 0xb0:
+            case 0xb1:
+            case 0x87:
+            case 0xb3:
+            case 0xb4:
+            case 0x98:
+            case 0xc5:
+            case 0xc6:
+            case 0xc7:
+            case 0xe9:
+            case 0xea: {
+                const auto &instruction = instructionForDispatch(op);
+                if (!executeVmValueOperation(instruction, stack, pop,
+                                             evaluateUnaryOperation,
+                                             evaluateBinaryOperation))
+                    fail("ABC value opcode did not execute through the shared VM");
                 break;
             }
             case 0xb5:
@@ -5215,170 +6460,40 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             case 0xb7:
             case 0xb8:
             case 0xb9: { // ES4 numeric operations with number context
-                Reader reader(body.code.mid(pc));
-                reader.var();
-                pc += reader.pos;
-                const auto rhs = avmNumber(pop());
-                const auto lhs = avmNumber(pop());
-                double value = 0.;
-                if (op == 0xb5)
-                    value = lhs + rhs;
-                else if (op == 0xb6)
-                    value = lhs - rhs;
-                else if (op == 0xb7)
-                    value = lhs * rhs;
-                else if (op == 0xb8)
-                    value = lhs / rhs;
-                else
-                    value = std::fmod(lhs, rhs);
-                stack.emplace_back(value);
+                readSourceOperand(instructionStart, 0);
+                const auto &instruction = instructionForDispatch(op);
+                if (!executeVmValueOperation(instruction, stack, pop,
+                                             evaluateUnaryOperation,
+                                             evaluateBinaryOperation))
+                    fail("ABC numeric-context opcode did not execute through the shared VM");
                 break;
             }
-            case 0x70: // convert_s
-                stack.emplace_back(avmString(pop()));
-                break;
             case 0x8f: { // negate_p: consume number context, then negate
-                Reader reader(body.code.mid(pc));
-                reader.var();
-                pc += reader.pos;
-                stack.emplace_back(-avmNumber(pop()));
+                readSourceOperand(instructionStart, 0);
+                const auto &instruction = instructionForDispatch(op);
+                if (!executeVmValueOperation(instruction, stack, pop,
+                                             evaluateUnaryOperation,
+                                             evaluateBinaryOperation))
+                    fail("ABC numeric-context unary opcode did not execute through the shared VM");
                 break;
             }
-            case 0xc0: // increment_i (extended opcode)
-                stack.emplace_back(double(int32_t(avmNumber(pop())) + 1));
-                break;
-            case 0xc1: // decrement_i
-                stack.emplace_back(double(int32_t(avmNumber(pop())) - 1));
-                break;
-            case 0xc4: // negate_i
-                stack.emplace_back(double(-int32_t(avmNumber(pop()))));
-                break;
-            case 0x71: // esc_xelem
-            case 0x72: // esc_xattr
-                stack.emplace_back(avmString(pop()));
-                break;
-            case 0x90: // negate
-                stack.emplace_back(-avmNumber(pop()));
-                break;
-            case 0x91: // increment
-                stack.emplace_back(avmNumber(pop()) + 1.);
-                break;
-            case 0x93: // decrement
-                stack.emplace_back(avmNumber(pop()) - 1.);
-                break;
             case 0x92:   // inclocal
             case 0x94:   // declocal (standard spelling)
             case 0xeb:   // declocal_i (producer spelling)
             case 0xed:   // declocal (wide producer spelling)
             case 0xc2:   // inclocal_i (standard extended opcode)
             case 0xc3: { // declocal_i
-                Reader reader(body.code.mid(pc));
-                const auto index = reader.var();
-                pc += reader.pos;
-                if (index < 256 && index >= locals.size())
-                    locals.resize(index + 1);
-                if (index >= locals.size())
-                    fail(QString("Invalid AVM2 local register (%1/%2)")
-                             .arg(index)
-                             .arg(locals.size()));
-                const auto value = avmNumber(local(index));
-                const auto integer = op == 0xeb || op == 0xc2 || op == 0xc3;
-                const auto delta = (op == 0x92 || op == 0xc2) ? 1. : -1.;
-                locals[index] = integer ? AvmValue(double(int32_t(value) + int32_t(delta)))
-                                        : AvmValue(value + delta);
-                break;
-            }
-            case 0x95: { // typeof
-                const auto value = pop();
-                QString type = "undefined";
-                if (std::holds_alternative<std::nullptr_t>(value))
-                    type = "object";
-                else if (std::holds_alternative<AvmObjectPtr>(value))
-                    type = "object";
-                else if (std::holds_alternative<QString>(value))
-                    type = "string";
-                else if (std::holds_alternative<bool>(value))
-                    type = "boolean";
-                else if (std::holds_alternative<double>(value))
-                    type = "number";
-                stack.emplace_back(std::move(type));
-                break;
-            }
-            case 0x50: // sxi1
-                stack.emplace_back(double(int32_t(avmNumber(pop())) & 1));
-                break;
-            case 0x51: // sxi8
-                stack.emplace_back(double(int8_t(uint8_t(int32_t(avmNumber(pop()))))));
-                break;
-            case 0x52: // sxi16
-                stack.emplace_back(double(int16_t(uint16_t(int32_t(avmNumber(pop()))))));
-                break;
-            case 0x96: // not
-                stack.emplace_back(!avmTruthy(pop()));
-                break;
-            case 0x97: // bitnot
-                stack.emplace_back(double(~int32_t(avmNumber(pop()))));
-                break;
-            case 0xa5:   // lshift
-            case 0xa6:   // rshift
-            case 0xa7:   // urshift
-            case 0xa8:   // bitand
-            case 0xa9:   // bitor
-            case 0xaa: { // bitxor
-                const auto rhs = uint32_t(avmNumber(pop()));
-                const auto lhs = uint32_t(avmNumber(pop()));
-                uint32_t result = 0;
-                if (op == 0xa5)
-                    result = lhs << (rhs & 31u);
-                else if (op == 0xa6)
-                    result = uint32_t(int32_t(lhs) >> (rhs & 31u));
-                else if (op == 0xa7)
-                    result = lhs >> (rhs & 31u);
-                else if (op == 0xa8)
-                    result = lhs & rhs;
-                else if (op == 0xa9)
-                    result = lhs | rhs;
-                else
-                    result = lhs ^ rhs;
-                stack.emplace_back(double(int32_t(result)));
-                break;
-            }
-            case 0xab: { // equals
-                const auto rhs = pop(), lhs = pop();
-                stack.emplace_back(avmString(lhs) == avmString(rhs));
-                break;
-            }
-            case 0xac: { // strictequals
-                const auto rhs = pop(), lhs = pop();
-                stack.emplace_back(lhs.index() == rhs.index() && avmString(lhs) == avmString(rhs));
-                break;
-            }
-            case 0xad:   // less than
-            case 0xae:   // less than or equal
-            case 0xaf:   // greater than
-            case 0xb0: { // greater than or equal
-                const auto rhs = avmNumber(pop()), lhs = avmNumber(pop());
-                const auto result = op == 0xad   ? lhs < rhs
-                                    : op == 0xae ? lhs <= rhs
-                                    : op == 0xaf ? lhs > rhs
-                                                 : lhs >= rhs;
-                stack.emplace_back(result);
-                break;
-            }
-            case 0xb4:   // in
-            case 0xea: { // in (wide opcode spelling)
-                const auto objectValue = pop();
-                const auto key = pop();
-                const auto name = avmString(key);
-                const auto object = std::get_if<AvmObjectPtr>(&objectValue);
-                stack.emplace_back(object && *object &&
-                                   ((*object)->contains(name) ||
-                                    (*object)->containsDictionaryValue(key) ||
-                                    (*object)->containsDictionaryValue(AvmValue(name))));
+                const auto &instruction = instructionForDispatch(op);
+                if (!decodedInstruction)
+                    fallbackInstruction.immediate = readSourceOperand(instructionStart, 0);
+                if (dispatchCanonicalVmInstruction(instruction) !=
+                    VmExecutionResult::Executed)
+                    fail("ABC local update did not execute through the shared VM");
                 break;
             }
             default:
                 fail(QString("Unsupported AVM2 opcode 0x%1").arg(op, 2, 16, QChar('0')));
+                }
             }
         } catch (const std::exception &error) {
             const auto thrown = dynamic_cast<const AvmThrown *>(&error);
@@ -5415,6 +6530,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
             stack.push_back(thrownValue);
             pc = qsizetype(handler->target);
             continue;
+        }
+        if (decodedInstruction && !pcSetByBranch) {
+            pc = qsizetype(decodedInstruction->nextOffset);
+            ++decodedInstructionCursor;
         }
         if (pc < 0 || pc > body.code.size()) {
             Logger::global().scoped("avm2.branch").warn(
@@ -5631,7 +6750,15 @@ bool Avm2Interpreter::bootstrapDocumentClass(const QString &name) const {
         logger.info("document root has no constructor: " + name.toStdString());
         return false;
     }
-    auto instance = (*constructor)();
+    documentClassBeingBootstrapped = name;
+    AvmObjectPtr instance;
+    try {
+        instance = (*constructor)();
+    } catch (...) {
+        documentClassBeingBootstrapped.clear();
+        throw;
+    }
+    documentClassBeingBootstrapped.clear();
     if (!instance) {
         logger.info("document root constructor returned no instance: " + name.toStdString());
         return false;
@@ -5857,6 +6984,7 @@ void Avm2Interpreter::restoreSnapshot(const QJsonObject &snapshot) const {
                 QVector<std::shared_ptr<Avm2Interpreter>> childRuntimes;
                 for (const auto &childAbc : nestedPtr->abc) {
                     auto childRuntime = std::make_shared<Avm2Interpreter>(childAbc);
+                    childRuntime->setInstructionMetricsEnabled(instructionMetricsEnabled);
                     if (!childAbc.bodies.empty()) {
                         try {
                             childRuntime->run(childAbc.bodies.front(), {}, {}, 100000);
@@ -5927,27 +7055,52 @@ bool Avm2Interpreter::executeNestedFrameScripts(size_t index, uint64_t frame) co
     const auto scripts = nestedMovies[int(index)]->frameScriptsAt(frame);
     QHash<QString, AvmValue> globals;
     for (const auto &bytes : scripts) {
-        QVector<ActionRecord> records;
+        std::shared_ptr<const Avm1Program> program;
         try {
-            records = Movie::decodeActionRecords(bytes);
+            program = nestedMovies[int(index)]->avm1Program(
+                bytes, nestedMovies[int(index)]->swf.version);
         } catch (const std::exception &e) {
             logger.warn(std::string("nested action decode failed: ") + e.what());
             return false;
         }
+        const auto &records = program->instructions;
         qsizetype pc = 0;
         std::vector<AvmValue> stack;
         std::vector<AvmValue> registers(256);
+        std::vector<QString> constantPool;
         QString targetPath;
         const auto pop = [&]() -> AvmValue {
             if (stack.empty())
                 throw std::runtime_error("nested AVM1 stack underflow");
-            auto value = stack.back();
+            auto value = std::move(stack.back());
             stack.pop_back();
             return value;
         };
         const auto branch = [&records, &pc](const ActionRecord &record) {
+            size_t resolvedIndex = 0;
+            const auto resolved = applyVmBranchTarget(
+                record.vmInstruction, size_t(records.size()), resolvedIndex);
+            if (resolved == VmBranchResult::Taken) {
+                pc = qsizetype(resolvedIndex);
+                return;
+            }
+            if (resolved == VmBranchResult::End) {
+                pc = qsizetype(resolvedIndex);
+                return;
+            }
+            if (resolved == VmBranchResult::Invalid)
+                throw std::runtime_error("nested AVM1 branch target outside action block");
             if (record.payload.size() != 2)
                 throw std::runtime_error("nested AVM1 malformed branch");
+            switch (record.vmInstruction.branchTarget) {
+            case VmBranchTarget::Instruction:
+                throw std::runtime_error("nested AVM1 branch target outside action block");
+            case VmBranchTarget::End:
+            case VmBranchTarget::Invalid:
+                throw std::runtime_error("nested AVM1 branch target outside action block");
+            case VmBranchTarget::None:
+                break;
+            }
             const auto offset = int16_t(uint16_t(uint8_t(record.payload[0])) |
                                         (uint16_t(uint8_t(record.payload[1])) << 8));
             const auto target = int64_t(record.offset) + 3 + record.payload.size() + offset;
@@ -5962,50 +7115,285 @@ bool Avm2Interpreter::executeNestedFrameScripts(size_t index, uint64_t frame) co
         try {
             while (pc < records.size()) {
                 const auto &record = records[pc];
+                if (record.validation != Avm1RecordValidation::Valid) {
+                    switch (record.validation) {
+                    case Avm1RecordValidation::UnknownAction:
+                        throw std::runtime_error(
+                            "unknown nested AVM1 action for its SWF profile");
+                    case Avm1RecordValidation::Unavailable:
+                        throw std::runtime_error(
+                            "nested AVM1 action is unavailable in its SWF version");
+                    case Avm1RecordValidation::InvalidOperands:
+                        throw std::runtime_error("nested AVM1 action has invalid operands");
+                    case Avm1RecordValidation::Unchecked:
+                        if (record.schemaApplied && !record.schemaDefined)
+                            throw std::runtime_error(
+                                "unknown nested AVM1 action for its SWF profile");
+                        if (record.schemaDefined && !record.available)
+                            throw std::runtime_error(
+                                "nested AVM1 action is unavailable in its SWF version");
+                        if (record.schemaDefined && !record.operandsValid)
+                            throw std::runtime_error(
+                                "nested AVM1 action has invalid operands");
+                        break;
+                    case Avm1RecordValidation::Valid:
+                        break;
+                    }
+                }
+                if (record.vmInstruction.opcode == VmOpcode::ReturnValue)
+                    return false;
+                if (record.vmInstruction.opcode != VmOpcode::SourceSpecific) {
+                    bool invalidRegister = false;
+                    bool malformedBranch = false;
+                    const auto vmResult = executeVmInstruction(
+                        record.vmInstruction, stack,
+                        [&registers, &invalidRegister](uint16_t registerIndex)
+                            -> std::optional<AvmValue> {
+                            if (registerIndex >= registers.size()) {
+                                invalidRegister = true;
+                                return std::nullopt;
+                            }
+                            return registers[registerIndex];
+                        },
+                        [&constantPool](uint16_t constantIndex)
+                            -> std::optional<AvmValue> {
+                            if (size_t(constantIndex) >= constantPool.size())
+                                return std::nullopt;
+                            return AvmValue(constantPool[constantIndex]);
+                        },
+                        [&branch, &record](const VmInstruction &) {
+                            branch(record);
+                            return true;
+                        },
+                        [&](const VmInstruction &) -> std::optional<bool> {
+                            if (record.payload.size() != 2) {
+                                malformedBranch = true;
+                                return std::nullopt;
+                            }
+                            return avm1ConditionTruthy(pop(), record.swfVersion);
+                        },
+                        [](VmOpcode) {
+                            throw std::runtime_error("nested AVM1 stack underflow");
+                        },
+                        [&](const VmInstruction &instruction) {
+                            if (!avm1vm::executeValueOperation(
+                                    instruction, stack, pop,
+                                    [](const AvmObjectPtr &object) {
+                                        return object && object->contains("characterId");
+                                    }))
+                                throw std::runtime_error(
+                                    "unsupported lowered nested AVM1 value action");
+                            return true;
+                        },
+                        [&](const VmInstruction &instruction) {
+                            switch (instruction.opcode) {
+                            case VmOpcode::AudioOperation:
+                                if (instruction.sourceOpcode != 0x09)
+                                    return false;
+                                soundEvents.push_back(
+                                    {QStringLiteral("stopAll"), 0, 0., 1., 0.});
+                                return true;
+                            case VmOpcode::RandomNumberOperation:
+                                throw std::runtime_error(
+                                    "unsupported nested frame action " +
+                                    std::to_string(instruction.sourceOpcode));
+                            case VmOpcode::TraceOperation:
+                                logger.info(avmString(pop()).toStdString());
+                                return true;
+                            case VmOpcode::NavigationOperation:
+                                switch (instruction.sourceOpcode) {
+                                case 0x20:
+                                    return executeVmNavigationOperand(
+                                        instruction, pop,
+                                        [&](const VmInstruction &, AvmValue target) {
+                                            targetPath = avmString(target);
+                                            logger.debug(
+                                                "nested SetTarget2 scope: " +
+                                                targetPath.toStdString());
+                                        });
+                                case 0x81:
+                                    frame = instruction.immediate;
+                                    return true;
+                                case 0x8c: {
+                                    if (instruction.operands.empty())
+                                        return false;
+                                    const auto label = std::get_if<QString>(
+                                        &instruction.operands.front().literal);
+                                    if (!label)
+                                        return false;
+                                    if (!label->isEmpty()) {
+                                        if (const auto destination =
+                                                nestedMovies[int(index)]->frameForLabel(
+                                                    *label)) {
+                                            frame = *destination;
+                                            logger.debug(
+                                                "nested gotoLabel resolved: " +
+                                                label->toStdString());
+                                        } else {
+                                            logger.debug(
+                                                "nested gotoLabel unresolved: " +
+                                                label->toStdString());
+                                        }
+                                    }
+                                    return true;
+                                }
+                                case 0x8b:
+                                    if (instruction.operands.empty())
+                                        return false;
+                                    if (const auto target = std::get_if<QString>(
+                                            &instruction.operands.front().literal))
+                                        targetPath = *target;
+                                    else
+                                        return false;
+                                    logger.debug("nested SetTarget scope: " +
+                                                 targetPath.toStdString());
+                                    return true;
+                                default:
+                                    return false;
+                                }
+                            case VmOpcode::TimelineOperation:
+                                switch (instruction.sourceOpcode) {
+                                case 0x04:
+                                    ++frame;
+                                    return true;
+                                case 0x05:
+                                    frame = frame ? frame - 1 : 0;
+                                    return true;
+                                case 0x06:
+                                case 0x07:
+                                    return true;
+                                default:
+                                    return false;
+                                }
+                            case VmOpcode::StoreRegister:
+                                if (avm1vm::executeRegisterOperation(
+                                        instruction, stack, registers))
+                                    return true;
+                                throw std::runtime_error(
+                                    "nested AVM1 register store");
+                            case VmOpcode::LoadConstantPool:
+                                return avm1vm::executeConstantPoolOperation(
+                                    instruction, constantPool);
+                            case VmOpcode::GetMember:
+                            case VmOpcode::SetMember:
+                                return avm1vm::executeMemberOperation(
+                                    instruction, stack, pop,
+                                    [](AvmValue target, const QString &name) {
+                                        if (const auto object =
+                                                std::get_if<AvmObjectPtr>(&target);
+                                            object && *object)
+                                            return (*object)->get(name);
+                                        return AvmValue(std::monostate{});
+                                    },
+                                    [](AvmValue target, const QString &name,
+                                       AvmValue value) {
+                                        if (const auto object =
+                                                std::get_if<AvmObjectPtr>(&target);
+                                            object && *object)
+                                            (*object)->set(name, std::move(value));
+                                    });
+                            case VmOpcode::LoadVariable:
+                            case VmOpcode::StoreVariable:
+                                return avm1vm::executeVariableOperation(
+                                    instruction, stack, pop,
+                                    [&](const QString &name) {
+                                        return globals.value(name);
+                                    },
+                                    [&](const QString &name,
+                                        const AvmValue &value) {
+                                        globals.insert(name, value);
+                                    });
+                            case VmOpcode::InitArray:
+                            case VmOpcode::InitObject:
+                                return avm1vm::executeLiteralInitializer(
+                                    instruction, stack, pop,
+                                    [](AvmValue countValue)
+                                        -> std::optional<uint32_t> {
+                                        const auto value = avmNumber(countValue);
+                                        if (!std::isfinite(value) || value < 0. ||
+                                            value > 4096.)
+                                            return std::nullopt;
+                                        return uint32_t(std::trunc(value));
+                                    },
+                                    [] {
+                                        throw std::runtime_error(
+                                            "nested AVM1 literal initializer stack underflow");
+                                    },
+                                    [](const VmInstruction &) {
+                                        return std::make_shared<AvmObject>();
+                                    },
+                                    [](const AvmObjectPtr &object, uint32_t index,
+                                       AvmValue value) {
+                                        object->set(QString::number(index),
+                                                   std::move(value));
+                                    },
+                                    [](const AvmObjectPtr &object, uint32_t,
+                                       AvmValue name, AvmValue value) {
+                                        object->set(avmString(name), std::move(value));
+                                    },
+                                    [](AvmObjectPtr object, uint32_t count,
+                                       bool isArray) {
+                                        if (isArray)
+                                            object->set(QStringLiteral("length"),
+                                                       double(count));
+                                        return AvmValue(std::move(object));
+                                    });
+                            default:
+                                return false;
+                            }
+                        });
+                    switch (vmResult) {
+                    case VmExecutionResult::Executed:
+                        ++pc;
+                        continue;
+                    case VmExecutionResult::ControlFlow:
+                        continue;
+                    case VmExecutionResult::ReturnedValue:
+                    case VmExecutionResult::ReturnedVoid:
+                        return false;
+                    case VmExecutionResult::Failed:
+                        if (malformedBranch)
+                            throw std::runtime_error("nested AVM1 malformed branch");
+                        throw std::runtime_error(
+                            invalidRegister ? "nested AVM1 register operand"
+                                            : "nested AVM1 constant pool operand");
+                    case VmExecutionResult::SourceSpecific:
+                        break;
+                    }
+                }
                 switch (record.opcode) {
                 case 0x01: break;
                 case 0x04: ++frame; break;
                 case 0x05: frame = frame ? frame - 1 : 0; break;
                 case 0x06: break; // child playback is driven by the parent tick
                 case 0x07: break; // child pause is represented by its timeline state
-                case 0x17: pop(); break;
                 case 0x1c: stack.push_back(globals.value(avmString(pop()))); break;
                 case 0x1d: { const auto value = pop(); globals.insert(avmString(pop()), value); break; }
-                case 0x96: {
-                    qsizetype pos = 0;
-                    while (pos < record.payload.size()) {
-                        const auto type = uint8_t(record.payload[pos++]);
-                        if (type == 0) {
-                            const auto end = record.payload.indexOf('\0', pos);
-                            if (end < 0) throw std::runtime_error("nested AVM1 unterminated string");
-                            stack.push_back(QString::fromUtf8(record.payload.constData() + pos, end - pos));
-                            pos = end + 1;
-                        } else if (type == 2) stack.push_back(nullptr);
-                        else if (type == 3) stack.push_back(std::monostate{});
-                        else if (type == 5) {
-                            if (pos >= record.payload.size()) throw std::runtime_error("nested AVM1 bool");
-                            stack.push_back(bool(record.payload[pos++] != 0));
-                        } else if (type == 7) {
-                            if (pos + 4 > record.payload.size()) throw std::runtime_error("nested AVM1 integer");
-                            const auto value = uint32_t(uint8_t(record.payload[pos])) |
-                                               (uint32_t(uint8_t(record.payload[pos + 1])) << 8) |
-                                               (uint32_t(uint8_t(record.payload[pos + 2])) << 16) |
-                                               (uint32_t(uint8_t(record.payload[pos + 3])) << 24);
-                            pos += 4;
-                            stack.push_back(double(int32_t(value)));
-                        } else if (type == 4) {
-                            if (pos >= record.payload.size()) throw std::runtime_error("nested AVM1 register");
-                            stack.push_back(registers[uint8_t(record.payload[pos++])]);
-                        } else throw std::runtime_error("nested AVM1 push type unsupported");
-                    }
-                    break;
-                }
                 case 0x87:
                     if (record.payload.size() != 1 || stack.empty()) throw std::runtime_error("nested AVM1 register store");
                     registers[uint8_t(record.payload[0])] = stack.back();
                     break;
-                case 0x9d: if (avmTruthy(pop())) { branch(record); continue; } break;
-                case 0x99: branch(record); continue;
+                case 0x88: {
+                    if (record.payload.size() < 2)
+                        throw std::runtime_error("nested AVM1 constant pool header");
+                    const auto count = uint16_t(uint8_t(record.payload[0])) |
+                                       (uint16_t(uint8_t(record.payload[1])) << 8);
+                    qsizetype position = 2;
+                    std::vector<QString> nextPool;
+                    nextPool.reserve(count);
+                    for (uint16_t item = 0; item < count; ++item) {
+                        const auto end = record.payload.indexOf('\0', position);
+                        if (end < 0)
+                            throw std::runtime_error("nested AVM1 constant pool string");
+                        nextPool.push_back(QString::fromUtf8(
+                            record.payload.constData() + position, end - position));
+                        position = end + 1;
+                    }
+                    if (position != record.payload.size())
+                        throw std::runtime_error("nested AVM1 constant pool payload");
+                    constantPool = std::move(nextPool);
+                    break;
+                }
                 case 0x83: // getURL: remain offline and retain the requested URL for diagnostics
                     logger.debug("ignored nested offline GetURL action");
                     break;
@@ -6033,7 +7421,7 @@ bool Avm2Interpreter::executeNestedFrameScripts(size_t index, uint64_t frame) co
                 case 0x8d: // waitForFrame2
                     logger.debug("satisfied nested offline WaitForFrame action");
                     break;
-                case 0x88: case 0x89: break;
+                case 0x89: break;
                 default:
                     logger.debug("unsupported nested frame action " + std::to_string(record.opcode));
                     return false;

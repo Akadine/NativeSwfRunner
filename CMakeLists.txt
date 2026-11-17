@@ -10,13 +10,19 @@ include(CTest)
 if(NSR_BUILD_RUNNER)
   find_package(Qt6 REQUIRED COMPONENTS Widgets Multimedia Network)
   find_package(LLVM REQUIRED CONFIG)
-  add_library(nsr_core STATIC src/abc.cpp src/artifact.cpp src/asset_resolver.cpp src/audio.cpp src/avm2.cpp src/filter.cpp src/library.cpp src/logger.cpp src/native.cpp src/movie.cpp src/runnable.cpp src/session.cpp src/text_editor.cpp src/timer.cpp src/worker.cpp src/worker_client.cpp)
+  add_custom_target(nsr-avm1-schema-data ALL
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/schemas/avm1
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            ${CMAKE_CURRENT_SOURCE_DIR}/schemas/avm1
+            ${CMAKE_CURRENT_BINARY_DIR}/schemas/avm1)
+  add_library(nsr_core STATIC src/abc.cpp src/artifact.cpp src/asset_resolver.cpp src/audio.cpp src/avm1_schema.cpp src/avm2.cpp src/filter.cpp src/library.cpp src/logger.cpp src/native.cpp src/movie.cpp src/runnable.cpp src/session.cpp src/text_editor.cpp src/timer.cpp src/worker.cpp src/worker_client.cpp)
+  add_dependencies(nsr_core nsr-avm1-schema-data)
   target_compile_definitions(nsr_core PUBLIC QT_NO_KEYWORDS)
   target_include_directories(nsr_core PUBLIC src)
   target_include_directories(nsr_core SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
   target_link_libraries(nsr_core PUBLIC flashlite Qt6::Widgets Qt6::Network PRIVATE LLVM)
   target_compile_options(nsr_core PRIVATE -Wall -Wextra -Wpedantic)
-  add_executable(native-swf-runner src/main.cpp src/display.cpp)
+  add_executable(native-swf-runner src/main.cpp src/display.cpp src/runtime_audio_mixer.cpp)
   target_link_libraries(native-swf-runner PRIVATE nsr_core Qt6::Multimedia)
   if(BUILD_TESTING)
     add_executable(runtime-tests tests/runtime_tests.cpp)

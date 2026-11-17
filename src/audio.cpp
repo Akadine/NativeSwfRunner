@@ -68,6 +68,10 @@ QByteArray decodeSwfAdpcm(const Sound &sound) {
     QVector<int16_t> samples;
     const qsizetype expected = sound.samples ? qsizetype(sound.samples) * channels : -1;
     constexpr qsizetype maxSamples = 4 * 1024 * 1024;
+    // SWF ADPCM stores a fresh predictor/index header every 4095 sample
+    // frames. Resetting only at the beginning of the DefineSound payload
+    // turns the next block header into audio codes and produces a loud,
+    // high-frequency discontinuity on longer sounds.
     while (reader.remaining() >= 22 * channels &&
            (expected < 0 || samples.size() < expected) && samples.size() < maxSamples) {
         std::array<int, 2> predictor{};
@@ -75,10 +79,14 @@ QByteArray decodeSwfAdpcm(const Sound &sound) {
         for (int channel = 0; channel < channels; ++channel) {
             predictor[channel] = std::clamp(reader.signedBits(16), -32768, 32767);
             stepIndex[channel] = std::clamp(int(reader.get(6)), 0, 88);
-            samples.push_back(int16_t(predictor[channel]));
         }
-        while (reader.remaining() >= bitsPerCode * channels &&
-               (expected < 0 || samples.size() < expected) && samples.size() < maxSamples) {
+        // Ruffle's decoder treats the predictor/index as decoder state, then
+        // emits one decoded sample for each code. The header is repeated after
+        // each 4095 codes; it is not itself an output sample.
+        for (int frame = 0;
+             frame < 4095 && reader.remaining() >= bitsPerCode * channels &&
+             (expected < 0 || samples.size() < expected) && samples.size() < maxSamples;
+             ++frame) {
             for (int channel = 0; channel < channels; ++channel) {
                 const auto code = int(reader.get(unsigned(bitsPerCode)));
                 auto step = kAdpcmSteps[stepIndex[channel]];
@@ -98,7 +106,9 @@ QByteArray decodeSwfAdpcm(const Sound &sound) {
             }
         }
     }
-    if (samples.isEmpty() || (expected >= 0 && samples.size() < expected))
+    // Ruffle consumes valid ADPCM data until the bitstream ends even when the
+    // declared sample count is a few samples larger than the encoded payload.
+    if (samples.isEmpty())
         return {};
     QByteArray pcm;
     pcm.resize(samples.size() * 2);
