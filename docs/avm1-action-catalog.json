@@ -545,7 +545,7 @@
     {
       "code": "0x24",
       "name": "CloneSprite",
-      "status": "safely_bounded_ignored",
+      "status": "implemented",
       "payload": "none",
       "behavior": "Stack inputs [source, target, depth] -> []; pops depth, target, then source and duplicates the source clip at the target name and depth.",
       "introducedSwfVersion": 4,
@@ -555,18 +555,28 @@
         "ruffle": "The reader maps CloneSprite without reading payload bytes; the runtime pops depth, target, source, rejects a root source or invalid depth, and instantiates a new source-character copy at the source parent and requested depth.",
         "jpexs": "The SWF4 ActionCloneSprite class is in the parser mapping; this confirms recognition and width, not player behavior.",
         "lightspark": "The semantic handler was not confirmed in the pinned source snapshot; behavior remains unverified.",
-        "nativeSwfRunner": "The shared operandless-action boundary stream verifies one-byte framing and following-record recovery. Runtime execution remains unsupported; a correct implementation needs parent-depth ordering, target lookup, clone-local playhead/frame scripts, and hit testing, which the current top-layer runtime render-item path does not provide."
+        "nativeSwfRunner": "Runtime pops depth, target name, then source. It creates a sibling dynamic display-list instance at that depth, starts an independent playhead, and inserts it into parent depth order. avm1-clone-playhead-swf4-demo.swf verifies creation, frame advancement, wraparound, and removal by RemoveSprite. Broader Flash Player clone-state edge cases remain under review."
       },
-      "runtimeDisposition": "stop_action_block_unsupported"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "semanticStatus": "Basic sibling clone, depth ordering, and independent timeline are fixture-verified; copied-property and invalid-source/depth compatibility remain open."
     },
     {
       "code": "0x25",
       "name": "RemoveSprite",
-      "status": "safely_bounded_ignored",
+      "status": "implemented",
       "payload": "none",
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
-      "runtimeDisposition": "stop_action_block_unsupported"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "behavior": "Pops a target path and removes it from its parent display list when it resolves to a runtime-created CloneSprite instance; static authored instances are left intact.",
+      "referenceBehavior": {
+        "adobe": "Defines an operandless ACTIONRECORDHEADER; the target path is supplied on the AVM1 stack.",
+        "ruffle": "Reads no encoded payload and removes the resolved movie clip from its parent display list.",
+        "jpexs": "Recognizes the SWF4 ActionRemoveSprite class; this confirms opcode mapping and width.",
+        "lightspark": "The semantic handler was not confirmed in the pinned source snapshot; behavior remains unverified.",
+        "nativeSwfRunner": "Removes only a runtime-created CloneSprite instance. The SWF4 clone lifecycle fixture checks cleanup and subsequent timeline behavior; removal of authored static clips remains intentionally unsupported. The generated avm1-clone-playhead-swf4-demo.swf verifies clone cleanup after timeline advancement."
+      },
+      "semanticStatus": "Runtime-created clone removal implemented; static authored clip removal remains unsupported."
     },
     {
       "code": "0x26",
