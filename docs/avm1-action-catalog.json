@@ -186,7 +186,11 @@
       "behavior": "ends the current action block",
       "introducedSwfVersion": 3,
       "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
-      "runtimeDisposition": "terminates_during_action_decoding"
+      "runtimeDisposition": "terminates_during_action_decoding",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x01",
@@ -195,7 +199,13 @@
       "payload": "none",
       "behavior": "runner treats as no-op; reserved in standard catalog",
       "availabilityEvidence": "NativeSwfRunner compatibility behavior only; not assigned an Adobe/Ruffle standard action or SWF-version introduction",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "provider": "NativeSwfRunner",
+      "minimumVersionStatus": "runner-local",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x02",
@@ -224,7 +234,11 @@
       "introducedSwfVersion": 1,
       "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
       "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionNextFrame in action.swf1; Adobe's SWF 3 model is cumulative.",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x05",
@@ -235,7 +249,11 @@
       "introducedSwfVersion": 1,
       "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
       "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionPrevFrame in action.swf1; Adobe's SWF 3 model is cumulative.",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x06",
@@ -246,7 +264,11 @@
       "introducedSwfVersion": 1,
       "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
       "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionPlay in action.swf1; directly observed in Urinal.swf, whose header is SWF 1.",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x07",
@@ -257,7 +279,11 @@
       "introducedSwfVersion": 1,
       "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
       "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionStop in action.swf1; Adobe's SWF 3 model is cumulative.",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x08",
@@ -270,7 +296,11 @@
       "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionToggleQuality in action.swf1; Adobe's SWF 3 model is cumulative.",
       "semantics": "Flash Player toggles Stage quality between Low and High/Best. NativeSwfRunner's fixed-quality renderer safely ignores the visual-quality request and continues the action block.",
       "runtimeDisposition": "ignore_and_continue",
-      "crossReference": "RuffleTrace toggles stage quality and continues; Lightspark c24acca logs the action as not implemented; JPEXS recognizes the standard action mapping."
+      "crossReference": "RuffleTrace toggles stage quality and continues; Lightspark c24acca logs the action as not implemented; JPEXS recognizes the standard action mapping.",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x09",
@@ -282,7 +312,11 @@
       "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
       "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionStopSounds in action.swf2; Adobe's SWF 3 model is cumulative.",
       "runtimeDisposition": "dispatch_runtime_action",
-      "semantics": "Queues a global stop-all-sounds event for active runtime channels; timeline execution continues. Stream restart when later frames are entered remains constrained by the current stream-audio model."
+      "semantics": "Queues a global stop-all-sounds event for active runtime channels; timeline execution continues. Stream restart when later frames are entered remains constrained by the current stream-audio model.",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x0A",
@@ -292,7 +326,11 @@
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
       "versionRules": "For invalid strings, NativeSwfRunner follows RuffleTrace 99182b51 numeric coercion: SWF versions below 5 yield zero; SWF 5 and later yield NaN. Adobe SWF v19 describes nonnumeric operands as zero without stating this version boundary.",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x0B",
@@ -302,7 +340,11 @@
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
       "versionRules": "For invalid strings, NativeSwfRunner follows RuffleTrace 99182b51 numeric coercion: SWF versions below 5 yield zero; SWF 5 and later yield NaN. Adobe SWF v19 describes nonnumeric operands as zero without stating this version boundary.",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x0C",
@@ -312,7 +354,11 @@
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
       "versionRules": "For invalid strings, NativeSwfRunner follows RuffleTrace 99182b51 numeric coercion: SWF versions below 5 yield zero; SWF 5 and later yield NaN. Adobe SWF v19 describes nonnumeric operands as zero without stating this version boundary.",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x0D",
@@ -322,7 +368,11 @@
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
       "versionRules": "For a zero divisor, SWF 4 pushes the string #ERROR#; SWF 5 and later push IEEE NaN or infinity. For invalid strings, SWF-versioned numeric coercion maps to zero before SWF 5 and NaN from SWF 5 onward. RuffleTrace 99182b51 implements the same version-sensitive conversion; Adobe SWF v19 does not state its boundary explicitly.",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x0E",
@@ -332,7 +382,11 @@
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
       "versionRules": "SWF 4 pushes numeric 0 or 1; SWF 5 and later push Boolean. Invalid numeric strings coerce to zero before SWF 5 and NaN from SWF 5 onward in RuffleTrace 99182b51 and NativeSwfRunner; Adobe SWF v19 describes nonnumeric operands as zero without stating a version boundary. RuffleTrace 99182b51 explicitly diverges by returning Boolean for SWF 4.",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x0F",
@@ -342,7 +396,11 @@
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
       "versionRules": "SWF 4 pushes numeric 0 or 1; SWF 5 and later push Boolean. Invalid numeric strings coerce to zero before SWF 5 and NaN from SWF 5 onward in RuffleTrace 99182b51 and NativeSwfRunner; Adobe SWF v19 describes nonnumeric operands as zero without stating a version boundary. RuffleTrace 99182b51 explicitly diverges by returning Boolean for SWF 4.",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x10",
@@ -352,7 +410,11 @@
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
       "versionRules": "SWF 4 pushes numeric 0 or 1; SWF 5 and later push Boolean. Invalid numeric strings coerce to zero before SWF 5 and NaN from SWF 5 onward per RuffleTrace 99182b51 and NativeSwfRunner; Adobe SWF v19 does not state the boundary. RuffleTrace 99182b51 explicitly diverges by returning Boolean for SWF 4.",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x11",
@@ -362,7 +424,11 @@
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
       "versionRules": "SWF 4 pushes numeric 0 or 1; SWF 5 and later push Boolean. Invalid numeric strings coerce to zero before SWF 5 and NaN from SWF 5 onward per RuffleTrace 99182b51 and NativeSwfRunner; Adobe SWF v19 does not state the boundary. RuffleTrace 99182b51 explicitly diverges by returning Boolean for SWF 4.",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x12",
@@ -372,7 +438,11 @@
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
       "versionRules": "SWF 4 pushes numeric 0 or 1; SWF 5 and later push Boolean. Invalid numeric strings coerce to zero before SWF 5 and NaN from SWF 5 onward per RuffleTrace 99182b51 and NativeSwfRunner; Adobe SWF v19 does not state the boundary. RuffleTrace 99182b51 explicitly diverges by returning Boolean for SWF 4.",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x13",
@@ -382,7 +452,11 @@
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
       "versionRules": "SWF 4 pushes numeric 0 or 1; SWF 5 and later push Boolean. RuffleTrace 99182b51 explicitly diverges by returning Boolean for SWF 4.",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x14",
@@ -397,6 +471,10 @@
         "adobe": "SWF v10, SWF 4 action model, pp. 80-82 (StringLength, StringExtract, MBStringLength, MBStringExtract).",
         "ruffleTrace": "Pinned snapshot 99182b51 action implementation and source comments describe the SWF 5/6 string-index distinction; the legacy locale-dependent byte/character rule is not fully implemented.",
         "lightspark": "Pinned snapshot c24acca interpreter uses its string character helpers; MBStringLength and MBStringExtract explicitly log that multibyte behavior is not checked."
+      },
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
       }
     },
     {
@@ -412,6 +490,10 @@
         "adobe": "SWF v10, SWF 4 action model, pp. 80-82 (StringLength, StringExtract, MBStringLength, MBStringExtract).",
         "ruffleTrace": "Pinned snapshot 99182b51 action implementation and source comments describe the SWF 5/6 string-index distinction; the legacy locale-dependent byte/character rule is not fully implemented.",
         "lightspark": "Pinned snapshot c24acca interpreter uses its string character helpers; MBStringLength and MBStringExtract explicitly log that multibyte behavior is not checked."
+      },
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
       }
     },
     {
@@ -430,7 +512,11 @@
       "payload": "none",
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x18",
@@ -439,7 +525,11 @@
       "payload": "none",
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x19",
@@ -475,7 +565,11 @@
       "payload": "none",
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x1D",
@@ -484,7 +578,11 @@
       "payload": "none",
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x1E",
@@ -512,7 +610,11 @@
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
       "runtimeDisposition": "dispatch_runtime_action",
-      "semanticEvidence": "Adobe SWF v10 says pop target and set current context; Ruffle activation handles target strings and SWF-versioned undefined behavior; JPEXS identifies the opcode, runtime behavior not independently verified"
+      "semanticEvidence": "Adobe SWF v10 says pop target and set current context; Ruffle activation handles target strings and SWF-versioned undefined behavior; JPEXS identifies the opcode, runtime behavior not independently verified",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x21",
@@ -521,7 +623,11 @@
       "payload": "none",
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x22",
@@ -530,7 +636,11 @@
       "payload": "none",
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x23",
@@ -540,7 +650,11 @@
       "behavior": "partial; unsupported property IDs are diagnosed",
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x24",
@@ -558,7 +672,11 @@
         "nativeSwfRunner": "Runtime pops depth, target name, then source. It creates a sibling dynamic display-list instance at that depth, starts an independent playhead, and inserts it into parent depth order. avm1-clone-playhead-swf4-demo.swf verifies creation, frame advancement, wraparound, and removal by RemoveSprite. Broader Flash Player clone-state edge cases remain under review."
       },
       "runtimeDisposition": "dispatch_runtime_action",
-      "semanticStatus": "Basic sibling clone, depth ordering, and independent timeline are fixture-verified; copied-property and invalid-source/depth compatibility remain open."
+      "semanticStatus": "Basic sibling clone, depth ordering, and independent timeline are fixture-verified; copied-property and invalid-source/depth compatibility remain open.",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x25",
@@ -576,7 +694,11 @@
         "lightspark": "The semantic handler was not confirmed in the pinned source snapshot; behavior remains unverified.",
         "nativeSwfRunner": "Removes only a runtime-created CloneSprite instance. The SWF4 clone lifecycle fixture checks cleanup and subsequent timeline behavior; removal of authored static clips remains intentionally unsupported. The generated avm1-clone-playhead-swf4-demo.swf verifies clone cleanup after timeline advancement."
       },
-      "semanticStatus": "Runtime-created clone removal implemented; static authored clip removal remains unsupported."
+      "semanticStatus": "Runtime-created clone removal implemented; static authored clip removal remains unsupported.",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x26",
@@ -591,7 +713,11 @@
         "ruffle": "Maps Trace as an operandless action and exposes ActionScript trace output through the avm_trace logger.",
         "jpexs": "FFDec recognizes the SWF 4 action mapping; this confirms recognition and width, not player output semantics."
       },
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x27",
@@ -615,6 +741,10 @@
         "jpexs": "Maps ActionStartDrag as a small action without an ActionLength payload; confirms framing, not player semantics.",
         "lightspark": "Runtime behavior was not confirmed in the pinned source snapshot.",
         "nativeSwfRunner": "The operandless width and stack pop order are implemented. Generated positive and constrained/unconstrained drag fixtures verify movement, grab offset, bounds, and subsequent EndDrag behavior."
+      },
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
       }
     },
     {
@@ -634,6 +764,10 @@
         "jpexs": "Maps ActionEndDrag as a small action without an ActionLength payload; confirms framing, not player semantics.",
         "lightspark": "Runtime behavior was not confirmed in the pinned source snapshot.",
         "nativeSwfRunner": "The operandless width and no-stack-input contract are implemented. The generated drag fixture verifies that pointer motion no longer moves the target after EndDrag."
+      },
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
       }
     },
     {
@@ -644,7 +778,11 @@
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
       "versionRules": "SWF 4 pushes numeric 0 or 1; SWF 5 and later push Boolean. RuffleTrace 99182b51 explicitly diverges by returning Boolean for SWF 4.",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x2A",
@@ -659,7 +797,11 @@
         "ruffleTrace": "Snapshot 99182b51 maps OpCode::Throw directly to Action::Throw without reading operands.",
         "jpexs": "FFDec snapshot cde1cc2 recognizes 0x2A in its built-in action mapping; Adobe and RuffleTrace establish the operandless encoding."
       },
-      "runtimeDisposition": "stop_action_block_unsupported"
+      "runtimeDisposition": "stop_action_block_unsupported",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x2B",
@@ -674,7 +816,11 @@
         "ruffleTrace": "Snapshot 99182b51 maps OpCode::CastOp directly to Action::CastOp without reading operands.",
         "jpexs": "FFDec snapshot cde1cc2 recognizes 0x2B in its built-in action mapping; Adobe and RuffleTrace establish the operandless encoding."
       },
-      "runtimeDisposition": "stop_action_block_unsupported"
+      "runtimeDisposition": "stop_action_block_unsupported",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x2C",
@@ -689,7 +835,11 @@
         "ruffleTrace": "Snapshot 99182b51 maps OpCode::ImplementsOp directly to Action::ImplementsOp without reading operands.",
         "jpexs": "FFDec snapshot cde1cc2 recognizes 0x2C in its built-in action mapping; Adobe and RuffleTrace establish the operandless encoding."
       },
-      "runtimeDisposition": "stop_action_block_unsupported"
+      "runtimeDisposition": "stop_action_block_unsupported",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x2D",
@@ -705,7 +855,12 @@
         "Open Flash AVM1 action index",
         "JPEXS Flash Lite support issue #2331"
       ],
-      "runtimeDisposition": "stop_action_block_unsupported"
+      "runtimeDisposition": "stop_action_block_unsupported",
+      "minimumVersionStatus": "unknown",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x2E",
@@ -744,6 +899,10 @@
         "positive": "The shared operandless-action stream includes 0x30 and asserts its one-byte span; the generated runtime fixture supplies a stack maximum and asserts an integer result in range.",
         "nextRecord": "The shared stream decodes following long ActionGotoFrame (0x81) and Play (0x06) at their declared offsets.",
         "truncation": "Not applicable: 0x30 is a short ACTIONRECORDHEADER with no operand bytes."
+      },
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
       }
     },
     {
@@ -759,6 +918,10 @@
         "adobe": "SWF v10, SWF 4 action model, pp. 80-82 (StringLength, StringExtract, MBStringLength, MBStringExtract).",
         "ruffleTrace": "Pinned snapshot 99182b51 action implementation and source comments describe the SWF 5/6 string-index distinction; the legacy locale-dependent byte/character rule is not fully implemented.",
         "lightspark": "Pinned snapshot c24acca interpreter uses its string character helpers; MBStringLength and MBStringExtract explicitly log that multibyte behavior is not checked."
+      },
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
       }
     },
     {
@@ -780,6 +943,10 @@
         "positive": "tests/runtime_tests.cpp short-action stream includes 0x32, 0x33, 0x36, and 0x37 in the 0x30-0x37 operandless range.",
         "nextRecord": "The same stream asserts each one-byte offset and decodes following long ActionGotoFrame (0x81) plus Play (0x06) at the declared offsets.",
         "truncation": "Not applicable: these are short ACTIONRECORDHEADER encodings with no operand bytes to truncate. Any byte following the opcode begins the next record."
+      },
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
       }
     },
     {
@@ -801,6 +968,10 @@
         "positive": "tests/runtime_tests.cpp short-action stream includes 0x32, 0x33, 0x36, and 0x37 in the 0x30-0x37 operandless range.",
         "nextRecord": "The same stream asserts each one-byte offset and decodes following long ActionGotoFrame (0x81) plus Play (0x06) at the declared offsets.",
         "truncation": "Not applicable: these are short ACTIONRECORDHEADER encodings with no operand bytes to truncate. Any byte following the opcode begins the next record."
+      },
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
       }
     },
     {
@@ -822,6 +993,10 @@
         "positive": "The shared operandless-action stream includes 0x34 and asserts its one-byte span.",
         "nextRecord": "The shared stream decodes following long ActionGotoFrame (0x81) and Play (0x06) at their declared offsets.",
         "truncation": "Not applicable: 0x34 is a short ACTIONRECORDHEADER with no operand bytes."
+      },
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
       }
     },
     {
@@ -837,6 +1012,10 @@
         "adobe": "SWF v10, SWF 4 action model, pp. 80-82 (StringLength, StringExtract, MBStringLength, MBStringExtract).",
         "ruffleTrace": "Pinned snapshot 99182b51 action implementation and source comments describe the SWF 5/6 string-index distinction; the legacy locale-dependent byte/character rule is not fully implemented.",
         "lightspark": "Pinned snapshot c24acca interpreter uses its string character helpers; MBStringLength and MBStringExtract explicitly log that multibyte behavior is not checked."
+      },
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
       }
     },
     {
@@ -858,6 +1037,10 @@
         "positive": "tests/runtime_tests.cpp short-action stream includes 0x32, 0x33, 0x36, and 0x37 in the 0x30-0x37 operandless range.",
         "nextRecord": "The same stream asserts each one-byte offset and decodes following long ActionGotoFrame (0x81) plus Play (0x06) at the declared offsets.",
         "truncation": "Not applicable: these are short ACTIONRECORDHEADER encodings with no operand bytes to truncate. Any byte following the opcode begins the next record."
+      },
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
       }
     },
     {
@@ -879,6 +1062,10 @@
         "positive": "tests/runtime_tests.cpp short-action stream includes 0x32, 0x33, 0x36, and 0x37 in the 0x30-0x37 operandless range.",
         "nextRecord": "The same stream asserts each one-byte offset and decodes following long ActionGotoFrame (0x81) plus Play (0x06) at the declared offsets.",
         "truncation": "Not applicable: these are short ACTIONRECORDHEADER encodings with no operand bytes to truncate. Any byte following the opcode begins the next record."
+      },
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
       }
     },
     {
@@ -906,7 +1093,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "stop_action_block_unsupported"
+      "runtimeDisposition": "stop_action_block_unsupported",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x3B",
@@ -915,7 +1106,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94; RuffleTrace 99182b51 maps and dispatches known action opcodes without a SWF-header version gate",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x3C",
@@ -924,7 +1119,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x3D",
@@ -934,7 +1133,11 @@
       "behavior": "limited function support",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x3E",
@@ -943,7 +1146,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x3F",
@@ -952,7 +1159,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x40",
@@ -973,7 +1184,11 @@
         "jpexs": "Current ActionNewObject.java declares opcode 0x40 with zero payload. Its executor pops name/count/arguments and allocates/pushes an object, while constructor lookup/invocation is left as a TODO.",
         "lightspark": "Runtime stack behavior not independently checked in this pass."
       },
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x41",
@@ -982,7 +1197,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x42",
@@ -991,7 +1210,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x43",
@@ -1000,7 +1223,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x44",
@@ -1009,7 +1236,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x45",
@@ -1018,7 +1249,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "stop_action_block_unsupported"
+      "runtimeDisposition": "stop_action_block_unsupported",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x46",
@@ -1027,7 +1262,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x47",
@@ -1036,7 +1275,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x48",
@@ -1045,7 +1288,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x49",
@@ -1054,7 +1301,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x4A",
@@ -1063,7 +1314,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x4B",
@@ -1072,7 +1327,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x4C",
@@ -1081,7 +1340,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x4D",
@@ -1090,7 +1353,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x4E",
@@ -1099,7 +1366,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x4F",
@@ -1108,7 +1379,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x50",
@@ -1117,7 +1392,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x51",
@@ -1126,7 +1405,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x52",
@@ -1136,7 +1419,11 @@
       "behavior": "limited method support",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x53",
@@ -1145,7 +1432,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "stop_action_block_unsupported"
+      "runtimeDisposition": "stop_action_block_unsupported",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x54",
@@ -1161,7 +1452,11 @@
         "ruffleTrace": "Snapshot 99182b51 assigns InstanceOf to opcode 0x54 and maps it directly to Action::InstanceOf without an operand reader.",
         "jpexs": "FFDec snapshot cde1cc2 includes 0x54 in SWFInputStream.readAction's built-in action mapping. That confirms recognition; operandlessness is grounded in Adobe's action table and RuffleTrace's reader."
       },
-      "runtimeDisposition": "stop_action_block_unsupported"
+      "runtimeDisposition": "stop_action_block_unsupported",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x55",
@@ -1170,7 +1465,11 @@
       "payload": "none",
       "introducedSwfVersion": 6,
       "availabilityEvidence": "Adobe SWF v10, SWF 6 action model, pp. 111-114",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x56",
@@ -1276,7 +1575,11 @@
         "jpexs": "FFDec recognizes the SWF 5 action mapping; this confirms recognition and width, not runtime semantics.",
         "lightspark": "No AVM1 runtime handler was verified in the inspected source; behavior remains unconfirmed."
       },
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x61",
@@ -1285,7 +1588,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "stop_action_block_unsupported"
+      "runtimeDisposition": "stop_action_block_unsupported",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x62",
@@ -1301,7 +1608,11 @@
         "jpexs": "FFDec recognizes the SWF 5 action mapping; this confirms recognition and width, not runtime semantics.",
         "lightspark": "No AVM1 runtime handler was verified in the inspected source; behavior remains unconfirmed."
       },
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x63",
@@ -1310,7 +1621,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "stop_action_block_unsupported"
+      "runtimeDisposition": "stop_action_block_unsupported",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x64",
@@ -1319,7 +1634,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "stop_action_block_unsupported"
+      "runtimeDisposition": "stop_action_block_unsupported",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x65",
@@ -1328,7 +1647,11 @@
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "stop_action_block_unsupported"
+      "runtimeDisposition": "stop_action_block_unsupported",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x66",
@@ -1337,7 +1660,11 @@
       "payload": "none",
       "introducedSwfVersion": 6,
       "availabilityEvidence": "Adobe SWF v10, SWF 6 action model, pp. 111-114",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x67",
@@ -1346,7 +1673,11 @@
       "payload": "none",
       "introducedSwfVersion": 6,
       "availabilityEvidence": "Adobe SWF v10, SWF 6 action model, pp. 111-114",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x68",
@@ -1355,7 +1686,11 @@
       "payload": "none",
       "introducedSwfVersion": 6,
       "availabilityEvidence": "Adobe SWF v10, SWF 6 action model, pp. 111-114",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x69",
@@ -1370,7 +1705,11 @@
         "ruffleTrace": "Snapshot 99182b51 maps OpCode::Extends directly to Action::Extends without reading operands.",
         "jpexs": "FFDec snapshot cde1cc2 recognizes 0x69 in its built-in action mapping; Adobe and RuffleTrace establish the operandless encoding."
       },
-      "runtimeDisposition": "stop_action_block_unsupported"
+      "runtimeDisposition": "stop_action_block_unsupported",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x6A",
@@ -1599,7 +1938,16 @@
       "introducedSwfVersion": 1,
       "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
       "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionGotoFrame in action.swf1; Adobe's SWF 3 model is cumulative.",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": [
+          {
+            "name": "frame",
+            "encoding": "u16le"
+          }
+        ]
+      }
     },
     {
       "code": "0x82",
@@ -1636,7 +1984,20 @@
       "introducedSwfVersion": 1,
       "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
       "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionGetURL in action.swf1; Adobe's SWF 3 model is cumulative.",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": [
+          {
+            "name": "url",
+            "encoding": "cstring"
+          },
+          {
+            "name": "target",
+            "encoding": "cstring"
+          }
+        ]
+      }
     },
     {
       "code": "0x84",
@@ -1683,7 +2044,16 @@
       },
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": [
+          {
+            "name": "register",
+            "encoding": "u8"
+          }
+        ]
+      }
     },
     {
       "code": "0x88",
@@ -1710,7 +2080,17 @@
       },
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "counted",
+        "count": {
+          "name": "constantCount",
+          "encoding": "u16le"
+        },
+        "item": {
+          "encoding": "cstring"
+        }
+      }
     },
     {
       "code": "0x89",
@@ -1731,7 +2111,17 @@
       "behavior": "Flash Lite extension; flag ignored",
       "provider": "JPEXS Flash Lite",
       "availabilityEvidence": "JPEXS FFDec parser and Flash Lite support issue #2331 identify ActionStrictMode/#strict; exact Flash Lite release and minimum SWF file version are not established",
-      "runtimeDisposition": "validate_then_ignore"
+      "runtimeDisposition": "validate_then_ignore",
+      "minimumVersionStatus": "unknown",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": [
+          {
+            "name": "strict",
+            "encoding": "u8"
+          }
+        ]
+      }
     },
     {
       "code": "0x8A",
@@ -1758,7 +2148,20 @@
       "introducedSwfVersion": 3,
       "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
       "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionWaitForFrame in action.swf3.",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": [
+          {
+            "name": "frame",
+            "encoding": "u16le"
+          },
+          {
+            "name": "skipCount",
+            "encoding": "u8"
+          }
+        ]
+      }
     },
     {
       "code": "0x8B",
@@ -1780,7 +2183,16 @@
       "introducedSwfVersion": 3,
       "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
       "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionSetTarget in action.swf3.",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": [
+          {
+            "name": "target",
+            "encoding": "cstring"
+          }
+        ]
+      }
     },
     {
       "code": "0x8C",
@@ -1802,7 +2214,16 @@
       "introducedSwfVersion": 3,
       "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
       "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionGoToLabel in action.swf3.",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": [
+          {
+            "name": "label",
+            "encoding": "cstring"
+          }
+        ]
+      }
     },
     {
       "code": "0x8D",
@@ -1825,7 +2246,16 @@
       ],
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": [
+          {
+            "name": "skipCount",
+            "encoding": "u8"
+          }
+        ]
+      }
     },
     {
       "code": "0x8E",
@@ -1896,7 +2326,52 @@
         "lightspark": "Pinned snapshot c24acca's AVM1 interpreter reads name, U16 parameter count, U8 register count, U16 flags, counted (U8 register, CSTRING name) pairs, U16 code size, then the body. It reads the width of RegisterCount but does not use its value in this path; this is parser evidence, not complete flag/register semantics.",
         "nativeSwfRunner": "Executes zero-flag DefineFunction2 functions and isolated PreloadRootFlag (wire mask 0x0040). It allocates RegisterCount local slots (indices 0 through RegisterCount-1); parameter register zero binds a named local, and nonzero parameter registers bind the corresponding local slot. Return and nested action decoding are supported. SuppressArgumentsFlag (0x0008), PreloadParentFlag/PreloadGlobalFlag (0x0180), and other preload/suppress combinations remain unsupported; nonzero parameter registers outside the allocated range are rejected."
       },
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "extended-body",
+        "metadataFields": [
+          {
+            "name": "functionName",
+            "encoding": "cstring"
+          },
+          {
+            "name": "parameterCount",
+            "encoding": "u16le"
+          },
+          {
+            "name": "registerCount",
+            "encoding": "u8"
+          },
+          {
+            "name": "flags",
+            "encoding": "u16le"
+          },
+          {
+            "name": "parameters",
+            "encoding": "repeated",
+            "countFrom": "parameterCount",
+            "fields": [
+              {
+                "name": "register",
+                "encoding": "u8"
+              },
+              {
+                "name": "name",
+                "encoding": "cstring"
+              }
+            ]
+          },
+          {
+            "name": "codeSize",
+            "encoding": "u16le"
+          }
+        ],
+        "body": {
+          "lengthFrom": "codeSize",
+          "outsideActionLength": true
+        }
+      },
+      "recordLayout": "define-function2"
     },
     {
       "code": "0x8F",
@@ -1969,7 +2444,44 @@
         "jpexs": "FFDec snapshot cde1cc2 dispatches 0x8F to its dedicated ActionTry reader in SWFInputStream.java.",
         "lightspark": "Pinned snapshot c24acca reads the flag, three U16 sizes, and catch destination, then tracks try/catch offsets from those sizes. Its interpreter logs finally blocks as not implemented and has a TODO for finally handling; this is a semantic limitation, not a different operand width."
       },
-      "runtimeDisposition": "stop_action_block_unsupported"
+      "runtimeDisposition": "stop_action_block_unsupported",
+      "operandShape": {
+        "kind": "extended-body",
+        "metadataFields": [
+          {
+            "name": "flags",
+            "encoding": "u8"
+          },
+          {
+            "name": "trySize",
+            "encoding": "u16le"
+          },
+          {
+            "name": "catchSize",
+            "encoding": "u16le"
+          },
+          {
+            "name": "finallySize",
+            "encoding": "u16le"
+          },
+          {
+            "name": "catchDestination",
+            "encoding": "conditional",
+            "when": "flags & 0x04",
+            "then": "u8",
+            "otherwise": "cstring"
+          }
+        ],
+        "body": {
+          "lengthFields": [
+            "trySize",
+            "catchSize",
+            "finallySize"
+          ],
+          "outsideActionLength": true
+        }
+      },
+      "recordLayout": "try"
     },
     {
       "code": "0x90",
@@ -2028,7 +2540,21 @@
       "recordBoundary": "3-byte action header + ActionLength (must be 2) + codeSize body bytes",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "extended-body",
+        "metadataFields": [
+          {
+            "name": "codeSize",
+            "encoding": "u16le"
+          }
+        ],
+        "body": {
+          "lengthFrom": "codeSize",
+          "outsideActionLength": true
+        }
+      },
+      "recordLayout": "with"
     },
     {
       "code": "0x95",
@@ -2107,7 +2633,104 @@
       "unknownTypePolicy": "Unknown subtype has no verified internal value width. The outer ActionLength bounds the Push record, but the runner stops execution at this action. RuffleTrace 99182b51 warns and continues within the payload; source comments describe compatibility behavior across Flash Player versions.",
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Opcode introduced in SWF 4 (Adobe SWF v10, actions table, pp. 72-73); SWF 5 adds Push value types 2-9 (pp. 93-94).",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "tagged-sequence",
+        "tagEncoding": "u8",
+        "sequenceEndsAt": "ActionLength",
+        "variants": [
+          {
+            "tag": 0,
+            "introducedVersion": 4,
+            "fields": [
+              {
+                "name": "value",
+                "encoding": "cstring"
+              }
+            ]
+          },
+          {
+            "tag": 1,
+            "introducedVersion": 4,
+            "fields": [
+              {
+                "name": "value",
+                "encoding": "float32le"
+              }
+            ]
+          },
+          {
+            "tag": 2,
+            "introducedVersion": 5,
+            "fields": []
+          },
+          {
+            "tag": 3,
+            "introducedVersion": 5,
+            "fields": []
+          },
+          {
+            "tag": 4,
+            "introducedVersion": 5,
+            "fields": [
+              {
+                "name": "register",
+                "encoding": "u8"
+              }
+            ]
+          },
+          {
+            "tag": 5,
+            "introducedVersion": 5,
+            "fields": [
+              {
+                "name": "value",
+                "encoding": "u8-boolean"
+              }
+            ]
+          },
+          {
+            "tag": 6,
+            "introducedVersion": 5,
+            "fields": [
+              {
+                "name": "value",
+                "encoding": "swf-double"
+              }
+            ]
+          },
+          {
+            "tag": 7,
+            "introducedVersion": 5,
+            "fields": [
+              {
+                "name": "value",
+                "encoding": "s32le"
+              }
+            ]
+          },
+          {
+            "tag": 8,
+            "introducedVersion": 5,
+            "fields": [
+              {
+                "name": "constantIndex",
+                "encoding": "u8"
+              }
+            ]
+          },
+          {
+            "tag": 9,
+            "introducedVersion": 5,
+            "fields": [
+              {
+                "name": "constantIndex",
+                "encoding": "u16le"
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "code": "0x97",
@@ -2145,7 +2768,16 @@
       },
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": [
+          {
+            "name": "displacement",
+            "encoding": "s16le"
+          }
+        ]
+      }
     },
     {
       "code": "0x9A",
@@ -2170,7 +2802,16 @@
       "behavior": "validated; navigation intentionally offline",
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": [
+          {
+            "name": "flags",
+            "encoding": "u8"
+          }
+        ]
+      }
     },
     {
       "code": "0x9B",
@@ -2208,7 +2849,37 @@
       "recordBoundary": "3-byte action header + ActionLength metadata bytes + codeSize body bytes",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "extended-body",
+        "metadataFields": [
+          {
+            "name": "functionName",
+            "encoding": "cstring"
+          },
+          {
+            "name": "parameterCount",
+            "encoding": "u16le"
+          },
+          {
+            "name": "parameters",
+            "encoding": "repeated",
+            "countFrom": "parameterCount",
+            "item": {
+              "encoding": "cstring"
+            }
+          },
+          {
+            "name": "codeSize",
+            "encoding": "u16le"
+          }
+        ],
+        "body": {
+          "lengthFrom": "codeSize",
+          "outsideActionLength": true
+        }
+      },
+      "recordLayout": "define-function"
     },
     {
       "code": "0x9C",
@@ -2247,6 +2918,15 @@
         "ruffleTrace": "Pinned snapshot 99182b51 ActionIf calls AVM1 value truthiness with the SWF version; string truthiness numerically coerces through SWF 6 and uses nonempty-string semantics from SWF 7.",
         "lightspark": "Pinned snapshot c24acca ActionIf calls AVM1toBool with the movie SWF version; strings are numerically coerced below version 7, otherwise tested for nonempty content.",
         "jpexs": "FFDec snapshot cde1cc2 recognizes ActionIf as a signed-displacement action. Its reader mapping corroborates the operand width, not runtime condition semantics."
+      },
+      "operandShape": {
+        "kind": "fixed",
+        "fields": [
+          {
+            "name": "displacement",
+            "encoding": "s16le"
+          }
+        ]
       }
     },
     {
@@ -2263,7 +2943,11 @@
       ],
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
-      "runtimeDisposition": "stop_action_block_unsupported"
+      "runtimeDisposition": "stop_action_block_unsupported",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      }
     },
     {
       "code": "0x9F",
@@ -2295,7 +2979,21 @@
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
       "payload": "U8 flags; optional U16LE scene bias when flag bit 1 is set",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "operandShape": {
+        "kind": "conditional",
+        "fields": [
+          {
+            "name": "flags",
+            "encoding": "u8"
+          },
+          {
+            "name": "sceneBias",
+            "encoding": "u16le",
+            "when": "flags & 0x02"
+          }
+        ]
+      }
     },
     {
       "code": "0xA0",

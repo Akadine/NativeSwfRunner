@@ -28,10 +28,12 @@ enum class Avm1ActionDisposition : uint8_t {
 
 struct Avm1ActionDefinition {
     QString name;
+    QString provider;
     QString operandSchema;
     QJsonObject operandShape;
     Avm1RecordLayout recordLayout = Avm1RecordLayout::Standard;
     Avm1ActionDisposition disposition = Avm1ActionDisposition::Unknown;
+    /** Zero for a provider/local action with no verified minimum SWF version. */
     uint8_t introducedVersion = 0;
     bool defined = false;
     bool available = false;

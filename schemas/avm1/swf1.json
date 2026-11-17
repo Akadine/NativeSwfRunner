@@ -114,5 +114,53 @@
       "recordLayout": "standard",
       "available": true
     }
+  ],
+  "providerExtensions": [
+    {
+      "opcode": 1,
+      "name": "ReservedNoOp",
+      "provider": "NativeSwfRunner",
+      "minimumVersionStatus": "runner-local",
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
+      "recordLayout": "standard"
+    },
+    {
+      "opcode": 45,
+      "name": "FSCommand2",
+      "provider": "JPEXS Flash Lite",
+      "minimumVersionStatus": "unknown",
+      "operandSchema": "none; short-action envelope because 0x2D < 0x80",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "stop_action_block_unsupported",
+      "recordLayout": "standard"
+    },
+    {
+      "opcode": 137,
+      "name": "StrictMode",
+      "provider": "JPEXS Flash Lite",
+      "minimumVersionStatus": "unknown",
+      "operandSchema": [
+        "U8 flag"
+      ],
+      "operandShape": {
+        "kind": "fixed",
+        "fields": [
+          {
+            "name": "strict",
+            "encoding": "u8"
+          }
+        ]
+      },
+      "disposition": "validate_then_ignore",
+      "recordLayout": "standard"
+    }
   ]
 }

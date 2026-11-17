@@ -6585,6 +6585,8 @@ int main(int argc, char **argv) {
             const auto swf7Schema = nsr::Avm1ActionSchema::forSwfVersion(7);
             const auto swf6StrictEquals = nsr::Movie::decodeActionRecords(
                 QByteArray::fromHex("66"), 6);
+            const auto flashLiteStrictModeV1 = nsr::Movie::decodeActionRecords(
+                QByteArray::fromHex("89010106"), 1);
             const auto swf3EmptyPush = nsr::Movie::decodeActionRecords(
                 QByteArray::fromHex("960000"), 3);
             const auto malformedGotoFrame = nsr::Movie::decodeActionRecords(
@@ -6595,18 +6597,26 @@ int main(int argc, char **argv) {
                                           .operandShape.value("fields").toArray();
             check(unspecifiedSchema == swf3Schema &&
                       swf1Schema->swfVersion == 1 &&
-                      !swf1Schema->actions[0x01].defined &&
-                      !swf2Schema->actions[0x01].defined &&
-                      swf3Schema->actions[0x01].available &&
+                      swf1Schema->actions[0x01].defined &&
+                      swf1Schema->actions[0x01].available &&
+                      swf1Schema->actions[0x01].introducedVersion == 0 &&
+                      swf1Schema->actions[0x01].provider == "NativeSwfRunner" &&
+                      swf2Schema->actions[0x01].available &&
                       swf1Schema->actions[0x06].available &&
                       swf1Schema->actions[0x08].available &&
                       !swf1Schema->actions[0x09].defined &&
                       swf2Schema->actions[0x08].available &&
                       swf2Schema->actions[0x09].available &&
-                      !swf1Schema->actions[0x2d].defined &&
-                      !swf2Schema->actions[0x2d].defined &&
+                      swf1Schema->actions[0x2d].defined &&
+                      swf1Schema->actions[0x2d].available &&
+                      swf1Schema->actions[0x2d].introducedVersion == 0 &&
+                      swf1Schema->actions[0x2d].provider == "JPEXS Flash Lite" &&
+                      swf2Schema->actions[0x2d].available &&
                       swf3Schema->actions[0x2d].defined &&
-                      !swf1Schema->actions[0x89].defined &&
+                      swf1Schema->actions[0x89].defined &&
+                      swf1Schema->actions[0x89].available &&
+                      swf1Schema->actions[0x89].introducedVersion == 0 &&
+                      swf1Schema->actions[0x89].provider == "JPEXS Flash Lite" &&
                       swf3Schema->actions[0x89].defined &&
                       swf4Schema->swfVersion == 4 &&
                       !swf3Schema->actions[0x0a].defined &&
@@ -6706,13 +6716,22 @@ int main(int argc, char **argv) {
                                   }),
                   "SWF 3 operandless actions consumed bytes or shifted following records");
             const auto flashLiteShortAction =
-                nsr::Movie::decodeActionRecords(QByteArray::fromHex("2d06"), 3);
+                nsr::Movie::decodeActionRecords(QByteArray::fromHex("2d06"), 1);
             check(flashLiteShortAction.size() == 2 &&
                       flashLiteShortAction[0].opcode == 0x2d &&
                       flashLiteShortAction[0].payload.isEmpty() &&
+                      flashLiteShortAction[0].schemaApplied &&
+                      flashLiteShortAction[0].available &&
                       flashLiteShortAction[1].opcode == 0x06 &&
                       flashLiteShortAction[1].offset == 1,
                   "Flash Lite FSCommand2 short-action boundary consumed a payload");
+            check(flashLiteStrictModeV1.size() == 2 &&
+                      flashLiteStrictModeV1[0].opcode == 0x89 &&
+                      flashLiteStrictModeV1[0].payload == QByteArray::fromHex("01") &&
+                      flashLiteStrictModeV1[0].available &&
+                      flashLiteStrictModeV1[1].opcode == 0x06 &&
+                      flashLiteStrictModeV1[1].offset == 4,
+                  "Unversioned Flash Lite StrictMode metadata used a false SWF 3 minimum");
             const auto swf3Actions = nsr::Movie::decodeActionRecords(
                 QByteArray::fromHex("81020001008308006100626c616e6b0006"), 3);
             check(swf3Actions.size() == 3 && swf3Actions[0].opcode == 0x81 &&

@@ -18,52 +18,6 @@
       "available": true
     },
     {
-      "opcode": 1,
-      "name": "ReservedNoOp",
-      "introducedVersion": 3,
-      "operandSchema": "none",
-      "operandShape": {
-        "kind": "fixed",
-        "fields": []
-      },
-      "disposition": "dispatch_runtime_action",
-      "recordLayout": "standard",
-      "available": true
-    },
-    {
-      "opcode": 45,
-      "name": "FSCommand2",
-      "introducedVersion": 3,
-      "operandSchema": "none; short-action envelope because 0x2D < 0x80",
-      "operandShape": {
-        "kind": "fixed",
-        "fields": []
-      },
-      "disposition": "stop_action_block_unsupported",
-      "recordLayout": "standard",
-      "available": true
-    },
-    {
-      "opcode": 137,
-      "name": "StrictMode",
-      "introducedVersion": 3,
-      "operandSchema": [
-        "U8 flag"
-      ],
-      "operandShape": {
-        "kind": "fixed",
-        "fields": [
-          {
-            "name": "strict",
-            "encoding": "u8"
-          }
-        ]
-      },
-      "disposition": "validate_then_ignore",
-      "recordLayout": "standard",
-      "available": true
-    },
-    {
       "opcode": 138,
       "name": "WaitForFrame",
       "introducedVersion": 3,

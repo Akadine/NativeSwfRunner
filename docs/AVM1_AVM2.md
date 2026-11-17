@@ -234,11 +234,13 @@ long actions have structured payload schemas, and all 81 non-End standard
 short actions are checked for one-byte advancement into a following record;
 End is verified separately as a decoder terminator. Semantic compatibility,
 legacy string/version nuances, and producer-specific extensions remain open.
-Operand definitions are being made structured: `GotoFrame2` records its flag
-bits, conditional `U16LE` scene bias, and exact payload lengths as machine-
-readable fields instead of prose. This is catalog metadata today; runtime
-loading of definitions remains a separate QOL task after schemas and recovery
-rules have been validated.
+The catalog carries machine-readable `operandShape`, `recordLayout`, and
+explicit `introducedSwfVersion` fields. The generator validates and copies
+these definitions into inherited SWF 1–7 profiles; C++ loads those profiles at
+runtime without an opcode-specific operand-shape table. JPEXS Flash Lite
+actions 0x2D/0x89 and the runner-local 0x01 no-op are listed separately in
+`providerExtensions`; their minimum SWF file versions are not inferred from a
+default.
 
 The current catalog audit found a `payloadSchema` for every assigned AVM1 long
 action, including the zero-length `Call` contract and the conditional/counting
@@ -249,8 +251,9 @@ and following-record offsets for the currently handled long-action forms.
 Standard operandless short actions are checked as a stream before a following
 long record, since their encoded size is exactly one byte.
 `tools/generate_avm1_schemas.py` now rejects catalogs that omit an opcode byte,
-contradict `status` and `runtimeDisposition`, omit an assigned long action's
-payload schema, or fail to bound unknown semantics.
+contradict `status` and `runtimeDisposition`, omit an assigned action's
+machine-readable operand shape, omit an assigned long action's payload schema,
+or fail to bound unknown semantics.
 
 The catalog's standard-action introduction versions match the earliest Adobe
 SWF 3–7 phase-set entries. The only recognized rows outside those phase sets

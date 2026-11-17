@@ -135,6 +135,7 @@ void applyProfile(Avm1ActionSchema &resolved, uint8_t version,
         if (layoutName.isEmpty())
             layoutName = QStringLiteral("standard");
         definition.name = name;
+        definition.provider.clear();
         definition.operandSchema = jsonValueText(operandSchema);
         definition.operandShape = operandShape.toObject();
         definition.recordLayout = recordLayout(layoutName);
@@ -145,6 +146,50 @@ void applyProfile(Avm1ActionSchema &resolved, uint8_t version,
         if (version == 1 && definition.available != (introduced <= version))
             throw std::runtime_error("Incorrect base-profile action availability in " +
                                      file.fileName().toStdString());
+    }
+
+    const auto extensions = root.value(QStringLiteral("providerExtensions"));
+    if (!extensions.isUndefined() && !extensions.isArray())
+        throw std::runtime_error("AVM1 schema providerExtensions must be an array in " +
+                                 file.fileName().toStdString());
+    if (!extensions.toArray().isEmpty() && version != 1)
+        throw std::runtime_error("Unversioned AVM1 provider extensions must be in swf1.json");
+    for (const auto &value : extensions.toArray()) {
+        if (!value.isObject())
+            throw std::runtime_error("AVM1 provider extension entry must be an object");
+        const auto action = value.toObject();
+        const auto code = action.value(QStringLiteral("opcode")).toInt(-1);
+        const auto name = action.value(QStringLiteral("name")).toString();
+        const auto provider = action.value(QStringLiteral("provider")).toString();
+        const auto versionStatus =
+            action.value(QStringLiteral("minimumVersionStatus")).toString();
+        const auto operandSchema = action.value(QStringLiteral("operandSchema"));
+        const auto operandShape = action.value(QStringLiteral("operandShape"));
+        const auto actionDisposition = action.value(QStringLiteral("disposition")).toString();
+        if (code < 0 || code > 255 || name.isEmpty() || provider.isEmpty() ||
+            (versionStatus != QStringLiteral("unknown") &&
+             versionStatus != QStringLiteral("runner-local")) ||
+            action.contains(QStringLiteral("introducedVersion")) ||
+            (!operandSchema.isString() && !operandSchema.isArray()) ||
+            actionDisposition.isEmpty() || !operandShape.isObject() || seen.contains(code))
+            throw std::runtime_error("Invalid or duplicate AVM1 provider extension in " +
+                                     file.fileName().toStdString());
+        seen.insert(code);
+        auto &definition = resolved.actions[size_t(code)];
+        if (definition.defined)
+            throw std::runtime_error("Duplicate AVM1 provider extension definition");
+        auto layoutName = action.value(QStringLiteral("recordLayout")).toString();
+        if (layoutName.isEmpty())
+            layoutName = QStringLiteral("standard");
+        definition.name = name;
+        definition.provider = provider;
+        definition.operandSchema = jsonValueText(operandSchema);
+        definition.operandShape = operandShape.toObject();
+        definition.recordLayout = recordLayout(layoutName);
+        definition.disposition = disposition(actionDisposition);
+        definition.introducedVersion = 0;
+        definition.defined = true;
+        definition.available = true;
     }
 }
 
