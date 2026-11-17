@@ -600,7 +600,22 @@
       "payload": "none",
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "behavior": "Encoded as one byte with no payload; pops target, lockCenter, and constrain stack values, then conditionally pops bounds in order yMax, xMax, yMin, xMin when constrain is true.",
+      "stack": [
+        "target",
+        "lockCenter",
+        "constrain",
+        "yMax, xMax, yMin, xMin (if constrain)"
+      ],
+      "semanticStatus": "Unconstrained and rectangular constrained dragging have generated runtime coverage; broader target and coordinate edge cases remain open.",
+      "referenceBehavior": {
+        "adobe": "SWF 4 action with no encoded payload. Pops target, lockCenter, constrain, then (when constrained) yMax, xMax, yMin, xMin.",
+        "ruffle": "The reader creates an operandless ActionStartDrag; runtime pops target, lock-center, and constrain, then conditionally pops the four bounds.",
+        "jpexs": "Maps ActionStartDrag as a small action without an ActionLength payload; confirms framing, not player semantics.",
+        "lightspark": "Runtime behavior was not confirmed in the pinned source snapshot.",
+        "nativeSwfRunner": "The operandless width and stack pop order are implemented. Generated positive and constrained/unconstrained drag fixtures verify movement, grab offset, bounds, and subsequent EndDrag behavior."
+      }
     },
     {
       "code": "0x28",
@@ -609,7 +624,17 @@
       "payload": "none",
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
-      "runtimeDisposition": "dispatch_runtime_action"
+      "runtimeDisposition": "dispatch_runtime_action",
+      "behavior": "Encoded as one byte with no payload or stack inputs; updates the active dragged object to the latest pointer position, then ends the drag.",
+      "stack": [],
+      "semanticStatus": "Drag termination and no further pointer following have generated runtime coverage.",
+      "referenceBehavior": {
+        "adobe": "SWF 4 action with no encoded payload or stack arguments; stops the current drag operation.",
+        "ruffle": "The reader creates an operandless ActionEndDrag; runtime updates the active drag once before clearing it.",
+        "jpexs": "Maps ActionEndDrag as a small action without an ActionLength payload; confirms framing, not player semantics.",
+        "lightspark": "Runtime behavior was not confirmed in the pinned source snapshot.",
+        "nativeSwfRunner": "The operandless width and no-stack-input contract are implemented. The generated drag fixture verifies that pointer motion no longer moves the target after EndDrag."
+      }
     },
     {
       "code": "0x29",
