@@ -3847,6 +3847,18 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
             for (const auto &record : records)
                 if ((record.stateFlags & 1u) && record.characterId)
                     visibleRecords.push_back(record);
+        const auto traceInstance = qEnvironmentVariable("NSR_TRACE_TIMELINE_INSTANCE");
+        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE") &&
+            !traceInstance.isEmpty() &&
+            instancePath.contains(traceInstance, Qt::CaseInsensitive)) {
+            QStringList selected;
+            for (const auto &record : visibleRecords)
+                selected << QString::number(record.characterId);
+            Logger::global().scoped("movie.timeline").debug(
+                "button id=" + std::to_string(id) + " tick=" +
+                std::to_string(tick) + " state=" + std::to_string(stateMask) +
+                " chars=" + selected.join(QStringLiteral(",")).toStdString());
+        }
         std::stable_sort(visibleRecords.begin(), visibleRecords.end(),
                          [](const ButtonRecord &left, const ButtonRecord &right) {
                              return left.depth < right.depth;
@@ -4325,13 +4337,15 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
             index = size_t(std::distance(t.frames.cbegin(), populated));
     }
     const auto &frame = t.frames[index];
+    const auto traceInstance = qEnvironmentVariable("NSR_TRACE_TIMELINE_INSTANCE");
     if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE") &&
         (instancePath == QStringLiteral("root") || instancePath.contains(":1982:") ||
          instancePath.contains(":451:") || instancePath.contains(":450:") ||
          instancePath.contains(":105:") || instancePath.contains(":104:") ||
          instancePath.contains("asset:85") ||
          instancePath.contains("asset:1505") || instancePath.contains("asset:19") ||
-         instancePath.contains("asset:107"))) {
+         instancePath.contains("asset:107") ||
+         (!traceInstance.isEmpty() && instancePath.contains(traceInstance, Qt::CaseInsensitive)))) {
         QStringList ids;
         for (auto it = frame.cbegin(); it != frame.cend() && ids.size() < 12; ++it) {
             const auto kind = shapes.contains(it->id) ? QStringLiteral("shape")

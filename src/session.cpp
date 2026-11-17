@@ -2092,7 +2092,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 if (((qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_RABBIT") &&
                       (id == 183 || id == 117)) ||
                      (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE") &&
-                     (id == 1982 || id == 451 || id == 450 ||
+                     (id == 1982 || id == 451 || id == 450 || id == 9 ||
                       (id == 157 && qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_TIMER")) ||
                       (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_PLAYER") &&
                        avmString(child->get("__timelineInstanceKey")).contains(
