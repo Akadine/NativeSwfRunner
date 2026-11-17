@@ -994,15 +994,12 @@ static QVector<ClipActionSet> decodeButtonActionSets(const QByteArray &bytes, bo
     // rawActions (after TrackAsMenu/reserved). Retain bounded producer bases.
     const QVector<qsizetype> starts = {1 + qsizetype(offset), 3 + qsizetype(offset),
                                        qsizetype(offset)};
-    size_t bestRecordCount = 0;
     size_t bestAvailableRecordCount = 0;
     for (const auto start : starts) {
         const auto candidate = parseAt(start);
-        size_t recordCount = 0;
         size_t availableRecordCount = 0;
         for (const auto &set : candidate)
             for (const auto &record : set.records) {
-                ++recordCount;
                 if (record.available && record.operandsValid)
                     ++availableRecordCount;
             }
@@ -1012,13 +1009,10 @@ static QVector<ClipActionSet> decodeButtonActionSets(const QByteArray &bytes, bo
         // the spec's ActionOffset base tried first.
         const bool canonicalStart = start == starts.front();
         const bool betterRecovery = !sets.isEmpty() && bestAvailableRecordCount == 0 &&
-                                    (availableRecordCount > bestAvailableRecordCount ||
-                                     (availableRecordCount == bestAvailableRecordCount &&
-                                      recordCount > bestRecordCount));
+                                    availableRecordCount > bestAvailableRecordCount;
         if ((canonicalStart && !candidate.isEmpty()) || betterRecovery ||
             (sets.isEmpty() && !candidate.isEmpty())) {
             sets = candidate;
-            bestRecordCount = recordCount;
             bestAvailableRecordCount = availableRecordCount;
         }
     }
