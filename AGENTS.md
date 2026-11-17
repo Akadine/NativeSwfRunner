@@ -49,6 +49,8 @@ Add a generated positive or negative SWF fixture for each parser/runtime behavio
 
 Use short imperative commit subjects, for example `Refresh delayed timeline display bindings`. Keep commits focused and do not stage proprietary SWFs or generated artifacts. Pull requests should describe behavior changes, affected runtime areas, validation commands and results, compatibility limitations, and any archive or fixture impact.
 
+Make a commit after every change and working fixture addition.
+
 ## Repository Safety
 
 SWFs may be copyrighted user-provided material. Never redistribute them or local compiled code. Keep source-hash validation and offline network behavior intact. Runtime AVM1/AVM2 network requests and browser navigation must remain disabled; external score registration and similar actions are inert offline. Local AVM1 level loads and AVM2 assets must stay confined to the movie's asset root. Any change to these boundaries requires explicit design documentation and tests.

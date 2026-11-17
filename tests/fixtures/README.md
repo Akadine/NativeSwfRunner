@@ -25,6 +25,7 @@ tests/make_fixtures.py` to regenerate them.
 - `level-stack-request-demo.swf` checks explicit host navigation into loaded levels and ascending level-number composition above `_level0`.
 - `avm1-drag-start-end-demo.swf` checks AVM1 `StartDrag` grab offset around a circular pointer path and `EndDrag` release behavior; horizontal and vertical fixtures check each axis constraint independently.
 - `avm1-dynamic-display-width-demo.swf` checks AVM1 `_width` follows a MovieClip whose timeline bounds widen after its first frame.
+- `avm1-clone-playhead-swf4-demo.swf` checks SWF4 `CloneSprite` playhead advance and `RemoveSprite` cleanup.
 - `bad-abc-demo.swf` checks graceful rejection of malformed AVM2 bytecode.
 - `avm1-demo.swf` checks explicit handling of legacy DoAction bytecode.
 - `empty-timeline-demo.swf` checks valid background-only movies.

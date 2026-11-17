@@ -1598,6 +1598,30 @@ avm1_random_number_actions = (
     bytes([0x30, 0x1d, 0]))
 (out/'avm1-random-number-demo.swf').write_bytes(
     swf(movie(tag(12, avm1_random_number_actions) + tag(1)), version=5))
+# A SWF4 ActionCloneSprite instance gets its own advancing movie-clip
+# playhead. The source is a two-frame color block; the cloned instance must
+# advance independently while the root timeline remains short.
+avm1_clone_playhead_sprite = (
+    u16(91) + u16(2) +
+    tag(26, bytes([0x06]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) +
+    tag(28, u16(1)) +
+    tag(26, bytes([0x06]) + u16(1) + u16(2) + matrix(0, 0)) + tag(1) + tag(0))
+avm1_clone_playhead_actions = (
+    avm1_push_string('/source') + avm1_push_string('clone') +
+    avm1_push_s32(2) + avm1_long_action(0x24) + bytes([0]))
+avm1_clone_playhead_remove_actions = (
+    avm1_push_string('/clone') + avm1_long_action(0x25) + bytes([0]))
+avm1_clone_playhead_movie = (
+    tag(9, bytes([0, 0, 0])) +
+    tag(32, square(red=220, green=40, blue=40, shape_id=1)) +
+    tag(32, square(red=40, green=80, blue=220, shape_id=2)) +
+    tag(39, avm1_clone_playhead_sprite) +
+    tag(26, bytes([0x26]) + u16(1) + u16(91) + matrix(500, 500) + b'source\0') +
+    tag(12, avm1_clone_playhead_actions) + tag(1) + tag(1) +
+    tag(12, avm1_clone_playhead_remove_actions) + tag(1) + tag(1))
+(out/'avm1-clone-playhead-swf4-demo.swf').write_bytes(
+    swf(movie(avm1_clone_playhead_movie, frames=4), version=4))
+
 # A stopped root keeps its display-list frame while a placed child's
 # playhead and ClipActions continue on the session clock. The event handlers
 # also expose their `this` target to the test through global variables.

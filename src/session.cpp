@@ -1953,6 +1953,32 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                 (!child->contains("visible") ||
                                  avmTruthy(child->get("visible")));
                 placed = true;
+                const auto sprite = movie->sprites.constFind(id);
+                if (sprite != movie->sprites.cend() && !sprite->frames.empty()) {
+                    const auto total = sprite->frames.size();
+                    auto current = std::clamp(avmNumber(child->get("currentFrame")),
+                                              1., double(total));
+                    const auto lastTick = uint64_t(std::max(
+                        0., avmNumber(child->get("__timelineLastSessionTick"))));
+                    const auto previous = current;
+                    if (avmTruthy(child->get("playing")) && sessionTick > lastTick)
+                        current = double((uint64_t(current - 1.) + sessionTick - lastTick) %
+                                             total +
+                                         1);
+                    child->set("currentFrame", current);
+                    if (sessionTick >= lastTick)
+                        child->set("__timelineLastSessionTick", double(sessionTick));
+                    childTick = uint64_t(current - 1.);
+                    if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_RABBIT"))
+                        Logger::global().scoped("session.clone.playhead").debug(
+                            "name=" + avmString(child->get("name")).toStdString() +
+                            " previous=" + std::to_string(previous) +
+                            " current=" + std::to_string(current) +
+                            " last=" + std::to_string(lastTick) +
+                            " session=" + std::to_string(sessionTick) +
+                            " playing=" +
+                            (avmTruthy(child->get("playing")) ? "1" : "0"));
+                }
                 child->set("__timelineWorldX", world.dx());
                 child->set("__timelineWorldY", world.dy());
             }

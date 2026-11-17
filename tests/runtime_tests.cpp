@@ -5932,6 +5932,29 @@ int main(int argc, char **argv) {
                   nsr::avmNumber(restoredGetTime.avm1GlobalProperty("elapsed")) >=
                       repeatedActionTime,
               "AVM1 GetTime moved backward after restoring a save state");
+        s.open(dir + "/avm1-clone-playhead-swf4-demo.swf");
+        const auto clonePlayheadRootValue = s.avm1GlobalProperty("_root");
+        const auto clonePlayheadRoot =
+            std::get_if<nsr::AvmObjectPtr>(&clonePlayheadRootValue);
+        const auto clonePlayheadValue = clonePlayheadRoot && *clonePlayheadRoot
+                                            ? (*clonePlayheadRoot)->get("clone")
+                                            : nsr::AvmValue(std::monostate{});
+        const auto clonePlayhead = std::get_if<nsr::AvmObjectPtr>(&clonePlayheadValue);
+        check(s.playable && clonePlayhead && *clonePlayhead &&
+                  nsr::avmNumber((*clonePlayhead)->get("currentFrame")) == 1. &&
+                  nsr::avmTruthy((*clonePlayhead)->get("playing")),
+              "SWF4 CloneSprite did not create a playing frame-1 instance");
+        s.advance(1. / (s.movie->swf.fps * s.speed));
+        const auto cloneFrameAfterAdvance =
+            nsr::avmNumber((*clonePlayhead)->get("currentFrame"));
+        const auto cloneFrameFailure =
+            ("SWF4 CloneSprite instance did not advance its independent playhead; frame=" +
+             std::to_string(cloneFrameAfterAdvance));
+        check(cloneFrameAfterAdvance == 2., cloneFrameFailure.c_str());
+        s.advance(1. / (s.movie->swf.fps * s.speed));
+        check(nsr::avmNumber((*clonePlayhead)->get("currentFrame")) == 1. &&
+                  std::holds_alternative<std::monostate>((*clonePlayheadRoot)->get("clone")),
+              "SWF4 RemoveSprite did not remove the clone at its authored depth");
         s.open(dir + "/avm1-random-number-demo.swf");
         const auto firstRandomNumber = nsr::avmNumber(s.avm1GlobalProperty("roll"));
         const auto randomBytes = s.movie->timeline.frameScripts.value(0).front();
