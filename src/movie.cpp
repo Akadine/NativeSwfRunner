@@ -3972,14 +3972,20 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
         if (morph != morphBounds.cend()) {
             const auto ratio = std::clamp(morphRatio.value_or(0.), 0., 1.);
             const auto edges = morphEdges.constFind(id);
-            if (qEnvironmentVariableIsSet("NSR_TRACE_MORPH"))
+            if (qEnvironmentVariableIsSet("NSR_TRACE_MORPH")) {
+                const auto transform = p.transform();
                 Logger::global().scoped("movie.morph").debug(
                     "render id=" + std::to_string(id) +
+                    " path=" + instancePath.toStdString() + " transform=" +
+                    std::to_string(transform.m11()) + "," + std::to_string(transform.m12()) + "," +
+                    std::to_string(transform.m21()) + "," + std::to_string(transform.m22()) + "," +
+                    std::to_string(transform.dx()) + "," + std::to_string(transform.dy()) +
                     " fillPaths=" + std::to_string(morphPaths.value(id).size()) +
                     " points=" + std::to_string(edges == morphEdges.cend()
                                                     ? 0
                                                     : edges->first.size()) +
                     " ratio=" + std::to_string(ratio));
+            }
             auto fill = QColor(204, 204, 204, 0);
             int selected = 0;
             if (morphFillPalettes.contains(id)) {
@@ -4348,6 +4354,23 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
         Logger::global().scoped("movie.timeline").debug(
             instancePath.toStdString() + " tick=" + std::to_string(tick) +
             " frame=" + std::to_string(index) + " placements=" + ids.join(',').toStdString());
+    }
+    if (qEnvironmentVariableIsSet("NSR_TRACE_MORPH")) {
+        QStringList ratios;
+        for (auto it = frame.cbegin(); it != frame.cend(); ++it) {
+            if (!morphBounds.contains(it->id))
+                continue;
+            const auto ratio = it->morphRatio.value_or(-1.);
+            ratios << QStringLiteral("%1=%2:ratio=%3")
+                          .arg(it.key())
+                          .arg(it->id)
+                          .arg(ratio < 0 ? QStringLiteral("absent")
+                                         : QString::number(ratio, 'f', 6));
+        }
+        if (!ratios.isEmpty())
+            Logger::global().scoped("movie.timeline").debug(
+                instancePath.toStdString() + " tick=" + std::to_string(tick) +
+                " frame=" + std::to_string(index) + " morphs=" + ratios.join(',').toStdString());
     }
     for (auto it = frame.cbegin(); it != frame.cend(); ++it) {
         const auto &placement = it.value();

@@ -1601,7 +1601,7 @@ int main(int argc, char **argv) {
                         record.scope == "avm1.target" || record.scope == "avm1" ||
                         record.scope == "avm1.display" || record.scope == "movie.rabbit" ||
                         record.scope == "session.rabbit" ||
-                        record.scope == "session.profile")
+                        record.scope == "session.profile" || record.scope == "movie.morph")
                         std::cerr << '[' << logLevelName(record.level) << "] ["
                                   << record.scope << "] " << record.message << '\n';
                 });
