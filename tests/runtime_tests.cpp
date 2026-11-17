@@ -4875,6 +4875,16 @@ int main(int argc, char **argv) {
                   std::get_if<double>(&currentFrameProperty) &&
                   std::get<double>(currentFrameProperty) == 1.,
               "AVM1 GetProperty/SetProperty did not preserve property index and stack order");
+        s.open(dir + "/avm1-dynamic-display-width-demo.swf");
+        const auto initialPadWidth = s.avm1GlobalProperty("initialPadWidth");
+        check(s.playable && std::get_if<double>(&initialPadWidth) &&
+                  std::abs(std::get<double>(initialPadWidth) - 1.) < .1,
+              "AVM1 _width did not report the initial narrow timeline frame bounds");
+        s.advance(1. / s.movie->swf.fps);
+        const auto widePadWidth = s.avm1GlobalProperty("widePadWidth");
+        check(std::get_if<double>(&widePadWidth) &&
+                  std::abs(std::get<double>(widePadWidth) - 40.) < .1,
+              "AVM1 _width kept stale bounds after a timeline clip widened");
         s.open(dir + "/avm1-key-hit-test-demo.swf");
         const auto hitPoint = s.avm1GlobalProperty("hitPoint");
         const auto missPoint = s.avm1GlobalProperty("missPoint");

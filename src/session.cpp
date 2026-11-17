@@ -3123,6 +3123,18 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         const auto member = [&object](const QString &name, const AvmValue &fallback) {
             return object->contains(name) ? object->get(name) : fallback;
         };
+        const auto timelineBounds = [this, &object, &member]() -> QRectF {
+            if (!movie || !object || !object->contains("__timelineOwner"))
+                return {};
+            const auto characterId = avmNumber(object->get("characterId"));
+            const auto currentFrame = avmNumber(member(QStringLiteral("currentFrame"), 1.));
+            if (!std::isfinite(characterId) || characterId <= 0. ||
+                !std::isfinite(currentFrame) || currentFrame < 1.)
+                return {};
+            return movie->characterBounds(
+                uint16_t(std::clamp(characterId, 1., 65535.)),
+                uint64_t(std::clamp(currentFrame - 1., 0., double(UINT32_MAX))));
+        };
         switch (index) {
         case 0: return member(QStringLiteral("x"), 0.);
         case 1: return member(QStringLiteral("y"), 0.);
@@ -3135,8 +3147,21 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                            : member(QStringLiteral("totalFrames"), 1.);
         case 6: return avmNumber(member(QStringLiteral("alpha"), 1.)) * 100.;
         case 7: return member(QStringLiteral("visible"), true);
-        case 8: return member(QStringLiteral("width"), 0.);
-        case 9: return member(QStringLiteral("height"), 0.);
+        case 8:
+        case 9: {
+            const auto bounds = timelineBounds();
+            if (!bounds.isEmpty()) {
+                const auto scaleX = avmNumber(member(QStringLiteral("scaleX"), 1.));
+                const auto scaleY = avmNumber(member(QStringLiteral("scaleY"), 1.));
+                const auto rotation = avmNumber(member(QStringLiteral("rotation"), 0.));
+                QTransform transform;
+                transform.rotate(rotation);
+                transform.scale(scaleX, scaleY);
+                const auto displayedBounds = transform.mapRect(bounds);
+                return index == 8 ? displayedBounds.width() : displayedBounds.height();
+            }
+            return member(index == 8 ? QStringLiteral("width") : QStringLiteral("height"), 0.);
+        }
         case 10: return member(QStringLiteral("rotation"), 0.);
         case 11: return member(QStringLiteral("target"), QStringLiteral("_root"));
         case 12: return rootTarget && movie

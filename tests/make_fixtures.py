@@ -1365,6 +1365,25 @@ avm1_property_actions = (
     bytes([0x22, 0x1d, 0]))
 (out/'avm1-property-demo.swf').write_bytes(
     swf(movie(tag(12, avm1_property_actions) + tag(1)), version=6))
+def avm1_get_display_width(variable_name):
+    return (avm1_long_action(0x96, b'\0' + variable_name + b'\0') +
+            avm1_long_action(0x96, b'\0Pad\0') +
+            avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 8)) +
+            bytes([0x22, 0x1d, 0]))
+dynamic_width_sprite = (tag(39, u16(2) + u16(2) +
+    tag(26, bytes([0x26]) + u16(1) + u16(1) +
+        matrix_scale(1638, 65536, 0, 0) + b'Artwork\0') + tag(1) +
+    tag(26, bytes([0x07]) + u16(1) + u16(1) + matrix(0, 0)) +
+    tag(1) + tag(0)))
+dynamic_width_actions = (tag(12, avm1_get_display_width(b'initialPadWidth')) +
+                         tag(1) +
+                         tag(12, avm1_get_display_width(b'widePadWidth')) +
+                         tag(1))
+dynamic_width_tags = (tag(32, square(shape_id=1)) + dynamic_width_sprite +
+    tag(26, bytes([0x26]) + u16(1) + u16(2) + matrix(0, 0) + b'Pad\0') +
+    dynamic_width_actions)
+(out/'avm1-dynamic-display-width-demo.swf').write_bytes(
+    swf(movie(dynamic_width_tags, 2), version=6))
 avm1_key_and_hit_test_actions = bytearray()
 for property_index in (8, 9):
     avm1_key_and_hit_test_actions += (

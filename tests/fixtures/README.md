@@ -23,6 +23,7 @@ tests/make_fixtures.py` to regenerate them.
 - `stage-edge-clip-demo.swf` checks fitted-stage viewport clipping and black letterboxing independently of clip-depth masks.
 - `level-stack-root-demo.swf` with `stack-level2-demo.swf` and `stack-level3-demo.swf` checks `_level0`/loaded-level z-order and ascending external level composition.
 - `avm1-drag-start-end-demo.swf` checks AVM1 `StartDrag` grab offset around a circular pointer path and `EndDrag` release behavior; horizontal and vertical fixtures check each axis constraint independently.
+- `avm1-dynamic-display-width-demo.swf` checks AVM1 `_width` follows a MovieClip whose timeline bounds widen after its first frame.
 - `bad-abc-demo.swf` checks graceful rejection of malformed AVM2 bytecode.
 - `avm1-demo.swf` checks explicit handling of legacy DoAction bytecode.
 - `empty-timeline-demo.swf` checks valid background-only movies.
