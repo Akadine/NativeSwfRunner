@@ -29,7 +29,7 @@ No Swf 2 title were found in the corpus.
 
 SWF3 title pass
 ---------------
-Five distinct titles are in scope; `(game)-betheslayer.swf` duplicates 17.swf's declared body and adds an 8-byte trailer. User reports the five titles playable, with 17.swf Skip behavior still under correction. BeTheSlayer's overlapping combat audio is being rechecked after the float-mixer change. The user reports the 17.swf Skip label flickers and its click is inconsistent, unlike Ruffle. Headless snapshots reproduce visible at 150 iterations, absent at 200/300, then visible at 370. Playhead/button logs remain on sprite 9 frame 2 with button 8 Up record selected, narrowing the issue to render output; hit bounds also need stage-coordinate recheck. Evidence is in ignored `debug-tmp/swf3-17/skip-flicker-2026-11-17.md`.
+Five distinct titles are in scope; `(game)-betheslayer.swf` duplicates 17.swf's declared body and adds an 8-byte trailer. User reports the five titles playable, with 17.swf Skip behavior still under correction. BeTheSlayer's overlapping combat audio is being rechecked after the float-mixer change. The user reports inconsistent Skip clicks and blinking absent in Ruffle. Headless captures at simulation ticks 44, 59, 89, and 110 all retain the label; text draw transform/color and pixel count are stable. Sprite 9 stays at frame 2. Button 8 parses its authored HitTest matrix as scale 0.187 x 0.829 and translation -27.55, 0.35. Next, capture a live click under `NSR_TRACE_INPUT` and compare UI-to-stage coordinates with that matrix; do not change timeline advancement based on the screenshot misread. Evidence is in ignored `debug-tmp/swf3-17/skip-flicker-2026-11-17.md`.
 
 SWF4 title pass
 ---------------

@@ -3496,7 +3496,13 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     for (const auto &state : states)
                         stateSummary << (QString::number(state.stateFlags) + QStringLiteral(":") +
                                          QString::number(state.characterId) + QStringLiteral("@") +
-                                         QString::number(state.depth));
+                                         QString::number(state.depth) + QStringLiteral(" m=") +
+                                         QString::number(state.matrix.m11(), 'f', 3) + "," +
+                                         QString::number(state.matrix.m12(), 'f', 3) + "," +
+                                         QString::number(state.matrix.m21(), 'f', 3) + "," +
+                                         QString::number(state.matrix.m22(), 'f', 3) + "," +
+                                         QString::number(state.matrix.dx(), 'f', 3) + "," +
+                                         QString::number(state.matrix.dy(), 'f', 3));
                     Logger::global().scoped("movie.button").debug(
                         "decoded button=" + std::to_string(id) +
                         " tag=" + std::to_string(code) +

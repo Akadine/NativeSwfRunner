@@ -1591,6 +1591,8 @@ int main(int argc, char **argv) {
                 qEnvironmentVariableIsSet("NSR_TRACE_TRAITS") ||
                 qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE") ||
                 qEnvironmentVariableIsSet("NSR_TRACE_AVM1_DISPLAY") ||
+                qEnvironmentVariableIsSet("NSR_TRACE_BUTTON_SCAN") ||
+                qEnvironmentVariableIsSet("NSR_TRACE_TEXT") ||
                 qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_RABBIT") ||
                 qEnvironmentVariableIsSet("NSR_PROFILE_FRAMES")) {
                 auto traceLogger = Logger::global();
@@ -1599,7 +1601,8 @@ int main(int argc, char **argv) {
                     if (record.scope == "avm2.trace" || record.scope == "session.timeline" ||
                         record.scope == "movie.timeline" || record.scope == "avm1.timeline" ||
                         record.scope == "avm1.target" || record.scope == "avm1" ||
-                        record.scope == "avm1.display" || record.scope == "movie.rabbit" ||
+                        record.scope == "avm1.display" || record.scope == "movie.button" ||
+                        record.scope == "movie.text" || record.scope == "movie.rabbit" ||
                         record.scope == "session.rabbit" ||
                         record.scope == "session.profile" || record.scope == "movie.morph")
                         std::cerr << '[' << logLevelName(record.level) << "] ["
