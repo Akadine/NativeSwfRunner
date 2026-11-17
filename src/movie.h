@@ -124,9 +124,12 @@ struct ClipActionSet {
     QVector<ActionRecord> records;
 };
 struct MorphPath {
-    uint32_t fillStyle = 0;
-    uint32_t lineStyle = 0;
-    bool strokeOnly = false;
+    uint32_t startFillStyle = 0;
+    uint32_t endFillStyle = 0;
+    uint32_t startLineStyle = 0;
+    uint32_t endLineStyle = 0;
+    bool startStrokeOnly = false;
+    bool endStrokeOnly = false;
     QVector<QPointF> start;
     QVector<QPointF> end;
 };
@@ -334,7 +337,6 @@ struct Movie {
     QMap<uint16_t, QVector<TimelineSoundCue>> buttonSounds;
     QMap<uint16_t, QVector<ActionRecord>> clipActionRecords;
     QMap<uint16_t, QVector<ClipActionSet>> clipActionSets;
-    QMap<uint16_t, double> morphRatios;
     QMap<uint16_t, QPair<QRectF, QRectF>> morphBounds;
     QMap<uint16_t, QPair<QVector<QPointF>, QVector<QPointF>>> morphEdges;
     QMap<uint16_t, QVector<MorphPath>> morphPaths;

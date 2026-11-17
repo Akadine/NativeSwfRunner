@@ -1707,6 +1707,17 @@ def styled_morph_edges(points, fill_index=1, fill_bits=1):
         dx,dy=x-px,y-py; n=max(abs(dx).bit_length()+1,abs(dy).bit_length()+1)
         b.put(1,1); b.put(1,1); b.put(n-2,4); b.put(1,1); b.put(dx,n); b.put(dy,n); px,py=x,y
     b.put(0,6); return b.data()
+def line_styled_morph_edges(points, line_index=1, line_bits=1):
+    x0,y0=points[0]
+    b=Bits(); b.put(0,4); b.put(line_bits,4)
+    n=max(abs(x0).bit_length()+1,abs(y0).bit_length()+1)
+    b.put(0,1); b.put(1,5); b.put(n,5); b.put(x0,n); b.put(y0,n)
+    b.put(0,1); b.put(8,5); b.put(line_index,line_bits)
+    px,py=x0,y0
+    for x,y in points[1:]:
+        dx,dy=x-px,y-py; n=max(abs(dx).bit_length()+1,abs(dy).bit_length()+1)
+        b.put(1,1); b.put(1,1); b.put(n-2,4); b.put(1,1); b.put(dx,n); b.put(dy,n); px,py=x,y
+    b.put(0,6); return b.data()
 def curved_morph_edges(control, anchor, tail):
     b=Bits(); b.put(1,4); b.put(0,4)
     b.put(0,1); b.put(5,5)  # MoveTo and FillStyle1.
@@ -1724,6 +1735,23 @@ end_morph=morph_edges([(0,0),(1200,0),(900,1000),(-200,700)])
 morph_payload=u16(14)+rect(0,800,0,800)+rect(-200,1200,0,1000)+u32(2+len(start_morph))+bytes([0,0])+start_morph+end_morph
 morph_interp=(tag(46,morph_payload)+tag(26,bytes([6])+u16(14)+u16(1)+matrix(2000,2000)+u16(32768))+tag(1))
 (out/'morph-interpolate-demo.swf').write_bytes(swf(movie(morph_interp)))
+line_to_fill_points = [(0, 0), (800, 0), (800, 800), (0, 800), (0, 0)]
+line_to_fill_start = line_styled_morph_edges(line_to_fill_points)
+line_to_fill_end = styled_morph_edges(line_to_fill_points)
+line_to_fill_styles = (bytes([1, 0, 0, 180, 40, 255, 0, 180, 40, 255]) +
+                       bytes([1]) + u16(60) + u16(60) +
+                       bytes([20, 60, 255, 255, 20, 60, 255, 255]))
+line_to_fill_payload = (u16(31) + rect(0, 800, 0, 800) * 2 +
+                        u32(len(line_to_fill_styles) + len(line_to_fill_start)) +
+                        line_to_fill_styles + line_to_fill_start + line_to_fill_end)
+line_to_fill_places = b''.join(
+    tag(26, bytes([22]) + u16(depth) + u16(31) + matrix(x, 2500) + u16(ratio))
+    for depth, x, ratio in ((1, 2000, 0), (2, 5000, 32768), (3, 8000, 65535)))
+line_to_fill_unratioed_place = tag(
+    26, bytes([6]) + u16(4) + u16(31) + matrix(11000, 2500))
+line_to_fill_tags = (tag(46, line_to_fill_payload) + line_to_fill_places +
+                     line_to_fill_unratioed_place + tag(1))
+(out/'morph-line-to-fill-demo.swf').write_bytes(swf(movie(line_to_fill_tags)))
 morph2_points = [(0, 0), (13000, 0), (13000, 11000), (0, 11000)]
 morph2_edges = styled_morph_edges(morph2_points, 1, 1)
 morph2_styles = bytes([1, 0, 204, 204, 204, 0, 255, 255, 255, 56])

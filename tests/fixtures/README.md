@@ -31,6 +31,7 @@ tests/make_fixtures.py` to regenerate them.
 - `empty-timeline-demo.swf` checks valid background-only movies.
 - `bad-placement-demo.swf` checks rejection of truncated display-list records.
 - `morph-demo.swf` checks explicit handling of unsupported morph shapes.
+- `morph-line-to-fill-demo.swf` checks morph contours whose start style is a line and end style is a fill at start, middle, and end ratios.
 - `morph-multiple-fills-demo.swf` checks decoding and alignment of multiple morph fill styles.
 - `interactive-placeholder-demo.swf` checks Button action payload and EditText compatibility warnings.
 - `clip-action-demo.swf` checks opaque PlaceObject2 ClipAction payload preservation.

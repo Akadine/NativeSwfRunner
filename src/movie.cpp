@@ -2465,8 +2465,6 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             }
             if (flags & 16) {
                 p.morphRatio = std::clamp(t.u16() / 65535., 0., 1.);
-                if (p.id && (textAssets.value(p.id) == "MorphShape"))
-                    morphRatios[p.id] = *p.morphRatio;
                 if (p.morphRatio.value_or(0.) > 0 && !placeholders.contains(p.id))
                     warning("Morph-shape placement references an undecoded morph asset");
             }
@@ -3165,24 +3163,33 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                             const auto &startPath = startContours[contour];
                             const auto &endPath = endContours[contour];
                             const auto minimumPoints = startPath.strokeOnly ? 2 : 3;
-                            if (startPath.strokeOnly != endPath.strokeOnly ||
-                                startPath.fillStyle != endPath.fillStyle ||
-                                startPath.lineStyle != endPath.lineStyle ||
+                            const auto endMinimumPoints = endPath.strokeOnly ? 2 : 3;
+                            const auto sameStyleKind =
+                                startPath.strokeOnly == endPath.strokeOnly;
+                            if ((sameStyleKind &&
+                                 (startPath.fillStyle != endPath.fillStyle ||
+                                  startPath.lineStyle != endPath.lineStyle)) ||
                                 startPath.points.size() < minimumPoints ||
-                                endPath.points.size() < minimumPoints)
+                                endPath.points.size() < endMinimumPoints)
                                 continue;
+                            MorphPath path;
+                            path.startFillStyle = startPath.fillStyle;
+                            path.endFillStyle = endPath.fillStyle;
+                            path.startLineStyle = startPath.lineStyle;
+                            path.endLineStyle = endPath.lineStyle;
+                            path.startStrokeOnly = startPath.strokeOnly;
+                            path.endStrokeOnly = endPath.strokeOnly;
                             const auto pointCount = std::max(startPath.points.size(),
                                                              endPath.points.size());
-                            MorphPath path;
-                            path.fillStyle = startPath.fillStyle;
-                            path.lineStyle = startPath.lineStyle;
-                            path.strokeOnly = startPath.strokeOnly;
-                            path.start = resampleMorphPath(
-                                startPath.points, pointCount,
-                                startPath.points.front() == startPath.points.back());
-                            path.end = resampleMorphPath(
-                                endPath.points, pointCount,
-                                endPath.points.front() == endPath.points.back());
+                            const auto startClosed = startPath.points.size() > 2 &&
+                                                     startPath.points.front() ==
+                                                         startPath.points.back();
+                            const auto endClosed = endPath.points.size() > 2 &&
+                                                   endPath.points.front() ==
+                                                       endPath.points.back();
+                            path.start = resampleMorphPath(startPath.points, pointCount,
+                                                           startClosed);
+                            path.end = resampleMorphPath(endPath.points, pointCount, endClosed);
                             paths.push_back(std::move(path));
                         }
                         if (!paths.isEmpty())
@@ -3963,8 +3970,7 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
         }
         auto morph = morphBounds.constFind(id);
         if (morph != morphBounds.cend()) {
-            const auto ratio = std::clamp(morphRatio.value_or(morphRatios.value(id, 0.)),
-                                          0., 1.);
+            const auto ratio = std::clamp(morphRatio.value_or(0.), 0., 1.);
             const auto edges = morphEdges.constFind(id);
             if (qEnvironmentVariableIsSet("NSR_TRACE_MORPH"))
                 Logger::global().scoped("movie.morph").debug(
@@ -4010,10 +4016,15 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                 const auto paths = morphPaths.value(id);
                 if (!paths.isEmpty()) {
                     for (const auto &path : paths) {
-                        if (path.start.size() < (path.strokeOnly ? 2 : 3) ||
+                        if (path.start.size() < (path.startStrokeOnly ? 2 : 3) ||
+                            path.end.size() < (path.endStrokeOnly ? 2 : 3) ||
                             path.start.size() != path.end.size())
                             continue;
-                        int style = path.fillStyle ? int(path.fillStyle) - 1 : selected;
+                        const auto mixedStyle = path.startStrokeOnly != path.endStrokeOnly;
+                        const auto fillStyleIndex = path.startFillStyle
+                                                        ? path.startFillStyle
+                                                        : path.endFillStyle;
+                        int style = fillStyleIndex ? int(fillStyleIndex) - 1 : selected;
                         QColor pathFill = fill;
                         if (morphFillPalettes.contains(id)) {
                             const auto palettes = morphFillPalettes.value(id);
@@ -4037,7 +4048,40 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                             contour << QPointF((a.x() + (b.x() - a.x()) * ratio) / 20.,
                                                (a.y() + (b.y() - a.y()) * ratio) / 20.);
                         }
-                        if (path.strokeOnly) {
+                        if (mixedStyle) {
+                            const auto line = morphLineStyles.value(id);
+                            auto mix = [ratio](int a, int b) {
+                                return int(std::round(a + (b - a) * ratio));
+                            };
+                            const auto fadeAlpha = [](QColor color, double amount) {
+                                color.setAlpha(int(std::round(color.alpha() *
+                                                              std::clamp(amount, 0., 1.))));
+                                return color;
+                            };
+                            const auto lineProgress = path.startStrokeOnly ? 1. - ratio : ratio;
+                            const auto fillProgress = path.startStrokeOnly ? ratio : 1. - ratio;
+                            if (lineProgress > 0. && line.startColor.isValid()) {
+                                QPen pen(fadeAlpha(
+                                    QColor(mix(line.startColor.red(), line.endColor.red()),
+                                           mix(line.startColor.green(), line.endColor.green()),
+                                           mix(line.startColor.blue(), line.endColor.blue()),
+                                           mix(line.startColor.alpha(), line.endColor.alpha())),
+                                    lineProgress));
+                                pen.setWidthF(std::max(.25, (line.startWidth +
+                                    (line.endWidth - line.startWidth) * ratio) / 20.));
+                                p.setBrush(Qt::NoBrush);
+                                p.setPen(pen);
+                                p.drawPolyline(contour);
+                            }
+                            if (fillProgress > 0.) {
+                                pathFill = fadeAlpha(pathFill, fillProgress);
+                                p.setBrush(pathFill);
+                                p.setPen(Qt::NoPen);
+                                p.drawPolygon(contour);
+                            }
+                            continue;
+                        }
+                        if (path.startStrokeOnly) {
                             const auto style = morphLineStyles.value(id);
                             auto mix = [ratio](int a, int b) {
                                 return int(std::round(a + (b - a) * ratio));
@@ -4121,7 +4165,7 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
             p.drawRect(QRectF(0, 0, 240, 32));
         }
         const auto content = textContent.value(id);
-        const auto ratio = morphRatios.value(id, -1.);
+        const auto ratio = morphRatio.value_or(-1.);
         const auto fallback = ratio >= 0.
                                   ? QStringLiteral("MorphShape %1%2")
                                         .arg(id)

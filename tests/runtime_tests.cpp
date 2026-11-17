@@ -6039,6 +6039,23 @@ int main(int argc, char **argv) {
                       s.movie->morphEdges.value(14).second.size() &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "Morph edge pairs were not decoded");
+        s.open(dir + "/morph-line-to-fill-demo.swf");
+        const auto lineToFillPaths = s.movie->morphPaths.value(31);
+        const auto lineToFillFrame = s.movie->render(0, {650, 550});
+        check(s.playable && lineToFillPaths.size() == 1 &&
+                  lineToFillPaths.front().startStrokeOnly &&
+                  !lineToFillPaths.front().endStrokeOnly &&
+                  lineToFillPaths.front().start.size() ==
+                      lineToFillPaths.front().end.size() &&
+                  lineToFillFrame.pixelColor(100, 145).blue() > 180 &&
+                  lineToFillFrame.pixelColor(120, 145).green() > 240 &&
+                  lineToFillFrame.pixelColor(270, 145).green() > 180 &&
+                  lineToFillFrame.pixelColor(270, 145).red() > 40 &&
+                  lineToFillFrame.pixelColor(270, 145).red() < 230 &&
+                  lineToFillFrame.pixelColor(420, 145).green() > 150 &&
+                  lineToFillFrame.pixelColor(420, 145).red() < 30 &&
+                  lineToFillFrame.pixelColor(570, 145).green() > 240,
+              "Morph contour ratios were not kept per placement, or line-to-fill rendering failed");
         s.open(dir + "/morph2-alpha-demo.swf");
         const auto morph2Frame = s.movie->render(0, {650, 550});
         const auto morph2Pixel = morph2Frame.pixelColor(325, 275);
