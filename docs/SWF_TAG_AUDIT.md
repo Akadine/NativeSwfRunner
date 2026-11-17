@@ -216,9 +216,13 @@ field-by-field review state.
 | **Nonstandard or producer-specific** | 25 PathsArePostScript and 255 are ignored; 253 and 1002 are retained as opaque payloads up to the 1 MiB metadata cap. Lightspark's current upstream reader treats tag 253 as `AdditionalData` associated with following DoAction/DoInitAction construction; NativeSwfRunner does not apply that extension. |
 | **Unknown tag code** | Every other numeric code takes the generic warning path and its declared tag payload is skipped. If the tag header/declared payload is truncated, parsing fails instead of resuming at a guessed offset. `unknown-tag-payload-boundary-demo.swf` embeds tag-like bytes inside an unknown payload, then asserts the following SetBackgroundColor tag is parsed; `truncated-unknown-tag-demo.swf` verifies a payload shorter than its declared size is rejected. |
 
-The exact list should be reconciled with the parser switch and Ruffle's tag
-reader before this audit is marked complete. Tag IDs in the table above are not
-all supported equally; opaque retention is not equivalent to decoding.
+An inventory set comparison against RuffleTrace `99182b51`'s `TagCode` enum
+finds all 70 standard tag codes in exactly one disposition row, with no missing
+or duplicate standard IDs. The ledger also records the four nonstandard or
+producer-specific codes 25, 253, 255, and 1002. This proves inventory coverage,
+not field-layout correctness: the grouped dispatch table above still contains
+open boundaries and semantics, and opaque retention is not equivalent to
+decoding.
 
 ## References
 

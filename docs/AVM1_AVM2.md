@@ -248,6 +248,9 @@ fixture/assertion set covers valid widths, malformed or truncated payloads,
 and following-record offsets for the currently handled long-action forms.
 Standard operandless short actions are checked as a stream before a following
 long record, since their encoded size is exactly one byte.
+`tools/generate_avm1_schemas.py` now rejects catalogs that omit an opcode byte,
+contradict `status` and `runtimeDisposition`, omit an assigned long action's
+payload schema, or fail to bound unknown semantics.
 
 The catalog's standard-action introduction versions match the earliest Adobe
 SWF 3–7 phase-set entries. The only recognized rows outside those phase sets

@@ -94,8 +94,48 @@ def operand_shape(action):
     return {"kind": "fixed", "fields": []}
 
 
+def validate_catalog(catalog):
+    """Reject incomplete or contradictory opcode inventory before generating VM profiles."""
+    actions = catalog.get("actions", [])
+    codes = [action.get("code") for action in actions]
+    if len(actions) != 256 or set(codes) != {f"0x{code:02X}" for code in range(256)}:
+        raise ValueError("AVM1 catalog must contain each opcode byte exactly once")
+
+    expected_dispositions = {
+        "implemented": {"dispatch_runtime_action", "terminates_during_action_decoding"},
+        "safely_bounded_ignored": {
+            "stop_action_block_unsupported",
+            "ignore_and_continue",
+            "validate_then_ignore",
+        },
+        "unknown": {"stop_action_block_unknown_semantics"},
+    }
+    for action in actions:
+        code = action["code"]
+        status = action.get("status")
+        disposition = action.get("runtimeDisposition")
+        if status not in expected_dispositions:
+            raise ValueError(f"{code} has missing or invalid status {status!r}")
+        if disposition not in expected_dispositions[status]:
+            raise ValueError(
+                f"{code} status {status!r} contradicts runtimeDisposition {disposition!r}"
+            )
+        numeric_code = int(code, 16)
+        if status != "unknown" and numeric_code >= 0x80 and "payloadSchema" not in action:
+            raise ValueError(f"{code} has no payload schema for its assigned long action")
+        if status == "unknown":
+            boundary = action.get("recordBoundary", "")
+            if not action.get("unknownPolicy") or not boundary:
+                raise ValueError(f"{code} lacks a boundary or bounded stop policy")
+            if numeric_code < 0x80 and "single opcode byte" not in boundary:
+                raise ValueError(f"{code} lacks the verified short-action boundary")
+            if numeric_code >= 0x80 and "ActionLength" not in boundary:
+                raise ValueError(f"{code} lacks the verified ActionLength boundary")
+
+
 def main():
     catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
+    validate_catalog(catalog)
     by_version = {version: [] for version in range(1, 8)}
     for action in catalog["actions"]:
         if action["status"] == "unknown":
