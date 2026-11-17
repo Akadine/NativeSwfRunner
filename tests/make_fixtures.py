@@ -2385,8 +2385,10 @@ stage_edge_clip = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
                    tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 10600)) + tag(1))
 (out/'stage-edge-clip-demo.swf').write_bytes(swf(movie(stage_edge_clip)))
 
-# AVM1 local levels stack above _level0, ordered by level number. Each opaque
-# square occupies the same point so the final pixel identifies the top level.
+# AVM1 local levels are loaded first and become visible when the host timeline
+# explicitly navigates them. Once requested, higher level numbers stack in
+# front. Each opaque square occupies the same point so the final pixel
+# identifies the visible level.
 def level_stack_movie(red, green, blue):
     return movie(tag(32, square(red, green, blue)) +
                  tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))
@@ -2398,6 +2400,18 @@ level_stack_root = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
                     tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) +
                     tag(12, level_stack_actions) + tag(1))
 (out/'level-stack-root-demo.swf').write_bytes(swf(movie(level_stack_root)))
+level_stack_request_actions = (
+    avm1_long_action(0x8b, b'_level2\0') + avm1_long_action(0x81, u16(0)) +
+    bytes([0x06]) +
+    avm1_long_action(0x8b, b'_level3\0') + avm1_long_action(0x81, u16(0)) +
+    bytes([0x06, 0]))
+level_stack_request_root = (
+    tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
+    tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) +
+    tag(12, level_stack_actions) + tag(1) +
+    tag(12, level_stack_request_actions) + tag(1))
+(out/'level-stack-request-demo.swf').write_bytes(
+    swf(movie(level_stack_request_root, frames=2)))
 
 # A MovieClip press starts an unconstrained drag using an empty target path
 # (the executing clip), and release ends it. Moving after release must leave
