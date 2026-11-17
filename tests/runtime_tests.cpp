@@ -5152,9 +5152,18 @@ int main(int argc, char **argv) {
               "Malformed DefineFont4 was accepted without diagnostics");
         s.open(dir + "/binary-data-demo.swf");
         check(s.playable && s.movie->binaryData.value(42) == QByteArray("embedded-loader-data") &&
+                  s.movie->background == QColor(24, 34, 52) &&
                   std::any_of(s.movie->assets.cbegin(), s.movie->assets.cend(),
                               [](const nsr::Asset &asset) { return asset.kind == "BinaryData"; }),
-              "DefineBinaryData was not retained as a loader resource");
+              "DefineBinaryData tail or following SetBackgroundColor tag was not retained");
+        bool shortBinaryDataRejected = false;
+        try {
+            s.open(dir + "/bad-binary-data-prefix-demo.swf");
+        } catch (...) {
+            shortBinaryDataRejected = true;
+        }
+        check(shortBinaryDataRejected,
+              "DefineBinaryData accepted a truncated six-byte fixed prefix");
         s.open(dir + "/timeline-metadata-demo.swf");
         check(s.playable && s.movie->metadata == "<demo version=\"1\"/>" &&
                   s.movie->frameLabels.value(0) == "gameplay" &&
@@ -7773,6 +7782,7 @@ int main(int argc, char **argv) {
                     fixtureError = QString::fromLocal8Bit(error.what());
                 }
                 const auto expectedRejected = fixture == "bad-bitmap-demo.swf" ||
+                                              fixture == "bad-binary-data-prefix-demo.swf" ||
                                               fixture == "bad-jpeg-demo.swf" ||
                                               fixture == "bad-placement-demo.swf" ||
                                               fixture == "bad-sound-demo.swf" ||

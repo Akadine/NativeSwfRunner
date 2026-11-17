@@ -552,6 +552,10 @@ mp3_stream = tag(45, bytes([0, 0x20, 1, 0]) + u16(0xfffd)) + tag(19, u16(1152) +
 # DefineBinaryData is a common loader resource; retain its opaque bytes.
 binary_data = tag(87, u16(42) + u32(0) + b'embedded-loader-data')
 (out/'binary-data-demo.swf').write_bytes(swf(movie(binary_data + base + tag(1))))
+# The fixed six-byte DefineBinaryData prefix must be complete; the enclosing
+# tag length keeps the following tag from being inferred after a bad prefix.
+short_binary_data = tag(87, u16(43) + u32(0)[:3]) + tag(9, bytes([220, 20, 20]))
+(out/'bad-binary-data-prefix-demo.swf').write_bytes(swf(movie(short_binary_data + tag(1))))
 # Scene/frame labels and metadata are loader-facing timeline resources.
 scene_labels = tag(86, var(1) + var(0) + b'root\0' +
                    var(1) + var(0) + b'gameplay\0')

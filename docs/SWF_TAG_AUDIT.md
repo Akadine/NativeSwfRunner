@@ -188,7 +188,7 @@ fixture.
 | DoABC (72), DoABCDefine (82) | ABC bytes; DoABCDefine flags and null-terminated name before ABC | Reviewed at tag boundary; ABC internals tracked separately |
 | DefineVideoStream (60), VideoFrame (61) | fixed metadata, stream ID/frame number, encoded frame bytes | Reviewed |
 | ImportAssets (57), ImportAssets2 (71), ExportAssets (56), SymbolClass (76) | URL/count/name records; ImportAssets2 reserved bytes `1,0`; export count and ID/name pairs; character/class pairs | Reviewed: tags 57 and 71 have separate fixtures; additional version/reserved-value cases remain |
-| DefineBinaryData (87) | UI16 ID, UI32 reserved, then all remaining bytes as binary data | Open: reserved value validation; the parser reads the fixed six-byte prefix and keeps the bounded tail. |
+| DefineBinaryData (87) | UI16 ID, UI32 reserved, then all remaining bytes as binary data | Width verified against Adobe and Ruffle: fixed six-byte prefix and bounded tail; positive following-tag and truncated-header fixtures pass. Reserved-value validation remains open. |
 | DefineScalingGrid (78) | UI16 character ID followed by RECT | Reviewed at payload-boundary level; exact RECT consumption is tested. Character-reference semantics remain open. |
 | Metadata (77) | One null-terminated SWF STRING containing XML metadata | Reviewed at field-width/boundary level: unterminated strings and trailing tag payload bytes are rejected; the following tag remains aligned. `FileAttributes.HasMetadata` cross-tag consistency remains open. |
 | ScriptLimits (65), SetTabIndex (66) | Two UI16 values each, exactly four payload bytes | Reviewed against Adobe SWF v19 and RuffleTrace `99182b51`; bounded-ignore behavior, short/trailing rejection, and following-tag continuation are covered. |
