@@ -13,6 +13,7 @@ constructed.
 | Tag or record | Defect | Regression |
 | --- | --- | --- |
 | DefineMorphShape2 (84) | The parser used the DefineMorphShape (46) header and missed Start/EndEdgeBounds and the flags byte before Offset. Its MorphLineStyle2 records also have conditional miter/fill fields, unlike MorphLineStyle; focal gradients carry both start and end focal values, and Shape2-style arrays can use extended counts. These omissions can shift both edge streams. | `morph2-alpha-demo.swf`; `morph2-line-style-demo.swf` |
+| CurvedEdgeRecord in DefineMorphShape (46) and DefineFont glyph shapes | The parser passed sequential signed X/Y reads directly as `QPointF` constructor arguments. C++ does not specify their evaluation order, so the reader could swap the encoded control or anchor X/Y deltas. The reader now consumes each field into a local before constructing points. | `morph-curved-gradient-demo.swf` checks the asymmetric curve coordinates; `embedded-font-curved-glyph-demo.swf` checks glyph orientation. |
 | PlaceObject3 (70) | The second flags byte was assigned to the wrong features and optional values were read in the wrong order. ClassName selection, FilterList, blend, cache, visibility, and RGBA opaque background now follow the tag layout. | `placeobject3-metadata-demo.swf`; `placeobject3-visibility-demo.swf`; filter fixtures |
 | PlaceObject3 (70), implied ClassName | The parser selected an implied ClassName for `HasImage && HasCharacterID`; Ruffle's reader and Lightspark's parser both reject that interpretation (Lightspark documents the spec condition as wrong). The implied field is selected for `HasImage && !HasCharacterID`, in addition to explicit `HasClassName`. | `placeobject3-image-character-demo.swf`; `placeobject3-image-class-demo.swf` |
 | DefineFontInfo2 (62) | The one-byte LanguageCode before CodeTable was skipped, shifting font codes. | `embedded-font-info2-demo.swf` |
@@ -68,15 +69,18 @@ constructed.
   reader had reversed the sides and dropped the flag. The fixture checks both
   parser-visible consequences; JPEXS FFDec's export is not used as proof of
   internal path direction.
-- MorphShape's UI32 Offset points to EndEdges. NativeSwfRunner uses it to find
-  the end stream from the byte immediately after the field. Ruffle reads but
-  ignores the value and parses both shape streams in sequence; Lightspark also
-  reads it and then parses the streams sequentially. Those readers do not
-  independently confirm the offset base. BTTD IDs 708 and 1326 fail the current
-  edge parser. The local JPEXS tag source is unavailable in this partial
-  checkout, though FFDec release notes mention using the offset field. Keep the
-  offset base and edge-record behavior open until a bounded fixture distinguishes
-  them.
+- MorphShape's UI32 Offset points to EndEdges. Adobe documents the destination
+  but does not state the base in the field table. NativeSwfRunner uses the byte
+  immediately after the field as the base. Ruffle's reader ignores Offset and
+  parses both streams in sequence; its writer stores `start_buf.len()` in Offset
+  immediately before appending that buffer, independently confirming the
+  post-field base. Lightspark also reads Offset and parses sequentially. A
+  current JPEXS FFDec release note says it now uses the offset field, but the
+  local pinned JPEXS tag source is unavailable and the note does not specify the
+  base. The project fixtures encode the Ruffle-writer convention and verify
+  stream boundaries. BTTD IDs 708 and 1326 still fail the edge parser; their
+  edge-record and style correspondence remain open, separate from the resolved
+  offset base.
 - DefineSceneAndFrameLabelData names are SWF STRINGs (null-terminated), not
   ABC strings (length-prefixed). Ruffle uses `read_str`, Lightspark extracts
   `STRING` through its NUL-terminated stream reader, and JPEXS's
@@ -244,4 +248,6 @@ local `c24acca` snapshot) found a producer-specific tag 253 path in
 
 - [Adobe SWF File Format Specification, version 10](https://www.flashrealtime.com/content/dam/Adobe/en/devnet/swf/pdf/swf_file_format_spec_v10.pdf)
 - [SWF File Format Specification, version 19 mirror](https://open-flash.github.io/mirrors/swf-spec-19.pdf)
+- [Ruffle SWF writer, morph offset and StartEdges encoding](https://github.com/ruffle-rs/ruffle/blob/99182b51/swf/src/write.rs#L954-L1025)
+- [JPEXS FFDec release notes, “use offset field in DefineMorphShape/2”](https://github.com/jindrapetrik/jpexs-decompiler/releases)
 
