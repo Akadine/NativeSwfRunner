@@ -780,6 +780,10 @@ avm1 = tag(12, bytes([0x96, 0x01, 0x00, 0x00, 0x00]))
 # With no SceneAndFrameLabelData tag, this exercises the implicit Main entry
 # convention and a valid conditional branch to the action terminator.
 def avm1_long_action(opcode, payload=b''):
+    if not 0x80 <= opcode <= 0xff:
+        raise ValueError(f'AVM1 action 0x{opcode:02x} is short and has no length field')
+    if len(payload) > 0xffff:
+        raise ValueError('AVM1 long-action payload exceeds its U16 length field')
     return bytes([opcode]) + u16(len(payload)) + payload
 unknown_tag_payload_boundary = tag(999, tag(9, bytes([0xaa, 0xbb, 0xcc]))) + \
     tag(9, bytes([0x12, 0x34, 0x56])) + tag(1)
