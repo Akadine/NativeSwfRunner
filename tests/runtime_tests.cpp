@@ -5249,6 +5249,11 @@ int main(int argc, char **argv) {
         check(s.playable && s.movie->frameLabels.value(0) == "legacy" &&
                   !s.movie->frameAnchors.contains(0),
               "FrameLabel interpreted an anchor byte before SWF version 6");
+        s.open(dir + "/bad-frame-label-string-boundary-demo.swf");
+        check(s.movie->frameLabels.isEmpty() &&
+                  s.movie->background == QColor(56, 34, 12) &&
+                  s.movie->warnings.join(" ").contains("FrameLabel tag decode failed"),
+              "Truncated FrameLabel string crossed its tag boundary or hid the next tag");
         s.open(dir + "/producer-debug-metadata-demo.swf");
         check(s.playable && s.movie->productInfo.size() == 26 &&
                   s.movie->debugId == QByteArray::fromRawData("\0\1\2\3\4\5\6\7\10\11\12\13\14\15\16\17", 16),
@@ -7710,13 +7715,10 @@ int main(int argc, char **argv) {
         labelRestored.restore(tmp.path() + "/label-state.nsstate");
         check(labelRestored.tick == 0 && labelRestored.paused,
               "Paused labeled-navigation state was not restored");
-        bool badLabel = false;
-        try {
-            s.open(dir + "/bad-frame-label-demo.swf");
-        } catch (...) {
-            badLabel = true;
-        }
-        check(badLabel, "Malformed frame-label demo was accepted");
+        s.open(dir + "/bad-frame-label-demo.swf");
+        check(s.movie->frameLabels.isEmpty() && s.movie->timeline.frames.size() == 1 &&
+                  s.movie->warnings.join(" ").contains("FrameLabel tag decode failed"),
+              "Malformed FrameLabel was not skipped within its bounded tag");
         s.open(dir + "/sprite-label-demo.swf");
         check(s.playable && s.movie->sprites.contains(50) &&
                   s.movie->sprites[50].labels.value(0) == "child-start" &&
@@ -7731,19 +7733,18 @@ int main(int argc, char **argv) {
         check(s.playable && s.movie->sprites.contains(52) &&
                   s.movie->sprites[52].backgroundFrames.value(0) == QColor(18, 36, 54),
               "Nested sprite background change was not preserved");
-        bool badSpriteLabel = false;
-        try {
-            s.open(dir + "/bad-sprite-label-demo.swf");
-        } catch (...) {
-            badSpriteLabel = true;
-        }
-        check(badSpriteLabel, "Malformed nested sprite frame label was accepted");
+        s.open(dir + "/bad-sprite-label-demo.swf");
+        check(s.movie->sprites.contains(51) && s.movie->sprites[51].frames.size() == 1 &&
+                  s.movie->warnings.join(" ").contains("FrameLabel tag decode failed"),
+              "Malformed nested FrameLabel was not skipped within its bounded tag");
         s.open(dir + "/large-bad-sprite-label-demo.swf");
-        check(s.playable && s.movie && s.movie->timeline.frames.size() >= 1,
-              "Large malformed nested sprite label did not enter bounded recovery");
+        check(s.movie && s.movie->timeline.frames.size() >= 1 &&
+                  s.movie->warnings.join(" ").contains("FrameLabel tag decode failed"),
+              "Large malformed nested sprite label did not recover at its bounded tag");
         s.open(dir + "/medium-bad-sprite-label-demo.swf");
-        check(s.playable && s.movie && s.movie->timeline.frames.size() >= 1,
-              "Medium malformed nested sprite label did not enter bounded recovery");
+        check(s.movie && s.movie->timeline.frames.size() >= 1 &&
+                  s.movie->warnings.join(" ").contains("FrameLabel tag decode failed"),
+              "Medium malformed nested sprite label did not recover at its bounded tag");
         bool badSymbolClass = false;
         try {
             s.open(dir + "/bad-symbolclass-demo.swf");
@@ -7840,8 +7841,6 @@ int main(int argc, char **argv) {
                                               fixture == "bad-script-limits-trailing-demo.swf" ||
                                               fixture == "bad-set-tab-index-short-demo.swf" ||
                                               fixture == "bad-set-tab-index-trailing-demo.swf" ||
-                                              fixture == "bad-frame-label-demo.swf" ||
-                                              fixture == "bad-sprite-label-demo.swf" ||
                                               fixture == "bad-symbolclass-demo.swf" ||
                                               fixture == "sound-stream-mp3-truncated-head-demo.swf" ||
                                               fixture == "deep-nesting-demo.swf" ||

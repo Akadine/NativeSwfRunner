@@ -2310,16 +2310,20 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             continue;
         }
         if (code == 43) { // FrameLabel
-            const auto label = t.cstring();
-            if (!label.isEmpty()) {
-                timeline.labels.insert(uint64_t(timeline.frames.size()), label);
-                if (!recursion)
-                    frameLabels.insert(uint64_t(timeline.frames.size()), label);
-                if (swf.version >= 6 && t.remaining() && t.u8()) {
-                    timeline.anchors.insert(uint64_t(timeline.frames.size()));
+            try {
+                const auto label = t.cstring();
+                if (!label.isEmpty()) {
+                    timeline.labels.insert(uint64_t(timeline.frames.size()), label);
                     if (!recursion)
-                        frameAnchors.insert(uint64_t(timeline.frames.size()));
+                        frameLabels.insert(uint64_t(timeline.frames.size()), label);
+                    if (swf.version >= 6 && t.remaining() && t.u8()) {
+                        timeline.anchors.insert(uint64_t(timeline.frames.size()));
+                        if (!recursion)
+                            frameAnchors.insert(uint64_t(timeline.frames.size()));
+                    }
                 }
+            } catch (const std::exception &e) {
+                warning(QString("FrameLabel tag decode failed: %1").arg(e.what()));
             }
             continue;
         }
