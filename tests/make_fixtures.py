@@ -1644,7 +1644,7 @@ avm1_clone_playhead_actions = (
     avm1_push_string('/source') + avm1_push_string('clone') +
     avm1_push_s32(2) + bytes([0x24, 0]))
 avm1_clone_playhead_remove_actions = (
-    avm1_push_string('/clone') + avm1_long_action(0x25) + bytes([0]))
+    avm1_push_string('/clone') + bytes([0x25, 0]))
 avm1_clone_playhead_movie = (
     tag(9, bytes([0, 0, 0])) +
     tag(32, square(red=220, green=40, blue=40, shape_id=1)) +

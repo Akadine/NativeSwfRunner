@@ -161,9 +161,10 @@ This corpus scan is historical and predates `CloneSprite`, `Trace`, and
 counts as a current baseline. `CloneSprite` (0x24) and `RemoveSprite` (0x25) are
 operandless SWF 4 actions: each occupies one byte, and the generated operandless
 action stream verifies the following-record boundary. The fixture generator
-previously emitted a U16 action length after short opcode 0x24; those zero bytes
-acted as ActionEnd and prevented later records from running. Both CloneSprite
-fixtures now emit the one-byte opcode. Adobe specifies
+previously emitted U16 action lengths after short opcodes 0x24 and 0x25; those
+zero bytes acted as ActionEnd and prevented later records from running. The
+fixtures now emit one-byte `CloneSprite` and `RemoveSprite` opcodes, and the
+runtime checks verify that the later actions execute. Adobe specifies
 `CloneSprite` stack inputs `[source, target, depth] -> []`; runtime pops depth,
 target, then source. Ruffle also decodes it without payload and creates a fresh
 movie clip beside the source at the requested depth. NativeSwfRunner now creates
