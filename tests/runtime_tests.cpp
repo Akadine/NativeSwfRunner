@@ -3203,12 +3203,12 @@ int main(int argc, char **argv) {
         }
         s.open(dir + "/level-stack-root-demo.swf");
         const auto levelStackImage = s.renderFrame({650, 550});
-        check(levelStackImage.pixelColor(110, 110) == QColor(240, 40, 40),
-              "Loaded AVM1 level artwork appeared before the host timeline requested it");
+        check(levelStackImage.pixelColor(110, 110) == QColor(40, 220, 80),
+              "Loaded AVM1 level artwork was not visible immediately or higher levels did not stack on top");
         s.open(dir + "/level-stack-request-demo.swf");
         const auto unrequestedLevelStackImage = s.renderFrame({650, 550});
-        check(unrequestedLevelStackImage.pixelColor(110, 110) == QColor(240, 40, 40),
-              "Loaded AVM1 levels appeared before the host timeline navigated them");
+        check(unrequestedLevelStackImage.pixelColor(110, 110) == QColor(40, 220, 80),
+              "Loaded AVM1 levels were hidden before host timeline navigation");
         s.resume();
         s.advance(1. / 30.);
         const auto requestedLevelStackImage = s.renderFrame({650, 550});

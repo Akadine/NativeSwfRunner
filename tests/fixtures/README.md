@@ -21,7 +21,7 @@ tests/make_fixtures.py` to regenerate them.
 - `alpha-transform-demo.swf` checks PlaceObject2 alpha color transforms.
 - `mask-demo.swf` checks safe handling of unsupported display-list masks.
 - `stage-edge-clip-demo.swf` checks fitted-stage viewport clipping and black letterboxing independently of clip-depth masks.
-- `level-stack-root-demo.swf` with `stack-level2-demo.swf` and `stack-level3-demo.swf` checks that loaded levels stay hidden until requested by the host timeline.
+- `level-stack-root-demo.swf` with `stack-level2-demo.swf` and `stack-level3-demo.swf` checks that loaded levels appear immediately and that higher-numbered levels stack in front.
 - `level-stack-request-demo.swf` checks explicit host navigation into loaded levels and ascending level-number composition above `_level0`.
 - `avm1-drag-start-end-demo.swf` checks AVM1 `StartDrag` grab offset around a circular pointer path and `EndDrag` release behavior; horizontal and vertical fixtures check each axis constraint independently.
 - `avm1-dynamic-display-width-demo.swf` checks AVM1 `_width` follows a MovieClip whose timeline bounds widen after its first frame.

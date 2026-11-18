@@ -1202,8 +1202,7 @@ QImage Session::renderFrame(QSize size, int asset, bool transparentBackground,
         std::sort(levelIds.begin(), levelIds.end());
         for (const auto levelId : levelIds) {
             const auto level = avm1LoadedLevels.constFind(levelId);
-            if (level == avm1LoadedLevels.cend() || !level->session ||
-                !level->displayRequested)
+            if (level == avm1LoadedLevels.cend() || !level->session)
                 continue;
             const auto levelFrame = level->session->renderFrame(size, -1, true, levelDepth + 1);
             if (!levelFrame.isNull())
@@ -2727,12 +2726,6 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                     levelMatch.captured(0).toStdString());
                 return false;
             }
-            Session *host = this;
-            while (host->avm1ParentSession)
-                host = host->avm1ParentSession;
-            const auto levelState = host->avm1LoadedLevels.find(levelId);
-            if (levelState != host->avm1LoadedLevels.end())
-                levelState->displayRequested = true;
             if (qEnvironmentVariableIsSet("NSR_PROFILE_AVM1_OPCODE_COSTS"))
                 Logger::global().scoped("avm1.navigation.profile").debug(
                     "level target=" + targetPath.toStdString() +

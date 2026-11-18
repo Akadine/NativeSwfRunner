@@ -2490,10 +2490,9 @@ stage_edge_clip = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
                    tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 10600)) + tag(1))
 (out/'stage-edge-clip-demo.swf').write_bytes(swf(movie(stage_edge_clip)))
 
-# AVM1 local levels are loaded first and become visible when the host timeline
-# explicitly navigates them. Once requested, higher level numbers stack in
-# front. Each opaque square occupies the same point so the final pixel
-# identifies the visible level.
+# AVM1 local levels appear when loaded, without a prior timeline navigation.
+# Higher level numbers stack in front. Each opaque square occupies the same
+# point so the final pixel identifies the visible level.
 def level_stack_movie(red, green, blue):
     return movie(tag(32, square(red, green, blue)) +
                  tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))

@@ -141,7 +141,6 @@ class Session {
         AvmObjectPtr levelObject;
         QHash<int, int> soundIds;
         QHash<int, int> streamIds;
-        bool displayRequested = false;
     };
     struct TimelineParentCache {
         std::weak_ptr<AvmObject> parent;
