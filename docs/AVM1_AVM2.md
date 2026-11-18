@@ -160,17 +160,23 @@ This corpus scan is historical and predates `CloneSprite`, `Trace`, and
 `StartDrag` runtime support; rerun the focused scan before using its unsupported
 counts as a current baseline. `CloneSprite` (0x24) and `RemoveSprite` (0x25) are
 operandless SWF 4 actions: each occupies one byte, and the generated operandless
-action stream verifies the following-record boundary. Adobe specifies
+action stream verifies the following-record boundary. The fixture generator
+previously emitted a U16 action length after short opcode 0x24; those zero bytes
+acted as ActionEnd and prevented later records from running. Both CloneSprite
+fixtures now emit the one-byte opcode. Adobe specifies
 `CloneSprite` stack inputs `[source, target, depth] -> []`; runtime pops depth,
 target, then source. Ruffle also decodes it without payload and creates a fresh
 movie clip beside the source at the requested depth. NativeSwfRunner now creates
-a depth-ordered sibling dynamic clip, starts its independent playhead, advances
-its timeline, and removes it through `RemoveSprite`. The generated
-`avm1-clone-playhead-swf4-demo.swf` verifies clone creation, first-frame
-start, advancement, wraparound, and removal. Current limits: `CloneSprite`
-edge cases remain to be cross-checked against Ruffle for copied properties and
-invalid source/depth values; `RemoveSprite` deliberately removes only
-runtime-created clones, not statically authored timeline instances. JPEXS
+a depth-ordered sibling dynamic clip, replaces a prior runtime clone at an
+occupied depth, starts the replacement at frame 1, advances its timeline, and
+removes it through `RemoveSprite`. The generated
+`avm1-clone-playhead-swf4-demo.swf` verifies creation, first-frame start,
+advancement, wraparound, and removal; `avm1-clone-depth-replacement-swf4-demo.swf`
+checks replacement and fresh playhead state. Current limits: collisions with
+statically authored children at the requested depth, copied properties, and
+invalid source/depth values remain to be cross-checked against Ruffle;
+`RemoveSprite` deliberately removes only runtime-created clones, not statically
+authored timeline instances. JPEXS
 recognizes both SWF 4 action classes; the pinned Lightspark snapshot does not
 settle their runtime behavior. Sources: [Adobe SWF v10](https://www.flashrealtime.com/content/dam/Adobe/en/devnet/swf/pdf/swf_file_format_spec_v10.pdf), [Open Flash CloneSprite reference](https://open-flash.github.io/documentation/avm1/actions/clone-sprite/), [Ruffle AVM1 reader](https://github.com/ruffle-rs/ruffle/blob/master/swf/src/avm1/read.rs#L1414-L1450), [Ruffle runtime](https://github.com/ruffle-rs/ruffle/blob/master/core/src/avm1/activation.rs#L3517-L3535), and [JPEXS parser mapping](https://github.com/jindrapetrik/jpexs-decompiler/blob/master/libsrc/ffdec_lib/src/com/jpexs/decompiler/flash/SWFInputStream.java).
 Adobe SWF v10 tables define `NewObject`,

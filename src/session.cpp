@@ -4077,8 +4077,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                            ? QStringLiteral("_root.") + instanceName
                            : avmString(parent->get("__timelineTargetPath")) +
                                  QLatin1Char('.') + instanceName);
-            clone->set(QStringLiteral("currentFrame"),
-                       sourceProperty(QStringLiteral("currentFrame"), 1.));
+            clone->set(QStringLiteral("currentFrame"), 1.);
             clone->set(QStringLiteral("totalFrames"),
                        sourceProperty(QStringLiteral("totalFrames"), 1.));
             // CloneSprite creates a fresh clip instance with an active
@@ -4103,6 +4102,19 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             clone->set(QStringLiteral("__timelineDepth"), double(cloneDepth));
             clone->set(QStringLiteral("__timelineLastSessionTick"), double(avm1Clock));
             clone->set(QStringLiteral("__timelinePlayheadStarted"), true);
+            QVector<AvmObjectPtr> replacedClones;
+            for (size_t index = 0; index < parent->childCount(); ++index) {
+                const auto sibling = parent->childAt(index);
+                if (sibling && avmTruthy(sibling->get("__timelineDynamicClone")) &&
+                    avmNumber(sibling->get("__timelineDepth")) == cloneDepth)
+                    replacedClones.push_back(sibling);
+            }
+            for (const auto &replaced : replacedClones) {
+                const auto replacedName = avmString(replaced->get("name"));
+                if (!replacedName.isEmpty())
+                    parent->remove(replacedName);
+                parent->removeChild(replaced);
+            }
             size_t childIndex = parent->childCount();
             for (size_t index = 0; index < parent->childCount(); ++index) {
                 const auto sibling = parent->childAt(index);

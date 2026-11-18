@@ -1642,7 +1642,7 @@ avm1_clone_playhead_sprite = (
     tag(26, bytes([0x06]) + u16(1) + u16(2) + matrix(0, 0)) + tag(1) + tag(0))
 avm1_clone_playhead_actions = (
     avm1_push_string('/source') + avm1_push_string('clone') +
-    avm1_push_s32(2) + avm1_long_action(0x24) + bytes([0]))
+    avm1_push_s32(2) + bytes([0x24, 0]))
 avm1_clone_playhead_remove_actions = (
     avm1_push_string('/clone') + avm1_long_action(0x25) + bytes([0]))
 avm1_clone_playhead_movie = (
@@ -1655,6 +1655,19 @@ avm1_clone_playhead_movie = (
     tag(12, avm1_clone_playhead_remove_actions) + tag(1) + tag(1))
 (out/'avm1-clone-playhead-swf4-demo.swf').write_bytes(
     swf(movie(avm1_clone_playhead_movie, frames=4), version=4))
+avm1_clone_depth_actions = (
+    avm1_push_string('/source') + avm1_push_string('firstClone') +
+    avm1_push_s32(2) + bytes([0x24]) +
+    avm1_push_string('/source') + avm1_push_string('replacementClone') +
+    avm1_push_s32(2) + bytes([0x24, 0]))
+avm1_clone_depth_movie = (
+    tag(32, square(red=220, green=40, blue=40, shape_id=1)) +
+    tag(32, square(red=40, green=80, blue=220, shape_id=2)) +
+    tag(39, avm1_clone_playhead_sprite) +
+    tag(26, bytes([0x26]) + u16(1) + u16(91) + matrix(500, 500) + b'source\0') +
+    tag(12, avm1_clone_depth_actions) + tag(1))
+(out/'avm1-clone-depth-replacement-swf4-demo.swf').write_bytes(
+    swf(movie(avm1_clone_depth_movie, frames=1), version=4))
 
 # A stopped root keeps its display-list frame while a placed child's
 # playhead and ClipActions continue on the session clock. The event handlers

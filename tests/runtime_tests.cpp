@@ -6012,6 +6012,52 @@ int main(int argc, char **argv) {
         check(nsr::avmNumber((*clonePlayhead)->get("currentFrame")) == 1. &&
                   std::holds_alternative<std::monostate>((*clonePlayheadRoot)->get("clone")),
               "SWF4 RemoveSprite did not remove the clone at its authored depth");
+        s.open(dir + "/avm1-clone-depth-replacement-swf4-demo.swf");
+        const auto cloneDepthRootValue = s.avm1GlobalProperty("_root");
+        const auto cloneDepthRoot = std::get_if<nsr::AvmObjectPtr>(&cloneDepthRootValue);
+        const auto firstCloneValue = cloneDepthRoot && *cloneDepthRoot
+                                         ? (*cloneDepthRoot)->get("firstClone")
+                                         : nsr::AvmValue(std::monostate{});
+        const auto replacementCloneValue = cloneDepthRoot && *cloneDepthRoot
+                                               ? (*cloneDepthRoot)->get("replacementClone")
+                                               : nsr::AvmValue(std::monostate{});
+        const auto replacementClone = std::get_if<nsr::AvmObjectPtr>(&replacementCloneValue);
+        check(cloneDepthRoot && *cloneDepthRoot,
+              "SWF4 CloneSprite depth fixture did not expose _root");
+        QStringList cloneActionOpcodes;
+        if (!s.movie->timeline.frameScripts.value(0).isEmpty()) {
+            const auto records = nsr::Movie::decodeActionRecords(
+                s.movie->timeline.frameScripts.value(0).front(), s.movie->swf.version);
+            for (const auto &record : records)
+                cloneActionOpcodes << QString::number(record.opcode, 16);
+        }
+        check(std::holds_alternative<std::monostate>(firstCloneValue),
+              ("SWF4 CloneSprite left the replaced instance name attached to _root; action opcodes=" +
+               cloneActionOpcodes.join(',')).toStdString().c_str());
+        QStringList cloneDepthChildren;
+        if (cloneDepthRoot && *cloneDepthRoot) {
+            for (size_t index = 0; index < (*cloneDepthRoot)->childCount(); ++index) {
+                const auto child = (*cloneDepthRoot)->childAt(index);
+                if (child)
+                    cloneDepthChildren << avmString(child->get("name")) + QLatin1Char('@') +
+                                              QString::number(avmNumber(child->get("__timelineDepth")));
+            }
+        }
+        check(replacementClone && *replacementClone,
+              ("SWF4 CloneSprite did not create the replacement instance; root properties=" +
+               (cloneDepthRoot && *cloneDepthRoot
+                    ? (*cloneDepthRoot)->propertyNames().join(',') : QStringLiteral("<no-root>")) +
+               " children=" + cloneDepthChildren.join(',')).toStdString().c_str());
+        const auto replacementFrame = replacementClone && *replacementClone
+                                          ? nsr::avmNumber((*replacementClone)->get("currentFrame"))
+                                          : -1.;
+        check(replacementFrame == 1.,
+              ("SWF4 CloneSprite replacement did not start at frame 1; frame=" +
+               std::to_string(replacementFrame)).c_str());
+        check(cloneDepthRoot && *cloneDepthRoot && (*cloneDepthRoot)->childCount() == 2,
+              ("SWF4 CloneSprite kept multiple runtime children at one depth; children=" +
+               std::to_string(cloneDepthRoot && *cloneDepthRoot
+                                  ? (*cloneDepthRoot)->childCount() : 0)).c_str());
         s.open(dir + "/avm1-random-number-demo.swf");
         const auto firstRandomNumber = nsr::avmNumber(s.avm1GlobalProperty("roll"));
         const auto randomBytes = s.movie->timeline.frameScripts.value(0).front();
