@@ -5245,6 +5245,10 @@ int main(int argc, char **argv) {
               "Truncated scene-label string hid the following background tag");
         check(s.movie->warnings.join(" ").contains("Scene/frame label data decode failed"),
               "Truncated scene-label string was not diagnosed within its tag");
+        s.open(dir + "/bad-scene-label-trailing-boundary-demo.swf");
+        check(s.movie->background == QColor(12, 34, 56) &&
+                  s.movie->warnings.join(" ").contains("Scene/frame label data has trailing bytes"),
+              "Trailing SceneAndFrameLabelData bytes hid the following tag");
         s.open(dir + "/frame-label-pre-v6-demo.swf");
         check(s.playable && s.movie->frameLabels.value(0) == "legacy" &&
                   !s.movie->frameAnchors.contains(0),
@@ -5254,6 +5258,11 @@ int main(int argc, char **argv) {
                   s.movie->background == QColor(56, 34, 12) &&
                   s.movie->warnings.join(" ").contains("FrameLabel tag decode failed"),
               "Truncated FrameLabel string crossed its tag boundary or hid the next tag");
+        s.open(dir + "/bad-frame-label-trailing-boundary-demo.swf");
+        check(s.movie->frameLabels.isEmpty() &&
+                  s.movie->background == QColor(56, 34, 12) &&
+                  s.movie->warnings.join(" ").contains("FrameLabel tag has trailing bytes"),
+              "Trailing FrameLabel bytes crossed its tag boundary or hid the next tag");
         s.open(dir + "/producer-debug-metadata-demo.swf");
         check(s.playable && s.movie->productInfo.size() == 26 &&
                   s.movie->debugId == QByteArray::fromRawData("\0\1\2\3\4\5\6\7\10\11\12\13\14\15\16\17", 16),

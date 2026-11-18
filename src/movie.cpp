@@ -2312,11 +2312,17 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
         if (code == 43) { // FrameLabel
             try {
                 const auto label = t.cstring();
+                bool anchor = false;
+                if (swf.version >= 6 && t.remaining()) {
+                    if (t.remaining() != 1)
+                        fail("FrameLabel tag has trailing bytes after its anchor flag");
+                    anchor = t.u8() != 0;
+                }
                 if (!label.isEmpty()) {
                     timeline.labels.insert(uint64_t(timeline.frames.size()), label);
                     if (!recursion)
                         frameLabels.insert(uint64_t(timeline.frames.size()), label);
-                    if (swf.version >= 6 && t.remaining() && t.u8()) {
+                    if (anchor) {
                         timeline.anchors.insert(uint64_t(timeline.frames.size()));
                         if (!recursion)
                             frameAnchors.insert(uint64_t(timeline.frames.size()));
@@ -2924,6 +2930,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     if (!label.isEmpty())
                         frameLabels.insert(frame, label);
                 }
+                if (t.remaining())
+                    fail("Scene/frame label data has trailing bytes");
                 assets.push_back({0, "SceneLabels", QString("%1 labels").arg(labels)});
             } catch (const std::exception &e) {
                 warning(QString("Scene/frame label data decode failed: %1").arg(e.what()));

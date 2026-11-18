@@ -587,12 +587,18 @@ wide_scene_labels = tag(86, var(1) + var(0x40000000) + b'root\0' +
 bad_scene_label = tag(86, var(0) + var(1) + var(0) + b'unterminated')
 (out/'bad-scene-label-string-boundary-demo.swf').write_bytes(
     swf(movie(bad_scene_label + tag(9, bytes([12, 34, 56])) + tag(1))))
+bad_scene_label_tail = tag(86, var(0) + var(0) + b'\x01')
+(out/'bad-scene-label-trailing-boundary-demo.swf').write_bytes(
+    swf(movie(bad_scene_label_tail + tag(9, bytes([12, 34, 56])) + tag(1))))
 legacy_frame_label = tag(43, b'legacy\0\1')
 (out/'frame-label-pre-v6-demo.swf').write_bytes(
     swf(movie(legacy_frame_label + tag(1)), version=5))
 bad_frame_label = tag(43, b'unterminated')
 (out/'bad-frame-label-string-boundary-demo.swf').write_bytes(
     swf(movie(bad_frame_label + tag(9, bytes([56, 34, 12])) + tag(1))))
+bad_frame_label_tail = tag(43, b'extra\0\1\0')
+(out/'bad-frame-label-trailing-boundary-demo.swf').write_bytes(
+    swf(movie(bad_frame_label_tail + tag(9, bytes([56, 34, 12])) + tag(1))))
 sound_multi = (tag(14, u16(8) + bytes([0x30]) + u32(2) + bytes([0, 255])) +
                tag(14, u16(9) + bytes([0x20]) + u32(2) + bytes([0x11, 0x22])))
 (out/'sound-multi-demo.swf').write_bytes(
