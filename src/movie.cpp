@@ -1382,8 +1382,12 @@ static QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles = n
         }
 
         const QPointF start = point;
-        const QPointF control = start + QPointF(r.sb(n), r.sb(n));
-        const QPointF end = control + QPointF(r.sb(n), r.sb(n));
+        const auto controlX = r.sb(n);
+        const auto controlY = r.sb(n);
+        const QPointF control = start + QPointF(controlX, controlY);
+        const auto anchorX = r.sb(n);
+        const auto anchorY = r.sb(n);
+        const QPointF end = control + QPointF(anchorX, anchorY);
         constexpr int curveSegments = 8;
         QVector<QPointF> edge{start};
         edge.reserve(curveSegments + 1);
@@ -1691,7 +1695,9 @@ static QPainterPath parseGlyphPath(Reader &r) {
         } else {
             const auto cx = r.sb(n), cy = r.sb(n);
             edge.control = point + QPointF(cx, cy);
-            point = edge.control + QPointF(r.sb(n), r.sb(n));
+            const auto anchorX = r.sb(n);
+            const auto anchorY = r.sb(n);
+            point = edge.control + QPointF(anchorX, anchorY);
             edge.curve = true;
         }
         edge.to = point;

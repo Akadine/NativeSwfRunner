@@ -6138,8 +6138,13 @@ int main(int argc, char **argv) {
                   s.movie->morphFillColors.contains(16),
               "Gradient morph styles were not decoded");
         s.open(dir + "/morph-curved-gradient-demo.swf");
-        check(s.movie->morphPaths.value(29).size() == 1 &&
-                  s.movie->morphPaths.value(29).front().start.size() >= 10 &&
+        const auto curvedMorphPaths = s.movie->morphPaths.value(29);
+        const auto curvedMorphStart = curvedMorphPaths.isEmpty()
+                                          ? QVector<QPointF>{}
+                                          : curvedMorphPaths.front().start;
+        check(curvedMorphPaths.size() == 1 &&
+                  curvedMorphStart.size() >= 10 &&
+                  curvedMorphStart[1] == QPointF(100., 6.25) &&
                   s.movie->morphPaths.value(29).front().start.size() ==
                       s.movie->morphPaths.value(29).front().end.size() &&
                   s.movie->morphFillPalettes.value(29).first.size() == 1 &&
@@ -7210,6 +7215,13 @@ int main(int argc, char **argv) {
               "DefineText run semantics were not preserved into the render command");
         check(s.movie->fontGlyphEmScales.value(50) == 1024.,
               "DefineFont2 em-square scale was not retained");
+        s.open(dir + "/embedded-font-curved-glyph-demo.swf");
+        const auto curvedGlyphPaths = s.movie->fontGlyphPaths.value(61);
+        check(curvedGlyphPaths.size() == 1 &&
+                  curvedGlyphPaths.front().boundingRect().width() >
+                      curvedGlyphPaths.front().boundingRect().height(),
+              "DefineFont2 curved-edge X/Y operands were decoded out of order");
+        s.open(dir + "/embedded-font-text-demo.swf");
         const auto readableFontCommand = s.movie->buildTextCommands(51).value(0);
         check(!readableFontCommand.glyphs.isEmpty() &&
                   readableFontCommand.glyphs.boundingRect().height() > 20. &&

@@ -2120,6 +2120,19 @@ for dx, dy in ((800, 0), (-400, 700), (-400, -700)):
     glyph_bits.put(1, 1); glyph_bits.put(dx, 11); glyph_bits.put(dy, 11)
 glyph_bits.put(0, 1); glyph_bits.put(0, 5)
 glyph_shape = glyph_bits.data()
+curved_glyph_bits = Bits(); curved_glyph_bits.put(1, 4); curved_glyph_bits.put(0, 4)
+curved_glyph_bits.put(0, 1); curved_glyph_bits.put(5, 5)
+curved_glyph_bits.put(1, 5); curved_glyph_bits.put(0, 1); curved_glyph_bits.put(0, 1)
+curved_glyph_bits.put(1, 1)
+curve_bits = max(abs(value).bit_length() + 1 for value in (400, 0, 400, 400))
+curved_glyph_bits.put(1, 1); curved_glyph_bits.put(0, 1); curved_glyph_bits.put(curve_bits - 2, 4)
+for value in (400, 0, 400, 400): curved_glyph_bits.put(value, curve_bits)
+for dx, dy in ((0, -400), (-800, 0)):
+    line_bits = max(abs(dx).bit_length() + 1, abs(dy).bit_length() + 1)
+    curved_glyph_bits.put(1, 1); curved_glyph_bits.put(1, 1); curved_glyph_bits.put(line_bits - 2, 4)
+    curved_glyph_bits.put(1, 1); curved_glyph_bits.put(dx, line_bits); curved_glyph_bits.put(dy, line_bits)
+curved_glyph_bits.put(0, 1); curved_glyph_bits.put(0, 5)
+curved_glyph_shape = curved_glyph_bits.data()
 font_id = 50
 font_name = b'Embedded'
 # OffsetTable and CodeTableOffset are narrow because FontFlagsWideOffsets is
@@ -2127,12 +2140,18 @@ font_name = b'Embedded'
 font_offset = u16(4) + u16(4 + len(glyph_shape))
 define_font2 = (u16(font_id) + bytes([0x00, 0x00, len(font_name)]) + font_name + u16(1) +
                 font_offset + glyph_shape + bytes([65]))
+curved_font_id = 61
+curved_font_offset = u16(4) + u16(4 + len(curved_glyph_shape))
+define_curved_font2 = (u16(curved_font_id) + bytes([0x00, 0x00, len(font_name)]) + font_name + u16(1) +
+                       curved_font_offset + curved_glyph_shape + bytes([65]))
 text_bits = Bits(); text_bits.put(0, 8); text_bits.put(8, 8)
 define_text = (u16(51) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([8, 8]) +
                bytes([0x0c]) + u16(font_id) + bytes([20, 40, 60]) + u16(800) +
                bytes([1]) + text_bits.data() + bytes([0]))
 embedded_text = tag(48, define_font2) + tag(11, define_text) + tag(26, bytes([6]) + u16(1) + u16(51) + matrix(2000, 2000))
 (out/'embedded-font-text-demo.swf').write_bytes(swf(movie(embedded_text + tag(1))))
+(out/'embedded-font-curved-glyph-demo.swf').write_bytes(
+    swf(movie(tag(48, define_curved_font2) + tag(1))))
 define_text2 = (u16(56) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([8, 8]) +
                 bytes([0x0c]) + u16(font_id) + bytes([30, 50, 70, 128]) + u16(800) +
                 bytes([1]) + text_bits.data() + bytes([0]))
