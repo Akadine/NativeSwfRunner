@@ -3171,8 +3171,8 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         switch (index) {
         case 0: return member(QStringLiteral("x"), 0.);
         case 1: return member(QStringLiteral("y"), 0.);
-        case 2: return avmNumber(member(QStringLiteral("scaleX"), 1.)) * 100.;
-        case 3: return avmNumber(member(QStringLiteral("scaleY"), 1.)) * 100.;
+        case 2: return std::abs(avmNumber(member(QStringLiteral("scaleX"), 1.))) * 100.;
+        case 3: return std::abs(avmNumber(member(QStringLiteral("scaleY"), 1.))) * 100.;
         case 4: return rootTarget ? member(QStringLiteral("currentFrame"), double(tick + 1))
                                   : member(QStringLiteral("currentFrame"), 1.);
         case 5: return rootTarget && movie

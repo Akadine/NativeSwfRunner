@@ -4899,6 +4899,18 @@ int main(int argc, char **argv) {
                   std::get_if<double>(&currentFrameProperty) &&
                   std::get<double>(currentFrameProperty) == 1.,
               "AVM1 GetProperty/SetProperty did not preserve property index and stack order");
+        nsr::Session signedScaleSession;
+        signedScaleSession.open(dir + "/avm1-signed-scale-property-swf4-demo.swf");
+        const auto signedScaleRootValue = signedScaleSession.avm1GlobalProperty("_root");
+        const auto signedScaleRoot = std::get_if<nsr::AvmObjectPtr>(&signedScaleRootValue);
+        const auto observedXScale = signedScaleSession.avm1GlobalProperty("observedXScale");
+        const auto observedYScale = signedScaleSession.avm1GlobalProperty("observedYScale");
+        check(signedScaleSession.playable && signedScaleRoot && *signedScaleRoot &&
+                  std::abs(nsr::avmNumber((*signedScaleRoot)->get("scaleX")) + .5) < .001 &&
+                  std::abs(nsr::avmNumber((*signedScaleRoot)->get("scaleY")) - .5) < .001 &&
+                  std::abs(nsr::avmNumber(observedXScale) - 50.) < .001 &&
+                  std::abs(nsr::avmNumber(observedYScale) - 50.) < .001,
+              "SWF4 GetProperty scale reads must return positive magnitudes after a flip");
         s.open(dir + "/avm1-dynamic-display-width-demo.swf");
         const auto initialPadWidth = s.avm1GlobalProperty("initialPadWidth");
         check(s.playable && std::get_if<double>(&initialPadWidth) &&
@@ -6517,18 +6529,19 @@ int main(int argc, char **argv) {
             if (!bubbleLogPath.isEmpty())
                 bubbleLog.closeFile();
         }
-        s.open(dir + "/clip-action-demo.swf");
-        check(s.movie->clipActions.contains(1) &&
-                  s.movie->clipActionRecords.value(1).size() == 1 &&
-                  s.movie->clipActionRecords.value(1).front().opcode == 6,
+        nsr::Session clipActionSession;
+        clipActionSession.open(dir + "/clip-action-demo.swf");
+        check(clipActionSession.movie->clipActions.contains(1) &&
+                  clipActionSession.movie->clipActionRecords.value(1).size() == 1 &&
+                  clipActionSession.movie->clipActionRecords.value(1).front().opcode == 6,
               "ClipAction payload was not preserved");
-        s.open(dir + "/clip-action-short-flags-demo.swf");
-        check(s.movie->clipActionRecords.value(1).size() == 1 &&
-                  s.movie->clipActionRecords.value(1).front().opcode == 6,
+        clipActionSession.open(dir + "/clip-action-short-flags-demo.swf");
+        check(clipActionSession.movie->clipActionRecords.value(1).size() == 1 &&
+                  clipActionSession.movie->clipActionRecords.value(1).front().opcode == 6,
               "Legacy short ClipAction flags were not decoded");
-        s.open(dir + "/clip-action-truncated-tail-demo.swf");
-        check(s.movie->clipActionRecords.value(1).size() == 1 &&
-                  s.movie->clipActionRecords.value(1).front().opcode == 4,
+        clipActionSession.open(dir + "/clip-action-truncated-tail-demo.swf");
+        check(clipActionSession.movie->clipActionRecords.value(1).size() == 1 &&
+                  clipActionSession.movie->clipActionRecords.value(1).front().opcode == 4,
               "Valid ClipAction handlers were discarded with a truncated tail");
         {
             QByteArray noOperandActions;
@@ -6586,7 +6599,7 @@ int main(int argc, char **argv) {
             const auto swf6StrictEquals = nsr::Movie::decodeActionRecords(
                 QByteArray::fromHex("66"), 6);
             const auto flashLiteStrictModeV1 = nsr::Movie::decodeActionRecords(
-                QByteArray::fromHex("89010106"), 1);
+                QByteArray::fromHex("8901000106"), 1);
             const auto swf3EmptyPush = nsr::Movie::decodeActionRecords(
                 QByteArray::fromHex("960000"), 3);
             const auto malformedGotoFrame = nsr::Movie::decodeActionRecords(

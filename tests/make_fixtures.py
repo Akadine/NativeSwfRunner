@@ -1369,6 +1369,24 @@ avm1_property_actions = (
     bytes([0x22, 0x1d, 0]))
 (out/'avm1-property-demo.swf').write_bytes(
     swf(movie(tag(12, avm1_property_actions) + tag(1)), version=6))
+avm1_signed_scale_property_actions = (
+    avm1_long_action(0x96, b'\0_root\0') +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 2)) +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', -50)) +
+    bytes([0x23]) +
+    avm1_long_action(0x96, b'\0observedXScale\0') +
+    avm1_long_action(0x96, b'\0_root\0') +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 2)) +
+    bytes([0x22, 0x1d]) +
+    avm1_long_action(0x96, b'\0_root\0') +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 3)) +
+    avm1_long_action(0x96, b'\0observedXScale\0') + bytes([0x1c, 0x23]) +
+    avm1_long_action(0x96, b'\0observedYScale\0') +
+    avm1_long_action(0x96, b'\0_root\0') +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 3)) +
+    bytes([0x22, 0x1d, 0]))
+(out/'avm1-signed-scale-property-swf4-demo.swf').write_bytes(
+    swf(movie(tag(12, avm1_signed_scale_property_actions) + tag(1)), version=4))
 def avm1_get_display_width(variable_name):
     return (avm1_long_action(0x96, b'\0' + variable_name + b'\0') +
             avm1_long_action(0x96, b'\0Pad\0') +
