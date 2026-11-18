@@ -135,12 +135,13 @@ Ruffle's reader classify it among SWF 3 actions; keep that availability conflict
 separate from the verified operand width. The Lightspark source comparison has
 not yet established an explicit handler for this action.
 
-A catalog-to-dispatch audit found explicit cases for all 73 rows marked
-`dispatch_runtime_action`; `End` is consumed as a block terminator by the record
-decoder before dispatch. Explicit special cases also validate-and-ignore
-`StrictMode` (0x89) and validate then stop on unsupported `Call` (0x9E). This
-checks dispatch classification only; it does not establish complete semantics
-for each action.
+A source-to-catalog audit maps all 81 rows marked `dispatch_runtime_action`
+to either the direct `Session::executeActionRecords` action cases or the shared
+`lowerAvm1Action` VM table; no dispatch row is missing from both paths. `End`
+is consumed as a block terminator by the record decoder before dispatch.
+Explicit special cases also validate-and-ignore `StrictMode` (0x89) and validate
+then stop on unsupported `Call` (0x9E). This checks dispatch classification
+only; it does not establish complete semantics for each action.
 
 The earlier 2026-11-12 AVM1-focused scan found 337 unsupported-action stops
 across 142 movies. After adding `StringAdd`, the count fell to 272 across 118
