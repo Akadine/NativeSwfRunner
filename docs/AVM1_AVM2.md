@@ -130,10 +130,13 @@ when a later frame of an already-started stream is entered. Adobe SWF v19 define
 the opcode as payload-free and documents the stop-all effect. RuffleTrace's
 AVM1 reader maps it directly to `Action::StopSounds`; the activation dispatches
 to its stop-sounds handler and its audio backend exposes `stop_all_sounds`. JPEXS
-`cde1cc2`'s SWF version diff lists it under SWF 2, while Adobe's action model and
-Ruffle's reader classify it among SWF 3 actions; keep that availability conflict
-separate from the verified operand width. The Lightspark source comparison has
-not yet established an explicit handler for this action.
+`cde1cc2`'s SWF version diff lists it under SWF 2, while Adobe lists it in the
+SWF 3 action model. Ruffle's reader decodes the standard opcode without using
+the SWF header version to enforce its minimum, so that reader alone does not
+settle the conflict. The local Lightspark `c24acca` AVM1 interpreter has an
+explicit 0x09 case that calls `audioManager->stopAllSounds()`. Keep minimum
+file-version evidence separate from the verified operand width and runtime
+semantics.
 
 A source-to-catalog audit maps all 81 rows marked `dispatch_runtime_action`
 to either the direct `Session::executeActionRecords` action cases or the shared
