@@ -6645,7 +6645,8 @@ int main(int argc, char **argv) {
                       swf1Schema->actions[0x08].available &&
                       !swf1Schema->actions[0x09].defined &&
                       swf2Schema->actions[0x08].available &&
-                      swf2Schema->actions[0x09].available &&
+                      !swf2Schema->actions[0x09].defined &&
+                      swf3Schema->actions[0x09].available &&
                       swf1Schema->actions[0x2d].defined &&
                       swf1Schema->actions[0x2d].available &&
                       swf1Schema->actions[0x2d].introducedVersion == 0 &&

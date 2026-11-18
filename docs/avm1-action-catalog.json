@@ -42,21 +42,20 @@
     {
       "id": "as1-swf2",
       "evidence": "JPEXS FFDec SWFInputStream imports ActionStopSounds from action.swf2; Adobe groups it in the SWF 3 action model",
-      "codes": [
-        "0x09"
-      ],
-      "note": "StopSounds is classified as a SWF2 action by JPEXS even though Adobe lists it in the cumulative SWF 3 model."
+      "codes": [],
+      "note": "Adobe assigns no new standard actions to the SWF 2 action-model section; JPEXS classifies StopSounds (0x09) in its SWF2 package, but the runner uses Adobe\u2019s cumulative SWF 3 model for minimum-version metadata."
     },
     {
       "id": "as1-swf3",
       "evidence": "JPEXS FFDec SWFInputStream imports WaitForFrame, SetTarget, and GoToLabel from action.swf3; Adobe SWF v10, SWF 3 action model, pp. 69-71",
       "codes": [
         "0x00",
+        "0x09",
         "0x8A",
         "0x8B",
         "0x8C"
       ],
-      "note": "Adobe's SWF 3 model also lists inherited SWF1 and SWF2 actions. The End marker's exact availability remains under review. Do not infer AS1-only semantics for later actions from this list."
+      "note": "Adobe\u2019s SWF 3 action model includes the cumulative SWF1 actions and StopSounds; the runner uses this model for file-version availability. JPEXS classifies StopSounds in its SWF2 package; preserve that source disagreement in the per-action evidence."
     },
     {
       "id": "as1-swf4",
@@ -305,12 +304,12 @@
     {
       "code": "0x09",
       "name": "StopSounds",
-      "swfVersion": 2,
+      "swfVersion": 3,
       "status": "implemented",
       "payload": "none",
-      "introducedSwfVersion": 2,
+      "introducedSwfVersion": 3,
       "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
-      "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionStopSounds in action.swf2; Adobe's SWF 3 model is cumulative.",
+      "fileAvailabilityEvidence": "Adobe SWF v10 lists StopSounds in the SWF 3 action model, used here as the minimum file version; JPEXS FFDec groups its class in action.swf2. Ruffle decodes without header-version gating, and Lightspark explicitly implements the stop-all behavior.",
       "runtimeDisposition": "dispatch_runtime_action",
       "semantics": "Queues a global stop-all-sounds event for active runtime channels; timeline execution continues. Stream restart when later frames are entered remains constrained by the current stream-audio model.",
       "operandShape": {

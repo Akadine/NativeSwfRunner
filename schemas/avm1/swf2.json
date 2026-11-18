@@ -3,19 +3,5 @@
   "schemaVersion": 1,
   "swfVersion": 2,
   "inherits": "swf1.json",
-  "actions": [
-    {
-      "opcode": 9,
-      "name": "StopSounds",
-      "introducedVersion": 2,
-      "operandSchema": "none",
-      "operandShape": {
-        "kind": "fixed",
-        "fields": []
-      },
-      "disposition": "dispatch_runtime_action",
-      "recordLayout": "standard",
-      "available": true
-    }
-  ]
+  "actions": []
 }
