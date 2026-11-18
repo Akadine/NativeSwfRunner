@@ -5238,6 +5238,13 @@ int main(int argc, char **argv) {
         check(s.playable && s.movie->frameLabels.value(0x40000000u) == "gameplay" &&
                   !s.movie->warnings.join(" ").contains("Scene/frame label data decode failed"),
               "DefineSceneAndFrameLabelData rejected EncodedU32 fields or null-terminated names");
+        s.open(dir + "/bad-scene-label-string-boundary-demo.swf");
+        check(s.movie->frameLabels.isEmpty(),
+              "Truncated scene-label string created a partial frame label");
+        check(s.movie->background == QColor(12, 34, 56),
+              "Truncated scene-label string hid the following background tag");
+        check(s.movie->warnings.join(" ").contains("Scene/frame label data decode failed"),
+              "Truncated scene-label string was not diagnosed within its tag");
         s.open(dir + "/frame-label-pre-v6-demo.swf");
         check(s.playable && s.movie->frameLabels.value(0) == "legacy" &&
                   !s.movie->frameAnchors.contains(0),

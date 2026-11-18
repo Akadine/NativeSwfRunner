@@ -584,6 +584,9 @@ font4 = tag(91, u16(9) + bytes([0x04]) + b'DemoFont4\0cff-data')
 wide_scene_labels = tag(86, var(1) + var(0x40000000) + b'root\0' +
                         var(1) + var(0x40000000) + b'gameplay\0')
 (out/'scene-label-u32-demo.swf').write_bytes(swf(movie(wide_scene_labels + tag(1))))
+bad_scene_label = tag(86, var(0) + var(1) + var(0) + b'unterminated')
+(out/'bad-scene-label-string-boundary-demo.swf').write_bytes(
+    swf(movie(bad_scene_label + tag(9, bytes([12, 34, 56])) + tag(1))))
 legacy_frame_label = tag(43, b'legacy\0\1')
 (out/'frame-label-pre-v6-demo.swf').write_bytes(
     swf(movie(legacy_frame_label + tag(1)), version=5))
