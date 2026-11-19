@@ -1644,8 +1644,20 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             const auto parent = std::get_if<AvmObjectPtr>(&parentValue);
             current = parent ? *parent : AvmObjectPtr{};
         }
+        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_SUBTREE"))
+            Logger::global().scoped("session.timeline").debug(
+                "subtree walk target=" +
+                avmString(onlySubtree->get("__timelineInstanceKey")).toStdString() +
+                " ancestors=" + std::to_string(ancestors.size()) +
+                (current == rootObject ? " reached-root" : " detached"));
         if (current != rootObject)
             return;
+        // The stage itself is on the path to the subtree, so keep it as an
+        // ancestor: a navigation refresh has to descend from the stage through
+        // the placement chain that owns the navigated instance, otherwise the
+        // destination frame's placement lifetime never reaches the render pass
+        // and the display keeps the previous frame's content for one frame.
+        ancestors.insert(rootObject.get());
         const auto key = avmString(onlySubtree->get("__timelineInstanceKey"));
         if (!key.isEmpty()) {
             const auto descendantPrefix = key + QLatin1Char('/');
@@ -1680,8 +1692,15 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                   bool withinSubtree, bool allowCachedChildren) {
         if (!parent || depth > 32)
             return;
-        if (onlySubtree && !withinSubtree && !ancestors.contains(parent.get()))
+        if (onlySubtree && !withinSubtree && !ancestors.contains(parent.get())) {
+            if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_SUBTREE"))
+                Logger::global().scoped("session.timeline").debug(
+                    "subtree refresh skipped outside ancestor chain at " +
+                    (parent == rootObject ? QStringLiteral("root")
+                                          : avmString(parent->get("__timelineInstanceKey")))
+                        .toStdString());
             return;
+        }
         const auto parentVisible = !parent->contains("visible") || avmTruthy(parent->get("visible"));
         const auto parentPath = parent == rootObject
                                    ? QStringLiteral("root")
