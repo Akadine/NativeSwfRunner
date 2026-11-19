@@ -1947,6 +1947,29 @@ button2_state_demo = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
                       tag(26, bytes([6]) + u16(1) + u16(99) + matrix(2000, 2000)) +
                       tag(1) + tag(1))
 (out/'button2-state-actions-demo.swf').write_bytes(swf(movie(button2_state_demo, 2)))
+# A button action that navigates a placed MovieClip applies the destination
+# frame's placement lifetime to the display pass that is still current: a render
+# requested before the next simulation tick must already show the destination's
+# artwork, never the previous frame's placements (leo56 kept the earlier room
+# frame, and with it a speech bubble and a rope at half alpha, on mouse-up).
+button_nav_frame_one = tag(26, bytes([6]) + u16(0) + u16(10) + matrix(0, 0)) + tag(1)
+button_nav_frame_two = (tag(5, u16(10) + u16(0)) +
+                        tag(26, bytes([6]) + u16(0) + u16(11) + matrix(0, 0)) + tag(1))
+button_nav_room = tag(39, u16(91) + u16(3) + button_nav_frame_one +
+                      button_nav_frame_two + tag(1) + tag(0))
+button_nav_room_actions = (
+    avm1_long_action(0x8b, b'/room\0') + avm1_long_action(0x81, u16(2)) + bytes([0]))
+button_nav_button = button2_tag(
+    120, button2_state_record[:-1],
+    [(0x0004, button_nav_room_actions), (0x0040, bytes([0]))])
+button_nav_shapes = (tag(32, square()) +
+                     tag(32, square(red=220, green=40, blue=40, shape_id=10)) +
+                     tag(32, square(red=40, green=200, blue=60, shape_id=11)))
+button_nav_movie = (button_nav_shapes + button_nav_room + button_nav_button +
+                    tag(26, bytes([38]) + u16(1) + u16(91) + matrix(0, 0) + b'room\0') +
+                    tag(26, bytes([6]) + u16(2) + u16(120) + matrix(2000, 2000)) + tag(1))
+(out/'avm1-button-navigation-same-frame-demo.swf').write_bytes(
+    swf(movie(button_nav_movie, frames=1), version=6))
 # A mixed Button2 condition may include both a mouse transition and a key code.
 # The key requirement applies only to key events; the release transition must
 # still run on a normal mouse click.

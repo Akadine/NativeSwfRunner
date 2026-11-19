@@ -5830,6 +5830,33 @@ int main(int argc, char **argv) {
                   std::get<double>(childPlayFrame) == 3. &&
                   nsr::avmTruthy((*childPlay)->get("playing")),
               "AVM1 child gotoAndPlay did not select its requested local frame");
+        s.open(dir + "/avm1-button-navigation-same-frame-demo.swf");
+        s.resolution = {650, 550};
+        s.resume();
+        const auto buttonNavBefore = s.renderFrame({650, 550});
+        s.enqueueInput({"mouse", 110, 110, true});
+        s.advance(0.);
+        s.enqueueInput({"mouse", 110, 110, false});
+        s.advance(0.);
+        const auto buttonNavAfter = s.renderFrame({650, 550});
+        const auto buttonNavRootValue = s.avm1GlobalProperty("_root");
+        const auto buttonNavRoot = std::get_if<nsr::AvmObjectPtr>(&buttonNavRootValue);
+        const auto buttonNavRoomValue = buttonNavRoot && *buttonNavRoot
+                                            ? (*buttonNavRoot)->get("room")
+                                            : nsr::AvmValue(std::monostate{});
+        const auto buttonNavRoom = std::get_if<nsr::AvmObjectPtr>(&buttonNavRoomValue);
+        const auto buttonNavFrame = buttonNavRoom && *buttonNavRoom
+                                        ? (*buttonNavRoom)->get("currentFrame")
+                                        : nsr::AvmValue(std::monostate{});
+        check(buttonNavBefore.pixelColor(20, 20) == QColor(220, 40, 40) &&
+              buttonNavAfter.pixelColor(20, 20) == QColor(40, 200, 60) &&
+              buttonNavRoom && *buttonNavRoom &&
+              std::holds_alternative<double>(buttonNavFrame) &&
+              std::get<double>(buttonNavFrame) == 3. &&
+              s.tick == 0,
+              "AVM1 button navigation applied its destination frame in the display pass that was "
+              "still current, so a render before the next tick never kept the previous frame\'s "
+              "placements");
         s.open(dir + "/avm1-relative-parent-target-demo.swf");
         const auto parentTargetRootValue = s.avm1GlobalProperty("_root");
         const auto parentTargetRoot = std::get_if<nsr::AvmObjectPtr>(&parentTargetRootValue);
