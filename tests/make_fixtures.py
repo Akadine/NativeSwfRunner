@@ -1970,6 +1970,38 @@ button_nav_movie = (button_nav_shapes + button_nav_room + button_nav_button +
                     tag(26, bytes([6]) + u16(2) + u16(120) + matrix(2000, 2000)) + tag(1))
 (out/'avm1-button-navigation-same-frame-demo.swf').write_bytes(
     swf(movie(button_nav_movie, frames=1), version=6))
+# Navigation into a frame that carries a DoAction must run that entry script in the
+# same pass that installs the destination placements, so a goto chain (button -> frame
+# 2 -> DoAction -> frame 3) shows only the final artwork: the intermediate frame never
+# reaches the renderer. The deferred entry script kept the raw destination placements --
+# leo56's "HUNGER!!!" speech bubble and the generator room's green puzzle art -- visible
+# for exactly one rendered frame after each rope-room nav click.
+button_nav_script_frame_two = (
+    tag(5, u16(10) + u16(0)) +
+    tag(26, bytes([6]) + u16(0) + u16(11) + matrix(0, 0)) +
+    tag(12, avm1_long_action(0x81, u16(2)) + bytes([0])) + tag(1))
+button_nav_script_frame_three = (
+    tag(5, u16(11) + u16(0)) +
+    tag(26, bytes([6]) + u16(0) + u16(12) + matrix(0, 0)) + tag(1))
+button_nav_script_room = tag(
+    39, u16(92) + u16(4) + button_nav_frame_one +
+    button_nav_script_frame_two + button_nav_script_frame_three +
+    tag(1) + tag(0))
+button_nav_script_actions = (
+    avm1_long_action(0x8b, b'/room2\0') + avm1_long_action(0x81, u16(1)) + bytes([0]))
+button_nav_script_button = button2_tag(
+    121, button2_state_record[:-1],
+    [(0x0004, button_nav_script_actions), (0x0040, bytes([0]))])
+button_nav_script_shapes = (tag(32, square()) +
+                            tag(32, square(red=220, green=40, blue=40, shape_id=10)) +
+                            tag(32, square(red=40, green=200, blue=60, shape_id=11)) +
+                            tag(32, square(red=40, green=40, blue=220, shape_id=12)))
+button_nav_script_movie = (button_nav_script_shapes + button_nav_script_room +
+                           button_nav_script_button +
+                           tag(26, bytes([38]) + u16(1) + u16(92) + matrix(0, 0) + b'room2\0') +
+                           tag(26, bytes([6]) + u16(2) + u16(121) + matrix(2000, 2000)) + tag(1))
+(out/'avm1-navigation-destination-frame-script-demo.swf').write_bytes(
+    swf(movie(button_nav_script_movie, frames=1), version=6))
 # A mixed Button2 condition may include both a mouse transition and a key code.
 # The key requirement applies only to key events; the release transition must
 # still run on a normal mouse click.

@@ -2836,7 +2836,23 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         target->set("playing", play);
         target->set("__timelineExplicitFrame", true);
         target->set("__timelineLastSessionTick", double(targetSession->avm1Clock + 1));
-        targetSession->refreshBoundTimeline(targetSession->avm1Clock, false, target);
+        // A goto enters the destination frame atomically: the entry actions of
+        // that frame run in the same pass that installs its placements, before
+        // the frame can reach the renderer. Deferring them (executeFrameScripts
+        // false) leaves the raw destination placements -- a speech bubble's
+        // initial frame or another room's children -- visible for exactly one
+        // rendered frame (the one-frame "hunger" flash on leo56 rope-room nav
+        // clicks). Bound the entry chain like the root/level guards.
+        if (++targetSession->avm1NavigationDepth > 16) {
+            --targetSession->avm1NavigationDepth;
+            targetSession->paused = true;
+            targetSession->pauseReason = PauseReason::Unsupported;
+            Logger::global().scoped("session.timeline").debug(
+                "stopped recursive clip frame entry after 16 navigation levels");
+            return false;
+        }
+        targetSession->refreshBoundTimeline(targetSession->avm1Clock, true, target);
+        --targetSession->avm1NavigationDepth;
         if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
             Logger::global().scoped("session.timeline").debug(
                 "child navigation to " + targetPath.toStdString() +

@@ -5857,6 +5857,34 @@ int main(int argc, char **argv) {
               "AVM1 button navigation applied its destination frame in the display pass that was "
               "still current, so a render before the next tick never kept the previous frame\'s "
               "placements");
+        s.open(dir + "/avm1-navigation-destination-frame-script-demo.swf");
+        s.resolution = {650, 550};
+        s.resume();
+        const auto scriptNavBefore = s.renderFrame({650, 550});
+        s.enqueueInput({"mouse", 110, 110, true});
+        s.advance(0.);
+        s.enqueueInput({"mouse", 110, 110, false});
+        s.advance(0.);
+        const auto scriptNavAfter = s.renderFrame({650, 550});
+        const auto scriptNavRootValue = s.avm1GlobalProperty("_root");
+        const auto scriptNavRoot = std::get_if<nsr::AvmObjectPtr>(&scriptNavRootValue);
+        const auto scriptNavRoomValue = scriptNavRoot && *scriptNavRoot
+                                            ? (*scriptNavRoot)->get("room2")
+                                            : nsr::AvmValue(std::monostate{});
+        const auto scriptNavRoom = std::get_if<nsr::AvmObjectPtr>(&scriptNavRoomValue);
+        const auto scriptNavFrame = scriptNavRoom && *scriptNavRoom
+                                        ? (*scriptNavRoom)->get("currentFrame")
+                                        : nsr::AvmValue(std::monostate{});
+        check(scriptNavBefore.pixelColor(20, 20) == QColor(220, 40, 40) &&
+              scriptNavAfter.pixelColor(20, 20) == QColor(40, 40, 220) &&
+              scriptNavRoom && *scriptNavRoom &&
+              std::holds_alternative<double>(scriptNavFrame) &&
+              std::get<double>(scriptNavFrame) == 3. &&
+              s.tick == 0,
+              "AVM1 navigation into a frame whose entry action navigates this clip "
+              "further kept the intermediate frame's placements in the renderer; the "
+              "destination entry script must run in the same pass that installs its "
+              "placements, before the frame can reach the display surface");
         s.open(dir + "/avm1-relative-parent-target-demo.swf");
         const auto parentTargetRootValue = s.avm1GlobalProperty("_root");
         const auto parentTargetRoot = std::get_if<nsr::AvmObjectPtr>(&parentTargetRootValue);
