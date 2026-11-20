@@ -2277,6 +2277,16 @@ QString Movie::editableTextDisplayValue(uint16_t id) const {
     return masked;
 }
 
+/** Blend two affine SWF placement matrices component-wise by `weight` in [0,1].
+ *  Only the six matrix terms are mixed (never perspective terms), matching the
+ *  SWF move-tween model where keyframes carry 2x3 matrices. */
+static QTransform lerpMatrix(const QTransform &from, const QTransform &to, double weight) {
+    const auto mix = [weight](double a, double b) { return a + (b - a) * weight; };
+    return QTransform(mix(from.m11(), to.m11()), mix(from.m12(), to.m12()),
+                      mix(from.m21(), to.m21()), mix(from.m22(), to.m22()),
+                      mix(from.dx(), to.dx()), mix(from.dy(), to.dy()));
+}
+
 Timeline Movie::parseTags(Reader &r, unsigned recursion) {
     if (recursion > 64)
         fail("Sprite nesting limit exceeded");
@@ -2467,6 +2477,13 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             }
             Placement p = move ? frame.value(depth) : Placement{};
             p.className = className;
+            // A move place re-keys an instance that already exists at this
+            // depth; keep its pre-keyframe matrix and window start so the
+            // frames between the old keyframe and this one can be filled with
+            // interpolated matrices below.
+            const bool moved = move && frame.contains(depth) && frame.value(depth).id;
+            const QTransform previousMatrix = p.matrix;
+            const uint64_t windowStart = p.birth;
             if (flags & 2) {
                 p.id = id;
                 p.birth = timeline.frames.size();
@@ -2581,6 +2598,34 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             }
             if (!p.id)
                 warning("Placement references an empty depth");
+            if (moved && (flags & 4)) {
+                // PlaceObject2 move semantics: the new matrix is not a jump --
+                // it ends a matrix tween that started at the instance's
+                // previous keyframe, so the frames between keyframes must carry
+                // interpolated poses (older titles drive fold/away cinematics
+                // purely through these move keyframes, and a jump-to-final
+                // pose leaves instances stuck at their unfolded matrix).
+                // Walk back over the constant run this keyframe re-keys, then
+                // blend the run's start matrix into the new one across the gap.
+                const uint64_t keyframe = timeline.frames.size();
+                uint64_t spanStart = keyframe;
+                while (spanStart > windowStart &&
+                       timeline.frames[size_t(spanStart - 1)].contains(depth) &&
+                       timeline.frames[size_t(spanStart - 1)].value(depth).matrix ==
+                           previousMatrix)
+                    --spanStart;
+                if (spanStart < keyframe) {
+                    const auto span = double(keyframe - spanStart);
+                    for (uint64_t index = spanStart; index < keyframe; ++index) {
+                        auto &snapshot = timeline.frames[size_t(index)];
+                        if (!snapshot.contains(depth))
+                            continue;
+                        snapshot[depth].matrix =
+                            lerpMatrix(previousMatrix, p.matrix,
+                                       double(index - spanStart) / span);
+                    }
+                }
+            }
             frame[depth] = p;
             continue;
         }

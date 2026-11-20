@@ -182,7 +182,7 @@ fixture.
 | End (0), ShowFrame (1), SetBackgroundColor (9) | empty payload; timeline frame delimiter; RGB | Reviewed |
 | FileAttributes (69) | exactly one UI32 flag field | Width reviewed; individual reserved/version flag semantics remain open. |
 | DefineShape/2/3/4 (2/22/32/83) | character ID, bounds; Shape4 edge bounds and fill-rule flag; fill/line arrays; bit-packed shape records | Open: remaining bit-level fields and reserved flags |
-| PlaceObject (4), PlaceObject2 (26), PlaceObject3 (70) | flags, depth, optional ID/class/matrix/CXFORM/ratio/name/clip depth; filters and advanced metadata; ClipActions | Open: PlaceObject3 implied class now fixed; audit all optional flag combinations |
+| PlaceObject (4), PlaceObject2 (26), PlaceObject3 (70) | flags, depth, optional ID/class/matrix/CXFORM/ratio/name/clip depth; filters and advanced metadata; ClipActions | MOVETWEEN keyframes now interpolate matrix poses into the frame snapshots between keyframes (`move-tween-demo.swf`); PlaceObject3 implied class fixed; open: audit all optional flag combinations and morph-ratio (MoveShape) tweens |
 | RemoveObject (5), RemoveObject2 (28) | ID+depth; depth | Reviewed |
 | DefineSprite (39) | character ID, declared frame count, nested tag stream | Reviewed |
 | JPEGTables (8), DefineBits/JPEG variants (6/21/35/90), DefineBitsLossless (20/36) | table bytes; ID and encoded image payload, alpha/deblock metadata; lossless bitmap header and zlib payload | Open: JPEG table reconstruction and codec-specific field boundaries; EOI/SOI recovery is covered |
