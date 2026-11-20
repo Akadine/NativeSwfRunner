@@ -2118,7 +2118,9 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     ((id == 217 || id == 224) &&
                      qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_MRS")) ||
                     ((id == 90 || id == 234 || id == 408 || id == 359) &&
-                     qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_LEO")))
+                     qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_LEO")) ||
+                    ((id == 293 || id == 355 || id == 352 || id == 323 || id == 321 || id == 295) &&
+                     qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_GEN")))
                     Logger::global().scoped("session.timeline").debug(
                         "instance=" + std::to_string(id) + " key=" +
                         instanceKey.toStdString() + " session=" + std::to_string(frame) +
@@ -2851,7 +2853,43 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                 "stopped recursive clip frame entry after 16 navigation levels");
             return false;
         }
-        targetSession->refreshBoundTimeline(targetSession->avm1Clock, true, target);
+        targetSession->refreshBoundTimeline(targetSession->avm1Clock, false, target);
+        // Only the navigated instance's own destination-frame DoAction runs in
+        // this pass: the frame must never reach the renderer with its raw
+        // placements (the one-frame flashes on leo56 nav clicks). Running the
+        // whole subtree's frame scripts instead (executeFrameScripts true)
+        // additionally re-runs age-based room-manager DoActions of
+        // pre-navigation frames -- in the leo56 generator room the room
+        // manager's goto froze `_root.a.seil` (the rope) to its taken frame at
+        // room entry, hiding it forever and corrupting the puzzle glyphs.
+        // Other clips' scripts keep running on their regular refresh ticks.
+        const auto destinationScripts = sprite->frameScripts.value(*destination);
+        target->set(QStringLiteral("__lastAvm1FrameScript"),
+                    QString::number(*destination));
+        if (!destinationScripts.isEmpty()
+            && qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TIMELINE_SCRIPTS"))
+            Logger::global().scoped("avm1.timeline").debug(
+                "sprite=" + std::to_string(characterId) +
+                " key=" + avmString(target->get("__timelineInstanceKey")).toStdString() +
+                " frame=" + std::to_string(*destination + 1) +
+                " scripts=" + std::to_string(destinationScripts.size()));
+        for (const auto &bytes : destinationScripts) {
+            std::shared_ptr<const Avm1Program> program;
+            try {
+                program = targetSession->movie->avm1Program(bytes);
+            } catch (const std::exception &error) {
+                targetSession->paused = true;
+                targetSession->pauseReason = PauseReason::Unsupported;
+                Logger::global().scoped("avm1.timeline").debug(
+                    "sprite frame script failed: " + std::string(error.what()));
+                break;
+            }
+            if (!targetSession->executeActionRecords(program->instructions, {}, target)) {
+                targetSession->paused = true;
+                targetSession->pauseReason = PauseReason::Unsupported;
+                break;
+            }
+        }
         --targetSession->avm1NavigationDepth;
         if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
             Logger::global().scoped("session.timeline").debug(

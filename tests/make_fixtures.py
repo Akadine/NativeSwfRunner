@@ -2002,6 +2002,42 @@ button_nav_script_movie = (button_nav_script_shapes + button_nav_script_room +
                            tag(26, bytes([6]) + u16(2) + u16(121) + matrix(2000, 2000)) + tag(1))
 (out/'avm1-navigation-destination-frame-script-demo.swf').write_bytes(
     swf(movie(button_nav_script_movie, frames=1), version=6))
+# Navigation scope rule: the destination pass must run only the navigated clip's
+# own destination-frame DoAction, never age-based frame scripts of other placed
+# clips. leo56's generator room had a "room manager" DoAction on a pre-navigation
+# frame of the room clip (char 408 frame 111) whose SetTarget goto froze the rope
+# instance _root.a.seil to its "taken" frame at room entry, hiding the rope next
+# to the generator and corrupting the puzzle's glyph-completion artwork. This
+# fixture mirrors that structure: the inner clip (char 94, `rope`) carries a
+# manager DoAction (SetVar leak) on a frame the room's playhead never reaches
+# through a seek, and the navigation into room3 (char 93) frame 4 must leave
+# `leak` unset while its own entry script still sets `entered` atomically.
+nav_leak_rope = tag(
+    39, u16(94) + u16(3) +
+    tag(12, avm1_push_string('leak') + avm1_push_s32(1) + bytes([0x1d]) + bytes([0])) +
+    tag(1) + tag(1) + tag(1) + tag(0))
+nav_leak_room_frame_one = tag(26, bytes([6]) + u16(0) + u16(10) + matrix(0, 0)) + tag(1)
+nav_leak_room_frame_two = tag(26, bytes([38]) + u16(0) + u16(94) + matrix(0, 0) + b'rope\0') + tag(1)
+nav_leak_room_frame_three = tag(1)
+nav_leak_room_frame_four = (tag(12, avm1_push_string('entered') +
+                                avm1_push_s32(1) + bytes([0x1d]) + bytes([0])) +
+                            tag(26, bytes([6]) + u16(1) + u16(12) + matrix(0, 0)) + tag(1))
+nav_leak_room = tag(39, u16(93) + u16(4) + nav_leak_room_frame_one +
+                    nav_leak_room_frame_two + nav_leak_room_frame_three +
+                    nav_leak_room_frame_four + tag(0))
+nav_leak_actions = (avm1_long_action(0x8b, b'/room3\0') +
+                    avm1_long_action(0x81, u16(3)) + bytes([0]))
+nav_leak_button = button2_tag(
+    122, button2_state_record[:-1],
+    [(0x0004, nav_leak_actions), (0x0040, bytes([0]))])
+nav_leak_shapes = (tag(32, square()) +
+                   tag(32, square(red=220, green=40, blue=40, shape_id=10)) +
+                   tag(32, square(red=40, green=40, blue=220, shape_id=12)))
+nav_leak_movie = (nav_leak_shapes + nav_leak_rope + nav_leak_room + nav_leak_button +
+                  tag(26, bytes([38]) + u16(1) + u16(93) + matrix(0, 0) + b'room3\0') +
+                  tag(26, bytes([6]) + u16(2) + u16(122) + matrix(2000, 2000)) + tag(1))
+(out/'avm1-navigation-room-manager-demo.swf').write_bytes(
+    swf(movie(nav_leak_movie, frames=1), version=6))
 # A mixed Button2 condition may include both a mouse transition and a key code.
 # The key requirement applies only to key events; the release transition must
 # still run on a normal mouse click.

@@ -5885,6 +5885,42 @@ int main(int argc, char **argv) {
               "further kept the intermediate frame's placements in the renderer; the "
               "destination entry script must run in the same pass that installs its "
               "placements, before the frame can reach the display surface");
+        s.open(dir + "/avm1-navigation-room-manager-demo.swf");
+        s.resolution = {650, 550};
+        s.resume();
+        const auto leakNavBefore = s.renderFrame({650, 550});
+        s.enqueueInput({"mouse", 110, 110, true});
+        s.advance(0.);
+        s.enqueueInput({"mouse", 110, 110, false});
+        s.advance(0.);
+        const auto leakNavAfter = s.renderFrame({650, 550});
+        const auto leakNavRootValue = s.avm1GlobalProperty("_root");
+        const auto leakNavRoot = std::get_if<nsr::AvmObjectPtr>(&leakNavRootValue);
+        const auto leakNavRoomValue = leakNavRoot && *leakNavRoot
+                                          ? (*leakNavRoot)->get("room3")
+                                          : nsr::AvmValue(std::monostate{});
+        const auto leakNavRoom = std::get_if<nsr::AvmObjectPtr>(&leakNavRoomValue);
+        const auto leakNavRopeValue = leakNavRoom && *leakNavRoom
+                                          ? (*leakNavRoom)->get("rope")
+                                          : nsr::AvmValue(std::monostate{});
+        const auto leakNavRope = std::get_if<nsr::AvmObjectPtr>(&leakNavRopeValue);
+        const auto leakNavEntered = leakNavRoom && *leakNavRoom
+                                        ? (*leakNavRoom)->get("entered")
+                                        : nsr::AvmValue(std::monostate{});
+        check(leakNavBefore.pixelColor(20, 20) == QColor(220, 40, 40) &&
+              leakNavAfter.pixelColor(20, 20) == QColor(40, 40, 220) &&
+              leakNavRoom && *leakNavRoom &&
+              std::holds_alternative<double>(leakNavEntered) &&
+              std::get<double>(leakNavEntered) == 1. &&
+              leakNavRope && *leakNavRope &&
+              !(*leakNavRope)->contains("leak") &&
+              s.tick == 0,
+              "AVM1 navigation ran the room manager DoAction of a non-destination "
+              "frame inside the navigated subtree (leo56's generator-room pattern "
+              "that froze _root.a.seil to its taken frame at room entry): only the "
+              "navigated clip's destination entry script may run in the navigation "
+              "pass, so the inner clip's age-based manager variable must stay "
+              "undefined while the destination marker reaches 1");
         s.open(dir + "/avm1-relative-parent-target-demo.swf");
         const auto parentTargetRootValue = s.avm1GlobalProperty("_root");
         const auto parentTargetRoot = std::get_if<nsr::AvmObjectPtr>(&parentTargetRootValue);
