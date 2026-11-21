@@ -1605,7 +1605,7 @@ void Session::updateAvm1DraggedObject() {
 }
 
 /** Cap timeline-binding records per refresh so a traced route cannot flood the log. */
-static constexpr unsigned kTraceBindingRecords = 24;
+static constexpr unsigned kTraceBindingRecords = 64;
 /** Format a placement matrix as one comparable token for binding records. */
 static std::string timelineMatrixText(const QTransform &matrix)
 {
