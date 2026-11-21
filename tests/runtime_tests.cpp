@@ -5401,6 +5401,28 @@ int main(int argc, char **argv) {
         check(transform.m11() > 1.9 && transform.m22() > 1.9 && transform.dx() > 49,
               "Transform demo matrix was not decoded");
         check(!s.movie->render(0, {650, 550}).isNull(), "Transform demo did not render");
+        s.open(dir + "/move-tween-demo.swf");
+        check(s.playable && s.movie->timeline.frames.size() == 6 &&
+                  s.movie->timeline.frames[1].contains(1) &&
+                  s.movie->timeline.frames[2].contains(1) &&
+                  s.movie->timeline.frames[3].contains(1) &&
+                  s.movie->timeline.frames[4].contains(1),
+              "Move-tween demo placement window did not survive keyframes");
+        const auto tweenKept = s.movie->timeline.frames[1].value(1).matrix;
+        const auto tweenMid = s.movie->timeline.frames[2].value(1).matrix;
+        const auto tweenLate = s.movie->timeline.frames[3].value(1).matrix;
+        const auto tweenEnd = s.movie->timeline.frames[4].value(1).matrix;
+        check(tweenKept.dx() > -0.1 && tweenKept.dx() < 0.1 &&
+              tweenKept.m22() > 0.9999 && tweenKept.m22() < 1.0001,
+              "Move-tween false keyframe re-weighted the interior pose");
+        check(tweenMid.dx() > 199.9 && tweenMid.dx() < 200.1 &&
+              tweenLate.dx() > 399.9 && tweenLate.dx() < 400.1 &&
+              tweenEnd.dx() > 599.9 && tweenEnd.dx() < 600.1,
+              "PlaceObject2 move tween translations were not interpolated by keyframe age");
+        check(tweenMid.m22() > 0.833 && tweenMid.m22() < 0.834 &&
+              tweenLate.m22() > 0.666 && tweenLate.m22() < 0.667 &&
+              tweenEnd.m22() > 0.4999 && tweenEnd.m22() < 0.5001,
+              "PlaceObject2 move tween scales were not interpolated by keyframe age");
         s.open(dir + "/placeobject3-demo.swf");
         check(s.playable && s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235),
               "PlaceObject3 basic placement was not rendered");

@@ -735,6 +735,20 @@ alpha_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
 color_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
               tag(26, bytes([14]) + u16(1) + u16(1) + matrix(2000, 2000) + rgb_transform()) + tag(1))
 (out/'color-transform-demo.swf').write_bytes(swf(movie(color_tags)))
+# PlaceObject2 move-tween keyframes: a move re-key ends a matrix tween whose
+# previous keyframe is the LAST place/remove event at that depth, not the
+# earliest frame whose matrix happens to match. This chain places a square at
+# frame 0 (identity), re-keys it at frame 1 with the SAME matrix (a false
+# authored keyframe), then moves it at frame 4 (translate 12000 twips, scaleY
+# 0.5). Frames 2-3 must blend from the keyframe-1 pose (weights 1/3, 2/3): a
+# walk-back that treats the same-matrix re-key as interior gives 1/2 and 3/4
+# weights, and skipping keyframes entirely keeps the birth pose.
+move_tween_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
+                   tag(26, bytes([6]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) +
+                   tag(26, bytes([5]) + u16(1) + matrix(0, 0)) + tag(1) + tag(1) + tag(1) +
+                   tag(26, bytes([5]) + u16(1) + matrix_scale(65536, 32768, 12000, 0)) +
+                   tag(1) + tag(1))
+(out/'move-tween-demo.swf').write_bytes(swf(movie(move_tween_tags, 6)))
 gradient_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square(55, 201, 235, 1, True)) +
                  tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))
 (out/'gradient-demo.swf').write_bytes(swf(movie(gradient_tags)))
