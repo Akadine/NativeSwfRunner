@@ -2277,25 +2277,11 @@ QString Movie::editableTextDisplayValue(uint16_t id) const {
     return masked;
 }
 
-/** Blend two affine SWF placement matrices component-wise by `weight` in [0,1].
- *  Only the six 2D terms are mixed: Qt6 keeps translation in dx()/dy(), so the
- *  m13()/m23() perspective slots must not be touched by a placement tween.
- *  @param from Start-of-tween matrix (weight 0).
- *  @param to   End-of-tween matrix (weight 1).
- *  @param weight Tween position between the two authored keyframes. */
-static QTransform lerpMatrix(const QTransform &from, const QTransform &to, double weight) {
-    const auto mix = [weight](double a, double b) { return a + (b - a) * weight; };
-    return QTransform(mix(from.m11(), to.m11()), mix(from.m12(), to.m12()),
-                      mix(from.m21(), to.m21()), mix(from.m22(), to.m22()),
-                      mix(from.dx(), to.dx()), mix(from.dy(), to.dy()));
-}
-
 Timeline Movie::parseTags(Reader &r, unsigned recursion) {
     if (recursion > 64)
         fail("Sprite nesting limit exceeded");
     Timeline timeline;
     Frame frame;
-    QMap<uint16_t, uint64_t> placementKeyframes;
     std::optional<Sound> streamSound;
     bool end = false;
     while (r.remaining()) {
@@ -2480,8 +2466,6 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     id = t.u16();
             }
             Placement p = move ? frame.value(depth) : Placement{};
-            const bool moved = move && frame.contains(depth) && frame.value(depth).id;
-            const QTransform previousMatrix = p.matrix;
             p.className = className;
             if (flags & 2) {
                 p.id = id;
@@ -2597,44 +2581,16 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             }
             if (!p.id)
                 warning("Placement references an empty depth");
-            // An authored move re-key ends a matrix tween whose previous keyframe
-            // is the last place/remove event at this depth, not merely the first
-            // frame whose matrix happens to match; same-matrix re-keys in between
-            // still bound the tween window so later frames blend from the newest
-            // keyframe pose, matching what a real player draws. Scripted (DoAction)
-            // payloads never reach this pass: tag 12/59 stores them as raw bytes
-            // for the runtime VM, so runtime SetTarget jumps stay un-interpolated.
-            const uint64_t keyframe = timeline.frames.size();
-            if (moved && (flags & 4) && previousMatrix != p.matrix) {
-                const uint64_t spanStart = placementKeyframes.contains(depth)
-                                              ? placementKeyframes.value(depth)
-                                              : keyframe;
-                if (spanStart < keyframe) {
-                    const auto span = double(keyframe - spanStart);
-                    for (uint64_t index = spanStart; index < keyframe; ++index) {
-                        auto &snapshot = timeline.frames[size_t(index)];
-                        if (!snapshot.contains(depth))
-                            continue;
-                        snapshot[depth].matrix =
-                            lerpMatrix(previousMatrix, p.matrix, double(index - spanStart) / span);
-                    }
-                }
-            }
-            placementKeyframes[depth] = keyframe;
             frame[depth] = p;
             continue;
         }
         if (code == 5) {
             t.u16();
-            const auto removedDepth = t.u16();
-            placementKeyframes[removedDepth] = timeline.frames.size();
-            frame.remove(removedDepth);
+            frame.remove(t.u16());
             continue;
         }
         if (code == 28) {
-            const auto removedDepth = t.u16();
-            placementKeyframes[removedDepth] = timeline.frames.size();
-            frame.remove(removedDepth);
+            frame.remove(t.u16());
             continue;
         }
         if (code == 39) {
