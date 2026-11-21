@@ -182,7 +182,7 @@ fixture.
 | End (0), ShowFrame (1), SetBackgroundColor (9) | empty payload; timeline frame delimiter; RGB | Reviewed |
 | FileAttributes (69) | exactly one UI32 flag field | Width reviewed; individual reserved/version flag semantics remain open. |
 | DefineShape/2/3/4 (2/22/32/83) | character ID, bounds; Shape4 edge bounds and fill-rule flag; fill/line arrays; bit-packed shape records | Open: remaining bit-level fields and reserved flags |
-| PlaceObject (4), PlaceObject2 (26), PlaceObject3 (70) | flags, depth, optional ID/class/matrix/CXFORM/ratio/name/clip depth; filters and advanced metadata; ClipActions | Open: PlaceObject3 implied class now fixed; audit all optional flag combinations; Move+Matrix tween semantics remain open and must NOT be baked into parsed snapshots: two blend attempts were reverted after live leo56 regressions the route probes never showed (generator prop missing in the room, remote floating at the generator opening instead of the hub pad at Leo's feet); apply at display time only with a live-visible gate |
+| PlaceObject (4), PlaceObject2 (26), PlaceObject3 (70) | flags, depth, optional ID/class/matrix/CXFORM/ratio/name/clip depth; filters and advanced metadata; ClipActions | Open: PlaceObject3 implied class now fixed; audit all optional flag combinations; Move+Matrix tween semantics remain open — and the reference engine reads no MoveType/CurveFactor byte for these tags (see the verification section below), so they must NOT be baked into parsed snapshots: two blend attempts were reverted after live leo56 regressions the route probes never showed (generator prop missing in the room, remote floating at the generator opening instead of the hub pad at Leo's feet); apply at display time only with a live-visible gate |
 | RemoveObject (5), RemoveObject2 (28) | ID+depth; depth | Reviewed |
 | DefineSprite (39) | character ID, declared frame count, nested tag stream | Reviewed |
 | JPEGTables (8), DefineBits/JPEG variants (6/21/35/90), DefineBitsLossless (20/36) | table bytes; ID and encoded image payload, alpha/deblock metadata; lossless bitmap header and zlib payload | Open: JPEG table reconstruction and codec-specific field boundaries; EOI/SOI recovery is covered |
@@ -203,6 +203,29 @@ fixture.
 | ProductInfo (41), DebugID (63) | Fixed-size opaque metadata retention: 26 bytes and 16 bytes respectively | Reviewed against RuffleTrace `99182b51` and MXMLC tag notes; field values remain opaque to the runner |
 | ScriptLimits (65), SetTabIndex (66) | Two UI16 fields each: recursion-depth/timeout and depth/tab-index respectively | Exact four-byte payload checks; valid records are safely ignored |
 | Reserved or ignored metadata tags, opaque producer tags (253/1002) | raw payload retention or intentional ignore | Open: per-tag allowed lengths/reserved-field validation. NativeSwfRunner retains 253/1002 opaquely up to its 1 MiB cap; tag 253's Lightspark-specific interaction with following action tags is not implemented. |
+
+### Version-3 header and code-space verification
+
+`debug-tmp/leo56/v3tagscan.py` (ignored scan, 2026-11-21) walks the whole
+`SWF GAMES/Old Swf Games(415x)/Adventure/leo56.swf` file with the runner's own
+header convention — a UI16 little-endian tag header holding the code in the top
+ten bits (`code = header >> 6`) and the length in the low six bits
+(`length = header & 63`, where 63 means an extended UI32 length follows) —
+starting after the v1–v3 header RECT, frame rate and frame count (byte 13 of the
+273,167-byte body). The walk lands on an End tag exactly at the declared
+file length of 273,175 bytes after 989 root tags, which is the same convention
+the reference reader documents (`RuffleTrace swf/src/read.rs:747
+read_tag_code_and_length`). The file's version byte is `3` (`FWS` signature),
+yet its root codes include 26, 28, 32, 34 and 43, so the corpora in this tree
+use the unified code space (PlaceObject2, RemoveObject2, DefineShape3,
+DefineButton2, FrameLabel) even when the header declares version 3; no v3-only
+`SetRate` or `SetGeometry` code appears. The reference PlaceObject2 reader
+(`swf/src/read.rs:1902 read_place_object_2_or_3`) consumes flags, depth,
+optional class/ID, matrix, packed colour transform with alpha, ratio, name,
+clip depth, then the v3 extended fields and clip actions, and reads no
+MoveType/CurveFactor byte anywhere; the runner's `cxform` and placement branch
+match that order, so the move flag only selects the placement action kind and
+motion poses come from authored keyframes on both sides.
 
 ### Per-tag runtime disposition ledger
 

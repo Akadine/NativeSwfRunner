@@ -1604,6 +1604,61 @@ void Session::updateAvm1DraggedObject() {
             std::to_string(x) + "," + std::to_string(y));
 }
 
+/** Cap timeline-binding records per refresh so a traced route cannot flood the log. */
+static constexpr unsigned kTraceBindingRecords = 24;
+/** Format a placement matrix as one comparable token for binding records. */
+static std::string timelineMatrixText(const QTransform &matrix)
+{
+    return std::to_string(matrix.m11()) + "," + std::to_string(matrix.m12()) + "," +
+           std::to_string(matrix.m21()) + "," + std::to_string(matrix.m22()) + "," +
+           std::to_string(matrix.dx()) + "," + std::to_string(matrix.dy());
+}
+/** Return true when a clip path should emit timeline-binding records. */
+static bool timelineBindingTraced(const QString &clipPath)
+{
+    const auto filter = qEnvironmentVariable("NSR_TRACE_DISPLAY_MATCH");
+    if (filter.isEmpty())
+        return false;
+    for (const auto &needle : filter.split(QLatin1Char(','))) {
+        const auto wanted = needle.trimmed();
+        if (!wanted.isEmpty() && clipPath.contains(wanted, Qt::CaseInsensitive))
+            return true;
+    }
+    return false;
+}
+/** Log the authored placement a traced clip binds at its current frame. */
+static void logTimelinePlacementBinding(unsigned &emitted, const QString &clipPath,
+                                       uint16_t owner, uint64_t frameIndex, int depth,
+                                       const Placement &placement)
+{
+    if (!timelineBindingTraced(clipPath) || emitted >= kTraceBindingRecords)
+        return;
+    ++emitted;
+    Logger::global().scoped("display.bind").debug(
+        "place clip=" + clipPath.toStdString() + " owner=" + std::to_string(owner) +
+        " frame=" + std::to_string(frameIndex + 1) + " depth=" + std::to_string(depth) +
+        " id=" + std::to_string(placement.id) + " name=" + placement.instanceName.toStdString() +
+        " matrix=" + timelineMatrixText(placement.matrix) +
+        " visible=" + (placement.visible ? "1" : "0") +
+        " ratio=" + (placement.morphRatio
+                          ? QString::number(placement.morphRatio.value(), 'f', 4).toStdString()
+                          : std::string("-")) +
+        " birth=" + std::to_string(placement.birth));
+}
+/** Log that a traced clip no longer places this instance at its current frame. */
+static void logTimelineUnplacedBinding(unsigned &emitted, const QString &clipPath,
+                                       uint16_t owner, uint64_t frameIndex,
+                                       const QString &instanceKey, const QString &name,
+                                       uint16_t id)
+{
+    if (!timelineBindingTraced(clipPath) || emitted >= kTraceBindingRecords)
+        return;
+    ++emitted;
+    Logger::global().scoped("display.bind").debug(
+        "unplace clip=" + clipPath.toStdString() + " owner=" + std::to_string(owner) +
+        " frame=" + std::to_string(frameIndex + 1) + " instance=" + instanceKey.toStdString() +
+        " name=" + name.toStdString() + " id=" + std::to_string(id));
+}
 void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                    const AvmObjectPtr &onlySubtree) {
     if (!movie)
@@ -1685,6 +1740,9 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         }
         return index;
     };
+    // Budget shared by every clip visited in one refresh so a traced route
+    // cannot flood the log with per-frame binding records.
+    unsigned bindingRecords = 0;
     std::function<void(const AvmObjectPtr &, const QTransform &, uint64_t, uint64_t,
                        unsigned, bool, bool)> refresh;
     refresh = [&](const AvmObjectPtr &parent, const QTransform &parentWorld,
@@ -1822,6 +1880,12 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     if (!child || currentSet.contains(child.get()) ||
                         !child->contains("__timelineOwner"))
                         continue;
+                    logTimelineUnplacedBinding(bindingRecords, parentPath, parentOwner,
+                                               parentFrameIndex,
+                                               avmString(child->get("__timelineInstanceKey")),
+                                               avmString(child->get("__timelineInstanceName")),
+                                               uint16_t(std::clamp(
+                                                   avmNumber(child->get("characterId")), 0., 65535.)));
                     child->set("__timelinePlaced", false);
                     child->set("__timelineLastSoundFrame", -1.);
                     child->setOnStage(false);
@@ -1938,6 +2002,9 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             const auto wantedKey = avmString(child->get("__timelineInstanceKey"));
             if (!dynamicClone && owner == parentOwner && !wantedKey.isEmpty() &&
                 !activePlacementDepths.contains(wantedKey)) {
+                logTimelineUnplacedBinding(bindingRecords, parentPath, parentOwner,
+                                           parentFrameIndex, wantedKey,
+                                           avmString(child->get("__timelineInstanceName")), id);
                 if (child->contains("__timelineOwner")) {
                     child->set("__timelinePlaced", false);
                     child->set("__timelineLastSoundFrame", -1.);
@@ -2017,6 +2084,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         parentCache->byInstanceKey.insert(instanceKey, child);
                         parentCache->childOrder.insert(child.get(), parent->childIndex(child));
                     }
+                    logTimelinePlacementBinding(bindingRecords, parentPath, parentOwner,
+                                                parentFrameIndex, placementDepth, placement);
                     child->set("__timelinePlaced", true);
                     if (!wasPlaced) {
                         child->set("__timelinePlayheadStarted", false);
@@ -2067,6 +2136,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     return true;
                 });
                 if (!placed && child->contains("__timelineOwner")) {
+                    logTimelineUnplacedBinding(bindingRecords, parentPath, parentOwner,
+                                               parentFrameIndex, wantedKey, wantedName, id);
                     child->set("__timelinePlaced", false);
                     child->set("__timelineLastSoundFrame", -1.);
                     child->setOnStage(false);
