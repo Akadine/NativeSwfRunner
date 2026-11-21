@@ -129,22 +129,33 @@ struct Reader {
             fail("Invalid SWF rectangle");
         return {x0 / 20., y0 / 20., (int64_t(x1) - x0) / 20., (int64_t(y1) - y0) / 20.};
     }
+    /**
+     * Decode an SWF MATRIX: ScaleX, ScaleY, RotateSkew0 and RotateSkew1 as 16.16
+     * fixed point under two shared bit widths, then the translate pair in twips.
+     * The skew fields already hold matrix coefficients, not angles, so no
+     * trigonometry belongs at decode time: authoring tools write the composed
+     * terms into them and a rotation shows up as ScaleX = ScaleY = cos with the
+     * two skew fields carrying +/- sin. The two layouts agree by axis rather than
+     * by matrix row: QTransform names its coefficients xx, xy, yx, yy, while SWF
+     * writes ScaleX (x-to-x), ScaleY (y-to-y), RotateSkew0 (x-to-y) and
+     * RotateSkew1 (y-to-x), so the fields map straight through in file order.
+     */
     QTransform matrix() {
-        double a = 1, d = 1, b = 0, c = 0;
+        double xx = 1, yy = 1, xy = 0, yx = 0;
         if (ub(1)) {
             auto n = ub(5);
-            a = sb(n) / 65536.;
-            d = sb(n) / 65536.;
+            xx = sb(n) / 65536.;
+            yy = sb(n) / 65536.;
         }
         if (ub(1)) {
             auto n = ub(5);
-            b = sb(n) / 65536.;
-            c = sb(n) / 65536.;
+            xy = sb(n) / 65536.;
+            yx = sb(n) / 65536.;
         }
         auto n = ub(5);
         auto x = sb(n), y = sb(n);
         align();
-        return {a, b, c, d, x / 20., y / 20.};
+        return {xx, xy, yx, yy, x / 20., y / 20.};
     }
 };
 

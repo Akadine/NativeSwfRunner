@@ -23,6 +23,12 @@ def matrix(x,y):
     b=Bits();b.put(0,1);b.put(0,1);n=max(abs(x).bit_length()+1,abs(y).bit_length()+1);b.put(n,5);b.put(x,n);b.put(y,n);return b.data()
 def matrix_scale(sx,sy,x,y):
     b=Bits();b.put(1,1);n=max(abs(sx).bit_length()+1,abs(sy).bit_length()+1);b.put(n,5);b.put(sx,n);b.put(sy,n);b.put(0,1);nt=max(abs(x).bit_length()+1,abs(y).bit_length()+1);b.put(nt,5);b.put(x,nt);b.put(y,nt);return b.data()
+# The rotate/skew pair shares one bit width and carries matrix coefficients, not
+# angles, written RotateSkew0 (m21) first and RotateSkew1 (m12) second.
+def matrix_skew(sx,sy,s0,s1,x,y):
+    b=Bits();b.put(1,1);n=max(abs(sx).bit_length()+1,abs(sy).bit_length()+1);b.put(n,5);b.put(sx,n);b.put(sy,n)
+    b.put(1,1);m=max(abs(s0).bit_length()+1,abs(s1).bit_length()+1);b.put(m,5);b.put(s0,m);b.put(s1,m)
+    nt=max(abs(x).bit_length()+1,abs(y).bit_length()+1);b.put(nt,5);b.put(x,nt);b.put(y,nt);return b.data()
 def alpha_transform(alpha=128):
     b=Bits();b.put(0,1);b.put(1,1);b.put(10,4)
     for value in (256,256,256,alpha): b.put(value,10)
@@ -693,6 +699,18 @@ clipped_bitmap_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
 transform_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
                   tag(26, bytes([6]) + u16(1) + u16(1) + matrix_scale(2 * 65536, 2 * 65536, 1000, 1000)) + tag(1))
 (out/'transform-demo.swf').write_bytes(swf(movie(transform_tags)))
+# Unequal skew coefficients in both fields make a slot swap observable: the
+# coefficient that leans x must be the one written second (RotateSkew1).
+field_order_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
+                    tag(26, bytes([6]) + u16(1) + u16(1) +
+                        matrix_skew(2 * 65536, 65536, 32768, -16384, 1000, 1000)) + tag(1))
+(out/'matrix-field-order-demo.swf').write_bytes(swf(movie(field_order_tags)))
+# One empty skew field must shear a single axis: RotateSkew0 = 0 keeps m21 zero,
+# so the authored lean is a sideways shear and never a vertical one.
+skew_x_only_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
+                    tag(26, bytes([6]) + u16(1) + u16(1) +
+                        matrix_skew(65536, 65536, 0, 49152, 1000, 1000)) + tag(1))
+(out/'skew-x-only-demo.swf').write_bytes(swf(movie(skew_x_only_tags)))
 place3_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
                tag(70, bytes([6, 0]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))
 (out/'placeobject3-demo.swf').write_bytes(swf(movie(place3_tags)))

@@ -5401,6 +5401,18 @@ int main(int argc, char **argv) {
         check(transform.m11() > 1.9 && transform.m22() > 1.9 && transform.dx() > 49,
               "Transform demo matrix was not decoded");
         check(!s.movie->render(0, {650, 550}).isNull(), "Transform demo did not render");
+        s.open(dir + "/matrix-field-order-demo.swf");
+        const auto fieldOrder = s.movie->timeline.frames.front().value(1).matrix;
+        check(s.playable && !s.movie->timeline.frames.empty(),
+              "Matrix field-order demo not playable");
+        check(fieldOrder.m11() == 2. && fieldOrder.m22() == 1. &&
+                  fieldOrder.m12() == 0.5 && fieldOrder.m21() == -0.25,
+              "Matrix rotate/skew coefficients were not mapped to their axis slots");
+        check(!s.movie->render(0, {650, 550}).isNull(), "Matrix field-order demo did not render");
+        s.open(dir + "/skew-x-only-demo.swf");
+        const auto skewX = s.movie->timeline.frames.front().value(1).matrix;
+        check(s.playable && skewX.m12() == 0. && skewX.m21() == 0.75,
+              "Skew-only placement leaned the wrong axis");
         s.open(dir + "/placeobject3-demo.swf");
         check(s.playable && s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235),
               "PlaceObject3 basic placement was not rendered");
