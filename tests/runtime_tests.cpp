@@ -7692,6 +7692,61 @@ int main(int argc, char **argv) {
         check(s.tick == 1 && std::get_if<double>(&swf9TransitionReleaseCount) &&
                   std::get<double>(swf9TransitionReleaseCount) == 1.,
               "SWF9 Button2 event did not propagate to the next frame's listener");
+        s.open(dir + "/clip-event-nested-chain-demo.swf");
+        const auto chainInnerInitial = s.avm1GlobalProperty("chainInnerCount");
+        const auto chainOuterInitial = s.avm1GlobalProperty("chainOuterCount");
+        check(!s.movie->clipActionSets.value(1).isEmpty() &&
+                  std::get_if<double>(&chainInnerInitial) &&
+                  std::get<double>(chainInnerInitial) == 0. &&
+                  std::get_if<double>(&chainOuterInitial) &&
+                  std::get<double>(chainOuterInitial) == 0.,
+              "Nested ClipAction chain fixture was not parsed");
+        const auto chainSets = s.movie->clipActionsAtPoint(s.tick, QPointF(10, 10),
+                                                           s.resolution);
+        check(chainSets.size() == 2,
+              "A pointer edge stopped at the pointer-most clip of a nested chain");
+        s.resume();
+        s.enqueueInput({"mouse", 10, 10, true});
+        s.advance(0.0);
+        const auto chainInnerFired = s.avm1GlobalProperty("chainInnerCount");
+        const auto chainOuterFired = s.avm1GlobalProperty("chainOuterCount");
+        check(std::get_if<double>(&chainInnerFired) &&
+                  std::get<double>(chainInnerFired) == 1. &&
+                  std::get_if<double>(&chainOuterFired) &&
+                  std::get<double>(chainOuterFired) == 1.,
+              "One mouse-down fed a nested clip chain to the child but not its ancestor");
+        s.enqueueInput({"mouse", 10, 10, false});
+        s.advance(0.0);
+        s.enqueueInput({"mouse", 10, 10, true});
+        s.advance(0.0);
+        const auto chainInnerAgain = s.avm1GlobalProperty("chainInnerCount");
+        const auto chainOuterAgain = s.avm1GlobalProperty("chainOuterCount");
+        check(std::get_if<double>(&chainInnerAgain) &&
+                  std::get<double>(chainInnerAgain) == 2. &&
+                  std::get_if<double>(&chainOuterAgain) &&
+                  std::get<double>(chainOuterAgain) == 2.,
+              "A held mouse edge consumed a nested clip chain twice for one object");
+        s.open(dir + "/clip-event-nested-chain-swf5-demo.swf");
+        const auto chainV5InnerInitial = s.avm1GlobalProperty("chainInnerCount");
+        const auto chainV5OuterInitial = s.avm1GlobalProperty("chainOuterCount");
+        check(!s.movie->clipActionSets.value(1).isEmpty() &&
+                  std::get_if<double>(&chainV5InnerInitial) &&
+                  std::get<double>(chainV5InnerInitial) == 0. &&
+                  std::get_if<double>(&chainV5OuterInitial) &&
+                  std::get<double>(chainV5OuterInitial) == 0.,
+              "Legacy-width nested ClipAction chain fixture was not parsed");
+        check(s.movie->clipActionsAtPoint(s.tick, QPointF(10, 10), s.resolution).size() == 2,
+              "A SWF 5 pointer edge stopped at the pointer-most clip of a nested chain");
+        s.resume();
+        s.enqueueInput({"mouse", 10, 10, true});
+        s.advance(0.0);
+        const auto chainV5InnerFired = s.avm1GlobalProperty("chainInnerCount");
+        const auto chainV5OuterFired = s.avm1GlobalProperty("chainOuterCount");
+        check(std::get_if<double>(&chainV5InnerFired) &&
+                  std::get<double>(chainV5InnerFired) == 1. &&
+                  std::get_if<double>(&chainV5OuterFired) &&
+                  std::get<double>(chainV5OuterFired) == 1.,
+              "A SWF 5 mouse-down did not reach both clips of the placement chain");
         s.open(dir + "/button-input-event-demo.swf");
         check(s.playable && !s.paused && s.movie->buttonActionSets.value(23).size() == 1 &&
                   !s.movie->warnings.join(" ").contains("Button behavior is partially implemented"),

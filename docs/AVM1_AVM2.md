@@ -656,6 +656,20 @@ lowering readers, not the AVM2 interpreter or ABC specification.
 - AVM2 values currently use a numeric representation that does not fully preserve the `int`, `uint`, and `Number` distinctions. Conversion opcodes are implemented, but complete integer overflow and type-check semantics remain open work.
 - `constructprop` reads multiname index and argument count as U30, resolves the named property on its receiver, then extracts `__construct`; global fallback applies only when appropriate. This was a lookup bug, not an operand-width bug.
 - Save-state input is capped at 20 MiB by project policy; retaining snapshots and offline service behavior is intentional.
+- AVM1 clip events follow Adobe's CLIPEVENTFLAGS layout and widths (`docs/swf-spec-19.txt:1336-1376`): 2 bytes
+  through SWF 5 and 4 bytes from SWF 6, Clip Actions only on sprite placements from SWF 5
+  (`PlaceFlagHasClipActions`), and the bit order Load 0x01, EnterFrame 0x02, Unload 0x04, MouseMove 0x08,
+  MouseDown 0x10, MouseUp 0x20, KeyDown 0x40, KeyUp 0x80, Data 0x100, Initialize 0x200, Press 0x400,
+  Release 0x800, ReleaseOutside 0x1000, RollOver 0x2000, RollOut 0x4000, DragOver 0x8000, DragOut 0x10000,
+  KeyPress 0x20000, Construct 0x40000 — the spec table prints those fields high-to-low inside each byte, so
+  read it bottom-up for bit order; bits above 0x80 are "SWF 6 and later … Otherwise: always 0". A pointer
+  edge answers inside-out and keeps bubbling outward: `Movie::clipActionsAtPoint` (`src/movie.cpp`) returns
+  the whole hit chain, pointer-most clip first, then every ancestor carrying handlers, with each placement
+  answering at most once per edge. That is stop-propagation-to-self, not stop-propagation-all: one object
+  cannot consume the same input twice, and an ancestor MovieClip still sees press/release for its own
+  `on(press)`/`on(release)` handlers (the reference engine agrees — `core/src/display_object/movie_clip.rs:2949`
+  in the pinned `99182b51` checkout returns Handled only for KeyPress, "KeyPress events are consumed by a
+  single instance"). Only KeyPress is consumed by a single instance.
 - Move-tween attempt notes (both reverted): (1) baking component-wise matrix blends into parsed frame snapshots for every Move+Matrix re-key, window-bounded by a matrix-equality walk-back from the instance birth, blended whole constant runs and regressed leo56 live; (2) re-scoping the window to the previous authored place/remove keyframe per depth (same-matrix re-keys counted as keyframes) still regressed the live title — the generator prop inside the room disappeared and the full remote floated into the air where the generator opening was rather than sitting on the teleporter pad at Leo's feet in the hub until acquired. Neither symptom appears in the route-probe screenshots, so probe frames are not live evidence. Do not bake blends into parsed snapshots for this title; the remaining holo-on-screen symptom tracks the playhead/nav side (holo frozen at frame 1, `hol` at 15, `0x06` JumpAlways suspect) rather than tween interpolation. If tween semantics are implemented at all, apply them at display time and gate them behind a live-visible repro.
 
 ## Open audit work
@@ -664,4 +678,5 @@ lowering readers, not the AVM2 interpreter or ABC specification.
 - Maintain separate lists for standard AVM2, producer-specific aliases, and later/experimental dialect extensions.
 - Validate every operand contract against the ABC version and concrete SWF that uses it. Keep direct byte fixtures for variable-length boundaries, signed negative branches, truncation, and malformed tables.
 - AVM1 payload descriptions should continue to be filled out from SWF v19 as individual actions become supported; the action-record envelope is not a substitute for each action's payload schema.
+- The SWF 6 and later pointer dispatch masks in `src/session_playhead.cpp` do not use those bits: press dispatches `0x0010u | 0x2000u`, so an authored handler carrying ClipEventPress (0x0400) never fires and a ClipEventRollOver (0x2000) handler fires on press; the hover pair dispatches 0x200 and 0x400 (`:228`, `:230`), which are ClipEventInitialize and ClipEventPress rather than ClipEventRollOut (0x4000) and ClipEventRollOver (0x2000). The release leg (0x0020/0x0800/0x1000) is already canonical and the comment above it mislabels 0x0800 as ReleaseOutside. Fixing this needs new SWF 6 and SWF 7 fixtures whose ClipAction records carry 0x0400, 0x0800/0x1000 and 0x2000/0x4000, because no current fixture sets any bit above 0x80 and the suite is green without them.
 

@@ -2413,6 +2413,51 @@ transition_release_demo = (
     swf(movie(transition_release_demo, 2), version=3))
 (out/'input-transition-clip-event-swf9-demo.swf').write_bytes(
     swf(movie(transition_release_demo, 2), version=9))
+# One mouse edge answers a placement chain inside-out and keeps bubbling to the
+# ancestors: a MovieClip nested inside a MovieClip must feed the pointer-most
+# clip first and its ancestor on the same chain exactly once each, so no object
+# consumes the same input twice. Adobe's ClipEventFlags put MouseDown at bit 0x10
+# in the 2-byte (SWF 5) and 4-byte (SWF 6) widths alike, so the same construct
+# proves the rule at either width.
+chain_inner_action = (
+    avm1_long_action(0x96, b'\0_root.chainInnerCount\0') +
+    avm1_long_action(0x96, b'\0_root.chainInnerCount\0') + bytes([0x1c]) +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) + bytes([0x47, 0x1d, 0]))
+chain_outer_action = (
+    avm1_long_action(0x96, b'\0_root.chainOuterCount\0') +
+    avm1_long_action(0x96, b'\0_root.chainOuterCount\0') + bytes([0x1c]) +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) + bytes([0x47, 0x1d, 0]))
+chain_inner_records = (u16(0) + u32(0x0010) +
+                       clip_action_record(0x0010, chain_inner_action) + u32(0))
+chain_outer_records = (u16(0) + u32(0x0010) +
+                       clip_action_record(0x0010, chain_outer_action) + u32(0))
+# The same handlers written in the SWF 5 width: CLIPEVENTFLAGS is two bytes and
+# the terminating ClipActionEndFlag is a UI16 before SWF 6.
+chain_inner_records_v5 = (u16(0) + u16(0x0010) +
+                          u16(0x0010) + u32(len(chain_inner_action)) +
+                          chain_inner_action + u16(0))
+chain_outer_records_v5 = (u16(0) + u16(0x0010) +
+                          u16(0x0010) + u32(len(chain_outer_action)) +
+                          chain_outer_action + u16(0))
+chain_init_action = (
+    avm1_long_action(0x96, b'\0_root.chainInnerCount\0') +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 0)) + bytes([0x1d]) +
+    avm1_long_action(0x96, b'\0_root.chainOuterCount\0') +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 0)) + bytes([0x1d, 0]))
+def chain_nested_tags(inner_records, outer_records):
+    inner_sprite = tag(39, u16(101) + u16(1) +
+                       tag(26, bytes([6]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) + tag(0))
+    outer_sprite = tag(39, u16(102) + u16(1) +
+                       tag(26, bytes([0x86]) + u16(1) + u16(101) + matrix(0, 0) +
+                           inner_records) + tag(1) + tag(0))
+    return (tag(9, bytes([24, 34, 52])) + tag(32, square()) + inner_sprite + outer_sprite +
+            tag(12, chain_init_action) +
+            tag(26, bytes([0x86]) + u16(1) + u16(102) + matrix(0, 0) +
+                 outer_records) + tag(1))
+(out/'clip-event-nested-chain-demo.swf').write_bytes(
+    swf(movie(chain_nested_tags(chain_inner_records, chain_outer_records))))
+(out/'clip-event-nested-chain-swf5-demo.swf').write_bytes(
+    swf(movie(chain_nested_tags(chain_inner_records_v5, chain_outer_records_v5)), version=5))
 # DefineButton2 mouse-down action: a placed hit-state record receives the press.
 button_input_demo = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
                      button2_tag(23, button2_state_record[:-1], [(0x0004, bytes([4, 0]))]) +

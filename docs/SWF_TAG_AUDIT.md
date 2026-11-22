@@ -182,7 +182,7 @@ fixture.
 | End (0), ShowFrame (1), SetBackgroundColor (9) | empty payload; timeline frame delimiter; RGB | Reviewed |
 | FileAttributes (69) | exactly one UI32 flag field | Width reviewed; individual reserved/version flag semantics remain open. |
 | DefineShape/2/3/4 (2/22/32/83) | character ID, bounds; Shape4 edge bounds and fill-rule flag; fill/line arrays; bit-packed shape records | Open: remaining bit-level fields and reserved flags |
-| PlaceObject (4), PlaceObject2 (26), PlaceObject3 (70) | flags, depth, optional ID/class/matrix/CXFORM/ratio/name/clip depth; filters and advanced metadata; ClipActions | Open: PlaceObject3 implied class now fixed; audit all optional flag combinations; Move+Matrix tween semantics remain open — and the reference engine reads no MoveType/CurveFactor byte for these tags (see the verification section below), so they must NOT be baked into parsed snapshots: two blend attempts were reverted after live leo56 regressions the route probes never showed (generator prop missing in the room, remote floating at the generator opening instead of the hub pad at Leo's feet); apply at display time only with a live-visible gate |
+| PlaceObject (4), PlaceObject2 (26), PlaceObject3 (70) | flags, depth, optional ID/class/matrix/CXFORM/ratio/name/clip depth; filters and advanced metadata; Clip Actions (CLIPEVENTFLAGS) | Open: PlaceObject3 implied class now fixed; audit all optional flag combinations; Clip Actions payload width is now pinned to Adobe (`docs/swf-spec-19.txt:1032`/`:1336`: `PlaceFlagHasClipActions` is SWF 5 and later, CLIPEVENTFLAGS is 2 bytes through SWF 5 and 4 bytes from SWF 6, UI16 record terminator, tail bits reserved) and pointer clip-event hit-testing returns the whole placement chain inside-out with each placement answering once (`clip-event-nested-chain-demo.swf`, `clip-event-nested-chain-swf5-demo.swf`); Move+Matrix tween semantics remain open — and the reference engine reads no MoveType/CurveFactor byte for these tags (see the verification section below), so they must NOT be baked into parsed snapshots: two blend attempts were reverted after live leo56 regressions the route probes never showed (generator prop missing in the room, remote floating at the generator opening instead of the hub pad at Leo's feet); apply at display time only with a live-visible gate |
 | RemoveObject (5), RemoveObject2 (28) | ID+depth; depth | Reviewed |
 | DefineSprite (39) | character ID, declared frame count, nested tag stream | Reviewed |
 | JPEGTables (8), DefineBits/JPEG variants (6/21/35/90), DefineBitsLossless (20/36) | table bytes; ID and encoded image payload, alpha/deblock metadata; lossless bitmap header and zlib payload | Open: JPEG table reconstruction and codec-specific field boundaries; EOI/SOI recovery is covered |
@@ -264,6 +264,17 @@ HasImage+HasCharacter condition, while its constructor consumes ClassName only
 for explicit HasClassName. This means JPEXS does not settle the implied case.
 The cross-reference is per tag and field; it is not a claim that each
 implementation was exhaustively audited.
+
+The same pinned snapshot settles the clip-event leg. `swf/src/types.rs:473-498` names the CLIPEVENTFLAGS
+bits in Adobe's order (Press `1 << 10`, Release `1 << 11`, ReleaseOutside `1 << 12`, RollOver `1 << 13`,
+RollOut `1 << 14`, DragOut `1 << 16`, KeyPress `1 << 17`, Construct `1 << 18`), and the runtime rule the
+reference engine applies is `core/src/display_object/interactive.rs:552 handle_clip_event` — filter, then
+children answer first with mouse events in reverse depth order (`:241`), then the object's own handlers —
+with `core/src/display_object/movie_clip.rs:2949` starting from `NotHandled` and reaching `Handled` only for
+KeyPress (`:2962`), so a MovieClip's own clip actions never consume a propagating mouse edge. Adobe states
+the width and the gating at `docs/swf-spec-19.txt:1336` (2 bytes through SWF 5, 4 bytes from SWF 6) and
+`:1032` (`PlaceFlagHasClipActions` is SWF 5 and later); `debug-tmp/opcode-audit/clip-event-propagation-findings.md`
+holds the line-by-line comparison and the dispatch-mask gap that remains in `src/session_playhead.cpp`.
 
 Separate inspection of current upstream Lightspark `master` (not the pinned
 local `c24acca` snapshot) found a producer-specific tag 253 path in

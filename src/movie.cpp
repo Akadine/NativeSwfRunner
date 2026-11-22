@@ -247,10 +247,21 @@ QVector<ClipActionSet> Movie::clipActionsAtPoint(uint64_t tick, QPointF point,
     if (!valid)
         return {};
 
-    std::function<QVector<ClipActionSet>(const Timeline &, uint64_t, QPointF, unsigned)> hit =
+    // A pointer edge answers inside-out and keeps bubbling outward. The
+    // reference fires a propagating mouse event at the stage and lets each
+    // container walk its children in reverse depth order before handling
+    // itself, and an AVM1 MovieClip's own clip-action dispatch reports the
+    // event unhandled so handling by the pointer-most clip never cancels the
+    // ancestor leg of the same input (the reference returns Handled only for
+    // KeyPress). leo56's nested room clips and Squirrel1's GO! listener both
+    // depend on that ancestor leg, while each placement still answers at most
+    // once per edge here, which is what stops one object consuming the same
+    // input twice.
+    QVector<ClipActionSet> chain;
+    std::function<bool(const Timeline &, uint64_t, QPointF, unsigned)> answer =
         [&](const Timeline &current, uint64_t frameTick, QPointF query, unsigned depth) {
             if (depth > 32 || current.frames.empty())
-                return QVector<ClipActionSet>{};
+                return false;
             auto frameIndex = size_t(frameTick % current.frames.size());
             if (depth == 0 && current.frames[frameIndex].isEmpty()) {
                 const auto populated = std::find_if(
@@ -271,19 +282,26 @@ QVector<ClipActionSet> Movie::clipActionsAtPoint(uint64_t tick, QPointF point,
                 if (!invertible)
                     continue;
                 const auto age = frameTick >= placement.birth ? frameTick - placement.birth : 0;
+                bool answered = false;
                 if (const auto sprite = sprites.constFind(placement.id);
-                    sprite != sprites.cend()) {
-                    auto nested = hit(*sprite, age, childQuery, depth + 1);
-                    if (!nested.isEmpty())
-                        return nested;
-                }
-                if (!placement.clipActions.isEmpty() &&
+                    sprite != sprites.cend())
+                    answered = answer(*sprite, age, childQuery, depth + 1);
+                if (!answered && !placement.clipActions.isEmpty() &&
                     characterContains(placement.id, age, childQuery))
-                    return placement.clipActions;
+                    answered = true;
+                if (!answered)
+                    continue;
+                // Deeper handlers were appended while their own recursion
+                // unwound, so the chain stays inside-out: pointer-most clip
+                // first, then every ancestor that carries handlers.
+                if (!placement.clipActions.isEmpty())
+                    chain += placement.clipActions;
+                return true;
             }
-            return QVector<ClipActionSet>{};
+            return false;
         };
-    return hit(timeline, tick, localPoint, 0);
+    answer(timeline, tick, localPoint, 0);
+    return chain;
 }
 
 QRectF Movie::characterBounds(uint16_t id, uint64_t tick) const {
