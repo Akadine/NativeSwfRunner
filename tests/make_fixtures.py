@@ -2458,6 +2458,31 @@ def chain_nested_tags(inner_records, outer_records):
     swf(movie(chain_nested_tags(chain_inner_records, chain_outer_records))))
 (out/'clip-event-nested-chain-swf5-demo.swf').write_bytes(
     swf(movie(chain_nested_tags(chain_inner_records_v5, chain_outer_records_v5)), version=5))
+# Shared handler bodies: push the target path twice, push the number, add, store.
+def clip_bump(name):
+    path = b'\0_root.' + name.encode() + b'\0'
+    return (avm1_long_action(0x96, path) + avm1_long_action(0x96, path) + bytes([0x1c]) +
+            avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) + bytes([0x47, 0x1d, 0]))
+def clip_zero(name):
+    path = b'\0_root.' + name.encode() + b'\0'
+    return avm1_long_action(0x96, path) + avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 0)) + bytes([0x1d])
+# SWF 6 widened CLIPEVENTFLAGS to four bytes (docs/swf-spec-19.txt:1336-1337) and added
+# the button-shaped events Adobe names high-to-low in :1342-1376: ClipEventPress 0x400,
+# ClipEventRelease 0x800, ClipEventReleaseOutside 0x1000, ClipEventRollOver 0x2000 and
+# ClipEventRollOut 0x4000. A press edge must run the ClipEventPress record and must not
+# run the ClipEventRollOver record, and a release must run the ClipEventRelease record.
+swf6_press_records = (u16(0) + u32(0x2c00) +
+                      clip_action_record(0x0400, clip_bump('v6PressCount')) +
+                      clip_action_record(0x0800, clip_bump('v6ReleaseCount')) +
+                      clip_action_record(0x2000, clip_bump('v6RollOverCount')) + u32(0))
+swf6_press_init = (clip_zero('v6PressCount') + clip_zero('v6ReleaseCount') +
+                   clip_zero('v6RollOverCount') + bytes([0]))
+swf6_press_demo = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
+                   tag(12, swf6_press_init) +
+                   tag(26, bytes([0x82]) + u16(1) + u16(1) + swf6_press_records) +
+                   tag(1) + tag(1))
+(out/'clip-event-swf6-flag-bits-demo.swf').write_bytes(
+    swf(movie(swf6_press_demo, 2), version=6))
 # DefineButton2 mouse-down action: a placed hit-state record receives the press.
 button_input_demo = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
                      button2_tag(23, button2_state_record[:-1], [(0x0004, bytes([4, 0]))]) +

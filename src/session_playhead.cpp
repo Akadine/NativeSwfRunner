@@ -224,10 +224,17 @@ void Session::advance(double seconds) {
                     };
                     dispatchButtonMask(pointerButtonTarget, pointerButtonParentPath, 32u);
                     dispatchButtonMask(buttonTarget, buttonParentPath, 16u);
+                    // Adobe CLIPEVENTFLAGS names the hover pair ClipEventRollOver
+                    // 0x2000 and ClipEventRollOut 0x4000; the 0x200/0x400 pair this
+                    // dispatch used before those names are ClipEventInitialize and
+                    // ClipEventPress, which made a hover enter run on(press) handlers.
+                    // This leg still runs only when the button target changes, so a
+                    // clip entered with no button under it gets no hover event yet —
+                    // that gating is the next item on this leg, not the bit names.
                     if (pointerButtonTarget)
-                        dispatchClipActions(0x200u); // rollOut
+                        dispatchClipActions(0x4000u); // ClipEventRollOut
                     if (buttonTarget)
-                        dispatchClipActions(0x400u); // rollOver
+                        dispatchClipActions(0x2000u); // ClipEventRollOver
                 }
                 if (event.type == "mousemove") {
                     pointerButtonTarget = buttonTarget;
@@ -398,11 +405,19 @@ void Session::advance(double seconds) {
             if (movie) {
                 uint32_t clipMask = 0;
                 if (event.type == "mouse")
-                    // SWF ClipEventReleaseOutside (0x0800) is used by authored
-                    // AVM1 `on(release)` handlers on movie clips, including
-                    // Squirrel1's GO! instance. Route it with mouse-up for a
-                    // hit-tested target; Button2 release conditions stay separate.
-                    clipMask = event.pressed ? (0x0010u | 0x2000u)
+                    // Adobe CLIPEVENTFLAGS (docs/swf-spec-19.txt:1342-1376, printed
+                    // high-to-low inside each byte) names ClipEventMouseDown 0x10,
+                    // ClipEventMouseUp 0x20, ClipEventPress 0x400, ClipEventRelease
+                    // 0x800 and ClipEventReleaseOutside 0x1000, and the SWF 6 events
+                    // are the button-shaped pair for the pre-SWF-6 MouseDown/MouseUp
+                    // bits. A press edge therefore carries both names, so titles
+                    // authored before SWF 6 keep firing their on(press) handlers, and
+                    // a release carries ClipEventRelease, the bit authored AVM1
+                    // `on(release)` handlers on movie clips use (Squirrel1's GO!
+                    // instance among them). ClipEventReleaseOutside stays folded into
+                    // the release leg until the inside/outside split lands, because
+                    // this engine keeps no pressed-position record to compare against.
+                    clipMask = event.pressed ? (0x0010u | 0x0400u)
                                              : (0x0020u | 0x0800u | 0x1000u);
                 else if (event.type == "mousemove")
                     clipMask = 8u;

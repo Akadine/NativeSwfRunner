@@ -7747,6 +7747,44 @@ int main(int argc, char **argv) {
                   std::get_if<double>(&chainV5OuterFired) &&
                   std::get<double>(chainV5OuterFired) == 1.,
               "A SWF 5 mouse-down did not reach both clips of the placement chain");
+        s.open(dir + "/clip-event-swf6-flag-bits-demo.swf");
+        const auto v6PressInitial = s.avm1GlobalProperty("v6PressCount");
+        const auto v6ReleaseInitial = s.avm1GlobalProperty("v6ReleaseCount");
+        const auto v6RollOverInitial = s.avm1GlobalProperty("v6RollOverCount");
+        check(s.movie->swf.version == 6 && s.movie->clipActionSets.value(1).size() == 3 &&
+                  std::get_if<double>(&v6PressInitial) &&
+                  std::get<double>(v6PressInitial) == 0. &&
+                  std::get_if<double>(&v6ReleaseInitial) &&
+                  std::get<double>(v6ReleaseInitial) == 0. &&
+                  std::get_if<double>(&v6RollOverInitial) &&
+                  std::get<double>(v6RollOverInitial) == 0.,
+              "SWF 6 clip-event flag fixture was not parsed");
+        s.resume();
+        s.enqueueInput({"mouse", 10, 10, true});
+        s.advance(0.0);
+        const auto v6PressFired = s.avm1GlobalProperty("v6PressCount");
+        const auto v6RollOverOnPress = s.avm1GlobalProperty("v6RollOverCount");
+        check(std::get_if<double>(&v6PressFired) && std::get<double>(v6PressFired) == 1. &&
+                  std::get_if<double>(&v6RollOverOnPress) &&
+                  std::get<double>(v6RollOverOnPress) == 0.,
+              "A mouse-down ran the ClipEventRollOver handler instead of ClipEventPress");
+        s.enqueueInput({"mouse", 10, 10, false});
+        s.advance(0.0);
+        const auto v6ReleaseFired = s.avm1GlobalProperty("v6ReleaseCount");
+        check(std::get_if<double>(&v6ReleaseFired) &&
+                  std::get<double>(v6ReleaseFired) == 1.,
+              "A mouse release did not run the ClipEventRelease handler");
+        s.enqueueInput({"mouse", 10, 10, true});
+        s.advance(0.0);
+        const auto v6PressAgain = s.avm1GlobalProperty("v6PressCount");
+        check(std::get_if<double>(&v6PressAgain) && std::get<double>(v6PressAgain) == 2.,
+              "A press after the SWF 6 release did not run ClipEventPress again");
+        s.enqueueInput({"mousemove", 20, 20, false});
+        s.advance(0.0);
+        const auto v6RollOverOnMoveIn = s.avm1GlobalProperty("v6RollOverCount");
+        check(std::get_if<double>(&v6RollOverOnMoveIn) &&
+                  std::get<double>(v6RollOverOnMoveIn) == 0.,
+              "Moving inside an already-over clip fired its ClipEventRollOver handler");
         s.open(dir + "/button-input-event-demo.swf");
         check(s.playable && !s.paused && s.movie->buttonActionSets.value(23).size() == 1 &&
                   !s.movie->warnings.join(" ").contains("Button behavior is partially implemented"),
