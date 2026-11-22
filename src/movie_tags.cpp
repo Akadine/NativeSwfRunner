@@ -572,6 +572,21 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
         }
         if (code == 57 || code == 71) {
             const bool importAssets2 = code == 71;
+            // Adobe retires one half of the import pair per file format version:
+            // docs/swf-spec-19.txt:1489-1491 states the ImportAssets tag "was deprecated in SWF 8;
+            // Flash Player 8 or later ignores this tag. In SWF 8 or later, use the ImportAssets2
+            // tag instead", and :1491 caps it at a minimum/maximum file format version of SWF 5-7,
+            // while :1598 introduces ImportAssets2 as the replacement "for SWF 8 and later" and
+            // :1606 gives it a minimum file format version of SWF 8. Ignored means no import entry
+            // reaches the character dictionary at all (:1484/:1601 promise imported assets are
+            // "added to the dictionary just like characters defined within a SWF file", and that
+            // promise only holds for the half that is in force); the tag body is already framed by
+            // its declared length above, so skipping the payload leaves every later tag aligned.
+            // The other end of the range stays open: the dump gives no player behavior for a tag
+            // its version table excludes, so tag 57 before SWF 5 and tag 71 before SWF 8 are still
+            // parsed here.
+            if (code == 57 && swf.version >= 8)
+                continue;
             const auto url = t.cstring();
             if (importAssets2) {
                 if (t.remaining() < 4)

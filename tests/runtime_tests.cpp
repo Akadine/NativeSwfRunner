@@ -3599,10 +3599,16 @@ int main(int argc, char **argv) {
                   !s.movie->warnings.join(" ").contains("Tag 61"),
               "DefineVideoStream/VideoFrame metadata was not retained safely");
         s.open(dir + "/import-assets-demo.swf");
-        check(s.playable && s.movie->imports.value("local-library.swf").value(81) ==
+        check(s.playable && s.movie->swf.version == 6 &&
+                  s.movie->imports.value("local-library.swf").value(81) ==
                                       "ImportedShape" && s.movie->shapes.contains(1) &&
                   !s.movie->warnings.join(" ").contains("Tag 57"),
               "ImportAssets tag 57 count or symbol records shifted later tags");
+        s.open(dir + "/import-assets-swf8-ignored-demo.swf");
+        check(s.playable && s.movie->swf.version == 8 &&
+                  !s.movie->imports.contains("local-library.swf") &&
+                  s.movie->shapes.contains(1),
+              "SWF 8 accepted the retired ImportAssets tag 57 instead of ignoring it");
         s.open(dir + "/import-assets2-demo.swf");
         check(s.playable && s.movie->imports.value("local-library.swf").value(81) ==
                                       "ImportedShape" && s.movie->shapes.contains(1) &&

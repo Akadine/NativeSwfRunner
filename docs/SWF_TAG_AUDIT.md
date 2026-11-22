@@ -31,7 +31,7 @@ constructed.
 | DefineSceneAndFrameLabelData (86), names | Scene and frame-label names are null-terminated SWF STRINGs. The reader used a length-prefixed ABC string, rejecting valid names (including Bubble Tanks' `Scene 1`). | `timeline-metadata-demo.swf`; `scene-label-u32-demo.swf` |
 | FileAttributes (69) | The parser read its four-byte UI32 flags field but accepted trailing bytes inside the tag. It now requires exactly four payload bytes. | `bad-file-attributes-short-demo.swf`; `bad-file-attributes-trailing-demo.swf`; valid four-byte form also precedes Metadata in `timeline-metadata-demo.swf`. |
 | DefineScalingGrid (78) | The parser read the character ID and RECT but accepted truncated or trailing payload data. It now requires a complete RECT and exact tag-payload consumption. | `bad-scaling-grid-truncated-demo.swf`; `bad-scaling-grid-trailing-demo.swf`; valid form precedes later tags in `timeline-metadata-demo.swf`. |
-| ImportAssets (57) / ImportAssets2 (71) | Tag 57 was parsed with tag 71's two reserved bytes, shifting its UI16 import count and every symbol record. They are separate tags: 57 reads URL, count, then ID/name pairs; 71 reads URL, reserved bytes `1,0`, count, then ID/name pairs. | `import-assets-demo.swf`; `import-assets2-demo.swf`; `bad-import-assets2-demo.swf` |
+| ImportAssets (57) / ImportAssets2 (71) | Tag 57 was parsed with tag 71's two reserved bytes, shifting its UI16 import count and every symbol record. They are separate tags: 57 reads URL, count, then ID/name pairs; 71 reads URL, reserved bytes `1,0`, count, then ID/name pairs. The two are also version halves: `Movie::parseTags` registered tag 57's symbols in files of any version, but Adobe deprecated the tag in SWF 8 — `docs/swf-spec-19.txt:1489-1491` says it "was deprecated in SWF 8; Flash Player 8 or later ignores this tag. In SWF 8 or later, use the ImportAssets2 tag instead" and `:1491` caps it at a minimum/maximum file format version of SWF 5-7, while `:1598` introduces ImportAssets2 "for SWF 8 and later" and `:1606` gives it a minimum file format version of SWF 8. Tag 57 in an SWF 8+ file therefore contributes nothing to the character dictionary; the handler now skips it and the enclosing tag length keeps the following tag aligned. | `import-assets-demo.swf` (now SWF 6, inside the tag's range); `import-assets-swf8-ignored-demo.swf` (same payload, SWF 8, dictionary untouched and the following DefineShape3 still parsed); `import-assets2-demo.swf`; `bad-import-assets2-demo.swf` |
 | FrameLabel (43) | The optional anchor byte is defined from SWF version 6. The parser previously interpreted any trailing byte as an anchor, including in older movies. It now gates that byte on the SWF version. | `frame-label-pre-v6-demo.swf` |
 | Metadata (77) | The parser treated the entire tag payload as UTF-8 instead of consuming the single null-terminated SWF STRING. The old positive fixture omitted its terminator. It now requires the terminator and exact tag-payload consumption. | `timeline-metadata-demo.swf`; `bad-metadata-unterminated-demo.swf`; `bad-metadata-trailing-demo.swf` |
 | ProductInfo (41) / DebugID (63) | The parser retained arbitrary payload lengths. ProductInfo is an undocumented 26-byte MXMLC record; DebugID is a 16-byte UUID. Both tags now reject truncated or trailing payload bytes. | `producer-debug-metadata-demo.swf`; `bad-product-info-short-demo.swf`; `bad-product-info-trailing-demo.swf`; `bad-debug-id-short-demo.swf`; `bad-debug-id-trailing-demo.swf` |
@@ -95,6 +95,21 @@ constructed.
   tag classes. The local Lightspark parser has neither case and routes them to
   its length-bounded unimplemented tag. NativeSwfRunner now reads both forms
   separately and tests count/ID/name boundaries plus a truncated tag-71 header.
+  Their version window is stated by Adobe, not inferred: `docs/swf-spec-19.txt:1491`
+  gives tag 57 a minimum and maximum file format version of SWF 5 and SWF 7, `:1489-1490`
+  states it "was deprecated in SWF 8; Flash Player 8 or later ignores this tag" and points
+  at ImportAssets2 instead, `:1598` calls ImportAssets2 the replacement "for SWF 8 and later"
+  and `:1606` gives it a minimum file format version of SWF 8. The handler in
+  `src/movie_tags.cpp` therefore skips tag 57 from SWF 8 up, and alignment is free because the
+  tag body is already framed by its declared length (`Reader t(r.take(length))`), so a skipped
+  tag leaves every later tag in place: `import-assets-swf8-ignored-demo.swf` carries the byte-
+  identical tag-57 payload as `import-assets-demo.swf` under a version-8 header, and the suite
+  reads the imported symbol in the SWF 6 file, no import at all in the SWF 8 file, and the same
+  `1 shapes` dictionary in both `--inspect` dumps. That pair is what makes the gate
+  discriminating rather than vacuous — registering tag 57 everywhere fails the SWF 8 half,
+  skipping it everywhere fails the SWF 6 half. The lower end of the window stays unenforced:
+  the dump states no player behavior for a tag its version table excludes, so tag 57 below SWF 5
+  and tag 71 below SWF 8 keep parsing here and remain an open case rather than a guess.
 - Metadata tag cross-check: Adobe SWF v10 defines the field as `STRING`, and
   RuffleTrace `99182b51` uses `read_str()` within the tag-bounded reader. Both
   imply a terminating NUL; the old positive fixture omitted it and the runner
@@ -208,7 +223,7 @@ fixture.
 | DoAction (12), DoInitAction (59) | DoAction carries action records; SWF 6 DoInitAction starts with target sprite UI16 then action records | Tag 59 target/body boundary is implemented and tested. Standard action-record envelopes and assigned action payload schemas are tracked in `docs/avm1-action-catalog.json`; unknown short codes use the verified one-byte form, unknown long codes stop at ActionLength, and provider-specific extensions remain possible. Action semantics/version compatibility remain under audit. |
 | DoABC (72), DoABCDefine (82) | ABC bytes; DoABCDefine flags and null-terminated name before ABC | Reviewed at tag boundary; ABC internals tracked separately |
 | DefineVideoStream (60), VideoFrame (61) | fixed metadata, stream ID/frame number, encoded frame bytes | Reviewed |
-| ImportAssets (57), ImportAssets2 (71), ExportAssets (56), SymbolClass (76) | URL/count/name records; ImportAssets2 reserved bytes `1,0`; export count and ID/name pairs; character/class pairs | Reviewed: tags 57 and 71 have separate fixtures; additional version/reserved-value cases remain |
+| ImportAssets (57), ImportAssets2 (71), ExportAssets (56), SymbolClass (76) | URL/count/name records; ImportAssets2 reserved bytes `1,0`; export count and ID/name pairs; character/class pairs | Reviewed: tags 57 and 71 have separate fixtures, and Adobe's SWF-8 retirement of tag 57 is landed (`src/movie_tags.cpp` skips it from SWF 8 up) and pinned by `import-assets-swf8-ignored-demo.swf` against `import-assets-demo.swf` at SWF 6; still open are the tag-57-below-SWF-5 / tag-71-below-SWF-8 window ends, which the dump gives no player behavior for, and ImportAssets2's reserved bytes, which are warned about rather than rejected |
 | DefineBinaryData (87) | UI16 ID, UI32 reserved, then all remaining bytes as binary data | Width verified against Adobe and Ruffle: fixed six-byte prefix and bounded tail; positive following-tag and truncated-header fixtures pass. Reserved-value validation remains open. |
 | DefineScalingGrid (78) | UI16 character ID followed by RECT | Reviewed at payload-boundary level; exact RECT consumption is tested. Character-reference semantics remain open. |
 | Metadata (77) | One null-terminated SWF STRING containing XML metadata | Reviewed at field-width/boundary level: unterminated strings and trailing tag payload bytes are rejected; the following tag remains aligned. `FileAttributes.HasMetadata` cross-tag consistency remains open. |

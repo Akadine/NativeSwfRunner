@@ -516,10 +516,20 @@ video_frame = tag(61, u16(80) + u16(0) + b'video-frame-payload')
     swf(movie(video_stream + video_frame + base + tag(1))))
 import_assets = tag(57, b'local-library.swf\0' + u16(1) +
                      u16(81) + b'ImportedShape\0')
+# Adobe caps tag 57 at SWF 7 and states Flash Player 8 or later ignores it
+# (swf-spec-19.txt:1489-1491, :1491 minimum/maximum SWF 5-7), so the demo that still
+# reaches the dictionary has to live in a SWF 5-7 file.
 (out/'import-assets-demo.swf').write_bytes(
-    swf(movie(import_assets + base + tag(1))))
+    swf(movie(import_assets + base + tag(1)), version=6))
+# The identical payload outside that range is skipped by its declared tag length:
+# the import dictionary stays empty and the later DefineShape3 stays aligned.
+(out/'import-assets-swf8-ignored-demo.swf').write_bytes(
+    swf(movie(import_assets + base + tag(1)), version=8))
 import_assets2 = tag(71, b'local-library.swf\0' + bytes([1, 0]) + u16(1) +
                      u16(81) + b'ImportedShape\0')
+# Tag 71 replaces tag 57 for SWF 8 and later (swf-spec-19.txt:1598, :1606 minimum SWF 8),
+# so the default SWF 13 header keeps it in force and its symbols still land in the
+# dictionary.
 (out/'import-assets2-demo.swf').write_bytes(
     swf(movie(import_assets2 + base + tag(1))))
 bad_import_assets2 = tag(71, b'local-library.swf\0' + bytes([1, 0, 1]))
