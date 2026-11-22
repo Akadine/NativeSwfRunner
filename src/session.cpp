@@ -732,9 +732,17 @@ void Session::open(const QString &path, bool compileNative) {
             }
         }
     }
+    // Adobe CLIPEVENTFLAGS (docs/swf-spec-19.txt:1336-1337 widths, :1342-1376 names
+    // printed high-to-low inside each byte) calls this load trio ClipEventLoad 0x01
+    // (:1349), ClipEventInitialize 0x200 (:1362) and ClipEventConstruct 0x40000
+    // (:1367); the 0x4000 mask this block used before those names are pinned is
+    // ClipEventRollOut, so a clip's on(rollout) handler used to run once at movie load
+    // while its on(initialize) handler never did. This trio still covers only the root
+    // movie's own placements; a clip instance created later (loaded level, dynamic
+    // attach) gets no initialize or construct yet.
     if (allowed && !dispatchClipActions(1u) && !movie->warnings.contains("Unsupported load ClipAction"))
         movie->warnings << "Unsupported load ClipAction";
-    if (allowed && !dispatchClipActions(0x4000u) && !movie->warnings.contains("Unsupported initialize ClipAction"))
+    if (allowed && !dispatchClipActions(0x200u) && !movie->warnings.contains("Unsupported initialize ClipAction"))
         movie->warnings << "Unsupported initialize ClipAction";
     if (allowed && !dispatchClipActions(0x40000u) && !movie->warnings.contains("Unsupported construct ClipAction"))
         movie->warnings << "Unsupported construct ClipAction";

@@ -7785,6 +7785,27 @@ int main(int argc, char **argv) {
         check(std::get_if<double>(&v6RollOverOnMoveIn) &&
                   std::get<double>(v6RollOverOnMoveIn) == 0.,
               "Moving inside an already-over clip fired its ClipEventRollOver handler");
+        s.open(dir + "/clip-event-swf6-init-on-load-demo.swf");
+        const auto v6InitAtLoad = s.avm1GlobalProperty("v6InitCount");
+        const auto v6RollOutAtLoad = s.avm1GlobalProperty("v6RollOutCount");
+        check(s.movie->swf.version == 6 && s.movie->clipActionSets.value(1).size() == 2,
+              "The SWF 6 initialize/rollout clip-event fixture was not parsed");
+        check(std::get_if<double>(&v6InitAtLoad) &&
+                  std::get<double>(v6InitAtLoad) == 1.,
+              "Movie load did not run the ClipEventInitialize handler");
+        check(std::get_if<double>(&v6RollOutAtLoad) &&
+                  std::get<double>(v6RollOutAtLoad) == 0.,
+              "Movie load ran a ClipEventRollOut handler");
+        s.resume();
+        s.enqueueInput({"mouse", 10, 10, true});
+        s.advance(0.0);
+        const auto v6InitAfterPress = s.avm1GlobalProperty("v6InitCount");
+        const auto v6RollOutAfterPress = s.avm1GlobalProperty("v6RollOutCount");
+        check(std::get_if<double>(&v6InitAfterPress) &&
+                  std::get<double>(v6InitAfterPress) == 1. &&
+                  std::get_if<double>(&v6RollOutAfterPress) &&
+                  std::get<double>(v6RollOutAfterPress) == 0.,
+              "A press edge re-ran the ClipEventInitialize handler or ran ClipEventRollOut");
         s.open(dir + "/button-input-event-demo.swf");
         check(s.playable && !s.paused && s.movie->buttonActionSets.value(23).size() == 1 &&
                   !s.movie->warnings.join(" ").contains("Button behavior is partially implemented"),

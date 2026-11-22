@@ -167,6 +167,23 @@ constructed.
   High Scores frame 273 shows the two bordered score fields. NativeSwfRunner
   now retains Border and renders the field bounds/colors; the synthetic
   `edit-text-border-demo.swf` checks those pixels without depending on the game.
+- Clip-event load-mask cross-check: Adobe's CLIPEVENTFLAGS table prints ClipEventLoad at
+  `docs/swf-spec-19.txt:1349`, ClipEventInitialize at `:1362` (between ClipEventData 0x100 at
+  `:1364` and ClipEventPress 0x400 at `:1360`) and ClipEventConstruct at `:1367`, which read bottom-up
+  as 0x01, 0x200 and 0x40000; the row at `:1352` in that same table is ClipEventRollOut 0x4000. The
+  pinned reference treats these three as placement-construction events, queuing a clip's INITIALIZE
+  handlers as `ActionType::Initialize` ("[MovieClip initialize]") and its CONSTRUCT handlers into
+  `ActionType::Construct` at `core/src/display_object/movie_clip.rs:2044-2062`. `Session::open`
+  (`src/session.cpp`) therefore now dispatches 1u / 0x200u / 0x40000u for the root placements instead
+  of 1u / 0x4000u / 0x40000u, and `clip-event-swf6-init-on-load-demo.swf` (SWF 6, AllEventFlags 0x4200,
+  ClipActionRecords at 0x0200 and 0x4000 on one sprite placement) pins the two observable halves: the
+  initialize handler runs exactly once at load — the trace pass shows `mask=1`, `mask=512` and
+  `mask=262144` with only 512 matching, and `_root.v6InitCount` reads 1 at open, after a tick and after
+  a press — while the rollout handler never runs at load. Gaps this cross-check leaves open: initialize
+  and construct still fire only for the root's own placements at load rather than per placement as the
+  reference does, and this engine runs the header DoAction after the load trio, so that DoAction zeroes
+  a counter the initialize handler has already bumped (the fixture leaves that counter un-zeroed and lets
+  AVM1's numeric coercion of an unset variable carry the bump instead).
 
 ## Dispatch inventory and review status
 
@@ -182,7 +199,7 @@ fixture.
 | End (0), ShowFrame (1), SetBackgroundColor (9) | empty payload; timeline frame delimiter; RGB | Reviewed |
 | FileAttributes (69) | exactly one UI32 flag field | Width reviewed; individual reserved/version flag semantics remain open. |
 | DefineShape/2/3/4 (2/22/32/83) | character ID, bounds; Shape4 edge bounds and fill-rule flag; fill/line arrays; bit-packed shape records | Open: remaining bit-level fields and reserved flags |
-| PlaceObject (4), PlaceObject2 (26), PlaceObject3 (70) | flags, depth, optional ID/class/matrix/CXFORM/ratio/name/clip depth; filters and advanced metadata; Clip Actions (CLIPEVENTFLAGS) | Open: PlaceObject3 implied class now fixed; PlaceFlagBits verified against Adobe's high-to-low table (`docs/swf-spec-19.txt:1012-1023`) — Move 0x01, Character 0x02, Matrix 0x04, ColorTransform 0x08, Ratio 0x10, Name 0x20, ClipDepth 0x40, ClipActions 0x80 — and the reader consumes the optional fields in the Adobe order of `:1025-1032`, so the remaining flag-combination cases (deprecated v7/v8 bits, PlaceObject3 extended flags) are the open part; Clip Actions payload width is now pinned to Adobe (`docs/swf-spec-19.txt:1032`/`:1336`: `PlaceFlagHasClipActions` is SWF 5 and later, CLIPEVENTFLAGS is 2 bytes through SWF 5 and 4 bytes from SWF 6, UI16 record terminator, tail bits reserved) and pointer clip-event hit-testing returns the whole placement chain inside-out with each placement answering once (`clip-event-nested-chain-demo.swf`, `clip-event-nested-chain-swf5-demo.swf`); Move+Matrix tween semantics remain open — and the reference engine reads no MoveType/CurveFactor byte for these tags (see the verification section below), so they must NOT be baked into parsed snapshots: two blend attempts were reverted after live leo56 regressions the route probes never showed (generator prop missing in the room, remote floating at the generator opening instead of the hub pad at Leo's feet); apply at display time only with a live-visible gate |
+| PlaceObject (4), PlaceObject2 (26), PlaceObject3 (70) | flags, depth, optional ID/class/matrix/CXFORM/ratio/name/clip depth; filters and advanced metadata; Clip Actions (CLIPEVENTFLAGS) | Open: PlaceObject3 implied class now fixed; PlaceFlagBits verified against Adobe's high-to-low table (`docs/swf-spec-19.txt:1012-1023`) — Move 0x01, Character 0x02, Matrix 0x04, ColorTransform 0x08, Ratio 0x10, Name 0x20, ClipDepth 0x40, ClipActions 0x80 — and the reader consumes the optional fields in the Adobe order of `:1025-1032`, so the remaining flag-combination cases (deprecated v7/v8 bits, PlaceObject3 extended flags) are the open part; Clip Actions payload width is now pinned to Adobe (`docs/swf-spec-19.txt:1032`/`:1336`: `PlaceFlagHasClipActions` is SWF 5 and later, CLIPEVENTFLAGS is 2 bytes through SWF 5 and 4 bytes from SWF 6, UI16 record terminator, tail bits reserved) and pointer clip-event hit-testing returns the whole placement chain inside-out with each placement answering once (`clip-event-nested-chain-demo.swf`, `clip-event-nested-chain-swf5-demo.swf`); the load trio in `Session::open` now matches the same table (ClipEventLoad 0x01 at `:1349`, ClipEventInitialize 0x200 at `:1362`, ClipEventConstruct 0x40000 at `:1367`, where the initialize mask used 0x4000, which `:1352` names ClipEventRollOut), and `clip-event-swf6-init-on-load-demo.swf` pins initialize firing once at load with rollout silent; Move+Matrix tween semantics remain open — and the reference engine reads no MoveType/CurveFactor byte for these tags (see the verification section below), so they must NOT be baked into parsed snapshots: two blend attempts were reverted after live leo56 regressions the route probes never showed (generator prop missing in the room, remote floating at the generator opening instead of the hub pad at Leo's feet); apply at display time only with a live-visible gate |
 | RemoveObject (5), RemoveObject2 (28) | ID+depth; depth | Reviewed |
 | DefineSprite (39) | character ID, declared frame count, nested tag stream | Reviewed |
 | JPEGTables (8), DefineBits/JPEG variants (6/21/35/90), DefineBitsLossless (20/36) | table bytes; ID and encoded image payload, alpha/deblock metadata; lossless bitmap header and zlib payload | Open: JPEG table reconstruction and codec-specific field boundaries; EOI/SOI recovery is covered |

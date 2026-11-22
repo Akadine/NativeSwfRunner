@@ -2483,6 +2483,27 @@ swf6_press_demo = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
                    tag(1) + tag(1))
 (out/'clip-event-swf6-flag-bits-demo.swf').write_bytes(
     swf(movie(swf6_press_demo, 2), version=6))
+# Adobe prints the load trio in the same CLIPEVENTFLAGS table (:1349 ClipEventLoad 0x01,
+# :1362 ClipEventInitialize 0x200, :1367 ClipEventConstruct 0x40000) and the local RuffleTrace
+# checkout (core/src/display_object/movie_clip.rs:2044-2062) queues a placement's INITIALIZE and
+# CONSTRUCT handlers when the clip is constructed. A placement that carries an on(initialize)
+# handler must run it once at movie load, and a placement whose only handler is ClipEventRollOut
+# (:1352, 0x4000) must stay silent until the pointer actually leaves it.
+swf6_init_records = (u16(0) + u32(0x4200) +
+                     clip_action_record(0x0200, clip_bump('v6InitCount')) +
+                     clip_action_record(0x4000, clip_bump('v6RollOutCount')) + u32(0))
+# Only the rollout counter is pre-set. AVM1 coerces an unset variable to 0 in an add, so
+# the initialize handler defines v6InitCount itself, and reading it as a number therefore
+# proves the handler ran exactly once without the header DoAction masking the bump: this
+# engine runs that DoAction after the load trio, so zeroing v6InitCount here would erase
+# the evidence the moment the handler fired.
+swf6_init_zero = (clip_zero('v6RollOutCount') + bytes([0]))
+swf6_init_demo = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
+                  tag(12, swf6_init_zero) +
+                  tag(26, bytes([0x82]) + u16(1) + u16(1) + swf6_init_records) +
+                  tag(1) + tag(1))
+(out/'clip-event-swf6-init-on-load-demo.swf').write_bytes(
+    swf(movie(swf6_init_demo, 2), version=6))
 # DefineButton2 mouse-down action: a placed hit-state record receives the press.
 button_input_demo = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
                      button2_tag(23, button2_state_record[:-1], [(0x0004, bytes([4, 0]))]) +
