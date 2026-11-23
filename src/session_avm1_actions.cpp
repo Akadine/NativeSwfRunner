@@ -756,11 +756,15 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             // so consult the active placed children before failing the path.
             for (size_t i = 0; i < current->childCount(); ++i) {
                 const auto child = current->childAt(i);
-                if (child && avmTruthy(child->get("__timelinePlaced")) &&
-                    (avmString(child->get("__timelineInstanceName")) == name ||
+                if (!child)
+                    continue;
+                const auto placedName = avmString(child->get("__timelineInstanceName"));
+                const auto handleName = avmString(child->get("__timelineInstanceHandle"));
+                if (avmTruthy(child->get("__timelinePlaced")) &&
+                    (placedName == name || handleName == name ||
                      (legacyCaseInsensitiveTargets &&
-                      avmString(child->get("__timelineInstanceName")).compare(
-                          name, Qt::CaseInsensitive) == 0))) {
+                      (placedName.compare(name, Qt::CaseInsensitive) == 0 ||
+                       handleName.compare(name, Qt::CaseInsensitive) == 0)))) {
                     current = child;
                     return true;
                 }

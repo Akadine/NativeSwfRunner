@@ -181,6 +181,9 @@ class Session {
     AvmObjectPtr avm1ExecutionTarget;
     QHash<QString, AvmObjectPtr> avm1TimelineInstances;
     QSet<QString> avm1InstanceNames;
+    /// Player-wide counter behind the `instanceN` handle an unnamed movie-clip placement gets, so
+    /// an unnamed level still answers a target path and keeps its own debug-state path.
+    unsigned avm1InstanceCounter = 1;
     AvmObjectPtr avm1KeyObject;
     AvmObjectPtr avm1MathObject;
     QString avm1TargetPath = QStringLiteral("_root");

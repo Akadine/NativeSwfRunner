@@ -6090,6 +6090,82 @@ int main(int argc, char **argv) {
         check(duplicateNameFrame.pixelColor(20, 20) == QColor(40, 200, 40) &&
                   duplicateNameFrame.pixelColor(220, 120) == QColor(55, 201, 235),
                   "AVM1 duplicate-name SetTarget moved the wrong `a` placement on the display list");
+        // A placement authored without a Name string is still the context its own actions run
+        // in, so the parent hop out of it lands on the timeline that placed it: Adobe names the
+        // hop itself (`docs/swf-spec-19.txt:5598`, "`../` targets the main file from SpriteA")
+        // and the Name string is only what makes a placement reachable from outside it
+        // (`docs/swf-spec-19.txt:927`, `:5574-5576`). leo56's root places such an unnamed
+        // container -- the reference names it `_level0.instance3` -- and that container's frame-1
+        // actions hop out with SetTarget "../" before their seek, where our runtime had answered
+        // `resolved=undefined character=0`. Two nested unnamed levels separate the instance model
+        // from a flattened context model that gets one hop right by accident, so the seek must
+        // move the MIDDLE timeline to frame 2 while the root keeps frame 1.
+        s.open(dir + "/avm1-unnamed-parent-hop-demo.swf");
+        const auto parentHopRootValue = s.avm1GlobalProperty("_root");
+        const auto parentHopRoot = std::get_if<nsr::AvmObjectPtr>(&parentHopRootValue);
+        const auto parentHopRootFrame = parentHopRoot && *parentHopRoot
+                                           ? (*parentHopRoot)->get("currentFrame")
+                                           : nsr::AvmValue(std::monostate{});
+        const auto parentHopOuter = parentHopRoot && *parentHopRoot
+                                       ? (*parentHopRoot)->childAt(0)
+                                       : nsr::AvmObjectPtr{};
+        const auto parentHopOuterFrame = parentHopOuter
+                                            ? parentHopOuter->get("currentFrame")
+                                            : nsr::AvmValue(std::monostate{});
+        const auto parentHopInner = parentHopOuter ? parentHopOuter->childAt(0)
+                                                   : nsr::AvmObjectPtr{};
+        const auto parentHopInnerFrame = parentHopInner
+                                            ? parentHopInner->get("currentFrame")
+                                            : nsr::AvmValue(std::monostate{});
+        check(parentHopOuter && nsr::avmTruthy(parentHopOuter->get("playing")) &&
+                  nsr::avmNumber(parentHopOuterFrame) == 2.,
+                  ("AVM1 SetTarget ../ from a nested unnamed placement left its parent timeline at " +
+                   std::to_string(nsr::avmNumber(parentHopOuterFrame))).c_str());
+        check(std::get_if<double>(&parentHopRootFrame) &&
+                  std::get<double>(parentHopRootFrame) == 1.,
+                  ("AVM1 the unnamed-placement parent hop moved the stage root to " +
+                   std::to_string(nsr::avmNumber(parentHopRootFrame))).c_str());
+        check(parentHopInner && nsr::avmNumber(parentHopInnerFrame) == 1.,
+                  ("AVM1 the unnamed-placement parent hop moved the executing timeline to " +
+                   std::to_string(nsr::avmNumber(parentHopInnerFrame))).c_str());
+        // An unnamed placement has to carry a handle its own timeline can be reached by, or a
+        // `SetTarget` into that level has nothing to resolve: the reference assigns an
+        // `instanceN` name from a player-wide counter to every unnamed display object
+        // (`../RuffleTrace/core/src/display_object.rs:2818-2824`, `set_default_instance_name`)
+        // and leo56's game container is reached that way (`_level0.instance3`), which is why
+        // the reference seeks that container's playhead at load while our runtime had no name
+        // for it at all. Adobe states only the authored-name half of the rule
+        // (`docs/swf-spec-19.txt:927`, `:5574-5576`), so the handle is the compatibility
+        // target; NSR numbers the movie-clip instances it binds in authored placement order,
+        // so the root's own actions reach the first unnamed clip by that name and move it to
+        // frame 2 while the second unnamed clip and the root stay on their authored frames.
+        s.open(dir + "/avm1-unnamed-instance-handle-demo.swf");
+        const auto handleRootValue = s.avm1GlobalProperty("_root");
+        const auto handleRoot = std::get_if<nsr::AvmObjectPtr>(&handleRootValue);
+        const auto handleFirstClip = handleRoot && *handleRoot
+                                        ? (*handleRoot)->childAt(0)
+                                        : nsr::AvmObjectPtr{};
+        const auto handleSecondClip = handleRoot && *handleRoot
+                                         ? (*handleRoot)->childAt(1)
+                                         : nsr::AvmObjectPtr{};
+        const auto handleFirstFrame = handleFirstClip ? handleFirstClip->get("currentFrame")
+                                                     : nsr::AvmValue(std::monostate{});
+        const auto handleSecondFrame = handleSecondClip ? handleSecondClip->get("currentFrame")
+                                                       : nsr::AvmValue(std::monostate{});
+        const auto handleRootFrame = handleRoot && *handleRoot
+                                        ? (*handleRoot)->get("currentFrame")
+                                        : nsr::AvmValue(std::monostate{});
+        check(handleFirstClip && nsr::avmTruthy(handleFirstClip->get("playing")) &&
+                  nsr::avmNumber(handleFirstFrame) == 2.,
+                  ("AVM1 SetTarget instance1 left the unnamed placement at " +
+                   std::to_string(nsr::avmNumber(handleFirstFrame))).c_str());
+        check(handleSecondClip && nsr::avmNumber(handleSecondFrame) == 1.,
+              ("AVM1 the unnamed instance handle seek also moved the second unnamed clip to " +
+               std::to_string(nsr::avmNumber(handleSecondFrame))).c_str());
+        check(std::get_if<double>(&handleRootFrame) &&
+                  std::get<double>(handleRootFrame) == 1.,
+              ("AVM1 SetTarget instance1 moved the root timeline to " +
+               std::to_string(nsr::avmNumber(handleRootFrame))).c_str());
         s.open(dir + "/avm1-stopped-root-child-clock-demo.swf");
         const auto childFrameOne = s.renderFrame({650, 550});
         const auto stoppedRenderRevision = s.renderRevision;

@@ -628,6 +628,7 @@ void Session::open(const QString &path, bool compileNative) {
     avm1ExecutionTarget.reset();
     avm1TimelineInstances.clear();
     avm1InstanceNames.clear();
+    avm1InstanceCounter = 1;
     avm1Globals.insert(QStringLiteral("ACTIVATED"), true);
     avm1Root = std::make_shared<AvmObject>();
     avm1Root->set("currentFrame", 1.);
@@ -662,19 +663,36 @@ void Session::open(const QString &path, bool compileNative) {
                     auto child = avm1TimelineInstances.value(key);
                     if (!child) {
                         child = std::make_shared<AvmObject>();
+                        // An unnamed movie-clip placement still needs a handle, because a target
+                        // path into that level and that level's own debug-state path both answer
+                        // through a name. The handle stays separate from `__timelineInstanceName`,
+                        // which is the authored identity the placement lifetime matches on, so an
+                        // unnamed placement keeps matching its authored placement while still
+                        // answering `instanceN`. The reference names one `instanceN` from a
+                        // player-wide counter for every unnamed display object
+                        // (`../RuffleTrace/core/src/display_object.rs:2818-2824`); NSR numbers the
+                        // movie-clip instances it binds, and the numbering difference is recorded
+                        // in docs/AVM1_AVM2.md.
+                        const auto instanceHandle = placement.instanceName.isEmpty()
+                                                        ? (movie->sprites.contains(placement.id)
+                                                              ? QStringLiteral("instance%1")
+                                                                    .arg(avm1InstanceCounter++)
+                                                              : QString())
+                                                        : placement.instanceName;
                         child->set("characterId", double(placement.id));
                         child->set("__timelineOwner", double(ownerId));
                         child->set("__timelinePlaced", false);
                         child->set("__timelineInstanceName", placement.instanceName);
+                        child->set("__timelineInstanceHandle", instanceHandle);
                         child->set("__timelineInstanceKey", key);
                         child->set("__timelineParentInstanceKey", parentKey);
                         const auto targetPath = parent == avm1Root
                                                     ? QStringLiteral("_root")
                                                     : avmString(parent->get("__timelineTargetPath"));
                         child->set("__timelineTargetPath",
-                                   placement.instanceName.isEmpty()
+                                   instanceHandle.isEmpty()
                                        ? targetPath
-                                       : targetPath + QLatin1Char('.') + placement.instanceName);
+                                       : targetPath + QLatin1Char('.') + instanceHandle);
                         initializeTimelineProperties(child, parentWorld * placement.matrix,
                                                      placement.alpha, placement.visible);
                         child->set("name", placement.instanceName);
@@ -1189,7 +1207,11 @@ QByteArray Session::debugStateDigest() const {
     instanceKeys.sort();
     for (const auto &key : instanceKeys) {
         const auto instance = avm1TimelineInstances.value(key);
-        if (!instance || avmString(instance->get("__timelineInstanceName")).isEmpty())
+        // A placement is reportable when a target path can reach it: either it carries
+        // the authored name or it is an unnamed movie clip holding an `instanceN` handle.
+        if (!instance ||
+            (avmString(instance->get("__timelineInstanceName")).isEmpty() &&
+             avmString(instance->get("__timelineInstanceHandle")).isEmpty()))
             continue;
         hash.addData(key.toUtf8());
         hash.addData(instance->debugScalarDigest());
@@ -1231,7 +1253,11 @@ QJsonObject Session::debugScalarState() const {
     int namedInstanceCount = 0;
     for (const auto &key : instanceKeys) {
         const auto instance = avm1TimelineInstances.value(key);
-        if (!instance || avmString(instance->get("__timelineInstanceName")).isEmpty())
+        // A placement is reportable when a target path can reach it: either it carries
+        // the authored name or it is an unnamed movie clip holding an `instanceN` handle.
+        if (!instance ||
+            (avmString(instance->get("__timelineInstanceName")).isEmpty() &&
+             avmString(instance->get("__timelineInstanceHandle")).isEmpty()))
             continue;
         if (namedInstanceCount++ >= 128)
             break;

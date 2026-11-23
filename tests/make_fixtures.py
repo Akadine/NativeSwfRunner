@@ -1711,6 +1711,65 @@ seek_duplicate_tags = (tag(9, bytes([0, 0, 0])) +
                        tag(1) + tag(1))
 (out/'avm1-duplicate-name-unnamed-container-demo.swf').write_bytes(
     swf(movie(seek_duplicate_tags, frames=2), version=6))
+# A placement that carries no Name string is still the context its own actions run in, so the
+# parent hop out of it reaches the timeline that placed it: Adobe's sprite-name table
+# (`docs/swf-spec-19.txt:5598`) reads `../` as "targets the main file from SpriteA", while the
+# Name string is only what lets a placement be TARGETED from outside it
+# (`docs/swf-spec-19.txt:927`, `:5574-5576`). leo56's root places such an unnamed container --
+# the reference names it `_level0.instance3` -- and that container's frame-1 actions hop back
+# out with SetTarget "../" before seeking another placement, where our runtime had answered
+# `resolved=undefined character=0`. The hop therefore has to land on the timeline that placed
+# the executing one by instance rather than by name, and the answer is asserted two levels down:
+# the innermost unnamed container hops out of the unnamed container that placed it, so the MIDDLE
+# timeline takes the GotoFrame seek to frame 2 while the root keeps its authored frame 1 and the
+# inner container stays put -- a flattened context model gets that first level right by accident.
+unnamed_hop_actions = (avm1_long_action(0x8b, b'../\0') + avm1_long_action(0x81, u16(1)) +
+                       bytes([0x06, 0]))
+# The innermost unnamed container hops out of the unnamed container that placed it, so the
+# seek has to land on the MIDDLE timeline: one hop from the root would be the same answer a
+# flattened context model gives by accident, two levels of unnamed placement are what tell
+# the instance model and the flattened one apart.
+unnamed_hop_inner = tag(39, u16(93) + u16(1) + tag(12, unnamed_hop_actions) + tag(1) + tag(0))
+unnamed_hop_outer = (tag(39, u16(92) + u16(3) +
+                     tag(26, bytes([6]) + u16(1) + u16(93) + matrix(0, 0)) +
+                     tag(1) + tag(1) + tag(1) + tag(0)))
+unnamed_hop_tags = (tag(9, bytes([0, 0, 0])) +
+                    tag(32, square(blue=235, shape_id=1)) +
+                    tag(32, square(red=240, green=40, blue=40, shape_id=2)) +
+                    tag(32, square(red=40, green=200, blue=40, shape_id=3)) +
+                    unnamed_hop_inner + unnamed_hop_outer +
+                    tag(26, bytes([6]) + u16(1) + u16(92) + matrix(0, 0)) +
+                    tag(1) + tag(1) + tag(1) + tag(1))
+(out/'avm1-unnamed-parent-hop-demo.swf').write_bytes(
+    swf(movie(unnamed_hop_tags, frames=4), version=6))
+# An unnamed movie-clip placement still needs a handle its timeline can be reached by, which is
+# what lets a `_root.instanceN` path and a SetTarget into an unnamed level resolve at all: the
+# reference names one from a player-wide counter (`../RuffleTrace/core/src/display_object.rs:2818-2824`,
+# `set_default_instance_name`), while Adobe states only that a placement is targetable through its
+# PlaceObject2 Name string (`docs/swf-spec-19.txt:927`, `:5574-5576`) and says nothing about the
+# unnamed case -- leo56's game container is exactly that case, the reference calling it
+# `_level0.instance3`. The handle is therefore the compatibility target rather than Adobe canon,
+# and NSR numbers the movie-clip instances it binds in authored placement order: the root's own
+# actions reach the FIRST unnamed clip by name and take its GotoFrame seek to frame 2, while the
+# second unnamed clip and the root keep their authored frames.
+handle_frames = (tag(26, bytes([6]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) +
+                 tag(28, u16(1)) + tag(26, bytes([6]) + u16(1) + u16(2) + matrix(0, 0)) + tag(1) +
+                 tag(26, bytes([6]) + u16(1) + u16(3) + matrix(0, 0)) + tag(1))
+unnamed_handle_first_sprite = tag(39, u16(92) + u16(3) + handle_frames + tag(0))
+unnamed_handle_second_sprite = tag(39, u16(93) + u16(3) + handle_frames + tag(0))
+unnamed_handle_actions = (avm1_long_action(0x8b, b'instance1\0') + avm1_long_action(0x81, u16(1)) +
+                          bytes([0x06, 0]) + avm1_long_action(0x8b, b'/\0') + bytes([0]))
+unnamed_handle_tags = (tag(9, bytes([0, 0, 0])) +
+                       tag(32, square(blue=235, shape_id=1)) +
+                       tag(32, square(red=240, green=40, blue=40, shape_id=2)) +
+                       tag(32, square(red=40, green=200, blue=40, shape_id=3)) +
+                       unnamed_handle_first_sprite + unnamed_handle_second_sprite +
+                       tag(26, bytes([6]) + u16(1) + u16(92) + matrix(0, 0)) +
+                       tag(26, bytes([6]) + u16(2) + u16(93) + matrix(4000, 2000)) +
+                       tag(12, unnamed_handle_actions) +
+                       tag(1) + tag(1) + tag(1) + tag(1))
+(out/'avm1-unnamed-instance-handle-demo.swf').write_bytes(
+    swf(movie(unnamed_handle_tags, frames=4), version=6))
 # GetTime has no encoded payload and exposes monotonic elapsed player time.
 avm1_get_time_actions = avm1_long_action(0x96, b'\0elapsed\0') + bytes([0x34, 0x1d, 0])
 (out/'avm1-get-time-demo.swf').write_bytes(
