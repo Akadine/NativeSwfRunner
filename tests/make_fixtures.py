@@ -1646,6 +1646,29 @@ avm1_child_goto_frame_sprite = (
 (out/'avm1-child-goto-frame-demo.swf').write_bytes(
     swf(movie(tag(39, avm1_child_goto_frame_sprite) + tag(12, bytes([0x07, 0])) +
               tag(26, bytes([6]) + u16(1) + u16(92) + matrix(0, 0)) + tag(1)), version=6))
+# ActionSetTarget sends subsequent timeline actions to a named object, so a root
+# action list that sets a placed child as target and then runs ActionGotoFrame moves
+# that child's own playhead — the root playhead stays where its frame authored it.
+# The seek also has to land on the placement made in the same frame, which is the
+# load-time ordering leo56's container uses before its first tick.
+set_target_seek_sprite = (u16(96) + u16(4) +
+    tag(26, bytes([6]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) +
+    tag(28, u16(1)) + tag(26, bytes([6]) + u16(1) + u16(2) + matrix(0, 0)) + tag(1) +
+    tag(28, u16(2)) + tag(26, bytes([6]) + u16(1) + u16(3) + matrix(0, 0)) + tag(1) +
+    tag(28, u16(3)) + tag(1) + tag(0))
+set_target_seek_actions = (avm1_long_action(0x8b, b'seek\0') +
+                           avm1_long_action(0x81, u16(2)) + bytes([0x06]) +
+                           avm1_long_action(0x8b, b'/\0') + bytes([0]))
+set_target_seek_tags = (tag(9, bytes([0, 0, 0])) +
+                        tag(32, square(blue=235, shape_id=1)) +
+                        tag(32, square(red=240, green=40, blue=40, shape_id=2)) +
+                        tag(32, square(red=40, green=200, blue=40, shape_id=3)) +
+                        tag(39, set_target_seek_sprite) +
+                        tag(26, bytes([0x26]) + u16(1) + u16(96) + matrix(0, 0) +
+                            b'seek\0') +
+                        tag(12, set_target_seek_actions) + tag(1) + tag(1) + tag(1) + tag(1))
+(out/'avm1-set-target-child-goto-frame-demo.swf').write_bytes(
+    swf(movie(set_target_seek_tags, frames=4), version=6))
 # GetTime has no encoded payload and exposes monotonic elapsed player time.
 avm1_get_time_actions = avm1_long_action(0x96, b'\0elapsed\0') + bytes([0x34, 0x1d, 0])
 (out/'avm1-get-time-demo.swf').write_bytes(

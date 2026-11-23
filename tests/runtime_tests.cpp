@@ -6007,6 +6007,27 @@ int main(int argc, char **argv) {
                   nsr::avmNumber(gotoFrameCurrent) == 2. &&
                   !nsr::avmTruthy(gotoFrameChild->get("playing")),
               gotoFrameDescription.c_str());
+        // ActionSetTarget then ActionGotoFrame must move the named child's playhead, not the
+        // root's: the root stays on its authored load frame while the placed child takes the
+        // zero-based seek, which is the load-time ordering a container uses before its first tick.
+        s.open(dir + "/avm1-set-target-child-goto-frame-demo.swf");
+        const auto seekRootValue = s.avm1GlobalProperty("_root");
+        const auto seekRoot = std::get_if<nsr::AvmObjectPtr>(&seekRootValue);
+        const auto seekChildValue = seekRoot && *seekRoot
+                                        ? (*seekRoot)->get("seek")
+                                        : nsr::AvmValue(std::monostate{});
+        const auto seekChild = std::get_if<nsr::AvmObjectPtr>(&seekChildValue);
+        const auto seekRootFrame = seekRoot && *seekRoot
+                                       ? (*seekRoot)->get("currentFrame")
+                                       : nsr::AvmValue(std::monostate{});
+        const auto seekChildFrame = seekChild && *seekChild
+                                        ? (*seekChild)->get("currentFrame")
+                                        : nsr::AvmValue(std::monostate{});
+        check(s.playable && seekChild && *seekChild &&
+                  nsr::avmNumber(seekChildFrame) == 3. &&
+                  std::get_if<double>(&seekRootFrame) &&
+                  std::get<double>(seekRootFrame) == 1.,
+              "AVM1 SetTarget plus GotoFrame moved the root instead of the named child");
         s.open(dir + "/avm1-stopped-root-child-clock-demo.swf");
         const auto childFrameOne = s.renderFrame({650, 550});
         const auto stoppedRenderRevision = s.renderRevision;
