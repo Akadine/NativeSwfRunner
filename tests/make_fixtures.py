@@ -1685,6 +1685,32 @@ set_target_early_actions_seek_tags = (tag(9, bytes([0, 0, 0])) +
                             b'seek\0') + tag(1) + tag(1) + tag(1) + tag(1))
 (out/'avm1-set-target-place-order-demo.swf').write_bytes(
     swf(movie(set_target_early_actions_seek_tags, frames=4), version=6))
+# SetTarget resolves a name against the executing timeline's own placements, so a name that
+# exists at two levels selects the sibling and not the same-named clip further up: the stage
+# root's `a` and an unnamed container's `a` are different targets. leo56's root places such
+# an unnamed container (the reference calls it `_level0.instance3`) whose actions seek its own
+# `a`, while the native side flattens the unnamed level out of the path and loses that seek.
+seek_frames = (tag(26, bytes([6]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) +
+               tag(28, u16(1)) + tag(26, bytes([6]) + u16(1) + u16(2) + matrix(0, 0)) + tag(1) +
+               tag(28, u16(2)) + tag(26, bytes([6]) + u16(1) + u16(3) + matrix(0, 0)) + tag(1))
+seek_stage_a = tag(39, u16(91) + u16(3) + seek_frames + tag(0))
+seek_child_a = tag(39, u16(94) + u16(3) + seek_frames + tag(0))
+seek_container_actions = (avm1_long_action(0x8b, b'a\0') + avm1_long_action(0x81, u16(2)) +
+                          bytes([0x06, 0]))
+seek_container = tag(39, u16(92) + u16(1) +
+                     tag(26, bytes([0x26]) + u16(1) + u16(94) + matrix(0, 0) + b'a\0') +
+                     tag(12, seek_container_actions) + tag(1) + tag(0))
+seek_duplicate_tags = (tag(9, bytes([0, 0, 0])) +
+                       tag(32, square(blue=235, shape_id=1)) +
+                       tag(32, square(red=240, green=40, blue=40, shape_id=2)) +
+                       tag(32, square(red=40, green=200, blue=40, shape_id=3)) +
+                       seek_stage_a + seek_child_a + seek_container +
+                       tag(26, bytes([0x26]) + u16(1) + u16(91) + matrix(4000, 2000) +
+                            b'a\0') +
+                       tag(26, bytes([6]) + u16(2) + u16(92) + matrix(0, 0)) +
+                       tag(1) + tag(1))
+(out/'avm1-duplicate-name-unnamed-container-demo.swf').write_bytes(
+    swf(movie(seek_duplicate_tags, frames=2), version=6))
 # GetTime has no encoded payload and exposes monotonic elapsed player time.
 avm1_get_time_actions = avm1_long_action(0x96, b'\0elapsed\0') + bytes([0x34, 0x1d, 0])
 (out/'avm1-get-time-demo.swf').write_bytes(

@@ -6049,6 +6049,47 @@ int main(int argc, char **argv) {
                   std::get_if<double>(&orderSeekRootFrame) &&
                   std::get<double>(orderSeekRootFrame) == 1.,
               "AVM1 actions authored before the placement in the same frame lost the SetTarget seek");
+        // A bare SetTarget name resolves inside the executing clip's own context, not by the
+        // nearest match further up: Adobe's sprite-name table (`docs/swf-spec-19.txt:5597-5602`)
+        // reads `Bert` as SpriteA1 seen "from SpriteA" while `/Jack/Bert` is the absolute path
+        // from the main file, and PlaceObject2's optional Name string is what makes a placement
+        // reachable for SetTarget at all (`docs/swf-spec-19.txt:927`, `:5574-5576`). So a name
+        // authored at two levels is two different targets: the unnamed container's own `a`
+        // (character 94) takes this frame's GotoFrame seek, the main file's `a` (character 91)
+        // keeps its authored frame. That unnamed level is exactly what leo56 authors, and the
+        // reference names it `_level0.instance3` so the seek and the `../` hop resolve.
+        s.open(dir + "/avm1-duplicate-name-unnamed-container-demo.swf");
+        const auto duplicateNameRootValue = s.avm1GlobalProperty("_root");
+        const auto duplicateNameRoot = std::get_if<nsr::AvmObjectPtr>(&duplicateNameRootValue);
+        const auto duplicateNameStageAValue = duplicateNameRoot && *duplicateNameRoot
+                                                 ? (*duplicateNameRoot)->get("a")
+                                                 : nsr::AvmValue(std::monostate{});
+        const auto duplicateNameStageA = std::get_if<nsr::AvmObjectPtr>(&duplicateNameStageAValue);
+        const auto duplicateNameContainer = duplicateNameRoot && *duplicateNameRoot
+                                               ? (*duplicateNameRoot)->childAt(1)
+                                               : nsr::AvmObjectPtr{};
+        const auto duplicateNameChildA = duplicateNameContainer
+                                            ? duplicateNameContainer->childAt(0)
+                                            : nsr::AvmObjectPtr{};
+        const auto duplicateNameStageFrame = duplicateNameStageA && *duplicateNameStageA
+                                                ? (*duplicateNameStageA)->get("currentFrame")
+                                                : nsr::AvmValue(std::monostate{});
+        const auto duplicateNameChildFrame = duplicateNameChildA
+                                                ? duplicateNameChildA->get("currentFrame")
+                                                : nsr::AvmValue(std::monostate{});
+        check(s.playable && duplicateNameChildA &&
+                  nsr::avmNumber(duplicateNameChildFrame) == 3.,
+                  "AVM1 SetTarget inside an unnamed container left the container's own sibling unseeked");
+        check(duplicateNameStageA && *duplicateNameStageA &&
+                  nsr::avmNumber(duplicateNameStageFrame) == 1.,
+                  "AVM1 SetTarget inside an unnamed container seeked the same-named clip further up");
+        // The two `a` squares render apart on the stage, so the display list itself answers which
+        // placement the seek moved: the container's square at the origin is green (frame 3) and
+        // the main file's square at 200,100 px stays blue (frame 1).
+        const auto duplicateNameFrame = s.renderFrame({650, 550});
+        check(duplicateNameFrame.pixelColor(20, 20) == QColor(40, 200, 40) &&
+                  duplicateNameFrame.pixelColor(220, 120) == QColor(55, 201, 235),
+                  "AVM1 duplicate-name SetTarget moved the wrong `a` placement on the display list");
         s.open(dir + "/avm1-stopped-root-child-clock-demo.swf");
         const auto childFrameOne = s.renderFrame({650, 550});
         const auto stoppedRenderRevision = s.renderRevision;
