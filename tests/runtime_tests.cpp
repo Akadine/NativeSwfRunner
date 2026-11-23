@@ -6028,6 +6028,27 @@ int main(int argc, char **argv) {
                   std::get_if<double>(&seekRootFrame) &&
                   std::get<double>(seekRootFrame) == 1.,
               "AVM1 SetTarget plus GotoFrame moved the root instead of the named child");
+        // Authored order inside the frame must not change what runs: the same action list
+        // written before the placement still executes at that frame's ShowFrame tag, after
+        // the placement exists, so the named child keeps the same seek result.
+        s.open(dir + "/avm1-set-target-place-order-demo.swf");
+        const auto orderSeekRootValue = s.avm1GlobalProperty("_root");
+        const auto orderSeekRoot = std::get_if<nsr::AvmObjectPtr>(&orderSeekRootValue);
+        const auto orderSeekChildValue = orderSeekRoot && *orderSeekRoot
+                                             ? (*orderSeekRoot)->get("seek")
+                                             : nsr::AvmValue(std::monostate{});
+        const auto orderSeekChild = std::get_if<nsr::AvmObjectPtr>(&orderSeekChildValue);
+        const auto orderSeekChildFrame = orderSeekChild && *orderSeekChild
+                                             ? (*orderSeekChild)->get("currentFrame")
+                                             : nsr::AvmValue(std::monostate{});
+        const auto orderSeekRootFrame = orderSeekRoot && *orderSeekRoot
+                                            ? (*orderSeekRoot)->get("currentFrame")
+                                            : nsr::AvmValue(std::monostate{});
+        check(s.playable && orderSeekChild && *orderSeekChild &&
+                  nsr::avmNumber(orderSeekChildFrame) == 3. &&
+                  std::get_if<double>(&orderSeekRootFrame) &&
+                  std::get<double>(orderSeekRootFrame) == 1.,
+              "AVM1 actions authored before the placement in the same frame lost the SetTarget seek");
         s.open(dir + "/avm1-stopped-root-child-clock-demo.swf");
         const auto childFrameOne = s.renderFrame({650, 550});
         const auto stoppedRenderRevision = s.renderRevision;

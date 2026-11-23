@@ -1669,6 +1669,22 @@ set_target_seek_tags = (tag(9, bytes([0, 0, 0])) +
                         tag(12, set_target_seek_actions) + tag(1) + tag(1) + tag(1) + tag(1))
 (out/'avm1-set-target-child-goto-frame-demo.swf').write_bytes(
     swf(movie(set_target_seek_tags, frames=4), version=6))
+# Frame content is not execution order: an action list authored BEFORE the placement in
+# the same frame still runs on that frame's ShowFrame tag (`docs/swf-spec-19.txt:1757-1759`
+# "The list is executed on a ShowFrame tag", DoAction at `:1770-1772` "performed when the
+# ShowFrame tag is encountered, regardless of where in the frame the DoAction tag appears"),
+# so the seek still finds the named child the frame places. leo56's container authors its
+# frame-1 actions before the placement, which is why the order matters for that title.
+set_target_early_actions_seek_tags = (tag(9, bytes([0, 0, 0])) +
+                        tag(32, square(blue=235, shape_id=1)) +
+                        tag(32, square(red=240, green=40, blue=40, shape_id=2)) +
+                        tag(32, square(red=40, green=200, blue=40, shape_id=3)) +
+                        tag(39, set_target_seek_sprite) +
+                        tag(12, set_target_seek_actions) +
+                        tag(26, bytes([0x26]) + u16(1) + u16(96) + matrix(0, 0) +
+                            b'seek\0') + tag(1) + tag(1) + tag(1) + tag(1))
+(out/'avm1-set-target-place-order-demo.swf').write_bytes(
+    swf(movie(set_target_early_actions_seek_tags, frames=4), version=6))
 # GetTime has no encoded payload and exposes monotonic elapsed player time.
 avm1_get_time_actions = avm1_long_action(0x96, b'\0elapsed\0') + bytes([0x34, 0x1d, 0])
 (out/'avm1-get-time-demo.swf').write_bytes(
