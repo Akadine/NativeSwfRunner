@@ -6098,6 +6098,24 @@ int main(int argc, char **argv) {
         check(duplicateNameFrame.pixelColor(20, 20) == QColor(40, 200, 40) &&
                   duplicateNameFrame.pixelColor(220, 120) == QColor(55, 201, 235),
                   "AVM1 duplicate-name SetTarget moved the wrong `a` placement on the display list");
+        // Same-named siblings must not collapse onto one debug-state key: the root places two
+        // clips both named `twin` (depth 1 = character 91, depth 5 = character 92), so the
+        // widened `path#depth` key answers each placement on its own -- placement depths are
+        // unique among siblings -- while the collapsed path key answers the LOWEST-depth one,
+        // the placement the reference's `child_by_name` resolves to
+        // (`../RuffleTrace/core/src/display_object/container.rs:841-869`). leo56's container 234
+        // authors `a` at three depths, and last-writer-wins on the shared `_root.instance3.a`
+        // key hid which placement the duel was reading.
+        s.open(dir + "/avm1-duplicate-name-depth-keys-demo.swf");
+        s.advance(2. / (s.movie->swf.fps * s.speed));
+        const auto depthKeyState = s.debugScalarState();
+        check(depthKeyState.value(QStringLiteral("avm1.clip._root.twin#1.characterId")).toDouble() == 91. &&
+                  depthKeyState.value(QStringLiteral("avm1.clip._root.twin#5.characterId")).toDouble() == 92. &&
+                  depthKeyState.value(QStringLiteral("avm1.clip._root.twin.characterId")).toDouble() == 91. &&
+                  depthKeyState.value(QStringLiteral("avm1.clip._root.twin#1.@1.characterId")).toDouble() == 1. &&
+                  depthKeyState.contains(QStringLiteral("avm1.clip._root.twin#1.depth")) &&
+                  depthKeyState.contains(QStringLiteral("avm1.clip._root.twin#5.depth")),
+                  "AVM1 same-named placements collapsed onto one debug-state key instead of answering name#depth keys");
         // A placement authored without a Name string is still the context its own actions run
         // in, so the parent hop out of it lands on the timeline that placed it: Adobe names the
         // hop itself (`docs/swf-spec-19.txt:5598`, "`../` targets the main file from SpriteA")

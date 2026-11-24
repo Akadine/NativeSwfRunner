@@ -736,6 +736,19 @@ void Session::open(const QString &path, bool compileNative) {
                                    instanceHandle.isEmpty()
                                        ? targetPath
                                        : targetPath + QLatin1Char('.') + instanceHandle);
+                        // The widened debug key's segment: a named placement carries its handle
+                        // plus the placement depth (unique among siblings), a nameless one
+                        // carries only `@depth`, so a nameless child never shares a key with
+                        // the parent it collapses onto under the target-path rule.
+                        const auto bindUniquePath = parent == avm1Root
+                                                        ? QStringLiteral("_root")
+                                                        : avmString(parent->get("__timelineUniquePath"));
+                        child->set("__timelineUniquePath",
+                                   (bindUniquePath.isEmpty() ? QStringLiteral("_root") : bindUniquePath) +
+                                   QLatin1Char('.') +
+                                   (instanceHandle.isEmpty()
+                                        ? QStringLiteral("@%1").arg(placementIt.key())
+                                        : instanceHandle + QLatin1Char('#') + QString::number(placementIt.key())));
                         initializeTimelineProperties(child, parentWorld * placement.matrix,
                                                      placement.alpha, placement.visible);
                         child->set("name", placement.instanceName);
@@ -1297,27 +1310,56 @@ QJsonObject Session::debugScalarState() const {
 
     QStringList instanceKeys = avm1TimelineInstances.keys();
     instanceKeys.sort();
+    // The debug surface answers TWO keys per placed instance. The AVM1 target path stays
+    // reachable by the name a SetTarget would use, but only the placement that name lookup
+    // resolves to writes it: the reference's `child_by_name` takes the LOWEST-depth same-named
+    // child (`../RuffleTrace/core/src/display_object/container.rs:841-869`, "If multiple
+    // children with the same name exist, the one that occurs first in the render list wins",
+    // the render list being depth-ordered), and a placement with no name has no path that
+    // reaches it at all, so it must not overwrite its parent's own key. leo56's container 234
+    // authors several placements named `a` (depths 5, 8 and 45), and last-writer-wins on one
+    // shared key hid which of them the duel was reading.
+    // The widened key appends the placement depth, which is unique among siblings, so every
+    // placed instance answers its own scalars and the two engines' surfaces stay aligned.
+    QHash<QString, double> collapsedDepth;
+    QHash<QString, QString> collapsedWinner;
+    for (const auto &key : instanceKeys) {
+        const auto instance = avm1TimelineInstances.value(key);
+        if (!instance || !avmTruthy(instance->get("__timelinePlaced")) ||
+            avmString(instance->get("__timelineInstanceHandle")).isEmpty())
+            continue;
+        const auto path = avmString(instance->get("__timelineTargetPath"));
+        const auto depth = key.section(QLatin1Char('/'), -1).section(QLatin1Char(':'), 0, 0).toDouble();
+        if (!collapsedWinner.contains(path) || depth < collapsedDepth.value(path)) {
+            collapsedDepth.insert(path, depth);
+            collapsedWinner.insert(path, key);
+        }
+    }
     int namedInstanceCount = 0;
     for (const auto &key : instanceKeys) {
         const auto instance = avm1TimelineInstances.value(key);
-        // A placement is reportable when it is ON the display list and a target path can
-        // reach it: the reference's debug walk visits the live render list, so an instance
-        // its timeline never placed has no name and no path there either.
-        // Every PLACED instance reports; an unnamed non-clip collapses onto the parent's
-        // path, matching the reference worker's `emit_clips` path rule.
+        // A placement is reportable when it is ON the display list: the reference's debug
+        // walk visits the live render list, so an instance its timeline never placed has no
+        // name and no path there either.
         if (!instance || !avmTruthy(instance->get("__timelinePlaced")))
             continue;
         if (namedInstanceCount++ >= 128)
             break;
         const auto path = avmString(instance->get("__timelineTargetPath"));
-        const auto scalarPrefix = QStringLiteral("avm1.clip.") +
-                                  (path.isEmpty() ? key : path) + QLatin1Char('.');
-        insertScalars(scalarPrefix, instance->debugScalarState(64));
-        // The placement depth disambiguates collapsed-path collisions: a nameless child
-        // shares its parent's debug key under the reference worker's path rule, so two
-        // objects answer one key and the last writer wins without this scalar.
+        const auto uniquePath = avmString(instance->get("__timelineUniquePath"));
         const auto depthField = key.section(QLatin1Char('/'), -1).section(QLatin1Char(':'), 0, 0);
-        result.insert(scalarPrefix + QStringLiteral("depth"), depthField.toDouble());
+        const auto state = instance->debugScalarState(64);
+        const auto uniquePrefix = QStringLiteral("avm1.clip.") +
+                                  (uniquePath.isEmpty() ? path + QLatin1Char('#') + depthField
+                                                        : uniquePath) + QLatin1Char('.');
+        insertScalars(uniquePrefix, state);
+        result.insert(uniquePrefix + QStringLiteral("depth"), depthField.toDouble());
+        if (collapsedWinner.value(path) == key) {
+            const auto scalarPrefix = QStringLiteral("avm1.clip.") +
+                                      (path.isEmpty() ? key : path) + QLatin1Char('.');
+            insertScalars(scalarPrefix, state);
+            result.insert(scalarPrefix + QStringLiteral("depth"), depthField.toDouble());
+        }
     }
     for (size_t i = 0; i < avm2Runtimes.size(); ++i) {
         const auto state = avm2Runtimes[i]->debugScalarState();
@@ -1865,6 +1907,18 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                    pathHandle.isEmpty()
                                        ? parentTargetPath
                                        : parentTargetPath + QLatin1Char('.') + pathHandle);
+                        // The widened key rebuilds beside the target path: named segment
+                        // `handle#depth`, nameless segment `@depth`, so a nameless child keeps
+                        // its own key instead of collapsing onto the parent's.
+                        const auto parentUniquePath = parent == rootObject
+                                                          ? QStringLiteral("_root")
+                                                          : avmString(parent->get("__timelineUniquePath"));
+                        child->set("__timelineUniquePath",
+                                   (parentUniquePath.isEmpty() ? QStringLiteral("_root") : parentUniquePath) +
+                                   QLatin1Char('.') +
+                                   (pathHandle.isEmpty()
+                                        ? QStringLiteral("@%1").arg(placementDepth)
+                                        : pathHandle + QLatin1Char('#') + QString::number(placementDepth)));
                     }
                     placementAgeStarted = localTick >= placement.birth;
                     const auto stageValue = parent->get("stage");

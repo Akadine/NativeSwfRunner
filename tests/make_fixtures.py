@@ -1739,6 +1739,29 @@ seek_duplicate_tags = (tag(9, bytes([0, 0, 0])) +
                        tag(1) + tag(1))
 (out/'avm1-duplicate-name-unnamed-container-demo.swf').write_bytes(
     swf(movie(seek_duplicate_tags, frames=2), version=6))
+# Several placements can carry the SAME authored Name, so a debug surface that keys instances by
+# their target path alone lets the last writer win one shared key and hides which placement a
+# duel is actually reading (leo56's container 234 authors `a` at three depths; the shared `_root
+# .instance3.a` key answered 185@5 natively against 131@15 in the reference). The widened surface
+# answers every placed instance under a `path#depth` key -- placement depths are unique among
+# siblings -- and writes the collapsed path key only for the placement the AVM1 name lookup
+# resolves to: the reference's `child_by_name` takes the LOWEST-depth same-named child
+# (`../RuffleTrace/core/src/display_object/container.rs:841-869`, "If multiple children with the
+# same name exist, the one that occurs first in the render list wins", the render list being
+# depth-ordered). Here the root places two clips both named `twin`, at depth 1 (character 91,
+# three frames) and depth 5 (character 92, two frames), so `_root.twin` answers the depth-1 clip
+# while `_root.twin#1` and `_root.twin#5` answer each placement on its own.
+twin_frame_one = tag(26, bytes([6]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1)
+twin_early_tags = (tag(39, u16(91) + u16(3) + twin_frame_one + tag(1) + tag(1) + tag(0)) +
+                   tag(39, u16(92) + u16(4) + twin_frame_one + tag(1) + tag(1) + tag(1) + tag(0)))
+twin_duplicate_tags = (tag(9, bytes([0, 0, 0])) +
+                       tag(32, square(blue=235, shape_id=1)) +
+                       twin_early_tags +
+                       tag(26, bytes([0x26]) + u16(1) + u16(91) + matrix(0, 0) + b'twin\0') +
+                       tag(26, bytes([0x26]) + u16(5) + u16(92) + matrix(0, 0) + b'twin\0') +
+                       tag(1) + tag(1) + tag(1))
+(out/'avm1-duplicate-name-depth-keys-demo.swf').write_bytes(
+    swf(movie(twin_duplicate_tags, frames=3), version=6))
 # A placement that carries no Name string is still the context its own actions run in, so the
 # parent hop out of it reaches the timeline that placed it: Adobe's sprite-name table
 # (`docs/swf-spec-19.txt:5598`) reads `../` as "targets the main file from SpriteA", while the
