@@ -650,10 +650,30 @@ void Session::open(const QString &path, bool compileNative) {
             if (!parent || depth > 8 || boundInstances >= 4096)
                 return;
             QSet<QString> visited;
-            for (const auto &frame : timeline.frames) {
+            for (size_t frameIndex = 0; frameIndex < timeline.frames.size(); ++frameIndex) {
+                const auto &frame = timeline.frames[frameIndex];
                 for (auto placementIt = frame.cbegin(); placementIt != frame.cend();
                      ++placementIt) {
                     const auto &placement = placementIt.value();
+                    // Env-gated bind trace: one record per authored placement with the
+                    // decision NSR takes (keep / skip-no-id / skip-clip-depth / skip-duplicate),
+                    // so a placement-set divergence reads off the log instead of off a guess.
+                    if (qEnvironmentVariableIsSet("NSR_TRACE_BINDINGS")) {
+                        const auto key = timelineInstanceKey(parentKey, placementIt.key(), placement);
+                        const char *decision = "keep";
+                        if (!placement.id)
+                            decision = "skip-no-id";
+                        else if (placement.clipDepthFlag)
+                            decision = "skip-clip-depth";
+                        else if (visited.contains(key))
+                            decision = "skip-duplicate";
+                        Logger::global().scoped("session.bind").debug(
+                            "owner=" + std::to_string(ownerId) + " frame=" +
+                            std::to_string(frameIndex + 1) + " depth=" +
+                            std::to_string(placementIt.key()) + " id=" +
+                            std::to_string(placement.id) + " name=" +
+                            placement.instanceName.toStdString() + " decision=" + decision);
+                    }
                     if (!placement.id)
                         continue;
                     // A PlaceObject2 carrying the ClipDepth flag defines a clip region, it does
@@ -1290,9 +1310,14 @@ QJsonObject Session::debugScalarState() const {
         if (namedInstanceCount++ >= 128)
             break;
         const auto path = avmString(instance->get("__timelineTargetPath"));
-        insertScalars(QStringLiteral("avm1.clip.") +
-                          (path.isEmpty() ? key : path) + QLatin1Char('.'),
-                      instance->debugScalarState(64));
+        const auto scalarPrefix = QStringLiteral("avm1.clip.") +
+                                  (path.isEmpty() ? key : path) + QLatin1Char('.');
+        insertScalars(scalarPrefix, instance->debugScalarState(64));
+        // The placement depth disambiguates collapsed-path collisions: a nameless child
+        // shares its parent's debug key under the reference worker's path rule, so two
+        // objects answer one key and the last writer wins without this scalar.
+        const auto depthField = key.section(QLatin1Char('/'), -1).section(QLatin1Char(':'), 0, 0);
+        result.insert(scalarPrefix + QStringLiteral("depth"), depthField.toDouble());
     }
     for (size_t i = 0; i < avm2Runtimes.size(); ++i) {
         const auto state = avm2Runtimes[i]->debugScalarState();
