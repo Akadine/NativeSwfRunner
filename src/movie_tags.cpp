@@ -460,6 +460,10 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
         if (length == 63)
             length = r.u32();
         Reader t(r.take(length));
+        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_TAGS"))
+            Logger::global().scoped("movie.tags").debug(
+                "level=" + std::to_string(recursion) + " code=" + std::to_string(code) +
+                " length=" + std::to_string(length));
         if (!code) {
             if (length)
                 fail("Invalid End tag");
