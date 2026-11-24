@@ -6167,14 +6167,16 @@ int main(int argc, char **argv) {
               ("AVM1 SetTarget instance1 moved the root timeline to " +
                std::to_string(nsr::avmNumber(handleRootFrame))).c_str());
         // The `instanceN` counter is not movie-clip-only: the reference names EVERY display object
-        // it adds from one player-wide counter (`../RuffleTrace/core/src/display_object.rs:2818`,
-        // `set_default_instance_name`, called from every display object's `on_add` — graphic, text,
-        // bitmap, morph, button and movie clip alike), so the unnamed shape placed first consumes
-        // `instance1` and the unnamed sprite behind it answers `instance2`. A clip-only counter
-        // would name the sprite `instance1` instead, the root's `SetTarget "instance2"` would resolve
-        // to nothing, and the sprite would keep frame 1 — the same rename that makes a shared debug-
-        // state key such as `_root.instance5.x` compare two different objects on leo56's container
-        // subtree. The shape keeps its own frame and still draws at 100,100 px; only the sprite moves.
+        // the counter is MOVIE-CLIP-ONLY in AVM1: `set_default_instance_name` runs in
+        // `post_instantiation`, and the shape/text/button variants call it only for AVM2 movies
+        // (`graphic.rs:302 if self.movie().is_action_script_3()`), while `movie_clip.rs:2765`
+        // names unconditionally. Measured on leo56 with an instrumented naming site: the named
+        // ids are 0 (root), 10, 21, 234, 61, ... — the root's frame-1 shape and clip definition
+        // consume NOTHING and the container (id 234) is `instance3`. So the unnamed shape placed
+        // first stays NAMELESS (its debug path collapses onto the parent's, the reference worker's
+        // `emit_clips` rule) and the unnamed sprite behind it answers `instance1`; the root's
+        // `SetTarget "instance1"` seek moves ONLY the sprite to frame 2. The shape keeps its own
+        // frame and still draws at 100,100 px; only the sprite moves.
         s.open(dir + "/avm1-unnamed-instance-numbering-demo.swf");
         const auto numberingRootValue = s.avm1GlobalProperty("_root");
         const auto numberingRoot = std::get_if<nsr::AvmObjectPtr>(&numberingRootValue);
@@ -6194,15 +6196,15 @@ int main(int argc, char **argv) {
                                           ? (*numberingRoot)->get("currentFrame")
                                           : nsr::AvmValue(std::monostate{});
         check(numberingShape && nsr::avmString(numberingShape->get("__timelineInstanceHandle"))
-                  == QStringLiteral("instance1") &&
+                  .isEmpty() &&
                   nsr::avmNumber(numberingShapeFrame) == 1.,
-              ("AVM1 the unnamed shape placement did not consume instance1 or kept its frame at " +
+              ("AVM1 the unnamed shape placement took a handle or moved at " +
                std::to_string(nsr::avmNumber(numberingShapeFrame))).c_str());
         check(numberingSprite && nsr::avmString(numberingSprite->get("__timelineInstanceHandle"))
-                  == QStringLiteral("instance2") &&
+                  == QStringLiteral("instance1") &&
                   nsr::avmTruthy(numberingSprite->get("playing")) &&
                   nsr::avmNumber(numberingSpriteFrame) == 2.,
-              ("AVM1 SetTarget instance2 left the unnamed sprite behind the unnamed shape at " +
+              ("AVM1 SetTarget instance1 left the unnamed sprite behind the unnamed shape at " +
                std::to_string(nsr::avmNumber(numberingSpriteFrame))).c_str());
         check(std::get_if<double>(&numberingRootFrame) &&
                   std::get<double>(numberingRootFrame) == 1.,
@@ -6247,10 +6249,10 @@ int main(int argc, char **argv) {
         const auto lateHandle = addOrderLate
                                   ? nsr::avmString(addOrderLate->get("__timelineInstanceHandle"))
                                   : QString();
-        // The nested shapes inside the frame-1 sprite consume numbers too — the reference's
-        // counter names EVERY display object it adds, so the late sprite is `instance4`:
-        // 1 = the frame-1 sprite, 2 = its frame-1 shape, 3 = its frame-2 shape, 4 = the late sprite.
-        check(addOrderLate && lateHandle == QStringLiteral("instance4") &&
+        // The nested shapes inside the frame-1 sprite consume NOTHING — AVM1 shapes stay
+        // nameless (`graphic.rs:302` names only for AVM2 movies), so the late sprite is
+        // `instance2`: 1 = the frame-1 sprite, 2 = the late sprite.
+        check(addOrderLate && lateHandle == QStringLiteral("instance2") &&
                   nsr::avmTruthy(addOrderLate->get("__timelinePlaced")),
               ("AVM1 the late unnamed placement did not take instance2 when it joined the list handle=" +
                lateHandle.toStdString() + " placed=" +

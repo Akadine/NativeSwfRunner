@@ -675,16 +675,18 @@ void Session::open(const QString &path, bool compileNative) {
                         // through a name. The handle stays separate from `__timelineInstanceName`,
                         // which is the authored identity the placement lifetime matches on, so an
                         // unnamed placement keeps matching its authored placement while still
-                        // answering `instanceN`. The reference numbers every unnamed display
-                        // object it adds from one player-wide counter (`../RuffleTrace/core/src/
-                        // display_object.rs:2818`, `set_default_instance_name`, called from every
-                        // display object's `on_add` — graphic, text, bitmap, morph, button and
-                        // movie clip alike), so NSR numbers every timeline instance this walk
-                        // creates in authored placement order, shapes included: numbering only
-                        // the movie clips makes our `instanceN` name a different clip than the
-                        // reference's and turns a shared debug-state key into a false difference
-                        // (`avm1-unnamed-instance-numbering-demo.swf` pins that a shape consumes
-                        // a number before the sprite behind it answers as `instance2`).
+                        // answering `instanceN`. The reference numbers only MOVIE CLIPS in AVM1
+                        // from one player-wide counter (`../RuffleTrace/core/src/display_object/
+                        // movie_clip.rs:2765`, `set_default_instance_name` in `post_instantiation`;
+                        // the shape/text/button variants at `graphic.rs:302` name only for AVM2
+                        // movies), measured on leo56 with an instrumented naming site: the named
+                        // ids are 0 (root), 10, 21, 234, 61, ... — shapes and clip definitions
+                        // consume nothing and the container (id 234) is `instance3`. So NSR hands
+                        // a handle to a movie-clip instance at first placement only; a shape or
+                        // text stays nameless and its debug path collapses onto the parent's,
+                        // like the reference worker's `emit_clips` (`avm1-unnamed-instance-
+                        // numbering-demo.swf` pins that the shape consumes nothing and the sprite
+                        // behind it answers `instance1`).
                         // The handle is NOT assigned here: the reference names an unnamed
                         // display object when it is ADDED to the display list, from one
                         // counter (`../RuffleTrace/core/src/display_object.rs:2818`,
@@ -1233,9 +1235,10 @@ QByteArray Session::debugStateDigest() const {
         // its timeline never placed has no name and no path there either — reporting the
         // whole bound tree (1,632 keys at frame 2 against the reference's 8) kept the two
         // debug-state key sets disjoint.
-        if (!instance || !avmTruthy(instance->get("__timelinePlaced")) ||
-            (avmString(instance->get("__timelineInstanceName")).isEmpty() &&
-             avmString(instance->get("__timelineInstanceHandle")).isEmpty()))
+        // Every PLACED instance reports: the reference's debug walk visits the live render
+        // list, and an unnamed non-clip (shape, text) keeps the parent's path there, so our
+        // collapsed path reports the same keys.
+        if (!instance || !avmTruthy(instance->get("__timelinePlaced")))
             continue;
         hash.addData(key.toUtf8());
         hash.addData(instance->debugScalarDigest());
@@ -1280,9 +1283,9 @@ QJsonObject Session::debugScalarState() const {
         // A placement is reportable when it is ON the display list and a target path can
         // reach it: the reference's debug walk visits the live render list, so an instance
         // its timeline never placed has no name and no path there either.
-        if (!instance || !avmTruthy(instance->get("__timelinePlaced")) ||
-            (avmString(instance->get("__timelineInstanceName")).isEmpty() &&
-             avmString(instance->get("__timelineInstanceHandle")).isEmpty()))
+        // Every PLACED instance reports; an unnamed non-clip collapses onto the parent's
+        // path, matching the reference worker's `emit_clips` path rule.
+        if (!instance || !avmTruthy(instance->get("__timelinePlaced")))
             continue;
         if (namedInstanceCount++ >= 128)
             break;
@@ -1800,15 +1803,21 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     if (!wasPlaced) {
                         child->set("__timelinePlayheadStarted", false);
                         child->set("__timelineLastSoundFrame", -1.);
-                        // First placement is the reference's `on_add`: an unnamed instance
-                        // takes its `instanceN` handle from the player-wide counter HERE, in
-                        // add order, so leo56's unnamed root container answers `instance3`
-                        // like the reference's `_level0.instance3` and the duel's debug-state
-                        // keys can intersect. The handle is assigned once — a re-placement
-                        // after an unplace keeps the name, as the reference's
-                        // `set_default_instance_name` only names an object that has none.
+                        // First placement is the reference's instantiation: an unnamed MOVIE
+                        // CLIP takes its `instanceN` handle from the player-wide counter HERE,
+                        // in add order, so leo56's unnamed root container (character 234, the
+                        // third clip instantiated) answers `instance3` like the reference's
+                        // `_level0.instance3`. The reference names only movie clips in AVM1 —
+                        // `set_default_instance_name` runs in `post_instantiation` (movie_clip.rs
+                        // :2765), and the shape/text/button variants name only for AVM2 movies
+                        // (graphic.rs :302 `if self.movie().is_action_script_3()`), so a shape
+                        // or text placement keeps NO name and its debug path collapses onto the
+                        // parent's, exactly like the reference worker's `emit_clips`
+                        // (`name.is_empty() ? path : path.name`). The handle is assigned once —
+                        // a re-placement after an unplace keeps the name.
                         if (avmString(child->get("__timelineInstanceName")).isEmpty() &&
-                            avmString(child->get("__timelineInstanceHandle")).isEmpty())
+                            avmString(child->get("__timelineInstanceHandle")).isEmpty() &&
+                            movie->sprites.contains(id))
                             child->set("__timelineInstanceHandle",
                                        QStringLiteral("instance%1")
                                            .arg(avm1InstanceCounter++));
