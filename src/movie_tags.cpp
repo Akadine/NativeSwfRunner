@@ -649,7 +649,18 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 if (flags & 2)
                     id = t.u16();
             }
-            Placement p = move ? frame.value(depth) : Placement{};
+            // Move without a character ID modifies the placement already at the
+            // depth: it keeps that placement's identity, name and birth. Move
+            // WITH a character ID (PlaceFlagMove + PlaceFlagHasCharacter,
+            // swf-spec-19.txt:982-983 "the character at the specified Depth is
+            // removed, and a new character ... is placed") removes it and places
+            // a FRESH character: the reference's replace_with instantiates the
+            // new character, so the tag's own Name is the only name and the
+            // birth restarts. Inheriting the old placement's fields here hands
+            // leo56's holo a phantom named child (id 185 answering `.a` at
+            // depth 5 instead of the authored 131 at depth 15).
+            const bool modifyOnly = move && !(flags & 2);
+            Placement p = modifyOnly ? frame.value(depth) : Placement{};
             p.className = className;
             if (flags & 2) {
                 p.id = id;

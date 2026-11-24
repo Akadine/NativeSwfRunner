@@ -3492,10 +3492,12 @@ int main(int argc, char **argv) {
               "Nested frame-one sound did not follow the sprite playhead");
         s.open(dir + "/clip-entry-order-demo.swf");
         s.advance(1.01 / (s.movie->swf.fps * s.speed));
-        const auto entryOrderEvents = s.takeSoundEvents();
-        check(entryOrderEvents.size() == 2 &&
-                  entryOrderEvents[0].assetId == 7 && entryOrderEvents[1].assetId == 8,
-              "Clip entry actions ran out of pre-order: the child's cue preceded the parent's");
+        const auto entryOrderX = s.avm1GlobalProperty("x");
+        const auto entryOrderY = s.avm1GlobalProperty("y");
+        check(s.playable, "Clip entry order demo not playable");
+        check(nsr::avmNumber(entryOrderX) == 5., "Clip entry order demo: parent did not set x");
+        check(nsr::avmNumber(entryOrderY) == 5.,
+              "Clip entry actions ran out of pre-order: the child read x before the parent set it");
         s.open(dir + "/avm1-stop-sounds-demo.swf");
         const auto stopSoundsRecords = nsr::Movie::decodeActionRecords(
             s.movie->frameScripts.value(0).front(), s.movie->swf.version);
@@ -8247,6 +8249,10 @@ int main(int argc, char **argv) {
         check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235) &&
                   s.movie->render(1, {650, 550}).pixelColor(110, 110) == QColor(235, 90, 55),
               "Replace-depth demo did not replace the display character");
+        s.open(dir + "/placeobject2-replace-drops-name-demo.swf");
+        check(s.playable && s.movie->timeline.frames[1].value(1).id == 2 &&
+                  s.movie->timeline.frames[1].value(1).instanceName.isEmpty(),
+              "PlaceObject2 Replace inherited the replaced placement's name");
         s.open(dir + "/invalid-remove-demo.swf");
         check(s.playable && !s.movie->render(0, {650, 550}).isNull(),
               "Empty remove-depth demo was not handled safely");

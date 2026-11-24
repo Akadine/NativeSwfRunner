@@ -494,18 +494,33 @@ sound_sprite_movie = (
 (out/'sound-sprite-timeline-demo.swf').write_bytes(
     swf(movie(sound_sprite_movie), version=3))
 # A clip's own frame action runs after its display list is bound but before its
-# children run theirs (the reference's pre-order entry). The parent's StartSound
-# cue must therefore reach the event stream before the placed child's cue; a
-# post-order subtree would emit 8 before 7.
-sound8 = tag(14, u16(8) + bytes([0x30]) + u32(4) + bytes([0, 64, 128, 255]))
+# children run theirs (the reference's pre-order entry). The parent's script sets
+# x=5; the placed child's script copies x into y. Pre-order gives y=5; a
+# post-order subtree would read x before the parent set it and store 0.
 order_child = tag(39, u16(61) + u16(1) +
-                  tag(12, bytes([0x0f]) + u16(8) + bytes([0])) + tag(1) + tag(0))
+                  tag(12, bytes([0x96]) + u16(9) + b'\0_root.y\0' +
+                        bytes([0x96]) + u16(9) + b'\0_root.x\0' +
+                        bytes([0x1c, 0x1d])) +
+                  tag(1) + tag(0))
 order_parent = tag(39, u16(62) + u16(1) +
                    tag(26, bytes([6]) + u16(1) + u16(61) + matrix(0, 0)) +
-                   tag(12, bytes([0x0f]) + u16(7) + bytes([0])) + tag(1) + tag(0))
+                   tag(12, bytes([0x96]) + u16(9) + b'\0_root.x\0' +
+                         bytes([0x96]) + u16(5) + bytes([7]) + struct.pack('<i', 5) +
+                         bytes([0x1d])) +
+                   tag(1) + tag(0))
 (out/'clip-entry-order-demo.swf').write_bytes(
-    swf(movie(sound + sound8 + order_parent +
+    swf(movie(order_child + order_parent +
             tag(26, bytes([6]) + u16(1) + u16(62) + matrix(0, 0)) + tag(1))))
+# Move+HasCharacter removes the depth's character and places a FRESH one: the
+# reference's replace_with instantiates the new character, so the old placement's
+# Name does not survive the replace (leo56's holo frame 130 leans on this: the
+# depth-5 Replace of id 185 must stay nameless so the authored depth-15 `a`
+# keeps the `.a` debug path).
+(out/'placeobject2-replace-drops-name-demo.swf').write_bytes(
+    swf(movie(tag(32,square(shape_id=1)) + tag(32,square(shape_id=2,red=24,green=34,blue=52)) +
+            tag(26, bytes([0x26]) + u16(1) + u16(1) + matrix(0,0) + b'a\0') + tag(1) +
+            tag(26, bytes([7]) + u16(1) + u16(2) + matrix(100,0)) + tag(1),
+            frames=2), version=3))
 # StartSound's SOUNDINFO uses a flag byte followed by conditional UI32/UI16
 # fields and bounded eight-byte envelope points. The malformed form truncates
 # the final envelope point inside its tag; the next tag must remain aligned.
