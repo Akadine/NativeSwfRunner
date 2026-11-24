@@ -668,16 +668,19 @@ void Session::open(const QString &path, bool compileNative) {
                         // through a name. The handle stays separate from `__timelineInstanceName`,
                         // which is the authored identity the placement lifetime matches on, so an
                         // unnamed placement keeps matching its authored placement while still
-                        // answering `instanceN`. The reference names one `instanceN` from a
-                        // player-wide counter for every unnamed display object
-                        // (`../RuffleTrace/core/src/display_object.rs:2818-2824`); NSR numbers the
-                        // movie-clip instances it binds, and the numbering difference is recorded
-                        // in docs/AVM1_AVM2.md.
+                        // answering `instanceN`. The reference numbers every unnamed display
+                        // object it adds from one player-wide counter (`../RuffleTrace/core/src/
+                        // display_object.rs:2818`, `set_default_instance_name`, called from every
+                        // display object's `on_add` — graphic, text, bitmap, morph, button and
+                        // movie clip alike), so NSR numbers every timeline instance this walk
+                        // creates in authored placement order, shapes included: numbering only
+                        // the movie clips makes our `instanceN` name a different clip than the
+                        // reference's and turns a shared debug-state key into a false difference
+                        // (`avm1-unnamed-instance-numbering-demo.swf` pins that a shape consumes
+                        // a number before the sprite behind it answers as `instance2`).
                         const auto instanceHandle = placement.instanceName.isEmpty()
-                                                        ? (movie->sprites.contains(placement.id)
-                                                              ? QStringLiteral("instance%1")
-                                                                    .arg(avm1InstanceCounter++)
-                                                              : QString())
+                                                        ? QStringLiteral("instance%1")
+                                                              .arg(avm1InstanceCounter++)
                                                         : placement.instanceName;
                         child->set("characterId", double(placement.id));
                         child->set("__timelineOwner", double(ownerId));

@@ -6166,6 +6166,53 @@ int main(int argc, char **argv) {
                   std::get<double>(handleRootFrame) == 1.,
               ("AVM1 SetTarget instance1 moved the root timeline to " +
                std::to_string(nsr::avmNumber(handleRootFrame))).c_str());
+        // The `instanceN` counter is not movie-clip-only: the reference names EVERY display object
+        // it adds from one player-wide counter (`../RuffleTrace/core/src/display_object.rs:2818`,
+        // `set_default_instance_name`, called from every display object's `on_add` — graphic, text,
+        // bitmap, morph, button and movie clip alike), so the unnamed shape placed first consumes
+        // `instance1` and the unnamed sprite behind it answers `instance2`. A clip-only counter
+        // would name the sprite `instance1` instead, the root's `SetTarget "instance2"` would resolve
+        // to nothing, and the sprite would keep frame 1 — the same rename that makes a shared debug-
+        // state key such as `_root.instance5.x` compare two different objects on leo56's container
+        // subtree. The shape keeps its own frame and still draws at 100,100 px; only the sprite moves.
+        s.open(dir + "/avm1-unnamed-instance-numbering-demo.swf");
+        const auto numberingRootValue = s.avm1GlobalProperty("_root");
+        const auto numberingRoot = std::get_if<nsr::AvmObjectPtr>(&numberingRootValue);
+        const auto numberingShape = numberingRoot && *numberingRoot
+                                      ? (*numberingRoot)->childAt(0)
+                                      : nsr::AvmObjectPtr{};
+        const auto numberingSprite = numberingRoot && *numberingRoot
+                                       ? (*numberingRoot)->childAt(1)
+                                       : nsr::AvmObjectPtr{};
+        const auto numberingShapeFrame = numberingShape
+                                           ? numberingShape->get("currentFrame")
+                                           : nsr::AvmValue(std::monostate{});
+        const auto numberingSpriteFrame = numberingSprite
+                                            ? numberingSprite->get("currentFrame")
+                                            : nsr::AvmValue(std::monostate{});
+        const auto numberingRootFrame = numberingRoot && *numberingRoot
+                                          ? (*numberingRoot)->get("currentFrame")
+                                          : nsr::AvmValue(std::monostate{});
+        check(numberingShape && nsr::avmString(numberingShape->get("__timelineInstanceHandle"))
+                  == QStringLiteral("instance1") &&
+                  nsr::avmNumber(numberingShapeFrame) == 1.,
+              ("AVM1 the unnamed shape placement did not consume instance1 or kept its frame at " +
+               std::to_string(nsr::avmNumber(numberingShapeFrame))).c_str());
+        check(numberingSprite && nsr::avmString(numberingSprite->get("__timelineInstanceHandle"))
+                  == QStringLiteral("instance2") &&
+                  nsr::avmTruthy(numberingSprite->get("playing")) &&
+                  nsr::avmNumber(numberingSpriteFrame) == 2.,
+              ("AVM1 SetTarget instance2 left the unnamed sprite behind the unnamed shape at " +
+               std::to_string(nsr::avmNumber(numberingSpriteFrame))).c_str());
+        check(std::get_if<double>(&numberingRootFrame) &&
+                  std::get<double>(numberingRootFrame) == 1.,
+              ("AVM1 the unnamed-instance numbering seek moved the root timeline to " +
+               std::to_string(nsr::avmNumber(numberingRootFrame))).c_str());
+        // The seek lands on the sprite's playhead at load, but the tick-0 display list was built
+        // from its frame-1 placements, so the frame-2 square is only visible from tick 1 on.
+        check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235) &&
+              s.movie->render(1, {650, 550}).pixelColor(210, 110) == QColor(240, 40, 40),
+              "AVM1 the numbered shape still draws at 100,100 px and the seeked sprite shows its frame-2 square at 200,100 px");
         s.open(dir + "/avm1-stopped-root-child-clock-demo.swf");
         const auto childFrameOne = s.renderFrame({650, 550});
         const auto stoppedRenderRevision = s.renderRevision;

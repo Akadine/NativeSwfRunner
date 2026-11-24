@@ -1770,6 +1770,34 @@ unnamed_handle_tags = (tag(9, bytes([0, 0, 0])) +
                        tag(1) + tag(1) + tag(1) + tag(1))
 (out/'avm1-unnamed-instance-handle-demo.swf').write_bytes(
     swf(movie(unnamed_handle_tags, frames=4), version=6))
+# The `instanceN` counter is not movie-clip-only: the reference names EVERY display object it adds
+# from one player-wide counter (`../RuffleTrace/core/src/display_object.rs:2818`, `set_default_instance_name`,
+# called from every display object's `on_add` — graphic, text, bitmap, morph, button and movie clip
+# alike), so an unnamed shape placed before an unnamed sprite consumes `instance1` and the sprite
+# behind it answers `instance2`. A clip-only counter renames every later sprite, and a shared debug-state
+# key such as `_root.instance5.x` then compares two different objects on each side — the leo56 duel
+# showed exactly that on the game's container subtree. Adobe still states only the authored-name half
+# (`docs/swf-spec-19.txt:927`, `:5574-5576`), so the counter rule stays the compatibility target: the
+# root's own actions seek `instance2`, and ONLY the sprite moves to frame 2 — the shape keeps its own
+# frame and still draws its blue square at 100,100 px, while the sprite's frame-2 red square draws at
+# 200,100 px.
+numbering_frames = (tag(26, bytes([6]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) +
+                    tag(28, u16(1)) + tag(26, bytes([6]) + u16(1) + u16(2) + matrix(0, 0)) + tag(1) +
+                    tag(26, bytes([6]) + u16(1) + u16(3) + matrix(0, 0)) + tag(1))
+numbering_sprite = tag(39, u16(92) + u16(3) + numbering_frames + tag(0))
+numbering_actions = (avm1_long_action(0x8b, b'instance2\0') + avm1_long_action(0x81, u16(1)) +
+                     bytes([0x06, 0]) + avm1_long_action(0x8b, b'/\0') + bytes([0]))
+numbering_tags = (tag(9, bytes([0, 0, 0])) +
+                  tag(32, square(blue=235, shape_id=1)) +
+                  tag(32, square(red=240, green=40, blue=40, shape_id=2)) +
+                  tag(32, square(red=40, green=200, blue=40, shape_id=3)) +
+                  numbering_sprite +
+                  tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) +
+                  tag(26, bytes([6]) + u16(2) + u16(92) + matrix(4000, 2000)) +
+                  tag(12, numbering_actions) +
+                  tag(1) + tag(1) + tag(1) + tag(1))
+(out/'avm1-unnamed-instance-numbering-demo.swf').write_bytes(
+    swf(movie(numbering_tags, frames=4), version=6))
 # GetTime has no encoded payload and exposes monotonic elapsed player time.
 avm1_get_time_actions = avm1_long_action(0x96, b'\0elapsed\0') + bytes([0x34, 0x1d, 0])
 (out/'avm1-get-time-demo.swf').write_bytes(
