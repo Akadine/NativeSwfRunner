@@ -656,6 +656,13 @@ void Session::open(const QString &path, bool compileNative) {
                     const auto &placement = placementIt.value();
                     if (!placement.id)
                         continue;
+                    // A PlaceObject2 carrying the ClipDepth flag defines a clip region, it does
+                    // not join the display list: the reference keeps it in the clip chain, so it
+                    // never gets an `instanceN` handle, debug scalars or a render slot, and it
+                    // consumes no number from the add-order counter
+                    // (`avm1-clipdepth-not-a-child-demo.swf`).
+                    if (placement.clipDepthFlag)
+                        continue;
                     const auto key = timelineInstanceKey(parentKey, placementIt.key(), placement);
                     if (visited.contains(key))
                         continue;

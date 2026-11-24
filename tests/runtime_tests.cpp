@@ -6257,6 +6257,30 @@ int main(int argc, char **argv) {
                (addOrderLate && avmTruthy(addOrderLate->get("__timelinePlaced")) ? "1" : "0") +
                " children=" + std::to_string(addOrderRoot && *addOrderRoot
                                                 ? (*addOrderRoot)->childCount() : 0u)).c_str());
+        // A PlaceObject2 whose PlaceFlagHasClipDepth bit (0x40) is set defines a clip region
+        // instead of joining the display list: the reference keeps it in the clip chain, so it
+        // gets no `instanceN` handle, no debug scalars and no render slot, and it consumes no
+        // number from the add-order counter. The fixture places the clip at depth 1 and an
+        // unnamed sprite at depth 2, so the sprite answers `instance1` and is the root's only
+        // child; a runtime that treated the clip as a child would name it `instance2`.
+        s.open(dir + "/avm1-clipdepth-not-a-child-demo.swf");
+        const auto clipDepthRootValue = s.avm1GlobalProperty("_root");
+        const auto clipDepthRoot = std::get_if<nsr::AvmObjectPtr>(&clipDepthRootValue);
+        const auto clipDepthChild = clipDepthRoot && *clipDepthRoot
+                                      ? (*clipDepthRoot)->childAt(0)
+                                      : nsr::AvmObjectPtr{};
+        check(clipDepthRoot && *clipDepthRoot && (*clipDepthRoot)->childCount() == 1u &&
+              clipDepthChild &&
+              nsr::avmString(clipDepthChild->get("__timelineInstanceHandle"))
+                  == QStringLiteral("instance1") &&
+              nsr::avmTruthy(clipDepthChild->get("__timelinePlaced")),
+              ("AVM1 the clipDepth placement joined the display list children=" +
+               std::to_string(clipDepthRoot && *clipDepthRoot
+                                  ? (*clipDepthRoot)->childCount() : 0u)).c_str());
+        const auto clipDepthState = s.debugScalarState();
+        check(clipDepthState.contains(QStringLiteral("avm1.clip._root.instance1.currentFrame")) &&
+              !clipDepthState.contains(QStringLiteral("avm1.clip._root.instance2.x")),
+              "AVM1 the clipDepth definition reported debug scalars of its own");
         s.open(dir + "/avm1-stopped-root-child-clock-demo.swf");
         const auto childFrameOne = s.renderFrame({650, 550});
         const auto stoppedRenderRevision = s.renderRevision;

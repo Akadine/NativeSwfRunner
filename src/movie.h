@@ -149,6 +149,10 @@ struct Placement {
     uint8_t filterCount = 0;
     QByteArray filterData;
     uint16_t clipDepth = 0;
+    // The ClipDepth FLAG, distinct from the value: a flagged placement defines a clip
+    // region instead of joining the display list, so the runtime must not treat it as
+    // a placed instance even when the clip depth itself is 0.
+    bool clipDepthFlag = false;
     std::optional<double> morphRatio;
     QVector3D colorMul{1, 1, 1};
     QVector3D colorAdd{0, 0, 0};

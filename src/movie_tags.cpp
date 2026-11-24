@@ -672,6 +672,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 p.instanceName = t.cstring();
             if (flags & 64) {
                 p.clipDepth = t.u16();
+                p.clipDepthFlag = true;
             }
             if (code == 70 && extendedFlags) {
                 // PlaceObject3 fields follow FILTERLIST, blend mode, cache,
