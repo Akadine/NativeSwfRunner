@@ -493,6 +493,19 @@ sound_sprite_movie = (
     tag(26, bytes([6]) + u16(1) + u16(90) + matrix(0, 0)) + tag(1))
 (out/'sound-sprite-timeline-demo.swf').write_bytes(
     swf(movie(sound_sprite_movie), version=3))
+# A clip's own frame action runs after its display list is bound but before its
+# children run theirs (the reference's pre-order entry). The parent's StartSound
+# cue must therefore reach the event stream before the placed child's cue; a
+# post-order subtree would emit 8 before 7.
+sound8 = tag(14, u16(8) + bytes([0x30]) + u32(4) + bytes([0, 64, 128, 255]))
+order_child = tag(39, u16(61) + u16(1) +
+                  tag(12, bytes([0x0f]) + u16(8) + bytes([0])) + tag(1) + tag(0))
+order_parent = tag(39, u16(62) + u16(1) +
+                   tag(26, bytes([6]) + u16(1) + u16(61) + matrix(0, 0)) +
+                   tag(12, bytes([0x0f]) + u16(7) + bytes([0])) + tag(1) + tag(0))
+(out/'clip-entry-order-demo.swf').write_bytes(
+    swf(movie(sound + sound8 + order_parent +
+            tag(26, bytes([6]) + u16(1) + u16(62) + matrix(0, 0)) + tag(1))))
 # StartSound's SOUNDINFO uses a flag byte followed by conditional UI32/UI16
 # fields and bounded eight-byte envelope points. The malformed form truncates
 # the final envelope point inside its tag; the next tag must remain aligned.

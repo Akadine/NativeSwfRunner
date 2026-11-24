@@ -3490,6 +3490,12 @@ int main(int argc, char **argv) {
         check(s.tick == 1 && spriteSoundEvents.size() == 1 &&
                   spriteSoundEvents.front().assetId == 7,
               "Nested frame-one sound did not follow the sprite playhead");
+        s.open(dir + "/clip-entry-order-demo.swf");
+        s.advance(1.01 / (s.movie->swf.fps * s.speed));
+        const auto entryOrderEvents = s.takeSoundEvents();
+        check(entryOrderEvents.size() == 2 &&
+                  entryOrderEvents[0].assetId == 7 && entryOrderEvents[1].assetId == 8,
+              "Clip entry actions ran out of pre-order: the child's cue preceded the parent's");
         s.open(dir + "/avm1-stop-sounds-demo.swf");
         const auto stopSoundsRecords = nsr::Movie::decodeActionRecords(
             s.movie->frameScripts.value(0).front(), s.movie->swf.version);

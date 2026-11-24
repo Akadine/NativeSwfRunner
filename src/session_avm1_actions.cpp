@@ -545,6 +545,13 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         const auto destinationScripts = sprite->frameScripts.value(*destination);
         target->set(QStringLiteral("__lastAvm1FrameScript"),
                     QString::number(*destination));
+        // A seek authored by an ancestor only moves the child's playhead: the
+        // reference queues the destination frame's action for the child's next
+        // advance, it does not enter it in the seeking clip's pass. Only a
+        // self-goto (the executing clip navigating itself) runs the entry
+        // actions here; the dedup marker above keeps the regular refresh from
+        // re-entering the destination frame in this same tick.
+        const bool selfNavigation = target == avm1ExecutionTarget;
         if (!destinationScripts.isEmpty()
             && qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TIMELINE_SCRIPTS"))
             Logger::global().scoped("avm1.timeline").debug(
@@ -552,21 +559,23 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                 " key=" + avmString(target->get("__timelineInstanceKey")).toStdString() +
                 " frame=" + std::to_string(*destination + 1) +
                 " scripts=" + std::to_string(destinationScripts.size()));
-        for (const auto &bytes : destinationScripts) {
-            std::shared_ptr<const Avm1Program> program;
-            try {
-                program = targetSession->movie->avm1Program(bytes);
-            } catch (const std::exception &error) {
-                targetSession->paused = true;
-                targetSession->pauseReason = PauseReason::Unsupported;
-                Logger::global().scoped("avm1.timeline").debug(
-                    "sprite frame script failed: " + std::string(error.what()));
-                break;
-            }
-            if (!targetSession->executeActionRecords(program->instructions, {}, target)) {
-                targetSession->paused = true;
-                targetSession->pauseReason = PauseReason::Unsupported;
-                break;
+        if (selfNavigation) {
+            for (const auto &bytes : destinationScripts) {
+                std::shared_ptr<const Avm1Program> program;
+                try {
+                    program = targetSession->movie->avm1Program(bytes);
+                } catch (const std::exception &error) {
+                    targetSession->paused = true;
+                    targetSession->pauseReason = PauseReason::Unsupported;
+                    Logger::global().scoped("avm1.timeline").debug(
+                        "sprite frame script failed: " + std::string(error.what()));
+                    break;
+                }
+                if (!targetSession->executeActionRecords(program->instructions, {}, target)) {
+                    targetSession->paused = true;
+                    targetSession->pauseReason = PauseReason::Unsupported;
+                    break;
+                }
             }
         }
         --targetSession->avm1NavigationDepth;

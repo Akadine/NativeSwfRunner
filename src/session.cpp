@@ -1482,10 +1482,10 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
     // cannot flood the log with per-frame binding records.
     unsigned bindingRecords = 0;
     std::function<void(const AvmObjectPtr &, const QTransform &, uint64_t, uint64_t,
-                       unsigned, bool, bool)> refresh;
+                       unsigned, bool, bool, bool)> refresh;
     refresh = [&](const AvmObjectPtr &parent, const QTransform &parentWorld,
                   uint64_t localTick, uint64_t sessionTick, unsigned depth,
-                  bool withinSubtree, bool allowCachedChildren) {
+                  bool withinSubtree, bool allowCachedChildren, bool runScripts) {
         if (!parent || depth > 32)
             return;
         if (onlySubtree && !withinSubtree && !ancestors.contains(parent.get())) {
@@ -1724,6 +1724,14 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 return true;
             });
         }
+        struct PendingRefresh {
+            AvmObjectPtr child;
+            QTransform world;
+            uint64_t childTick = 0;
+            bool within = false;
+            bool scripts = false;
+        };
+        QVector<PendingRefresh> pendingRefresh;
         for (size_t i = 0; i < refreshChildCount; ++i) {
             const auto child = refreshChildAt(i);
             if (!child)
@@ -1972,51 +1980,57 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             }
             if (!onlySubtree || withinSubtree || child == onlySubtree ||
                 ancestors.contains(child.get()))
-                refresh(child, world, childTick, sessionTick, depth + 1,
-                        withinSubtree || child == onlySubtree, allowCachedChildren);
-            if (placed && objectVisible) {
-                const auto sprite = movie->sprites.constFind(id);
-                if (sprite != movie->sprites.cend() && !sprite->frames.empty()) {
-                    const auto scriptFrame = childTick % sprite->frames.size();
-                    if (!avm2Runtimes.empty()) {
-                        avm2Runtimes.front()->executeTimelineFrame(child, scriptFrame);
-                    } else if (executeFrameScripts &&
-                               avmString(child->get("__lastAvm1FrameScript")) !=
-                               QString::number(scriptFrame)) {
-                        child->set("__lastAvm1FrameScript", QString::number(scriptFrame));
-                        const auto frameScripts = sprite->frameScripts.value(scriptFrame);
-                        if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TIMELINE_SCRIPTS"))
-                            Logger::global().scoped("avm1.timeline").debug(
-                                "sprite=" + std::to_string(id) + " key=" +
-                                avmString(child->get("__timelineInstanceKey")).toStdString() +
-                                " frame=" +
-                                std::to_string(scriptFrame + 1) + " scripts=" +
-                                std::to_string(frameScripts.size()));
-                        for (const auto &bytes : frameScripts) {
-                            try {
-                                const auto program = movie->avm1Program(bytes);
-                                if (!executeActionRecords(program->instructions, {}, child)) {
-                                    paused = true;
-                                    pauseReason = PauseReason::Unsupported;
-                                    break;
-                                }
-                            } catch (const std::exception &error) {
-                                paused = true;
-                                pauseReason = PauseReason::Unsupported;
-                                Logger::global().scoped("avm1.timeline").debug(
-                                    "sprite frame script failed: " + std::string(error.what()));
-                                break;
-                            }
+                pendingRefresh.push_back(PendingRefresh{child, world, childTick,
+                        withinSubtree || child == onlySubtree, placed && objectVisible});
+        }
+        // A clip's own frame scripts run after its display list is bound but
+        // before its children's playheads advance: the reference binds a clip's
+        // placed children, runs that clip's frame action, then descends into
+        // those children (pre-order). Running the subtree first turns a parent's
+        // StopSounds into a late cue and hides the clip's own children from a
+        // SetTarget seek authored in the same frame.
+        if (runScripts && parentOwner != 0 && parentTimeline &&
+            !parentTimeline->frames.empty()) {
+            const auto scriptFrame = localTick % parentTimeline->frames.size();
+            if (!avm2Runtimes.empty()) {
+                avm2Runtimes.front()->executeTimelineFrame(parent, scriptFrame);
+            } else if (executeFrameScripts &&
+                       avmString(parent->get("__lastAvm1FrameScript")) !=
+                       QString::number(scriptFrame)) {
+                parent->set("__lastAvm1FrameScript", QString::number(scriptFrame));
+                const auto frameScripts = parentTimeline->frameScripts.value(scriptFrame);
+                if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TIMELINE_SCRIPTS"))
+                    Logger::global().scoped("avm1.timeline").debug(
+                        "sprite=" + std::to_string(parentOwner) + " key=" +
+                        avmString(parent->get("__timelineInstanceKey")).toStdString() +
+                        " frame=" + std::to_string(scriptFrame + 1) +
+                        " scripts=" + std::to_string(frameScripts.size()));
+                for (const auto &bytes : frameScripts) {
+                    try {
+                        const auto program = movie->avm1Program(bytes);
+                        if (!executeActionRecords(program->instructions, {}, parent)) {
+                            paused = true;
+                            pauseReason = PauseReason::Unsupported;
+                            break;
                         }
+                    } catch (const std::exception &error) {
+                        paused = true;
+                        pauseReason = PauseReason::Unsupported;
+                        Logger::global().scoped("avm1.timeline").debug(
+                            "sprite frame script failed: " + std::string(error.what()));
+                        break;
                     }
                 }
             }
-            if (cachedChildren && parent->childListRevision() != cachedChildRevision) {
-                timelineParentCaches.remove(parent.get());
-                refresh(parent, parentWorld, localTick, sessionTick, depth,
-                        withinSubtree, false);
-                return;
-            }
+        }
+        for (const auto &step : pendingRefresh)
+            refresh(step.child, step.world, step.childTick, sessionTick, depth + 1,
+                    step.within, allowCachedChildren, step.scripts);
+        if (cachedChildren && parent->childListRevision() != cachedChildRevision) {
+            timelineParentCaches.remove(parent.get());
+            refresh(parent, parentWorld, localTick, sessionTick, depth,
+                    withinSubtree, false, runScripts);
+            return;
         }
         if (cachedChildren) {
             parentCache->activeChildren.clear();
@@ -2059,7 +2073,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             rootObject->set("currentFrame", double(frame % movie->timeline.frames.size() + 1));
         }
     }
-    refresh(rootObject, QTransform(), rootTick, frame, 0, false, true);
+    refresh(rootObject, QTransform(), rootTick, frame, 0, false, true, true);
     if (!movie->timeline.frames.empty() && !avm2Runtimes.empty())
         avm2Runtimes.front()->executeTimelineFrame(
             rootObject, frameIndex(movie->timeline, rootTick, true));

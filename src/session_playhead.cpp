@@ -502,7 +502,10 @@ void Session::advance(double seconds) {
         for (const auto &runtime : avm2Runtimes)
             if (runtime)
                 runtime->dispatchGlobalEvent("enterFrame", {double(tick)});
-        refreshBoundTimeline(tick);
+        // Bind this frame's display list without running any clip's frame
+        // action: the root's own scripts run below, and placed clips run
+        // theirs in the second refresh after that (reference pre-order).
+        refreshBoundTimeline(tick, false);
         if (avm2Runtimes.empty() && !dispatchAvm1TimelineClipActions(2u)) {
             paused = true;
             pauseReason = PauseReason::Unsupported;
