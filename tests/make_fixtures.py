@@ -1798,6 +1798,32 @@ numbering_tags = (tag(9, bytes([0, 0, 0])) +
                   tag(1) + tag(1) + tag(1) + tag(1))
 (out/'avm1-unnamed-instance-numbering-demo.swf').write_bytes(
     swf(movie(numbering_tags, frames=4), version=6))
+# The counter runs at ADD time, not at bind time: the reference names an unnamed display object
+# when it is added to the display list (`set_default_instance_name` inside every display object's
+# `on_add`), so an object its timeline only places LATER has no name at all until that frame —
+# leo56's container is `instance3`, the third object actually added, and a bind-time walk over
+# the whole timeline numbered the same container `instance258`, which kept the two engines'
+# debug-state key sets disjoint (`shared-keys=0`). The pin: the second unnamed sprite is placed
+# only from frame 3 on, so right after open it carries NO handle (a bind-time counter would have
+# written `instance2` into it at load), while the frame-1 sprite already answers `instance1` and
+# takes the root's `SetTarget "instance1"` seek to frame 2; two frames later the late sprite
+# takes `instance2` when it joins the list.
+addorder_early = tag(39, u16(92) + u16(3) + numbering_frames + tag(0))
+addorder_late = tag(39, u16(93) + u16(1) + tag(26, bytes([6]) + u16(1) + u16(2) + matrix(0, 0)) + tag(1) + tag(0))
+addorder_actions = (avm1_long_action(0x8b, b'instance1\0') + avm1_long_action(0x81, u16(1)) +
+                    bytes([0x06, 0]) + avm1_long_action(0x8b, b'/\0') + bytes([0]))
+addorder_tags = (tag(9, bytes([0, 0, 0])) +
+                 tag(32, square(blue=235, shape_id=1)) +
+                 tag(32, square(red=240, green=40, blue=40, shape_id=2)) +
+                 tag(32, square(red=40, green=200, blue=40, shape_id=3)) +
+                 addorder_early + addorder_late +
+                 tag(26, bytes([6]) + u16(1) + u16(92) + matrix(2000, 2000)) +
+                 tag(12, addorder_actions) +
+                 tag(1) +
+                 tag(26, bytes([6]) + u16(1) + u16(93) + matrix(4000, 2000)) +
+                 tag(1) + tag(1) + tag(1))
+(out/'avm1-add-order-instance-naming-demo.swf').write_bytes(
+    swf(movie(addorder_tags, frames=4), version=6))
 # GetTime has no encoded payload and exposes monotonic elapsed player time.
 avm1_get_time_actions = avm1_long_action(0x96, b'\0elapsed\0') + bytes([0x34, 0x1d, 0])
 (out/'avm1-get-time-demo.swf').write_bytes(

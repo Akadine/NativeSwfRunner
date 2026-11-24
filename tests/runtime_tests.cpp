@@ -6213,6 +6213,50 @@ int main(int argc, char **argv) {
         check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235) &&
               s.movie->render(1, {650, 550}).pixelColor(210, 110) == QColor(240, 40, 40),
               "AVM1 the numbered shape still draws at 100,100 px and the seeked sprite shows its frame-2 square at 200,100 px");
+        // The counter runs when an object is ADDED, not when its timeline placement is bound:
+        // the reference names an unnamed display object in `on_add` (`set_default_instance_name`),
+        // so leo56's container is `instance3` — the third object actually added — and an object
+        // its timeline only places later has NO name at all until that frame. A bind-time walk
+        // over the whole timeline numbered the same container `instance258`, which kept the two
+        // engines' debug-state key sets disjoint (`shared-keys=0` in the duel). Here the late
+        // sprite joins the list at frame 2, so right after open it carries no handle while the
+        // frame-1 sprite already answers `instance1` and takes the root's seek to frame 2.
+        s.open(dir + "/avm1-add-order-instance-naming-demo.swf");
+        const auto addOrderRootValue = s.avm1GlobalProperty("_root");
+        const auto addOrderRoot = std::get_if<nsr::AvmObjectPtr>(&addOrderRootValue);
+        const auto addOrderEarly = addOrderRoot && *addOrderRoot
+                                     ? (*addOrderRoot)->childAt(0)
+                                     : nsr::AvmObjectPtr{};
+        const auto addOrderLate = addOrderRoot && *addOrderRoot
+                                    ? (*addOrderRoot)->childAt(1)
+                                    : nsr::AvmObjectPtr{};
+        check(addOrderEarly && nsr::avmString(addOrderEarly->get("__timelineInstanceHandle"))
+                  == QStringLiteral("instance1") &&
+                  nsr::avmTruthy(addOrderEarly->get("__timelinePlaced")),
+              "AVM1 the frame-1 unnamed placement did not answer instance1 at open");
+        check(addOrderLate && nsr::avmString(addOrderLate->get("__timelineInstanceHandle")).isEmpty() &&
+                  !nsr::avmTruthy(addOrderLate->get("__timelinePlaced")),
+              "AVM1 the late unnamed placement carried a bind-time handle before its placing frame");
+        const auto addOrderEarlyFrame = addOrderEarly
+                                          ? nsr::avmNumber(addOrderEarly->get("currentFrame"))
+                                          : 0.;
+        check(addOrderEarly && addOrderEarlyFrame == 2.,
+              ("AVM1 SetTarget instance1 left the frame-1 unnamed placement at " +
+               std::to_string(addOrderEarlyFrame)).c_str());
+        s.advance(3. / (s.movie->swf.fps * s.speed));
+        const auto lateHandle = addOrderLate
+                                  ? nsr::avmString(addOrderLate->get("__timelineInstanceHandle"))
+                                  : QString();
+        // The nested shapes inside the frame-1 sprite consume numbers too — the reference's
+        // counter names EVERY display object it adds, so the late sprite is `instance4`:
+        // 1 = the frame-1 sprite, 2 = its frame-1 shape, 3 = its frame-2 shape, 4 = the late sprite.
+        check(addOrderLate && lateHandle == QStringLiteral("instance4") &&
+                  nsr::avmTruthy(addOrderLate->get("__timelinePlaced")),
+              ("AVM1 the late unnamed placement did not take instance2 when it joined the list handle=" +
+               lateHandle.toStdString() + " placed=" +
+               (addOrderLate && avmTruthy(addOrderLate->get("__timelinePlaced")) ? "1" : "0") +
+               " children=" + std::to_string(addOrderRoot && *addOrderRoot
+                                                ? (*addOrderRoot)->childCount() : 0u)).c_str());
         s.open(dir + "/avm1-stopped-root-child-clock-demo.swf");
         const auto childFrameOne = s.renderFrame({650, 550});
         const auto stoppedRenderRevision = s.renderRevision;

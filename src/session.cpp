@@ -678,10 +678,21 @@ void Session::open(const QString &path, bool compileNative) {
                         // reference's and turns a shared debug-state key into a false difference
                         // (`avm1-unnamed-instance-numbering-demo.swf` pins that a shape consumes
                         // a number before the sprite behind it answers as `instance2`).
-                        const auto instanceHandle = placement.instanceName.isEmpty()
-                                                        ? QStringLiteral("instance%1")
-                                                              .arg(avm1InstanceCounter++)
-                                                        : placement.instanceName;
+                        // The handle is NOT assigned here: the reference names an unnamed
+                        // display object when it is ADDED to the display list, from one
+                        // counter (`../RuffleTrace/core/src/display_object.rs:2818`,
+                        // `set_default_instance_name`, called from every display object's
+                        // `on_add`), so leo56's unnamed root container is `instance3` — the
+                        // third object actually added — not the 258th instance a static
+                        // timeline walk would number it. `refreshBoundTimeline`'s placement
+                        // site assigns the handle on first placement in add order instead;
+                        // `avm1-unnamed-instance-numbering-demo.swf` pins that an unnamed
+                        // shape consumes `instance1` before the unnamed sprite behind it
+                        // answers `instance2`, and the step-1 duel rung needs those add-order
+                        // numbers before its debug-state keys can intersect at all
+                        // (`shared-keys=0` while bind-time numbers named the same container
+                        // `instance258`).
+                        const auto instanceHandle = placement.instanceName;
                         child->set("characterId", double(placement.id));
                         child->set("__timelineOwner", double(ownerId));
                         child->set("__timelinePlaced", false);
@@ -1210,9 +1221,12 @@ QByteArray Session::debugStateDigest() const {
     instanceKeys.sort();
     for (const auto &key : instanceKeys) {
         const auto instance = avm1TimelineInstances.value(key);
-        // A placement is reportable when a target path can reach it: either it carries
-        // the authored name or it is an unnamed movie clip holding an `instanceN` handle.
-        if (!instance ||
+        // A placement is reportable when it is ON the display list and a target path can
+        // reach it: the reference's debug walk visits the live render list, so an instance
+        // its timeline never placed has no name and no path there either — reporting the
+        // whole bound tree (1,632 keys at frame 2 against the reference's 8) kept the two
+        // debug-state key sets disjoint.
+        if (!instance || !avmTruthy(instance->get("__timelinePlaced")) ||
             (avmString(instance->get("__timelineInstanceName")).isEmpty() &&
              avmString(instance->get("__timelineInstanceHandle")).isEmpty()))
             continue;
@@ -1256,9 +1270,10 @@ QJsonObject Session::debugScalarState() const {
     int namedInstanceCount = 0;
     for (const auto &key : instanceKeys) {
         const auto instance = avm1TimelineInstances.value(key);
-        // A placement is reportable when a target path can reach it: either it carries
-        // the authored name or it is an unnamed movie clip holding an `instanceN` handle.
-        if (!instance ||
+        // A placement is reportable when it is ON the display list and a target path can
+        // reach it: the reference's debug walk visits the live render list, so an instance
+        // its timeline never placed has no name and no path there either.
+        if (!instance || !avmTruthy(instance->get("__timelinePlaced")) ||
             (avmString(instance->get("__timelineInstanceName")).isEmpty() &&
              avmString(instance->get("__timelineInstanceHandle")).isEmpty()))
             continue;
@@ -1778,6 +1793,29 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     if (!wasPlaced) {
                         child->set("__timelinePlayheadStarted", false);
                         child->set("__timelineLastSoundFrame", -1.);
+                        // First placement is the reference's `on_add`: an unnamed instance
+                        // takes its `instanceN` handle from the player-wide counter HERE, in
+                        // add order, so leo56's unnamed root container answers `instance3`
+                        // like the reference's `_level0.instance3` and the duel's debug-state
+                        // keys can intersect. The handle is assigned once — a re-placement
+                        // after an unplace keeps the name, as the reference's
+                        // `set_default_instance_name` only names an object that has none.
+                        if (avmString(child->get("__timelineInstanceName")).isEmpty() &&
+                            avmString(child->get("__timelineInstanceHandle")).isEmpty())
+                            child->set("__timelineInstanceHandle",
+                                       QStringLiteral("instance%1")
+                                           .arg(avm1InstanceCounter++));
+                        // The target path rebuilds on every placement because a parent's own
+                        // path may only exist once the parent is placed: parents place before
+                        // their children in this top-down walk.
+                        const auto parentTargetPath = parent == rootObject
+                                                          ? QStringLiteral("_root")
+                                                          : avmString(parent->get("__timelineTargetPath"));
+                        const auto pathHandle = avmString(child->get("__timelineInstanceHandle"));
+                        child->set("__timelineTargetPath",
+                                   pathHandle.isEmpty()
+                                       ? parentTargetPath
+                                       : parentTargetPath + QLatin1Char('.') + pathHandle);
                     }
                     placementAgeStarted = localTick >= placement.birth;
                     const auto stageValue = parent->get("stage");
