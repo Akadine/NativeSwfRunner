@@ -6158,8 +6158,12 @@ int main(int argc, char **argv) {
                   buttonNamingState.contains(QStringLiteral("avm1.clip._root.instance3#2.width")) &&
                   buttonNamingState.contains(QStringLiteral("avm1.clip._root.instance3#2.height")) &&
                   buttonNamingState.value(QStringLiteral("avm1.clip._root.instance3#2.width")).toDouble() == 0. &&
-                  buttonNamingState.value(QStringLiteral("avm1.clip._root.instance3#2.height")).toDouble() == 0.,
-                  "AVM1 nested unnamed button took no depth-first handle, answered a playhead pair, or the empty sprite omitted its bounds pair");
+                  buttonNamingState.value(QStringLiteral("avm1.clip._root.instance3#2.height")).toDouble() == 0. &&
+                  buttonNamingState.contains(QStringLiteral("avm1.clip._root.currentFrame")) &&
+                  buttonNamingState.contains(QStringLiteral("avm1.clip._root.playing")) &&
+                  buttonNamingState.contains(QStringLiteral("avm1.clip._root.x")) &&
+                  buttonNamingState.value(QStringLiteral("avm1.clip._root.depth")).toDouble() == 0.,
+                  "AVM1 nested unnamed button took no depth-first handle, answered a playhead pair, the empty sprite omitted its bounds pair, or the root answered no canon field set");
         // A placement authored without a Name string is still the context its own actions run
         // in, so the parent hop out of it lands on the timeline that placed it: Adobe names the
         // hop itself (`docs/swf-spec-19.txt:5598`, "`../` targets the main file from SpriteA")

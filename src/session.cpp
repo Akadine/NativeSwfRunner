@@ -1386,6 +1386,39 @@ QJsonObject Session::debugScalarState() const {
                               state.value(QStringLiteral("playing")));
         }
     };
+    // The reference's debug walk starts AT the root display object, so the root answers the
+    // same canon field set under `avm1.clip._root.` that every placed instance does — the
+    // duel's ruffle-only set (`alpha`, `characterId`, `currentFrame`, `depth`, `height`,
+    // `playing`, `rotation`, `scaleX/scaleY`, `visible`, `width/height`, `x/y`) is exactly
+    // that, while our side answered only the AVM root's own properties under `avm1.root.`.
+    if (avm1Root) {
+        const auto rootState = avm1Root->debugScalarState(256);
+        const auto rootPrefix = QStringLiteral("avm1.clip._root.");
+        // The root answers the canon set with its own defaults where the AVM root never
+        // carried the property: an untransformed root is opaque, visible, unscaled and
+        // unrotated, and its characterId is 0 — the reference's root display object.
+        static const QJsonObject rootDefaults{{QStringLiteral("alpha"), 1.},
+                                              {QStringLiteral("characterId"), 0.},
+                                              {QStringLiteral("visible"), true},
+                                              {QStringLiteral("scaleX"), 1.},
+                                              {QStringLiteral("scaleY"), 1.},
+                                              {QStringLiteral("rotation"), 0.}};
+        for (auto it = rootDefaults.constBegin(); it != rootDefaults.constEnd(); ++it)
+            result.insert(rootPrefix + it.key(),
+                          rootState.contains(it.key()) ? rootState.value(it.key()) : it.value());
+        for (const auto &field : {QStringLiteral("x"), QStringLiteral("y"),
+                                  QStringLiteral("width"), QStringLiteral("height")})
+            result.insert(rootPrefix + field,
+                          rootState.contains(field) ? rootState.value(field) : QJsonValue(0.));
+        // The root IS a movie clip: the reference answers its playhead pair there.
+        if (rootState.contains(QStringLiteral("currentFrame")))
+            result.insert(rootPrefix + QStringLiteral("currentFrame"),
+                          rootState.value(QStringLiteral("currentFrame")));
+        if (rootState.contains(QStringLiteral("playing")))
+            result.insert(rootPrefix + QStringLiteral("playing"),
+                          rootState.value(QStringLiteral("playing")));
+        result.insert(rootPrefix + QStringLiteral("depth"), 0.);
+    }
     int namedInstanceCount = 0;
     for (const auto &key : instanceKeys) {
         const auto instance = avm1TimelineInstances.value(key);
