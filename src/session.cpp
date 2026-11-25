@@ -1362,17 +1362,21 @@ QJsonObject Session::debugScalarState() const {
             bounds = movie->characterBounds(
                 uint16_t(std::clamp(characterId, 1., 65535.)),
                 uint64_t(std::clamp(currentFrame - 1., 0., double(UINT32_MAX))));
-        if (!bounds.isEmpty()) {
-            result.insert(prefix + QStringLiteral("width"), bounds.width());
-            result.insert(prefix + QStringLiteral("height"), bounds.height());
-        } else {
+        // The bounds pair belongs to EVERY placed instance on the surface, the reference worker's
+        // `node.bounds(BoundsMode::Script)` rule: an instance whose active frame carries no
+        // visible content answers 0, it does not omit the key — leo56's `ausg`, `bl`, `buch`,
+        // `display`, `es` and `grr` answer width/height 0 at their current frames while our
+        // static walk came back empty. A cached script property still wins over empty bounds.
+        double width = bounds.width();
+        double height = bounds.height();
+        if (bounds.isEmpty()) {
             if (state.contains(QStringLiteral("width")))
-                result.insert(prefix + QStringLiteral("width"),
-                              state.value(QStringLiteral("width")));
+                width = state.value(QStringLiteral("width")).toDouble();
             if (state.contains(QStringLiteral("height")))
-                result.insert(prefix + QStringLiteral("height"),
-                              state.value(QStringLiteral("height")));
+                height = state.value(QStringLiteral("height")).toDouble();
         }
+        result.insert(prefix + QStringLiteral("width"), width);
+        result.insert(prefix + QStringLiteral("height"), height);
         if (movie && movie->sprites.contains(uint16_t(std::clamp(characterId, 0., 65535.)))) {
             if (state.contains(QStringLiteral("currentFrame")))
                 result.insert(prefix + QStringLiteral("currentFrame"),
@@ -1925,21 +1929,28 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     if (!wasPlaced) {
                         child->set("__timelinePlayheadStarted", false);
                         child->set("__timelineLastSoundFrame", -1.);
-                        // First placement is the reference's instantiation: an unnamed MOVIE
-                        // CLIP takes its `instanceN` handle from the player-wide counter HERE,
+                        // First placement is the reference's instantiation: an unnamed display
+                        // object takes its `instanceN` handle from the player-wide counter HERE,
                         // in add order, so leo56's unnamed root container (character 234, the
                         // third clip instantiated) answers `instance3` like the reference's
-                        // `_level0.instance3`. The reference names only movie clips in AVM1 —
-                        // `set_default_instance_name` runs in `post_instantiation` (movie_clip.rs
-                        // :2765), and the shape/text/button variants name only for AVM2 movies
-                        // (graphic.rs :302 `if self.movie().is_action_script_3()`), so a shape
-                        // or text placement keeps NO name and its debug path collapses onto the
-                        // parent's, exactly like the reference worker's `emit_clips`
-                        // (`name.is_empty() ? path : path.name`). The handle is assigned once —
-                        // a re-placement after an unplace keeps the name.
+                        // `_level0.instance3`. The AVM1 naming sites are movie clips AND buttons:
+                        // `set_default_instance_name` runs unconditionally in `post_instantiation`
+                        // for both `movie_clip.rs:2765` and `avm1_button.rs:275`, while the shape
+                        // /text/morph/bitmap/video variants call it only `if self.movie().is_action
+                        // _script_3()` (`graphic.rs:302`), so shapes and texts stay nameless and
+                        // their debug paths collapse onto the parent's, exactly like the reference
+                        // worker's `emit_clips` (`name.is_empty() ? path : path.name`). Measured on
+                        // leo56: the buttons at container depths 71 (id 190) and 79 (id 72) answer
+                        // `instance16`/`instance11` there while our clip-only rule left them namele
+                        // ss — and the button CHILDREN inside ids 64/67/70/75/85/91 (ids 63/66/69/
+                        // 74/80/83) answer `instance6/8/10/13/14/15`, so the counter spends their
+                        // numbers before the sprites behind them take 5/7/9/12. The playhead pair
+                        // stays movie-clip-only: the reference answers no `currentFrame`/`playing`
+                        // for a named button. The handle is assigned once — a re-placement after
+                        // an unplace keeps the name.
                         if (avmString(child->get("__timelineInstanceName")).isEmpty() &&
                             avmString(child->get("__timelineInstanceHandle")).isEmpty() &&
-                            movie->sprites.contains(id))
+                            (movie->sprites.contains(id) || movie->buttonRecords.contains(id)))
                             child->set("__timelineInstanceHandle",
                                        QStringLiteral("instance%1")
                                            .arg(avm1InstanceCounter++));
