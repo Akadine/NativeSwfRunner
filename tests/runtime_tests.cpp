@@ -6158,9 +6158,9 @@ int main(int argc, char **argv) {
                   !nsr::avmTruthy(orderAPlaying) &&
                   std::get_if<double>(&orderCFrame) &&
                   std::get<double>(orderCFrame) == 3. &&
-                  nsr::avmNumber(orderRootWidth) == 650. &&
-                  nsr::avmNumber(orderRootHeight) == 550.,
-              "An ancestor seek re-entering frame 1 ran the destination entry inline before the DoAction tail, or the root omitted its stage bounds pair");
+                  nsr::avmNumber(orderRootWidth) == 0. &&
+                  nsr::avmNumber(orderRootHeight) == 0.,
+              "An ancestor seek re-entering frame 1 ran the destination entry inline before the DoAction tail, or the root answered its RECT instead of the content-bounds pair (this display draws nothing, so the pair answers 0)");
         // A bare SetTarget name resolves inside the executing clip's own context, not by the
         // nearest match further up: Adobe's sprite-name table (`docs/swf-spec-19.txt:5597-5602`)
         // reads `Bert` as SpriteA1 seen "from SpriteA" while `/Jack/Bert` is the absolute path

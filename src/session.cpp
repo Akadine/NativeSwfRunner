@@ -634,10 +634,12 @@ void Session::open(const QString &path, bool compileNative) {
     avm1Root->set("currentFrame", 1.);
     avm1Root->set("playing", true);
     avm1Root->set("__timelineLastSessionTick", 0.);
-    // The root IS a movie clip, so its bounds pair answers the stage rect in
-    // pixels -- the reference reports the header RECT size for `_root`, not 0.
-    avm1Root->set("width", movie->swf.width);
-    avm1Root->set("height", movie->swf.height);
+    // The root IS a movie clip, but its bounds pair answers its CONTENT, not the
+    // header RECT: the reference's node.bounds(BoundsMode::Script) unions the
+    // current display list (leo56's `_root` answers 789.1 px of content against a
+    // 400 px RECT). `refreshBoundTimeline` recomputes the pair every refresh.
+    avm1Root->set("width", 0.);
+    avm1Root->set("height", 0.);
     avm1Globals.insert(QStringLiteral("_root"), avm1Root);
     avm1KeyObject = std::make_shared<AvmObject>();
     avm1Globals.insert(QStringLiteral("Key"), avm1KeyObject);
@@ -2299,6 +2301,73 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         }
     }
     refresh(rootObject, QTransform(), rootTick, frame, 0, false, true, true);
+    // The stage's bounds pair answers its current display list, not the header RECT:
+    // the reference's node.bounds(BoundsMode::Script) for a movie clip unions the
+    // placed children's active-frame bounds through their placement matrices (leo56's
+    // `_root` answers 789.1 px of content against a 400 px RECT; two 40 px boxes at
+    // x=0 and x=100 union to 140 px; an all-empty display answers 0).
+    if (rootObject == avm1Root) {
+        qint64 minX = 0;
+        qint64 minY = 0;
+        qint64 maxX = 0;
+        qint64 maxY = 0;
+        bool stageSet = false;
+        for (size_t i = 0; i < rootObject->childCount(); ++i) {
+            const auto child = rootObject->childAt(i);
+            if (!child || !avmTruthy(child->get("__timelinePlaced")))
+                continue;
+            const auto characterId = uint16_t(std::clamp(
+                avmNumber(child->get("characterId")), 0., 65535.));
+            const auto currentFrame = std::max(1., avmNumber(child->get("currentFrame")));
+            const auto bounds = movie->characterBounds(
+                characterId, uint64_t(currentFrame - 1.));
+            if (bounds.isEmpty())
+                continue;
+            const auto sx = avmNumber(child->get("scaleX"));
+            const auto sy = avmNumber(child->get("scaleY"));
+            const auto radians = avmNumber(child->get("rotation")) * std::numbers::pi / 180.;
+            const auto c = std::cos(radians);
+            const auto s = std::sin(radians);
+            const auto m11 = c * sx;
+            const auto m12 = s * sx;
+            const auto m21 = -s * sy;
+            const auto m22 = c * sy;
+            const auto dx = avmNumber(child->get("x"));
+            const auto dy = avmNumber(child->get("y"));
+            for (const auto &corner :
+                 QVector<QPointF>{QPointF(bounds.left(), bounds.top()),
+                                  QPointF(bounds.right(), bounds.top()),
+                                  QPointF(bounds.left(), bounds.bottom()),
+                                  QPointF(bounds.right(), bounds.bottom())}) {
+                // The reference unions in integer Twips, so quantize each mapped
+                // corner to the twip grid before extending the stage rect: leo56's
+                // `_root` answers 789.1 px (15782 twips) exactly, not the float
+                // accumulation's 789.0476.
+                const auto tx = std::llround((m11 * corner.x() + m21 * corner.y() + dx) * 20.);
+                const auto ty = std::llround((m12 * corner.x() + m22 * corner.y() + dy) * 20.);
+                if (!stageSet) {
+                    minX = maxX = tx;
+                    minY = maxY = ty;
+                    stageSet = true;
+                } else {
+                    minX = std::min(minX, tx);
+                    maxX = std::max(maxX, tx);
+                    minY = std::min(minY, ty);
+                    maxY = std::max(maxY, ty);
+                }
+            }
+        }
+        rootObject->set("width", stageSet ? double(maxX - minX) / 20. : 0.);
+        rootObject->set("height", stageSet ? double(maxY - minY) / 20. : 0.);
+        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+            Logger::global().scoped("session.timeline").debug(
+                "root bounds twips=" + std::to_string(minX) + "," +
+                std::to_string(minY) + "," +
+                std::to_string(maxX - minX) + "," +
+                std::to_string(maxY - minY) +
+                " set=" + std::to_string(stageSet) +
+                " children=" + std::to_string(rootObject->childCount()));
+    }
     if (!movie->timeline.frames.empty() && !avm2Runtimes.empty())
         avm2Runtimes.front()->executeTimelineFrame(
             rootObject, frameIndex(movie->timeline, rootTick, true));
