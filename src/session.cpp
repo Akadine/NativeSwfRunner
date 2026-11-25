@@ -2214,9 +2214,32 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 }
             }
         }
-        for (const auto &step : pendingRefresh)
-            refresh(step.child, step.world, step.childTick, sessionTick, depth + 1,
+        for (const auto &step : pendingRefresh) {
+            // A SetTarget seek authored in this clip's frame actions moves a child's
+            // playhead AFTER the bind pass computed that child's local tick, so the
+            // descent would re-enter the PRE-seek frame: leo56's container seeks its
+            // stopped `a` clip to frame 16, and the stale descent replayed `a`'s
+            // frame-1 Stop, re-stopping it and freezing every remove behind that
+            // frame (the holo subtree's nameless children stayed placed at tick 470
+            // while the reference removed them). A seeked clip's playhead block
+            // already wrote the post-seek frame into currentFrame, so an explicitly
+            // seeked child descends at its own playhead; age-based children keep the
+            // bind-time tick and the seek's __lastAvm1FrameScript marker defers the
+            // destination frame's entry to the child's next advance, as the reference
+            // queues it.
+            auto stepTick = step.childTick;
+            if (step.child && avmTruthy(step.child->get("__timelineExplicitFrame"))) {
+                const auto stepOwner = uint16_t(std::clamp(
+                    avmNumber(step.child->get("characterId")), 0., 65535.));
+                const auto stepSprite = movie->sprites.constFind(stepOwner);
+                if (stepSprite != movie->sprites.cend() && !stepSprite->frames.empty())
+                    stepTick = uint64_t(std::clamp(
+                        avmNumber(step.child->get("currentFrame")), 1.,
+                        double(stepSprite->frames.size())) - 1.);
+            }
+            refresh(step.child, step.world, stepTick, sessionTick, depth + 1,
                     step.within, allowCachedChildren, step.scripts);
+        }
         if (cachedChildren && parent->childListRevision() != cachedChildRevision) {
             timelineParentCaches.remove(parent.get());
             refresh(parent, parentWorld, localTick, sessionTick, depth,

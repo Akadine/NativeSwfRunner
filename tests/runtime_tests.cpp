@@ -6057,6 +6057,28 @@ int main(int argc, char **argv) {
                   std::get_if<double>(&orderSeekRootFrame) &&
                   std::get<double>(orderSeekRootFrame) == 1.,
               "AVM1 actions authored before the placement in the same frame lost the SetTarget seek");
+        // A seek authored by an ANCESTOR moves a stopped child's playhead mid-frame: the
+        // bind pass already computed that child's local tick at the PRE-seek frame, so a
+        // descent that reuses it re-enters the pre-seek frame and replays its entry actions
+        // — a frame-1 Stop re-stops the seeked clip and freezes every remove behind it
+        // (leo56's container seeks its `a`/`bl`/`bl.t` clips; the frozen playheads kept the
+        // holo subtree placed at tick 470). The destination frame's entry is queued for the
+        // child's next advance, so the child keeps advancing after the seek.
+        s.open(dir + "/avm1-ancestor-seek-stop-reentry-demo.swf");
+        s.advance(3. / s.movie->swf.fps);
+        const auto reentryRootValue = s.avm1GlobalProperty("_root");
+        const auto reentryRoot = std::get_if<nsr::AvmObjectPtr>(&reentryRootValue);
+        const auto reentryChildValue = reentryRoot && *reentryRoot
+                                          ? (*reentryRoot)->get("seek")
+                                          : nsr::AvmValue(std::monostate{});
+        const auto reentryChild = std::get_if<nsr::AvmObjectPtr>(&reentryChildValue);
+        const auto reentryChildFrame = reentryChild && *reentryChild
+                                          ? (*reentryChild)->get("currentFrame")
+                                          : nsr::AvmValue(std::monostate{});
+        check(s.playable && reentryChild && *reentryChild &&
+                  nsr::avmNumber(reentryChildFrame) == 4. &&
+                  nsr::avmTruthy((*reentryChild)->get("playing")),
+              "AVM1 ancestor seek re-entered the stopped child's pre-seek frame and replayed its Stop");
         // A bare SetTarget name resolves inside the executing clip's own context, not by the
         // nearest match further up: Adobe's sprite-name table (`docs/swf-spec-19.txt:5597-5602`)
         // reads `Bert` as SpriteA1 seen "from SpriteA" while `/Jack/Bert` is the absolute path

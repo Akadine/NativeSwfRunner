@@ -41,7 +41,21 @@
   root display object, so `Session::debugScalarState` emits `avm1.clip._root.` with the same
   canon set every placed instance gets — untransformed defaults where the AVM root carries
   none, and the playhead pair because the root IS a movie clip; d39 step 1 `shared-keys`
-  1035, ruffle-only 22, nsr-only 58.
+  1035, ruffle-only 22, nsr-only 58. The ancestor-seek descent rung landed (2026-11-25, d40):
+  `refreshBoundTimeline`'s descent reused the bind pass's stale `childTick`, so a clip whose playhead
+  a SetTarget seek moved AFTER that pass re-entered its PRE-seek frame and replayed that frame's
+  entry actions — a frame-1 `Stop` re-stopped the seeked clip and froze every remove behind it.
+  The descent now reads an explicitly-seeked child's own post-seek playhead (`currentFrame`) instead
+  of the bind-time tick, and `childNavigation` stamps the seek's own tick as the child's
+  `__timelineLastSessionTick` (the +1 froze one tick of every seeked clip's playback — the depth-71
+  one-number shift sits behind the same lifetime rung, not behind the seek). Pinned by
+  `avm1-ancestor-seek-stop-reentry-demo.swf`: a stopped clip seeked by its ancestor keeps advancing
+  (frame 4, playing) at tick 6 across the root's re-seek loop. d40 step 1 (`--upto 1 --raw-keys
+  --ignore-opcode 0x8a`) is UNCHANGED at `shared-keys` 1035, nsr-only 58, ruffle-only 22,
+  `shared-diff` 127 — leo56's step-1 state does not cross this rung, so the removed-instance
+  lifetime rung (`instance1#2.b#1.@1`, `instance2#5.@1`, `bl#67.t#2.@1` still reported at tick 470)
+  and the extra `Stop` for `_root.instance3.a` remain the open forward question. Container CTest
+  4/4 green, 875 runtime assertions over 362 fixtures. Evidence in `debug-tmp/leo56/duel-d40.probe.txt`.
 - **Transient navigation rendering.** At (310,200), button 190's authored press sends `bl` to frame 1 and its owner to frame 112. The current worker shows “HUNGER!!!” immediately on down/up, gone at +100 ms (one authored frame). Button 195 at (310,244) also changes the bubble between input and the following tick. The worker processes input with `advance(0)`. Child navigation refreshes its display subtree with AVM1 frame scripts disabled (`src/session.cpp:2827`). The GUI can request a render before the next simulation tick. The recorded press/release snapshots expose that interval. The headless Ruffle worker took the same bedroom navigation input. Its 30 fps recording of button 190 shows Leo moving without the transient bubble. Button 195’s destination script explicitly resets the bubble. The tested Leo mismatch is reproducible. Whether it accounts for every reported flash in both games remains open.
 - **RabbitKiller, SWF4.** The user confirms the upside-down rabbits are fixed and reports the same transient click glitch, missing chicken artwork, too many rabbits and missing rabbit animation. Captures cover the menu press/release, gameplay shot and subsequent updates. The earlier build composites the preloaded levels over the menu, so a whole-frame difference there cannot isolate the chicken. Inspect the sign's morph and gameplay clone lifecycle independently of the press interval. Existing JPEXS 26.4.0 exports identify sign 108 and the authored rabbit spawn/remove scripts.
 - **I-Pong, SWF4.** The user reports a fast countdown and occasional long respawn. The wall-clock GetTime and the frame accumulator are separate clocks. The root also sends the loaded sound level to the ready label. The GetTime test establishes increasing milliseconds and save/restore continuity. Neither that test nor the paddle-crossing benchmark measures loss-to-respawn wall time. Match a real loss, animation frames, ready cue and ball reactivation at 1× before assigning the delay to either clock.

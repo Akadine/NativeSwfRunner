@@ -516,7 +516,12 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         target->set("currentFrame", double(*destination + 1));
         target->set("playing", play);
         target->set("__timelineExplicitFrame", true);
-        target->set("__timelineLastSessionTick", double(targetSession->avm1Clock + 1));
+        // The seek's own tick is the child's last advanced tick: the seeking
+        // clip's descent at the same session tick sees sessionTick == lastTick
+        // and does not advance again, while the child's NEXT tick advances
+        // normally (a +1 here froze one tick of every seeked clip's playback,
+        // the depth-71 one-number shift behind leo56's frozen removes).
+        target->set("__timelineLastSessionTick", double(targetSession->avm1Clock));
         // A goto enters the destination frame atomically: the entry actions of
         // that frame run in the same pass that installs its placements, before
         // the frame can reach the renderer. Deferring them (executeFrameScripts

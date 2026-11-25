@@ -1739,6 +1739,24 @@ seek_duplicate_tags = (tag(9, bytes([0, 0, 0])) +
                        tag(1) + tag(1))
 (out/'avm1-duplicate-name-unnamed-container-demo.swf').write_bytes(
     swf(movie(seek_duplicate_tags, frames=2), version=6))
+# An ancestor's SetTarget + GotoFrame seek moves a STOPPED child's playhead mid-frame: the
+# bind pass already computed that child's local tick at the PRE-seek frame, so a descent that
+# reuses it re-enters the pre-seek frame and replays its entry actions — a frame-1 Stop
+# re-stops the seeked clip and freezes every remove behind it (leo56's container seeks its
+# `a`/`bl`/`bl.t` clips, and the frozen playheads kept the holo subtree's nameless children
+# placed at tick 470 against the reference's removes). The descent must read the child's own
+# post-seek playhead; the seek's frame-script marker defers the destination frame's entry to
+# the child's next advance, which is what the reference queues.
+seek_stop_actions = (avm1_long_action(0x8b, b'seek\0') + avm1_long_action(0x81, u16(2)) +
+                     bytes([0x06, 0]))
+seek_stop_sprite = (u16(96) + u16(8) +
+                    tag(12, bytes([0x07, 0])) + tag(1) + tag(1) + tag(1) + tag(1) +
+                    tag(1) + tag(1) + tag(1) + tag(1) + tag(0))
+seek_stop_tags = (tag(39, seek_stop_sprite) +
+                  tag(26, bytes([0x26]) + u16(1) + u16(96) + matrix(0, 0) + b'seek\0') +
+                  tag(1) + tag(12, seek_stop_actions) + tag(1) + tag(1) + tag(1))
+(out/'avm1-ancestor-seek-stop-reentry-demo.swf').write_bytes(
+    swf(movie(seek_stop_tags, frames=4), version=6))
 # Several placements can carry the SAME authored Name, so a debug surface that keys instances by
 # their target path alone lets the last writer win one shared key and hides which placement a
 # duel is actually reading (leo56's container 234 authors `a` at three depths; the shared `_root
