@@ -2180,8 +2180,15 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         // those children (pre-order). Running the subtree first turns a parent's
         // StopSounds into a late cue and hides the clip's own children from a
         // SetTarget seek authored in the same frame.
+        // A placement's first-frame ENTRY waits for its own playhead: the bind pass
+        // attaches every authored placement at load, but a clip the frame has not
+        // reached yet must not run its frame-1 actions (a Stop included) in an
+        // earlier tick — the reference ran leo56's container-placed `a` Stop only
+        // AFTER the placing tick, and ours ran it at startup in root context,
+        // freezing the root one tick behind.
         if (runScripts && parentOwner != 0 && parentTimeline &&
-            !parentTimeline->frames.empty()) {
+            !parentTimeline->frames.empty() &&
+            avmTruthy(parent->get("__timelinePlayheadStarted"))) {
             const auto scriptFrame = localTick % parentTimeline->frames.size();
             if (!avm2Runtimes.empty()) {
                 avm2Runtimes.front()->executeTimelineFrame(parent, scriptFrame);

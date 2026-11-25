@@ -1757,6 +1757,23 @@ seek_stop_tags = (tag(39, seek_stop_sprite) +
                   tag(1) + tag(12, seek_stop_actions) + tag(1) + tag(1) + tag(1))
 (out/'avm1-ancestor-seek-stop-reentry-demo.swf').write_bytes(
     swf(movie(seek_stop_tags, frames=4), version=6))
+# A placement's first-frame ENTRY waits for the child's next advance: the reference runs a
+# clip's frame actions, then advances the children that ALREADY existed, so a clip the frame
+# just placed keeps its entry actions (a frame-1 Stop included) out of the placing tick —
+# leo56's container places `a` at its frame 50 and seeks it at frame 51, and the reference's
+# tick-470 stream never runs `a`'s frame-1 Stop while ours does (the extra Stop at opcode 34
+# behind the still-reported `@1` removes). The placing tick answers the fresh child as
+# PLAYING at frame 1; the entry (and its Stop) would run on the next advance.
+entry_deferred_actions = (avm1_long_action(0x8b, b'seek\0') + avm1_long_action(0x81, u16(5)) +
+                         bytes([0x06, 0]))
+entry_deferred_sprite = (u16(96) + u16(7) +
+                         tag(12, bytes([0x07, 0])) + tag(1) + tag(1) + tag(1) + tag(1) +
+                         tag(1) + tag(1) + tag(1) + tag(0))
+entry_deferred_tags = (tag(39, entry_deferred_sprite) + tag(1) +
+                       tag(26, bytes([0x26]) + u16(1) + u16(96) + matrix(0, 0) + b'seek\0') +
+                       tag(1) + tag(12, entry_deferred_actions) + tag(1) + tag(1) + tag(1))
+(out/'avm1-placed-child-entry-defer-demo.swf').write_bytes(
+    swf(movie(entry_deferred_tags, frames=5), version=6))
 # Several placements can carry the SAME authored Name, so a debug surface that keys instances by
 # their target path alone lets the last writer win one shared key and hides which placement a
 # duel is actually reading (leo56's container 234 authors `a` at three depths; the shared `_root

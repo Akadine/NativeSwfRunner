@@ -6079,6 +6079,36 @@ int main(int argc, char **argv) {
                   nsr::avmNumber(reentryChildFrame) == 4. &&
                   nsr::avmTruthy((*reentryChild)->get("playing")),
               "AVM1 ancestor seek re-entered the stopped child's pre-seek frame and replayed its Stop");
+        // A placement authored beyond frame 1 must not run its clip's frame-1 ENTRY in an
+        // earlier tick: the bind pass attaches every authored placement at load, and a
+        // frame-1 Stop in that clip then ran at startup in ROOT context — pausing the
+        // session and freezing the root one tick behind (leo56's container places `a` at
+        // its frame 50; the reference's tick-470 stream never ran that Stop at startup
+        // while ours did, behind the extra Stop and the frozen `@1` removes). The entry
+        // waits for the placement's own playhead: the placing tick lands the child at
+        // frame 1 and runs its entry AFTER the placement exists, and the ancestor's
+        // seek in the NEXT frame moves the stopped clip on.
+        s.open(dir + "/avm1-placed-child-entry-defer-demo.swf");
+        s.advance(2. / s.movie->swf.fps);
+        const auto entryDeferRootValue = s.avm1GlobalProperty("_root");
+        const auto entryDeferRoot = std::get_if<nsr::AvmObjectPtr>(&entryDeferRootValue);
+        const auto entryDeferChildValue = entryDeferRoot && *entryDeferRoot
+                                             ? (*entryDeferRoot)->get("seek")
+                                             : nsr::AvmValue(std::monostate{});
+        const auto entryDeferChild = std::get_if<nsr::AvmObjectPtr>(&entryDeferChildValue);
+        const auto entryDeferChildFrame = entryDeferChild && *entryDeferChild
+                                             ? (*entryDeferChild)->get("currentFrame")
+                                             : nsr::AvmValue(std::monostate{});
+        const auto entryDeferRootFrame = entryDeferRoot && *entryDeferRoot
+                                            ? (*entryDeferRoot)->get("currentFrame")
+                                            : nsr::AvmValue(std::monostate{});
+        check(s.playable && entryDeferChild && *entryDeferChild &&
+                  nsr::avmNumber(entryDeferChildFrame) == 1. &&
+                  !nsr::avmTruthy((*entryDeferChild)->get("playing")) &&
+                  std::get_if<double>(&entryDeferRootFrame) &&
+                  std::get<double>(entryDeferRootFrame) == 5. &&
+                  nsr::avmTruthy((*entryDeferRoot)->get("playing")),
+              "A placement authored beyond frame 1 ran its clip's frame-1 entry before the placing tick");
         // A bare SetTarget name resolves inside the executing clip's own context, not by the
         // nearest match further up: Adobe's sprite-name table (`docs/swf-spec-19.txt:5597-5602`)
         // reads `Bert` as SpriteA1 seen "from SpriteA" while `/Jack/Bert` is the absolute path
