@@ -70,6 +70,45 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             }
         }
         avm1DrainingDeferredRootFrameScripts = false;
+        // Drain the clip entries queued by ancestor-authored seeks: they run at the END of
+        // the seeking action-record sequence (after the DoAction's remaining actions, before
+        // any render or the next refresh), mirroring the reference's ruffle-d42 597-604 order.
+        unsigned enteredEntries = 0;
+        while (!avm1DeferredClipFrameEntries.isEmpty()) {
+            const auto entry = avm1DeferredClipFrameEntries.takeFirst();
+            if (++enteredEntries > 16) {
+                avm1DeferredClipFrameEntries.clear();
+                paused = true;
+                pauseReason = PauseReason::Unsupported;
+                Logger::global().scoped("session.timeline").debug(
+                    "stopped recursive deferred clip frame entry after 16 navigation levels");
+                break;
+            }
+            if (!entry.targetSession || !entry.target)
+                continue;
+            const auto owner = uint16_t(std::clamp(
+                avmNumber(entry.target->get("characterId")), 0., 65535.));
+            const auto sprite = entry.targetSession->movie->sprites.constFind(owner);
+            if (sprite == entry.targetSession->movie->sprites.cend())
+                continue;
+            const auto scripts = sprite->frameScripts.value(entry.frameIndex);
+            for (const auto &bytes : scripts) {
+                std::shared_ptr<const Avm1Program> program;
+                try {
+                    program = entry.targetSession->movie->avm1Program(bytes);
+                } catch (const std::exception &error) {
+                    entry.targetSession->paused = true;
+                    entry.targetSession->pauseReason = PauseReason::Unsupported;
+                    break;
+                }
+                if (!entry.targetSession->executeActionRecords(program->instructions,
+                                                               {}, entry.target)) {
+                    entry.targetSession->paused = true;
+                    entry.targetSession->pauseReason = PauseReason::Unsupported;
+                    break;
+                }
+            }
+        }
     }};
     struct ContextGuard {
         AvmObjectPtr &target;
@@ -380,7 +419,8 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         }
         return true;
     };
-    const auto childNavigation = [this, &findAvm1LevelSession, &findAvm1TargetSession](
+    const auto childNavigation = [this, &findAvm1LevelSession, &findAvm1TargetSession,
+                                  &avm1BaseExecutionTarget](
                                     const AvmObjectPtr &target,
                                     const AvmValue &frameValue, bool play) {
         if (!target)
@@ -548,15 +588,26 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         // room entry, hiding it forever and corrupting the puzzle glyphs.
         // Other clips' scripts keep running on their regular refresh ticks.
         const auto destinationScripts = sprite->frameScripts.value(*destination);
+        // A goto authored by an ANCESTOR clip only moves the child's playhead:
+        // the reference runs the destination frame's entry AFTER the seeking
+        // DoAction finishes, in the regular descent -- leo56's container frame
+        // 66 seeks its stopped `a` back to frame 1 (GotoFrame 0) and the same
+        // DoAction then seeks `bl` and Plays it; the reference's stream runs
+        // `a`'s frame-1 Stop only after the `bl` Play (ruffle-d42 lines 597-604,
+        // and the cf8 fixture reads the shared clip `c` at 3, the entry's seek
+        // running last, against our old inline 5). The earlier "hunger flash"
+        // rationale was a hack: what must not reach the renderer raw is the
+        // destination frame's PLACEMENTS (the refresh above installs them in
+        // this pass), not its entry script. Only a true self-goto -- the
+        // navigating clip acting on ITSELF, before any SetTarget moved the
+        // execution target onto a seeked child -- enters in this pass, so
+        // compare against the base execution target captured before SetTarget.
+        const bool selfNavigation = target == avm1BaseExecutionTarget;
+        // The dedup marker covers both paths: the self-goto runs the entry inline below and
+        // the ancestor seek queues it for the end of the seeking action sequence; either way
+        // the regular descent of the SAME refresh must not re-enter the destination frame.
         target->set(QStringLiteral("__lastAvm1FrameScript"),
                     QString::number(*destination));
-        // A seek authored by an ancestor only moves the child's playhead: the
-        // reference queues the destination frame's action for the child's next
-        // advance, it does not enter it in the seeking clip's pass. Only a
-        // self-goto (the executing clip navigating itself) runs the entry
-        // actions here; the dedup marker above keeps the regular refresh from
-        // re-entering the destination frame in this same tick.
-        const bool selfNavigation = target == avm1ExecutionTarget;
         if (!destinationScripts.isEmpty()
             && qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TIMELINE_SCRIPTS"))
             Logger::global().scoped("avm1.timeline").debug(
@@ -582,6 +633,13 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                     break;
                 }
             }
+        } else if (!destinationScripts.isEmpty()) {
+            // Ancestor-authored seek: queue the destination frame's entry for the end of the
+            // seeking action-record sequence (the ActionExecutionGuard drain), so the DoAction's
+            // remaining actions run FIRST -- the reference's container frame 66 runs SetTarget
+            // a, GotoFrame 0, then the `bl` seek and Play, and only THEN `a`'s frame-1 Stop.
+            targetSession->avm1DeferredClipFrameEntries.push_back(
+                DeferredClipFrameEntry{targetSession, target, *destination});
         }
         --targetSession->avm1NavigationDepth;
         if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))

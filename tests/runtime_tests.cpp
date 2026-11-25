@@ -6109,6 +6109,50 @@ int main(int argc, char **argv) {
                   std::get<double>(entryDeferRootFrame) == 5. &&
                   nsr::avmTruthy((*entryDeferRoot)->get("playing")),
               "A placement authored beyond frame 1 ran its clip's frame-1 entry before the placing tick");
+        // An ancestor's seek that re-enters a clip's frame 1 must not run that entry inline at
+        // the GotoFrame: the reference runs the destination frame's entry in the regular descent,
+        // AFTER the seeking DoAction's remaining actions (leo56's container frame 66 seeks its
+        // stopped `a` back to frame 1 and the same DoAction then seeks `bl`; ruffle-d42 lines
+        // 597-604 run `a`'s Stop only after the `bl` Play). The cf8 fixture makes the order
+        // observable: `a`'s frame-1 entry seeks its own child `c` to frame 3 and the DoAction
+        // tail seeks `a/c` to frame 5 -- whichever seek runs last wins, so the re-entry tick
+        // reads c=3 (deferred) against the old inline 5. The destination frame's PLACEMENTS
+        // still install in the goto pass (the rope-room one-frame hunger flash stays covered);
+        // only the entry script defers, and only a true self-goto enters inline.
+        s.open(dir + "/avm1-reentry-order-after-seek-demo.swf");
+        // The root's authored Stop (ActionStop 0x07 at root frame 2) freezes the root playhead
+        // while placed clips keep advancing; stepping one tick per call mirrors the worker path.
+        s.advance(1. / s.movie->swf.fps);
+        s.advance(1. / s.movie->swf.fps);
+        const auto orderRootValue = s.avm1GlobalProperty("_root");
+        const auto orderRoot = std::get_if<nsr::AvmObjectPtr>(&orderRootValue);
+        const auto orderBoxValue = orderRoot && *orderRoot
+                                     ? (*orderRoot)->get("box")
+                                     : nsr::AvmValue(std::monostate{});
+        const auto orderBox = std::get_if<nsr::AvmObjectPtr>(&orderBoxValue);
+        const auto orderAValue = orderBox && *orderBox
+                                   ? (*orderBox)->get("a")
+                                   : nsr::AvmValue(std::monostate{});
+        const auto orderA = std::get_if<nsr::AvmObjectPtr>(&orderAValue);
+        const auto orderCValue = orderA && *orderA
+                                   ? (*orderA)->get("c")
+                                   : nsr::AvmValue(std::monostate{});
+        const auto orderC = std::get_if<nsr::AvmObjectPtr>(&orderCValue);
+        const auto orderCFrame = orderC && *orderC
+                                   ? (*orderC)->get("currentFrame")
+                                   : nsr::AvmValue(std::monostate{});
+        const auto orderAFrame = orderA && *orderA
+                                   ? (*orderA)->get("currentFrame")
+                                   : nsr::AvmValue(std::monostate{});
+        const auto orderAPlaying = orderA && *orderA
+                                      ? (*orderA)->get("playing")
+                                      : nsr::AvmValue(std::monostate{});
+        check(s.playable && orderBox && *orderBox && orderA && *orderA && orderC && *orderC &&
+                  nsr::avmNumber(orderAFrame) == 1. &&
+                  !nsr::avmTruthy(orderAPlaying) &&
+                  std::get_if<double>(&orderCFrame) &&
+                  std::get<double>(orderCFrame) == 3.,
+              "An ancestor seek re-entering frame 1 ran the destination entry inline before the DoAction tail");
         // A bare SetTarget name resolves inside the executing clip's own context, not by the
         // nearest match further up: Adobe's sprite-name table (`docs/swf-spec-19.txt:5597-5602`)
         // reads `Bert` as SpriteA1 seen "from SpriteA" while `/Jack/Bert` is the absolute path

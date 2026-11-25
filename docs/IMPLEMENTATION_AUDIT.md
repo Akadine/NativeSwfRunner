@@ -71,7 +71,22 @@
   34 — leo56's `a` Stop is the SEEKED-placement variant (the container seeks the fresh clip on the
   next frame, so the entry must lose to the seek), the next forward rung. Container CTest 4/4 green,
   1,842 runtime assertions over 363 fixtures. Evidence in `debug-tmp/duel-audit/entry-defer/duel-e6.probe.txt`
-  and `debug-tmp/leo56/duel-d42.probe.txt`.
+  and `debug-tmp/leo56/duel-d42.probe.txt`. The opcode-34 rung landed (2026-11-25, cf10-cf12): the
+  reference's frame-66 `GotoFrame frame: 0` re-entry runs the destination frame's ENTRY only AFTER
+  the same DoAction's `bl` seek (`ruffle-d42` lines 597-604), and the n1 duel showed the reference
+  keeps the intermediate frame OUT of the render (room2 goes 1→3), so the entry is neither inline at
+  the GotoFrame nor deferred to the next refresh — it queues into `avm1DeferredClipFrameEntries` and
+  drains at the end of the seeking action-record sequence (the `ActionExecutionGuard` finish, 16-level
+  cap), while the destination frame's PLACEMENTS still install in the goto pass. The same fixture
+  (`avm1-reentry-order-after-seek-demo.swf`, SWF 6) pins the root-Stop pause half: ActionStop is 0x07
+  (`docs/swf-spec-19.txt:1823`; 0x06 is ActionPlay), a root Stop freezes only the root playhead, and
+  the advance loop must NOT break on a Game pause — the old `if (paused) break;` dropped the remaining
+  ticks of a multi-tick advance, freezing placed clips at the Stop tick against the reference's
+  `enter_frame` recursion that gates only its own `run_frame_internal`. `runtime_tests.cpp` asserts the
+  re-entry tick reads the entry's seek (child 3) over the DoAction tail's (5), with the root stopped.
+  Container CTest 4/4 green, 1,849 runtime assertions over 365 fixtures. Evidence in
+  `debug-tmp/duel-audit/entry-defer/duel-cf10.probe.txt`, `duel-cf12.probe.txt` and
+  `debug-tmp/duel-audit/n1/duel-n1.probe.txt`.
 - **Transient navigation rendering.** At (310,200), button 190's authored press sends `bl` to frame 1 and its owner to frame 112. The current worker shows “HUNGER!!!” immediately on down/up, gone at +100 ms (one authored frame). Button 195 at (310,244) also changes the bubble between input and the following tick. The worker processes input with `advance(0)`. Child navigation refreshes its display subtree with AVM1 frame scripts disabled (`src/session.cpp:2827`). The GUI can request a render before the next simulation tick. The recorded press/release snapshots expose that interval. The headless Ruffle worker took the same bedroom navigation input. Its 30 fps recording of button 190 shows Leo moving without the transient bubble. Button 195’s destination script explicitly resets the bubble. The tested Leo mismatch is reproducible. Whether it accounts for every reported flash in both games remains open.
 - **RabbitKiller, SWF4.** The user confirms the upside-down rabbits are fixed and reports the same transient click glitch, missing chicken artwork, too many rabbits and missing rabbit animation. Captures cover the menu press/release, gameplay shot and subsequent updates. The earlier build composites the preloaded levels over the menu, so a whole-frame difference there cannot isolate the chicken. Inspect the sign's morph and gameplay clone lifecycle independently of the press interval. Existing JPEXS 26.4.0 exports identify sign 108 and the authored rabbit spawn/remove scripts.
 - **I-Pong, SWF4.** The user reports a fast countdown and occasional long respawn. The wall-clock GetTime and the frame accumulator are separate clocks. The root also sends the loaded sound level to the ready label. The GetTime test establishes increasing milliseconds and save/restore continuity. Neither that test nor the paddle-crossing benchmark measures loss-to-respawn wall time. Match a real loss, animation frames, ready cue and ball reactivation at 1× before assigning the delay to either clock.

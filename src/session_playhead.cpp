@@ -482,7 +482,9 @@ void Session::advance(double seconds) {
         movie->advanceButtonVisualStates();
         if (paused && pauseReason == PauseReason::Game) {
             ++avm1Clock;
-            refreshBoundTimeline(avm1Clock);
+            // Bind-only first: a full refresh here would advance the placed
+            // clips, and the post-action refresh below advances them again.
+            refreshBoundTimeline(avm1Clock, false);
             if (!dispatchAvm1TimelineClipActions(2u)) {
                 paused = true;
                 pauseReason = PauseReason::Unsupported;
@@ -527,8 +529,11 @@ void Session::advance(double seconds) {
         // computed from the elapsed wall time before this loop, so consuming
         // another iteration here would advance past that stop even though
         // the movie is paused. Honor navigation immediately at the frame
-        // boundary.
-        if (paused)
+        // boundary -- but an authored root Stop (ActionStop 0x07) freezes only
+        // the root playhead: the reference keeps placed clips advancing for
+        // the rest of the elapsed time, so a Game pause re-enters the loop's
+        // stopped-root path instead of ending the advance.
+        if (paused && pauseReason != PauseReason::Game)
             break;
         if (movie && !avm2Runtimes.empty()) {
             for (auto it = movie->clipActionSets.cbegin();

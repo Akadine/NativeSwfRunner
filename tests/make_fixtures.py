@@ -1774,6 +1774,68 @@ entry_deferred_tags = (tag(39, entry_deferred_sprite) + tag(1) +
                        tag(1) + tag(12, entry_deferred_actions) + tag(1) + tag(1) + tag(1))
 (out/'avm1-placed-child-entry-defer-demo.swf').write_bytes(
     swf(movie(entry_deferred_tags, frames=5), version=6))
+# The seeked-placement variant: leo56's container 234 places `a` (sprite 189) at its frame 50
+# and seeks it at frame 51; the reference's step-1 stream never runs `a`'s frame-1 Stop (the
+# seek wins the fresh child's first advance) while ours ran the entry at the placing tick.
+# Mirror the structure: a NESTED container places the fresh clip and seeks it on the next
+# frame, so the entry-vs-seek order is decided by the container's own frame, not the root's.
+cf_a_actions = (avm1_long_action(0x8b, b'a\0') + avm1_long_action(0x81, u16(5)) +
+                bytes([0x06, 0]))
+cf_leaf_sprite = (u16(98) + u16(1) + tag(1) + tag(0))
+cf_sib_sprite = (u16(99) + u16(1) + tag(1) + tag(0))
+cf_a_sprite = (u16(96) + u16(7) +
+               tag(26, bytes([0x06]) + u16(1) + u16(98) + matrix(0, 0)) +
+               tag(12, bytes([0x07, 0])) + tag(1) + tag(1) + tag(1) + tag(1) +
+               tag(1) + tag(1) + tag(1) + tag(0))
+cf_box_sprite = (u16(97) + u16(6) +
+                 tag(1) + tag(1) +
+                 tag(26, bytes([0x06]) + u16(1) + u16(99) + matrix(0, 0)) +
+                 tag(26, bytes([0x36]) + u16(2) + u16(96) +
+                     matrix_scale(70388, 70388, 4369, 5711) + u16(49) + b'a\0') +
+                 tag(1) + tag(12, cf_a_actions) + tag(1) + tag(1) + tag(1) + tag(0))
+cf_root_tags = (tag(39, cf_leaf_sprite) + tag(39, cf_sib_sprite) + tag(39, cf_a_sprite) +
+                tag(39, cf_box_sprite) +
+                tag(26, bytes([0x26]) + u16(1) + u16(97) + matrix(0, 0) + b'box\0') +
+                tag(1) + tag(12, bytes([0x07, 0])) +
+                tag(1) + tag(1) + tag(1) + tag(1) + tag(0))
+(out/'avm1-container-seek-fresh-child-demo.swf').write_bytes(
+    swf(movie(cf_root_tags, frames=5), version=6))
+# The re-entry-order variant (cf8): leo56's container 234 seeks `a` back to frame 1 at its frame
+# 66 (GotoFrame 0 while `a` sits at frame 13) INSIDE a DoAction that then seeks `bl` and Plays it;
+# the reference runs `a`'s re-entered frame-1 entry AFTER the rest of that DoAction (ruffle-d42
+# lines 597-604: SetTarget a, GotoFrame 0, SetTarget bl/t, GotoFrame 1, SetTarget bl, GotoFrame 1,
+# Play, then Stop a) while ours ran the entry inline at the GotoFrame (nsr-d42 line 103823).
+# Make the entry observable: `a`'s frame-1 entry seeks the shared clip `c` to frame 3, and the
+# DoAction's own tail seeks `c` to frame 5 -- whichever seek runs LAST wins, so `c`'s currentFrame
+# at the re-entry tick reads 3 (deferred, reference) against 5 (inline, ours).
+cf8_a_entry = (avm1_long_action(0x8b, b'c\0') + avm1_long_action(0x81, u16(2)) +
+               bytes([0x06, 0]))
+cf8_seek_a = (avm1_long_action(0x8b, b'a\0') + avm1_long_action(0x81, u16(3)) +
+              bytes([0x06, 0]))
+cf8_reentry = (avm1_long_action(0x8b, b'a\0') + avm1_long_action(0x81, u16(0)) +
+               avm1_long_action(0x8b, b'a/c\0') + avm1_long_action(0x81, u16(4)) +
+               bytes([0x06, 0]))
+cf8_c_sprite = u16(98) + u16(6) + tag(1) * 6 + tag(0)
+cf8_sib_sprite = u16(99) + u16(3) + tag(1) * 3 + tag(0)
+# `c` lives INSIDE `a` (its frame-1 placement): the reference resolves SetTarget "c" only to
+# children of the executing clip (ruffle-cf8 line 12 left a sibling-targeted "c" unresolved,
+# target=None), and the container's DoAction reaches the same instance through the path "a/c".
+cf8_a_sprite = (u16(96) + u16(7) +
+                tag(26, bytes([0x26]) + u16(1) + u16(98) + matrix(0, 0) + b'c\0') +
+                tag(12, cf8_a_entry) + tag(1) * 7 + tag(0))
+cf8_box_sprite = (u16(97) + u16(6) +
+                  tag(1) + tag(1) +
+                  tag(26, bytes([0x26]) + u16(1) + u16(99) + matrix(0, 0) + b's\0') +
+                  tag(26, bytes([0x26]) + u16(2) + u16(96) + matrix(0, 0) + b'a\0') +
+                  tag(1) + tag(12, cf8_seek_a) + tag(1) +
+                  tag(12, cf8_reentry) + tag(1) + tag(1) + tag(0))
+cf8_root_tags = (tag(39, cf8_c_sprite) + tag(39, cf8_sib_sprite) + tag(39, cf8_a_sprite) +
+                 tag(39, cf8_box_sprite) +
+                 tag(26, bytes([0x26]) + u16(1) + u16(97) + matrix(0, 0) + b'box\0') +
+                 tag(1) + tag(12, bytes([0x07, 0])) +
+                 tag(1) + tag(1) + tag(1) + tag(1) + tag(0))
+(out/'avm1-reentry-order-after-seek-demo.swf').write_bytes(
+    swf(movie(cf8_root_tags, frames=5), version=6))
 # Several placements can carry the SAME authored Name, so a debug surface that keys instances by
 # their target path alone lets the last writer win one shared key and hides which placement a
 # duel is actually reading (leo56's container 234 authors `a` at three depths; the shared `_root

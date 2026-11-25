@@ -174,6 +174,17 @@ class Session {
     unsigned avm1ActionExecutionDepth = 0;
     bool avm1DrainingDeferredRootFrameScripts = false;
     QVector<uint64_t> avm1DeferredRootFrameScripts;
+    // An ancestor-authored seek queues its destination frame's ENTRY for the end of the
+    // seeking action-record sequence (the reference runs `a`'s re-entered frame-1 Stop only
+    // after the same DoAction's `bl` seek -- ruffle-d42 lines 597-604 -- and a button-nav
+    // chain must not render the intermediate frame), not at the next refresh tick.
+    struct DeferredClipFrameEntry
+    {
+        Session *targetSession = nullptr;
+        AvmObjectPtr target;
+        uint32_t frameIndex = 0;
+    };
+    QVector<DeferredClipFrameEntry> avm1DeferredClipFrameEntries;
     uint64_t avm1Clock = 0;
     uint64_t avm1GetTimeOffsetMs = 0;
     uint64_t avm1RandomState = 0x9e3779b97f4a7c15ULL;
