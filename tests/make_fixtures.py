@@ -1900,25 +1900,26 @@ clipdepth_tags = (tag(9, bytes([0, 0, 0])) +
 # while the shape/text/morph/bitmap/video variants call it only for AVM2 movies (`graphic.rs:302
 # if self.movie().is_action_script_3()`). Measured on leo56: the unnamed buttons at container
 # depths 71 (id 190) and 79 (id 72) answer `instance16`/`instance11` in the reference while our
-# clip-only rule left them nameless, and the button children inside ids 64/67/70/75/85/91 take
-# `instance6/8/10/13/14/15` before the sprites behind them answer 5/7/9/12. The pin: an unnamed
-# DefineButton2 placed at depth 1 answers `instance1` and consumes the number, the unnamed sprite
-# behind it answers `instance2`, and the button answers NO playhead pair — the reference answers
-# `currentFrame`/`playing` only for movie clips. The empty sprite at depth 3 answers the bounds
-# pair with 0 rather than omitting it: the reference worker answers `node.bounds(Script)` for
-# every placed node, and leo56's `ausg`, `bl`, `buch`, `display`, `es` and `grr` answer 0 at
-# their current frames while our static walk came back empty.
+# clip-only rule left them nameless, and the add order is DEPTH-FIRST — the reference
+# instantiates a clip's frame children while ADDING the clip, so sprite 64 at depth 73 answers
+# `instance5` and the button 63 inside its own timeline answers `instance6` right behind it,
+# before the next container sibling takes 7. The pin: the unnamed sprite at root depth 1 answers
+# `instance1`, the unnamed DefineButton2 inside ITS timeline answers `instance2` (not a number
+# after the root's sibling sweep), the button answers NO playhead pair — the reference answers
+# `currentFrame`/`playing` only for movie clips — and the empty sprite at root depth 2 answers
+# `instance3` with the bounds pair at 0 rather than omitting it: the reference worker answers
+# `node.bounds(Script)` for every placed node, and leo56's `ausg`, `bl`, `buch`, `display`, `es`
+# and `grr` answer 0 at their current frames while our static walk came back empty.
 button_record = bytes([0x0F]) + u16(1) + u16(1) + matrix(0, 0) + bytes(8)
 button2_tags = tag(34, u16(94) + bytes([0]) + u16(0) + button_record + bytes([0]))
 button_sprite = tag(39, u16(95) + u16(1) +
-                    tag(26, bytes([6]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) + tag(0))
+                    tag(26, bytes([6]) + u16(1) + u16(94) + matrix(0, 0)) + tag(1) + tag(0))
 button_empty_sprite = tag(39, u16(96) + u16(1) + tag(1) + tag(0))
 button_naming_tags = (tag(9, bytes([0, 0, 0])) +
                       tag(32, square(blue=235, shape_id=1)) +
                       button2_tags + button_sprite + button_empty_sprite +
-                      tag(26, bytes([6]) + u16(1) + u16(94) + matrix(0, 0)) +
-                      tag(26, bytes([6]) + u16(2) + u16(95) + matrix(2000, 0)) +
-                      tag(26, bytes([6]) + u16(3) + u16(96) + matrix(4000, 0)) +
+                      tag(26, bytes([6]) + u16(1) + u16(95) + matrix(0, 0)) +
+                      tag(26, bytes([6]) + u16(2) + u16(96) + matrix(2000, 0)) +
                       tag(1) + tag(1))
 (out/'avm1-unnamed-button-instance-naming-demo.swf').write_bytes(
     swf(movie(button_naming_tags, frames=2), version=6))

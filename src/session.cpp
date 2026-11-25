@@ -1574,6 +1574,48 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
     // Budget shared by every clip visited in one refresh so a traced route
     // cannot flood the log with per-frame binding records.
     unsigned bindingRecords = 0;
+    // The reference numbers an unnamed instance when it is ADDED, and a clip's frame
+    // children are added DURING that clip's instantiation, so the add order is depth-first:
+    // leo56's container places sprite 64 at depth 73 and sprite 64's own timeline places
+    // button 63 at depth 1, and the reference answers `instance5`/`instance6` back to back
+    // while our batched refresh numbered 63 only after the whole sibling sweep (`instance10`).
+    // Numbering only — no scripts, no descent — runs at a first placement so nested instances
+    // take their add-order numbers before the sweep continues; the descent later finds the
+    // handle already set and keeps it.
+    std::function<void(const AvmObjectPtr &, uint64_t, unsigned)> numberPlacedSubtree;
+    numberPlacedSubtree = [&](const AvmObjectPtr &instance, uint64_t localTick, unsigned depth) {
+        if (!instance || depth > 16)
+            return;
+        const auto ownerId = uint16_t(std::clamp(avmNumber(instance->get("characterId")), 0., 65535.));
+        const Timeline *timeline = nullptr;
+        if (ownerId == 0)
+            timeline = &movie->timeline;
+        else if (const auto sprite = movie->sprites.constFind(ownerId);
+                 sprite != movie->sprites.cend())
+            timeline = &*sprite;
+        if (!timeline || timeline->frames.empty())
+            return;
+        const auto parentPath = avmString(instance->get("__timelineInstanceKey"));
+        if (parentPath.isEmpty())
+            return;
+        const auto &placements = timeline->frames[frameIndex(*timeline, localTick, ownerId == 0)];
+        for (auto it = placements.cbegin(); it != placements.cend(); ++it) {
+            const auto &placement = it.value();
+            const auto key = timelineInstanceKey(parentPath, it.key(), placement);
+            const auto child = avm1TimelineInstances.value(key);
+            if (!child)
+                continue;
+            if (avmString(child->get("__timelineInstanceName")).isEmpty() &&
+                avmString(child->get("__timelineInstanceHandle")).isEmpty() &&
+                (movie->sprites.contains(placement.id) || movie->buttonRecords.contains(placement.id)))
+                child->set("__timelineInstanceHandle",
+                           QStringLiteral("instance%1").arg(avm1InstanceCounter++));
+            const auto childTick = avmTruthy(child->get("__timelinePlayheadStarted"))
+                                       ? localTick
+                                       : uint64_t(std::max(0., avmNumber(child->get("currentFrame")) - 1.));
+            numberPlacedSubtree(child, childTick, depth + 1);
+        }
+    };
     std::function<void(const AvmObjectPtr &, const QTransform &, uint64_t, uint64_t,
                        unsigned, bool, bool, bool)> refresh;
     refresh = [&](const AvmObjectPtr &parent, const QTransform &parentWorld,
@@ -1954,6 +1996,10 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                             child->set("__timelineInstanceHandle",
                                        QStringLiteral("instance%1")
                                            .arg(avm1InstanceCounter++));
+                        // Depth-first add order: the reference instantiated this instance's own
+                        // frame children during its instantiation, so they take their numbers
+                        // before the sibling sweep continues (`instance5` then `instance6`).
+                        numberPlacedSubtree(child, childTick, 0);
                         // The target path rebuilds on every placement because a parent's own
                         // path may only exist once the parent is placed: parents place before
                         // their children in this top-down walk.

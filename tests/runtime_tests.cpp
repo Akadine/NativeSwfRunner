@@ -6137,27 +6137,29 @@ int main(int argc, char **argv) {
         // `is_action_script_3()`), so leo56's unnamed buttons at container depths 71 (id 190)
         // and 79 (id 72) answer `instance16`/`instance11` in the reference and the button
         // children inside ids 64/67/70/75/85/91 consume `instance6/8/10/13/14/15` before the
-        // sprites behind them take 5/7/9/12. Here the unnamed DefineButton2 at depth 1 answers
-        // `instance1` and spends the number, the unnamed sprite behind it answers `instance2`,
-        // and the button keeps NO playhead pair — the reference answers `currentFrame`/`playing`
-        // only for movie clips. The empty sprite at depth 3 answers the bounds pair with 0
-        // rather than omitting the keys: the reference worker answers `node.bounds(Script)` for
-        // every placed node, and leo56's `ausg`, `bl`, `buch`, `display`, `es` and `grr` answer
-        // width/height 0 at their current frames while our static walk came back empty.
+        // sprites behind them take 5/7/9/12 — the reference instantiates a clip's frame children
+        // while ADDING the clip, so the add order is depth-first. Here the unnamed sprite at
+        // root depth 1 answers `instance1`, the unnamed DefineButton2 inside ITS timeline answers
+        // `instance2` right behind it (a batched sibling sweep would number the root's next
+        // sibling `instance2` and leave the button for later), the button answers NO playhead
+        // pair — the reference answers `currentFrame`/`playing` only for movie clips — and the
+        // empty sprite at root depth 2 answers `instance3` with the bounds pair at 0 rather
+        // than omitting it: the reference worker answers `node.bounds(Script)` for every placed
+        // node, and leo56's `ausg`, `bl`, `buch`, `display`, `es` and `grr` answer 0 at their
+        // current frames while our static walk came back empty.
         s.open(dir + "/avm1-unnamed-button-instance-naming-demo.swf");
         s.advance(2. / (s.movie->swf.fps * s.speed));
         const auto buttonNamingState = s.debugScalarState();
-        check(buttonNamingState.value(QStringLiteral("avm1.clip._root.instance1#1.characterId")).toDouble() == 94. &&
-                  buttonNamingState.value(QStringLiteral("avm1.clip._root.instance2#2.characterId")).toDouble() == 95. &&
-                  buttonNamingState.contains(QStringLiteral("avm1.clip._root.instance1#1.depth")) &&
-                  buttonNamingState.contains(QStringLiteral("avm1.clip._root.instance2#2.currentFrame")) &&
-                  !buttonNamingState.contains(QStringLiteral("avm1.clip._root.instance1#1.currentFrame")) &&
-                  !buttonNamingState.contains(QStringLiteral("avm1.clip._root.instance1#1.playing")) &&
-                  buttonNamingState.contains(QStringLiteral("avm1.clip._root.instance3#3.width")) &&
-                  buttonNamingState.contains(QStringLiteral("avm1.clip._root.instance3#3.height")) &&
-                  buttonNamingState.value(QStringLiteral("avm1.clip._root.instance3#3.width")).toDouble() == 0. &&
-                  buttonNamingState.value(QStringLiteral("avm1.clip._root.instance3#3.height")).toDouble() == 0.,
-                  "AVM1 unnamed button placement took no handle, answered a playhead pair, or the empty sprite omitted its bounds pair");
+        check(buttonNamingState.value(QStringLiteral("avm1.clip._root.instance1#1.characterId")).toDouble() == 95. &&
+                  buttonNamingState.value(QStringLiteral("avm1.clip._root.instance1#1.instance2#1.characterId")).toDouble() == 94. &&
+                  buttonNamingState.contains(QStringLiteral("avm1.clip._root.instance1#1.currentFrame")) &&
+                  !buttonNamingState.contains(QStringLiteral("avm1.clip._root.instance1#1.instance2#1.currentFrame")) &&
+                  !buttonNamingState.contains(QStringLiteral("avm1.clip._root.instance1#1.instance2#1.playing")) &&
+                  buttonNamingState.contains(QStringLiteral("avm1.clip._root.instance3#2.width")) &&
+                  buttonNamingState.contains(QStringLiteral("avm1.clip._root.instance3#2.height")) &&
+                  buttonNamingState.value(QStringLiteral("avm1.clip._root.instance3#2.width")).toDouble() == 0. &&
+                  buttonNamingState.value(QStringLiteral("avm1.clip._root.instance3#2.height")).toDouble() == 0.,
+                  "AVM1 nested unnamed button took no depth-first handle, answered a playhead pair, or the empty sprite omitted its bounds pair");
         // A placement authored without a Name string is still the context its own actions run
         // in, so the parent hop out of it lands on the timeline that placed it: Adobe names the
         // hop itself (`docs/swf-spec-19.txt:5598`, "`../` targets the main file from SpriteA")
