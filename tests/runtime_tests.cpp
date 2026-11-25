@@ -6116,6 +6116,21 @@ int main(int argc, char **argv) {
                   depthKeyState.contains(QStringLiteral("avm1.clip._root.twin#1.depth")) &&
                   depthKeyState.contains(QStringLiteral("avm1.clip._root.twin#5.depth")),
                   "AVM1 same-named placements collapsed onto one debug-state key instead of answering name#depth keys");
+        // The per-instance FIELD set matches the reference worker's: the playhead pair belongs
+        // only to movie clips (the nameless shape inside `twin#1` has no playhead — `movie_clip.rs`
+        // carries it, the graphic variants do not), `name` is not a display field the surface
+        // answers at all (the widened key already carries the authored identity), and script
+        // bounds answer from the ACTIVE timeline frame even when no script ever read `_width`,
+        // the same `characterBounds(characterId, currentFrame-1)` read the `_width` built-in
+        // uses — leo56's `ausg`, `bl` and `display` answered nothing while the reference
+        // answered their frame bounds.
+        check(!depthKeyState.contains(QStringLiteral("avm1.clip._root.twin#1.@1.currentFrame")) &&
+                  !depthKeyState.contains(QStringLiteral("avm1.clip._root.twin#1.@1.playing")) &&
+                  !depthKeyState.contains(QStringLiteral("avm1.clip._root.twin#1.name")) &&
+                  depthKeyState.value(QStringLiteral("avm1.clip._root.twin#1.width")).toDouble() > 0. &&
+                  depthKeyState.value(QStringLiteral("avm1.clip._root.twin#1.height")).toDouble() > 0. &&
+                  depthKeyState.contains(QStringLiteral("avm1.clip._root.twin#1.currentFrame")),
+                  "AVM1 debug-state field set disagreed with the reference's playhead and bounds rules");
         // A placement authored without a Name string is still the context its own actions run
         // in, so the parent hop out of it lands on the timeline that placed it: Adobe names the
         // hop itself (`docs/swf-spec-19.txt:5598`, "`../` targets the main file from SpriteA")

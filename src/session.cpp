@@ -1335,6 +1335,53 @@ QJsonObject Session::debugScalarState() const {
             collapsedWinner.insert(path, key);
         }
     }
+    // The per-instance FIELD set is the reference worker's canon set rather than every property
+    // the AVM object carries: the reference answers the transform/display fields for every placed
+    // node and the playhead pair (`currentFrame`, `playing`) ONLY for movie clips — a shape or
+    // text has no playhead (`movie_clip.rs` carries it, the graphic variants do not) — and it
+    // never answers `name`, whose authored identity the widened key already carries. Script
+    // `width`/`height` fall back to the ACTIVE timeline frame bounds, the same
+    // `characterBounds(characterId, currentFrame-1)` read the `_width` built-in uses, because a
+    // clip whose frame-0 bounds are empty carries no cached property yet (leo56's `ausg`, `bl`
+    // and `display` answered nothing there while the reference answers their frame bounds).
+    const auto insertInstanceScalars = [this, &result](const QString &prefix,
+                                                       const QJsonObject &state) {
+        static const QStringList displayFields = {
+            QStringLiteral("alpha"), QStringLiteral("characterId"),
+            QStringLiteral("visible"), QStringLiteral("x"), QStringLiteral("y"),
+            QStringLiteral("scaleX"), QStringLiteral("scaleY"), QStringLiteral("rotation")};
+        for (const auto &field : displayFields)
+            if (state.contains(field))
+                result.insert(prefix + field, state.value(field));
+        const auto characterId = state.value(QStringLiteral("characterId")).toDouble();
+        const auto currentFrame = state.contains(QStringLiteral("currentFrame"))
+                                      ? state.value(QStringLiteral("currentFrame")).toDouble()
+                                      : 1.;
+        QRectF bounds;
+        if (movie && characterId > 0. && currentFrame >= 1.)
+            bounds = movie->characterBounds(
+                uint16_t(std::clamp(characterId, 1., 65535.)),
+                uint64_t(std::clamp(currentFrame - 1., 0., double(UINT32_MAX))));
+        if (!bounds.isEmpty()) {
+            result.insert(prefix + QStringLiteral("width"), bounds.width());
+            result.insert(prefix + QStringLiteral("height"), bounds.height());
+        } else {
+            if (state.contains(QStringLiteral("width")))
+                result.insert(prefix + QStringLiteral("width"),
+                              state.value(QStringLiteral("width")));
+            if (state.contains(QStringLiteral("height")))
+                result.insert(prefix + QStringLiteral("height"),
+                              state.value(QStringLiteral("height")));
+        }
+        if (movie && movie->sprites.contains(uint16_t(std::clamp(characterId, 0., 65535.)))) {
+            if (state.contains(QStringLiteral("currentFrame")))
+                result.insert(prefix + QStringLiteral("currentFrame"),
+                              state.value(QStringLiteral("currentFrame")));
+            if (state.contains(QStringLiteral("playing")))
+                result.insert(prefix + QStringLiteral("playing"),
+                              state.value(QStringLiteral("playing")));
+        }
+    };
     int namedInstanceCount = 0;
     for (const auto &key : instanceKeys) {
         const auto instance = avm1TimelineInstances.value(key);
@@ -1352,12 +1399,12 @@ QJsonObject Session::debugScalarState() const {
         const auto uniquePrefix = QStringLiteral("avm1.clip.") +
                                   (uniquePath.isEmpty() ? path + QLatin1Char('#') + depthField
                                                         : uniquePath) + QLatin1Char('.');
-        insertScalars(uniquePrefix, state);
+        insertInstanceScalars(uniquePrefix, state);
         result.insert(uniquePrefix + QStringLiteral("depth"), depthField.toDouble());
         if (collapsedWinner.value(path) == key) {
             const auto scalarPrefix = QStringLiteral("avm1.clip.") +
                                       (path.isEmpty() ? key : path) + QLatin1Char('.');
-            insertScalars(scalarPrefix, state);
+            insertInstanceScalars(scalarPrefix, state);
             result.insert(scalarPrefix + QStringLiteral("depth"), depthField.toDouble());
         }
     }
