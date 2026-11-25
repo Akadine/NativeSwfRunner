@@ -6147,12 +6147,20 @@ int main(int argc, char **argv) {
         const auto orderAPlaying = orderA && *orderA
                                       ? (*orderA)->get("playing")
                                       : nsr::AvmValue(std::monostate{});
+        const auto orderRootWidth = orderRoot && *orderRoot
+                                      ? (*orderRoot)->get("width")
+                                      : nsr::AvmValue(std::monostate{});
+        const auto orderRootHeight = orderRoot && *orderRoot
+                                      ? (*orderRoot)->get("height")
+                                      : nsr::AvmValue(std::monostate{});
         check(s.playable && orderBox && *orderBox && orderA && *orderA && orderC && *orderC &&
                   nsr::avmNumber(orderAFrame) == 1. &&
                   !nsr::avmTruthy(orderAPlaying) &&
                   std::get_if<double>(&orderCFrame) &&
-                  std::get<double>(orderCFrame) == 3.,
-              "An ancestor seek re-entering frame 1 ran the destination entry inline before the DoAction tail");
+                  std::get<double>(orderCFrame) == 3. &&
+                  nsr::avmNumber(orderRootWidth) == 650. &&
+                  nsr::avmNumber(orderRootHeight) == 550.,
+              "An ancestor seek re-entering frame 1 ran the destination entry inline before the DoAction tail, or the root omitted its stage bounds pair");
         // A bare SetTarget name resolves inside the executing clip's own context, not by the
         // nearest match further up: Adobe's sprite-name table (`docs/swf-spec-19.txt:5597-5602`)
         // reads `Bert` as SpriteA1 seen "from SpriteA" while `/Jack/Bert` is the absolute path

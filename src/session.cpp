@@ -634,6 +634,10 @@ void Session::open(const QString &path, bool compileNative) {
     avm1Root->set("currentFrame", 1.);
     avm1Root->set("playing", true);
     avm1Root->set("__timelineLastSessionTick", 0.);
+    // The root IS a movie clip, so its bounds pair answers the stage rect in
+    // pixels -- the reference reports the header RECT size for `_root`, not 0.
+    avm1Root->set("width", movie->swf.width);
+    avm1Root->set("height", movie->swf.height);
     avm1Globals.insert(QStringLiteral("_root"), avm1Root);
     avm1KeyObject = std::make_shared<AvmObject>();
     avm1Globals.insert(QStringLiteral("Key"), avm1KeyObject);

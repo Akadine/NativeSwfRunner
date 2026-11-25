@@ -40,7 +40,12 @@
   answers the canon field set at d39 (2026-11-24): the reference's debug walk starts at the
   root display object, so `Session::debugScalarState` emits `avm1.clip._root.` with the same
   canon set every placed instance gets — untransformed defaults where the AVM root carries
-  none, and the playhead pair because the root IS a movie clip; d39 step 1 `shared-keys`
+  none, and the playhead pair because the root IS a movie clip; the root's bounds pair now answers
+  the header RECT in pixels (`avm1Root->set("width"/"height", movie->swf.width/height)` at the root
+  init in `src/session.cpp` — `movie->swf.width` is already pixels, not twips), closing the
+  `_root.width`/`_root.height` divergence the full-fixture sweep found on 256/246 of 365 fixtures
+  (nsr 0 against the reference's stage px, e.g. 40.0 on `alpha-transform-demo`); pinned by the
+  reentry fixture's assertion (root 650×550). d39 step 1 `shared-keys`
   1035, ruffle-only 22, nsr-only 58. The ancestor-seek descent rung landed (2026-11-25, d40):
   `refreshBoundTimeline`'s descent reused the bind pass's stale `childTick`, so a clip whose playhead
   a SetTarget seek moved AFTER that pass re-entered its PRE-seek frame and replayed that frame's
