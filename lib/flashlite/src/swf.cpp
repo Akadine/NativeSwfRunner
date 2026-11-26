@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "streams.h"
 #include <flashlite/swf.h>
+#include <algorithm>
 #include <limits>
 #include <memory>
 #include <sstream>
@@ -19,8 +20,16 @@ static std::vector<uint8_t> decode(std::span<const uint8_t> bytes, size_t expect
         filter = std::make_unique<detail::zlib_filter>(&input);
     std::vector<uint8_t> out(expected);
     auto got = filter->sgetn(reinterpret_cast<char *>(out.data()), expected);
-    if (size_t(got) != expected || filter->sgetc() != std::char_traits<char>::eof())
-        throw std::runtime_error("Expanded SWF length mismatch");
+    if (lzma) {
+        if (size_t(got) != expected || filter->sgetc() != std::char_traits<char>::eof())
+            throw std::runtime_error("Expanded SWF length mismatch");
+    } else {
+        // The reference inflates lazily and keeps whatever the deflate stream
+        // produced before truncation (its tag decoder then degrades at the
+        // first incomplete tag), so a short zlib body is accepted as a
+        // partial movie while LZMA failures stay hard.
+        out.resize(size_t(got));
+    }
     return out;
 }
 std::vector<uint8_t> inflateZlib(std::span<const uint8_t> bytes, size_t expected) {
@@ -38,20 +47,23 @@ Swf Swf::parse(std::span<const uint8_t> bytes) {
         return v;
     };
     auto size = read(4, 4);
-    if (size < 12 || size > maxSize)
-        throw std::runtime_error("Invalid declared SWF size (limit 256 MiB)");
+    if (size < 12)
+        throw std::runtime_error("Invalid declared SWF size");
     Swf s;
     s.version = bytes[3];
     if (bytes[0] == 'F') {
-        if (bytes.size() < size)
-            throw std::runtime_error("SWF length mismatch");
-        // The declared file length bounds the SWF. Some producers append
-        // unrelated bytes after an FWS movie; those bytes are outside the
-        // container and must not be parsed as additional tags.
-        s.body.assign(bytes.begin() + 8, bytes.begin() + size);
-    } else if (bytes[0] == 'C' || bytes[0] == 'Z')
+        // The reference reads tags from the actual stream and treats the
+        // declared file length as advisory (../RuffleTrace/swf/src/read.rs),
+        // so a short FWS file keeps the bytes present and an oversized
+        // declaration allocates nothing; only the compressed expansion
+        // stays bounded by the 256 MiB limit.
+        auto bodyEnd = std::min<size_t>(size, bytes.size());
+        s.body.assign(bytes.begin() + 8, bytes.begin() + bodyEnd);
+    } else if (bytes[0] == 'C' || bytes[0] == 'Z') {
+        if (size > maxSize)
+            throw std::runtime_error("Invalid declared SWF size (limit 256 MiB)");
         s.body = decode(bytes.subspan(8), size - 8, bytes[0] == 'Z');
-    else
+    } else
         throw std::runtime_error("Unknown SWF compression");
     bytes = s.body;
     size_t bit = 0;
@@ -88,16 +100,24 @@ Swf Swf::parse(std::span<const uint8_t> bytes) {
     while (pos < bytes.size()) {
         if (s.tags.size() >= 1000000)
             throw std::runtime_error("Too many SWF tags");
+        // The reference's decode_tags stops at a truncated tag header or
+        // extended-length field and keeps the decoded prefix
+        // (../RuffleTrace/core/src/tag_utils.rs:74-88), so container-level
+        // truncation degrades instead of throwing.
+        if (2 > bytes.size() - pos)
+            break;
         auto h = read(pos, 2);
         pos += 2;
         uint32_t length = h & 63;
         uint16_t code = h >> 6;
         if (length == 63) {
+            if (4 > bytes.size() - pos)
+                break;
             length = read(pos, 4);
             pos += 4;
         }
         if (length > bytes.size() - pos)
-            throw std::runtime_error("Tag exceeds SWF bounds");
+            break;
         s.tags.push_back({code, pos, length});
         pos += length;
         if (!code) {
@@ -107,8 +127,9 @@ Swf Swf::parse(std::span<const uint8_t> bytes) {
             break;
         }
     }
-    if (!end)
-        throw std::runtime_error("Missing SWF End tag");
+    // The reference never requires an End tag: decode_tags simply stops at
+    // input exhaustion (tag_utils.rs:74-88), so a body ending exactly at a
+    // tag boundary still loads with the tags decoded so far.
     return s;
 }
 } // namespace flashlite

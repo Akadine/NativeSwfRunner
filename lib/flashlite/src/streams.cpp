@@ -80,8 +80,13 @@ int zlib_filter::fillBuffer() {
         if (strm.avail_in == 0) {
             int real_count = backend->sgetn(compressed_buffer, sizeof(compressed_buffer));
             if (real_count == 0) {
-                // File is not big enough
-                throw std::runtime_error("Unexpected end of file");
+                // The reference inflates lazily and keeps the bytes produced
+                // before a truncated deflate stream (its tag decoder then
+                // degrades at the first incomplete tag), so backend
+                // exhaustion without Z_STREAM_END ends the buffer instead of
+                // failing the whole movie.
+                eof = true;
+                return sizeof(buffer) - strm.avail_out;
             }
             strm.next_in = (unsigned char *)compressed_buffer;
             strm.avail_in = real_count;

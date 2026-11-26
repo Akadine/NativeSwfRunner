@@ -368,9 +368,12 @@ int main(int argc, char **argv) {
             check(nested->complete && nested->path.startsWith("https://archive.example/") &&
                       nested->hash == swfInfo.sourceHash && !nested->render(0, {64, 64}).isNull(),
                   "Byte-backed nested Movie handoff failed");
+            // The reference keeps a truncated zlib payload as a degraded
+            // movie (tag_utils.rs:74-88 keeps the decoded prefix), so
+            // inspection reports the usable prefix instead of a rejection.
             const auto badSwf = nsr::AssetResolver::inspectSwfPayload(bytes(dir + "/truncated.swf"));
-            check(badSwf.isSwf && !badSwf.valid && !badSwf.error.isEmpty(),
-                  "Malformed fetched SWF payload was accepted");
+            check(badSwf.isSwf && badSwf.valid,
+                  "Malformed fetched SWF payload was rejected instead of degraded like the reference");
         }
         QTemporaryDir libraryRoot;
         check(libraryRoot.isValid(), "Temporary SWF library unavailable");
@@ -3622,14 +3625,16 @@ int main(int argc, char **argv) {
                                       "ImportedShape" && s.movie->shapes.contains(1) &&
                   !s.movie->warnings.join(" ").contains("Tag 71"),
               "ImportAssets2 tag 71 reserved bytes or symbol records were not decoded");
-        bool badImportAssets2 = false;
+        // The reference logs the failed tag and keeps loading (tag_utils.rs:86-90),
+        // so a truncated ImportAssets2 header degrades to a warning, not a rejection.
+        bool badImportAssets2Loaded = false;
         try {
             s.open(dir + "/bad-import-assets2-demo.swf");
+            badImportAssets2Loaded = s.movie != nullptr;
         } catch (...) {
-            badImportAssets2 = true;
         }
-        check(badImportAssets2,
-              "Truncated ImportAssets2 tag 71 header was accepted");
+        check(badImportAssets2Loaded,
+              "Truncated ImportAssets2 tag 71 header was rejected instead of degraded like the reference");
         s.open(dir + "/sound-stream-mp3-demo.swf");
         check(s.playable && s.movie->streamSounds.size() == 1 &&
                   s.movie->streamSounds.front().format == "MP3" &&
@@ -3653,14 +3658,16 @@ int main(int argc, char **argv) {
                               return event.action == "start" && event.stream;
                           }),
               "Streamed audio did not dispatch a backend playback event");
-        bool truncatedMp3HeadRejected = false;
+        // The reference logs the failed SoundStreamHead tag and keeps loading
+        // (tag_utils.rs:86-90), so the truncated head degrades to a warning.
+        bool truncatedMp3HeadLoaded = false;
         try {
             s.open(dir + "/sound-stream-mp3-truncated-head-demo.swf");
+            truncatedMp3HeadLoaded = s.movie != nullptr;
         } catch (const std::exception &) {
-            truncatedMp3HeadRejected = true;
         }
-        check(truncatedMp3HeadRejected,
-              "Truncated MP3 SoundStreamHead latency seek was silently accepted");
+        check(truncatedMp3HeadLoaded,
+              "Truncated MP3 SoundStreamHead latency seek was rejected instead of degraded like the reference");
         nsr::Session soundStateSession;
         soundStateSession.open(dir + "/sound-timeline-demo.swf");
         soundStateSession.pause();
@@ -5162,13 +5169,15 @@ int main(int argc, char **argv) {
         check(s.playable && s.movie->sounds.value(13).format == "codec 4" &&
                   s.movie->sounds.value(13).data.size() == 2,
               "Unsupported sound codec was not classified safely");
-        bool badSound = false;
+        // The reference logs the failed DefineSound tag and keeps loading
+        // (tag_utils.rs:86-90), so the malformed sound degrades to a warning.
+        bool badSoundLoaded = false;
         try {
             s.open(dir + "/bad-sound-demo.swf");
+            badSoundLoaded = s.movie != nullptr;
         } catch (...) {
-            badSound = true;
         }
-        check(badSound, "Malformed sound demo was accepted");
+        check(badSoundLoaded, "Malformed sound demo was rejected instead of degraded like the reference");
         s.open(dir + "/unsupported-tag-matrix.swf");
         check(!s.playable && s.movie->warnings.join(" ").contains("Tag 999") &&
                   s.movie->warnings.size() <= 16,
@@ -5182,14 +5191,16 @@ int main(int argc, char **argv) {
                   std::any_of(s.movie->assets.cbegin(), s.movie->assets.cend(),
                               [](const nsr::Asset &asset) { return asset.kind == "BinaryData"; }),
               "DefineBinaryData tail or following SetBackgroundColor tag was not retained");
-        bool shortBinaryDataRejected = false;
+        // The reference logs the failed DefineBinaryData tag and keeps loading
+        // (tag_utils.rs:86-90), so the truncated prefix degrades to a warning.
+        bool shortBinaryDataLoaded = false;
         try {
             s.open(dir + "/bad-binary-data-prefix-demo.swf");
+            shortBinaryDataLoaded = s.movie != nullptr;
         } catch (...) {
-            shortBinaryDataRejected = true;
         }
-        check(shortBinaryDataRejected,
-              "DefineBinaryData accepted a truncated six-byte fixed prefix");
+        check(shortBinaryDataLoaded,
+              "DefineBinaryData rejected a truncated six-byte fixed prefix instead of degrading like the reference");
         s.open(dir + "/timeline-metadata-demo.swf");
         check(s.playable && s.movie->metadata == "<demo version=\"1\"/>" &&
                   s.movie->frameLabels.value(0) == "gameplay" &&
@@ -5200,22 +5211,24 @@ int main(int argc, char **argv) {
                   s.movie->fontNames.value(9) == "DemoFont4" &&
                   s.movie->font4Data.value(9) == QByteArray("cff-data"),
               "Timeline metadata and scene/frame labels were not retained");
-        bool unterminatedMetadataRejected = false;
+        // The reference logs the failed Metadata tag and keeps loading
+        // (tag_utils.rs:86-90), so both envelope defects degrade to warnings.
+        bool unterminatedMetadataLoaded = false;
         try {
             s.open(dir + "/bad-metadata-unterminated-demo.swf");
+            unterminatedMetadataLoaded = s.movie != nullptr;
         } catch (...) {
-            unterminatedMetadataRejected = true;
         }
-        check(unterminatedMetadataRejected,
-              "Metadata tag accepted a STRING without a terminator");
-        bool trailingMetadataRejected = false;
+        check(unterminatedMetadataLoaded,
+              "Metadata rejected a STRING without a terminator instead of degrading like the reference");
+        bool trailingMetadataLoaded = false;
         try {
             s.open(dir + "/bad-metadata-trailing-demo.swf");
+            trailingMetadataLoaded = s.movie != nullptr;
         } catch (...) {
-            trailingMetadataRejected = true;
         }
-        check(trailingMetadataRejected,
-              "Metadata tag accepted bytes after the bounded STRING");
+        check(trailingMetadataLoaded,
+              "Metadata rejected bytes after the bounded STRING instead of degrading like the reference");
         // The reference tolerates FileAttributes envelope length variance: it reads the flag
         // word when present (`../RuffleTrace/swf/src/read.rs:1828-1830`) and only warns on
         // remaining tag bytes (`:642`), and the header-section parse defaults on error
@@ -5236,22 +5249,24 @@ int main(int argc, char **argv) {
         }
         check(trailingFileAttributesLoaded,
               "FileAttributes rejected payload bytes after its four-byte flags field like the reference does not");
-        bool truncatedScalingGridRejected = false;
+        // The reference logs the failed DefineScalingGrid tag and keeps loading
+        // (tag_utils.rs:86-90), so both envelope defects degrade to warnings.
+        bool truncatedScalingGridLoaded = false;
         try {
             s.open(dir + "/bad-scaling-grid-truncated-demo.swf");
+            truncatedScalingGridLoaded = s.movie != nullptr;
         } catch (...) {
-            truncatedScalingGridRejected = true;
         }
-        check(truncatedScalingGridRejected,
-              "DefineScalingGrid accepted a missing RECT");
-        bool trailingScalingGridRejected = false;
+        check(truncatedScalingGridLoaded,
+              "DefineScalingGrid rejected a missing RECT instead of degrading like the reference");
+        bool trailingScalingGridLoaded = false;
         try {
             s.open(dir + "/bad-scaling-grid-trailing-demo.swf");
+            trailingScalingGridLoaded = s.movie != nullptr;
         } catch (...) {
-            trailingScalingGridRejected = true;
         }
-        check(trailingScalingGridRejected,
-              "DefineScalingGrid accepted bytes after its RECT");
+        check(trailingScalingGridLoaded,
+              "DefineScalingGrid rejected bytes after its RECT instead of degrading like the reference");
         s.open(dir + "/scene-label-u32-demo.swf");
         check(s.playable && s.movie->frameLabels.value(0x40000000u) == "gameplay" &&
                   !s.movie->warnings.join(" ").contains("Scene/frame label data decode failed"),
@@ -5298,14 +5313,16 @@ int main(int argc, char **argv) {
                                     "bad-script-limits-trailing-demo.swf",
                                     "bad-set-tab-index-short-demo.swf",
                                     "bad-set-tab-index-trailing-demo.swf"}) {
-            bool rejected = false;
+            bool loaded = false;
             try {
                 s.open(dir + "/" + fixture);
+                loaded = s.movie != nullptr;
             } catch (...) {
-                rejected = true;
             }
-            const auto message = std::string(fixture) + " accepted an invalid fixed-size tag payload";
-            check(rejected, message.c_str());
+            // The reference logs the failed tag and keeps loading (tag_utils.rs:86-90),
+            // so a fixed-size metadata envelope defect degrades to a warning.
+            const auto message = std::string(fixture) + " rejected an invalid fixed-size tag payload instead of degrading like the reference";
+            check(loaded, message.c_str());
         }
         s.open(dir + "/button-state-record-demo.swf");
         check(s.movie->buttonRecords.value(41).size() == 1 &&
@@ -5694,14 +5711,17 @@ int main(int argc, char **argv) {
         s.open(dir + "/unknown-tag-payload-boundary-demo.swf");
         check(s.movie->background == QColor(0x12, 0x34, 0x56),
               "Unknown SWF tag payload was not skipped at its declared boundary");
-        bool truncatedUnknownTagRejected = false;
+        // The reference's decode_tags stops at a tag longer than the remaining
+        // slice but keeps the decoded prefix (tag_utils.rs:74-80), so the
+        // truncated unknown tag degrades to a load instead of a rejection.
+        bool truncatedUnknownTagLoaded = false;
         try {
             s.open(dir + "/truncated-unknown-tag-demo.swf");
+            truncatedUnknownTagLoaded = s.movie != nullptr;
         } catch (...) {
-            truncatedUnknownTagRejected = true;
         }
-        check(truncatedUnknownTagRejected,
-              "Truncated unknown SWF tag payload was accepted at a guessed boundary");
+        check(truncatedUnknownTagLoaded,
+              "Truncated unknown SWF tag rejected the movie instead of keeping the prefix like the reference");
         s.open(dir + "/opaque-tag-before-doaction-demo.swf");
         const auto afterOpaque253 = s.avm1GlobalProperty("afterOpaque253");
         check(s.playable && s.movie->opaqueTags.value(253).size() == 1 &&
@@ -6840,13 +6860,15 @@ int main(int argc, char **argv) {
         check(s.playable && s.movie->shapes.empty(), "Empty timeline demo was not playable");
         check(s.movie->render(0, {650, 550}).pixelColor(10, 10) == QColor(12, 34, 56),
               "Empty timeline background was not rendered");
-        bool badPlacement = false;
+        // The reference logs the failed PlaceObject tag and keeps loading
+        // (tag_utils.rs:86-90), so the truncated placement degrades to a warning.
+        bool badPlacementLoaded = false;
         try {
             s.open(dir + "/bad-placement-demo.swf");
+            badPlacementLoaded = s.movie != nullptr;
         } catch (...) {
-            badPlacement = true;
         }
-        check(badPlacement, "Truncated placement demo was accepted");
+        check(badPlacementLoaded, "Truncated placement demo was rejected instead of degraded like the reference");
         s.open(dir + "/morph-ratio-on-shape-swf3-demo.swf");
         check(s.playable && s.capabilityState() == "interactive" &&
                   s.movie->frameScriptsAt(0).isEmpty() && !s.movie->frameScripts.isEmpty() &&
@@ -8560,30 +8582,37 @@ int main(int argc, char **argv) {
         s.enqueueInput({"mousemove", 10, 10, false});
         s.advance(0.0);
         check(s.tick == 0, "DefineButton2 rollout action did not reverse the timeline");
-        bool badBitmap = false;
+        // The reference logs the failed DefineBits tag and keeps loading
+        // (tag_utils.rs:86-90), so malformed bitmap/JPEG payloads degrade.
+        bool badBitmapLoaded = false;
         try {
             s.open(dir + "/bad-bitmap-demo.swf");
+            badBitmapLoaded = s.movie != nullptr;
         } catch (...) {
-            badBitmap = true;
         }
-        check(badBitmap, "Malformed bitmap demo was accepted");
-        bool badJpeg = false;
+        check(badBitmapLoaded, "Malformed bitmap demo was rejected instead of degraded like the reference");
+        bool badJpegLoaded = false;
         try {
             s.open(dir + "/bad-jpeg-demo.swf");
+            badJpegLoaded = s.movie != nullptr;
         } catch (...) {
-            badJpeg = true;
         }
-        check(badJpeg, "Malformed JPEG demo was accepted");
+        check(badJpegLoaded, "Malformed JPEG demo was rejected instead of degraded like the reference");
         s.open(dir + "/asset-placeholder-demo.swf");
         check(!s.playable && s.paused && s.movie->warnings.join(" ").contains("Tag 48"),
               "Unsupported font/video asset tags were not diagnosed safely");
-        bool deepNesting = false;
+        // The reference keeps parsing past deep sprite nesting, so the movie
+        // loads; NSR still bounds recursion but degrades the over-deep sprite
+        // to a warning instead of failing the whole load (tag_utils canon).
+        bool deepNestingLoaded = false;
         try {
             s.open(dir + "/deep-nesting-demo.swf");
+            deepNestingLoaded = s.movie != nullptr;
         } catch (...) {
-            deepNesting = true;
         }
-        check(deepNesting, "Deep nesting demo exceeded parser limits without rejection");
+        check(deepNestingLoaded &&
+                  s.movie->warnings.join(" ").contains("Sprite nesting limit exceeded"),
+              "Deep nesting demo was rejected or lost its bounded-recursion diagnostic");
         s.open(dir + "/nested-depth-demo.swf");
         check(s.playable && !s.movie->sprites.isEmpty(), "Nested-depth demo was not playable");
         check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235),
@@ -8668,13 +8697,15 @@ int main(int argc, char **argv) {
         check(s.movie && s.movie->timeline.frames.size() >= 1 &&
                   s.movie->warnings.join(" ").contains("FrameLabel tag decode failed"),
               "Medium malformed nested sprite label did not recover at its bounded tag");
-        bool badSymbolClass = false;
+        // The reference logs the failed DoAbles/SymbolClass tag and keeps
+        // loading (tag_utils.rs:86-90), so the demo degrades instead.
+        bool badSymbolClassLoaded = false;
         try {
             s.open(dir + "/bad-symbolclass-demo.swf");
+            badSymbolClassLoaded = s.movie != nullptr;
         } catch (...) {
-            badSymbolClass = true;
         }
-        check(badSymbolClass, "Malformed SymbolClass demo was accepted");
+        check(badSymbolClassLoaded, "Malformed SymbolClass demo was rejected instead of degraded like the reference");
         auto doc = QJsonDocument::fromJson(data);
         auto object = doc.object();
         object["sha256"] = "wrong";
@@ -8695,13 +8726,16 @@ int main(int argc, char **argv) {
             check(!s.playable, "Invalid character graph accepted");
             check(!s.movie->render(0, {650, 550}).isNull(), "Diagnostic render failed");
         }
-        bool duplicate = false;
+        // The reference's tag decoder keeps a duplicate DefineCharacter as a
+        // dictionary overwrite (tag_utils.rs:86-90 keeps decoding after any
+        // per-tag parse failure), so the movie loads instead of failing.
+        bool duplicateLoaded = false;
         try {
             s.open(dir + "/duplicate-character.swf");
+            duplicateLoaded = s.movie != nullptr;
         } catch (...) {
-            duplicate = true;
         }
-        check(duplicate, "Duplicate character accepted");
+        check(duplicateLoaded, "Duplicate character was rejected instead of overwritten like the reference");
         s.open(dir + "/unsupported.swf");
         check(!s.playable && s.paused && s.capabilityState() == "unsupported",
               "Unsupported tag capability was not reported");
@@ -8744,34 +8778,14 @@ int main(int argc, char **argv) {
                     rejectedFixture = true;
                     fixtureError = QString::fromLocal8Bit(error.what());
                 }
-                const auto expectedRejected = fixture == "bad-bitmap-demo.swf" ||
-                                              fixture == "bad-binary-data-prefix-demo.swf" ||
-                                              fixture == "bad-jpeg-demo.swf" ||
-                                              fixture == "bad-placement-demo.swf" ||
-                                              fixture == "bad-sound-demo.swf" ||
-                                              fixture == "bad-debug-id-short-demo.swf" ||
-                                              fixture == "bad-debug-id-trailing-demo.swf" ||
-                                              // bad-file-attributes short/trailing now LOAD like the
-                                              // reference (degraded flags + warning), so they left
-                                              // the rejected set with the movie_tags.cpp change.
-                                              fixture == "bad-import-assets2-demo.swf" ||
-                                              fixture == "bad-metadata-trailing-demo.swf" ||
-                                              fixture == "bad-metadata-unterminated-demo.swf" ||
-                                              fixture == "bad-product-info-short-demo.swf" ||
-                                              fixture == "bad-product-info-trailing-demo.swf" ||
-                                              fixture == "bad-scaling-grid-truncated-demo.swf" ||
-                                              fixture == "bad-scaling-grid-trailing-demo.swf" ||
-                                              fixture == "bad-script-limits-short-demo.swf" ||
-                                              fixture == "bad-script-limits-trailing-demo.swf" ||
-                                              fixture == "bad-set-tab-index-short-demo.swf" ||
-                                              fixture == "bad-set-tab-index-trailing-demo.swf" ||
-                                              fixture == "bad-symbolclass-demo.swf" ||
-                                              fixture == "sound-stream-mp3-truncated-head-demo.swf" ||
-                                              fixture == "deep-nesting-demo.swf" ||
-                                              fixture.startsWith("truncated") ||
-                                              fixture == "oversize.swf" ||
-                                              fixture == "resource-limit-demo.swf" ||
-                                              fixture == "duplicate-character.swf";
+                // The reference's decode_tags logs a tag whose content fails to
+                // parse and continues with the next tag (../RuffleTrace/core/src/
+                // tag_utils.rs:86-90), so malformed TAG CONTENT degrades to a
+                // warning on both engines; only container-level defects (a
+                // declared size past the input limit, an undecodable LZMA body)
+                // still reject the whole movie, matching ruffle's rejections.
+                const auto expectedRejected = fixture == "oversize.swf" ||
+                                              fixture == "truncated-zws.swf";
                 check(rejectedFixture == expectedRejected,
                       ("Unexpected fixture result: " + fixture +
                        (fixtureError.isEmpty() ? QString() : " (" + fixtureError + ")"))

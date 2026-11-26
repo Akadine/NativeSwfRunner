@@ -454,16 +454,31 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
     std::optional<Sound> streamSound;
     bool end = false;
     while (r.remaining()) {
+        // The reference's decode_tags stops at a tag header or payload that
+        // exceeds the remaining slice and keeps the decoded prefix
+        // (../RuffleTrace/core/src/tag_utils.rs:74-80), so a truncated tail
+        // must not throw out of the tag walk.
+        if (r.remaining() < 2)
+            break;
         auto h = r.u16();
         unsigned code = h >> 6;
         uint32_t length = h & 63;
-        if (length == 63)
+        if (length == 63) {
+            if (r.remaining() < 4)
+                break;
             length = r.u32();
+        }
+        if (length > qsizetype(r.remaining()))
+            break;
         Reader t(r.take(length));
         if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_TAGS"))
             Logger::global().scoped("movie.tags").debug(
                 "level=" + std::to_string(recursion) + " code=" + std::to_string(code) +
                 " length=" + std::to_string(length));
+        // The reference's decode_tags logs a tag whose CONTENT fails to parse and
+        // continues with the next tag (../RuffleTrace/core/src/tag_utils.rs:86-90),
+        // so a malformed tag degrades to a warning instead of failing the load.
+        try {
         if (!code) {
             if (length)
                 fail("Invalid End tag");
@@ -815,8 +830,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 sprite = parseTags(t, recursion + 1);
             } catch (const std::exception &e) {
                 const auto error = QString::fromUtf8(e.what());
-                if (error.contains("Sprite nesting limit exceeded") ||
-                    (error.contains("Unterminated string") && swf.body.size() < kDegradedRecoveryBytes))
+                if (error.contains("Unterminated string") && swf.body.size() < kDegradedRecoveryBytes)
                     throw;
                 // Keep the containing movie loadable when a producer emits a
                 // malformed nested sprite. The tag payload is already
@@ -1990,9 +2004,22 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             warning(QString("Tag %1 is not implemented").arg(code));
             break;
         }
+        } catch (const std::exception &e) {
+            warning(QString("Tag %1 decode failed: %2").arg(code).arg(e.what()));
+            Logger::global().scoped("movie.tags").warn(
+                "tag " + std::to_string(code) + " decode failed: " + e.what());
+            continue;
+        }
     }
-    if (!end)
-        fail("Missing nested End tag");
+    if (!end) {
+        // The reference's decode_tags simply stops at input exhaustion without
+        // requiring an End tag (tag_utils.rs:74-88), so a truncated root body
+        // keeps the decoded prefix; only a nested sprite payload without its
+        // End tag is a tag-content defect the caller drops.
+        if (recursion)
+            fail("Missing nested End tag");
+        warning("SWF body ended without an End tag");
+    }
     if (streamSound) {
         timeline.streamSoundIndex = uint16_t(streamSounds.size());
         streamSounds.push_back(std::move(*streamSound));
