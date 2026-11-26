@@ -10,7 +10,7 @@ Keep FlashLite independent from the application. Extract upstream components wit
 
 This project targets AVM1 and AVM2 compatibility for SWF preservation. AVM3
 work is intentionally outside this runner and is reserved for the separate
-CCVM project, meaning **Crawford/Codex Virtual Machine**.
+CVM project, meaning **Crawford Virtual Machine**.
 
 The current extracted boundary covers compressed input and lossless bitmaps. ABC and display-runtime extraction still needs investigation. Upstream `parsing/tags` depends on `RootMovieClip`, `ApplicationDomain`, `ASObject`, and display classes, so copying it wholesale would import substantial runtime behavior. Reusing upstream class/event semantics may ultimately be necessary for broad compatibility; reducing those components must be measured against regression tests rather than source-file count.
 
