@@ -91,6 +91,12 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             const auto sprite = entry.targetSession->movie->sprites.constFind(owner);
             if (sprite == entry.targetSession->movie->sprites.cend())
                 continue;
+            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TIMELINE_SCRIPTS"))
+                Logger::global().scoped("avm1.timeline").debug(
+                    "deferred entry drain: key=" +
+                    avmString(entry.target->get("__timelineInstanceKey")).toStdString() +
+                    " frame=" + std::to_string(entry.frameIndex + 1) +
+                    " scripts=" + std::to_string(sprite->frameScripts.value(entry.frameIndex).size()));
             const auto scripts = sprite->frameScripts.value(entry.frameIndex);
             for (const auto &bytes : scripts) {
                 std::shared_ptr<const Avm1Program> program;
@@ -633,13 +639,25 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                     break;
                 }
             }
-        } else if (!destinationScripts.isEmpty()) {
+        } else {
             // Ancestor-authored seek: queue the destination frame's entry for the end of the
             // seeking action-record sequence (the ActionExecutionGuard drain), so the DoAction's
             // remaining actions run FIRST -- the reference's container frame 66 runs SetTarget
             // a, GotoFrame 0, then the `bl` seek and Play, and only THEN `a`'s frame-1 Stop.
-            targetSession->avm1DeferredClipFrameEntries.push_back(
-                DeferredClipFrameEntry{targetSession, target, *destination});
+            if (!destinationScripts.isEmpty())
+                targetSession->avm1DeferredClipFrameEntries.push_back(
+                    DeferredClipFrameEntry{targetSession, target, *destination});
+            // The seeked-placement entry variant (leo56 step-1 opcode 34): the seeked clip was
+            // FRESHLY placed inside this very sequence (the container seeks `bl` to frame 1,
+            // `bl` frame 1 places `t`), so its frame-1 entry is still PENDING when the seek
+            // moves it -- the reference lets the placement's entry LOSE to the seek and runs
+            // it at the sequence end with the post-seek playhead (`bl.t`'s frame-1 `Stop` is
+            // the 52nd step-1 opcode with `target_frame=3` after the `bl/t` seek to frame 2,
+            // ruffle-d55 lines 621-624). Queue the pending frame-1 entry once.
+            // The pending-entry condition needs the placement-birth stamp (the placement's
+            // frame-1 entry never ran since the placement was born INSIDE a seek sequence);
+            // the bare marker test misfires for the regular placement birth (bl.t's frame-1
+            // Stop ran at startup, d58), so this rung stays open -- see DUEL-AUDIT.md.
         }
         --targetSession->avm1NavigationDepth;
         if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
