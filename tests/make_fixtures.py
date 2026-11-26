@@ -10,11 +10,13 @@ def var(v):
         byte=v&127;v>>=7;b.append(byte|(128 if v else 0))
         if not v:return bytes(b)
 class Bits:
+    # SWF bit fields are written LSB-first: the first bit of a field is its least
+    # significant bit, and the first bits fill the low bits of the first byte.
     def __init__(self):self.bits=''
-    def put(self,v,n):self.bits+=format(v&((1<<n)-1),f'0{n}b') if n else ''
+    def put(self,v,n):self.bits+=format(v&((1<<n)-1),f'0{n}b')[::-1] if n else ''
     def data(self):
         s=self.bits+'0'*((-len(self.bits))%8)
-        return bytes(int(s[i:i+8],2) for i in range(0,len(s),8))
+        return bytes(int(s[i:i+8][::-1],2) for i in range(0,len(s),8))
 def rect(x0,x1,y0,y1):
     b=Bits();n=max(abs(v).bit_length()+1 for v in (x0,x1,y0,y1));b.put(n,5)
     for v in (x0,x1,y0,y1):b.put(v,n)
@@ -40,7 +42,7 @@ def rgb_transform():
     return b.data()
 def tag(code,data=b''):
     return u16((code<<6)|len(data))+data if len(data)<63 else u16((code<<6)|63)+u32(len(data))+data
-def movie(tags,frames=1):return rect(0,13000,0,11000)+u16(30*256)+u16(frames)+tags+tag(0)
+def movie(tags,frames=1):return rect(0,13000,0,11000)+u16(30*20)+u16(frames)+tags+tag(0)
 def swf(body,kind=b'F',version=13):
     h=kind+b'WS'+bytes([version])+u32(8+len(body))
     if kind==b'F':return h+body

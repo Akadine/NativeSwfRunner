@@ -49,20 +49,20 @@ int main(int argc, char **argv) {
             d.assign(b.begin() + 8, b.end());
         } else
             throw std::runtime_error("Unsupported compression (supports FWS and CWS)");
-        auto bits = read(d, 0, 1) >> 3;
+        auto bits = read(d, 0, 1) & 31;
         if (!bits)
             throw std::runtime_error("Invalid stage rectangle");
         size_t bit = 5;
         auto coordinate = [&]() {
             uint32_t v = 0;
             for (unsigned i = 0; i < bits; ++i, ++bit)
-                v = (v << 1) | ((read(d, bit / 8, 1) >> (7 - bit % 8)) & 1);
+                v |= (uint32_t((read(d, bit / 8, 1) >> (bit % 8)) & 1) << i);
             return int32_t(v << (32 - bits)) >> (32 - bits);
         };
         auto x0 = coordinate(), x1 = coordinate(), y0 = coordinate(), y1 = coordinate();
         size_t p = (bit + 7) / 8;
         std::cout << "SWF version: " << unsigned(b[3]) << "\nStage: " << (x1 - x0) / 20.0 << " x "
-                  << (y1 - y0) / 20.0 << "\nFPS: " << read(d, p, 2) / 256.0
+                  << (y1 - y0) / 20.0 << "\nFPS: " << read(d, p, 2) / 20.0
                   << "\nTimeline frames: " << read(d, p + 2, 2) << '\n';
         p += 4;
         std::map<unsigned, unsigned> counts;

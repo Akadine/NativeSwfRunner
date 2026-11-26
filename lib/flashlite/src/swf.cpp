@@ -72,7 +72,9 @@ Swf Swf::parse(std::span<const uint8_t> bytes) {
         for (unsigned i = 0; i < n; ++i, ++bit) {
             if (bit / 8 >= bytes.size())
                 throw std::runtime_error("Truncated rectangle");
-            v = (v << 1) | ((bytes[bit / 8] >> (7 - bit % 8)) & 1);
+            // SWF bit fields are LSB-first: the first bit read is the field's
+            // least significant bit (canon, matching the reference decoder).
+            v |= (uint32_t((bytes[bit / 8] >> (bit % 8)) & 1) << i);
         }
         return v;
     };
@@ -91,7 +93,10 @@ Swf Swf::parse(std::span<const uint8_t> bytes) {
     s.width = (int64_t(x1) - x0) / 20.;
     s.height = (int64_t(y1) - y0) / 20.;
     size_t pos = (bit + 7) / 8;
-    s.fps = read(pos, 2) / 256.;
+    // The header frame rate is in twips (twentieths of a second per the reference
+    // worker's `frame_rate` Twips read, docs/swf-spec-19.txt:6110 wording), so both
+    // engines divide by 20.
+    s.fps = read(pos, 2) / 20.;
     s.frames = read(pos + 2, 2);
     pos += 4;
     if (s.fps <= 0 || !s.frames)

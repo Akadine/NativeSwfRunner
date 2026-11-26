@@ -1,0 +1,115 @@
+# One-off: emit per-fixture assertion metadata (tests/fixtures/<name>.assertions.json)
+# from the batch-1 extraction of runtime_tests.cpp pins (lines 5974-6730).
+# Shape: {"stages": [{"ticks": N, "checks": [[kind, key, expected], ...]}]}
+import json
+import pathlib
+
+root = pathlib.Path('/home/Spidey1980/GithubProjects/NativeSwfRunner')
+fixtures = root / 'tests/fixtures'
+
+EXPECT = {
+    'avm1-relative-parent-target-demo.swf': [
+        (0, [('=', 'avm1.clip._root.parent.currentFrame', 2)]),
+    ],
+    'avm1-sibling-target-before-refresh-demo.swf': [
+        (1, [('bool', 'avm1.clip._root.sibling.playing', True)]),
+    ],
+    'avm1-frame-step-boundaries-demo.swf': [
+        (0, [('=', 'avm1.clip._root.skip.currentFrame', 2),
+             ('bool', 'avm1.clip._root.skip.playing', False),
+             ('=', 'avm1.clip._root.prev.currentFrame', 1),
+             ('bool', 'avm1.clip._root.prev.playing', True)]),
+        (2, [('=', 'avm1.clip._root.skip.currentFrame', 2),
+             ('bool', 'avm1.clip._root.skip.playing', False)]),
+    ],
+    'avm1-child-goto-frame-demo.swf': [
+        (2, [('=', 'avm1.clip._root.instance1#1.currentFrame', 2),
+             ('bool', 'avm1.clip._root.instance1#1.playing', False)]),
+    ],
+    'avm1-set-target-child-goto-frame-demo.swf': [
+        (0, [('=', 'avm1.clip._root.seek.currentFrame', 3),
+             ('=', 'avm1.clip._root.currentFrame', 1)]),
+    ],
+    'avm1-set-target-place-order-demo.swf': [
+        (0, [('=', 'avm1.clip._root.seek.currentFrame', 3),
+             ('=', 'avm1.clip._root.currentFrame', 1)]),
+    ],
+    'avm1-ancestor-seek-stop-reentry-demo.swf': [
+        (3, [('=', 'avm1.clip._root.seek.currentFrame', 4),
+             ('bool', 'avm1.clip._root.seek.playing', True)]),
+    ],
+    'avm1-placed-child-entry-defer-demo.swf': [
+        (2, [('=', 'avm1.clip._root.seek.currentFrame', 1),
+             ('bool', 'avm1.clip._root.seek.playing', False),
+             ('=', 'avm1.clip._root.currentFrame', 5),
+             ('bool', 'avm1.clip._root.playing', True)]),
+    ],
+    'avm1-reentry-order-after-seek-demo.swf': [
+        (2, [('=', 'avm1.clip._root.box.a.currentFrame', 1),
+             ('bool', 'avm1.clip._root.box.a.playing', False),
+             ('=', 'avm1.clip._root.box.a.c.currentFrame', 3),
+             ('=', 'avm1.clip._root.width', 0),
+             ('=', 'avm1.clip._root.height', 0)]),
+    ],
+    'avm1-seek-back-reentry-demo.swf': [
+        (9, [('=', 'avm1.clip._root.k.m.currentFrame', 4),
+             ('bool', 'avm1.clip._root.k.m.playing', False),
+             ('=', 'avm1.clip._root.c.currentFrame', 2)]),
+    ],
+    'avm1-seek-fresh-grandchild-entry-demo.swf': [
+        (5, [('=', 'avm1.clip._root.k.m.c.currentFrame', 3),
+             ('bool', 'avm1.clip._root.k.m.c.playing', False)]),
+    ],
+    'avm1-seek-fresh-placement-entry-lose-demo.swf': [
+        (5, [('=', 'avm1.clip._root.k.m.c.currentFrame', 2),
+             ('bool', 'avm1.clip._root.k.m.c.playing', False)]),
+    ],
+    'avm1-placement-matrix-order-demo.swf': [
+        (4, [('~', 'avm1.clip._root.m.q.x', 159.3)]),
+    ],
+    'avm1-removeobject2-subtree-lifetime-demo.swf': [
+        (2, [('has*', 'avm1.clip._root.b', None),
+             ('no*', 'avm1.clip._root.b.c', None),
+             ('no*', 'avm1.clip._root.b.c.d', None)]),
+    ],
+    'avm1-duplicate-name-depth-keys-demo.swf': [
+        (2, [('=', 'avm1.clip._root.twin#1.characterId', 91),
+             ('=', 'avm1.clip._root.twin#5.characterId', 92),
+             ('=', 'avm1.clip._root.twin.characterId', 91),
+             ('=', 'avm1.clip._root.twin#1.@1.characterId', 1),
+             ('has', 'avm1.clip._root.twin#1.depth', None),
+             ('has', 'avm1.clip._root.twin#5.depth', None),
+             ('no', 'avm1.clip._root.twin#1.@1.currentFrame', None),
+             ('no', 'avm1.clip._root.twin#1.@1.playing', None),
+             ('no', 'avm1.clip._root.twin#1.name', None),
+             ('>', 'avm1.clip._root.twin#1.width', 0),
+             ('>', 'avm1.clip._root.twin#1.height', 0),
+             ('has', 'avm1.clip._root.twin#1.currentFrame', None)]),
+    ],
+    'avm1-unnamed-button-instance-naming-demo.swf': [
+        (2, [('=', 'avm1.clip._root.instance1#1.characterId', 95),
+             ('=', 'avm1.clip._root.instance1#1.instance2#1.characterId', 94),
+             ('has', 'avm1.clip._root.instance1#1.currentFrame', None),
+             ('no', 'avm1.clip._root.instance1#1.instance2#1.currentFrame', None),
+             ('no', 'avm1.clip._root.instance1#1.instance2#1.playing', None),
+             ('=', 'avm1.clip._root.instance3#2.width', 0),
+             ('=', 'avm1.clip._root.instance3#2.height', 0),
+             ('has', 'avm1.clip._root.currentFrame', None),
+             ('has', 'avm1.clip._root.playing', None),
+             ('has', 'avm1.clip._root.x', None),
+             ('=', 'avm1.clip._root.depth', 0)]),
+    ],
+    'avm1-clipdepth-not-a-child-demo.swf': [
+        (0, [('has', 'avm1.clip._root.instance1.currentFrame', None),
+             ('no', 'avm1.clip._root.instance2.x', None)]),
+    ],
+}
+
+for name, stages in EXPECT.items():
+    payload = {'stages': [{'ticks': ticks,
+                           'checks': [[k, key, exp] for (k, key, exp) in checks]}
+                          for (ticks, checks) in stages]}
+    stem = name[:-4]  # strip .swf
+    path = fixtures / (stem + '.assertions.json')
+    path.write_text(json.dumps(payload, indent=1) + '\n')
+    print('wrote %s' % path.relative_to(root))

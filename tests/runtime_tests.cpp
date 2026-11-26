@@ -289,13 +289,15 @@ int main(int argc, char **argv) {
                 QByteArray blockData;
                 int bitPosition = 0;
                 const auto writeBits = [&](uint32_t value, int count) {
-                    for (int bit = count - 1; bit >= 0; --bit, ++bitPosition) {
+                    // SWF bit fields are written LSB-first (canon, matching the
+                    // decoder and the fixture generator).
+                    for (int bit = 0; bit < count; ++bit, ++bitPosition) {
                         const auto byteIndex = bitPosition / 8;
                         if (byteIndex >= blockData.size())
                             blockData.append(char(0));
                         if ((value >> bit) & 1u)
                             blockData[byteIndex] = char(uint8_t(blockData[byteIndex]) |
-                                                        (1u << (7 - bitPosition % 8)));
+                                                        (1u << (bitPosition % 8)));
                     }
                 };
                 writeBits(0, 2); // 2-bit code width

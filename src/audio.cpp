@@ -15,7 +15,7 @@ public:
             return 0;
         uint32_t value = 0;
         for (unsigned i = 0; i < count; ++i)
-            value = (value << 1) | ((data[(position + int(i)) >> 3] >> (7 - ((position + int(i)) & 7))) & 1);
+            value |= (uint32_t((data[(position + int(i)) >> 3] >> ((position + int(i)) & 7)) & 1) << i);
         position += int(count);
         return value;
     }

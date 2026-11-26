@@ -46,6 +46,8 @@ cmake -S . -B build-container -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DLLVM_DIR=/usr/lib/llvm-22/cmake \
   -DCMAKE_CXX_FLAGS="-L$(pwd)/debug-tmp/cmake-stubs/lib"
 cmake --build build-container -j6
+python3 tests/make_fixtures.py
+python3 tests/emit_assertions.py
 QT_QPA_PLATFORM=offscreen ctest --test-dir build-container --output-on-failure
 ```
 

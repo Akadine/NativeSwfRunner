@@ -15,4 +15,6 @@
 *.nsr-code
 /debug-tmp/*
 !/debug-tmp/.gitkeep
+# Assertion metadata is generated with the fixtures on build, never tracked.
+tests/fixtures/*.assertions.json
 __pycache__/
