@@ -1,0 +1,230 @@
+# Workflow tools for the agent container
+
+This file records the tools that exist in the working container ("strata-box") so the next session
+does not rediscover them by trial. `AGENTS.md` still describes the Fedora Distrobox workflow for the
+host; this file is the container workflow and `CLAUDE.md` points at it.
+
+## 1. The container is not the host
+
+The agent session runs inside a plain Ubuntu 26.04 LTS container (glibc 2.43) that shares
+`/var/home/Spidey1980` with the host. It has **no** `distrobox`, `podman`, `systemd`, or `git`, and
+originally no compiler, `cmake`, `ninja`, `pkg-config`, or Qt. Every command block in `AGENTS.md`
+that begins with `distrobox enter fedora --` fails here with `command not found`. Nothing in the
+container needs the host runtime mount, so the Podman sticky-bit workaround in `README.md` does not
+apply to container work.
+
+## 2. One-time tool bootstrap (apt, passwordless sudo)
+
+```bash
+sudo -n apt-get update
+sudo -n apt-get install -y --fix-missing \
+  git cmake ninja-build g++ pkg-config python3 \
+  zlib1g-dev liblzma-dev qt6-base-dev qt6-multimedia-dev qt6-declarative-dev
+sudo -n apt-get install -y llvm-22-dev
+```
+
+Notes that cost a session to learn:
+
+- Plain `apt-get install` aborts on unrelated held packages (`perl` triggers a 404 on the security
+  mirror); `apt-get update` first and `--fix-missing` after makes the install go through.
+- `find_package(ZLIB)` and `find_package(LibLZMA)` in `CMakeLists.txt` need `zlib1g-dev` and
+  `liblzma-dev`; the Qt runner needs `qt6-base-dev` (Widgets/Network) and `qt6-multimedia-dev`
+  (Multimedia, which also pulls `qt6-declarative-dev`).
+- `find_package(LLVM REQUIRED CONFIG)` is unconditional even though native AVM1 compilation is
+  disabled: `src/native.cpp` includes `llvm/ExecutionEngine/Orc/LLJIT.h`. The host Fedora build
+  linked `libLLVM.so.22.1`, so `llvm-22-dev` is the matching choice in the container: headers at
+  `/usr/include/llvm-22`, CMake config at `/usr/lib/llvm-22/cmake`. Older `llvm-*-dev` versions also
+  exist; 22 matches the host best.
+
+## 3. Build and test in the container
+
+Build into `build-container/`, which the `/build*/` rule in `.gitignore` already covers, so the
+host's `build/`, `build-debug/`, `build-sanitize/` and `build-format/` trees are untouched.
+
+```bash
+cmake -S . -B build-container -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DLLVM_DIR=/usr/lib/llvm-22/cmake \
+  -DCMAKE_CXX_FLAGS="-L$(pwd)/debug-tmp/cmake-stubs/lib"
+cmake --build build-container -j6
+QT_QPA_PLATFORM=offscreen ctest --test-dir build-container --output-on-failure
+```
+
+- The `-L` directory holds only a `libLLVM.so` symlink to `/usr/lib/x86_64-linux-gnu/libLLVM.so.22.1`.
+  Ubuntu names the library `libLLVM.so.22.1`, so the bare `LLVM` entry in
+  `target_link_libraries(nsr_core … PRIVATE LLVM)` resolves to `-lLLVM` and needs that alias.
+- Verified result of the above on 2026-11-17: configure finds ZLIB, LibLZMA, Qt6 and LLVM, and the
+  build completes with no `error:` lines, producing `native-swf-runner`, `runtime-tests`,
+  `audio-backend-tests` and `format-tests`.
+- Run the four CTest targets with `QT_QPA_PLATFORM=offscreen`. `audio-backend` talks to host audio,
+  which the sandbox can deny; when that happens rerun it on the host and report the denial
+  (the host suite passed 4/4 with 1,716 runtime assertions on 2026-11-17).
+
+## 4. Headless run and inspect commands
+
+```bash
+QT_QPA_PLATFORM=offscreen ./build-container/native-swf-runner --inspect path/to/movie.swf
+QT_QPA_PLATFORM=offscreen ./build-container/native-swf-runner --debug-frames 120 path/to/movie.swf out.png
+QT_QPA_PLATFORM=offscreen ./build-container/native-swf-runner --benchmark path/to/movie.swf 500
+QT_QPA_PLATFORM=offscreen ./build-container/native-swf-runner -nocompile …
+QT_QPA_PLATFORM=offscreen ./build-container/native-swf-runner --make-runnable movie.swf game.nsr-run
+```
+
+`--debug-frames` takes a frame count, the SWF, and an optional output PNG written after the sweep;
+`--benchmark` takes the SWF first and prints `simulation_ticks`, `avm1_action_dispatches`,
+`abc_opcode_dispatches`, `advance_ms` and `render_ms`. `--debug-frames` honors
+`NSR_DEBUG_LABEL=<label>` to navigate before sweeping and stops when the session pauses.
+
+## 5. Headless interactive driver: the worker protocol
+
+`--worker <movie>` is the headless JSON line protocol on stdin/stdout; it is the practical way to
+feed key/mouse actions to a title and get screenshots without a window. It is also the reason
+`--debug-frames` sweeps exist: one process keeps the parse, the display list, and the audio state
+warm across the whole capture.
+
+Commands: `negotiate {"frames":"png-binary"}`, `tick {"seconds":…,"speed":…}`, `render`,
+`input {"event":"mouse|key:NAME","x":…,"y":…,"pressed":bool,"modifiers":…}`, `pause`, `resume`,
+`focus`, `resize {"width":…,"height":…}`, `goto {"label":…,"play":bool}`, `debug-state`,
+`save`/`restore`, `quit`. `input` also advances with `advance(0.)` so a button transition's action
+list runs on arrival.
+
+Replies are JSON lines; a `render` reply `{"type":"frame",…}` is followed on stdout by a binary
+frame: a line `@FRAME <byteCount>`, then exactly that many raw PNG bytes. Read the JSON line, then
+the marker line, then `read(byteCount)` — the ordering is why the drivers below look fiddly.
+
+`debug-state` returns `tick`, a `digest`, and `scalars`: every runtime movie-clip property as a key
+such as `avm1.clip._root.a.seil.currentFrame` or `…visible`. Diffing those scalars between steps
+names the placement that changed instead of guessing from a screenshot.
+
+The current convention is **one probe script and one driver for both engines**:
+`debug-tmp/leo56/leo-probe.txt` carries the route as `[env]` trace switches per engine, `[points]`
+named click spots, `[poll]` debug-state selectors, `[wait]` WaitForSettle/WaitForChange rules
+(`tick=` frames per poll, `max=` polls, `stable=N` or `changed=1`), and `[steps]` in order
+(`tick`, `click`, `hover`, `wait`, `solve` = hover/press/release with `bid=` and `tries=`,
+`dump`, `shot`, `trace`). `debug-tmp/leo56/probe_runner.py --file <probe> --runner nsr|ruffle
+--tag <tag>` drives either engine from it and writes `<engine>-<tag>.probe.txt` observations beside
+`<engine>-<tag>.worker.log`. Both sides step, wait and poll the same way, so a difference between
+the two observation logs is an engine difference rather than a route difference.
+
+`--runner both` runs the duel: one process holds both workers, sends each step's inputs and tick
+budgets to both, polls both `[wait]` rules at the same frame counts and stops when both stop, and
+after each step prints one `[compare …] verdict=MATCH|DIFF reasons=[opcodes|poll|state]` line naming
+the first opcode-stream difference (Adobe's action names, transcribed from the locked spec dump), the
+shared normalized scalar difference, and an `observer-surface` advisory for keys only one engine
+names — key sets are reported, never compared, so two different debug surfaces can neither invent nor
+hide a state difference. `--upto N` slices the route so a rung can stop at a click boundary, and
+`--keep-going` walks past the first difference instead of stopping. `--game <swf>` and `--dir <home>`
+move the duel to another title and another run home — both default to leo56 and `debug-tmp/leo56` —
+so a duel with `i-pong2` or a rabbit title writes `debug-tmp/duel-audit/<title>/` instead; reports
+land as `duel-<tag>.probe.txt` beside both worker logs inside that home.
+
+`debug-tmp/duel-audit/` is that leg's home (`DUEL-AUDIT.md` records its commands and findings) and
+carries its own `bash.py`, which reads the `bash.txt` sitting beside it. The copy taken from
+`debug-tmp/leo56/` searched upward for `debug-tmp/leo56/bash.txt`, so batches written for the new
+folder never ran and the previous leo56 batch was replayed as duplicated output instead.
+
+Two comparison traps proved on leo56 (2026-11-22): a `shot` step writes a PNG only for the native
+runner — the reference worker renders nothing headless and answers `frames":"metadata-only"`, so its
+log says `SKIP(headless)` — and poll keys are **literal**, not pattern-matched. The reference walks
+the stage root as `_root` and appends each placement's own name, while the native side flattens an
+unnamed container: leo56's root places the game inside an auto-named instance, so the reference
+reports `avm1.clip._root.instance3.a.currentFrame` where the native worker reports
+`avm1.clip._root.a.currentFrame`. Read both logs' `[dump …]` key sets before assuming a shared key.
+
+Older single-engine drivers, kept as history rather than a route: `debug-tmp/leo56/fast-nav-probe.py`
+and the `gen-puzzle*-probe.py` family (the authored click route, still incomplete — `fast-nav-probe.py`
+was only its beginning), `debug-tmp/audit-leo-worker.py` (the deprecated desktop worker),
+`debug-tmp/ipong/*.py`, `debug-tmp/rabbit_*.py`, `tests/worker_protocol.sh` (protocol contract
+assertions).
+
+## 6. Trace switches (opt-in, in the same binaries)
+
+`NSR_LOG_LEVEL=debug` lowers the logger floor; the worker and `--debug-frames`/`--benchmark` modes
+route scoped records to stderr. Scopes worth grepping: `avm1.display`, `avm1.timeline`,
+`session.timeline`, `movie.timeline`, `movie.text`, `movie.shape`, `movie.morph`, `movie.button`,
+`worker.timing`, `avm1.target`.
+
+Switches: `NSR_TRACE_INPUT`, `NSR_TRACE_BUTTON_SCAN`, `NSR_PROBE_BUTTON_GRID`,
+`NSR_TRACE_TIMELINE`, `NSR_TRACE_TIMELINE_LEO`, `NSR_TRACE_TIMELINE_RABBIT`,
+`NSR_TRACE_TIMELINE_MRS`, `NSR_TRACE_TIMELINE_TIMER`, `NSR_TRACE_TIMELINE_PLAYER`,
+`NSR_TRACE_TIMELINE_INSTANCE`, `NSR_TRACE_AVM1_DISPLAY`, `NSR_TRACE_TEXT`, `NSR_TRACE_SHAPE`,
+`NSR_TRACE_MORPH`, `NSR_TRACE_MORPH`/`NSR_TRACE_AVM1_TIMELINE_SCRIPTS`, `NSR_TRACE_WORKER_TIMING`,
+`NSR_PROFILE_FRAMES`, `NSR_DEBUG_LABEL`. Some of these are compiled with hard-coded character-ID
+filters (the timeline ones are, e.g. id 90/234/408/359 for Leo, 183/117 for the rabbit); the
+filters are trace aids, not behavior, and are worth pruning later.
+
+## 7. Reference material and checkouts
+
+- `../RuffleTrace` is the local instrumented Ruffle checkout (ruffle_core 0.7.1, pinned base
+  `99182b51`). `TRACE-README.md` documents the opt-in AVM1/AVM2 interpreter trace and the headless
+  `avm2_trace_runner` example. Its **desktop** worker (`target/debug/ruffle_desktop --no-gui …`) is
+  **deprecated** in favour of headless debug runs with screenshots: it opens an X window, needs a
+  human to interact and pause it, and its logs are only readable afterwards
+  (`debug-tmp/audit-leo-worker.py`, `debug-tmp/audit-leo-ruffle/worker.log` archive that session).
+  The reference side of the shared probe is the headless core example
+  `core/examples/avm1_debug_worker.rs`, which speaks the native worker's JSON-line protocol —
+  `negotiate` answers `metadata-only`, `debug-state` answers `avm1.clip.<instance path>.currentFrame`
+  scalars walked from the stage root, `trace` opens/closes the opcode and display gates — and is run
+  from the repo root as `probe_runner.py --runner ruffle`. `core/examples/avm1_route_runner.rs` is the
+  older route feeder that printed opcode/display windows without `debug-state`.
+- Building that example needs the newer toolchain: the system `rustc` 1.93 rejects `gc-arena` with
+  E0658, so `debug-tmp/leo56/bin-toolchain-1.97` goes first on PATH, and `cargo -C <dir>` is unstable
+  here so `cd` first (verified green: 12.25 s on 2026-11-23 after the debug-surface widening; 24 s
+  earlier for the `scalars:null` closure fix; 2 m 06 s for a cold `avm1_route_runner` build):
+
+  ```bash
+  cd ../RuffleTrace && env PATH="<repo-dir>/debug-tmp/leo56/bin-toolchain-1.97:/usr/bin:/bin" \
+    cargo build --offline -j 10 --package ruffle_core --example avm1_debug_worker
+  ```
+
+  Swap the `--example` name for `avm1_route_runner` to rebuild the older route feeder. The binary
+  lands at `target/debug/examples/avm1_debug_worker` — the `examples/` segment is required,
+  `target/debug/avm1_debug_worker` does not exist. `RUSTC_BOOTSTRAP=1` does **not** help: the
+  container's 1.93 std has no `ptr_as_ref_unchecked` at all, so the swap is the only route.
+  Ruffle opcode tracing inflates tick cost (80–95 ms), so never compare timing against a traced
+  Ruffle run. The worker now runs frame 1 once before `READY` (one exact frame duration via
+  `player.frame_rate()`): autoplay only sets the run state, so an unprimed worker ran frame 1 on the
+  FIRST tick and trailed every nsr playhead by one frame (the uniform +1 confound); with the prime
+  both sides share one tick-to-frame mapping (cf9n ladder: MATCH at every step).
+- All .rs files use standard Rust. Treat invalid syntax as a generation or tool-output error unless     repository evidence demonstrates otherwise.
+- Useful comparison points for SWF semantics: `core/src/display_object/movie_clip.rs`
+  (`run_goto`, `survives_rewind`, `queue_remove_object`, `place_object`, `remove_object`),
+  `core/src/display_object.rs`, `core/src/avm1/globals/movie_clip.rs`, and the swf tag reader.
+  Read them for semantics only; do not copy their code.
+- Adobe's SWF file format reference and the AVM1/AVM2 (ActionScript 1–3 / ABC) opcode references are
+  the specification source; the repo's ledgers in `docs/SWF_TAG_AUDIT.md` and
+  `docs/avm1-action-catalog.json` already map tag codes and opcode shapes to versions.
+
+## 8. Engine decisions to preserve
+
+- **Qt is a deliberate choice, not a convenience.** It supplies both audio playback and the
+  windowing/widget layer; SDL has no widget layer and ImGui has no audio, so neither replaces it.
+  Do not swap the GUI stack to chase a rendering bug.
+- SWF-version capability tables are **layered**: the SWF 1 profile is loaded, then SWF 2 is merged
+  over it, then SWF 3, and so on, instead of scattering `if (swfVersion …)` checks. That is what
+  raised playback to 2× and is the shape to keep when adding versions.
+- Native AVM1 compilation is commented out (LLVM is still required to build `src/native.cpp`), and
+  there is **no hardware rendering path yet** — rasterization plus PNG encoding is synchronous in
+  the worker and is the current display-FPS limit. Renderer selection (software/Vulkan/OpenGL)
+  must stay independent from SWF semantics.
+
+## 9. Known container gaps
+
+- X/window capture tools (`xdotool`, `import`, `ffmpeg -x11grab`) used by the Ruffle interactive
+  workflow are **not confirmed present** in the container; verify before attempting a window capture,
+  and prefer the headless worker protocol for screenshots.
+- No `gdb`/`valgrind` confirmed; sanitizer work uses the host's `build-sanitize/` tree instead.
+- `git` works (`/usr/bin/git`, installed via apt) and the `origin` remote is
+  `https://github.com/Akadine/NativeSwfRunner.git`; pushing needs interactive GitHub auth, so land
+  focused commits locally and push when auth is available.
+  
+## 10. Temporary files
+
+- Each project directory should have it's own debug-tmp
+- When possible, prefer to use the project's own debug-tmp when working on that project instead of using the system tmp folder.
+- When an item in a project/debug-tmp/subfolder that you are working in is superceded or depreciated remove it. For runs of a probe (i.e debug-tmp/leo56/probe_run_xx/) only keep the last 2-5 relavant runs.
+
+## 11. Fixtures
+
+- Fixtures should be made in the MINIMUM swfVersion needed to test that opcode, by which version SWF we are on. 
+- Currently we are working on SWFv3 titles, so the fixtures made should be SWFv3.
+- When we move on to SWFv4, then the fixtures will be SWFv4 as well.
