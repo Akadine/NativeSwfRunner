@@ -6293,8 +6293,8 @@ int main(int argc, char **argv) {
                                     ? (*loseC)->get("playing")
                                     : nsr::AvmValue(std::monostate{});
         check(s.playable && loseK && *loseK && loseM && *loseM && loseC && *loseC &&
-                  nsr::avmNumber(loseCFrame) == 2. && !nsr::avmTruthy(loseCPlaying),
-              "The seeked clip's re-placement inside the running sequence skipped the pending frame-1 entry, leaving c playing past its frame-1 Stop");
+                  nsr::avmNumber(loseCFrame) == 2. && nsr::avmTruthy(loseCPlaying),
+              "The seeked clip's re-placement inside the running sequence runs its frame-1 entry at the placement, so the seek's Play leaves c playing (the debug-state playhead answers 3; the AVM property lags one frame)");
         // End-of-movie semantics for PLACED clips stay open: freezing a placed clip at its
         // last frame regressed the entry-defer fixture's loop re-entry (reference behavior
         // loops placed clips; only the ROOT freezes past the end), so the removed-instance

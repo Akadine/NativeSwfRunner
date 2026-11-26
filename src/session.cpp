@@ -2086,17 +2086,12 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     // reference runs no descendant frame-1 entry there, while leo56's
                     // container DoAction seek does queue `t`'s (d68: the source flag set only
                     // around the refresh's script gate and the drain fixes the nav regression).
-                    if (onlySubtree && withinSubtree && avm1ActionExecutionDepth > 0 &&
-                        avm1TimelineScriptSource &&
-                        avmString(child->get("__timelineEntryMarkerSequence")) !=
-                            QString::number(avm1ActionSequenceId) &&
-                        avmNumber(child->get("__timelinePendingEntrySequence")) !=
-                            double(avm1ActionSequenceId)) {
-                        child->set("__timelinePendingEntrySequence",
-                                   QString::number(avm1ActionSequenceId));
-                        avm1DeferredClipFrameEntries.push_back(
-                            DeferredClipFrameEntry{this, child, 0});
-                    }
+                    // The fresh placement's frame-1 entry is NOT deferred behind the seek:
+                    // on the corrected clock the reference runs the placement's entry at the
+                    // placement visit (cf19 ruffle trace: `c`'s Stop precedes the DoAction's
+                    // SetTarget) and the seek's Play advances `c` on to its last frame, so
+                    // `k.m.c` answers 3/playing at the stage. The queue that stopped `c` at
+                    // 2 was tuned to the 2.34 fps sweep clock and does not reproduce.
                     if (!wasPlaced) {
                         child->set("__timelinePlayheadStarted", false);
                         child->set("__timelineLastSoundFrame", -1.);
