@@ -93,7 +93,7 @@ a. Placement lifetime: NSR still reports removed instances (`instance1#2.b#1.@1`
 
 Other open work
 ---------------
-- AVM1: end-of-movie playhead semantics stay open: the reference stops the root (and placed clips) at their last frame (`_root.playing` false past the end; 522 sweep hits), while NSR keeps playing and loops a clip past its last frame (cf12 box 6→1); the full-fixture sweep ledger is `debug-tmp/fixture-sweep/summary.txt`.
+- AVM1: end-of-movie playhead semantics stay open: the reference stops the ROOT at its last frame (`_root.playing` false past the end; 522 sweep hits), while NSR keeps playing and loops a clip past its last frame (cf12 box 6→1). The 522 hits are root keys only: freezing a PLACED clip at its last frame regressed the entry-defer fixture's loop re-entry, so placed clips loop in the reference too and the removed-instance lifetime keys behind leo56's step-1 sit on the playhead PHASE (the x/y drift rung), not on a clip freeze; the full-fixture sweep ledger is `debug-tmp/fixture-sweep/summary.txt`.
 - AVM1: `DefineFunction2` suppression flags and root `_parent`/`_global` preload remain bounded unsupported. Dynamic `CloneSprite` visuals and timeline actions are supported for RabbitKiller; broader dynamic display-list lifecycle and input semantics still need semantic checks. Finish SWF 7 AS2 additions and checks in `docs/AVM1_AVM2.md`.
 - AVM2: opcode semantics and producer-specific operand widths remain incomplete. Verify `NEED_ACTIVATION` without gating ordinary calls/timeline execution.
 - AVM1 MovieClip navigation/placement lifetime/rendering, nested sprite stream scheduling, save-state MP3 sample cursor, high-impact unsupported built-ins/tags, and malformed stateless Buttons remain open.

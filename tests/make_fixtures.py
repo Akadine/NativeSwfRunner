@@ -1922,6 +1922,11 @@ cf13_root_tags = (tag(39, cf13_c_sprite) + tag(39, cf13_m_sprite) + tag(39, cf13
                   tag(1) + tag(1) + tag(1) + tag(1))
 (out/'avm1-seek-fresh-placement-entry-lose-demo.swf').write_bytes(
     swf(movie(cf13_root_tags, frames=4), version=3))
+# End-of-movie semantics for PLACED clips stay open: the sweep ledger's 522 `_root.playing`
+# false hits are the ROOT freezing past the end, but a placed clip that froze at its last
+# frame regressed the entry-defer fixture (its loop re-entry is reference behavior), so the
+# removed-instance lifetime keys behind leo56's step-1 sit on the playhead PHASE (the x/y
+# drift rung), not on a clip freeze -- no cf14 fixture this round.
 # Several placements can carry the SAME authored Name, so a debug surface that keys instances by
 # their target path alone lets the last writer win one shared key and hides which placement a
 # duel is actually reading (leo56's container 234 authors `a` at three depths; the shared `_root

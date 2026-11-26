@@ -6269,6 +6269,10 @@ int main(int argc, char **argv) {
         check(s.playable && loseK && *loseK && loseM && *loseM && loseC && *loseC &&
                   nsr::avmNumber(loseCFrame) == 2. && !nsr::avmTruthy(loseCPlaying),
               "The seeked clip's re-placement inside the running sequence skipped the pending frame-1 entry, leaving c playing past its frame-1 Stop");
+        // End-of-movie semantics for PLACED clips stay open: freezing a placed clip at its
+        // last frame regressed the entry-defer fixture's loop re-entry (reference behavior
+        // loops placed clips; only the ROOT freezes past the end), so the removed-instance
+        // lifetime keys sit on the playhead phase rung, not on a clip freeze.
         // A bare SetTarget name resolves inside the executing clip's own context, not by the
         // nearest match further up: Adobe's sprite-name table (`docs/swf-spec-19.txt:5597-5602`)
         // reads `Bert` as SpriteA1 seen "from SpriteA" while `/Jack/Bert` is the absolute path
