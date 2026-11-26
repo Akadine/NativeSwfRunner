@@ -5216,22 +5216,26 @@ int main(int argc, char **argv) {
         }
         check(trailingMetadataRejected,
               "Metadata tag accepted bytes after the bounded STRING");
-        bool shortFileAttributesRejected = false;
+        // The reference tolerates FileAttributes envelope length variance: it reads the flag
+        // word when present (`../RuffleTrace/swf/src/read.rs:1828-1830`) and only warns on
+        // remaining tag bytes (`:642`), and the header-section parse defaults on error
+        // (`:158-162`). Both variants therefore LOAD with a warning, matching ruffle.
+        bool shortFileAttributesLoaded = false;
         try {
             s.open(dir + "/bad-file-attributes-short-demo.swf");
+            shortFileAttributesLoaded = s.movie != nullptr;
         } catch (...) {
-            shortFileAttributesRejected = true;
         }
-        check(shortFileAttributesRejected,
-              "FileAttributes accepted a truncated four-byte flags field");
-        bool trailingFileAttributesRejected = false;
+        check(shortFileAttributesLoaded,
+              "FileAttributes rejected a truncated four-byte flags field like the reference does not");
+        bool trailingFileAttributesLoaded = false;
         try {
             s.open(dir + "/bad-file-attributes-trailing-demo.swf");
+            trailingFileAttributesLoaded = s.movie != nullptr;
         } catch (...) {
-            trailingFileAttributesRejected = true;
         }
-        check(trailingFileAttributesRejected,
-              "FileAttributes accepted payload bytes after its four-byte flags field");
+        check(trailingFileAttributesLoaded,
+              "FileAttributes rejected payload bytes after its four-byte flags field like the reference does not");
         bool truncatedScalingGridRejected = false;
         try {
             s.open(dir + "/bad-scaling-grid-truncated-demo.swf");
@@ -8747,8 +8751,9 @@ int main(int argc, char **argv) {
                                               fixture == "bad-sound-demo.swf" ||
                                               fixture == "bad-debug-id-short-demo.swf" ||
                                               fixture == "bad-debug-id-trailing-demo.swf" ||
-                                              fixture == "bad-file-attributes-short-demo.swf" ||
-                                              fixture == "bad-file-attributes-trailing-demo.swf" ||
+                                              // bad-file-attributes short/trailing now LOAD like the
+                                              // reference (degraded flags + warning), so they left
+                                              // the rejected set with the movie_tags.cpp change.
                                               fixture == "bad-import-assets2-demo.swf" ||
                                               fixture == "bad-metadata-trailing-demo.swf" ||
                                               fixture == "bad-metadata-unterminated-demo.swf" ||

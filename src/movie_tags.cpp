@@ -514,11 +514,19 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
         }
         if (code == 69) {
             // FileAttributes chooses the VM version; it does not prove that a
-            // movie actually contains executable scripts.
-            if (t.remaining() != 4)
-                fail("FileAttributes must contain exactly four flag bytes");
-            const auto flags = t.u32();
-            actionScript3 = (flags & (1u << 3)) != 0;
+            // movie actually contains executable scripts. The reference reads the flag
+            // word when it is present and only warns on envelope length variance
+            // (`../RuffleTrace/swf/src/read.rs:1828-1830` plus the tag-level
+            // "Data remaining in buffer" warning at `:642`), so a short or trailing
+            // envelope degrades to default flags instead of failing the load.
+            if (t.remaining() >= 4) {
+                const auto flags = t.u32();
+                actionScript3 = (flags & (1u << 3)) != 0;
+                if (t.remaining())
+                    warning(QString("FileAttributes tag has %1 trailing bytes").arg(t.remaining()));
+            } else {
+                warning("FileAttributes tag is shorter than its four flag bytes");
+            }
             continue;
         }
         if (code == 12 || code == 59) {
