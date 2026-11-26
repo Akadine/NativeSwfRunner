@@ -1926,7 +1926,28 @@ cf13_root_tags = (tag(39, cf13_c_sprite) + tag(39, cf13_m_sprite) + tag(39, cf13
 # false hits are the ROOT freezing past the end, but a placed clip that froze at its last
 # frame regressed the entry-defer fixture (its loop re-entry is reference behavior), so the
 # removed-instance lifetime keys behind leo56's step-1 sit on the playhead PHASE (the x/y
-# drift rung), not on a clip freeze -- no cf14 fixture this round.
+# drift rung), not on a clip freeze.
+# The placement-matrix composition order (cf14, the x/y drift rung): a scaled placement under a
+# translated parent must compose local-then-parent (p * placement * parentWorld), so the parent's
+# translation is NOT scaled by the child's matrix. leo56's depth-13 child answered 2937.3157
+# twips against the reference's exact 2939 = 13 + 2926: the engine multiplied parentWorld *
+# placement, which scales the parent's tx by the child's a (13 * 0.8704376220703125 + 2926).
+# cf14 pins the reference order: root places the container at tx 13px (260 twips); the container's
+# frame 2 Move+matrix re-matrices the named child q with a=d=57044/65536 and tx 2926 twips, so q.x
+# must read (260 + 2926) / 20 = 159.3 px, not 13 * 0.8704376220703125 + 146.3 = 157.6157890869140625.
+cf14_c_sprite = (u16(96) + u16(1) + tag(1) + tag(0))
+cf14_q_matrix = matrix_scale(57044, 57044, 2926, 5151)
+cf14_m_sprite = (u16(97) + u16(2) +
+                 tag(26, bytes([0x26]) + u16(13) + u16(96) + matrix(0, 0) + b'q\0') +
+                 tag(1) +
+                 tag(26, bytes([0x05]) + u16(13) + cf14_q_matrix) +
+                 tag(1) + tag(0))
+cf14_root_tags = (tag(39, cf14_c_sprite) + tag(39, cf14_m_sprite) +
+                  tag(26, bytes([0x26]) + u16(1) + u16(97) + matrix(260, 130) + b'm\0') +
+                  tag(12, avm1_long_action(0x81, u16(1))) +
+                  tag(1) + tag(1))
+(out/'avm1-placement-matrix-order-demo.swf').write_bytes(
+    swf(movie(cf14_root_tags, frames=2), version=3))
 # Several placements can carry the SAME authored Name, so a debug surface that keys instances by
 # their target path alone lets the last writer win one shared key and hides which placement a
 # duel is actually reading (leo56's container 234 authors `a` at three depths; the shared `_root

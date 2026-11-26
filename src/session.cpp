@@ -469,7 +469,7 @@ void Session::open(const QString &path, bool compileNative) {
                         child->set("__timelinePlaced", false);
                         child->set("__timelineInstanceName", nested.instanceName);
                         child->set("__timelineInstanceKey", key);
-                        const auto world = parentWorld * nested.matrix;
+                        const auto world = nested.matrix * parentWorld;
                         initializeTimelineProperties(child, world, nested.alpha, nested.visible);
                         if (!nested.instanceName.isEmpty()) {
                             child->set("name", nested.instanceName);
@@ -755,7 +755,7 @@ void Session::open(const QString &path, bool compileNative) {
                                    (instanceHandle.isEmpty()
                                         ? QStringLiteral("@%1").arg(placementIt.key())
                                         : instanceHandle + QLatin1Char('#') + QString::number(placementIt.key())));
-                        initializeTimelineProperties(child, parentWorld * placement.matrix,
+                        initializeTimelineProperties(child, placement.matrix * parentWorld,
                                                      placement.alpha, placement.visible);
                         child->set("name", placement.instanceName);
                         child->set("currentFrame", 1.);
@@ -779,7 +779,7 @@ void Session::open(const QString &path, bool compileNative) {
                     if (const auto sprite = movie->sprites.constFind(placement.id);
                         sprite != movie->sprites.cend() && !sprite->frames.empty())
                         bindTimeline(child, *sprite, placement.id, key,
-                                     parentWorld * placement.matrix, depth + 1);
+                                     placement.matrix * parentWorld, depth + 1);
                 }
             }
         };
@@ -933,7 +933,7 @@ QImage Session::renderFrame(QSize size, int asset, bool transparentBackground,
                                         avmNumber(child->get("x")),
                                         avmNumber(child->get("y")));
                     const bool isTimelineBound = child->contains("__timelineOwner");
-                    const auto world = isTimelineBound ? local : parentMatrix * local;
+                    const auto world = isTimelineBound ? local : local * parentMatrix;
                     const auto childAlpha = child->contains("alpha")
                                                 ? avmNumber(child->get("alpha")) : 1.;
                     const auto alpha = parentAlpha * std::clamp(childAlpha, 0., 1.);
@@ -1949,9 +1949,10 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 const auto radians = avmNumber(child->get("rotation")) *
                                      std::numbers::pi / 180.;
                 const auto c = std::cos(radians), s = std::sin(radians);
-                world = parentWorld * QTransform(
+                world = QTransform(
                     c * sx, s * sx, -s * sy, c * sy,
-                    avmNumber(child->get("x")), avmNumber(child->get("y")));
+                    avmNumber(child->get("x")), avmNumber(child->get("y"))) *
+                    parentWorld;
                 childTick = uint64_t(std::max(
                     0., avmNumber(child->get("currentFrame")) - 1.));
                 objectVisible = parentVisible &&
@@ -2125,14 +2126,19 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                 " unresolved variable=" + variableName.toStdString());
                         }
                     }
-                    const auto worldBase = parentWorld * placement.matrix;
+                    // Qt stores QTransform row-vector style (point * matrix, translation in m31/m32),
+                    // so a placement composes local-then-parent: placement.matrix * parentWorld. The
+                    // reversed product scales the PARENT's translation by the child's matrix --
+                    // leo56's depth-13 child answered 2937.3157 twips against the reference's exact
+                    // 2939 = 13 + 2926 (13 * 0.8704376220703125 + 2926 for the reversed order).
+                    const auto worldBase = placement.matrix * parentWorld;
                     world = timelineMatrix(worldBase, placement.alpha, placement.visible,
                                            child, renderOverride);
                     if (renderOverride.matrix) {
                         bool invertible = false;
                         const auto inverseParent = parentWorld.inverted(&invertible);
                         if (invertible)
-                            renderOverride.matrix = inverseParent * *renderOverride.matrix;
+                            renderOverride.matrix = *renderOverride.matrix * inverseParent;
                     }
                     objectVisible = parentVisible &&
                                     (renderOverride.visible.value_or(placement.visible));

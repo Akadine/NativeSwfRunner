@@ -6273,6 +6273,31 @@ int main(int argc, char **argv) {
         // last frame regressed the entry-defer fixture's loop re-entry (reference behavior
         // loops placed clips; only the ROOT freezes past the end), so the removed-instance
         // lifetime keys sit on the playhead phase rung, not on a clip freeze.
+        // A placement's matrix composes local-then-parent: the parent's translation is NOT scaled
+        // by the child's matrix. leo56's depth-13 child answered 2937.3157 twips against the
+        // reference's exact 2939 = 13 + 2926 because the engine multiplied parentWorld * placement
+        // (13 * 0.8704376220703125 + 2926). cf14 pins the reference order: the container sits at
+        // tx 13px, its frame-2 Move+matrix re-matrices q with a=d=57044/65536 and tx 2926 twips,
+        // so q.x reads (260 + 2926) / 20 = 159.3 px, not 157.6157890869140625.
+        s.open(dir + "/avm1-placement-matrix-order-demo.swf");
+        for (int tick = 0; tick < 4; ++tick)
+            s.advance(1. / s.movie->swf.fps);
+        const auto matOrderRootValue = s.avm1GlobalProperty("_root");
+        const auto matOrderRoot = std::get_if<nsr::AvmObjectPtr>(&matOrderRootValue);
+        const auto matOrderMValue = matOrderRoot && *matOrderRoot
+                                     ? (*matOrderRoot)->get("m")
+                                     : nsr::AvmValue(std::monostate{});
+        const auto matOrderM = std::get_if<nsr::AvmObjectPtr>(&matOrderMValue);
+        const auto matOrderQValue = matOrderM && *matOrderM
+                                     ? (*matOrderM)->get("q")
+                                     : nsr::AvmValue(std::monostate{});
+        const auto matOrderQ = std::get_if<nsr::AvmObjectPtr>(&matOrderQValue);
+        const auto matOrderQX = matOrderQ && *matOrderQ
+                                 ? (*matOrderQ)->get("x")
+                                 : nsr::AvmValue(std::monostate{});
+        check(s.playable && matOrderM && *matOrderM && matOrderQ && *matOrderQ &&
+                  std::abs(nsr::avmNumber(matOrderQX) - 159.3) < 1e-9,
+              "The placement matrix composed parent-then-local, scaling the parent's translation by the child's matrix");
         // A bare SetTarget name resolves inside the executing clip's own context, not by the
         // nearest match further up: Adobe's sprite-name table (`docs/swf-spec-19.txt:5597-5602`)
         // reads `Bert` as SpriteA1 seen "from SpriteA" while `/Jack/Bert` is the absolute path
