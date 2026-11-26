@@ -1836,6 +1836,34 @@ cf8_root_tags = (tag(39, cf8_c_sprite) + tag(39, cf8_sib_sprite) + tag(39, cf8_a
                  tag(1) + tag(1) + tag(1) + tag(1) + tag(0))
 (out/'avm1-reentry-order-after-seek-demo.swf').write_bytes(
     swf(movie(cf8_root_tags, frames=5), version=6))
+# The seek-back re-entry variant (cf9): leo56's container seeks `bl` (sprite 57) back to frame 2
+# AFTER `bl` already stopped at its frame 44 (its frame-44 entry: Stop plus the depth-1/2 teardown
+# removes), and the playhead later walks back to 44 — the reference runs bl's frame-44 entry a
+# SECOND time (ruffle-d52: the step-1 tail carries a third `Stop base=_level0.instance3.bl
+# target_frame=Some(44)` record against our two). A dedup marker that stores only the frame
+# number suppressed that second arrival; the marker must carry the refresh tick. Observable:
+# `m`'s frame-4 entry STOPS `m` and seeks the shared `c` to 5; the container seeks `m` back to
+# frame 1 at its frame 5, so `m` walks 1->4 again and must stop AT 4 a second time (frame 4,
+# playing false at tick 9) — a suppressed re-entry leaves `m` playing at frame 5.
+cf9_c_entry = avm1_long_action(0x8b, b'c\0') + avm1_long_action(0x81, u16(1)) + bytes([0x06, 0])
+cf9_m_entry4 = (bytes([0x07, 0]) + avm1_long_action(0x8b, b'c\0') +
+                avm1_long_action(0x81, u16(4)) + bytes([0x06, 0]))
+cf9_seek_back = (avm1_long_action(0x8b, b'm\0') + avm1_long_action(0x81, u16(0)) +
+                 bytes([0x06, 0]))
+cf9_c_sprite = u16(98) + u16(6) + tag(1) * 6 + tag(0)
+cf9_m_sprite = (u16(96) + u16(6) +
+                tag(12, cf9_c_entry) + tag(1) + tag(1) + tag(1) +
+                tag(12, cf9_m_entry4) + tag(1) + tag(1) + tag(1) + tag(0))
+cf9_k_sprite = (u16(97) + u16(11) +
+                tag(26, bytes([0x26]) + u16(1) + u16(96) + matrix(0, 0) + b'm\0') + tag(1) +
+                tag(1) + tag(1) + tag(1) +
+                tag(12, cf9_seek_back) + tag(1) * 7 + tag(0))
+cf9_root_tags = (tag(39, cf9_c_sprite) + tag(39, cf9_m_sprite) + tag(39, cf9_k_sprite) +
+                 tag(26, bytes([0x26]) + u16(1) + u16(97) + matrix(0, 0) + b'k\0') +
+                 tag(26, bytes([0x26]) + u16(2) + u16(98) + matrix(0, 0) + b'c\0') +
+                 tag(1) * 11 + tag(0))
+(out/'avm1-seek-back-reentry-demo.swf').write_bytes(
+    swf(movie(cf9_root_tags, frames=11), version=3))
 # Several placements can carry the SAME authored Name, so a debug surface that keys instances by
 # their target path alone lets the last writer win one shared key and hides which placement a
 # duel is actually reading (leo56's container 234 authors `a` at three depths; the shared `_root

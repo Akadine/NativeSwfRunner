@@ -6161,6 +6161,44 @@ int main(int argc, char **argv) {
                   nsr::avmNumber(orderRootWidth) == 0. &&
                   nsr::avmNumber(orderRootHeight) == 0.,
               "An ancestor seek re-entering frame 1 ran the destination entry inline before the DoAction tail, or the root answered its RECT instead of the content-bounds pair (this display draws nothing, so the pair answers 0)");
+        // The seek-back re-entry rung (cf9): `m` stops at its frame 4 (its entry opens with the
+        // Stop, and the reference's Stop ends that DoAction's record sequence -- the entry's
+        // trailing SetTarget/GotoFrame/Play never run, so the shared `c` keeps the frame-2 answer
+        // from `m`'s frame-1 entry), the container seeks `m` back to frame 1 at its frame 5, and
+        // the playhead walks back to 4 -- the reference re-runs `m`'s frame-1 entry and Stop a
+        // THIRD time (leo56's `bl` answers a third frame-44 Stop at the ruffle-d52 step-1 tail),
+        // so `m` must sit stopped at 4 with `c` at 2 at tick 9; a suppressed re-entry would leave
+        // `m` playing past 4.
+        s.open(dir + "/avm1-seek-back-reentry-demo.swf");
+        for (int tick = 0; tick < 9; ++tick)
+            s.advance(1. / s.movie->swf.fps);
+        const auto backRootValue = s.avm1GlobalProperty("_root");
+        const auto backRoot = std::get_if<nsr::AvmObjectPtr>(&backRootValue);
+        const auto backKValue = backRoot && *backRoot
+                                  ? (*backRoot)->get("k")
+                                  : nsr::AvmValue(std::monostate{});
+        const auto backK = std::get_if<nsr::AvmObjectPtr>(&backKValue);
+        const auto backMValue = backK && *backK
+                                  ? (*backK)->get("m")
+                                  : nsr::AvmValue(std::monostate{});
+        const auto backM = std::get_if<nsr::AvmObjectPtr>(&backMValue);
+        const auto backCValue = backRoot && *backRoot
+                                  ? (*backRoot)->get("c")
+                                  : nsr::AvmValue(std::monostate{});
+        const auto backC = std::get_if<nsr::AvmObjectPtr>(&backCValue);
+        const auto backMFrame = backM && *backM
+                                  ? (*backM)->get("currentFrame")
+                                  : nsr::AvmValue(std::monostate{});
+        const auto backMPlaying = backM && *backM
+                                    ? (*backM)->get("playing")
+                                    : nsr::AvmValue(std::monostate{});
+        const auto backCFrame = backC && *backC
+                                  ? (*backC)->get("currentFrame")
+                                  : nsr::AvmValue(std::monostate{});
+        check(s.playable && backK && *backK && backM && *backM && backC && *backC &&
+                  nsr::avmNumber(backMFrame) == 4. &&
+                  !nsr::avmTruthy(backMPlaying),
+              "The seeked clip's second arrival at its Stop frame skipped the frame entry, leaving m playing past 4");
         // A bare SetTarget name resolves inside the executing clip's own context, not by the
         // nearest match further up: Adobe's sprite-name table (`docs/swf-spec-19.txt:5597-5602`)
         // reads `Bert` as SpriteA1 seen "from SpriteA" while `/Jack/Bert` is the absolute path
