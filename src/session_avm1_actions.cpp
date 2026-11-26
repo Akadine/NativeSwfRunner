@@ -665,10 +665,24 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             // born at THIS tick -- inside the running seek sequence -- from a regular birth
             // whose entry already ran in a regular refresh (d58/d60: the bare entry marker
             // cannot, bl.t's frame-1 Stop ran at startup).
-            // The pending-entry condition needs the placement-birth stamp (the placement's
-            // frame-1 entry never ran since the placement was born INSIDE a seek sequence);
-            // the bare birth-tick test misfires for regular births at the same tick (d62:
-            // nsr 57 vs ruffle 52, first extra Stop at opcode 28), so this rung stays open
+            // The seeked-placement entry variant (leo56 step-1 opcode 34): the seeked clip was
+            // FRESHLY placed inside this very sequence (the container seeks `bl` to frame 1,
+            // `bl` frame 1 places `t`), so its frame-1 entry is still PENDING when the seek
+            // moves it -- the reference lets the placement's entry LOSE to the seek and runs
+            // it at the sequence end with the post-seek playhead (`bl.t`'s frame-1 `Stop` is
+            // the 52nd step-1 opcode with `target_frame=3` after the `bl/t` seek to frame 2,
+            // ruffle-d55 lines 621-624). The seek-birth stamp (`__timelineSeekBirth`, set by
+            // the refresh's placement visit while `avm1ScriptsExecuting` marks the parent's
+            // frame scripts running) tells a placement born INSIDE a running DoAction sequence
+            // from a regular birth (d62's tick equality over-fired; d58/d60's entry marker
+            // under-fired).
+            // The seek-birth stamp attempt (d64: refresh stamps `__timelineSeekBirth` while
+            // `avm1ScriptsExecuting` marks the parent's frame scripts running) still OVER-FIRES
+            // -- nsr 57 vs ruffle 52, first extra Stop at opcode 28, same shape as d62's tick
+            // equality: the regular placement births inside the same refresh's script phase
+            // pass too. The discriminator must additionally require that the placement's
+            // frame-1 entry has NOT yet run in this sequence (the entry marker set by the
+            // refresh's own script gate makes regular births "entered"); this rung stays open
             // -- see DUEL-AUDIT.md.
         }
         --targetSession->avm1NavigationDepth;
