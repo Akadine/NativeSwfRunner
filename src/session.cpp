@@ -1529,6 +1529,50 @@ void Session::updateAvm1DraggedObject() {
             std::to_string(x) + "," + std::to_string(y));
 }
 
+// A removed instance drops its WHOLE subtree: the reference's RemoveObject2 takes the node and
+// everything attached under it off the display list, and the refresh never walks into an unplaced
+// child, so a stale-placed grandchild would keep answering on the debug surface long after its
+// parent left the stage (leo56's `b` removed at instance1 frame 40 left `b#1.@1` reporting for
+// hundreds of ticks -- 60 nsr-only keys at d70).
+static void unplaceTimelineNode(const AvmObjectPtr &node) {
+    node->set("__timelinePlaced", false);
+    node->setOnStage(false);
+}
+
+static void unplaceTimelineSubtree(const AvmObjectPtr &node) {
+    std::vector<AvmObjectPtr> removedSubtree{node};
+    while (!removedSubtree.empty()) {
+        const auto current = removedSubtree.back();
+        removedSubtree.pop_back();
+        for (size_t i = 0; i < current->childCount() && removedSubtree.size() < 4096; ++i) {
+            const auto grand = current->childAt(i);
+            if (grand)
+                removedSubtree.push_back(grand);
+        }
+        unplaceTimelineNode(current);
+    }
+}
+
+// Only an authored RemoveObject/RemoveObject2 may cascade the unplace: a placement that is merely
+// absent from the parent's current-frame map (a seeked re-placement, a stale refresh frame) is a
+// transient the pre-existing node-only sweep already survives, and cascading it would reset the
+// playheads of descendants that are about to be re-placed (cf10's seeked `m` cascading onto `c`).
+// The parser records the depth each remove tag addressed per frame, so the refresh can tell an
+// explicit removal from "never placed / carried away".
+static bool timelineDepthRemovedOnFrame(const Timeline *timeline, size_t frameIndex,
+                                        const QString &instanceKey) {
+    if (!timeline || instanceKey.isEmpty())
+        return false;
+    const auto slash = instanceKey.lastIndexOf('/');
+    const auto segment = slash >= 0 ? instanceKey.mid(slash + 1) : instanceKey;
+    const auto colon = segment.indexOf(':');
+    if (colon <= 0)
+        return false;
+    const auto removed = timeline->removedDepths.constFind(uint64_t(frameIndex));
+    return removed != timeline->removedDepths.cend() &&
+           removed.value().contains(uint16_t(segment.left(colon).toInt()));
+}
+
 void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                    const AvmObjectPtr &onlySubtree) {
     if (!movie)
@@ -1798,9 +1842,12 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                                avmString(child->get("__timelineInstanceName")),
                                                uint16_t(std::clamp(
                                                    avmNumber(child->get("characterId")), 0., 65535.)));
-                    child->set("__timelinePlaced", false);
+                    if (timelineDepthRemovedOnFrame(parentTimeline, parentFrameIndex,
+                                                    avmString(child->get("__timelineInstanceKey"))))
+                        unplaceTimelineSubtree(child);
+                    else
+                        unplaceTimelineNode(child);
                     child->set("__timelineLastSoundFrame", -1.);
-                    child->setOnStage(false);
                 }
                 cachedChildren = true;
             }
@@ -1926,9 +1973,11 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                            parentFrameIndex, wantedKey,
                                            avmString(child->get("__timelineInstanceName")), id);
                 if (child->contains("__timelineOwner")) {
-                    child->set("__timelinePlaced", false);
+                    if (timelineDepthRemovedOnFrame(parentTimeline, parentFrameIndex, wantedKey))
+                        unplaceTimelineSubtree(child);
+                    else
+                        unplaceTimelineNode(child);
                     child->set("__timelineLastSoundFrame", -1.);
-                    child->setOnStage(false);
                 }
                 continue;
             }
@@ -2156,9 +2205,16 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 if (!placed && child->contains("__timelineOwner")) {
                     logTimelineUnplacedBinding(bindingRecords, parentPath, parentOwner,
                                                parentFrameIndex, wantedKey, wantedName, id);
-                    child->set("__timelinePlaced", false);
+                    // A removed instance drops its WHOLE subtree (see unplaceTimelineSubtree):
+                    // the refresh never walks into an unplaced child, so without the sweep a
+                    // stale-placed grandchild keeps answering on the debug surface long after
+                    // its parent left the stage (leo56's `b` removed at instance1 frame 40 left
+                    // `b#1.@1` reporting for hundreds of ticks).
+                    if (timelineDepthRemovedOnFrame(parentTimeline, parentFrameIndex, wantedKey))
+                        unplaceTimelineSubtree(child);
+                    else
+                        unplaceTimelineNode(child);
                     child->set("__timelineLastSoundFrame", -1.);
-                    child->setOnStage(false);
                     continue;
                 }
             }

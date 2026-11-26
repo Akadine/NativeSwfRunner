@@ -786,11 +786,15 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
         }
         if (code == 5) {
             t.u16();
-            frame.remove(t.u16());
+            const auto depth = t.u16();
+            frame.remove(depth);
+            timeline.removedDepths[uint64_t(timeline.frames.size())].insert(depth);
             continue;
         }
         if (code == 28) {
-            frame.remove(t.u16());
+            const auto depth = t.u16();
+            frame.remove(depth);
+            timeline.removedDepths[uint64_t(timeline.frames.size())].insert(depth);
             continue;
         }
         if (code == 39) {

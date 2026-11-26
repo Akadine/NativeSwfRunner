@@ -6298,6 +6298,39 @@ int main(int argc, char **argv) {
         check(s.playable && matOrderM && *matOrderM && matOrderQ && *matOrderQ &&
                   std::abs(nsr::avmNumber(matOrderQX) - 159.3) < 1e-9,
               "The placement matrix composed parent-then-local, scaling the parent's translation by the child's matrix");
+        // RemoveObject2 (tag 28) takes the depth AND its whole subtree off the display list:
+        // leo56's `b` removed at instance1 frame 40 left NSR answering `b#1.@1` for hundreds of
+        // ticks (60 nsr-only keys at d70). cf15's root DoAction SetTarget b + GotoFrame(1) seeks
+        // b to its own frame-2 RemoveObject2 (depth 5), which drops c; the refresh must unplace
+        // c AND d (d only through the subtree walk, since it never descends into an unplaced child)
+        // while b stays placed.
+        s.open(dir + "/avm1-removeobject2-subtree-lifetime-demo.swf");
+        for (int tick = 0; tick < 2; ++tick)
+            s.advance(1. / s.movie->swf.fps);
+        const auto remRootValue = s.avm1GlobalProperty("_root");
+        const auto remRoot = std::get_if<nsr::AvmObjectPtr>(&remRootValue);
+        const auto remB = remRoot && *remRoot
+                             ? (*remRoot)->childAt(0)
+                             : nsr::AvmObjectPtr{};
+        const auto remC = remB
+                             ? remB->childAt(0)
+                             : nsr::AvmObjectPtr{};
+        const auto remD = remC
+                             ? remC->childAt(0)
+                             : nsr::AvmObjectPtr{};
+        const auto remBPlaced = remB
+                                    ? remB->get("__timelinePlaced")
+                                    : nsr::AvmValue(std::monostate{});
+        const auto remCPlaced = remC
+                                    ? remC->get("__timelinePlaced")
+                                    : nsr::AvmValue(std::monostate{});
+        const auto remDPlaced = remD
+                                    ? remD->get("__timelinePlaced")
+                                    : nsr::AvmValue(std::monostate{});
+        check(s.playable && remB && remC && remD &&
+                  nsr::avmTruthy(remBPlaced) && !nsr::avmTruthy(remCPlaced) &&
+                  !nsr::avmTruthy(remDPlaced),
+              "RemoveObject2 left the removed instance or its subtree placed on the debug surface");
         // A bare SetTarget name resolves inside the executing clip's own context, not by the
         // nearest match further up: Adobe's sprite-name table (`docs/swf-spec-19.txt:5597-5602`)
         // reads `Bert` as SpriteA1 seen "from SpriteA" while `/Jack/Bert` is the absolute path

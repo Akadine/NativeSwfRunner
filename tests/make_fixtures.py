@@ -1948,6 +1948,26 @@ cf14_root_tags = (tag(39, cf14_c_sprite) + tag(39, cf14_m_sprite) +
                   tag(1) + tag(1))
 (out/'avm1-placement-matrix-order-demo.swf').write_bytes(
     swf(movie(cf14_root_tags, frames=2), version=3))
+# The removed-instance lifetime rung (cf15): RemoveObject2 (tag 28) takes the depth AND its whole
+# subtree off the reference's display list -- leo56's `b` removed at instance1 frame 40 left NSR
+# still answering `b#1.@1` for hundreds of ticks (60 nsr-only keys at d70). cf15: root places b,
+# b places c at depth 5 (c places d inside); a root DoAction SetTarget b + GotoFrame(1) seeks b to
+# its own frame-2 RemoveObject2 (depth 5), so the refresh must unplace c AND d while b stays placed
+# -- d only loses its placed flag through the subtree walk, since the refresh never descends into
+# an unplaced child; unplacing only the node would leave d stale-placed and reporting on the surface.
+cf15_d_sprite = (u16(96) + u16(1) + tag(1) + tag(0))
+cf15_c_sprite = (u16(97) + u16(1) +
+                 tag(26, bytes([0x26]) + u16(13) + u16(96) + matrix(0, 0) + b'd\0') +
+                 tag(1) + tag(0))
+cf15_b_sprite = (u16(98) + u16(2) +
+                 tag(26, bytes([0x26]) + u16(5) + u16(97) + matrix(0, 0) + b'c\0') +
+                 tag(1) + tag(28, u16(5)) + tag(1) + tag(0))
+cf15_root_tags = (tag(39, cf15_d_sprite) + tag(39, cf15_c_sprite) + tag(39, cf15_b_sprite) +
+                  tag(26, bytes([0x26]) + u16(1) + u16(98) + matrix(0, 0) + b'b\0') +
+                  tag(12, avm1_long_action(0x8b, b'b\0') + avm1_long_action(0x81, u16(1)) + bytes([0x06])) +
+                  tag(1) + tag(1))
+(out/'avm1-removeobject2-subtree-lifetime-demo.swf').write_bytes(
+    swf(movie(cf15_root_tags, frames=2), version=3))
 # Several placements can carry the SAME authored Name, so a debug surface that keys instances by
 # their target path alone lets the last writer win one shared key and hides which placement a
 # duel is actually reading (leo56's container 234 authors `a` at three depths; the shared `_root

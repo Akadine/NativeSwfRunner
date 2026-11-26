@@ -189,6 +189,9 @@ struct ButtonRecord {
 using Frame = QMap<uint16_t, Placement>;
 struct Timeline {
     std::vector<Frame> frames;
+    // Depths an authored RemoveObject/RemoveObject2 erased from each frame's placement map, so the
+    // refresh can tell an explicit removal from a placement that was merely never carried in.
+    QMap<uint64_t, QSet<uint16_t>> removedDepths;
     QMap<uint64_t, QVector<TimelineSoundCue>> frameSounds;
     QMap<uint64_t, QString> labels;
     QMap<uint64_t, QColor> backgroundFrames;

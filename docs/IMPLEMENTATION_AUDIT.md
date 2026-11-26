@@ -127,6 +127,25 @@
   near-diff is still one missing `Stop` for `_root.instance3.bl.t` (nsr 51 opcodes against 52), so
   the leo56 miss sits behind the removed-instance lifetime / placement-birth stamp, not behind the
   minimal seek shape. Suite green, 1,854 runtime assertions over 367 fixtures.
+- **Removed-instance subtree lifetime (cf15, landed 2026-11-26).** RemoveObject (tag 5) and RemoveObject2
+  (tag 28) take the placement AND its whole attached subtree off the display list; the refresh never
+  descends into an unplaced child, so a stale-placed grandchild kept answering on the debug surface
+  long after its parent left the stage (leo56's `b` removed at instance1 frame 40 left `b#1.@1`
+  reporting for hundreds of ticks — 60 nsr-only keys at d70). `Movie::parseTags` now records the depth
+  each remove tag addressed per frame (`Timeline::removedDepths` in `src/movie.h`, filled at the tag-5/28
+  branches in `src/movie_tags.cpp`), and `refreshBoundTimeline`'s three unplace sites (the cache sweep,
+  the `activePlacementDepths` fast path, the visitPlacements miss) cascade through `unplaceTimelineSubtree`
+  ONLY when the parent's CURRENT frame authored a remove at the placement's depth — `timelineDepthRemovedOnFrame`
+  reads the depth off the instance key's last segment (`depth:id:nameLen:name`). The gate is the discriminator
+  the traces forced: cf10's seeked `m` and cf15's removed `c` both fire at the same site, but cf10's absence
+  is a transient (a stale refresh frame / a seeked re-placement) whose descendants are about to be re-placed,
+  and cascading there reset `c`'s playhead and regressed the cf10 pin; cf10 keeps the node-only unplace.
+  cf15 `avm1-removeobject2-subtree-lifetime-demo.swf` (SWFv3) pins it: root places `b`, `b` frame 1 places
+  `c` at depth 5 (which places `d` inside), a root DoAction seeks `b` to its own frame-2 RemoveObject2 —
+  `b` stays placed, `c` and `d` both lose their placed flag, `d` only through the subtree walk. d71 step 1
+  (`--upto 1 --raw-keys --ignore-opcode 0x8a`): nsr 53 / ruffle 53, opcode-first-diff none, shared-keys 893,
+  shared-diff 90, nsr-only 60 → 27 (the removed-instance keys gone; the 27 left are the depth-71 `instance17`
+  vs `instance16` shift plus the `avm1.root.*`/`ACTIVATED` set), ruffle-only 22. Suite green, 4/4.
 - **Transient navigation rendering.** At (310,200), button 190's authored press sends `bl` to frame 1 and its owner to frame 112. The current worker shows “HUNGER!!!” immediately on down/up, gone at +100 ms (one authored frame). Button 195 at (310,244) also changes the bubble between input and the following tick. The worker processes input with `advance(0)`. Child navigation refreshes its display subtree with AVM1 frame scripts disabled (`src/session.cpp:2827`). The GUI can request a render before the next simulation tick. The recorded press/release snapshots expose that interval. The headless Ruffle worker took the same bedroom navigation input. Its 30 fps recording of button 190 shows Leo moving without the transient bubble. Button 195’s destination script explicitly resets the bubble. The tested Leo mismatch is reproducible. Whether it accounts for every reported flash in both games remains open.
 - **RabbitKiller, SWF4.** The user confirms the upside-down rabbits are fixed and reports the same transient click glitch, missing chicken artwork, too many rabbits and missing rabbit animation. Captures cover the menu press/release, gameplay shot and subsequent updates. The earlier build composites the preloaded levels over the menu, so a whole-frame difference there cannot isolate the chicken. Inspect the sign's morph and gameplay clone lifecycle independently of the press interval. Existing JPEXS 26.4.0 exports identify sign 108 and the authored rabbit spawn/remove scripts.
 - **I-Pong, SWF4.** The user reports a fast countdown and occasional long respawn. The wall-clock GetTime and the frame accumulator are separate clocks. The root also sends the loaded sound level to the ready label. The GetTime test establishes increasing milliseconds and save/restore continuity. Neither that test nor the paddle-crossing benchmark measures loss-to-respawn wall time. Match a real loss, animation frames, ready cue and ball reactivation at 1× before assigning the delay to either clock.
