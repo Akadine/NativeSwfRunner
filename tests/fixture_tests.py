@@ -112,11 +112,9 @@ def run_engine(kind, fixture, stages):
 
     # Stage ticks are FRAME COUNTS, driven like the duel runner's generic probe
     # (probe_runner + generic.probe.txt: `tick = 6 dt=0.034`): one ~1/30 s command
-    # advances one frame on both engines at the fixtures' 30 fps header. The
-    # reference worker sits at frame 0 until its first tick while NSR warms frame 1
-    # at load, so ruffle gets one prime tick to share NSR's load-frame clock.
-    if kind == 'ruffle':
-        tick(0.034)
+    # advances one frame on both engines at the fixtures' 30 fps header. The reference
+    # worker now runs frame 1 once before READY (its own load prime), so no driver-side
+    # prime tick is needed: both engines share the load-frame clock.
     states = []
     for stage in stages:
         for _ in range(stage['ticks']):

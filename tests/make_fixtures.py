@@ -43,7 +43,7 @@ def rgb_transform():
     return b.data()
 def tag(code,data=b''):
     return u16((code<<6)|len(data))+data if len(data)<63 else u16((code<<6)|63)+u32(len(data))+data
-def movie(tags,frames=1):return rect(0,13000,0,11000)+u16(30*20)+u16(frames)+tags+tag(0)
+def movie(tags,frames=1):return rect(0,13000,0,11000)+u16(30<<8)+u16(frames)+tags+tag(0)  # header FPS is fixed 8.8 (swf-spec-19.txt:6178-6181)
 def swf(body,kind=b'F',version=13):
     h=kind+b'WS'+bytes([version])+u32(8+len(body))
     if kind==b'F':return h+body

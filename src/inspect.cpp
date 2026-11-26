@@ -62,7 +62,7 @@ int main(int argc, char **argv) {
         auto x0 = coordinate(), x1 = coordinate(), y0 = coordinate(), y1 = coordinate();
         size_t p = (bit + 7) / 8;
         std::cout << "SWF version: " << unsigned(b[3]) << "\nStage: " << (x1 - x0) / 20.0 << " x "
-                  << (y1 - y0) / 20.0 << "\nFPS: " << read(d, p, 2) / 20.0
+                  << (y1 - y0) / 20.0 << "\nFPS: " << read(d, p, 2) / 256.0
                   << "\nTimeline frames: " << read(d, p + 2, 2) << '\n';
         p += 4;
         std::map<unsigned, unsigned> counts;

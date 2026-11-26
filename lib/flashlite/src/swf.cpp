@@ -93,10 +93,11 @@ Swf Swf::parse(std::span<const uint8_t> bytes) {
     s.width = (int64_t(x1) - x0) / 20.;
     s.height = (int64_t(y1) - y0) / 20.;
     size_t pos = (bit + 7) / 8;
-    // The header frame rate is in twips (twentieths of a second per the reference
-    // worker's `frame_rate` Twips read, docs/swf-spec-19.txt:6110 wording), so both
-    // engines divide by 20.
-    s.fps = read(pos, 2) / 20.;
+    // The header frame rate is a fixed 8.8 number: docs/swf-spec-19.txt:6178-6181 says
+    // one byte is ignored (0x0C00 -> 12 fps), and the reference reader agrees via
+    // read_fixed8 (../RuffleTrace/swf/src/read.rs:137). The fixture generator writes
+    // fps << 8, so both engines land on the same frame clock.
+    s.fps = read(pos, 2) / 256.;
     s.frames = read(pos + 2, 2);
     pos += 4;
     if (s.fps <= 0 || !s.frames)

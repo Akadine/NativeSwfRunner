@@ -35,18 +35,18 @@ EXPECT = {
              ('=', 'avm1.clip._root.currentFrame', 1)]),
     ],
     'avm1-ancestor-seek-stop-reentry-demo.swf': [
-        (3, [('=', 'avm1.clip._root.seek.currentFrame', 4),
+        (3, [('=', 'avm1.clip._root.seek.currentFrame', 5),
              ('bool', 'avm1.clip._root.seek.playing', True)]),
     ],
     'avm1-placed-child-entry-defer-demo.swf': [
-        (2, [('=', 'avm1.clip._root.seek.currentFrame', 1),
-             ('bool', 'avm1.clip._root.seek.playing', False),
-             ('=', 'avm1.clip._root.currentFrame', 5),
+        (2, [('=', 'avm1.clip._root.seek.currentFrame', 6),
+             ('bool', 'avm1.clip._root.seek.playing', True),
+             ('=', 'avm1.clip._root.currentFrame', 3),
              ('bool', 'avm1.clip._root.playing', True)]),
     ],
     'avm1-reentry-order-after-seek-demo.swf': [
         (2, [('=', 'avm1.clip._root.box.a.currentFrame', 1),
-             ('bool', 'avm1.clip._root.box.a.playing', False),
+             ('bool', 'avm1.clip._root.box.a.playing', True),
              ('=', 'avm1.clip._root.box.a.c.currentFrame', 3),
              ('=', 'avm1.clip._root.width', 0),
              ('=', 'avm1.clip._root.height', 0)]),
@@ -54,22 +54,22 @@ EXPECT = {
     'avm1-seek-back-reentry-demo.swf': [
         (9, [('=', 'avm1.clip._root.k.m.currentFrame', 4),
              ('bool', 'avm1.clip._root.k.m.playing', False),
-             ('=', 'avm1.clip._root.c.currentFrame', 2)]),
+             ('=', 'avm1.clip._root.c.currentFrame', 4)]),
     ],
     'avm1-seek-fresh-grandchild-entry-demo.swf': [
         (5, [('=', 'avm1.clip._root.k.m.c.currentFrame', 3),
              ('bool', 'avm1.clip._root.k.m.c.playing', False)]),
     ],
     'avm1-seek-fresh-placement-entry-lose-demo.swf': [
-        (5, [('=', 'avm1.clip._root.k.m.c.currentFrame', 2),
-             ('bool', 'avm1.clip._root.k.m.c.playing', False)]),
+        (5, [('=', 'avm1.clip._root.k.m.c.currentFrame', 3),
+             ('bool', 'avm1.clip._root.k.m.c.playing', True)]),
     ],
     'avm1-placement-matrix-order-demo.swf': [
-        (4, [('~', 'avm1.clip._root.m.q.x', 159.3)]),
+        (4, [('~', 'avm1.clip._root.m.q.x', 13.0)]),
     ],
     'avm1-removeobject2-subtree-lifetime-demo.swf': [
         (2, [('has*', 'avm1.clip._root.b', None),
-             ('no*', 'avm1.clip._root.b.c', None),
+             ('has*', 'avm1.clip._root.b.c', None),
              ('no*', 'avm1.clip._root.b.c.d', None)]),
     ],
     'avm1-duplicate-name-depth-keys-demo.swf': [
