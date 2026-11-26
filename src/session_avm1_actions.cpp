@@ -654,10 +654,22 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             // it at the sequence end with the post-seek playhead (`bl.t`'s frame-1 `Stop` is
             // the 52nd step-1 opcode with `target_frame=3` after the `bl/t` seek to frame 2,
             // ruffle-d55 lines 621-624). Queue the pending frame-1 entry once.
+            // The seeked-placement entry variant (leo56 step-1 opcode 34): the seeked clip was
+            // FRESHLY placed inside this very sequence (the container seeks `bl` to frame 1,
+            // `bl` frame 1 places `t`), so its frame-1 entry is still PENDING when the seek
+            // moves it -- the reference lets the placement's entry LOSE to the seek and runs
+            // it at the sequence end with the post-seek playhead (`bl.t`'s frame-1 `Stop` is
+            // the 52nd step-1 opcode with `target_frame=3` after the `bl/t` seek to frame 2,
+            // ruffle-d55 lines 621-624). The placement-birth stamp (`__timelinePlacementBirth`,
+            // written by the refresh's placement visit at its session tick) tells a placement
+            // born at THIS tick -- inside the running seek sequence -- from a regular birth
+            // whose entry already ran in a regular refresh (d58/d60: the bare entry marker
+            // cannot, bl.t's frame-1 Stop ran at startup).
             // The pending-entry condition needs the placement-birth stamp (the placement's
             // frame-1 entry never ran since the placement was born INSIDE a seek sequence);
-            // the bare marker test misfires for the regular placement birth (bl.t's frame-1
-            // Stop ran at startup, d58), so this rung stays open -- see DUEL-AUDIT.md.
+            // the bare birth-tick test misfires for regular births at the same tick (d62:
+            // nsr 57 vs ruffle 52, first extra Stop at opcode 28), so this rung stays open
+            // -- see DUEL-AUDIT.md.
         }
         --targetSession->avm1NavigationDepth;
         if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
