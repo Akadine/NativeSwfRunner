@@ -6199,6 +6199,40 @@ int main(int argc, char **argv) {
                   nsr::avmNumber(backMFrame) == 4. &&
                   !nsr::avmTruthy(backMPlaying),
               "The seeked clip's second arrival at its Stop frame skipped the frame entry, leaving m playing past 4");
+        // The seeked-fresh-grandchild entry rung (cf10, leo56 step-1 opcode-34 family): the
+        // container places `m` and, in the SAME frame's DoAction, seeks `m` to frame 2 and
+        // `m/c` to frame 3 -- the placement's frame-1 entry loses to the seek, the
+        // destination frame's PLACEMENTS still install (so `c` exists), and the
+        // destination frame's ENTRY runs in the same pass: `c`'s frame-3 entry opens with
+        // the Stop, so `c` must sit stopped at 3 (duel-cf10c: MATCH at every step; the
+        // reference's 52nd leo56 step-1 opcode is exactly this `bl.t` frame-3 Stop).
+        s.open(dir + "/avm1-seek-fresh-grandchild-entry-demo.swf");
+        for (int tick = 0; tick < 5; ++tick)
+            s.advance(1. / s.movie->swf.fps);
+        const auto freshRootValue = s.avm1GlobalProperty("_root");
+        const auto freshRoot = std::get_if<nsr::AvmObjectPtr>(&freshRootValue);
+        const auto freshKValue = freshRoot && *freshRoot
+                                    ? (*freshRoot)->get("k")
+                                    : nsr::AvmValue(std::monostate{});
+        const auto freshK = std::get_if<nsr::AvmObjectPtr>(&freshKValue);
+        const auto freshMValue = freshK && *freshK
+                                    ? (*freshK)->get("m")
+                                    : nsr::AvmValue(std::monostate{});
+        const auto freshM = std::get_if<nsr::AvmObjectPtr>(&freshMValue);
+        const auto freshCValue = freshM && *freshM
+                                    ? (*freshM)->get("c")
+                                    : nsr::AvmValue(std::monostate{});
+        const auto freshC = std::get_if<nsr::AvmObjectPtr>(&freshCValue);
+        const auto freshCFrame = freshC && *freshC
+                                    ? (*freshC)->get("currentFrame")
+                                    : nsr::AvmValue(std::monostate{});
+        const auto freshCPlaying = freshC && *freshC
+                                    ? (*freshC)->get("playing")
+                                    : nsr::AvmValue(std::monostate{});
+        check(s.playable && freshK && *freshK && freshM && *freshM && freshC && *freshC &&
+                  nsr::avmNumber(freshCFrame) == 3. &&
+                  !nsr::avmTruthy(freshCPlaying),
+              "The same-frame seek of a freshly placed grandchild skipped the destination frame's entry, leaving c playing past its frame-3 Stop");
         // A bare SetTarget name resolves inside the executing clip's own context, not by the
         // nearest match further up: Adobe's sprite-name table (`docs/swf-spec-19.txt:5597-5602`)
         // reads `Bert` as SpriteA1 seen "from SpriteA" while `/Jack/Bert` is the absolute path

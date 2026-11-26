@@ -1864,6 +1864,32 @@ cf9_root_tags = (tag(39, cf9_c_sprite) + tag(39, cf9_m_sprite) + tag(39, cf9_k_s
                  tag(1) * 11 + tag(0))
 (out/'avm1-seek-back-reentry-demo.swf').write_bytes(
     swf(movie(cf9_root_tags, frames=11), version=3))
+# leo56 step-1 opcode 34 family, d53 tail: the container's DoAction seeks a FRESHLY placed
+# grandchild two levels down (`SetTarget bl`, `GotoFrame`, `Play`, `SetTarget bl/t`,
+# `GotoFrame`, `Play`), and the reference runs the destination frame's ENTRY in the same
+# pass -- `bl.t`'s frame-3 `Stop` is the reference's 52nd step-1 opcode while nsr never
+# stops `bl.t` (51 opcodes). Pin the seeked grandchild's entry-Stop on the placement's own tick.
+cf10_c_entry3 = bytes([0x07, 0])
+cf10_c_sprite = (u16(98) + u16(6) +
+                 tag(1) + tag(1) +
+                 tag(12, cf10_c_entry3) + tag(1) + tag(1) + tag(1) + tag(1) + tag(0))
+cf10_m_sprite = (u16(96) + u16(6) +
+                 tag(1) +
+                 tag(26, bytes([0x26]) + u16(1) + u16(98) + matrix(0, 0) + b'c\0') +
+                 tag(1) + tag(1) + tag(1) + tag(1) + tag(1) + tag(0))
+cf10_seek_fresh = (avm1_long_action(0x8b, b'm\0') + avm1_long_action(0x81, u16(1)) +
+                   bytes([0x06, 0]) +
+                   avm1_long_action(0x8b, b'm/c\0') + avm1_long_action(0x81, u16(2)) +
+                   bytes([0x06, 0]))
+cf10_k_sprite = (u16(97) + u16(6) +
+                 tag(1) +
+                 tag(26, bytes([0x26]) + u16(1) + u16(96) + matrix(0, 0) + b'm\0') +
+                 tag(12, cf10_seek_fresh) + tag(1) + tag(1) + tag(1) + tag(1) + tag(1) + tag(0))
+cf10_root_tags = (tag(39, cf10_c_sprite) + tag(39, cf10_m_sprite) + tag(39, cf10_k_sprite) +
+                  tag(26, bytes([0x26]) + u16(1) + u16(97) + matrix(0, 0) + b'k\0') +
+                  tag(1) * 6 + tag(0))
+(out/'avm1-seek-fresh-grandchild-entry-demo.swf').write_bytes(
+    swf(movie(cf10_root_tags, frames=6), version=3))
 # Several placements can carry the SAME authored Name, so a debug surface that keys instances by
 # their target path alone lets the last writer win one shared key and hides which placement a
 # duel is actually reading (leo56's container 234 authors `a` at three depths; the shared `_root

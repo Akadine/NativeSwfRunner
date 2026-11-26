@@ -108,7 +108,16 @@
   before READY (`../RuffleTrace/core/examples/avm1_debug_worker.rs`, one exact frame duration via
   `player.frame_rate()`), and the cf9 ladder duel (cf9n, per-tick dumps) is MATCH at every step with
   `shared-diff` 0 — c answers 2 on both. Suite green, 1,852 runtime assertions. Evidence in
-  `debug-tmp/fixture-sweep/duel-cf9i.probe.txt` and `debug-tmp/fixture-sweep/duel-cf9n.probe.txt`.
+  The same-frame seek of a FRESHLY placed grandchild (the leo56 step-1 opcode-34 family) is pinned
+  as MATCH by `avm1-seek-fresh-grandchild-entry-demo.swf` (SWFv3, cf10): the container places `m`
+  and, in the SAME frame's DoAction, seeks `m` to 2 and `m/c` to 3 — the placement's frame-1 entry
+  loses to the seek, the destination frame's placements still install (so `c` exists), and the
+  destination frame's ENTRY runs in the same pass (`c`'s frame-3 entry Stop; duel-cf10c MATCH at
+  every step). `runtime_tests.cpp` pins `c` stopped at 3 at tick 5. d53 step 1 (first duel after
+  the worker prime): shared-keys 1035, shared-diff 127, nsr-only 60, ruffle-only 22 — the tail
+  near-diff is still one missing `Stop` for `_root.instance3.bl.t` (nsr 51 opcodes against 52), so
+  the leo56 miss sits behind the removed-instance lifetime / placement-birth stamp, not behind the
+  minimal seek shape. Suite green, 1,854 runtime assertions over 367 fixtures.
 - **Transient navigation rendering.** At (310,200), button 190's authored press sends `bl` to frame 1 and its owner to frame 112. The current worker shows “HUNGER!!!” immediately on down/up, gone at +100 ms (one authored frame). Button 195 at (310,244) also changes the bubble between input and the following tick. The worker processes input with `advance(0)`. Child navigation refreshes its display subtree with AVM1 frame scripts disabled (`src/session.cpp:2827`). The GUI can request a render before the next simulation tick. The recorded press/release snapshots expose that interval. The headless Ruffle worker took the same bedroom navigation input. Its 30 fps recording of button 190 shows Leo moving without the transient bubble. Button 195’s destination script explicitly resets the bubble. The tested Leo mismatch is reproducible. Whether it accounts for every reported flash in both games remains open.
 - **RabbitKiller, SWF4.** The user confirms the upside-down rabbits are fixed and reports the same transient click glitch, missing chicken artwork, too many rabbits and missing rabbit animation. Captures cover the menu press/release, gameplay shot and subsequent updates. The earlier build composites the preloaded levels over the menu, so a whole-frame difference there cannot isolate the chicken. Inspect the sign's morph and gameplay clone lifecycle independently of the press interval. Existing JPEXS 26.4.0 exports identify sign 108 and the authored rabbit spawn/remove scripts.
 - **I-Pong, SWF4.** The user reports a fast countdown and occasional long respawn. The wall-clock GetTime and the frame accumulator are separate clocks. The root also sends the loaded sound level to the ready label. The GetTime test establishes increasing milliseconds and save/restore continuity. Neither that test nor the paddle-crossing benchmark measures loss-to-respawn wall time. Match a real loss, animation frames, ready cue and ball reactivation at 1× before assigning the delay to either clock.
