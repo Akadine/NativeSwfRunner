@@ -2007,6 +2007,46 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     logTimelinePlacementBinding(bindingRecords, parentPath, parentOwner,
                                                 parentFrameIndex, placementDepth, placement);
                     child->set("__timelinePlaced", true);
+                    // Seeked-placement entry variant (leo56 step-1 opcode 34): an ancestor
+                    // authored seek re-enters a clip's frame and this placement pass re-places
+                    // the clip's children INSIDE the running action sequence. The reference
+                    // treats each such re-placement as a fresh instantiation whose frame-1
+                    // entry is pending and runs it at the end of the seeking sequence --
+                    // leo56's container frame 110 seeks `bl` to frame 1, `bl` frame 1 places
+                    // `t`, and `t`'s frame-1 `Stop` is the 52nd step-1 opcode with the
+                    // post-seek playhead (`target_frame=3` after the `bl/t` seek to frame 2,
+                    // ruffle-d55 lines 621-624). Only strict descendants of the seeked
+                    // subtree qualify: `withinSubtree` turns true when the walk reaches the
+                    // target root, so the ancestor re-placements on the path to the target
+                    // (d64's `bl`/`a` extras) and the target root itself (d64's `t` extra in
+                    // the `bl/t` sequence, already covered by the seek's own destination-entry
+                    // queue) stay out. The sequence id dedups a second re-placement in the
+                    // same sequence; regular refreshes run outside any sequence (depth 0).
+                    // The entry must also be UN-entered in THIS sequence: d66's first
+                    // container sequence seeks `bl/t` (the goto marks the target's entry)
+                    // BEFORE the `bl` seek re-places `t`, and the reference runs no `t` Stop
+                    // there, while the second sequence re-places `t` first and runs its
+                    // frame-1 Stop at the sequence end. `__timelineEntryMarkerSequence`
+                    // records the sequence that last entered a clip's frame script (the
+                    // refresh's script gate and the goto's destination entry), so a
+                    // placement whose entry was already entered in the running sequence
+                    // stays out; startup and earlier sequences carry older ids.
+                    // The source must be a timeline DoAction, not a button/clip event: the
+                    // room-manager nav fixture navigates `room3` via a Button2 action and the
+                    // reference runs no descendant frame-1 entry there, while leo56's
+                    // container DoAction seek does queue `t`'s (d68: the source flag set only
+                    // around the refresh's script gate and the drain fixes the nav regression).
+                    if (onlySubtree && withinSubtree && avm1ActionExecutionDepth > 0 &&
+                        avm1TimelineScriptSource &&
+                        avmString(child->get("__timelineEntryMarkerSequence")) !=
+                            QString::number(avm1ActionSequenceId) &&
+                        avmNumber(child->get("__timelinePendingEntrySequence")) !=
+                            double(avm1ActionSequenceId)) {
+                        child->set("__timelinePendingEntrySequence",
+                                   QString::number(avm1ActionSequenceId));
+                        avm1DeferredClipFrameEntries.push_back(
+                            DeferredClipFrameEntry{this, child, 0});
+                    }
                     if (!wasPlaced) {
                         child->set("__timelinePlayheadStarted", false);
                         child->set("__timelineLastSoundFrame", -1.);
@@ -2202,6 +2242,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                        avmString(parent->get("__lastAvm1FrameScript")) !=
                        QString::number(scriptFrame)) {
                 parent->set("__lastAvm1FrameScript", QString::number(scriptFrame));
+                parent->set("__timelineEntryMarkerSequence",
+                            QString::number(avm1ActionSequenceId));
                 const auto frameScripts = parentTimeline->frameScripts.value(scriptFrame);
                 if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TIMELINE_SCRIPTS"))
                     Logger::global().scoped("avm1.timeline").debug(
@@ -2209,6 +2251,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         avmString(parent->get("__timelineInstanceKey")).toStdString() +
                         " frame=" + std::to_string(scriptFrame + 1) +
                         " scripts=" + std::to_string(frameScripts.size()));
+                const auto previousTimelineSource = avm1TimelineScriptSource;
+                avm1TimelineScriptSource = true;
                 for (const auto &bytes : frameScripts) {
                     try {
                         const auto program = movie->avm1Program(bytes);
@@ -2225,6 +2269,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         break;
                     }
                 }
+                avm1TimelineScriptSource = previousTimelineSource;
             }
         }
         for (const auto &step : pendingRefresh) {

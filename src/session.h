@@ -172,6 +172,15 @@ class Session {
     bool avm1FunctionCallSucceeded = true;
     unsigned avm1NavigationDepth = 0;
     unsigned avm1ActionExecutionDepth = 0;
+    /// Identifies the current top-level action-record sequence so a placement
+    /// stamped inside a running seek sequence can dedup its pending frame-1 entry.
+    uint64_t avm1ActionSequenceId = 0;
+    /// True while the running action records come from a timeline frame script
+    /// (a clip's own DoAction) or the sequence-end drain, not from a button/clip
+    /// event dispatch: the seeked-placement entry stamp only queues for seeks
+    /// authored by timeline scripts (the room-manager nav fixture proves button
+    /// navigation must not queue descendant frame-1 entries).
+    bool avm1TimelineScriptSource = false;
     bool avm1DrainingDeferredRootFrameScripts = false;
     QVector<uint64_t> avm1DeferredRootFrameScripts;
     // An ancestor-authored seek queues its destination frame's ENTRY for the end of the

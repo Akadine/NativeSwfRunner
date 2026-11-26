@@ -6233,6 +6233,42 @@ int main(int argc, char **argv) {
                   nsr::avmNumber(freshCFrame) == 3. &&
                   !nsr::avmTruthy(freshCPlaying),
               "The same-frame seek of a freshly placed grandchild skipped the destination frame's entry, leaving c playing past its frame-3 Stop");
+        // The seeked-placement entry variant (cf13, leo56 step-1 opcode 34 as landed by d67):
+        // the container seeks `m` to frame 2 and BACK to frame 1, so `m`'s frame-1 placement
+        // pass re-places `c` INSIDE the running action sequence. The reference treats that
+        // re-placement as a fresh instantiation whose frame-1 entry is pending and runs it at
+        // the END of the seeking sequence -- `c`'s frame-1 Stop lands after the DoAction's
+        // own `m/c` seek moved `c` to frame 2 with Play, so `c` sits stopped at 2 at tick 5
+        // (ruffle-d55 lines 621-624: `bl.t`'s frame-1 Stop is the 52nd step-1 opcode with
+        // the post-seek playhead). Only strict descendants of the seeked subtree queue, the
+        // target root stays out, and an entry entered in the running sequence does not
+        // re-queue; without the pending-entry rule `c` plays on to 3.
+        s.open(dir + "/avm1-seek-fresh-placement-entry-lose-demo.swf");
+        for (int tick = 0; tick < 5; ++tick)
+            s.advance(1. / s.movie->swf.fps);
+        const auto loseRootValue = s.avm1GlobalProperty("_root");
+        const auto loseRoot = std::get_if<nsr::AvmObjectPtr>(&loseRootValue);
+        const auto loseKValue = loseRoot && *loseRoot
+                                    ? (*loseRoot)->get("k")
+                                    : nsr::AvmValue(std::monostate{});
+        const auto loseK = std::get_if<nsr::AvmObjectPtr>(&loseKValue);
+        const auto loseMValue = loseK && *loseK
+                                    ? (*loseK)->get("m")
+                                    : nsr::AvmValue(std::monostate{});
+        const auto loseM = std::get_if<nsr::AvmObjectPtr>(&loseMValue);
+        const auto loseCValue = loseM && *loseM
+                                    ? (*loseM)->get("c")
+                                    : nsr::AvmValue(std::monostate{});
+        const auto loseC = std::get_if<nsr::AvmObjectPtr>(&loseCValue);
+        const auto loseCFrame = loseC && *loseC
+                                    ? (*loseC)->get("currentFrame")
+                                    : nsr::AvmValue(std::monostate{});
+        const auto loseCPlaying = loseC && *loseC
+                                    ? (*loseC)->get("playing")
+                                    : nsr::AvmValue(std::monostate{});
+        check(s.playable && loseK && *loseK && loseM && *loseM && loseC && *loseC &&
+                  nsr::avmNumber(loseCFrame) == 2. && !nsr::avmTruthy(loseCPlaying),
+              "The seeked clip's re-placement inside the running sequence skipped the pending frame-1 entry, leaving c playing past its frame-1 Stop");
         // A bare SetTarget name resolves inside the executing clip's own context, not by the
         // nearest match further up: Adobe's sprite-name table (`docs/swf-spec-19.txt:5597-5602`)
         // reads `Bert` as SpriteA1 seen "from SpriteA" while `/Jack/Bert` is the absolute path

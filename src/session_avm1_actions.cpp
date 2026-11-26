@@ -40,6 +40,8 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                                   std::vector<AvmValue> *sharedStack,
                                   std::vector<AvmValue> *sharedRegisters,
                                   std::vector<QString> *sharedConstantPool) {
+    if (avm1ActionExecutionDepth == 0)
+        ++avm1ActionSequenceId;
     ++avm1ActionExecutionDepth;
     struct ActionExecutionGuard {
         std::function<void()> finish;
@@ -97,6 +99,8 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                     avmString(entry.target->get("__timelineInstanceKey")).toStdString() +
                     " frame=" + std::to_string(entry.frameIndex + 1) +
                     " scripts=" + std::to_string(sprite->frameScripts.value(entry.frameIndex).size()));
+            const auto previousDrainSource = avm1TimelineScriptSource;
+            avm1TimelineScriptSource = true;
             const auto scripts = sprite->frameScripts.value(entry.frameIndex);
             for (const auto &bytes : scripts) {
                 std::shared_ptr<const Avm1Program> program;
@@ -114,6 +118,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                     break;
                 }
             }
+            avm1TimelineScriptSource = previousDrainSource;
         }
     }};
     struct ContextGuard {
@@ -614,6 +619,8 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         // the regular descent of the SAME refresh must not re-enter the destination frame.
         target->set(QStringLiteral("__lastAvm1FrameScript"),
                     QString::number(*destination));
+        target->set(QStringLiteral("__timelineEntryMarkerSequence"),
+                    QString::number(avm1ActionSequenceId));
         if (!destinationScripts.isEmpty()
             && qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TIMELINE_SCRIPTS"))
             Logger::global().scoped("avm1.timeline").debug(
@@ -647,43 +654,13 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             if (!destinationScripts.isEmpty())
                 targetSession->avm1DeferredClipFrameEntries.push_back(
                     DeferredClipFrameEntry{targetSession, target, *destination});
-            // The seeked-placement entry variant (leo56 step-1 opcode 34): the seeked clip was
-            // FRESHLY placed inside this very sequence (the container seeks `bl` to frame 1,
-            // `bl` frame 1 places `t`), so its frame-1 entry is still PENDING when the seek
-            // moves it -- the reference lets the placement's entry LOSE to the seek and runs
-            // it at the sequence end with the post-seek playhead (`bl.t`'s frame-1 `Stop` is
-            // the 52nd step-1 opcode with `target_frame=3` after the `bl/t` seek to frame 2,
-            // ruffle-d55 lines 621-624). Queue the pending frame-1 entry once.
-            // The seeked-placement entry variant (leo56 step-1 opcode 34): the seeked clip was
-            // FRESHLY placed inside this very sequence (the container seeks `bl` to frame 1,
-            // `bl` frame 1 places `t`), so its frame-1 entry is still PENDING when the seek
-            // moves it -- the reference lets the placement's entry LOSE to the seek and runs
-            // it at the sequence end with the post-seek playhead (`bl.t`'s frame-1 `Stop` is
-            // the 52nd step-1 opcode with `target_frame=3` after the `bl/t` seek to frame 2,
-            // ruffle-d55 lines 621-624). The placement-birth stamp (`__timelinePlacementBirth`,
-            // written by the refresh's placement visit at its session tick) tells a placement
-            // born at THIS tick -- inside the running seek sequence -- from a regular birth
-            // whose entry already ran in a regular refresh (d58/d60: the bare entry marker
-            // cannot, bl.t's frame-1 Stop ran at startup).
-            // The seeked-placement entry variant (leo56 step-1 opcode 34): the seeked clip was
-            // FRESHLY placed inside this very sequence (the container seeks `bl` to frame 1,
-            // `bl` frame 1 places `t`), so its frame-1 entry is still PENDING when the seek
-            // moves it -- the reference lets the placement's entry LOSE to the seek and runs
-            // it at the sequence end with the post-seek playhead (`bl.t`'s frame-1 `Stop` is
-            // the 52nd step-1 opcode with `target_frame=3` after the `bl/t` seek to frame 2,
-            // ruffle-d55 lines 621-624). The seek-birth stamp (`__timelineSeekBirth`, set by
-            // the refresh's placement visit while `avm1ScriptsExecuting` marks the parent's
-            // frame scripts running) tells a placement born INSIDE a running DoAction sequence
-            // from a regular birth (d62's tick equality over-fired; d58/d60's entry marker
-            // under-fired).
-            // The seek-birth stamp attempt (d64: refresh stamps `__timelineSeekBirth` while
-            // `avm1ScriptsExecuting` marks the parent's frame scripts running) still OVER-FIRES
-            // -- nsr 57 vs ruffle 52, first extra Stop at opcode 28, same shape as d62's tick
-            // equality: the regular placement births inside the same refresh's script phase
-            // pass too. The discriminator must additionally require that the placement's
-            // frame-1 entry has NOT yet run in this sequence (the entry marker set by the
-            // refresh's own script gate makes regular births "entered"); this rung stays open
-            // -- see DUEL-AUDIT.md.
+            // The seeked-placement entry variant (leo56 step-1 opcode 34) is carried by the
+            // refresh's placement visit (session.cpp): a placement reached strictly INSIDE a
+            // seeked subtree while an action sequence runs queues its frame-1 entry once for
+            // this sequence-end drain. d58's entry marker under-fired (bl.t's frame-1 Stop
+            // ran at startup), d62's birth-tick equality and d64's seek-birth flag over-fired
+            // on ancestor re-placements and target roots; the strict-descendant test
+            // (`withinSubtree` set when the walk reaches the target root) fixes both.
         }
         --targetSession->avm1NavigationDepth;
         if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))

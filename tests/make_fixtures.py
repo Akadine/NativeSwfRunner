@@ -1890,6 +1890,38 @@ cf10_root_tags = (tag(39, cf10_c_sprite) + tag(39, cf10_m_sprite) + tag(39, cf10
                   tag(1) * 6 + tag(0))
 (out/'avm1-seek-fresh-grandchild-entry-demo.swf').write_bytes(
     swf(movie(cf10_root_tags, frames=6), version=3))
+# The seeked-placement entry variant (cf13, leo56 step-1 opcode 34 as landed by d67): the
+# container's DoAction (its frame 2, replayed at tick 4 where `m` sits at frame 2) seeks `m`
+# BACK to frame 1, so `m`'s frame-1 placement
+# pass RE-PLACES the grandchild `c` INSIDE the running action sequence. The reference treats
+# that re-placement as a fresh instantiation whose frame-1 entry is pending and runs it at
+# the END of the seeking sequence -- `c`'s frame-1 Stop lands AFTER the DoAction's own
+# `m/c` seek moved `c` to frame 2 with Play, so `c` sits stopped at 2 at tick 2 (ruffle-d55
+# lines 621-624: `bl.t`'s frame-1 Stop is the 52nd step-1 opcode with the post-seek
+# playhead, target_frame=3). Only strict descendants of the seeked subtree queue (d64: the
+# ancestor re-placements `bl`/`a` on the walk path over-fired), the target root itself does
+# not (the seek's own destination-entry queue covers it; d66: `t` as the `bl/t` seek target
+# over-fired), and an entry already entered in the running sequence does not re-queue (d66:
+# the first container sequence seeks `bl/t` BEFORE the `bl` seek re-places `t` and the
+# reference runs no `t` Stop there). Without the pending-entry rule `c` plays on to 3.
+cf13_c_entry1 = bytes([0x07, 0])
+cf13_c_sprite = (u16(96) + u16(3) +
+                 tag(12, cf13_c_entry1) + tag(1) + tag(1) + tag(1) + tag(0))
+cf13_m_sprite = (u16(97) + u16(4) +
+                 tag(26, bytes([0x26]) + u16(1) + u16(96) + matrix(0, 0) + b'c\0') +
+                 tag(1) + tag(1) + tag(1) + tag(1) + tag(0))
+cf13_seek_fresh = (avm1_long_action(0x8b, b'm\0') + avm1_long_action(0x81, u16(0)) +
+                   bytes([0x06]) +
+                   avm1_long_action(0x8b, b'm/c\0') + avm1_long_action(0x81, u16(1)) +
+                   bytes([0x06]))
+cf13_k_sprite = (u16(98) + u16(3) +
+                 tag(26, bytes([0x26]) + u16(1) + u16(97) + matrix(0, 0) + b'm\0') +
+                 tag(1) + tag(12, cf13_seek_fresh) + tag(1) + tag(1) + tag(0))
+cf13_root_tags = (tag(39, cf13_c_sprite) + tag(39, cf13_m_sprite) + tag(39, cf13_k_sprite) +
+                  tag(26, bytes([0x26]) + u16(1) + u16(98) + matrix(0, 0) + b'k\0') +
+                  tag(1) + tag(1) + tag(1) + tag(1))
+(out/'avm1-seek-fresh-placement-entry-lose-demo.swf').write_bytes(
+    swf(movie(cf13_root_tags, frames=4), version=3))
 # Several placements can carry the SAME authored Name, so a debug surface that keys instances by
 # their target path alone lets the last writer win one shared key and hides which placement a
 # duel is actually reading (leo56's container 234 authors `a` at three depths; the shared `_root
