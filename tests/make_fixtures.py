@@ -10,13 +10,14 @@ def var(v):
         byte=v&127;v>>=7;b.append(byte|(128 if v else 0))
         if not v:return bytes(b)
 class Bits:
-    # SWF bit fields are written LSB-first: the first bit of a field is its least
-    # significant bit, and the first bits fill the low bits of the first byte.
+    # SWF bit fields are written MSB-first (big-endian bit order): the first bit of
+    # a field is the HIGH bit of the first byte, matching the reference reader's
+    # read_bit (../RuffleTrace/swf/src/read.rs:2722-2734 test vector).
     def __init__(self):self.bits=''
-    def put(self,v,n):self.bits+=format(v&((1<<n)-1),f'0{n}b')[::-1] if n else ''
+    def put(self,v,n):self.bits+=format(v&((1<<n)-1),f'0{n}b') if n else ''
     def data(self):
         s=self.bits+'0'*((-len(self.bits))%8)
-        return bytes(int(s[i:i+8][::-1],2) for i in range(0,len(s),8))
+        return bytes(int(s[i:i+8],2) for i in range(0,len(s),8))
 def rect(x0,x1,y0,y1):
     b=Bits();n=max(abs(v).bit_length()+1 for v in (x0,x1,y0,y1));b.put(n,5)
     for v in (x0,x1,y0,y1):b.put(v,n)

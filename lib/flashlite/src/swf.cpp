@@ -72,9 +72,9 @@ Swf Swf::parse(std::span<const uint8_t> bytes) {
         for (unsigned i = 0; i < n; ++i, ++bit) {
             if (bit / 8 >= bytes.size())
                 throw std::runtime_error("Truncated rectangle");
-            // SWF bit fields are LSB-first: the first bit read is the field's
-            // least significant bit (canon, matching the reference decoder).
-            v |= (uint32_t((bytes[bit / 8] >> (bit % 8)) & 1) << i);
+            // SWF bit fields are big-endian bit order: the first bit read is the
+            // high bit of the first byte (the reference reader's read_bit).
+            v = (v << 1) | ((bytes[bit / 8] >> (7 - bit % 8)) & 1);
         }
         return v;
     };

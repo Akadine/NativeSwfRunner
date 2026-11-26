@@ -99,8 +99,8 @@ struct Reader {
         uint32_t v = 0;
         for (unsigned i = 0; i < n; ++i) {
             need(1);
-            // SWF bit fields are LSB-first: the first bit read is the field's low bit.
-            v |= (uint32_t((uint8_t(data[base + pos]) >> bit) & 1) << i);
+            // SWF bit fields are big-endian bit order: first bit read is the high bit.
+            v = (v << 1) | ((uint8_t(data[base + pos]) >> (7 - bit)) & 1);
             if (++bit == 8) {
                 bit = 0;
                 ++pos;

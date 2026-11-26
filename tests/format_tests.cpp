@@ -35,7 +35,7 @@ int main(int argc, char **argv) {
             // (../RuffleTrace/core/src/tag_utils.rs:74-88). For the FWS
             // container the stage offset is computable from the RECT width.
             if (name == std::string_view("square-F.swf")) {
-                unsigned rectBits = data[8] & 31;
+                unsigned rectBits = data[8] >> 3;
                 size_t stageEnd = 8 + (5 + 4 * rectBits + 7) / 8 + 4;
                 for (size_t n = 0; n < data.size(); ++n) {
                     bool rejected = false;

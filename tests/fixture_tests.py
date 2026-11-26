@@ -38,14 +38,14 @@ def load_assertions():
 def header_frame_rate_raw(path):
     """The header's frame-rate U16 (LE, byte-aligned after the bit-packed stage RECT).
 
-    `tests/make_fixtures.py` packs the RECT bits in canon LSB-first order, so the
-    NBits count is the low 5 bits of the first body byte; the U16 itself is
-    little-endian at the byte after the RECT bits.
+    `tests/make_fixtures.py` packs the RECT bits in big-endian bit order (the
+    reference reader's order), so the NBits count reads MSB-first here; the U16
+    itself is little-endian at the byte after the RECT bits.
     """
     with path.open('rb') as handle:
         head = handle.read(32)
     bits = ''.join(format(byte, '08b') for byte in head[8:])
-    n = int(bits[3:8], 2)
+    n = int(bits[:5], 2)
     byte = 8 + (5 + 4 * n + 7) // 8
     return int.from_bytes(head[byte:byte + 2], 'little')
 
@@ -110,32 +110,18 @@ def run_engine(kind, fixture, stages):
         send({'command': 'tick', 'seconds': seconds})
         read_json()
 
-    # Stage ticks are ROOT-CLOCK FRAMES on an ABSOLUTE timeline from the load frame:
-    # calibrate the engine's own frames/second with a one-second probe (only when the
-    # fixture advances at all), then tick at exactly one calibrated frame.
-    load_frame = root_frame(dump())
-    if any(stage['ticks'] > 0 for stage in stages):
-        probe = root_frame(dump())
-        elapsed = 0.0
-        moved = 0.0
-        while moved < 1 and elapsed < 2.0:
-            tick(0.4)
-            elapsed += 0.4
-            moved = root_frame(dump()) - probe
-        fps = moved / elapsed if moved >= 1 else 2.0
-        dt = 0.9 / fps
-        cumulative = 0
-        states = []
-        for stage in stages:
-            cumulative += stage['ticks']
-            target = load_frame + cumulative
-            guard = 0
-            while root_frame(dump()) < target and guard < 8 * (stage['ticks'] + 2):
-                tick(dt * 0.9)
-                guard += 1
-            states.append(dump())
-    else:
-        states = [dump() for _ in stages]
+    # Stage ticks are FRAME COUNTS, driven like the duel runner's generic probe
+    # (probe_runner + generic.probe.txt: `tick = 6 dt=0.034`): one ~1/30 s command
+    # advances one frame on both engines at the fixtures' 30 fps header. The
+    # reference worker sits at frame 0 until its first tick while NSR warms frame 1
+    # at load, so ruffle gets one prime tick to share NSR's load-frame clock.
+    if kind == 'ruffle':
+        tick(0.034)
+    states = []
+    for stage in stages:
+        for _ in range(stage['ticks']):
+            tick(0.034)
+        states.append(dump())
     send({'command': 'quit'})
     proc.wait(timeout=10)
     return states
