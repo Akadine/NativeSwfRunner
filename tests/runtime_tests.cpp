@@ -6306,7 +6306,12 @@ int main(int argc, char **argv) {
         // tx 13px, its frame-2 Move+matrix re-matrices q with a=d=57044/65536 and tx 2926 twips,
         // so q.x reads (260 + 2926) / 20 = 159.3 px, not 157.6157890869140625.
         s.open(dir + "/avm1-placement-matrix-order-demo.swf");
-        for (int tick = 0; tick < 4; ++tick)
+        // The root's authored gotoAndPlay re-binds frame 2, then the stage plays on, so
+        // the container steps one frame per tick and its frame-2 Move|HasMatrix lands on
+        // the odd container phase (the cf31 duel answers q.x 159.3 with the Move applied
+        // and 13 with the frame-1 identity matrix; six advances here land on the Move
+        // phase because the runtime Session does not pre-prime frame 1).
+        for (int tick = 0; tick < 6; ++tick)
             s.advance(1. / s.movie->swf.fps);
         const auto matOrderRootValue = s.avm1GlobalProperty("_root");
         const auto matOrderRoot = std::get_if<nsr::AvmObjectPtr>(&matOrderRootValue);
@@ -6324,6 +6329,11 @@ int main(int argc, char **argv) {
         check(s.playable && matOrderM && *matOrderM && matOrderQ && *matOrderQ &&
                   std::abs(nsr::avmNumber(matOrderQX) - 159.3) < 1e-9,
               "The placement matrix composed parent-then-local, scaling the parent's translation by the child's matrix");
+        const auto matOrderQPlaying = matOrderQ && *matOrderQ
+                                          ? (*matOrderQ)->get("playing")
+                                          : nsr::AvmValue(std::monostate{});
+        check(s.playable && matOrderQ && *matOrderQ && !nsr::avmTruthy(matOrderQPlaying),
+              "A one-frame placed clip stops at its only frame instead of looping (the reference's determine_next_frame returns Same when frames_loaded <= 1)");
         // RemoveObject2 (tag 28) takes the depth AND its whole subtree off the display list:
         // leo56's `b` removed at instance1 frame 40 left NSR answering `b#1.@1` for hundreds of
         // ticks (60 nsr-only keys at d70). cf15's root DoAction SetTarget b + GotoFrame(1) seeks

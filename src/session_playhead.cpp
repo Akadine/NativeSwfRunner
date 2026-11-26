@@ -491,8 +491,10 @@ void Session::advance(double seconds) {
                 break;
             }
             refreshBoundTimeline(avm1Clock);
-            // The root playhead is stopped, but placed movie clips keep
-            // advancing and can emit their own frame sounds.
+            // A stopped root freezes only its own playhead: the reference's
+            // clip_exec_list runs every placed clip's run_frame_avm1 regardless
+            // of the stage's stop flag, so placed clips keep advancing (and
+            // emit their own frame sounds) while the root is stopped.
             queueFrameSounds(avm1Clock, false);
             continue;
         }
@@ -531,8 +533,9 @@ void Session::advance(double seconds) {
         // the movie is paused. Honor navigation immediately at the frame
         // boundary -- but an authored root Stop (ActionStop 0x07) freezes only
         // the root playhead: the reference keeps placed clips advancing for
-        // the rest of the elapsed time, so a Game pause re-enters the loop's
-        // stopped-root path instead of ending the advance.
+        // the rest of the elapsed time (the clip_exec_list runs every clip's
+        // run_frame_avm1 regardless of the stage's stop flag), so a Game pause
+        // re-enters the loop's stopped-root path instead of ending the advance.
         if (paused && pauseReason != PauseReason::Game)
             break;
         if (movie && !avm2Runtimes.empty()) {
@@ -630,12 +633,13 @@ bool Session::gotoLabel(const QString &label, bool play) {
         avm1Root->set("__timelineExplicitFrame", true);
         avm1Root->set("__timelineLastSessionTick", double(tick));
     }
-    refreshBoundTimeline(tick);
+    refreshBoundTimeline(tick, true, {}, false);
     queueFrameSounds(tick);
     paused = !play;
-    // GotoLabel can stop the root playhead while placed MovieClips keep
-    // advancing. Treat this like an authored Stop action so advance() still
-    // clocks child timelines and delivers their frame events.
+    // A label seek re-binds the destination frame without advancing placed clips:
+    // the reference's run_goto keeps existing children, and a stopped root's
+    // Player.tick returns early, so child playheads stay put until the root
+    // plays again (cf22's GotoFrame stop froze m and its frame-2 Move).
     pauseReason = play ? PauseReason::Runner : PauseReason::Game;
     Logger::global().scoped("session.timeline").debug(
         "navigated to label " + label.toStdString() + " frame " + std::to_string(tick + 1));

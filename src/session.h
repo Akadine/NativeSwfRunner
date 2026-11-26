@@ -155,7 +155,8 @@ class Session {
     void unloadAvm1Level(int level);
     void updateAvm1DraggedObject();
     void refreshBoundTimeline(uint64_t frame, bool executeFrameScripts = true,
-                              const AvmObjectPtr &onlySubtree = {});
+                              const AvmObjectPtr &onlySubtree = {},
+                              bool advanceChildren = true);
     bool runFrameScript(uint64_t frame);
     bool dispatchAvm1TimelineClipActions(uint32_t mask, int keyCode = -1);
     uint64_t avm1ElapsedMilliseconds() const;

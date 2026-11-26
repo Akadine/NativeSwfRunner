@@ -399,7 +399,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             avm1Root->set("__timelineLastSessionTick", double(tick));
         }
         const auto refreshBeforeNavigation = metrics.fullTimelineRefreshNanoseconds;
-        refreshBoundTimeline(tick);
+        refreshBoundTimeline(tick, true, {}, false);
         if (metrics.enabled) {
             metrics.rootNavigationRefreshNanoseconds +=
                 metrics.fullTimelineRefreshNanoseconds - refreshBeforeNavigation;

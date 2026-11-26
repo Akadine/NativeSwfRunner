@@ -1574,7 +1574,7 @@ static bool timelineDepthRemovedOnFrame(const Timeline *timeline, size_t frameIn
 }
 
 void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
-                                   const AvmObjectPtr &onlySubtree) {
+                                   const AvmObjectPtr &onlySubtree, bool advanceChildren) {
     if (!movie)
         return;
     struct RefreshProfile {
@@ -2016,7 +2016,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     const auto lastTick = uint64_t(std::max(
                         0., avmNumber(child->get("__timelineLastSessionTick"))));
                     const auto previous = current;
-                    if (avmTruthy(child->get("playing")) && sessionTick > lastTick)
+                    if (advanceChildren && avmTruthy(child->get("playing")) &&
+                        sessionTick > lastTick)
                         current = double((uint64_t(current - 1.) + sessionTick - lastTick) %
                                              total +
                                          1);
@@ -2190,7 +2191,14 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     child->set("__timelineWorldY", world.dy());
                     if (!wantedName.isEmpty())
                         parent->set(wantedName, child);
-                    childTick = localTick >= placement.birth ? localTick - placement.birth : 0;
+                    // A navigation refresh re-binds the display list at the destination
+                    // frame without advancing placed clips (the reference's run_goto keeps
+                    // existing children), so an already-placed child keeps its own playhead
+                    // instead of fast-forwarding to the new root tick.
+                    if (!advanceChildren && wasPlaced)
+                        childTick = uint64_t(std::max(0., avmNumber(child->get("currentFrame")) - 1.));
+                    else
+                        childTick = localTick >= placement.birth ? localTick - placement.birth : 0;
                     placed = true;
                     renderOverride.frame = childTick;
                     if (!onlySubtree || withinSubtree || child == onlySubtree)
@@ -2228,8 +2236,17 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         current = 1.;
                     if (placementAgeStarted)
                         child->set("__timelinePlayheadStarted", true);
-                } else if (avmTruthy(child->get("playing")) && sessionTick > lastTick) {
-                    current = double((uint64_t(current - 1.) + sessionTick - lastTick) % total + 1);
+                } else if (advanceChildren && avmTruthy(child->get("playing")) &&
+                           sessionTick > lastTick) {
+                    if (total == 1) {
+                        // A one-frame clip cannot loop: the reference's determine_next_frame
+                        // returns NextFrame::Same (which stops the clip) when frames_loaded
+                        // <= 1, so the clip freezes at its only frame instead of replaying
+                        // it (cf14's q under the oscillating container answers playing=false).
+                        child->set("playing", false);
+                    } else {
+                        current = double((uint64_t(current - 1.) + sessionTick - lastTick) % total + 1);
+                    }
                 }
                 child->set("currentFrame", current);
                 // Refreshes can arrive out of order during startup: an AVM1

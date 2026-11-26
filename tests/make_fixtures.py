@@ -1947,7 +1947,12 @@ cf14_m_sprite = (u16(97) + u16(2) +
                  tag(1) + tag(0))
 cf14_root_tags = (tag(39, cf14_c_sprite) + tag(39, cf14_m_sprite) +
                   tag(26, bytes([0x26]) + u16(1) + u16(97) + matrix(260, 130) + b'm\0') +
-                  tag(12, avm1_long_action(0x81, u16(1))) +
+                  # The root seek is a gotoAndPlay: GotoFrame(1) re-binds frame 2 without
+                  # advancing the placed container, and the trailing Play (short action 0x06)
+                  # resumes the stage so the container keeps stepping one frame per tick and
+                  # its frame-2 Move lands on the audit stage (a stopped stage froze the
+                  # Move behind a two-frame parity flip).
+                  tag(12, avm1_long_action(0x81, u16(1)) + bytes([0x06])) +
                   tag(1) + tag(1))
 (out/'avm1-placement-matrix-order-demo.swf').write_bytes(
     swf(movie(cf14_root_tags, frames=2), version=3))
