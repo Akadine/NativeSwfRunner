@@ -2081,6 +2081,23 @@ cf17_root_tags = (tag(39, cf17_c_sprite) + tag(39, cf17_k_sprite) +
                   tag(1) + tag(1) + tag(1))
 (out/'avm1-fresh-replacement-entry-restart-demo.swf').write_bytes(
     swf(movie(cf17_root_tags, frames=3), version=3))
+# The Stop-ends-the-frame-action rule on a REGULAR advance (cf18, the leo56 container-234
+# phase rung): leo56's container 234 froze at its frame 111 -- the reference's step-1 stream
+# shows `Stop base=_level0.instance3 target_frame=Some(111)` and 234 never advanced past it,
+# while NSR ran 234 on to 143. A clip's own frame action stream that opens with Stop (0x07)
+# freezes the clip at that frame and ENDS the record sequence, so a trailing Play (0x06) in
+# the same frame action never resumes it (the cf9 DoAction rule applied to a frame entry).
+# The `Stop, Play` pair was TESTED and agrees on both engines (the trailing Play resumes the
+# clip), so the leo56 shape is the BARE Stop: k frame 3's DoAction is just `Stop`.
+cf18_k_sprite = (u16(97) + u16(6) +
+                 tag(1) + tag(1) +
+                 tag(12, bytes([0x07])) + tag(1) +
+                 tag(1) + tag(1) + tag(1) + tag(0))
+cf18_root_tags = (tag(39, cf18_k_sprite) +
+                  tag(26, bytes([0x26]) + u16(1) + u16(97) + matrix(0, 0) + b'k\0') +
+                  tag(1) + tag(1) + tag(1))
+(out/'avm1-stop-ends-frame-action-demo.swf').write_bytes(
+    swf(movie(cf18_root_tags, frames=3), version=3))
 # End-of-movie semantics for PLACED clips stay open: the sweep ledger's 522 `_root.playing`
 # false hits are the ROOT freezing past the end, but a placed clip that froze at its last
 # frame regressed the entry-defer fixture (its loop re-entry is reference behavior), so the

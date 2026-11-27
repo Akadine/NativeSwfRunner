@@ -6397,6 +6397,41 @@ int main(int argc, char **argv) {
         check(s.playable && restartC3 && *restartC3 &&
                   nsr::avmNumber(restartC3Frame) == 1. && !nsr::avmTruthy(restartC3Playing),
               "The loop's next re-placement resumed the reused object at its old frame instead of a fresh frame-1 instantiation");
+        // The bare-Stop frame-action canon (cf18, the leo56 container-234 phase shape): a clip's
+        // own frame action that opens with Stop (0x07) freezes the CLIP at that frame -- the
+        // reference's step-1 stream shows `Stop base=_level0.instance3 target_frame=Some(111)`
+        // and 234 never advanced past 111 -- while the root keeps advancing and looping. A
+        // trailing Play in the same stream resumes the clip (tested: both engines agree), so the
+        // freeze pins the bare Stop. The root's own Stop still freezes the root (the Game pause).
+        s.open(dir + "/avm1-stop-ends-frame-action-demo.swf");
+        for (int tick = 0; tick < 2; ++tick)
+            s.advance(0.034);
+        const auto stopRootValue = s.avm1GlobalProperty("_root");
+        const auto stopRoot = std::get_if<nsr::AvmObjectPtr>(&stopRootValue);
+        const auto stopKValue = stopRoot && *stopRoot
+                                    ? (*stopRoot)->get("k")
+                                    : nsr::AvmValue(std::monostate{});
+        const auto stopK = std::get_if<nsr::AvmObjectPtr>(&stopKValue);
+        const auto stopKFrame = stopK && *stopK
+                                    ? (*stopK)->get("currentFrame")
+                                    : nsr::AvmValue(std::monostate{});
+        const auto stopKPlaying = stopK && *stopK
+                                      ? (*stopK)->get("playing")
+                                      : nsr::AvmValue(std::monostate{});
+        check(s.playable && stopK && *stopK &&
+                  nsr::avmNumber(stopKFrame) == 3. && !nsr::avmTruthy(stopKPlaying),
+              "A bare Stop in a clip's frame action left the clip advancing instead of frozen at that frame");
+        for (int tick = 0; tick < 2; ++tick)
+            s.advance(0.034);
+        const auto stopKFrame2 = stopK && *stopK
+                                     ? (*stopK)->get("currentFrame")
+                                     : nsr::AvmValue(std::monostate{});
+        const auto stopKPlaying2 = stopK && *stopK
+                                       ? (*stopK)->get("playing")
+                                       : nsr::AvmValue(std::monostate{});
+        check(s.playable && stopK && *stopK &&
+                  nsr::avmNumber(stopKFrame2) == 3. && !nsr::avmTruthy(stopKPlaying2),
+              "The root's loop re-bound unfroze the stopped clip (the freeze survives the loop while the root keeps advancing)");
         // A placement's matrix composes local-then-parent: the parent's translation is NOT scaled
         // by the child's matrix. leo56's depth-13 child answered 2937.3157 twips against the
         // reference's exact 2939 = 13 + 2926 because the engine multiplied parentWorld * placement
