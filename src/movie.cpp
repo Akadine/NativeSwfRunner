@@ -358,13 +358,28 @@ QRectF Movie::characterBounds(uint16_t id, uint64_t tick) const {
         if (const auto text = editableTextBounds.constFind(character);
             text != editableTextBounds.cend())
             return text.value();
-        // Buttons stay nameless in this walk: the reference's button `local_bounds`
-        // folds its CURRENT visual-state children (not the HIT_TEST records — that
-        // fold feeds `hit_bounds`/highlight only), so leo56's `t#2.@1` answers the
-        // visual child's 41.2/31.9 while `instance11#79` answers 0 with no visible
-        // children (d87 over-fire: hit records unioned 317.95 where the reference
-        // shows nothing). The live visual state is not reachable from this static
-        // walk; the button-child bounds leg stays open.
+        // A button's engine bounds fold its CURRENT visual-state children through
+        // the records' own matrices (the reference instantiates the button's
+        // display children for the live ButtonState; the HIT_TEST fold feeds
+        // `hit_bounds`/highlight only — d87 over-fired with that fold). leo56's
+        // `t#2.@1` answers the idle child's 41.2/31.9; `instance11#79` answers 0
+        // because no authored state matches the live mask.
+        if (const auto records = buttonRecords.constFind(character);
+            records != buttonRecords.cend()) {
+            const auto state = buttonVisualState(character);
+            QRectF result;
+            for (const auto &record : *records) {
+                if (!(record.stateFlags & state) || (record.stateFlags & 8u) ||
+                    !record.characterId)
+                    continue;
+                const auto child = boundsFor(record.characterId, 0, depth + 1);
+                if (child.isEmpty())
+                    continue;
+                const auto quantized = mapThrough(record.matrix, child);
+                result = result.isEmpty() ? quantized : result.united(quantized);
+            }
+            return result;
+        }
         const auto sprite = sprites.constFind(character);
         if (sprite == sprites.cend() || sprite->frames.empty())
             return {};
