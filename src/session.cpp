@@ -2093,14 +2093,46 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     // reference runs no descendant frame-1 entry there, while leo56's
                     // container DoAction seek does queue `t`'s (d68: the source flag set only
                     // around the refresh's script gate and the drain fixes the nav regression).
-                    // The fresh placement's frame-1 entry is NOT deferred behind the seek:
-                    // on the corrected clock the reference runs the placement's entry at the
-                    // placement visit (cf19 ruffle trace: `c`'s Stop precedes the DoAction's
-                    // SetTarget) and the seek's Play advances `c` on to its last frame, so
-                    // `k.m.c` answers 3/playing at the stage. The queue that stopped `c` at
-                    // 2 was tuned to the 2.34 fps sweep clock and does not reproduce.
+                    // Seeked-placement entry variant (leo56 step-1 opcode 34, the `bl/t` leg):
+                    // a placement reached strictly INSIDE a seeked subtree while an action
+                    // sequence runs is a fresh instantiation only when the instance was
+                    // UNPLACED -- leo56's `bl` frame 44 RemoveObject2 took `t` off the
+                    // display list, and the container frame 110 seek `bl`->2 re-places it.
+                    // The reference runs such a fresh frame-1 entry at the END of the
+                    // seeking sequence (ruffle-d72 line 624: `bl.t`'s Stop lands after the
+                    // `bl/t` seek to frame 3 with the post-seek playhead `target_frame=3`),
+                    // so queue it once for the drain. A re-binding of an ALREADY-PLACED
+                    // child (cf21's never-removed `c`) is not an instantiation and queues
+                    // nothing, so the seek's Play leaves `c` playing on to its last frame.
+                    // Regular refreshes run outside any sequence (depth 0): a fresh
+                    // placement runs its frame-1 entry AT the placement refresh, and a
+                    // re-placement after an unplace is a fresh instantiation again
+                    // (cf17's `avm1-fresh-replacement-entry-restart-demo` stops the
+                    // re-placed `c` at frame 1 on every loop). An ALREADY-PLACED re-bind
+                    // runs no entry: leo56's container re-bound `a` at frame 50 and the
+                    // frame-51 seek left `a` sitting at frame 1 with no Stop.
                     if (!wasPlaced) {
+                        if (onlySubtree && withinSubtree && child != onlySubtree &&
+                            avm1ActionExecutionDepth > 0 && avm1TimelineScriptSource &&
+                            avmString(child->get("__timelinePendingEntrySequence")) !=
+                                QString::number(avm1ActionSequenceId)) {
+                            child->set("__timelinePendingEntrySequence",
+                                       QString::number(avm1ActionSequenceId));
+                            avm1DeferredClipFrameEntries.push_back(
+                                DeferredClipFrameEntry{this, child, 0});
+                        }
                         child->set("__timelinePlayheadStarted", false);
+                        // A fresh instantiation is a NEW object at frame 1: the
+                        // reference builds one there, so the playhead starts at 1
+                        // even when the reused object still carries a goto's
+                        // explicit-frame mark from the instance that left the
+                        // display list -- cf17's loop re-placement of the seeked
+                        // `c` resumed at the old seek frame 3 instead of entering
+                        // frame 1 and running its Stop. A seek in the SAME refresh
+                        // still overwrites this below (cf10's `m/c` goto parks
+                        // `c` at its frame-3 entry in the placement pass).
+                        child->set("currentFrame", 1.);
+                        child->set("playing", true);
                         child->set("__timelineLastSoundFrame", -1.);
                         // First placement is the reference's instantiation: an unnamed display
                         // object takes its `instanceN` handle from the player-wide counter HERE,

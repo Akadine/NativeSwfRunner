@@ -6294,6 +6294,109 @@ int main(int argc, char **argv) {
         // last frame regressed the entry-defer fixture's loop re-entry (reference behavior
         // loops placed clips; only the ROOT freezes past the end), so the removed-instance
         // lifetime keys sit on the playhead phase rung, not on a clip freeze.
+        // The drain leg of the seeked-placement rung (cf16): the container's frame-1 DoAction
+        // places `c` fresh and `c`'s frame-1 Stop runs AT the placement refresh (c stops at 1);
+        // the frame-2 RemoveObject2 takes `c` off the display list; the frame-3 seek re-places
+        // `c` at frame 2 and the seek's entry lands there, so `c` sits stopped at 2. The
+        // reference runs a seeked placement's entry at the seek, not at the next refresh.
+        s.open(dir + "/avm1-seek-replacement-after-remove-entry-demo.swf");
+        const auto replRootValue = s.avm1GlobalProperty("_root");
+        const auto replRoot = std::get_if<nsr::AvmObjectPtr>(&replRootValue);
+        const auto replKValue = replRoot && *replRoot
+                                    ? (*replRoot)->get("k")
+                                    : nsr::AvmValue(std::monostate{});
+        const auto replK = std::get_if<nsr::AvmObjectPtr>(&replKValue);
+        const auto replCValue = replK && *replK
+                                    ? (*replK)->get("c")
+                                    : nsr::AvmValue(std::monostate{});
+        const auto replC = std::get_if<nsr::AvmObjectPtr>(&replCValue);
+        const auto replCFrame = replC && *replC
+                                    ? (*replC)->get("currentFrame")
+                                    : nsr::AvmValue(std::monostate{});
+        const auto replCPlaying = replC && *replC
+                                      ? (*replC)->get("playing")
+                                      : nsr::AvmValue(std::monostate{});
+        check(s.playable && replK && *replK && replC && *replC &&
+                  nsr::avmNumber(replCFrame) == 1. && !nsr::avmTruthy(replCPlaying),
+              "A fresh placement outside any sequence left its frame-1 entry unrun at the placement refresh");
+        for (int tick = 0; tick < 1; ++tick)
+            s.advance(1. / s.movie->swf.fps);
+        for (int tick = 0; tick < 3; ++tick)
+            s.advance(0.034);
+        const auto replKValue3 = replRoot && *replRoot
+                                     ? (*replRoot)->get("k")
+                                     : nsr::AvmValue(std::monostate{});
+        const auto replK3 = std::get_if<nsr::AvmObjectPtr>(&replKValue3);
+        const auto replCValue3 = replK3 && *replK3
+                                     ? (*replK3)->get("c")
+                                     : nsr::AvmValue(std::monostate{});
+        const auto replC3 = std::get_if<nsr::AvmObjectPtr>(&replCValue3);
+        const auto replC3Frame = replC3 && *replC3
+                                     ? (*replC3)->get("currentFrame")
+                                     : nsr::AvmValue(std::monostate{});
+        const auto replC3Playing = replC3 && *replC3
+                                       ? (*replC3)->get("playing")
+                                       : nsr::AvmValue(std::monostate{});
+        check(s.playable && replC3 && *replC3 &&
+                  nsr::avmNumber(replC3Frame) == 2. && !nsr::avmTruthy(replC3Playing),
+              "The seek re-placement of the removed grandchild left its seeked entry unrun at the seek");
+        // The restart leg (cf17): the container unplaces `c` at its frame 2, and the loop's
+        // next pass re-places `c` FRESH -- a new instantiation at frame 1 that re-runs the
+        // frame-1 Stop, so `c` sits stopped at 1 on every loop pass. A goto's explicit-frame
+        // mark must not survive on the reused object into the next fresh instantiation; only
+        // a seek in the SAME refresh overwrites the fresh playhead below (cf10's `m/c` goto).
+        s.open(dir + "/avm1-fresh-replacement-entry-restart-demo.swf");
+        for (int tick = 0; tick < 2; ++tick)
+            s.advance(0.034);
+        const auto restartRootValue = s.avm1GlobalProperty("_root");
+        const auto restartRoot = std::get_if<nsr::AvmObjectPtr>(&restartRootValue);
+        const auto restartKValue = restartRoot && *restartRoot
+                                       ? (*restartRoot)->get("k")
+                                       : nsr::AvmValue(std::monostate{});
+        const auto restartK = std::get_if<nsr::AvmObjectPtr>(&restartKValue);
+        const auto restartCValue = restartK && *restartK
+                                       ? (*restartK)->get("c")
+                                       : nsr::AvmValue(std::monostate{});
+        const auto restartC = std::get_if<nsr::AvmObjectPtr>(&restartCValue);
+        const auto restartCFrame = restartC && *restartC
+                                       ? (*restartC)->get("currentFrame")
+                                       : nsr::AvmValue(std::monostate{});
+        const auto restartCPlaying = restartC && *restartC
+                                         ? (*restartC)->get("playing")
+                                         : nsr::AvmValue(std::monostate{});
+        check(s.playable && restartK && *restartK && restartC && *restartC &&
+                  nsr::avmNumber(restartCFrame) == 1. && !nsr::avmTruthy(restartCPlaying),
+              "The loop re-placement after an unplace resumed the reused object at its old seek frame instead of fresh-instantiating at frame 1");
+        for (int tick = 0; tick < 1; ++tick)
+            s.advance(0.034);
+        const auto restartCFrame2 = restartC && *restartC
+                                        ? (*restartC)->get("currentFrame")
+                                        : nsr::AvmValue(std::monostate{});
+        const auto restartCPlaying2 = restartC && *restartC
+                                          ? (*restartC)->get("playing")
+                                          : nsr::AvmValue(std::monostate{});
+        check(s.playable && restartC && *restartC &&
+                  nsr::avmNumber(restartCFrame2) == 3. && nsr::avmTruthy(restartCPlaying2),
+              "The fresh instantiation's frame-1 Stop left the clip stopped past its own frame-2 Play");
+        for (int tick = 0; tick < 2; ++tick)
+            s.advance(0.034);
+        const auto restartKValue3 = restartRoot && *restartRoot
+                                        ? (*restartRoot)->get("k")
+                                        : nsr::AvmValue(std::monostate{});
+        const auto restartK3 = std::get_if<nsr::AvmObjectPtr>(&restartKValue3);
+        const auto restartCValue3 = restartK3 && *restartK3
+                                        ? (*restartK3)->get("c")
+                                        : nsr::AvmValue(std::monostate{});
+        const auto restartC3 = std::get_if<nsr::AvmObjectPtr>(&restartCValue3);
+        const auto restartC3Frame = restartC3 && *restartC3
+                                        ? (*restartC3)->get("currentFrame")
+                                        : nsr::AvmValue(std::monostate{});
+        const auto restartC3Playing = restartC3 && *restartC3
+                                          ? (*restartC3)->get("playing")
+                                          : nsr::AvmValue(std::monostate{});
+        check(s.playable && restartC3 && *restartC3 &&
+                  nsr::avmNumber(restartC3Frame) == 1. && !nsr::avmTruthy(restartC3Playing),
+              "The loop's next re-placement resumed the reused object at its old frame instead of a fresh frame-1 instantiation");
         // A placement's matrix composes local-then-parent: the parent's translation is NOT scaled
         // by the child's matrix. leo56's depth-13 child answered 2937.3157 twips against the
         // reference's exact 2939 = 13 + 2926 because the engine multiplied parentWorld * placement

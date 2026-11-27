@@ -2032,6 +2032,55 @@ cf13_root_tags = (tag(39, cf13_c_sprite) + tag(39, cf13_m_sprite) + tag(39, cf13
                   tag(1) + tag(1) + tag(1) + tag(1))
 (out/'avm1-seek-fresh-placement-entry-lose-demo.swf').write_bytes(
     swf(movie(cf13_root_tags, frames=4), version=3))
+# The seeked-placement entry variant, drain leg (cf16, the leo56 `bl/t` shape at step-1 opcode
+# 34 as landed by d73): the container seek re-enters the PLACING frame and the placement pass
+# re-places a child that was REMOVED before the seek -- leo56's `bl` frame 44 RemoveObject2
+# took `t` off the display list, and the container frame 110 seek `bl`->2 re-places it as a
+# fresh instantiation. The reference runs such a fresh frame-1 entry at the END of the seeking
+# sequence (ruffle-d73: `bl.t`'s Stop lands after the `bl/t` seek to frame 3 with the
+# post-seek playhead `target_frame=3`), so `c` sits STOPPED at its seek frame. cf16: root
+# places k; k frame 1 places c (c's frame-1 entry is a Stop); k frame 2 RemoveObject2 takes
+# c off; root frame 3 DoAction seeks k->1 (the re-placement) then k/c->2 (no Play).
+cf16_c_entry1 = bytes([0x07, 0])
+cf16_c_sprite = (u16(96) + u16(3) +
+                 tag(12, cf16_c_entry1) + tag(1) + tag(1) + tag(1) + tag(0))
+cf16_k_sprite = (u16(97) + u16(3) +
+                 tag(26, bytes([0x26]) + u16(1) + u16(96) + matrix(0, 0) + b'c\0') +
+                 tag(1) + tag(28, u16(1)) + tag(1) + tag(1) + tag(0))
+cf16_seek = (avm1_long_action(0x8b, b'k\0') + avm1_long_action(0x81, u16(0)) +
+             bytes([0x06]) +
+             avm1_long_action(0x8b, b'k/c\0') + avm1_long_action(0x81, u16(1)) +
+             bytes([0x00]))
+cf16_root_tags = (tag(39, cf16_c_sprite) + tag(39, cf16_k_sprite) +
+                  tag(26, bytes([0x26]) + u16(1) + u16(97) + matrix(0, 0) + b'k\0') +
+                  tag(1) + tag(1) +
+                  tag(12, cf16_seek) + tag(1))
+(out/'avm1-seek-replacement-after-remove-entry-demo.swf').write_bytes(
+    swf(movie(cf16_root_tags, frames=3), version=3))
+# The fresh-replacement entry restart (cf17): a fresh placement runs its frame-1 entry AT the
+# placement refresh, and a loop's re-placement after an unplace is a FRESH instantiation again
+# -- the reference builds a new object at frame 1 and re-runs the entry Stop, so the goto's
+# explicit-frame mark from the instance that left the display list must not survive onto the
+# replacement (NSR resumed the re-placed `c` at the old seek frame 3, playing, with no Stop;
+# the reference stops it at 1). The container's next-frame seek then moves the stopped fresh
+# instance to the seek frame with Play. Contrast an ALREADY-PLACED re-bind, which runs no
+# entry: leo56's container re-bound `a` (sprite 189) at frame 50 and frame 51 sought it, and
+# `a` sat at frame 1 through the seek. cf17: root places k; k frame 2 places c (c's frame-1
+# entry is a Stop); k frame 3 DoAction seeks c->3 with Play; root loops.
+cf17_c_entry1 = bytes([0x07, 0])
+cf17_c_sprite = (u16(96) + u16(4) +
+                 tag(12, cf17_c_entry1) + tag(1) + tag(1) + tag(1) + tag(1) + tag(0))
+cf17_k_sprite = (u16(97) + u16(3) +
+                 tag(1) +
+                 tag(26, bytes([0x26]) + u16(1) + u16(96) + matrix(0, 0) + b'c\0') + tag(1) +
+                 tag(12, avm1_long_action(0x8b, b'c\0') + avm1_long_action(0x81, u16(2)) +
+                      bytes([0x06])) +
+                 tag(1) + tag(0))
+cf17_root_tags = (tag(39, cf17_c_sprite) + tag(39, cf17_k_sprite) +
+                  tag(26, bytes([0x26]) + u16(1) + u16(97) + matrix(0, 0) + b'k\0') +
+                  tag(1) + tag(1) + tag(1))
+(out/'avm1-fresh-replacement-entry-restart-demo.swf').write_bytes(
+    swf(movie(cf17_root_tags, frames=3), version=3))
 # End-of-movie semantics for PLACED clips stay open: the sweep ledger's 522 `_root.playing`
 # false hits are the ROOT freezing past the end, but a placed clip that froze at its last
 # frame regressed the entry-defer fixture (its loop re-entry is reference behavior), so the
