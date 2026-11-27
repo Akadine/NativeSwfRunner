@@ -6432,6 +6432,30 @@ int main(int argc, char **argv) {
         check(s.playable && stopK && *stopK &&
                   nsr::avmNumber(stopKFrame2) == 3. && !nsr::avmTruthy(stopKPlaying2),
               "The root's loop re-bound unfroze the stopped clip (the freeze survives the loop while the root keeps advancing)");
+        // The fresh-instantiation subtree canon (cf19): a clip instantiated MID-movie enters
+        // at frame 1 -- `post_instantiation` adds the clip's FRAME-1 children during its
+        // instantiation, so the frame-1 sprite takes the next `instanceN` and joins the list
+        // BEFORE the late sprite placed deeper in the container's timeline. leo56's depth-71
+        // numbering shift reads off this rule: the reference numbered the container's frame-1
+        // button 61 `instance4` at the instantiation, while a walk landing on the parent's
+        // tick numbered the frame-142 button 195 first and pushed 61 to `instance16`.
+        s.open(dir + "/avm1-fresh-instantiation-subtree-numbering-demo.swf");
+        // The runtime Session steps two Player frames per 0.034s advance, so ONE advance
+        // lands on the container's frame-1 entry (root frame 3, container frame 1) where the
+        // frame-1 sprite is on the playhead and the late sprite is not yet numbered.
+        for (int tick = 0; tick < 1; ++tick)
+            s.advance(0.034);
+        const auto freshNamingState = s.debugScalarState();
+        check(freshNamingState.value(QStringLiteral("avm1.clip._root.instance1#1.characterId")).toDouble() == 92. &&
+                  freshNamingState.value(QStringLiteral("avm1.clip._root.instance1#1.currentFrame")).toDouble() == 1. &&
+                  freshNamingState.value(QStringLiteral("avm1.clip._root.instance1#1.instance2#1.characterId")).toDouble() == 93.,
+              "A mid-movie instantiation fast-forwarded the container past its frame-1 entry");
+        for (int tick = 0; tick < 4; ++tick)
+            s.advance(0.034);
+        const auto freshLateState = s.debugScalarState();
+        check(freshLateState.value(QStringLiteral("avm1.clip._root.instance1#1.instance3#2.characterId")).toDouble() == 94. &&
+                  freshLateState.value(QStringLiteral("avm1.clip._root.instance1#1.currentFrame")).toDouble() == 4.,
+              "The late sprite took the frame-1 sprite's number instead of the next one in add order");
         // A placement's matrix composes local-then-parent: the parent's translation is NOT scaled
         // by the child's matrix. leo56's depth-13 child answered 2937.3157 twips against the
         // reference's exact 2939 = 13 + 2926 because the engine multiplied parentWorld * placement

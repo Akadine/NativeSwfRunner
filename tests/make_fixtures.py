@@ -2098,6 +2098,33 @@ cf18_root_tags = (tag(39, cf18_k_sprite) +
                   tag(1) + tag(1) + tag(1))
 (out/'avm1-stop-ends-frame-action-demo.swf').write_bytes(
     swf(movie(cf18_root_tags, frames=3), version=3))
+# The fresh-instantiation subtree numbering walks the INSTANTIATED frame, not the parent's
+# tick (cf19, the leo56 depth-71 numbering rung): leo56's container 234 re-instantiated at
+# root frame 197 and NSR's `numberPlacedSubtree` walked 234's frame 196 -- numbering the
+# frame-142 button 195 `instance4` before the frame-1 button 61 took `instance16` -- while
+# the reference adds a clip's frame-1 children DURING its instantiation (`post_instantiation`
+# numbers at add time), so 61 is `instance4` and 195 never joins the list because 234 froze
+# at 111. The fixture enters the container at root frame 3, so a parent-tick walk lands on
+# the container's frame 3 and numbers the late sprite before the frame-1 sprite; the
+# reference numbers the frame-1 sprite first.
+cf19_s1_sprite = (u16(93) + u16(1) +
+                  tag(26, bytes([6]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) + tag(0))
+cf19_s2_sprite = (u16(94) + u16(1) +
+                  tag(26, bytes([6]) + u16(1) + u16(2) + matrix(0, 0)) + tag(1) + tag(0))
+cf19_c_sprite = (u16(92) + u16(6) +
+                 tag(26, bytes([6]) + u16(1) + u16(93) + matrix(0, 0)) + tag(1) +
+                 tag(28, u16(1)) + tag(1) +
+                 tag(26, bytes([6]) + u16(2) + u16(94) + matrix(0, 0)) + tag(1) +
+                 tag(1) + tag(1) + tag(1) + tag(0))
+cf19_root_tags = (tag(9, bytes([0, 0, 0])) +
+                  tag(32, square(blue=235, shape_id=1)) +
+                  tag(32, square(red=240, green=40, blue=40, shape_id=2)) +
+                  tag(39, cf19_s1_sprite) + tag(39, cf19_s2_sprite) + tag(39, cf19_c_sprite) +
+                  tag(12, bytes([0x06])) + tag(1) + tag(1) +
+                  tag(26, bytes([6]) + u16(1) + u16(92) + matrix(2000, 2000)) +
+                  tag(1) + tag(1) + tag(1))
+(out/'avm1-fresh-instantiation-subtree-numbering-demo.swf').write_bytes(
+    swf(movie(cf19_root_tags, frames=5), version=3))
 # End-of-movie semantics for PLACED clips stay open: the sweep ledger's 522 `_root.playing`
 # false hits are the ROOT freezing past the end, but a placed clip that froze at its last
 # frame regressed the entry-defer fixture (its loop re-entry is reference behavior), so the
