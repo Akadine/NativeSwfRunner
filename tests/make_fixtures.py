@@ -2125,6 +2125,21 @@ cf19_root_tags = (tag(9, bytes([0, 0, 0])) +
                   tag(1) + tag(1) + tag(1))
 (out/'avm1-fresh-instantiation-subtree-numbering-demo.swf').write_bytes(
     swf(movie(cf19_root_tags, frames=5), version=3))
+# The bounds-union quantization rung (cf20, the leo56 float-noise pairs): the reference's
+# node bounds union for a CLIP maps each child corner through its placement matrix in
+# integer Twips, so a 40 px box scaled by 57044/65536 answers 34.8 px (696 twips), not the
+# float accumulation's 34.799999...; leo56's `a.width` 57.92687606811524 against the
+# reference's 57.95 and `_root.height` 789.05 against 789.1 read off this grid.
+cf20_c_sprite = (u16(92) + u16(2) +
+                 tag(26, bytes([6]) + u16(1) + u16(1) + matrix_scale(57044, 57044, 0, 0)) + tag(1) +
+                 tag(1) + tag(0))
+cf20_root_tags = (tag(9, bytes([0, 0, 0])) +
+                  tag(32, square(blue=235, shape_id=1)) +
+                  tag(39, cf20_c_sprite) +
+                  tag(26, bytes([6]) + u16(1) + u16(92) + matrix(0, 0)) +
+                  tag(12, bytes([0x06])) + tag(1) + tag(1))
+(out/'avm1-bounds-union-twip-quantization-demo.swf').write_bytes(
+    swf(movie(cf20_root_tags, frames=3), version=3))
 # End-of-movie semantics for PLACED clips stay open: the sweep ledger's 522 `_root.playing`
 # false hits are the ROOT freezing past the end, but a placed clip that froze at its last
 # frame regressed the entry-defer fixture (its loop re-entry is reference behavior), so the

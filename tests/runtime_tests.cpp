@@ -6456,6 +6456,17 @@ int main(int argc, char **argv) {
         check(freshLateState.value(QStringLiteral("avm1.clip._root.instance1#1.instance3#2.characterId")).toDouble() == 94. &&
                   freshLateState.value(QStringLiteral("avm1.clip._root.instance1#1.currentFrame")).toDouble() == 4.,
               "The late sprite took the frame-1 sprite's number instead of the next one in add order");
+        // The clip bounds pair unions in integer Twips (cf20): a 40 px box placed with a=d=
+        // 57044/65536 maps to 696.3379 twips, and the reference's node-bounds grid answers
+        // 34.8 px, not the float accumulation's 34.81689453125 (leo56's `a.width` 57.92687606811524
+        // against its 57.95; `_root.height` 789.05 against 789.1 is the same grid one level up).
+        s.open(dir + "/avm1-bounds-union-twip-quantization-demo.swf");
+        for (int tick = 0; tick < 1; ++tick)
+            s.advance(0.034);
+        const auto quantizedState = s.debugScalarState();
+        check(quantizedState.value(QStringLiteral("avm1.clip._root.instance1#1.width")).toDouble() == 34.8 &&
+                  quantizedState.value(QStringLiteral("avm1.clip._root.instance1#1.height")).toDouble() == 34.8,
+              "The clip bounds pair kept the float accumulation instead of the twip grid");
         // A placement's matrix composes local-then-parent: the parent's translation is NOT scaled
         // by the child's matrix. leo56's depth-13 child answered 2937.3157 twips against the
         // reference's exact 2939 = 13 + 2926 because the engine multiplied parentWorld * placement

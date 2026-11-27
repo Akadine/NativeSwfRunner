@@ -327,9 +327,20 @@ QRectF Movie::characterBounds(uint16_t id, uint64_t tick) const {
             const auto child = boundsFor(placement.id,
                                          frameTick >= placement.birth ? frameTick - placement.birth : 0,
                                          depth + 1);
-            if (!child.isEmpty())
-                result = result.isEmpty() ? placement.matrix.mapRect(child)
-                                         : result.united(placement.matrix.mapRect(child));
+            if (child.isEmpty())
+                continue;
+            // The reference unions node bounds in integer Twips: each mapped corner lands on
+            // the twip grid BEFORE the union, so a 40 px box scaled by 57044/65536 answers
+            // 34.8 px (696 twips), not the float accumulation's 34.81689453125 (leo56's
+            // `a.width` 57.92687606811524 against the reference's 57.95; cf20
+            // `avm1-bounds-union-twip-quantization-demo.swf` pins the pair).
+            const auto mapped = placement.matrix.mapRect(child);
+            const auto left = std::llround(mapped.x() * 20.);
+            const auto top = std::llround(mapped.y() * 20.);
+            const auto right = std::llround((mapped.x() + mapped.width()) * 20.);
+            const auto bottom = std::llround((mapped.y() + mapped.height()) * 20.);
+            const QRectF quantized(left / 20., top / 20., (right - left) / 20., (bottom - top) / 20.);
+            result = result.isEmpty() ? quantized : result.united(quantized);
         }
         return result;
     };
