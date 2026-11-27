@@ -2558,78 +2558,106 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         // translation is Twips-rounded at every level, and a container
         // contributes its children's mapped AABBs, not its own static
         // character box.
-        std::function<void(const AvmObjectPtr &, const FixedMatrix &)> collectBounds =
-            [&](const AvmObjectPtr &parent, const FixedMatrix &chain) {
+        auto localMatrix = [](const AvmObjectPtr &child) {
+            FixedMatrix local{};
+            if (child->contains("__matrixA")) {
+                local.a = std::int32_t(avmNumber(child->get("__matrixA")));
+                local.b = std::int32_t(avmNumber(child->get("__matrixB")));
+                local.c = std::int32_t(avmNumber(child->get("__matrixC")));
+                local.d = std::int32_t(avmNumber(child->get("__matrixD")));
+                local.tx = std::int32_t(avmNumber(child->get("__matrixTx")));
+                local.ty = std::int32_t(avmNumber(child->get("__matrixTy")));
+            } else {
+                const auto sx = avmNumber(child->get("scaleX"));
+                const auto sy = avmNumber(child->get("scaleY"));
+                const auto radians = avmNumber(child->get("rotation")) *
+                                     std::numbers::pi / 180.;
+                const auto c = std::cos(radians);
+                const auto s = std::sin(radians);
+                // Script-set transforms decompose into x/y/scale/rotation props;
+                // translations stay Fixed16 twips so sub-twip fractions survive.
+                local = FixedMatrix{FixedMatrix::fromFloat(c * sx),
+                                    FixedMatrix::fromFloat(s * sx),
+                                    FixedMatrix::fromFloat(-s * sy),
+                                    FixedMatrix::fromFloat(c * sy),
+                                    std::int32_t(std::llround(avmNumber(child->get("x")) * 20. * 65536.)),
+                                    std::int32_t(std::llround(avmNumber(child->get("y")) * 20. * 65536.))};
+            }
+            return local;
+        };
+        struct BoundsAcc { qint64 minX = 0; qint64 minY = 0; qint64 maxX = 0; qint64 maxY = 0; bool set = false; };
+        std::function<void(const AvmObjectPtr &, const FixedMatrix &, BoundsAcc &, unsigned)> walk =
+            [&](const AvmObjectPtr &parent, const FixedMatrix &chain, BoundsAcc &acc, unsigned depth) {
+                const auto characterId = uint16_t(std::clamp(
+                    avmNumber(parent->get("characterId")), 0., 65535.));
+                const auto currentFrame = std::max(1., avmNumber(parent->get("currentFrame")));
+                const auto bounds = movie->characterBounds(
+                    characterId, uint64_t(currentFrame - 1.));
+                if (!bounds.isEmpty()) {
+                    for (const auto &corner :
+                         QVector<QPointF>{QPointF(bounds.left(), bounds.top()),
+                                          QPointF(bounds.right(), bounds.top()),
+                                          QPointF(bounds.left(), bounds.bottom()),
+                                          QPointF(bounds.right(), bounds.bottom())}) {
+                        const auto mappedX = qint64(chain.mapX(
+                            std::int32_t(std::llround(corner.x() * 20. * 65536.)),
+                            std::int32_t(std::llround(corner.y() * 20. * 65536.))));
+                        const auto mappedY = qint64(chain.mapY(
+                            std::int32_t(std::llround(corner.x() * 20. * 65536.)),
+                            std::int32_t(std::llround(corner.y() * 20. * 65536.))));
+                        if (!acc.set) {
+                            acc.minX = acc.maxX = mappedX;
+                            acc.minY = acc.maxY = mappedY;
+                            acc.set = true;
+                        } else {
+                            acc.minX = std::min(acc.minX, mappedX);
+                            acc.maxX = std::max(acc.maxX, mappedX);
+                            acc.minY = std::min(acc.minY, mappedY);
+                            acc.maxY = std::max(acc.maxY, mappedY);
+                        }
+                    }
+                }
+                if (depth >= 32)
+                    return;
                 for (size_t i = 0; i < parent->childCount(); ++i) {
                     const auto child = parent->childAt(i);
                     if (!child || !avmTruthy(child->get("__timelinePlaced")))
                         continue;
-                    FixedMatrix local{};
-                    if (child->contains("__matrixA")) {
-                        local.a = std::int32_t(avmNumber(child->get("__matrixA")));
-                        local.b = std::int32_t(avmNumber(child->get("__matrixB")));
-                        local.c = std::int32_t(avmNumber(child->get("__matrixC")));
-                        local.d = std::int32_t(avmNumber(child->get("__matrixD")));
-                        local.tx = std::int32_t(avmNumber(child->get("__matrixTx")));
-                        local.ty = std::int32_t(avmNumber(child->get("__matrixTy")));
-                    } else {
-                        const auto sx = avmNumber(child->get("scaleX"));
-                        const auto sy = avmNumber(child->get("scaleY"));
-                        const auto radians = avmNumber(child->get("rotation")) *
-                                             std::numbers::pi / 180.;
-                        const auto c = std::cos(radians);
-                        const auto s = std::sin(radians);
-                        // Script-set transforms decompose into x/y/scale/rotation
-                        // props; translations stay Fixed16 twips so sub-twip
-                        // fractions survive the composition chain.
-                        local = FixedMatrix{FixedMatrix::fromFloat(c * sx),
-                                           FixedMatrix::fromFloat(s * sx),
-                                           FixedMatrix::fromFloat(-s * sy),
-                                           FixedMatrix::fromFloat(c * sy),
-                                           std::int32_t(std::llround(avmNumber(child->get("x")) * 20. * 65536.)),
-                                           std::int32_t(std::llround(avmNumber(child->get("y")) * 20. * 65536.))};
-                    }
-                    const auto composed = chain.mul(local);
-                    const auto characterId = uint16_t(std::clamp(
-                        avmNumber(child->get("characterId")), 0., 65535.));
-                    const auto currentFrame = std::max(1., avmNumber(child->get("currentFrame")));
-                    const auto bounds = movie->characterBounds(
-                        characterId, uint64_t(currentFrame - 1.));
-                    if (!bounds.isEmpty()) {
-                        for (const auto &corner :
-                             QVector<QPointF>{QPointF(bounds.left(), bounds.top()),
-                                              QPointF(bounds.right(), bounds.top()),
-                                              QPointF(bounds.left(), bounds.bottom()),
-                                              QPointF(bounds.right(), bounds.bottom())}) {
-                            const auto cornerX = std::int32_t(std::llround(corner.x() * 20. * 65536.));
-                            const auto cornerY = std::int32_t(std::llround(corner.y() * 20. * 65536.));
-                            const auto mappedX = qint64(composed.mapX(cornerX, cornerY));
-                            const auto mappedY = qint64(composed.mapY(cornerX, cornerY));
-                            if (!stageSet) {
-                                minX = maxX = mappedX;
-                                minY = maxY = mappedY;
-                                stageSet = true;
-                            } else {
-                                minX = std::min(minX, mappedX);
-                                maxX = std::max(maxX, mappedX);
-                                minY = std::min(minY, mappedY);
-                                maxY = std::max(maxY, mappedY);
-                            }
-                        }
-                    }
-                    collectBounds(child, composed);
+                    walk(child, chain.mul(localMatrix(child)), acc, depth + 1);
                 }
             };
-        collectBounds(rootObject, FixedMatrix{});
-        rootObject->set("width", stageSet ? double(maxX - minX) / 65536. / 20. : 0.);
-        rootObject->set("height", stageSet ? double(maxY - minY) / 65536. / 20. : 0.);
+        BoundsAcc stage;
+        walk(rootObject, FixedMatrix{}, stage, 0);
+        rootObject->set("width", stage.set ? double(stage.maxX - stage.minX) / 65536. / 20. : 0.);
+        rootObject->set("height", stage.set ? double(stage.maxY - stage.minY) / 65536. / 20. : 0.);
+        // The reference's `width`/`height` getters answer local_bounds — bounds_with_transform
+        // of the node's OWN matrix — recomputed from the CURRENT display list every frame, so a
+        // container's pair covers its placed children (leo56's `bl.t` answers 31.9 px of child
+        // content where the static frame-0 character box answered 0).
+        std::function<void(const AvmObjectPtr &, unsigned)> stampInstanceBounds =
+            [&](const AvmObjectPtr &parent, unsigned depth) {
+                if (depth >= 32)
+                    return;
+                for (size_t i = 0; i < parent->childCount(); ++i) {
+                    const auto child = parent->childAt(i);
+                    if (!child || !avmTruthy(child->get("__timelinePlaced")) ||
+                        !child->contains("__timelineOwner"))
+                        continue;
+                    BoundsAcc acc;
+                    walk(child, localMatrix(child), acc, 0);
+                    child->set("width", acc.set ? double(acc.maxX - acc.minX) / 65536. / 20. : 0.);
+                    child->set("height", acc.set ? double(acc.maxY - acc.minY) / 65536. / 20. : 0.);
+                    stampInstanceBounds(child, depth + 1);
+                }
+            };
+        stampInstanceBounds(rootObject, 0);
         if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
             Logger::global().scoped("session.timeline").debug(
-                "root bounds twips=" + std::to_string(minX) + "," +
-                std::to_string(minY) + "," +
-                std::to_string(maxX - minX) + "," +
-                std::to_string(maxY - minY) +
-                " set=" + std::to_string(stageSet) +
+                "root bounds twips=" + std::to_string(stage.minX) + "," +
+                std::to_string(stage.minY) + "," +
+                std::to_string(stage.maxX - stage.minX) + "," +
+                std::to_string(stage.maxY - stage.minY) +
+                " set=" + std::to_string(stage.set) +
                 " children=" + std::to_string(rootObject->childCount()));
     }
     if (!movie->timeline.frames.empty() && !avm2Runtimes.empty())
