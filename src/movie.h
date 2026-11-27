@@ -20,6 +20,49 @@
 #include <memory>
 #include <optional>
 namespace nsr {
+/// SWF 16.16 fixed-point matrix with integer-Twips translation, mirroring the
+/// file's matrix fields and the reference's bounds chain: `fromFloat` truncates
+/// (Rust's `as i32`), products shift arithmetically (floor), and composition
+/// keeps the translation integral at EVERY level, so bounds round per level
+/// instead of once through a float-composed matrix.
+struct FixedMatrix {
+    std::int32_t a = 65536;
+    std::int32_t b = 0;
+    std::int32_t c = 0;
+    std::int32_t d = 65536;
+    std::int32_t tx = 0;
+    std::int32_t ty = 0;
+
+    static std::int32_t fromFloat(double value) {
+        const auto scaled = value * 65536.;
+        if (scaled >= 2147483647.)
+            return 2147483647;
+        if (scaled <= -2147483648.)
+            return -2147483647 - 1;
+        return std::int32_t(scaled);
+    }
+    static std::int64_t mulInt(std::int32_t fixed, std::int32_t integer) {
+        return (std::int64_t(fixed) * integer) >> 16;
+    }
+    static std::int32_t fixedMul(std::int32_t left, std::int32_t right) {
+        return std::int32_t((std::int64_t(left) * right) >> 16);
+    }
+    FixedMatrix mul(const FixedMatrix &rhs) const {
+        return FixedMatrix{
+            fixedMul(a, rhs.a) + fixedMul(c, rhs.b),
+            fixedMul(b, rhs.a) + fixedMul(d, rhs.b),
+            fixedMul(a, rhs.c) + fixedMul(c, rhs.d),
+            fixedMul(b, rhs.c) + fixedMul(d, rhs.d),
+            std::int32_t(mulInt(a, rhs.tx) + mulInt(c, rhs.ty) + tx),
+            std::int32_t(mulInt(b, rhs.tx) + mulInt(d, rhs.ty) + ty)};
+    }
+    std::int32_t mapX(std::int32_t x, std::int32_t y) const {
+        return std::int32_t(mulInt(a, x) + mulInt(c, y) + tx);
+    }
+    std::int32_t mapY(std::int32_t x, std::int32_t y) const {
+        return std::int32_t(mulInt(b, x) + mulInt(d, y) + ty);
+    }
+};
 struct Fill {
     QBrush brush;
     uint16_t bitmap = 0;
