@@ -1362,11 +1362,27 @@ QJsonObject Session::debugScalarState() const {
             // The reference's display-object transform lives in integer Twips, so its debug
             // walk answers a twip-grid position even when the AVM side set a float (leo56's
             // `bl.x` 316.84999999999997 against the reference's 316.85, `@13.x` 146.95000000000002
-            // against 146.95); snap the pair to the grid at the emission.
+            // against 146.95); snap the pair to the grid at the emission. The scale/rotation
+            // triple instead decomposes the node's LOCAL matrix while x/y stay global, so a
+            // chain of distinct per-level scales answers each level's own placement scale
+            // (leo56's `a#45.@1` scale 1.0 against the accumulated 1.16595458984375 = 76417/65536).
+            const auto localKey = [](const QString &field) {
+                if (field == QStringLiteral("scaleX"))
+                    return QStringLiteral("__timelineLocalScaleX");
+                if (field == QStringLiteral("scaleY"))
+                    return QStringLiteral("__timelineLocalScaleY");
+                if (field == QStringLiteral("rotation"))
+                    return QStringLiteral("__timelineLocalRotation");
+                return QString();
+            };
             const auto value = state.value(field);
+            const auto localName = localKey(field);
             if ((field == QStringLiteral("x") || field == QStringLiteral("y")) &&
                 value.type() == QJsonValue::Double)
                 result.insert(prefix + field, std::llround(value.toDouble() * 20.) / 20.);
+            else if (!localName.isEmpty() && state.contains(localName) &&
+                     state.value(localName).type() == QJsonValue::Double)
+                result.insert(prefix + field, state.value(localName));
             else
                 result.insert(prefix + field, value);
         }
@@ -1449,7 +1465,9 @@ QJsonObject Session::debugScalarState() const {
         const auto path = avmString(instance->get("__timelineTargetPath"));
         const auto uniquePath = avmString(instance->get("__timelineUniquePath"));
         const auto depthField = key.section(QLatin1Char('/'), -1).section(QLatin1Char(':'), 0, 0);
-        const auto state = instance->debugScalarState(64);
+        // The local scale/rotation triple rides in the property dump, so the cap has to
+        // cover the instance's whole internal `__timeline*` set, not just the canon fields.
+        const auto state = instance->debugScalarState(256);
         const auto uniquePrefix = QStringLiteral("avm1.clip.") +
                                   (uniquePath.isEmpty() ? path + QLatin1Char('#') + depthField
                                                         : uniquePath) + QLatin1Char('.');
@@ -2238,6 +2256,22 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                     (renderOverride.visible.value_or(placement.visible));
                     child->set("__timelineWorldX", world.dx());
                     child->set("__timelineWorldY", world.dy());
+                    // The reference's debug worker decomposes the node's LOCAL matrix for the
+                    // scale/rotation triple while x/y come from the global matrix, so a chain of
+                    // distinct per-level scales answers each level's own placement scale, not the
+                    // accumulated product (leo56's `a#45.@1` scale 1.0 against NSR's accumulated
+                    // 1.16595458984375 = 76417/65536). Keep the authored local triple beside the
+                    // world pair; a script override already converted to local above.
+                    const QTransform localMatrix = renderOverride.matrix
+                                                       ? *renderOverride.matrix
+                                                       : placement.matrix;
+                    child->set("__timelineLocalScaleX",
+                               std::hypot(localMatrix.m11(), localMatrix.m12()));
+                    child->set("__timelineLocalScaleY",
+                               std::hypot(localMatrix.m21(), localMatrix.m22()));
+                    child->set("__timelineLocalRotation",
+                               std::atan2(localMatrix.m12(), localMatrix.m11()) * 180. /
+                                   std::numbers::pi);
                     if (!wantedName.isEmpty())
                         parent->set(wantedName, child);
                     // A navigation refresh re-binds the display list at the destination

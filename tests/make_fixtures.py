@@ -2159,6 +2159,25 @@ cf21_root_tags = (tag(9, bytes([0, 0, 0])) +
                   tag(12, bytes([0x06])) + tag(1) + tag(1))
 (out/'avm1-debug-position-twip-grid-demo.swf').write_bytes(
     swf(movie(cf21_root_tags, frames=2), version=3))
+# The debug scale pair is the instance's OWN placement scale, not the accumulated chain (cf22):
+# the reference's debug worker decomposes the node's LOCAL matrix for scale/rotation while x/y
+# come from the global matrix, so a chain of distinct per-level scales answers each level's own
+# placement scale (0.87042236328125 / 0.5 / 0.7), not the float accumulation's 0.8704 / 0.4352 /
+# 0.3046 (leo56's `a#45.@1` scale 1.0 against NSR's accumulated 1.16595458984375 = 76417/65536).
+cf22_inner_sprite = (u16(90) + u16(1) + tag(1) + tag(0))
+cf22_mid_sprite = (u16(91) + u16(1) +
+                   tag(26, bytes([0x06]) + u16(1) + u16(90) + matrix_scale(45876, 45876, 0, 0)) +
+                   tag(1) + tag(0))
+cf22_c_sprite = (u16(92) + u16(1) +
+                 tag(26, bytes([0x06]) + u16(1) + u16(91) + matrix_scale(32768, 32768, 0, 0)) +
+                 tag(1) + tag(0))
+cf22_root_tags = (tag(9, bytes([0, 0, 0])) +
+                  tag(32, square(blue=235, shape_id=1)) +
+                  tag(39, cf22_inner_sprite) + tag(39, cf22_mid_sprite) + tag(39, cf22_c_sprite) +
+                  tag(26, bytes([0x06]) + u16(1) + u16(92) + matrix_scale(57044, 57044, 0, 0)) +
+                  tag(12, bytes([0x06])) + tag(1) + tag(1))
+(out/'avm1-debug-placement-local-scale-demo.swf').write_bytes(
+    swf(movie(cf22_root_tags, frames=2), version=3))
 # End-of-movie semantics for PLACED clips stay open: the sweep ledger's 522 `_root.playing`
 # false hits are the ROOT freezing past the end, but a placed clip that froze at its last
 # frame regressed the entry-defer fixture (its loop re-entry is reference behavior), so the

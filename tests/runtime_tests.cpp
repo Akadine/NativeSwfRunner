@@ -6480,6 +6480,19 @@ int main(int argc, char **argv) {
                   positionGridState.value(QStringLiteral("avm1.clip._root.instance1#1.instance2#1.instance3#1.x")).toDouble() == 34.15 &&
                   positionGridState.value(QStringLiteral("avm1.clip._root.instance1#1.instance2#1.instance3#1.y")).toDouble() == 34.15,
               "The debug position pair kept the float accumulation instead of the twip grid");
+        // The debug scale triple decomposes the node's LOCAL matrix while x/y stay global (cf22):
+        // a chain of distinct per-level placement scales answers 0.87042236328125 / 0.5 /
+        // 0.70001220703125, not the accumulated product's 0.8704 / 0.4352 / 0.3046 (leo56's
+        // `a#45.@1` scale 1.0 against NSR's accumulated 1.16595458984375 = 76417/65536).
+        s.open(dir + "/avm1-debug-placement-local-scale-demo.swf");
+        for (int tick = 0; tick < 1; ++tick)
+            s.advance(0.034);
+        const auto localScaleState = s.debugScalarState();
+        check(localScaleState.value(QStringLiteral("avm1.clip._root.instance1#1.scaleX")).toDouble() == 0.87042236328125 &&
+                  localScaleState.value(QStringLiteral("avm1.clip._root.instance1#1.instance2#1.scaleX")).toDouble() == 0.5 &&
+                  localScaleState.value(QStringLiteral("avm1.clip._root.instance1#1.instance2#1.instance3#1.scaleX")).toDouble() == 0.70001220703125 &&
+                  localScaleState.value(QStringLiteral("avm1.clip._root.instance1#1.instance2#1.instance3#1.scaleY")).toDouble() == 0.70001220703125,
+              "The debug scale triple kept the accumulated chain instead of the local placement scale");
         // A placement's matrix composes local-then-parent: the parent's translation is NOT scaled
         // by the child's matrix. leo56's depth-13 child answered 2937.3157 twips against the
         // reference's exact 2939 = 13 + 2926 because the engine multiplied parentWorld * placement
