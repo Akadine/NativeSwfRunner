@@ -309,39 +309,17 @@ QRectF Movie::characterBounds(uint16_t id, uint64_t tick) const {
         [&](uint16_t character, uint64_t frameTick, unsigned depth) -> QRectF {
         if (!character || depth > 32)
             return {};
-        if (const auto shape = shapes.constFind(character); shape != shapes.cend())
-            return shape->bounds;
-        if (const auto image = images.constFind(character); image != images.cend())
-            return QRectF(0, 0, image->width(), image->height());
-        if (const auto text = editableTextBounds.constFind(character);
-            text != editableTextBounds.cend())
-            return text.value();
-        const auto sprite = sprites.constFind(character);
-        if (sprite == sprites.cend() || sprite->frames.empty())
-            return {};
-        const auto frame = size_t(frameTick % sprite->frames.size());
-        QRectF result;
-        for (const auto &placement : sprite->frames[frame]) {
-            if (!placement.visible || !placement.id)
-                continue;
-            const auto child = boundsFor(placement.id,
-                                         frameTick >= placement.birth ? frameTick - placement.birth : 0,
-                                         depth + 1);
-            if (child.isEmpty())
-                continue;
-            // The reference unions node bounds in integer Twips and maps each corner through
-            // the render matrix, which rounds the COMBINED f32 product to Twips with the
-            // IEEE ties-to-even rule (`round_to_i32`, Flash's own rounding) before adding the
-            // Twips translation — not a per-product floor and not a ties-away round of the
-            // double accumulation (leo56's `a.width` 57.95 px against the ties-away round's
-            // 57.92687606811524 and the per-product floor's 57.9; cf20
-            // `avm1-bounds-union-twip-quantization-demo.swf` pins the pair).
-            const float rawA = float(std::llround(placement.matrix.m11() * 65536.)) / 65536.f;
-            const float rawB = float(std::llround(placement.matrix.m12() * 65536.)) / 65536.f;
-            const float rawC = float(std::llround(placement.matrix.m21() * 65536.)) / 65536.f;
-            const float rawD = float(std::llround(placement.matrix.m22() * 65536.)) / 65536.f;
-            const qint64 rawTx = std::llround(placement.matrix.dx() * 20.);
-            const qint64 rawTy = std::llround(placement.matrix.dy() * 20.);
+        // Map a child rect through a placement matrix the way the reference unions
+        // bounds: corners quantized to the integer-Twips grid, the combined f32
+        // product rounded ties-to-even (`round_to_i32`), the Twips translation added
+        // after (cf20 pins the pair).
+        const auto mapThrough = [](const QTransform &matrix, const QRectF &child) {
+            const float rawA = float(std::llround(matrix.m11() * 65536.)) / 65536.f;
+            const float rawB = float(std::llround(matrix.m12() * 65536.)) / 65536.f;
+            const float rawC = float(std::llround(matrix.m21() * 65536.)) / 65536.f;
+            const float rawD = float(std::llround(matrix.m22() * 65536.)) / 65536.f;
+            const qint64 rawTx = std::llround(matrix.dx() * 20.);
+            const qint64 rawTy = std::llround(matrix.dy() * 20.);
             const qint64 cornerX[4] = {std::llround(child.x() * 20.),
                                        std::llround((child.x() + child.width()) * 20.),
                                        std::llround(child.x() * 20.),
@@ -371,8 +349,44 @@ QRectF Movie::characterBounds(uint16_t id, uint64_t tick) const {
                     maxY = std::max(maxY, mappedY);
                 }
             }
-            const QRectF quantized(minX / 20., minY / 20., (maxX - minX) / 20., (maxY - minY) / 20.);
-            result = result.isEmpty() ? quantized : result.united(quantized);
+            return QRectF(minX / 20., minY / 20., (maxX - minX) / 20., (maxY - minY) / 20.);
+        };
+        if (const auto shape = shapes.constFind(character); shape != shapes.cend())
+            return shape->bounds;
+        if (const auto image = images.constFind(character); image != images.cend())
+            return QRectF(0, 0, image->width(), image->height());
+        if (const auto text = editableTextBounds.constFind(character);
+            text != editableTextBounds.cend())
+            return text.value();
+        // Buttons stay nameless in this walk: the reference's button `local_bounds`
+        // folds its CURRENT visual-state children (not the HIT_TEST records — that
+        // fold feeds `hit_bounds`/highlight only), so leo56's `t#2.@1` answers the
+        // visual child's 41.2/31.9 while `instance11#79` answers 0 with no visible
+        // children (d87 over-fire: hit records unioned 317.95 where the reference
+        // shows nothing). The live visual state is not reachable from this static
+        // walk; the button-child bounds leg stays open.
+        const auto sprite = sprites.constFind(character);
+        if (sprite == sprites.cend() || sprite->frames.empty())
+            return {};
+        const auto frame = size_t(frameTick % sprite->frames.size());
+        QRectF result;
+        for (const auto &placement : sprite->frames[frame]) {
+            if (!placement.visible || !placement.id)
+                continue;
+            const auto child = boundsFor(placement.id,
+                                         frameTick >= placement.birth ? frameTick - placement.birth : 0,
+                                         depth + 1);
+            if (child.isEmpty())
+                continue;
+            // The reference unions node bounds in integer Twips and maps each corner through
+            // the render matrix, which rounds the COMBINED f32 product to Twips with the
+            // IEEE ties-to-even rule (`round_to_i32`, Flash's own rounding) before adding the
+            // Twips translation — not a per-product floor and not a ties-away round of the
+            // double accumulation (leo56's `a.width` 57.95 px against the ties-away round's
+            // 57.92687606811524 and the per-product floor's 57.9; cf20
+            // `avm1-bounds-union-twip-quantization-demo.swf` pins the pair).
+            result = result.isEmpty() ? mapThrough(placement.matrix, child)
+                                      : result.united(mapThrough(placement.matrix, child));
         }
         return result;
     };
