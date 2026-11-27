@@ -228,9 +228,13 @@ inline void initializeTimelineProperties(const AvmObjectPtr &instance,
     const auto scaleX = std::hypot(matrix.m11(), matrix.m12());
     const auto scaleY = std::hypot(matrix.m21(), matrix.m22());
     const auto rotation = std::atan2(matrix.m12(), matrix.m11()) * 180. / std::numbers::pi;
+    // The reference keeps display-object positions in integer Twips, so a placement chain
+    // answers an exact twip grid value; NSR's float px accumulation lands a hair off it
+    // (leo56's `bl.x` 316.84999999999997 against the reference's 316.85, `@13.x` 146.95000000000002
+    // against 146.95), so snap the pair to the twip grid at the property write.
     for (const auto &[name, value] :
-         {std::pair<QString, double>{QStringLiteral("x"), matrix.dx()},
-          {QStringLiteral("y"), matrix.dy()}, {QStringLiteral("scaleX"), scaleX},
+         {std::pair<QString, double>{QStringLiteral("x"), std::llround(matrix.dx() * 20.) / 20.},
+          {QStringLiteral("y"), std::llround(matrix.dy() * 20.) / 20.}, {QStringLiteral("scaleX"), scaleX},
           {QStringLiteral("scaleY"), scaleY}, {QStringLiteral("rotation"), rotation},
           {QStringLiteral("alpha"), alpha}}) {
         instance->set(name, value);

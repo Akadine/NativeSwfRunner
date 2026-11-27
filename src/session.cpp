@@ -1356,9 +1356,20 @@ QJsonObject Session::debugScalarState() const {
             QStringLiteral("alpha"), QStringLiteral("characterId"),
             QStringLiteral("visible"), QStringLiteral("x"), QStringLiteral("y"),
             QStringLiteral("scaleX"), QStringLiteral("scaleY"), QStringLiteral("rotation")};
-        for (const auto &field : displayFields)
-            if (state.contains(field))
-                result.insert(prefix + field, state.value(field));
+        for (const auto &field : displayFields) {
+            if (!state.contains(field))
+                continue;
+            // The reference's display-object transform lives in integer Twips, so its debug
+            // walk answers a twip-grid position even when the AVM side set a float (leo56's
+            // `bl.x` 316.84999999999997 against the reference's 316.85, `@13.x` 146.95000000000002
+            // against 146.95); snap the pair to the grid at the emission.
+            const auto value = state.value(field);
+            if ((field == QStringLiteral("x") || field == QStringLiteral("y")) &&
+                value.type() == QJsonValue::Double)
+                result.insert(prefix + field, std::llround(value.toDouble() * 20.) / 20.);
+            else
+                result.insert(prefix + field, value);
+        }
         const auto characterId = state.value(QStringLiteral("characterId")).toDouble();
         const auto currentFrame = state.contains(QStringLiteral("currentFrame"))
                                       ? state.value(QStringLiteral("currentFrame")).toDouble()

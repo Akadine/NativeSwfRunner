@@ -2140,6 +2140,25 @@ cf20_root_tags = (tag(9, bytes([0, 0, 0])) +
                   tag(12, bytes([0x06])) + tag(1) + tag(1))
 (out/'avm1-bounds-union-twip-quantization-demo.swf').write_bytes(
     swf(movie(cf20_root_tags, frames=3), version=3))
+# The debug-surface position grid (cf21): the reference's display-object transform lives in
+# integer Twips, so a scaled-under-translated chain answers the per-level Twips grid, not the
+# float accumulation: three nested placements each scaled by 57044/65536 at tx 260 twips give
+# 260 -> 486 -> 683 twips (34.15 px) while NSR's float px chain lands off-grid (leo56's
+# `bl.x` 316.84999999999997 against 316.85, `@13.x` 146.95000000000002 against 146.95).
+cf21_inner_sprite = (u16(90) + u16(1) + tag(1) + tag(0))
+cf21_mid_sprite = (u16(91) + u16(1) +
+                   tag(26, bytes([0x06]) + u16(1) + u16(90) + matrix_scale(57044, 57044, 260, 260)) +
+                   tag(1) + tag(0))
+cf21_c_sprite = (u16(92) + u16(1) +
+                 tag(26, bytes([0x06]) + u16(1) + u16(91) + matrix_scale(57044, 57044, 260, 260)) +
+                 tag(1) + tag(0))
+cf21_root_tags = (tag(9, bytes([0, 0, 0])) +
+                  tag(32, square(blue=235, shape_id=1)) +
+                  tag(39, cf21_inner_sprite) + tag(39, cf21_mid_sprite) + tag(39, cf21_c_sprite) +
+                  tag(26, bytes([0x06]) + u16(1) + u16(92) + matrix_scale(57044, 57044, 260, 260)) +
+                  tag(12, bytes([0x06])) + tag(1) + tag(1))
+(out/'avm1-debug-position-twip-grid-demo.swf').write_bytes(
+    swf(movie(cf21_root_tags, frames=2), version=3))
 # End-of-movie semantics for PLACED clips stay open: the sweep ledger's 522 `_root.playing`
 # false hits are the ROOT freezing past the end, but a placed clip that froze at its last
 # frame regressed the entry-defer fixture (its loop re-entry is reference behavior), so the
