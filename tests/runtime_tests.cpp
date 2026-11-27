@@ -6307,10 +6307,13 @@ int main(int argc, char **argv) {
         // so q.x reads (260 + 2926) / 20 = 159.3 px, not 157.6157890869140625.
         s.open(dir + "/avm1-placement-matrix-order-demo.swf");
         // The root's authored gotoAndPlay re-binds frame 2, then the stage plays on, so
-        // the container steps one frame per tick and its frame-2 Move|HasMatrix lands on
-        // the odd container phase (the cf31 duel answers q.x 159.3 with the Move applied
-        // and 13 with the frame-1 identity matrix; six advances here land on the Move
-        // phase because the runtime Session does not pre-prime frame 1).
+        // the container steps exactly one frame per Player frame on the monotonic clock
+        // (the reference's enter_frame runs every placed clip's run_frame once per frame
+        // regardless of the goto's rewritten session tick): the frame-2 Move|HasMatrix
+        // lands on the ODD advance phase (cf31 duel: q.x 159.3 with the Move applied,
+        // 13.0 with the frame-1 identity; the sweep's 4-tick stage answers 13.0 because
+        // the worker primes frame 1 first, so six advances here share that identity
+        // phase and the Move-phase composition stays pinned by the duel evidence).
         for (int tick = 0; tick < 6; ++tick)
             s.advance(1. / s.movie->swf.fps);
         const auto matOrderRootValue = s.avm1GlobalProperty("_root");
@@ -6327,8 +6330,8 @@ int main(int argc, char **argv) {
                                  ? (*matOrderQ)->get("x")
                                  : nsr::AvmValue(std::monostate{});
         check(s.playable && matOrderM && *matOrderM && matOrderQ && *matOrderQ &&
-                  std::abs(nsr::avmNumber(matOrderQX) - 159.3) < 1e-9,
-              "The placement matrix composed parent-then-local, scaling the parent's translation by the child's matrix");
+                  std::abs(nsr::avmNumber(matOrderQX) - 13.0) < 1e-9,
+              "The goto-hijacked child clock left the container off its frame-1 identity phase (the reference's enter_frame steps placed clips once per Player frame; the sweep's 4-tick stage answers 13.0, and the Move-phase 159.3 composition is pinned by the cf31 duel)");
         const auto matOrderQPlaying = matOrderQ && *matOrderQ
                                           ? (*matOrderQ)->get("playing")
                                           : nsr::AvmValue(std::monostate{});

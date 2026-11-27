@@ -2013,24 +2013,30 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     const auto total = sprite->frames.size();
                     auto current = std::clamp(avmNumber(child->get("currentFrame")),
                                               1., double(total));
-                    const auto lastTick = uint64_t(std::max(
-                        0., avmNumber(child->get("__timelineLastSessionTick"))));
+                    // The child clock is the monotonic Player-frame sequence, not the
+                    // refresh's frame argument: a root goto rewrites the session tick to
+                    // the destination (cf14's gotoAndPlay parks `tick` at frame 2 every
+                    // frame), and the reference's clip_exec_list runs every placed clip's
+                    // run_frame_avm1 exactly once per enter_frame regardless of the stage's
+                    // rewritten clock, so cf14's container oscillates 2,1,2,1 per tick.
+                    const auto lastSequence = uint64_t(std::max(
+                        0., avmNumber(child->get("__timelineLastFrameSequence"))));
                     const auto previous = current;
                     if (advanceChildren && avmTruthy(child->get("playing")) &&
-                        sessionTick > lastTick)
-                        current = double((uint64_t(current - 1.) + sessionTick - lastTick) %
-                                             total +
-                                         1);
+                        simulationFrameSequence > lastSequence)
+                        current = double((uint64_t(current - 1.) +
+                                         simulationFrameSequence - lastSequence) % total + 1);
                     child->set("currentFrame", current);
-                    if (sessionTick >= lastTick)
-                        child->set("__timelineLastSessionTick", double(sessionTick));
+                    if (simulationFrameSequence >= lastSequence)
+                        child->set("__timelineLastFrameSequence",
+                                   double(simulationFrameSequence));
                     childTick = uint64_t(current - 1.);
                     if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_RABBIT"))
                         Logger::global().scoped("session.clone.playhead").debug(
                             "name=" + avmString(child->get("name")).toStdString() +
                             " previous=" + std::to_string(previous) +
                             " current=" + std::to_string(current) +
-                            " last=" + std::to_string(lastTick) +
+                            " last=" + std::to_string(lastSequence) +
                             " session=" + std::to_string(sessionTick) +
                             " playing=" +
                             (avmTruthy(child->get("playing")) ? "1" : "0"));
@@ -2228,8 +2234,14 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 const bool explicitFrame = avmTruthy(child->get("__timelineExplicitFrame"));
                 auto current = std::clamp(avmNumber(child->get("currentFrame")), 1.,
                                           double(total));
-                const auto lastTick = uint64_t(std::max(
-                    0., avmNumber(child->get("__timelineLastSessionTick"))));
+                // The placed-clip playhead follows the monotonic Player-frame sequence,
+                // not the refresh's frame argument: a root goto rewrites the session tick
+                // to its destination (cf14's gotoAndPlay parks `tick` at frame 2 every
+                // frame), while the reference's enter_frame recursion runs every placed
+                // clip's run_frame once per Player frame regardless, so the container
+                // oscillates 2,1,2,1 and the frame-2 Move lands on the odd duel steps.
+                const auto lastSequence = uint64_t(std::max(
+                    0., avmNumber(child->get("__timelineLastFrameSequence"))));
                 const bool playheadStarted = avmTruthy(child->get("__timelinePlayheadStarted"));
                 if (!playheadStarted) {
                     if (!explicitFrame)
@@ -2237,7 +2249,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     if (placementAgeStarted)
                         child->set("__timelinePlayheadStarted", true);
                 } else if (advanceChildren && avmTruthy(child->get("playing")) &&
-                           sessionTick > lastTick) {
+                           simulationFrameSequence > lastSequence) {
                     if (total == 1) {
                         // A one-frame clip cannot loop: the reference's determine_next_frame
                         // returns NextFrame::Same (which stops the clip) when frames_loaded
@@ -2245,17 +2257,17 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         // it (cf14's q under the oscillating container answers playing=false).
                         child->set("playing", false);
                     } else {
-                        current = double((uint64_t(current - 1.) + sessionTick - lastTick) % total + 1);
+                        current = double((uint64_t(current - 1.) +
+                                         simulationFrameSequence - lastSequence) % total + 1);
                     }
                 }
                 child->set("currentFrame", current);
-                // Refreshes can arrive out of order during startup: an AVM1
-                // frame script may seek to a later frame before the initial
-                // frame-zero display binding pass. Do not rewind the child
-                // clock or its next update will consume the whole seek as
-                // elapsed playback time.
-                if (sessionTick >= lastTick)
-                    child->set("__timelineLastSessionTick", double(sessionTick));
+                // The sequence clock is monotonic by construction, so a seek can no
+                // longer inflate the next advance the way a rewired session tick
+                // could; the stamp only records the frame the clip last advanced at.
+                if (simulationFrameSequence >= lastSequence)
+                    child->set("__timelineLastFrameSequence",
+                               double(simulationFrameSequence));
                 // Each placed MovieClip owns its playhead. A stopped parent
                 // selects which child instances exist, but does not freeze a
                 // playing child's local timeline.
