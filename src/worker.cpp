@@ -95,6 +95,12 @@ int runWorker(int argc, char **argv, bool compileNative) {
         }
         Session session;
         session.open(sourcePath, compileNative);
+        // The reference worker's headless canvas is its Player's default viewport — the
+        // movie size at 1:1 — so a shared probe route clicks in movie-pixel space on both
+        // engines. A letterboxed worker canvas would map the same probe point to a
+        // different stage point, and a recorded route would press different content.
+        if (session.movie && session.movie->swf.width > 0 && session.movie->swf.height > 0)
+            session.resolution = QSize(session.movie->swf.width, session.movie->swf.height);
         const auto artifact = GameArtifactManager().inspect(sourcePath);
         QTextStream in(stdin), out(stdout);
         const bool traceTiming = qEnvironmentVariableIsSet("NSR_TRACE_WORKER_TIMING");
@@ -136,8 +142,8 @@ int runWorker(int argc, char **argv, bool compileNative) {
                     {"capability", session.capabilityState()},
                     {"compilationPlan", artifact.codeCurrent},
                     {"assetSource", sourcePath},
-                    {"width", 650},
-                    {"height", 550}});
+                    {"width", session.resolution.width()},
+                    {"height", session.resolution.height()}});
         const auto renderFrame = [&session, &out] {
             QImage image = session.renderFrame(session.resolution);
             QByteArray encoded;
