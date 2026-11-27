@@ -53,6 +53,13 @@ void Session::open(const QString &path, bool compileNative) {
                       0x9e3779b97f4a7c15ULL;
     if (!avm1RandomState)
         avm1RandomState = 0x9e3779b97f4a7c15ULL;
+    // Opt-in input recorder/replay (shared format with the reference player's
+    // `RUFFLE_TRACE_INPUT_LOG`): record every event with its session tick, and
+    // re-fire a recorded route at its recorded ticks.
+    inputRecordPath = qEnvironmentVariable("NSR_RECORD_INPUT");
+    replayQueue.clear();
+    if (const auto replay = qEnvironmentVariable("NSR_REPLAY_INPUT"); !replay.isEmpty())
+        loadInputReplay(replay);
     const auto phaseStart = executionStart;
     const auto logPhase = [&](const char *phase) {
         const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(

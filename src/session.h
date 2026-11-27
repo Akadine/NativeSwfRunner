@@ -87,10 +87,26 @@ class Session {
     void advance(double seconds);
     bool gotoLabel(const QString &label, bool play = false);
     void enqueueInput(InputEvent event) {
+        if (!inputRecordPath.isEmpty())
+            appendInputRecord(event);
         if (input.size() >= 1024)
             input.pop_front();
         input.push_back(std::move(event));
     }
+    /** Opt-in input recorder/replay, mirroring the reference desktop player's
+        `RUFFLE_TRACE_INPUT_LOG`: one JSON line per event carrying the session
+        `frame` (the simulation tick the event lands on, not wall time — a laggy
+        PC cannot desync a tick-based route), the event `type`, and the movie-space
+        `x`/`y`/`pressed`. `NSR_RECORD_INPUT` names the file appended on every
+        `enqueueInput`; `NSR_REPLAY_INPUT` loads a recorded route whose events
+        re-fire at their recorded frames inside `advance`. The shared format makes
+        a playthrough recorded on either engine replayable on both, which is what
+        probe routes, duels, TAS-style replays and walkthrough guides ride on. */
+    QString inputRecordPath;
+    std::deque<std::pair<uint64_t, InputEvent>> replayQueue;
+    void appendInputRecord(const InputEvent &event);
+    void loadInputReplay(const QString &path);
+    void drainReplayQueue();
     TimerScheduler::Id scheduleTimer(double delay, bool repeat, TimerScheduler::Callback callback) {
         return timers.schedule(delay, repeat, std::move(callback));
     }

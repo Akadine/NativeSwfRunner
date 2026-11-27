@@ -146,6 +146,9 @@ route scoped records to stderr. Scopes worth grepping: `avm1.display`, `avm1.tim
 `worker.timing`, `avm1.target`.
 
 Switches: `NSR_TRACE_INPUT`, `NSR_TRACE_BUTTON_SCAN`, `NSR_PROBE_BUTTON_GRID`,
+`NSR_RECORD_INPUT` (append one JSON line per input event with the session tick),
+`NSR_REPLAY_INPUT` (re-fire a recorded route at its recorded ticks; the worker
+`replay` command loads the same file on demand),
 `NSR_TRACE_TIMELINE`, `NSR_TRACE_TIMELINE_LEO`, `NSR_TRACE_TIMELINE_RABBIT`,
 `NSR_TRACE_TIMELINE_MRS`, `NSR_TRACE_TIMELINE_TIMER`, `NSR_TRACE_TIMELINE_PLAYER`,
 `NSR_TRACE_TIMELINE_INSTANCE`, `NSR_TRACE_AVM1_DISPLAY`, `NSR_TRACE_TEXT`, `NSR_TRACE_SHAPE`,
@@ -162,7 +165,11 @@ filters are trace aids, not behavior, and are worth pruning later.
   **deprecated** in favour of headless debug runs with screenshots: it opens an X window, needs a
   human to interact and pause it, and its logs are only readable afterwards
   (`debug-tmp/audit-leo-worker.py`, `debug-tmp/audit-leo-ruffle/worker.log` archive that session).
-  The reference side of the shared probe is the headless core example
+  The desktop player (`target/debug/ruffle_desktop <movie.swf>`, needs a real display)
+  carries an opt-in input recorder: `RUFFLE_TRACE_INPUT_LOG=<path>` appends one JSON
+  line per event with the player's current frame (tick-based, so a laggy PC cannot
+  desync a route). `debug-tmp/leo56/record_to_probe.py` converts a recording from
+  either engine into a probe-route draft. The reference side of the shared probe is the headless core example
   `core/examples/avm1_debug_worker.rs`, which speaks the native worker's JSON-line protocol —
   `negotiate` answers `metadata-only`, `debug-state` answers `avm1.clip.<instance path>.currentFrame`
   scalars walked from the stage root, `trace` opens/closes the opcode and display gates — and is run

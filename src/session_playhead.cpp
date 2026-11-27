@@ -26,12 +26,78 @@
 #include <chrono>
 #include <functional>
 #include <iterator>
+#include <algorithm>
 #include <limits>
 #include <numbers>
 #include <optional>
 #include <QJsonArray>
 #include "session_helpers.h"
 namespace nsr {
+
+/** Append one recorded input line. The session tick is the canonical timing — a
+    tick-based route cannot desync when the PC lags, unlike a wall-clock route. */
+void Session::appendInputRecord(const InputEvent &event) {
+    if (inputRecordPath.isEmpty())
+        return;
+    const QJsonObject line{{"frame", double(tick)},
+                           {"event", event.type},
+                           {"x", event.x},
+                           {"y", event.y},
+                           {"pressed", event.pressed}};
+    QFile handle(inputRecordPath);
+    if (!handle.open(QIODevice::Append | QIODevice::Text)) {
+        Logger::global().scoped("session.input").warn(
+            "input recorder could not open " + inputRecordPath.toStdString());
+        return;
+    }
+    handle.write(QJsonDocument(line).toJson(QJsonDocument::Compact));
+    handle.write("\n");
+}
+
+/** Load a recorded route (one JSON line per event, as written by this recorder or
+    the reference desktop player's `RUFFLE_TRACE_INPUT_LOG`) into the replay queue. */
+void Session::loadInputReplay(const QString &path) {
+    QFile handle(path);
+    if (!handle.open(QIODevice::ReadOnly)) {
+        Logger::global().scoped("session.input").warn(
+            "input replay could not open " + path.toStdString());
+        return;
+    }
+    for (const auto &line : handle.readAll().split('\n')) {
+        const auto trimmed = line.trimmed();
+        if (trimmed.isEmpty())
+            continue;
+        const auto parsed = QJsonDocument::fromJson(trimmed);
+        if (!parsed.isObject())
+            continue;
+        const auto object = parsed.object();
+        InputEvent event;
+        event.type = object["event"].toString();
+        event.x = int(object["x"].toDouble());
+        event.y = int(object["y"].toDouble());
+        event.pressed = object["pressed"].toBool();
+        const auto frame = uint64_t(object["frame"].toDouble());
+        if (!event.type.isEmpty())
+            replayQueue.emplace_back(frame, std::move(event));
+    }
+    std::stable_sort(replayQueue.begin(), replayQueue.end(),
+                     [](const auto &left, const auto &right) {
+                         return left.first < right.first;
+                     });
+    Logger::global().scoped("session.input").debug(
+        "input replay loaded " + std::to_string(replayQueue.size()) + " events");
+}
+
+/** Move recorded events due at the current tick into the frame's input batch. */
+void Session::drainReplayQueue() {
+    while (!replayQueue.empty() && replayQueue.front().first <= tick) {
+        auto event = replayQueue.front().second;
+        replayQueue.pop_front();
+        if (input.size() >= 1024)
+            input.pop_front();
+        input.push_back(std::move(event));
+    }
+}
 void Session::advance(double seconds) {
     if (!movie)
         return;
@@ -61,6 +127,8 @@ void Session::advance(double seconds) {
                                         : std::array<uint64_t, 256>{};
     const auto frameStart = profileFrames ? std::chrono::steady_clock::now()
                                           : std::chrono::steady_clock::time_point{};
+    // Recorded replay events fire at their recorded tick, ahead of live input.
+    drainReplayQueue();
     // Keep input frame-scoped. The AVM2 event dispatcher will consume this
     // batch; clearing it here prevents stale clicks and unbounded growth while
     // a movie is paused or waiting for unsupported APIs.

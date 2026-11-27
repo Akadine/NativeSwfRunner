@@ -259,6 +259,12 @@ int runWorker(int argc, char **argv, bool compileNative) {
                     reply(out, {{"type", "input-accepted"}});
                 continue;
             }
+            if (name == "replay") {
+                session.loadInputReplay(command["path"].toString());
+                reply(out, {{"type", "replay-loaded"},
+                            {"events", int(session.replayQueue.size())}});
+                continue;
+            }
             if (name == "save") {
                 session.pause(PauseReason::Game);
                 session.save(command["path"].toString());
