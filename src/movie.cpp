@@ -358,6 +358,12 @@ QRectF Movie::characterBounds(uint16_t id, uint64_t tick) const {
         if (const auto text = editableTextBounds.constFind(character);
             text != editableTextBounds.cend())
             return text.value();
+        // A static DefineText answers with its authored bounding RECT, the same
+        // box the reference folds as the text's engine self-bounds (leo56's
+        // `t#2.@1` text 34 answers 41.2/31.9 through an identity placement).
+        if (const auto text = staticTexts.constFind(character);
+            text != staticTexts.cend())
+            return text->bounds;
         // A button's engine bounds fold its CURRENT visual-state children through
         // the records' own matrices (the reference instantiates the button's
         // display children for the live ButtonState; the HIT_TEST fold feeds

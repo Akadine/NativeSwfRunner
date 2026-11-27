@@ -6497,6 +6497,16 @@ int main(int argc, char **argv) {
         check(quantizedState.value(QStringLiteral("avm1.clip._root.instance1#1.width")).toDouble() == 34.8 &&
                   quantizedState.value(QStringLiteral("avm1.clip._root.instance1#1.height")).toDouble() == 34.8,
               "The clip bounds pair kept the float accumulation instead of the twip grid");
+        // A static DefineText answers its authored TextBounds RECT as the engine bounds
+        // pair (the reference's text self-bounds are tag.bounds; leo56's text 34 at an
+        // identity placement answers 41.2/31.9 px for its 824/638-twip RECT).
+        s.open(dir + "/avm1-define-text-bounds-demo.swf");
+        for (int tick = 0; tick < 1; ++tick)
+            s.advance(0.034);
+        const auto textBoundsState = s.debugScalarState();
+        check(textBoundsState.value(QStringLiteral("avm1.clip._root.@1.width")).toDouble() == 41.2 &&
+                  textBoundsState.value(QStringLiteral("avm1.clip._root.@1.height")).toDouble() == 31.9,
+              "A static DefineText instance answered no bounds pair instead of its authored RECT");
         // The debug position pair lives on the same integer-Twips grid (cf21): three nested
         // placements each scaled by 57044/65536 at tx 260 twips answer 260 -> 486 -> 683
         // twips (13 / 24.3 / 34.15 px), not the float chain's 34.164647216796875 (leo56's

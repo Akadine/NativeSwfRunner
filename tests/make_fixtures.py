@@ -3109,6 +3109,18 @@ alt_define_text = (u16(55) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([8, 8
 (out/'embedded-font-alternate-offset-demo.swf').write_bytes(
     swf(movie(tag(48, alt_define_font2) + tag(11, alt_define_text) +
               tag(26, bytes([6]) + u16(1) + u16(55) + matrix(2000, 2000)) + tag(1))))
+# A static DefineText answers its authored TextBounds RECT as the engine bounds pair:
+# the reference folds tag.bounds as the text's self-bounds (text.rs `self_bounds`), so
+# leo56's text 34 placed at identity answers 41.2/31.9 px (824/638 twips). The SWF 3
+# form keeps DefineFont/DefineFontInfo metadata (tags 22/24) and a plain placement.
+bounds_text_bits = Bits(); bounds_text_bits.put(0, 8); bounds_text_bits.put(8, 8)
+(out/'avm1-define-text-bounds-demo.swf').write_bytes(
+    swf(movie(tag(22, u16(50) + bytes([6]) + b'Bounds' + u16(0)) +
+              tag(24, u16(50) + bytes([6]) + b'Bounds' + bytes([0]) + u16(0)) +
+              tag(11, u16(51) + rect(0, 824, 0, 638) + matrix(0, 0) + bytes([8, 8]) +
+                   bytes([0x0c]) + u16(50) + bytes([20, 40, 60]) + u16(800) +
+                   bytes([1]) + bounds_text_bits.data() + bytes([0])) +
+              tag(26, bytes([6]) + u16(1) + u16(51) + matrix(1000, 500)) + tag(1)), version=3))
 # Wide DefineFont2 tables exercise 32-bit glyph offsets, 16-bit character
 # codes, and a DefineText run containing more than one glyph.
 wide_glyph_shape = glyph_shape
