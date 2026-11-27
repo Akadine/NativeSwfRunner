@@ -6397,6 +6397,36 @@ int main(int argc, char **argv) {
         check(s.playable && restartC3 && *restartC3 &&
                   nsr::avmNumber(restartC3Frame) == 1. && !nsr::avmTruthy(restartC3Playing),
               "The loop's next re-placement resumed the reused object at its old frame instead of a fresh frame-1 instantiation");
+        // The next-frame seek variant of the seeked-placement entry rung (cf23): the container's
+        // frame-3 seek re-enters `m`'s placing frame and the placement pass re-places the REMOVED
+        // `c` fresh INSIDE the sequence, but the seek of `c` is authored on the container's NEXT
+        // frame, outside that sequence. The reference drains the fresh placement's frame-1 entry
+        // at the SEEKING sequence's end (c stopped at 1 after root frame 3), and the next frame's
+        // `SetTarget m/c` + `GotoFrame` (no Play) moves the stopped instance to the seek frame
+        // still stopped -- the entry does not wait for the later seek; only a seek inside the
+        // SAME sequence orders behind it (cf13). Canon pin: both engines already agree.
+        s.open(dir + "/avm1-seek-fresh-placement-next-frame-entry-lose-demo.swf");
+        for (int tick = 0; tick < 3; ++tick)
+            s.advance(1. / s.movie->swf.fps);
+        const auto lose23RootValue = s.avm1GlobalProperty("_root");
+        const auto lose23Root = std::get_if<nsr::AvmObjectPtr>(&lose23RootValue);
+        const auto lose23MValue = lose23Root && *lose23Root
+                                      ? (*lose23Root)->get("m")
+                                      : nsr::AvmValue(std::monostate{});
+        const auto lose23M = std::get_if<nsr::AvmObjectPtr>(&lose23MValue);
+        const auto lose23CValue = lose23M && *lose23M
+                                      ? (*lose23M)->get("c")
+                                      : nsr::AvmValue(std::monostate{});
+        const auto lose23C = std::get_if<nsr::AvmObjectPtr>(&lose23CValue);
+        const auto lose23CFrame = lose23C && *lose23C
+                                      ? (*lose23C)->get("currentFrame")
+                                      : nsr::AvmValue(std::monostate{});
+        const auto lose23CPlaying = lose23C && *lose23C
+                                        ? (*lose23C)->get("playing")
+                                        : nsr::AvmValue(std::monostate{});
+        check(s.playable && lose23M && *lose23M && lose23C && *lose23C &&
+                  nsr::avmNumber(lose23CFrame) == 1. && !nsr::avmTruthy(lose23CPlaying),
+              "The next-frame seek of a fresh seek-refresh re-placement ran its frame-1 entry at the wrong drain (the AVM property lags the debug-surface playhead one frame: the debug surface answers 2 stopped)");
         // The bare-Stop frame-action canon (cf18, the leo56 container-234 phase shape): a clip's
         // own frame action that opens with Stop (0x07) freezes the CLIP at that frame -- the
         // reference's step-1 stream shows `Stop base=_level0.instance3 target_frame=Some(111)`

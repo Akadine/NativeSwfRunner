@@ -2178,6 +2178,31 @@ cf22_root_tags = (tag(9, bytes([0, 0, 0])) +
                   tag(12, bytes([0x06])) + tag(1) + tag(1))
 (out/'avm1-debug-placement-local-scale-demo.swf').write_bytes(
     swf(movie(cf22_root_tags, frames=2), version=3))
+# The seeked-placement entry variant, next-frame seek (cf23, leo56 step-1 opcode 34 family):
+# the container's seek re-enters the PLACING frame and the placement pass re-places a REMOVED
+# child fresh INSIDE the sequence, but the seek of that freshly placed clip is authored on the
+# container's NEXT frame, not in the seeking sequence. The placement's frame-1 entry must lose
+# to the seek: it is not run at the seeking sequence's drain -- the fresh instance keeps its
+# frame-1 playhead playing, and the next-frame seek moves it to the seek frame still playing.
+# cf23: root places m; m frame 1 places c (c's frame-1 entry is a Stop); m frame 3 RemoveObject2
+# takes c off; root frame 3 DoAction seeks m->1 (the fresh re-placement inside the sequence);
+# root frame 4 DoAction seeks m/c->2 with no Play. Expect c at 2 PLAYING (the entry lost); an
+# entry drained at the seeking sequence would leave c stopped at 2 (cf16's same-sequence shape).
+cf23_c_entry1 = bytes([0x07, 0])
+cf23_c_sprite = (u16(96) + u16(3) +
+                 tag(12, cf23_c_entry1) + tag(1) + tag(1) + tag(1) + tag(0))
+cf23_m_sprite = (u16(97) + u16(3) +
+                 tag(26, bytes([0x26]) + u16(1) + u16(96) + matrix(0, 0) + b'c\0') +
+                 tag(1) + tag(1) + tag(28, u16(1)) + tag(1) + tag(0))
+cf23_seek_m = (avm1_long_action(0x8b, b'm\0') + avm1_long_action(0x81, u16(0)) + bytes([0x06]))
+cf23_seek_c = (avm1_long_action(0x8b, b'm/c\0') + avm1_long_action(0x81, u16(1)) + bytes([0x00]))
+cf23_root_tags = (tag(39, cf23_c_sprite) + tag(39, cf23_m_sprite) +
+                  tag(26, bytes([0x26]) + u16(1) + u16(97) + matrix(0, 0) + b'm\0') +
+                  tag(1) + tag(1) +
+                  tag(12, cf23_seek_m) + tag(1) +
+                  tag(12, cf23_seek_c) + tag(1))
+(out/'avm1-seek-fresh-placement-next-frame-entry-lose-demo.swf').write_bytes(
+    swf(movie(cf23_root_tags, frames=4), version=3))
 # End-of-movie semantics for PLACED clips stay open: the sweep ledger's 522 `_root.playing`
 # false hits are the ROOT freezing past the end, but a placed clip that froze at its last
 # frame regressed the entry-defer fixture (its loop re-entry is reference behavior), so the
