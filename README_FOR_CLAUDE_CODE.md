@@ -167,8 +167,9 @@ filters are trace aids, not behavior, and are worth pruning later.
   (`debug-tmp/audit-leo-worker.py`, `debug-tmp/audit-leo-ruffle/worker.log` archive that session).
   The desktop player (`target/debug/ruffle_desktop <movie.swf>`, needs a real display)
   carries an opt-in input recorder: `RUFFLE_TRACE_INPUT_LOG=<path>` appends one JSON
-  line per event with the player's current frame (tick-based, so a laggy PC cannot
-  desync a route). `debug-tmp/leo56/record_to_probe.py` converts a recording from
+  line per event stamped with the Player's monotonic `frames_advanced_total` (a
+  `run_frame()` counter — not `current_frame()`, which a stopped/looping root parks);
+  tick-based, so a laggy PC cannot desync a route. `debug-tmp/leo56/record_to_probe.py` converts a recording from
   either engine into a probe-route draft. The reference side of the shared probe is the headless core example
   `core/examples/avm1_debug_worker.rs`, which speaks the native worker's JSON-line protocol —
   `negotiate` answers `metadata-only`, `debug-state` answers `avm1.clip.<instance path>.currentFrame`

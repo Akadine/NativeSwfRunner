@@ -2063,7 +2063,12 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         current = double((uint64_t(current - 1.) +
                                          simulationFrameSequence - lastSequence) % total + 1);
                     child->set("currentFrame", current);
-                    if (simulationFrameSequence >= lastSequence)
+                    // Only an advance that actually ran consumes the Player-frame clock:
+                    // a bind-only navigation refresh (advanceChildren=false) must not
+                    // stamp it, or the next real advance finds the clock already spent
+                    // and the placed clip trails the reference by one frame (cf14's
+                    // gotoAndPlay parks the root and flips m's parity every other step).
+                    if (advanceChildren && simulationFrameSequence >= lastSequence)
                         child->set("__timelineLastFrameSequence",
                                    double(simulationFrameSequence));
                     childTick = uint64_t(current - 1.);
@@ -2346,10 +2351,12 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     }
                 }
                 child->set("currentFrame", current);
-                // The sequence clock is monotonic by construction, so a seek can no
-                // longer inflate the next advance the way a rewired session tick
-                // could; the stamp only records the frame the clip last advanced at.
-                if (simulationFrameSequence >= lastSequence)
+                // The stamp records the Player-frame sequence the clip last ADVANCED at,
+                // so a bind-only navigation refresh (advanceChildren=false) must not spend
+                // the clock: cf14's root goto re-binds m every frame without advancing it,
+                // and stamping there leaves the next real advance one frame behind the
+                // reference's per-enter_frame run (m parks at 2 instead of oscillating).
+                if (advanceChildren && simulationFrameSequence >= lastSequence)
                     child->set("__timelineLastFrameSequence",
                                double(simulationFrameSequence));
                 // Each placed MovieClip owns its playhead. A stopped parent
