@@ -169,6 +169,7 @@ def main():
     runner = 'both'
     only = None
     tol = 1e-6
+    maxVersion = None
     for index, value in enumerate(args):
         if value == '--runner':
             runner = args[index + 1]
@@ -176,9 +177,23 @@ def main():
             only = args[index + 1]
         elif value == '--tol':
             tol = float(args[index + 1])
+        elif value == '--maxVersion':
+            maxVersion = int(args[index + 1])
     engines = {'nsr': ['nsr'], 'ruffle': ['ruffle'], 'both': ['nsr', 'ruffle']}[runner]
     table = load_assertions()
-    fixtures = [only] if only else sorted(table)
+
+    def swfVersion(fixture):
+        # SWF header version byte (after the F/C/Z WS signature); unknown files
+        # sort last so --maxVersion sweeps never skip them silently.
+        path = FIXTURE_DIR / fixture
+        if not path.exists():
+            return 99
+        head = path.read_bytes()[:4]
+        return head[3] if head[:3] in (b'FWS', b'CWS', b'ZWS') else 99
+
+    fixtures = [only] if only else sorted(table, key=lambda f: (swfVersion(f), f))
+    if maxVersion is not None:
+        fixtures = [f for f in fixtures if swfVersion(f) <= maxVersion]
     total_fail = 0
     for fixture in fixtures:
         stages = table[fixture]

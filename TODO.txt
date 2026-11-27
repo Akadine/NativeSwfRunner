@@ -75,11 +75,11 @@ Playback/timing state
 
 Next Step (ordered)
 -------------------
-1. **Fixtures: Make sure ALL the fixtured pass/fail on Ruffle as expected. Then fix NSR to match. This is a sanity sheck to be sure we are not asserting incorrect behavior in NSR.
+1. **Fixtures: Make sure ALL the fixtured pass/fail on Ruffle as expected. Then fix NSR to match Ruffle behavior EXCEPT where NSR's behavior is more canonical/safe. (i.e the excluded opcode in the probe duels) This is a sanity sheck to be sure we are not asserting incorrect behavior in NSR.
    -first 17 GREEN (2026-11-26): the monotonic Player-frame child clock (`__timelineLastFrameSequence` vs `simulationFrameSequence`) landed — the root goto's rewritten session tick no longer hijacks the placed-clip advance; sweep 17 x 2, 0 failures, CTest 4/4.
-   -make sure all fixtures use the minumum SWF version for what they are testing.
-   -organize the fixture run by SWF version, add an arg to the fixture duel: '--maxVersion int' and it only runs upto that version swf fixtures
-   -continue until fixtures up to SWFv3 pass/fail or load/don't load on ruffle as expected and NSR matches.
+   -minimum-version re-cut GREEN (2026-11-26): `swf()` computes each fixture's minimum from tags (`TAG_MIN_VERSION`, spec statements) + AVM1 opcode `introducedVersion` (schemas) + feature gates (clip actions 5, FrameLabel anchor 6, CWS 6); explicit versions kept only for version-family fixtures. Counts v1 27 / v2 2 / v3 134 / v4 32 / v5 31 / v6 60 / v7 17 / v8 29 / v9 18 / v10 4 / v13 1.
+   -version-ordered sweep + `--maxVersion` landed in `tests/fixture_tests.py` (run order = header version, then name).
+   -up-to-SWFv3 GREEN (2026-11-26): 16 fixtures x 2 engines at `--maxVersion 3`, 0 failures; full audit surface 17 x 2, 0 failures; CTest 4/4.
 2. **readable AVM1 ActionScript compiler.** the fixture work, make a source-to-bytecode compiler for human-readable AVM1 scripts, starting with the syntax and SWF versions needed by regression fixtures.
 3. **Leo56: keep walking the duel FORWARD from step 1 (tick=470, no input); do not re-land the move-tween snapshot blend; `WaitForFrame` (0x8A) is decided — step past its opcode diff with `--ignore-opcode 0x8a`.**
    -Decisions, landings and evidence live in `docs/IMPLEMENTATION_AUDIT.md`, `docs/AVM1_AVM2.md` and `debug-tmp/duel-audit/DUEL-AUDIT.md`, not here.

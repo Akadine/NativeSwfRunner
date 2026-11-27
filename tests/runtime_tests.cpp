@@ -362,7 +362,7 @@ int main(int argc, char **argv) {
         QString dir = QString::fromLocal8Bit(argv[1]);
         {
             const auto swfInfo = nsr::AssetResolver::inspectSwfPayload(bytes(dir + "/square-C.swf"));
-            check(swfInfo.isSwf && swfInfo.valid && swfInfo.version == 13 && swfInfo.frames == 1 &&
+            check(swfInfo.isSwf && swfInfo.valid && swfInfo.version == 6 && swfInfo.frames == 1 &&
                       !swfInfo.sourceHash.isEmpty(),
                   "Fetched SWF payload inspection failed");
             const auto nested = nsr::Movie::loadBytes(bytes(dir + "/square-C.swf"),
@@ -3612,7 +3612,7 @@ int main(int argc, char **argv) {
                   !s.movie->warnings.join(" ").contains("Tag 61"),
               "DefineVideoStream/VideoFrame metadata was not retained safely");
         s.open(dir + "/import-assets-demo.swf");
-        check(s.playable && s.movie->swf.version == 6 &&
+        check(s.playable && s.movie->swf.version == 5 &&
                   s.movie->imports.value("local-library.swf").value(81) ==
                                       "ImportedShape" && s.movie->shapes.contains(1) &&
                   !s.movie->warnings.join(" ").contains("Tag 57"),
