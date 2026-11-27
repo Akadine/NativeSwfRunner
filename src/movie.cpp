@@ -367,9 +367,10 @@ QRectF Movie::characterBounds(uint16_t id, uint64_t tick) const {
         // A button's engine bounds fold its CURRENT visual-state children through
         // the records' own matrices (the reference instantiates the button's
         // display children for the live ButtonState; the HIT_TEST fold feeds
-        // `hit_bounds`/highlight only — d87 over-fired with that fold). leo56's
-        // `t#2.@1` answers the idle child's 41.2/31.9; `instance11#79` answers 0
-        // because no authored state matches the live mask.
+        // `hit_bounds`/highlight only — d87 over-fired with that fold, and d98
+        // over-fired with a state-independent visual fold: the reference answers
+        // 0 for idle hit-only/Over-only buttons like `instance11#79`). leo56's
+        // `t#2.@1` answers 41.2/31.9 because it is TEXT 34, not a button.
         if (const auto records = buttonRecords.constFind(character);
             records != buttonRecords.cend()) {
             const auto state = buttonVisualState(character);
