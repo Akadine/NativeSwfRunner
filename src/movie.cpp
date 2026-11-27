@@ -329,17 +329,49 @@ QRectF Movie::characterBounds(uint16_t id, uint64_t tick) const {
                                          depth + 1);
             if (child.isEmpty())
                 continue;
-            // The reference unions node bounds in integer Twips: each mapped corner lands on
-            // the twip grid BEFORE the union, so a 40 px box scaled by 57044/65536 answers
-            // 34.8 px (696 twips), not the float accumulation's 34.81689453125 (leo56's
-            // `a.width` 57.92687606811524 against the reference's 57.95; cf20
+            // The reference unions node bounds in integer Twips and maps each corner through
+            // the render matrix, which rounds the COMBINED f32 product to Twips with the
+            // IEEE ties-to-even rule (`round_to_i32`, Flash's own rounding) before adding the
+            // Twips translation — not a per-product floor and not a ties-away round of the
+            // double accumulation (leo56's `a.width` 57.95 px against the ties-away round's
+            // 57.92687606811524 and the per-product floor's 57.9; cf20
             // `avm1-bounds-union-twip-quantization-demo.swf` pins the pair).
-            const auto mapped = placement.matrix.mapRect(child);
-            const auto left = std::llround(mapped.x() * 20.);
-            const auto top = std::llround(mapped.y() * 20.);
-            const auto right = std::llround((mapped.x() + mapped.width()) * 20.);
-            const auto bottom = std::llround((mapped.y() + mapped.height()) * 20.);
-            const QRectF quantized(left / 20., top / 20., (right - left) / 20., (bottom - top) / 20.);
+            const float rawA = float(std::llround(placement.matrix.m11() * 65536.)) / 65536.f;
+            const float rawB = float(std::llround(placement.matrix.m12() * 65536.)) / 65536.f;
+            const float rawC = float(std::llround(placement.matrix.m21() * 65536.)) / 65536.f;
+            const float rawD = float(std::llround(placement.matrix.m22() * 65536.)) / 65536.f;
+            const qint64 rawTx = std::llround(placement.matrix.dx() * 20.);
+            const qint64 rawTy = std::llround(placement.matrix.dy() * 20.);
+            const qint64 cornerX[4] = {std::llround(child.x() * 20.),
+                                       std::llround((child.x() + child.width()) * 20.),
+                                       std::llround(child.x() * 20.),
+                                       std::llround((child.x() + child.width()) * 20.)};
+            const qint64 cornerY[4] = {std::llround(child.y() * 20.),
+                                       std::llround(child.y() * 20.),
+                                       std::llround((child.y() + child.height()) * 20.),
+                                       std::llround((child.y() + child.height()) * 20.)};
+            qint64 minX = 0;
+            qint64 minY = 0;
+            qint64 maxX = 0;
+            qint64 maxY = 0;
+            for (int corner = 0; corner < 4; ++corner) {
+                const auto mappedX = qint64(std::nearbyint(rawA * float(cornerX[corner])
+                                                          + rawC * float(cornerY[corner])))
+                                     + rawTx;
+                const auto mappedY = qint64(std::nearbyint(rawB * float(cornerX[corner])
+                                                          + rawD * float(cornerY[corner])))
+                                     + rawTy;
+                if (corner == 0) {
+                    minX = maxX = mappedX;
+                    minY = maxY = mappedY;
+                } else {
+                    minX = std::min(minX, mappedX);
+                    maxX = std::max(maxX, mappedX);
+                    minY = std::min(minY, mappedY);
+                    maxY = std::max(maxY, mappedY);
+                }
+            }
+            const QRectF quantized(minX / 20., minY / 20., (maxX - minX) / 20., (maxY - minY) / 20.);
             result = result.isEmpty() ? quantized : result.united(quantized);
         }
         return result;

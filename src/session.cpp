@@ -2542,26 +2542,36 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             const auto m22 = c * sy;
             const auto dx = avmNumber(child->get("x"));
             const auto dy = avmNumber(child->get("y"));
+            const float rawA = float(std::llround(m11 * 65536.)) / 65536.f;
+            const float rawB = float(std::llround(m12 * 65536.)) / 65536.f;
+            const float rawC = float(std::llround(m21 * 65536.)) / 65536.f;
+            const float rawD = float(std::llround(m22 * 65536.)) / 65536.f;
+            const qint64 rawTx = std::llround(dx * 20.);
+            const qint64 rawTy = std::llround(dy * 20.);
             for (const auto &corner :
                  QVector<QPointF>{QPointF(bounds.left(), bounds.top()),
                                   QPointF(bounds.right(), bounds.top()),
                                   QPointF(bounds.left(), bounds.bottom()),
                                   QPointF(bounds.right(), bounds.bottom())}) {
-                // The reference unions in integer Twips, so quantize each mapped
-                // corner to the twip grid before extending the stage rect: leo56's
-                // `_root` answers 789.1 px (15782 twips) exactly, not the float
-                // accumulation's 789.0476.
-                const auto tx = std::llround((m11 * corner.x() + m21 * corner.y() + dx) * 20.);
-                const auto ty = std::llround((m12 * corner.x() + m22 * corner.y() + dy) * 20.);
+                // The reference maps each corner through the render matrix, which rounds the
+                // COMBINED f32 product to Twips with the IEEE ties-to-even rule (Flash's own
+                // rounding) before adding the Twips translation (leo56's `_root` answers
+                // 789.1 px = 15782 twips; the double ties-away round answers 789.05).
+                const auto mappedX = qint64(std::nearbyint(rawA * float(std::llround(corner.x() * 20.))
+                                                          + rawC * float(std::llround(corner.y() * 20.))))
+                                     + rawTx;
+                const auto mappedY = qint64(std::nearbyint(rawB * float(std::llround(corner.x() * 20.))
+                                                          + rawD * float(std::llround(corner.y() * 20.))))
+                                     + rawTy;
                 if (!stageSet) {
-                    minX = maxX = tx;
-                    minY = maxY = ty;
+                    minX = maxX = mappedX;
+                    minY = maxY = mappedY;
                     stageSet = true;
                 } else {
-                    minX = std::min(minX, tx);
-                    maxX = std::max(maxX, tx);
-                    minY = std::min(minY, ty);
-                    maxY = std::max(maxY, ty);
+                    minX = std::min(minX, mappedX);
+                    maxX = std::max(maxX, mappedX);
+                    minY = std::min(minY, mappedY);
+                    maxY = std::max(maxY, mappedY);
                 }
             }
         }
