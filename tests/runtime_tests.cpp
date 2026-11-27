@@ -5813,23 +5813,18 @@ int main(int argc, char **argv) {
               "AVM1 ActionIf SWF 6 string truthiness/branch failed");
         check(checkAvm1StringZeroBranch(7, 0.),
               "AVM1 ActionIf SWF 7 string truthiness/branch failed");
-        s.open(dir + "/avm1-branch-recovery-demo.swf");
-        const auto branchRecoveryScripts = s.movie->timeline.frameScripts;
-        const auto negativeBranchActions = nsr::Movie::decodeActionRecords(
-            branchRecoveryScripts.value(0).value(0), s.movie->swf.version);
-        const auto positiveBranchActions = nsr::Movie::decodeActionRecords(
-            branchRecoveryScripts.value(0).value(1), s.movie->swf.version);
-        check(s.playable &&
-                  std::holds_alternative<std::monostate>(
-                      s.avm1GlobalProperty("negativeJumpExecuted")) &&
-                  std::holds_alternative<std::monostate>(
-                      s.avm1GlobalProperty("positiveJumpExecuted")) &&
-                  !negativeBranchActions.isEmpty() && !positiveBranchActions.isEmpty() &&
-                  negativeBranchActions.front().vmInstruction.branchTarget ==
-                      nsr::VmBranchTarget::End &&
-                  positiveBranchActions.front().vmInstruction.branchTarget ==
-                      nsr::VmBranchTarget::End,
-              "AVM1 out-of-range branches did not recover at the action block end");
+        // Adobe defines the branch offset domain but not targets before the
+        // action block start (swf-spec-19.txt:2195-2197); the reference
+        // underflows its seek there, so NSR refuses the movie gracefully.
+        s.close();
+        bool branchRejected = false;
+        try {
+            s.open(dir + "/avm1-branch-recovery-demo.swf");
+        } catch (const std::exception &) {
+            branchRejected = true;
+        }
+        check(branchRejected && !s.playable,
+              "AVM1 out-of-range branches were not refused");
         s.open(dir + "/avm1-branch-mid-record-demo.swf");
         const auto midRecordScript = s.movie->timeline.frameScripts.value(0);
         const auto midRecordActions = midRecordScript.isEmpty()
@@ -8798,9 +8793,13 @@ int main(int argc, char **argv) {
                 // tag_utils.rs:86-90), so malformed TAG CONTENT degrades to a
                 // warning on both engines; only container-level defects (a
                 // declared size past the input limit, an undecodable LZMA body)
-                // still reject the whole movie, matching ruffle's rejections.
+                // still reject the whole movie, matching ruffle's rejections,
+                // plus the branch-domain refusal: a jump before the action
+                // block start crashes the reference (activation.rs:545), so
+                // NSR refuses that movie too, gracefully.
                 const auto expectedRejected = fixture == "oversize.swf" ||
-                                              fixture == "truncated-zws.swf";
+                                              fixture == "truncated-zws.swf" ||
+                                              fixture == "avm1-branch-recovery-demo.swf";
                 check(rejectedFixture == expectedRejected,
                       ("Unexpected fixture result: " + fixture +
                        (fixtureError.isEmpty() ? QString() : " (" + fixtureError + ")"))

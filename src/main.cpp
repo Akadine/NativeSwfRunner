@@ -1040,6 +1040,19 @@ class Window : public QMainWindow {
             stopSound();
             runnerState = session.playable ? RunnerState::Running : RunnerState::Idle;
             updateTimerInterval();
+            if (!session.playable) {
+                // A refused movie must tell the user why it will not load/play:
+                // the parser's rejection warning when there is one, otherwise the
+                // pause reason the session recorded.
+                const auto reason = session.movie->warnings.isEmpty()
+                    ? QStringLiteral("unsupported content (%1)")
+                          .arg(session.pauseReason == PauseReason::Unsupported
+                                  ? QStringLiteral("unsupported")
+                                  : QStringLiteral("paused by the runner"))
+                    : session.movie->warnings.last();
+                QMessageBox::warning(this, "Runner",
+                    QStringLiteral("The movie was refused: %1").arg(reason));
+            }
             const auto workerExecutable =
                 artifacts.ensure(gamePath, QCoreApplication::applicationFilePath());
             if (workerExecutable.isEmpty())

@@ -393,9 +393,17 @@ QVector<ActionRecord> Movie::decodeActionRecords(const QByteArray &bytes, uint8_
             instruction.branchTargetIndex = uint32_t(std::distance(records.cbegin(), found));
             continue;
         }
-        instruction.branchTarget = target < 0 || target >= codeEnd
-                                       ? VmBranchTarget::End
-                                       : VmBranchTarget::Invalid;
+        // Adobe defines ActionJump/ActionIf as "adds BranchOffset bytes to the
+        // instruction pointer" (swf-spec-19.txt:2195-2197). A target at or past
+        // the block end is the terminate idiom: the reference reads past the end
+        // as an implicit return (activation.rs:545), so NSR ends the block. A
+        // target before the block start underflows the reference's seek and
+        // crashes it, so NSR refuses the movie instead of running garbage.
+        instruction.branchTarget = target < 0
+                                       ? VmBranchTarget::BeforeStart
+                                       : target >= codeEnd
+                                             ? VmBranchTarget::End
+                                             : VmBranchTarget::Invalid;
     }
     return records;
 }

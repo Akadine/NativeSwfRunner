@@ -82,7 +82,7 @@ enum class VmOpcode : uint8_t {
 };
 
 /** Result of resolving a relative source branch against a decoded program. */
-enum class VmBranchTarget : uint8_t { None, Instruction, End, Invalid };
+enum class VmBranchTarget : uint8_t { None, Instruction, End, Invalid, BeforeStart };
 /** Outcome when applying a pre-resolved canonical instruction branch. */
 enum class VmBranchResult : uint8_t { NotResolved, Taken, End, Invalid };
 /** Outcome when dispatching canonical branch control flow. */

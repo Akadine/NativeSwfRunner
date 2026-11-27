@@ -170,6 +170,7 @@ def main():
     only = None
     tol = 1e-6
     maxVersion = None
+    onlyVersion = None
     for index, value in enumerate(args):
         if value == '--runner':
             runner = args[index + 1]
@@ -179,6 +180,8 @@ def main():
             tol = float(args[index + 1])
         elif value == '--maxVersion':
             maxVersion = int(args[index + 1])
+        elif value == '--onlyVersion':
+            onlyVersion = int(args[index + 1])
     engines = {'nsr': ['nsr'], 'ruffle': ['ruffle'], 'both': ['nsr', 'ruffle']}[runner]
     table = load_assertions()
 
@@ -194,6 +197,8 @@ def main():
     fixtures = [only] if only else sorted(table, key=lambda f: (swfVersion(f), f))
     if maxVersion is not None:
         fixtures = [f for f in fixtures if swfVersion(f) <= maxVersion]
+    if onlyVersion is not None:
+        fixtures = [f for f in fixtures if swfVersion(f) == onlyVersion]
     total_fail = 0
     for fixture in fixtures:
         stages = table[fixture]

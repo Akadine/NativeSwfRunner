@@ -7097,6 +7097,7 @@ bool Avm2Interpreter::executeNestedFrameScripts(size_t index, uint64_t frame) co
                 throw std::runtime_error("nested AVM1 branch target outside action block");
             case VmBranchTarget::End:
             case VmBranchTarget::Invalid:
+            case VmBranchTarget::BeforeStart:
                 throw std::runtime_error("nested AVM1 branch target outside action block");
             case VmBranchTarget::None:
                 break;

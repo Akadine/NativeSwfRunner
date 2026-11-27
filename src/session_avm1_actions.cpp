@@ -292,6 +292,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             return false; // handled by the shared VM branch helper above
         case VmBranchTarget::End:
             return false; // handled by the shared VM branch helper above
+        case VmBranchTarget::BeforeStart:
         case VmBranchTarget::Invalid:
             Logger::global().scoped("avm1.branch").debug(
                 "branch target is not an action boundary from action " +

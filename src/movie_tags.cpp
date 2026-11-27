@@ -453,6 +453,10 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
     Frame frame;
     std::optional<Sound> streamSound;
     bool end = false;
+    // A movie-level refusal (as opposed to a per-tag warning) collected during
+    // the tag walk; it is raised after the walk so the catch-all per-tag
+    // handler cannot downgrade it to a warning.
+    QString branchDomainRefusal;
     while (r.remaining()) {
         // The reference's decode_tags stops at a tag header or payload that
         // exceeds the remaining slice and keeps the decoded prefix
@@ -547,6 +551,22 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
         if (code == 12 || code == 59) {
             scripts = true;
             if (code == 12) {
+                // A branch target before the action block start underflows the
+                // reference's seek and crashes it (activation.rs:545 domain);
+                // refuse the movie gracefully with a reason instead. Malformed
+                // action content keeps its existing decode-time handling, so
+                // only a decoded branch in the forbidden domain is a hard no.
+                bool branchBeforeStart = false;
+                try {
+                    for (const auto &record : Movie::decodeActionRecords(t.data, swf.version))
+                        if (record.vmInstruction.branchTarget == VmBranchTarget::BeforeStart) {
+                            branchBeforeStart = true;
+                            break;
+                        }
+                } catch (const std::exception &) {
+                }
+                if (branchBeforeStart)
+                    branchDomainRefusal = "Branch before the action block start: the movie was refused";
                 timeline.frameScripts[uint64_t(timeline.frames.size())].push_back(t.data);
                 if (!recursion)
                     frameScripts[uint64_t(timeline.frames.size())].push_back(t.data);
@@ -2011,6 +2031,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             continue;
         }
     }
+    if (!branchDomainRefusal.isEmpty())
+        fail(branchDomainRefusal);
     if (!end) {
         // The reference's decode_tags simply stops at input exhaustion without
         // requiring an End tag (tag_utils.rs:74-88), so a truncated root body

@@ -45,6 +45,9 @@ struct NativeCompiler::Impl {
     };
     std::map<std::pair<size_t, uint32_t>, GenericProgram> generic;
     std::vector<std::unique_ptr<Avm2Interpreter>> fallbackRuntimes;
+    // The fallback runtimes reference these ABCs; a deque keeps element
+    // addresses stable while compile() repopulates them.
+    std::deque<Abc> abcFiles;
 };
 
 static int32_t branch(Reader &r) {
@@ -866,8 +869,11 @@ CompileResult NativeCompiler::compile(const std::vector<Abc> &files) {
     module->setDataLayout(impl->jit->getDataLayout());
     CompileResult result;
     impl->fallbackRuntimes.clear();
+    // Own the ABCs here: callers often pass a temporary batch
+    // (compile({abc})), and the runtimes keep references into them.
+    impl->abcFiles.assign(files.begin(), files.end());
     impl->fallbackRuntimes.reserve(files.size());
-    for (const auto &file : files)
+    for (auto &file : impl->abcFiles)
         impl->fallbackRuntimes.push_back(std::make_unique<Avm2Interpreter>(file));
     std::vector<std::tuple<size_t, uint32_t, std::string, size_t, size_t>> symbols;
     for (size_t index = 0; index < files.size(); ++index) {
@@ -1112,7 +1118,9 @@ AvmValue NativeCompiler::invokeValue(size_t a, uint32_t m, const std::vector<Avm
     numeric.reserve(args.size());
     for (const auto &arg : args)
         numeric.push_back(avmNumber(arg));
-    std::vector<double> padded(it->second.params, 0.);
+    // Variadic entries receive more arguments than the declared parameter
+    // count; the buffer must hold the wider of the two or the copy overruns.
+    std::vector<double> padded(std::max(size_t(it->second.params), numeric.size()), 0.);
     std::copy(numeric.begin(), numeric.end(), padded.begin());
     return it->second.call(padded.data());
 }
