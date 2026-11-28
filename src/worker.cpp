@@ -253,8 +253,8 @@ int runWorker(int argc, char **argv, bool compileNative) {
             }
             if (name == "input") {
                 const auto event = command["event"].toString();
-                session.enqueueInput({event, command["x"].toInt(),
-                                      command["y"].toInt(), command["pressed"].toBool(),
+                session.enqueueInput({event, command["x"].toDouble(),
+                                      command["y"].toDouble(), command["pressed"].toBool(),
                                       command["modifiers"].toInt()});
                 // Adobe dispatches a button transition's action list after
                 // the state change. Consume input on arrival instead of

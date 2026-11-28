@@ -16,8 +16,12 @@
 namespace nsr {
 struct InputEvent {
     QString type;
-    int x = 0;
-    int y = 0;
+    // Movie-space pointer coordinates are fractional (SWF twips are 1/20 px,
+    // and recorded routes carry subpixel positions). Keep them as doubles from
+    // the worker/replay boundary through hit testing and AVM event dispatch;
+    // truncating here makes a recorded click land at 0,0 instead of its target.
+    double x = 0.;
+    double y = 0.;
     bool pressed = false;
     int modifiers = 0;
 };

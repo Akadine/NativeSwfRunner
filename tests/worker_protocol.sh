@@ -11,7 +11,7 @@ run_worker() {
   printf '%s\n' \
     '{"command":"negotiate","frames":"png-binary"}' \
     '{"command":"input","event":"key:A","pressed":true}' \
-    '{"command":"input","event":"mouse","x":12,"y":7,"pressed":true,"modifiers":5}' \
+    '{"command":"input","event":"mouse","x":12.5,"y":7.25,"pressed":true,"modifiers":5}' \
     '{"command":"resize","width":800,"height":600}' \
     '{"command":"focus","focused":false}' \
     '{"command":"focus","focused":true}' \
@@ -21,15 +21,16 @@ run_worker() {
     '{"command":"render"}' \
     '{"command":"unknown-command"}' \
     '{"command":"quit"}' |
-    QT_QPA_PLATFORM=offscreen "$runner" --worker "$1"
+    NSR_TRACE_INPUT=1 QT_QPA_PLATFORM=offscreen "$runner" --worker "$1"
 }
-run_worker "$fixture" >"$output"
-run_worker "$manifest" >>"$output"
+run_worker "$fixture" >"$output" 2>&1
+run_worker "$manifest" >>"$output" 2>&1
 grep -q '"type":"ready"' "$output"
 grep -q '"capability":"interactive"' "$output"
 grep -q '"compilationPlan":true' "$output"
 grep -q '"assetSource":"' "$output"
 grep -q '"type":"input-accepted"' "$output"
+[ "$(grep -c 'pointer mouseDown at=12.500000,7.250000' "$output")" -eq 2 ]
 grep -q '"type":"focus"' "$output"
 grep -q '"type":"resized"' "$output"
 grep -q '"type":"frame"' "$output"

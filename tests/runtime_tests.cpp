@@ -428,7 +428,7 @@ int main(int argc, char **argv) {
         {
             nsr::Session inputSession;
             for (int i = 0; i < 1025; ++i)
-                inputSession.enqueueInput({"key:A", i, i + 1, true});
+                inputSession.enqueueInput({"key:A", double(i), double(i + 1), true});
             auto queued = inputSession.takeInput();
             check(queued.size() == 1024 && queued.front().x == 1 && queued.back().x == 1024,
                   "Input queue limit did not discard the oldest event");
@@ -453,15 +453,33 @@ int main(int argc, char **argv) {
             check(inputSession.focused == false && inputSession.takeInput().empty(),
                   "Unfocused keyboard input was not consumed safely");
             inputSession.pause();
-            inputSession.enqueueInput({"mouse", 4, 9, true, 3});
+            inputSession.enqueueInput({"mouse", 4.25, 9.75, true, 3});
             const auto inputStatePath = libraryRoot.path() + "/input-state.nsstate";
             inputSession.save(inputStatePath);
             nsr::Session inputRestored;
             inputRestored.restore(inputStatePath);
             const auto restoredInput = inputRestored.takeInput();
             check(!inputRestored.focused && restoredInput.size() == 1 &&
-                      restoredInput.front().modifiers == 3,
-                  "Save state did not preserve focus and queued input");
+                      restoredInput.front().modifiers == 3 &&
+                      restoredInput.front().x == 4.25 && restoredInput.front().y == 9.75,
+                  "Save state did not preserve focus and fractional queued input");
+
+            // Recorded leo56 coordinates are subpixel (twip-derived). Replay must
+            // keep them: truncating to 0 made the worker click at the viewport
+            // origin while the reference clicked the authored button.
+            const auto replayPath = libraryRoot.path() + "/fractional-input.jsonl";
+            QFile replayFile(replayPath);
+            check(replayFile.open(QIODevice::WriteOnly | QIODevice::Text),
+                  "Could not write fractional input replay fixture");
+            replayFile.write("{\"frame\":1,\"event\":\"mouse\",\"x\":249.01171875,"
+                             "\"y\":223.8984375,\"pressed\":true}\n");
+            replayFile.close();
+            nsr::Session replaySession;
+            replaySession.loadInputReplay(replayPath);
+            check(replaySession.replayQueue.size() == 1 &&
+                      replaySession.replayQueue.front().second.x == 249.01171875 &&
+                      replaySession.replayQueue.front().second.y == 223.8984375,
+                  "Input replay truncated fractional pointer coordinates");
         }
         {
             QStringList records;
@@ -3236,7 +3254,7 @@ int main(int argc, char **argv) {
                                                   QPointF(100., 140.), QPointF(100., 100.)};
         for (qsizetype i = 0; i < circularPath.size(); ++i) {
             const auto &point = circularPath[i];
-            s.enqueueInput({"mousemove", point.x(), point.y(), false});
+            s.enqueueInput({"mousemove", double(point.x()), double(point.y()), false});
             s.advance(0.);
             const auto actualPosition = dragPosition();
             check(actualPosition == circularPositions[i],
@@ -5347,8 +5365,9 @@ int main(int argc, char **argv) {
         check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235),
               "DefineButton visual state broadcast did not preserve safe fallback artwork");
         check(s.movie->buttonAtPoint(0, {110, 110}, {650, 550}) == 41 &&
+                  s.movie->buttonAtPoint(0, {110.25, 110.5}, {650, 550}) == 41 &&
                   s.movie->buttonAtPoint(0, {10, 10}, {650, 550}) == 0,
-              "DefineButton hit-state bounds did not map display coordinates safely");
+              "DefineButton hit-state bounds did not map fractional display coordinates safely");
         s.open(dir + "/button2-render-records-demo.swf");
         const auto button2Render = s.movie->render(0, {650, 550});
         check(s.playable && s.movie->buttonRecords.value(107).size() == 2 &&

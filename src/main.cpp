@@ -450,7 +450,7 @@ class Window : public QMainWindow {
                 return;
             const auto mapped = canvas->framePoint({x, y});
             if (!worker.running() || previewing)
-                session.enqueueInput({type, mapped.x(), mapped.y(), pressed});
+                session.enqueueInput({type, double(mapped.x()), double(mapped.y()), pressed});
             if (worker.running() && !previewing) {
                 if (type == "mousemove") {
                     workerMouseX = mapped.x();

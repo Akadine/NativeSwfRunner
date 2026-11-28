@@ -73,8 +73,8 @@ void Session::loadInputReplay(const QString &path) {
         const auto object = parsed.object();
         InputEvent event;
         event.type = object["event"].toString();
-        event.x = int(object["x"].toDouble());
-        event.y = int(object["y"].toDouble());
+        event.x = object["x"].toDouble();
+        event.y = object["y"].toDouble();
         event.pressed = object["pressed"].toBool();
         const auto frame = uint64_t(object["frame"].toDouble());
         if (!event.type.isEmpty())
@@ -903,8 +903,9 @@ void Session::restore(const QString &path) {
     }
     for (const auto &value : o.value("input").toArray()) {
         const auto event = value.toObject();
-        restored.enqueueInput({event["type"].toString(), event["x"].toInt(), event["y"].toInt(),
-                               event["pressed"].toBool(), event["modifiers"].toInt()});
+        restored.enqueueInput({event["type"].toString(), event["x"].toDouble(),
+                               event["y"].toDouble(), event["pressed"].toBool(),
+                               event["modifiers"].toInt()});
     }
     restored.timers.restoreSnapshot(o.value("timers").toArray());
     const auto avm2State = o.value("avm2").toArray();
