@@ -6580,6 +6580,18 @@ int main(int argc, char **argv) {
                   chainTruncState.value(QStringLiteral("avm1.clip._root.instance1#1.width")).toDouble() == 40. &&
                   chainTruncState.value(QStringLiteral("avm1.clip._root.instance1#1.height")).toDouble() == 40.,
               "The bounds chain kept the sub-twip product remainder instead of the Twips grid");
+        // cf27: the debug surface walks the LIVE child display list. The container stops on
+        // frame 1, its child sprite advances to frame 2 where a Move restores full scale;
+        // the container must answer 40 px, not the stale authored frame-1 half-scale 20 px.
+        s.open(dir + "/avm1-live-child-bounds-demo.swf");
+        for (int tick = 0; tick < 1; ++tick)
+            s.advance(0.034);
+        const auto liveBoundsState = s.debugScalarState();
+        check(liveBoundsState.value(QStringLiteral("avm1.clip._root.s#1.currentFrame")).toDouble() == 1. &&
+                  liveBoundsState.value(QStringLiteral("avm1.clip._root.s#1.c#1.currentFrame")).toDouble() == 2. &&
+                  liveBoundsState.value(QStringLiteral("avm1.clip._root.s#1.width")).toDouble() == 40. &&
+                  liveBoundsState.value(QStringLiteral("avm1.clip._root.s#1.height")).toDouble() == 40.,
+              "A stopped container reported its stale authored bounds instead of its live child bounds");
         // The debug position pair lives on the same integer-Twips grid (cf21): three nested
         // placements each scaled by 57044/65536 at tx 260 twips answer 260 -> 486 -> 683
         // twips (13 / 24.3 / 34.15 px), not the float chain's 34.164647216796875 (leo56's

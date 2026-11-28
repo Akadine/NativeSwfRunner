@@ -3164,6 +3164,30 @@ cf26_root_tags = (tag(9, bytes([0, 0, 0])) +
                   tag(12, bytes([0x06])) + tag(1) + tag(1))
 (out/'avm1-bounds-chain-twip-truncation-demo.swf').write_bytes(
     swf(movie(cf26_root_tags, frames=2), version=3))
+# cf27: a container's debug bounds pair walks the LIVE display list, not the
+# character's static timeline. The container stops on its frame 1, while the
+# child sprite it placed keeps advancing to its frame 2, where a Move flag
+# restores the art to full scale. The reference worker's
+# `node.bounds(BoundsMode::Script)` follows the child's live frame and answers
+# 40/40 for the stopped container, while a stale
+# `characterBounds(containerId, currentFrame-1)` fold still answers 20/20.
+cf27_child_sprite = (u16(91) + u16(2) +
+    tag(26, bytes([0x06]) + u16(1) + u16(1) + matrix_scale(32768, 32768, 0, 0)) +
+    tag(1) +
+    tag(26, bytes([0x05]) + u16(1) + matrix_scale(65536, 65536, 0, 0)) +
+    tag(1) + tag(0))
+cf27_container_sprite = (u16(90) + u16(1) +
+    tag(12, bytes([0x07, 0])) +
+    tag(26, bytes([0x26]) + u16(1) + u16(91) + matrix(0, 0) + b'c\0') +
+    tag(1) + tag(0))
+cf27_seek_child = (avm1_long_action(0x8b, b'/s/c\0') + avm1_long_action(0x81, u16(1)) +
+                   avm1_long_action(0x8b, b'\0'))
+cf27_root_tags = (tag(9, bytes([0, 0, 0])) + tag(32, square(blue=235, shape_id=1)) +
+                  tag(39, cf27_child_sprite) + tag(39, cf27_container_sprite) +
+                  tag(26, bytes([0x26]) + u16(1) + u16(90) + matrix(0, 0) + b's\0') +
+                  tag(12, cf27_seek_child + bytes([0])) + tag(1) + tag(1))
+(out/'avm1-live-child-bounds-demo.swf').write_bytes(
+    swf(movie(cf27_root_tags, frames=2), version=3))
 # Wide DefineFont2 tables exercise 32-bit glyph offsets, 16-bit character
 # codes, and a DefineText run containing more than one glyph.
 wide_glyph_shape = glyph_shape

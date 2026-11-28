@@ -1413,13 +1413,24 @@ QJsonObject Session::debugScalarState() const {
         // visible content answers 0, it does not omit the key — leo56's `ausg`, `bl`, `buch`,
         // `display`, `es` and `grr` answer width/height 0 at their current frames while our
         // static walk came back empty. A cached script property still wins over empty bounds.
-        double width = bounds.width();
-        double height = bounds.height();
-        if (bounds.isEmpty()) {
-            if (state.contains(QStringLiteral("width")))
-                width = state.value(QStringLiteral("width")).toDouble();
-            if (state.contains(QStringLiteral("height")))
-                height = state.value(QStringLiteral("height")).toDouble();
+        double width = 0.;
+        double height = 0.;
+        // The live fold from refreshBoundTimeline wins: a container's static
+        // character frames can lag its placed children (cf27), while the
+        // reference worker always walks the current display list.
+        if (state.contains(QStringLiteral("__timelineDebugBoundsWidth")) &&
+            state.contains(QStringLiteral("__timelineDebugBoundsHeight"))) {
+            width = state.value(QStringLiteral("__timelineDebugBoundsWidth")).toDouble();
+            height = state.value(QStringLiteral("__timelineDebugBoundsHeight")).toDouble();
+        } else {
+            width = bounds.width();
+            height = bounds.height();
+            if (bounds.isEmpty()) {
+                if (state.contains(QStringLiteral("width")))
+                    width = state.value(QStringLiteral("width")).toDouble();
+                if (state.contains(QStringLiteral("height")))
+                    height = state.value(QStringLiteral("height")).toDouble();
+            }
         }
         result.insert(prefix + QStringLiteral("width"), width);
         result.insert(prefix + QStringLiteral("height"), height);
@@ -2623,7 +2634,13 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 const auto currentFrame = std::max(1., avmNumber(parent->get("currentFrame")));
                 const auto bounds = movie->characterBounds(
                     characterId, uint64_t(currentFrame - 1.));
-                if (!bounds.isEmpty()) {
+                // A sprite is a container whose own character box is empty in
+                // this model; the reference's bounds() unions the LIVE child
+                // display list. Folding the character's authored frames here
+                // keeps a stopped container's stale art in the pair (cf27: the
+                // child advances to frame 2 while the parent sits on frame 1).
+                const bool container = movie && movie->sprites.contains(characterId);
+                if (!container && !bounds.isEmpty()) {
                     for (const auto &corner :
                          QVector<QPointF>{QPointF(bounds.left(), bounds.top()),
                                           QPointF(bounds.right(), bounds.top()),
@@ -2660,10 +2677,11 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         walk(rootObject, FixedMatrix{}, stage, 0);
         rootObject->set("width", stage.set ? double(stage.maxX - stage.minX) / 65536. / 20. : 0.);
         rootObject->set("height", stage.set ? double(stage.maxY - stage.minY) / 65536. / 20. : 0.);
-        // The reference's `width`/`height` getters answer local_bounds — bounds_with_transform
-        // of the node's OWN matrix — recomputed from the CURRENT display list every frame, so a
-        // container's pair covers its placed children (leo56's `bl.t` answers 31.9 px of child
-        // content where the static frame-0 character box answered 0).
+        // The AVM `_width`/`_height` getters answer local_bounds — the node's OWN
+        // matrix composed into the live child chain — while the debug surface's
+        // per-node pair answers bounds() with an identity chain (the reference
+        // worker's `node.bounds(BoundsMode::Script)`). Keep both folds: a stopped
+        // container's stale authored frame must not leak into the debug pair.
         std::function<void(const AvmObjectPtr &, unsigned)> stampInstanceBounds =
             [&](const AvmObjectPtr &parent, unsigned depth) {
                 if (depth >= 32)
@@ -2673,10 +2691,18 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     if (!child || !avmTruthy(child->get("__timelinePlaced")) ||
                         !child->contains("__timelineOwner"))
                         continue;
-                    BoundsAcc acc;
-                    walk(child, localMatrix(child), acc, 0);
-                    child->set("width", acc.set ? double(acc.maxX - acc.minX) / 65536. / 20. : 0.);
-                    child->set("height", acc.set ? double(acc.maxY - acc.minY) / 65536. / 20. : 0.);
+                    BoundsAcc scriptAcc;
+                    walk(child, localMatrix(child), scriptAcc, 0);
+                    child->set("width", scriptAcc.set ?
+                                            double(scriptAcc.maxX - scriptAcc.minX) / 65536. / 20. : 0.);
+                    child->set("height", scriptAcc.set ?
+                                             double(scriptAcc.maxY - scriptAcc.minY) / 65536. / 20. : 0.);
+                    BoundsAcc debugAcc;
+                    walk(child, FixedMatrix{}, debugAcc, 0);
+                    child->set("__timelineDebugBoundsWidth", debugAcc.set ?
+                                                                 double(debugAcc.maxX - debugAcc.minX) / 65536. / 20. : 0.);
+                    child->set("__timelineDebugBoundsHeight", debugAcc.set ?
+                                                                  double(debugAcc.maxY - debugAcc.minY) / 65536. / 20. : 0.);
                     stampInstanceBounds(child, depth + 1);
                 }
             };
