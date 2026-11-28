@@ -6659,6 +6659,169 @@ int main(int argc, char **argv) {
         check(s.playable && selfGotoRoot && std::get_if<double>(&selfGotoY) &&
                   std::get<double>(selfGotoY) == 2.,
               "A self-goto from a button action ran its destination DoAction before the action ended");
+        // A root frame-script goto must leave the current script's final write and its
+        // Play in place before the queued destination entries run. The root frame-2
+        // entry then runs before the frame-1 entry of the child it newly places:
+        // x=3 -> 32 -> 321 and y=2 -> 1. Running the child's Stop inline inside the
+        // goto produced x=312/y=2 and showed leo56's generator-room puzzle at the hub.
+        s.open(dir + "/avm1-frame-goto-child-entry-order-demo.swf");
+        s.advance(0.034);
+        const auto frameGotoRootValue = s.avm1GlobalProperty("_root");
+        const auto frameGotoRoot = std::get_if<nsr::AvmObjectPtr>(&frameGotoRootValue);
+        const auto frameGotoX = frameGotoRoot ? (*frameGotoRoot)->get("x")
+                                              : nsr::AvmValue(std::monostate{});
+        const auto frameGotoY = frameGotoRoot ? (*frameGotoRoot)->get("y")
+                                              : nsr::AvmValue(std::monostate{});
+        const auto frameGotoFrame = frameGotoRoot ? (*frameGotoRoot)->get("currentFrame")
+                                                  : nsr::AvmValue(std::monostate{});
+        const auto frameGotoChild = frameGotoRoot ? (*frameGotoRoot)->childAt(0)
+                                                  : nsr::AvmObjectPtr{};
+        const auto frameGotoChildFrame = frameGotoChild
+                                             ? frameGotoChild->get("currentFrame")
+                                             : nsr::AvmValue(std::monostate{});
+        check(s.playable && frameGotoRoot && std::get_if<double>(&frameGotoX) &&
+                  std::get<double>(frameGotoX) == 321. &&
+                  std::get_if<double>(&frameGotoY) &&
+                  std::get<double>(frameGotoY) == 1. &&
+                  nsr::avmNumber(frameGotoFrame) == 2. &&
+                  frameGotoChild && nsr::avmNumber(frameGotoChildFrame) == 1. &&
+                  !nsr::avmTruthy(frameGotoChild->get("playing")),
+              "A frame-script goto ran a newly placed child's entry before the script's Play");
+        // One regular clip-frame DoAction can place a child and seek a sibling with
+        // NextFrame and its own child with GotoFrame. The entries must execute in
+        // that order (1, 2, 3) after the seeking script's Stop; treating NextFrame as
+        // a bare currentFrame write or running the new child inline breaks leo56's
+        // `a.zlinks` / z1 / a.a cycle.
+        s.open(dir + "/avm1-frame-script-queue-order-demo.swf");
+        s.advance(1.01 / (s.movie->swf.fps * s.speed));
+        s.advance(1.01 / (s.movie->swf.fps * s.speed));
+        const auto queueOrderRootValue = s.avm1GlobalProperty("_root");
+        const auto queueOrderRoot = std::get_if<nsr::AvmObjectPtr>(&queueOrderRootValue);
+        const auto queueOrderA = queueOrderRoot ? (*queueOrderRoot)->get("a")
+                                                : nsr::AvmValue(std::monostate{});
+        const auto queueOrderAPtr = std::get_if<nsr::AvmObjectPtr>(&queueOrderA);
+        const auto queueOrderP = queueOrderRoot ? (*queueOrderRoot)->get("p")
+                                                : nsr::AvmValue(std::monostate{});
+        const auto queueOrderPPtr = std::get_if<nsr::AvmObjectPtr>(&queueOrderP);
+        const auto queueOrderNewChild = queueOrderAPtr ? (*queueOrderAPtr)->get("n")
+                                                       : nsr::AvmValue(std::monostate{});
+        const auto queueOrderNewChildPtr = std::get_if<nsr::AvmObjectPtr>(&queueOrderNewChild);
+        check(s.playable && queueOrderRoot &&
+                  nsr::avmNumber((*queueOrderRoot)->get("x")) == 123. &&
+                  queueOrderAPtr && nsr::avmNumber((*queueOrderAPtr)->get("currentFrame")) == 2. &&
+                  queueOrderPPtr && nsr::avmNumber((*queueOrderPPtr)->get("currentFrame")) == 2. &&
+                  queueOrderNewChildPtr &&
+                  nsr::avmNumber((*queueOrderNewChildPtr)->get("currentFrame")) == 1. &&
+                  !nsr::avmTruthy((*queueOrderNewChildPtr)->get("playing")),
+              "A clip frame script queued its new child, NextFrame, and GotoFrame entries out of order");
+        // Two sibling DoAction tags on the same frame share one action queue: BOTH tags
+        // finish before the gotos they queued drain. Draining after the first tag gives
+        // x=938 instead of the reference's x=398 (leo56's sprite 408 frame 775).
+        s.open(dir + "/avm1-sibling-doaction-goto-order-demo.swf");
+        s.advance(1.01 / (s.movie->swf.fps * s.speed));
+        s.advance(1.01 / (s.movie->swf.fps * s.speed));
+        const auto siblingRootValue = s.avm1GlobalProperty("_root");
+        const auto siblingRoot = std::get_if<nsr::AvmObjectPtr>(&siblingRootValue);
+        check(s.playable && siblingRoot &&
+                  nsr::avmNumber((*siblingRoot)->get("x")) == 398.,
+              "A clip frame drained its first sibling DoAction's goto before the second tag ran");
+        s.open(dir + "/avm1-root-sibling-doaction-goto-order-demo.swf");
+        s.advance(1.01 / (s.movie->swf.fps * s.speed));
+        s.advance(1.01 / (s.movie->swf.fps * s.speed));
+        const auto rootSiblingValue = s.avm1GlobalProperty("_root");
+        const auto rootSibling = std::get_if<nsr::AvmObjectPtr>(&rootSiblingValue);
+        check(s.playable && rootSibling &&
+                  nsr::avmNumber((*rootSibling)->get("x")) == 398.,
+              "A root frame drained its first sibling DoAction's goto before the second tag ran");
+        // A child goto builds the destination display list first, but the reference queues the
+        // destination DoAction between children first placed on earlier frames and children first
+        // placed ON the destination frame. The fixture walks p (x=1), the destination script
+        // (x=12), then n (x=123); placing the parent entry ahead of both children gives x=213.
+        s.open(dir + "/avm1-child-goto-destination-entry-order-demo.swf");
+        s.advance(1.01 / (s.movie->swf.fps * s.speed));
+        s.advance(1.01 / (s.movie->swf.fps * s.speed));
+        const auto gotoEntryRootValue = s.avm1GlobalProperty("_root");
+        const auto gotoEntryRoot = std::get_if<nsr::AvmObjectPtr>(&gotoEntryRootValue);
+        const auto gotoEntryAValue = gotoEntryRoot ? (*gotoEntryRoot)->get("a")
+                                                    : nsr::AvmValue(std::monostate{});
+        const auto gotoEntryA = std::get_if<nsr::AvmObjectPtr>(&gotoEntryAValue);
+        const auto gotoEntryPValue = gotoEntryA ? (*gotoEntryA)->get("p")
+                                                 : nsr::AvmValue(std::monostate{});
+        const auto gotoEntryP = std::get_if<nsr::AvmObjectPtr>(&gotoEntryPValue);
+        const auto gotoEntryNValue = gotoEntryA ? (*gotoEntryA)->get("n")
+                                                 : nsr::AvmValue(std::monostate{});
+        const auto gotoEntryN = std::get_if<nsr::AvmObjectPtr>(&gotoEntryNValue);
+        check(s.playable && gotoEntryRoot && nsr::avmNumber((*gotoEntryRoot)->get("x")) == 123. &&
+                  gotoEntryA && nsr::avmNumber((*gotoEntryA)->get("currentFrame")) == 3. &&
+                  gotoEntryP && nsr::avmNumber((*gotoEntryP)->get("currentFrame")) == 1. &&
+                  !nsr::avmTruthy((*gotoEntryP)->get("playing")) &&
+                  gotoEntryN && nsr::avmNumber((*gotoEntryN)->get("currentFrame")) == 1. &&
+                  !nsr::avmTruthy((*gotoEntryN)->get("playing")),
+              "A child goto queued its destination frame entry outside the display-list bind order");
+        // A goto past the last authored frame parks the playhead on that last frame but does
+        // not run its DoAction. x=13 keeps the seeking script's own writes; x=132 means NSR
+        // queued the clamped frame-2 entry after the script (leo56's `ausg` step-28 jump).
+        s.open(dir + "/avm1-child-goto-past-last-frame-demo.swf");
+        s.advance(1.01 / (s.movie->swf.fps * s.speed));
+        s.advance(1.01 / (s.movie->swf.fps * s.speed));
+        const auto clampedRootValue = s.avm1GlobalProperty("_root");
+        const auto clampedRoot = std::get_if<nsr::AvmObjectPtr>(&clampedRootValue);
+        const auto clampedAValue = clampedRoot ? (*clampedRoot)->get("a")
+                                               : nsr::AvmValue(std::monostate{});
+        const auto clampedA = std::get_if<nsr::AvmObjectPtr>(&clampedAValue);
+        check(s.playable && clampedRoot && nsr::avmNumber((*clampedRoot)->get("x")) == 13. &&
+                  clampedA && nsr::avmNumber((*clampedA)->get("currentFrame")) == 2.,
+              "A clamped child goto ran the last frame's DoAction");
+        // Already-placed siblings enter from the reference's prepend-on-instantiation list:
+        // the newer `b` appends 2 before the older `a` appends 1. Instantiation order gives
+        // x=12 instead of 21 (leo56's `beam` frame 9 ahead of `a` frame 40 at step 199).
+        // The two intervening child frames keep both clips on the existing-sibling path;
+        // the container stays on frame 1 while its children advance.
+        s.open(dir + "/avm1-existing-sibling-frame-script-order-demo.swf");
+        s.advance(1.01 / (s.movie->swf.fps * s.speed));
+        s.advance(1.01 / (s.movie->swf.fps * s.speed));
+        s.advance(1.01 / (s.movie->swf.fps * s.speed));
+        const auto siblingOrderRootValue = s.avm1GlobalProperty("_root");
+        const auto siblingOrderRoot = std::get_if<nsr::AvmObjectPtr>(&siblingOrderRootValue);
+        const auto siblingOrderPValue = siblingOrderRoot ? (*siblingOrderRoot)->get("p")
+                                                         : nsr::AvmValue(std::monostate{});
+        const auto siblingOrderP = std::get_if<nsr::AvmObjectPtr>(&siblingOrderPValue);
+        const auto siblingOrderAValue = siblingOrderP ? (*siblingOrderP)->get("a")
+                                                      : nsr::AvmValue(std::monostate{});
+        const auto siblingOrderA = std::get_if<nsr::AvmObjectPtr>(&siblingOrderAValue);
+        const auto siblingOrderBValue = siblingOrderP ? (*siblingOrderP)->get("b")
+                                                      : nsr::AvmValue(std::monostate{});
+        const auto siblingOrderB = std::get_if<nsr::AvmObjectPtr>(&siblingOrderBValue);
+        check(s.playable && siblingOrderRoot &&
+                  nsr::avmNumber((*siblingOrderRoot)->get("x")) == 21. &&
+                  siblingOrderP && nsr::avmNumber((*siblingOrderP)->get("currentFrame")) == 1. &&
+                  siblingOrderA && nsr::avmNumber((*siblingOrderA)->get("currentFrame")) == 3. &&
+                  siblingOrderB && nsr::avmNumber((*siblingOrderB)->get("currentFrame")) == 3.,
+              "Existing sibling frame scripts ran in instantiation order");
+        // A child first placed on an old authored frame can start its playhead much later in
+        // the Player clock. Its first-frame entry belongs after the placing clip's queued
+        // frame action: `a` appends 2, then fresh `z` appends 1. Grouping z by its old
+        // placement birth gives x=12 instead of 21 (leo56's `a` frame 61 before `a.zlinks`).
+        s.open(dir + "/avm1-fresh-playhead-entry-order-demo.swf");
+        s.advance(1.01 / (s.movie->swf.fps * s.speed));
+        s.advance(1.01 / (s.movie->swf.fps * s.speed));
+        const auto freshPlayheadRootValue = s.avm1GlobalProperty("_root");
+        const auto freshPlayheadRoot = std::get_if<nsr::AvmObjectPtr>(&freshPlayheadRootValue);
+        const auto freshPlayheadAValue = freshPlayheadRoot ? (*freshPlayheadRoot)->get("a")
+                                                           : nsr::AvmValue(std::monostate{});
+        const auto freshPlayheadA = std::get_if<nsr::AvmObjectPtr>(&freshPlayheadAValue);
+        const auto freshPlayheadZValue = freshPlayheadA ? (*freshPlayheadA)->get("z")
+                                                        : nsr::AvmValue(std::monostate{});
+        const auto freshPlayheadZ = std::get_if<nsr::AvmObjectPtr>(&freshPlayheadZValue);
+        check(s.playable && freshPlayheadRoot &&
+                  nsr::avmNumber((*freshPlayheadRoot)->get("x")) == 21. &&
+                  freshPlayheadA &&
+                  nsr::avmNumber((*freshPlayheadA)->get("currentFrame")) == 3. &&
+                  !nsr::avmTruthy((*freshPlayheadA)->get("playing")) &&
+                  freshPlayheadZ &&
+                  nsr::avmNumber((*freshPlayheadZ)->get("currentFrame")) == 1. &&
+                  !nsr::avmTruthy((*freshPlayheadZ)->get("playing")),
+              "A freshly started child entry ran ahead of its placing clip's frame script");
         // The debug position pair lives on the same integer-Twips grid (cf21): three nested
         // placements each scaled by 57044/65536 at tx 260 twips answer 260 -> 486 -> 683
         // twips (13 / 24.3 / 34.15 px), not the float chain's 34.164647216796875 (leo56's

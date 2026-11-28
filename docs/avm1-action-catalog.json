@@ -3881,6 +3881,21 @@
     "unassignedOrReserved": 153,
     "note": "Unknown rows record only the verified outer action-record boundary. Some producers may define extensions; no extension size is guessed."
   },
+  "runtimeSemantics": {
+    "frameEntryOrder": {
+      "verifiedAgainst": "RuffleTrace 99182b51 core/src/avm1/runtime.rs run_frame/add_to_exec_list and core/src/display_object/movie_clip.rs run_goto/do_action",
+      "rule": "DoAction records discovered while a destination display list is bound stay on one player action queue until all sibling tags have run; regular frame entries drain after bind in descending clip execution sequence, with newly placed or newly started children grouped with their placing clip.",
+      "fixtures": [
+        "avm1-frame-script-queue-order-demo.swf",
+        "avm1-existing-sibling-frame-script-order-demo.swf",
+        "avm1-fresh-playhead-entry-order-demo.swf",
+        "avm1-sibling-doaction-goto-order-demo.swf",
+        "avm1-root-sibling-doaction-goto-order-demo.swf",
+        "avm1-child-goto-past-last-frame-demo.swf"
+      ],
+      "queueCapacity": "ActionQueue::DEFAULT_CAPACITY=32 is a VecDeque initial capacity, not a semantic cap; ScriptLimits.MaxRecursionDepth defaults to 256 (docs/swf-spec-19.txt:1526-1536)."
+    }
+  },
   "references": {
     "adobeSwfV10": "https://www.flashrealtime.com/content/dam/Adobe/en/devnet/swf/pdf/swf_file_format_spec_v10.pdf",
     "adobeSwfV19": "https://open-flash.github.io/mirrors/swf-spec-19.pdf",

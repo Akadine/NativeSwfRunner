@@ -2947,6 +2947,208 @@ selfgoto_movie = (order_shapes + selfgoto_h_sprite + selfgoto_button +
                   tag(12, bytes([0x07, 0])) + tag(1))
 (out/'avm1-button-self-goto-entry-defer-demo.swf').write_bytes(
     swf(movie(selfgoto_movie, frames=1)))
+# A root frame script can goto a frame that newly places a child with its own
+# frame-1 DoAction. The reference builds the destination display list first, but
+# leaves every frame script discovered there on the player's action queue, so the
+# root script's Play (and its trailing x=3 write) runs before BOTH entries. The
+# root destination entry then runs before the child's frame-1 entry. NSR used to
+# run the child's Stop inline inside the goto, leaving x=312/y=2 instead of
+# x=321/y=1 and showing leo56's generator-room puzzle at the hub.
+def root_property(index):
+    return (avm1_long_action(0x96, b'\0_root\0') +
+            avm1_long_action(0x96, bytes([7]) + struct.pack('<i', index)) + bytes([0x22]))
+
+def append_root_x(digit):
+    return order_property_set('_root', 0,
+                              order_number(10) + root_property(0) +
+                              bytes([0x0c]) + order_number(digit) + bytes([0x0a]))
+frame_goto_child_frame_one = (
+    append_root_x(1) + order_property_set('_root', 1, order_number(1)) + bytes([0x07, 0]))
+frame_goto_child_sprite = tag(
+    39, u16(170) + u16(2) + tag(12, frame_goto_child_frame_one) + tag(1) + tag(1) + tag(0))
+frame_goto_root_entry = (
+    append_root_x(2) + order_property_set('_root', 1, order_number(2)) + bytes([0x07, 0]))
+frame_goto_root_script = (
+    order_property_set('_root', 1, order_number(0)) +
+    order_property_set('_root', 0, order_number(0)) +
+    avm1_long_action(0x81, u16(1)) + bytes([0x06]) +
+    order_property_set('_root', 0, order_number(3)) + bytes([0]))
+frame_goto_movie = (order_shapes + frame_goto_child_sprite +
+                    tag(12, frame_goto_root_script) + tag(1) +
+                    tag(26, bytes([38]) + u16(0) + u16(170) + matrix(0, 0) + b'c\0') +
+                    tag(12, frame_goto_root_entry) + tag(1))
+(out/'avm1-frame-goto-child-entry-order-demo.swf').write_bytes(
+    swf(movie(frame_goto_movie, frames=2)))
+# A non-root clip's regular frame can place a child and seek two existing clips in
+# one DoAction. The reference binds the new child first, queues its frame-1 entry,
+# then queues the NextFrame destination and the GotoFrame destination in authored
+# order. All three run only after the seeking DoAction's Stop. NSR used to run the
+# new child inline after the script and treated NextFrame as a bare currentFrame
+# write, producing 231/312 instead of 123 (leo56's `a.zlinks` / z1 / a.a cycle).
+queue_order_a_script = (
+    avm1_long_action(0x8b, b'../p\0') + bytes([0x04]) +
+    avm1_long_action(0x8b, b'c\0') + avm1_long_action(0x81, u16(1)) +
+    avm1_long_action(0x8b, b'\0') + bytes([0x07, 0]))
+queue_order_n_sprite = tag(
+    39, u16(173) + u16(1) +
+    tag(12, append_root_x(1) + bytes([0x07, 0])) + tag(1) + tag(0))
+queue_order_c_sprite = tag(
+    39, u16(172) + u16(2) +
+    tag(12, bytes([0x07, 0])) + tag(1) +
+    tag(12, append_root_x(3) + bytes([0x07, 0])) + tag(1) + tag(0))
+queue_order_p_sprite = tag(
+    39, u16(171) + u16(2) +
+    tag(12, bytes([0x07, 0])) + tag(1) +
+    tag(12, append_root_x(2) + bytes([0x07, 0])) + tag(1) + tag(0))
+queue_order_a_sprite = tag(
+    39, u16(170) + u16(2) +
+    tag(26, bytes([38]) + u16(0) + u16(172) + matrix(0, 0) + b'c\0') + tag(1) +
+    tag(26, bytes([38]) + u16(1) + u16(173) + matrix(0, 0) + b'n\0') +
+    tag(12, queue_order_a_script) + tag(1) + tag(0))
+queue_order_movie = (
+    order_shapes + queue_order_n_sprite + queue_order_c_sprite +
+    queue_order_p_sprite + queue_order_a_sprite +
+    tag(26, bytes([38]) + u16(0) + u16(170) + matrix(0, 0) + b'a\0') +
+    tag(26, bytes([38]) + u16(1) + u16(171) + matrix(0, 0) + b'p\0') +
+    tag(12, bytes([0x07, 0])) + tag(1))
+(out/'avm1-frame-script-queue-order-demo.swf').write_bytes(
+    swf(movie(queue_order_movie, frames=1)))
+# Two DoAction tags on ONE frame are two entries on the same player action queue. The
+# first tag seeks its own clip to a frame whose entry appends 9; the second seeks a
+# sibling whose entry appends 8, and appends 3 in the tag itself. The reference runs
+# both tags before either queued entry, leaving x=398. Draining the queue after the
+# first tag leaves x=938 -- leo56's sprite 408 frame 775 self-goto ran its frame-608
+# entry ahead of the still-queued `a.a` frame-40 goto from the next DoAction tag.
+sibling_child_frame_two = append_root_x(8) + bytes([0x07, 0])
+sibling_child_sprite = tag(
+    39, u16(174) + u16(2) +
+    tag(12, bytes([0x07, 0])) + tag(1) +
+    tag(12, sibling_child_frame_two) + tag(1) + tag(0))
+sibling_parent_frames = (
+    tag(1) +
+    tag(12, avm1_long_action(0x81, u16(2)) + bytes([0])) +
+    tag(12, avm1_long_action(0x8b, b'../c\0') + avm1_long_action(0x81, u16(1)) +
+          append_root_x(3) + bytes([0x07, 0])) +
+    tag(1) +
+    tag(12, append_root_x(9) + bytes([0x07, 0])) + tag(1) + tag(0))
+sibling_parent_sprite = tag(39, u16(175) + u16(3) + sibling_parent_frames)
+sibling_movie = (
+    order_shapes + sibling_child_sprite + sibling_parent_sprite +
+    tag(26, bytes([38]) + u16(0) + u16(175) + matrix(0, 0) + b'a\0') +
+    tag(26, bytes([38]) + u16(1) + u16(174) + matrix(0, 0) + b'c\0') +
+    tag(12, bytes([0x07, 0])) + tag(1))
+(out/'avm1-sibling-doaction-goto-order-demo.swf').write_bytes(
+    swf(movie(sibling_movie, frames=1)))
+# The root-timeline variant pins the same rule for Session::runFrameScript: its two
+# sibling DoAction tags must finish before the queued root and child entries drain.
+root_sibling_child_sprite = tag(
+    39, u16(176) + u16(2) +
+    tag(12, bytes([0x07, 0])) + tag(1) +
+    tag(12, append_root_x(8) + bytes([0x07, 0])) + tag(1) + tag(0))
+root_sibling_movie = (
+    order_shapes + root_sibling_child_sprite +
+    tag(26, bytes([38]) + u16(1) + u16(176) + matrix(0, 0) + b'c\0') +
+    tag(1) +
+    tag(12, avm1_long_action(0x81, u16(2)) + bytes([0])) +
+    tag(12, avm1_long_action(0x8b, b'c\0') + avm1_long_action(0x81, u16(1)) +
+          append_root_x(3) + bytes([0x07, 0])) +
+    tag(1) +
+    tag(12, append_root_x(9) + bytes([0x07, 0])) + tag(1))
+(out/'avm1-root-sibling-doaction-goto-order-demo.swf').write_bytes(
+    swf(movie(root_sibling_movie, frames=3)))
+# A child goto builds the destination display list before it queues that frame's DoAction.
+# Children FIRST placed on an intermediate frame enter before the destination's DoAction;
+# children first placed ON the destination frame enter after it. Seeking `a` from frame 1
+# to 3 must therefore leave x=123 (1, 12, 123), not 213 (parent, then both children)
+# (leo56's `a.beamme`, frame-61 script, `a.zlinks`).
+goto_entry_order_p_sprite = tag(
+    39, u16(177) + u16(1) +
+    tag(12, append_root_x(1) + bytes([0x07, 0])) + tag(1) + tag(0))
+goto_entry_order_n_sprite = tag(
+    39, u16(178) + u16(1) +
+    tag(12, append_root_x(3) + bytes([0x07, 0])) + tag(1) + tag(0))
+goto_entry_order_frames = (
+    tag(12, bytes([0x07, 0])) + tag(1) +
+    tag(26, bytes([38]) + u16(0) + u16(177) + matrix(0, 0) + b'p\0') + tag(1) +
+    tag(26, bytes([38]) + u16(1) + u16(178) + matrix(0, 0) + b'n\0') +
+    tag(12, append_root_x(2) + bytes([0x07, 0])) + tag(1) + tag(0))
+goto_entry_order_a_sprite = tag(39, u16(179) + u16(3) + goto_entry_order_frames)
+goto_entry_order_movie = (
+    order_shapes + goto_entry_order_p_sprite + goto_entry_order_n_sprite +
+    goto_entry_order_a_sprite +
+    tag(26, bytes([38]) + u16(0) + u16(179) + matrix(0, 0) + b'a\0') +
+    tag(12, avm1_long_action(0x8b, b'a\0') + avm1_long_action(0x81, u16(2)) +
+          bytes([0x07, 0])) +
+    tag(1))
+(out/'avm1-child-goto-destination-entry-order-demo.swf').write_bytes(
+    swf(movie(goto_entry_order_movie, frames=1)))
+# A child goto past its last authored frame parks the playhead on the last frame but
+# does NOT enter that frame's DoAction: the reference's `run_goto` only runs a target
+# frame's actions when `hit_target_frame` is true. Seeking `a` from frame 1 to frame 99
+# in a two-frame sprite must leave x=13 and `a.currentFrame=2`; queueing the clamped
+# frame's entry appends 2 and leaves x=132 (leo56's `ausg` frame-4 GotoFrame(0)).
+clamped_goto_clip_frames = (
+    tag(12, bytes([0x07, 0])) + tag(1) +
+    tag(12, append_root_x(2) + bytes([0x07, 0])) + tag(1) + tag(0))
+clamped_goto_clip = tag(39, u16(500) + u16(2) + clamped_goto_clip_frames)
+clamped_goto_movie = (
+    order_shapes + clamped_goto_clip +
+    tag(26, bytes([38]) + u16(0) + u16(500) + matrix(0, 0) + b'a\0') +
+    tag(12, append_root_x(1) +
+          avm1_long_action(0x8b, b'a\0') +
+          avm1_long_action(0x81, u16(99)) +
+          avm1_long_action(0x8b, b'\0') +
+          append_root_x(3) + bytes([0x07, 0])) +
+    tag(1))
+(out/'avm1-child-goto-past-last-frame-demo.swf').write_bytes(
+    swf(movie(clamped_goto_movie, frames=1)))
+# Already-placed sibling clips run in the reference's global execution list, which is
+# prepended on instantiation: the NEWER clip's frame script runs first. A container places
+# `a` then `b` on its first frame and stays there while both children advance to frame 3,
+# where their DoActions append 1 and 2 to _root.x. The reference answers 21; running the
+# clips in instantiation order answers 12 (leo56's `a` frame-40 entry ahead of `beam`
+# frame-9). The two intervening child frames keep them on the existing-sibling path,
+# unlike first-frame entries that run inside the placement refresh.
+sibling_entry_older_actions = append_root_x(1) + bytes([0x07, 0])
+sibling_entry_newer_actions = append_root_x(2) + bytes([0x07, 0])
+sibling_entry_older_sprite = tag(
+    39, u16(510) + u16(3) +
+    tag(1) + tag(1) + tag(12, sibling_entry_older_actions) + tag(1) + tag(0))
+sibling_entry_newer_sprite = tag(
+    39, u16(511) + u16(3) +
+    tag(1) + tag(1) + tag(12, sibling_entry_newer_actions) + tag(1) + tag(0))
+sibling_entry_container_sprite = tag(
+    39, u16(512) + u16(3) +
+    tag(26, bytes([38]) + u16(0) + u16(510) + matrix(0, 0) + b'a\0') +
+    tag(26, bytes([38]) + u16(1) + u16(511) + matrix(0, 0) + b'b\0') +
+    tag(1) + tag(1) + tag(1) + tag(0))
+sibling_entry_movie = (
+    order_shapes + sibling_entry_older_sprite + sibling_entry_newer_sprite +
+    sibling_entry_container_sprite +
+    tag(26, bytes([38]) + u16(0) + u16(512) + matrix(0, 0) + b'p\0') +
+    tag(12, bytes([0x07, 0])) + tag(1))
+(out/'avm1-existing-sibling-frame-script-order-demo.swf').write_bytes(
+    swf(movie(sibling_entry_movie, frames=1)))
+# A child first placed on an OLD authored frame can start its playhead much later in
+# the Player's clock (the container is stopped/seeked until then). Its first-frame entry
+# belongs beside the placing clip in the global execution list: the container's own frame
+# action (queued by the earlier DoAction tag) runs first, then the child's entry. Grouping
+# by the child's old placement birth puts the child ahead and gives x=12 instead of 21
+# (leo56's `a` frame-61 entry before `a.zlinks` frame 1).
+fresh_playhead_z_actions = append_root_x(1) + bytes([0x07, 0])
+fresh_playhead_z_sprite = tag(
+    39, u16(521) + u16(1) + tag(12, fresh_playhead_z_actions) + tag(1) + tag(0))
+fresh_playhead_a_frames = (
+    tag(1) + tag(1) +
+    tag(12, append_root_x(2) + bytes([0x07, 0])) +
+    tag(26, bytes([38]) + u16(0) + u16(521) + matrix(0, 0) + b'z\0') + tag(1) + tag(0))
+fresh_playhead_a_sprite = tag(39, u16(520) + u16(3) + fresh_playhead_a_frames)
+fresh_playhead_movie = (
+    order_shapes + fresh_playhead_z_sprite + fresh_playhead_a_sprite +
+    tag(26, bytes([38]) + u16(0) + u16(520) + matrix(0, 0) + b'a\0') +
+    tag(12, bytes([0x07, 0])) + tag(1))
+(out/'avm1-fresh-playhead-entry-order-demo.swf').write_bytes(
+    swf(movie(fresh_playhead_movie, frames=1)))
 # A mixed Button2 condition may include both a mouse transition and a key code.
 # The key requirement applies only to key events; the release transition must
 # still run on a normal mouse click.

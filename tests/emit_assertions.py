@@ -103,6 +103,13 @@ EXPECT = {
         (0, [('has', 'avm1.clip._root.instance1.currentFrame', None),
              ('no', 'avm1.clip._root.instance2.x', None)]),
     ],
+    'avm1-fresh-playhead-entry-order-demo.swf': [
+        (2, [('=', 'avm1.clip._root.x', 21.0),
+             ('=', 'avm1.clip._root.a.currentFrame', 3.0),
+             ('bool', 'avm1.clip._root.a.playing', False),
+             ('=', 'avm1.clip._root.a.z.currentFrame', 1.0),
+             ('bool', 'avm1.clip._root.a.z.playing', False)]),
+    ],
 }
 
 for name, stages in EXPECT.items():

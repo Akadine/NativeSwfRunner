@@ -151,6 +151,7 @@ class Session {
                               std::vector<AvmValue> *sharedStack = nullptr,
                               std::vector<AvmValue> *sharedRegisters = nullptr,
                               std::vector<QString> *sharedConstantPool = nullptr);
+    void drainDeferredFrameScripts();
     bool dispatchClipActions(uint32_t mask, int keyCode = -1);
     bool dispatchClipActions(const QVector<ClipActionSet> &sets, uint32_t mask,
                              int keyCode = -1, AvmObjectPtr target = {});
@@ -176,7 +177,8 @@ class Session {
     void updateAvm1DraggedObject();
     void refreshBoundTimeline(uint64_t frame, bool executeFrameScripts = true,
                               const AvmObjectPtr &onlySubtree = {},
-                              bool advanceChildren = true);
+                              bool advanceChildren = true,
+                              bool queueFrameScripts = false);
     bool runFrameScript(uint64_t frame);
     bool dispatchAvm1TimelineClipActions(uint32_t mask, int keyCode = -1);
     uint64_t avm1ElapsedMilliseconds() const;
@@ -221,10 +223,22 @@ class Session {
         Session *targetSession = nullptr;
         AvmObjectPtr target;
         uint32_t frameIndex = 0;
+        /// Placement-frame birth of a seeked child entry, when the entry came from the
+        /// destination display-list bind rather than the seek itself.
+        uint64_t placementBirth = 0;
+        bool hasPlacementBirth = false;
     };
     bool avm1DrainingDeferredFrameScripts = false;
+    /** Holds the frame-script queue until this refresh binds its newly placed children. */
+    bool avm1DeferFrameScriptDrain = false;
+    /** Queues this refresh's frame entry instead of running it inline. */
+    bool avm1ForceQueueFrameEntry = false;
+    /** Queues first-frame entries of children whose playheads start during a goto bind. */
+    bool avm1GotoBindEntryQueue = false;
     QVector<DeferredFrameScript> avm1DeferredFrameScripts;
     uint64_t avm1DeferredFrameScriptOrder = 0;
+    /** Monotonic AVM1 clip-instantiation order; the reference prepends new clips to its execution list. */
+    uint64_t avm1ClipExecutionSequence = 0;
     uint64_t avm1Clock = 0;
     uint64_t avm1GetTimeOffsetMs = 0;
     uint64_t avm1RandomState = 0x9e3779b97f4a7c15ULL;

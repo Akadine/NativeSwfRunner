@@ -14,6 +14,7 @@
 #include <QCryptographicHash>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QSet>
 #include <cmath>
 #include <bit>
 #include <chrono>
@@ -1642,8 +1643,36 @@ static bool timelineDepthRemovedOnFrame(const Timeline *timeline, size_t frameIn
            removed.value().contains(uint16_t(segment.left(colon).toInt()));
 }
 
+/**
+ * @brief Whether a timeline clip still has a live placement chain to its root.
+ *
+ * A root goto can drop an ancestor's placement while the child objects are reused for a later
+ * re-place. Those descendants keep their local `placed` flag, so a local check is not enough:
+ * the reference removes the whole subtree from the display list and does not run its frame
+ * actions while detached. Dynamic objects without a parent chain are left alone.
+ */
+static bool timelineClipReachableFromRoot(const AvmObjectPtr &clip, const AvmObjectPtr &root) {
+    QSet<const AvmObject *> visited;
+    auto current = clip;
+    while (current && current != root) {
+        if (visited.contains(current.get()))
+            return false;
+        visited.insert(current.get());
+        if (current->contains(QStringLiteral("__timelineOwner")) &&
+            !avmTruthy(current->get(QStringLiteral("__timelinePlaced"))))
+            return false;
+        const auto parentValue = current->get(QStringLiteral("parent"));
+        const auto parent = std::get_if<AvmObjectPtr>(&parentValue);
+        if (!parent)
+            return true;
+        current = *parent;
+    }
+    return current == root;
+}
+
 void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
-                                   const AvmObjectPtr &onlySubtree, bool advanceChildren) {
+                                   const AvmObjectPtr &onlySubtree, bool advanceChildren,
+                                   bool queueFrameScripts) {
     if (!movie)
         return;
     struct RefreshProfile {
@@ -1673,6 +1702,28 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
     }
     if (!rootObject)
         return;
+    struct RegularFrameEntry
+    {
+        AvmObjectPtr clip;
+        uint32_t frameIndex = 0;
+        /// The instantiation sequence of the clip whose tag scan queued this
+        /// entry. A child placed in the same frame uses its parent's sequence so
+        /// it follows the parent's entry but still precedes older clips.
+        uint64_t sequence = 0;
+        uint64_t order = 0;
+        bool childEntry = false;
+    };
+    QVector<RegularFrameEntry> regularFrameEntries;
+    uint64_t regularFrameEntryOrder = 0;
+    // A regular player frame binds every clip first and queues their frame entries
+    // on the shared action FIFO. Run existing entries after the bind in the
+    // reference's prepend-on-instantiation order: a self-goto inside one of them
+    // then appends its destination behind clips instantiated later. Running them
+    // inline lets the first visited subtree drain its gotos before a newer
+    // sibling's entry (leo56 step 72's `a` chain before `made.wurm`).
+    const bool collectRegularFrameEntries = !onlySubtree && executeFrameScripts &&
+        advanceChildren && !queueFrameScripts && avm2Runtimes.empty() &&
+        avm1ActionExecutionDepth == 0 && frame > 0;
     QSet<const AvmObject *> ancestors;
     if (onlySubtree) {
         auto current = onlySubtree;
@@ -2148,7 +2199,11 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     }
                     logTimelinePlacementBinding(bindingRecords, parentPath, parentOwner,
                                                 parentFrameIndex, placementDepth, placement);
+                    if (!wasPlaced)
+                        child->set("__avm1ClipExecutionSequence",
+                                   double(++avm1ClipExecutionSequence));
                     child->set("__timelinePlaced", true);
+                    child->set("__timelinePlacementBirth", double(placement.birth));
                     // Seeked-placement entry variant (leo56 step-1 opcode 34): an ancestor
                     // authored seek re-enters a clip's frame and this placement pass re-places
                     // the clip's children INSIDE the running action sequence. The reference
@@ -2201,10 +2256,18 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     const bool removedByTag =
                         avmTruthy(child->get("__timelineRemovedByTag"));
                     child->set("__timelineRemovedByTag", false);
-                    if (!wasPlaced) {
+                    // A goto re-binds children that were instantiated at startup but whose
+                    // playhead has not started yet. Their first frame entry belongs to the
+                    // SAME action queue as the goto, before the destination's own DoAction
+                    // when the child first appears on an earlier frame (leo56's `a.zlinks`).
+                    const bool playheadStartsNow =
+                        !avmTruthy(child->get("__timelinePlayheadStarted")) &&
+                        localTick >= placement.birth;
+                    if (!wasPlaced || playheadStartsNow) {
                         if (onlySubtree && withinSubtree && child != onlySubtree &&
                             avm1ActionExecutionDepth > 0 &&
-                            (avm1TimelineScriptSource || removedByTag) &&
+                            (avm1TimelineScriptSource || removedByTag ||
+                             (avm1GotoBindEntryQueue && playheadStartsNow)) &&
                             avmString(child->get("__timelinePendingEntrySequence")) !=
                                 QString::number(avm1ActionSequenceId)) {
                             child->set("__timelinePendingEntrySequence",
@@ -2215,9 +2278,13 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                             deferred.targetSession = this;
                             deferred.target = child;
                             deferred.frameIndex = 0;
+                            deferred.placementBirth = placement.birth;
+                            deferred.hasPlacementBirth = true;
                             avm1DeferredFrameScripts.push_back(deferred);
                         }
                         child->set("__timelinePlayheadStarted", false);
+                        if (playheadStartsNow || !wasPlaced)
+                            child->set("__timelinePlayheadStartTick", double(sessionTick));
                         // A fresh instantiation is a NEW object at frame 1: the
                         // reference builds one there, so the playhead starts at 1
                         // even when the reused object still carries a goto's
@@ -2387,11 +2454,14 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 const auto lastSequence = uint64_t(std::max(
                     0., avmNumber(child->get("__timelineLastFrameSequence"))));
                 const bool playheadStarted = avmTruthy(child->get("__timelinePlayheadStarted"));
+                bool playheadJustStarted = false;
                 if (!playheadStarted) {
                     if (!explicitFrame)
                         current = 1.;
-                    if (placementAgeStarted)
+                    if (placementAgeStarted) {
                         child->set("__timelinePlayheadStarted", true);
+                        playheadJustStarted = true;
+                    }
                 } else if (advanceChildren && avmTruthy(child->get("playing")) &&
                            simulationFrameSequence > lastSequence) {
                     if (total == 1) {
@@ -2411,7 +2481,14 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 // the clock: cf14's root goto re-binds m every frame without advancing it,
                 // and stamping there leaves the next real advance one frame behind the
                 // reference's per-enter_frame run (m parks at 2 instead of oscillating).
-                if (advanceChildren && simulationFrameSequence >= lastSequence)
+                // A clip whose playhead STARTS in that bind-only refresh is different:
+                // the reference instantiates it at the current Player frame, so its first
+                // run_frame is the NEXT one. Without this stamp leo56's z3 kept a zero
+                // clock from an earlier placement and fast-forwarded 1058 frames on its
+                // first advancing refresh, skipping the frame-2 GotoFrame that returns it
+                // to frame 1 and leaving the holo puzzle unfold wrong.
+                if (playheadJustStarted ||
+                    (advanceChildren && simulationFrameSequence >= lastSequence))
                     child->set("__timelineLastFrameSequence",
                                double(simulationFrameSequence));
                 // Each placed MovieClip owns its playhead. A stopped parent
@@ -2452,59 +2529,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 pendingRefresh.push_back(PendingRefresh{child, world, childTick,
                         withinSubtree || child == onlySubtree, placed && objectVisible});
         }
-        // A clip's own frame scripts run after its display list is bound but
-        // before its children's playheads advance: the reference binds a clip's
-        // placed children, runs that clip's frame action, then descends into
-        // those children (pre-order). Running the subtree first turns a parent's
-        // StopSounds into a late cue and hides the clip's own children from a
-        // SetTarget seek authored in the same frame.
-        // A placement's first-frame ENTRY waits for its own playhead: the bind pass
-        // attaches every authored placement at load, but a clip the frame has not
-        // reached yet must not run its frame-1 actions (a Stop included) in an
-        // earlier tick — the reference ran leo56's container-placed `a` Stop only
-        // AFTER the placing tick, and ours ran it at startup in root context,
-        // freezing the root one tick behind.
-        if (runScripts && parentOwner != 0 && parentTimeline &&
-            !parentTimeline->frames.empty() &&
-            avmTruthy(parent->get("__timelinePlayheadStarted"))) {
-            const auto scriptFrame = localTick % parentTimeline->frames.size();
-            if (!avm2Runtimes.empty()) {
-                avm2Runtimes.front()->executeTimelineFrame(parent, scriptFrame);
-            } else if (executeFrameScripts &&
-                       avmString(parent->get("__lastAvm1FrameScript")) !=
-                       QString::number(scriptFrame)) {
-                parent->set("__lastAvm1FrameScript", QString::number(scriptFrame));
-                parent->set("__timelineEntryMarkerSequence",
-                            QString::number(avm1ActionSequenceId));
-                const auto frameScripts = parentTimeline->frameScripts.value(scriptFrame);
-                if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TIMELINE_SCRIPTS"))
-                    Logger::global().scoped("avm1.timeline").debug(
-                        "sprite=" + std::to_string(parentOwner) + " key=" +
-                        avmString(parent->get("__timelineInstanceKey")).toStdString() +
-                        " frame=" + std::to_string(scriptFrame + 1) +
-                        " scripts=" + std::to_string(frameScripts.size()));
-                const auto previousTimelineSource = avm1TimelineScriptSource;
-                avm1TimelineScriptSource = true;
-                for (const auto &bytes : frameScripts) {
-                    try {
-                        const auto program = movie->avm1Program(bytes);
-                        if (!executeActionRecords(program->instructions, {}, parent)) {
-                            paused = true;
-                            pauseReason = PauseReason::Unsupported;
-                            break;
-                        }
-                    } catch (const std::exception &error) {
-                        paused = true;
-                        pauseReason = PauseReason::Unsupported;
-                        Logger::global().scoped("avm1.timeline").debug(
-                            "sprite frame script failed: " + std::string(error.what()));
-                        break;
-                    }
-                }
-                avm1TimelineScriptSource = previousTimelineSource;
-            }
-        }
-        for (const auto &step : pendingRefresh) {
+        auto refreshChild = [&](const PendingRefresh &step) {
             // A SetTarget seek authored in this clip's frame actions moves a child's
             // playhead AFTER the bind pass computed that child's local tick, so the
             // descent would re-enter the PRE-seek frame: leo56's container seeks its
@@ -2529,6 +2554,261 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             }
             refresh(step.child, step.world, stepTick, sessionTick, depth + 1,
                     step.within, allowCachedChildren, step.scripts);
+        };
+        // The reference runs frame actions from its global clip execution list.
+        // A child that already existed before this frame is on that list ahead of
+        // its parent (new clips are prepended when instantiated), so its frame
+        // action is queued first. A child instantiated BY this frame runs inside
+        // the parent's tag scan, after the parent's DoAction tags; leo56's room
+        // manager frame 1 has its three DoActions before every PlaceObject, and
+        // its frame 61 re-enters the already-placed `a.a` before the room script.
+        QVector<PendingRefresh> pendingBeforeScript;
+        QVector<PendingRefresh> pendingAfterScript;
+        for (const auto &step : pendingRefresh) {
+            const auto birth = step.child
+                ? uint64_t(std::max(
+                      0., avmNumber(step.child->get("__timelinePlacementBirth"))))
+                : localTick;
+            const bool newlyPlaced = birth >= localTick;
+            (newlyPlaced ? pendingAfterScript : pendingBeforeScript).push_back(step);
+        }
+        auto runParentFrameScript = [&]() {
+            // A clip's own frame scripts run after its display list is bound but
+            // before its children's playheads advance: the reference binds a clip's
+            // placed children, runs that clip's frame action, then descends into
+            // those children (pre-order). Running the subtree first turns a parent's
+            // StopSounds into a late cue and hides the clip's own children from a
+            // SetTarget seek authored in the same frame.
+            // A placement's first-frame ENTRY waits for its own playhead: the bind pass
+            // attaches every authored placement at load, but a clip the frame has not
+            // reached yet must not run its frame-1 actions (a Stop included) in an
+            // earlier tick — the reference ran leo56's container-placed `a` Stop only
+            // AFTER the placing tick, and ours ran it at startup in root context,
+            // freezing the root one tick behind.
+            // Frame actions belong to a clip with a live placement chain to the root. A
+            // root goto can drop an ancestor's placement while reusing the child objects
+            // for a later re-place; those descendants keep their local placed flag, but
+            // the reference removes them from the display list and never runs their frame
+            // actions while detached (leo56's `instance3.bl.t` frame-1 Stop after the
+            // frame-202 room change).
+            if (runScripts && parentOwner != 0 && parentTimeline &&
+                !parentTimeline->frames.empty() &&
+                timelineClipReachableFromRoot(parent, rootObject) &&
+                avmTruthy(parent->get("__timelinePlayheadStarted"))) {
+                const auto scriptFrame = localTick % parentTimeline->frames.size();
+                if (!avm2Runtimes.empty()) {
+                    avm2Runtimes.front()->executeTimelineFrame(parent, scriptFrame);
+                } else if (executeFrameScripts &&
+                           avmString(parent->get("__lastAvm1FrameScript")) !=
+                           QString::number(scriptFrame)) {
+                    parent->set("__lastAvm1FrameScript", QString::number(scriptFrame));
+                    parent->set("__timelineEntryMarkerSequence",
+                                QString::number(avm1ActionSequenceId));
+                    const auto frameScripts = parentTimeline->frameScripts.value(scriptFrame);
+                    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TIMELINE_SCRIPTS"))
+                        Logger::global().scoped("avm1.timeline").debug(
+                            "sprite=" + std::to_string(parentOwner) + " key=" +
+                            avmString(parent->get("__timelineInstanceKey")).toStdString() +
+                            " frame=" + std::to_string(scriptFrame + 1) +
+                            " scripts=" + std::to_string(frameScripts.size()));
+                    // A goto's destination refresh runs inside an AVM1 action sequence.
+                    // The reference builds the display list first but leaves every frame
+                    // script it discovers on the player's action queue, so the current
+                    // DoAction finishes (including its Play) before those entries run.
+                    // The root's own destination entry is queued by rootNavigation; only
+                    // child clips discovered by this refresh join the shared FIFO here.
+                    const bool queueThisEntry =
+                        (queueFrameScripts && avm1ActionExecutionDepth > 0) ||
+                        avm1ForceQueueFrameEntry;
+                    const auto birthValue = parent->get("__timelinePlacementBirth");
+                    const auto placementBirth = std::get_if<double>(&birthValue);
+                    const bool existingClip = !placementBirth ||
+                        uint64_t(std::max(0., *placementBirth)) < sessionTick;
+                    if (collectRegularFrameEntries && !queueThisEntry && parent != rootObject &&
+                        !frameScripts.isEmpty()) {
+                        uint64_t sequence = uint64_t(std::max(
+                            0., avmNumber(parent->get("__avm1ClipExecutionSequence"))));
+                        bool childEntry = false;
+                        const bool freshPlayhead =
+                            avmNumber(parent->get("__timelinePlayheadStartTick")) ==
+                            double(sessionTick);
+                        if (!existingClip || freshPlayhead) {
+                            // A clip whose playhead starts in this frame queues its
+                            // first-frame entry at the placing clip's position in the
+                            // reference execution list, not at its own (newer) position.
+                            childEntry = true;
+                            const auto ownerValue = parent->get(QStringLiteral("parent"));
+                            if (const auto owner = std::get_if<AvmObjectPtr>(&ownerValue))
+                                sequence = uint64_t(std::max(0., avmNumber(
+                                    (*owner)->get("__avm1ClipExecutionSequence"))));
+                        }
+                        regularFrameEntries.push_back({parent, uint32_t(scriptFrame), sequence,
+                                                      ++regularFrameEntryOrder, childEntry});
+                        return;
+                    }
+                    if (queueThisEntry && parent != rootObject &&
+                        !frameScripts.isEmpty()) {
+                        DeferredFrameScript deferred;
+                        deferred.kind = DeferredFrameScript::Kind::Clip;
+                        deferred.order = ++avm1DeferredFrameScriptOrder;
+                        deferred.targetSession = this;
+                        deferred.target = parent;
+                        deferred.frameIndex = uint32_t(scriptFrame);
+                        // A goto refresh queues the entries of the children it binds. Their
+                        // placement birth is the reference's goto-command frame: entries born
+                        // before the destination precede the destination's own DoAction, while
+                        // entries born ON the destination follow it (movie_clip.rs run_goto).
+                        const auto birthValue = parent->get("__timelinePlacementBirth");
+                        if (const auto birth = std::get_if<double>(&birthValue)) {
+                            deferred.placementBirth = uint64_t(std::max(0., *birth));
+                            deferred.hasPlacementBirth = true;
+                        }
+                        avm1DeferredFrameScripts.push_back(deferred);
+                    } else {
+                        const auto previousTimelineSource = avm1TimelineScriptSource;
+                        const bool previousDefer = avm1DeferFrameScriptDrain;
+                        avm1TimelineScriptSource = true;
+                        // Every DoAction tag on this frame is its own queued action in
+                        // the reference. Hold the shared FIFO until ALL sibling tags
+                        // have run, otherwise a goto in tag 1 drains its destination
+                        // before tag 2 has even queued its own goto (leo56's sprite
+                        // 408 frame 775). An outer guard (a queued entry or the
+                        // newly-placed-child bind) owns the drain when it set defer.
+                        avm1DeferFrameScriptDrain = true;
+                        for (const auto &bytes : frameScripts) {
+                            try {
+                                const auto program = movie->avm1Program(bytes);
+                                if (!executeActionRecords(program->instructions, {}, parent)) {
+                                    paused = true;
+                                    pauseReason = PauseReason::Unsupported;
+                                    break;
+                                }
+                            } catch (const std::exception &error) {
+                                paused = true;
+                                pauseReason = PauseReason::Unsupported;
+                                Logger::global().scoped("avm1.timeline").debug(
+                                    "sprite frame script failed: " + std::string(error.what()));
+                                break;
+                            }
+                        }
+                        avm1TimelineScriptSource = previousTimelineSource;
+                        avm1DeferFrameScriptDrain = previousDefer;
+                        if (!previousDefer && !avm1DrainingDeferredFrameScripts)
+                            drainDeferredFrameScripts();
+                    }
+                }
+            }
+        };
+        const bool queueParentEntry = queueFrameScripts && avm1ActionExecutionDepth > 0 &&
+            parent != rootObject;
+        // The reference's AVM1 clip execution list is prepend-on-instantiation, so a
+        // newer sibling enters before an older one and a parent sits between the two
+        // when it was re-instantiated after the older sibling. A goto queues its own
+        // destination entry before refreshing, so queued child entries always follow
+        // the parent; a regular frame refresh interleaves them by instance sequence.
+        const auto executionOrder = [](const PendingRefresh &a, const PendingRefresh &b) {
+            const auto aSequence = a.child
+                ? avmNumber(a.child->get("__avm1ClipExecutionSequence")) : 0.;
+            const auto bSequence = b.child
+                ? avmNumber(b.child->get("__avm1ClipExecutionSequence")) : 0.;
+            if (aSequence != bSequence)
+                return aSequence < bSequence;
+            const auto aBirth = a.child
+                ? avmNumber(a.child->get("__timelinePlacementBirth")) : 0.;
+            const auto bBirth = b.child
+                ? avmNumber(b.child->get("__timelinePlacementBirth")) : 0.;
+            if (aBirth != bBirth)
+                return aBirth > bBirth;
+            return a.child.get() < b.child.get();
+        };
+        // Already-placed clips come from the reference's GLOBAL execution list, not from
+        // the display-list walk. add_to_exec_list prepends each instantiated clip, so a
+        // newer sibling stands ahead of an older one and enters its frame action first
+        // (leo56's `beam` frame 9 before `a` frame 40). Newly placed clips are different:
+        // they run inline in authored PlaceObject order, so `executionOrder` keeps the
+        // ascending sequence for that group.
+        const auto existingExecutionOrder = [](const PendingRefresh &a, const PendingRefresh &b) {
+            const auto aSequence = a.child
+                ? avmNumber(a.child->get("__avm1ClipExecutionSequence")) : 0.;
+            const auto bSequence = b.child
+                ? avmNumber(b.child->get("__avm1ClipExecutionSequence")) : 0.;
+            if (aSequence != bSequence)
+                return aSequence > bSequence;
+            const auto aBirth = a.child
+                ? avmNumber(a.child->get("__timelinePlacementBirth")) : 0.;
+            const auto bBirth = b.child
+                ? avmNumber(b.child->get("__timelinePlacementBirth")) : 0.;
+            if (aBirth != bBirth)
+                return aBirth > bBirth;
+            return a.child.get() < b.child.get();
+        };
+        std::stable_sort(pendingAfterScript.begin(), pendingAfterScript.end(), executionOrder);
+        std::stable_sort(pendingBeforeScript.begin(), pendingBeforeScript.end(),
+                         existingExecutionOrder);
+        if (queueParentEntry) {
+            // A goto's destination entry is already queued ahead of the display-list
+            // entries discovered below, so it runs before every child entry.
+            runParentFrameScript();
+            for (const auto &step : pendingAfterScript)
+                refreshChild(step);
+            for (const auto &step : pendingBeforeScript)
+                refreshChild(step);
+        } else {
+            // Already-placed clips follow the reference's prepend-on-instantiation
+            // execution list: clips created after this parent enter before it. The
+            // parent's DoAction then instantiates this frame's children, whose frame-1
+            // scripts run inline after that DoAction, and the remaining older clips
+            // enter afterwards.
+            const auto parentSequence =
+                avmNumber(parent->get("__avm1ClipExecutionSequence"));
+            QVector<PendingRefresh> pendingBeforeParent;
+            QVector<PendingRefresh> pendingAfterParent;
+            for (const auto &step : pendingBeforeScript) {
+                const auto sequence = step.child
+                    ? avmNumber(step.child->get("__avm1ClipExecutionSequence")) : 0.;
+                (sequence > parentSequence ? pendingBeforeParent : pendingAfterParent)
+                    .push_back(step);
+            }
+            for (const auto &step : pendingBeforeParent)
+                refreshChild(step);
+            // A non-root clip's regular frame refresh can place children whose
+            // first-frame entries belong to the same player action queue as the
+            // gotos its DoAction is about to perform. Hold the queue until the
+            // display list is bound, then drain once so the newly placed child
+            // entry precedes the script's own gotos (leo56's `a.zlinks` before
+            // `a.a`). The root's start-up placements have no seeking DoAction and
+            // keep running inline after its script.
+            const bool queueNewChildren = !collectRegularFrameEntries && parent != rootObject &&
+                localTick > 0 && avm1ActionExecutionDepth == 0 &&
+                !pendingAfterScript.isEmpty();
+            struct NewChildEntryGuard {
+                Session *session;
+                bool active;
+                ~NewChildEntryGuard() {
+                    if (!active)
+                        return;
+                    session->avm1ForceQueueFrameEntry = false;
+                    session->avm1DeferFrameScriptDrain = false;
+                    session->drainDeferredFrameScripts();
+                }
+            } newChildEntryGuard{this, queueNewChildren};
+            if (queueNewChildren) {
+                avm1DeferFrameScriptDrain = true;
+                // Bind the new children first, with their frame entries going
+                // straight to the FIFO, so they precede the gotos the parent's
+                // DoAction is about to queue.
+                avm1ForceQueueFrameEntry = true;
+                for (const auto &step : pendingAfterScript)
+                    refreshChild(step);
+                avm1ForceQueueFrameEntry = false;
+                runParentFrameScript();
+            } else {
+                runParentFrameScript();
+                for (const auto &step : pendingAfterScript)
+                    refreshChild(step);
+            }
+            for (const auto &step : pendingAfterParent)
+                refreshChild(step);
         }
         if (cachedChildren && parent->childListRevision() != cachedChildRevision) {
             timelineParentCaches.remove(parent.get());
@@ -2578,6 +2858,26 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         }
     }
     refresh(rootObject, QTransform(), rootTick, frame, 0, false, true, true);
+    if (collectRegularFrameEntries && !regularFrameEntries.isEmpty()) {
+        std::stable_sort(regularFrameEntries.begin(), regularFrameEntries.end(),
+                         [](const RegularFrameEntry &a, const RegularFrameEntry &b) {
+                             if (a.sequence != b.sequence)
+                                 return a.sequence > b.sequence;
+                             if (a.childEntry != b.childEntry)
+                                 return !a.childEntry;
+                             return a.order < b.order;
+                         });
+        for (const auto &entry : regularFrameEntries) {
+            DeferredFrameScript deferred;
+            deferred.kind = DeferredFrameScript::Kind::Clip;
+            deferred.order = ++avm1DeferredFrameScriptOrder;
+            deferred.targetSession = this;
+            deferred.target = entry.clip;
+            deferred.frameIndex = entry.frameIndex;
+            avm1DeferredFrameScripts.push_back(deferred);
+        }
+        drainDeferredFrameScripts();
+    }
     // The stage's bounds pair answers its current display list, not the header RECT:
     // the reference's node.bounds(BoundsMode::Script) for a movie clip unions the
     // placed children's active-frame bounds through their placement matrices (leo56's
@@ -2817,6 +3117,11 @@ bool Session::runFrameScript(uint64_t frame) {
         Logger::global().scoped("session.timeline").debug(
             "executing " + std::to_string(scripts.size()) + " AVM1 frame scripts at frame " +
             std::to_string(frame + 1));
+    // The root frame's DoAction tags are separate player actions on one queue: a
+    // goto queued by tag 1 must not drain before tag 2 has queued its own goto.
+    const bool previousDefer = avm1DeferFrameScriptDrain;
+    avm1DeferFrameScriptDrain = true;
+    bool complete = true;
     for (const auto &bytes : scripts) {
         const auto previousRootContext = avm1CurrentActionIsRoot;
         avm1CurrentActionIsRoot = true;
@@ -2826,15 +3131,20 @@ bool Session::runFrameScript(uint64_t frame) {
         } catch (const std::exception &e) {
             avm1CurrentActionIsRoot = previousRootContext;
             Logger::global().scoped("avm1").debug(std::string("action decode failed: ") + e.what());
-            return false;
+            complete = false;
+            break;
         }
         if (!executeActionRecords(program->instructions, {}, avm1Root)) {
             avm1CurrentActionIsRoot = previousRootContext;
-            return false;
+            complete = false;
+            break;
         }
         avm1CurrentActionIsRoot = previousRootContext;
     }
-    return true;
+    avm1DeferFrameScriptDrain = previousDefer;
+    if (!previousDefer && !avm1DrainingDeferredFrameScripts)
+        drainDeferredFrameScripts();
+    return complete;
 }
 bool Session::dispatchClipActions(uint32_t mask, int keyCode) {
     if (!movie)

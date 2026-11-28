@@ -283,6 +283,21 @@ not field-layout correctness: the grouped dispatch table above still contains
 open boundaries and semantics, and opaque retention is not equivalent to
 decoding.
 
+Tag 12 `DoAction`, tag 26 `PlaceObject2` and tag 1 `ShowFrame` also have an
+execution-order contract that the inventory does not express. The reference's
+AVM1 `run_frame` walks a global clip list, queues every `DoAction` it finds on
+one player action queue, and drains that queue only after the destination
+display list is bound; new clips are prepended to the execution list, so a
+child instantiated by the current frame runs after its parent's DoActions while
+an older sibling runs ahead of it. NSR mirrors that with a post-bind drain of
+regular frame entries grouped by placing clip/playhead start, and with sibling
+`DoAction` tags sharing one queue. Generated pins live in
+`avm1-frame-script-queue-order-demo.swf`,
+`avm1-existing-sibling-frame-script-order-demo.swf`,
+`avm1-fresh-playhead-entry-order-demo.swf` and the two sibling-DoAction order
+fixtures; a clamped `GotoFrame` past the last authored frame parks the playhead
+without running the last frame's script (`avm1-child-goto-past-last-frame-demo.swf`).
+
 ## References
 
 ### Implementation cross-reference snapshots
