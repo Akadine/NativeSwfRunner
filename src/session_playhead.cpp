@@ -526,6 +526,14 @@ void Session::advance(double seconds) {
             }
         }
     }
+    // The reference computes a node's bounds when the debug worker asks for it, so
+    // a pointer edge that changes a button's visual state has to be visible in the
+    // SAME state snapshot. `advance(0.)` is the worker's immediate-input path: it
+    // consumes the event without entering the frame loop below, which is where the
+    // cached debug bounds are normally refreshed. Rebind without running scripts
+    // or advancing children so only the button-driven display-state changes land.
+    if (!frameInput.empty() && seconds == 0.)
+        refreshBoundTimeline(avm1Clock, false, {}, false);
     if (paused && pauseReason != PauseReason::Game)
         return;
     for (const auto &runtime : avm2Runtimes)

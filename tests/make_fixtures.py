@@ -3188,6 +3188,25 @@ cf27_root_tags = (tag(9, bytes([0, 0, 0])) + tag(32, square(blue=235, shape_id=1
                   tag(12, cf27_seek_child + bytes([0])) + tag(1) + tag(1))
 (out/'avm1-live-child-bounds-demo.swf').write_bytes(
     swf(movie(cf27_root_tags, frames=2), version=3))
+# cf37: a button's engine bounds fold the children of its CURRENT visual state,
+# not the hit records and not a state-independent union. The button has no Up
+# record; its Over|Down record scales a 40 px shape to 80 px and its Hit record
+# carries a separate 40 px shape. Idle bounds are zero, a hover makes the
+# reference report 80 px, and leaving the button returns to zero.
+cf37_button_records = (
+    bytes([0x06]) + u16(1) + u16(96) + matrix_scale(2 * 65536, 2 * 65536, 0, 0) + bytes([0]) +
+    bytes([0x08]) + u16(1) + u16(1) + matrix(0, 0) + bytes([0]))
+cf37_container_sprite = (u16(95) + u16(1) +
+    tag(26, bytes([0x06]) + u16(1) + u16(94) + matrix(0, 0)) +
+    tag(1) + tag(0))
+cf37_root_tags = (tag(9, bytes([0, 0, 0])) + tag(32, square(blue=235, shape_id=1)) +
+                  tag(32, square(red=235, shape_id=96)) +
+                  button2_tag(94, cf37_button_records, [(0, b'')]) +
+                  tag(39, cf37_container_sprite) +
+                  tag(26, bytes([0x26]) + u16(1) + u16(95) + matrix(0, 0) + b'm\0') +
+                  tag(12, b'\x07') + tag(1))
+(out/'avm1-button-live-child-bounds-demo.swf').write_bytes(
+    swf(movie(cf37_root_tags, frames=1), version=3))
 # Wide DefineFont2 tables exercise 32-bit glyph offsets, 16-bit character
 # codes, and a DefineText run containing more than one glyph.
 wide_glyph_shape = glyph_shape

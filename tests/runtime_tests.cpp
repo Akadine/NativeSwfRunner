@@ -6592,6 +6592,29 @@ int main(int argc, char **argv) {
                   liveBoundsState.value(QStringLiteral("avm1.clip._root.s#1.width")).toDouble() == 40. &&
                   liveBoundsState.value(QStringLiteral("avm1.clip._root.s#1.height")).toDouble() == 40.,
               "A stopped container reported its stale authored bounds instead of its live child bounds");
+        // cf37: a button's engine bounds fold the children of its CURRENT visual state.
+        // The fixture has no Up record; its Over|Down record scales a 40 px shape to 80 px
+        // and its Hit record carries a separate 40 px shape. The reference answers 0 at idle,
+        // 80 while the pointer is over the button, and 0 again after leaving. The worker's
+        // `advance(0.)` immediate-input path must refresh the cached debug pair on the same
+        // input, not one movie frame later.
+        s.open(dir + "/avm1-button-live-child-bounds-demo.swf");
+        s.advance(0.034);
+        s.enqueueInput({"mousemove", 20., 20., false, 0});
+        s.advance(0.);
+        const auto buttonOverState = s.debugScalarState();
+        check(buttonOverState.value(QStringLiteral("avm1.clip._root.width")).toDouble() == 80. &&
+                  buttonOverState.value(QStringLiteral("avm1.clip._root.m#1.width")).toDouble() == 80. &&
+                  buttonOverState.value(QStringLiteral("avm1.clip._root.m#1.instance1#1.width")).toDouble() == 80. &&
+                  buttonOverState.value(QStringLiteral("avm1.clip._root.m#1.instance1#1.height")).toDouble() == 80.,
+              "A hovered button's current-state child bounds were absent from the same-frame debug state");
+        s.enqueueInput({"mousemove", 500., 500., false, 0});
+        s.advance(0.);
+        const auto buttonIdleState = s.debugScalarState();
+        check(buttonIdleState.value(QStringLiteral("avm1.clip._root.width")).toDouble() == 0. &&
+                  buttonIdleState.value(QStringLiteral("avm1.clip._root.m#1.width")).toDouble() == 0. &&
+                  buttonIdleState.value(QStringLiteral("avm1.clip._root.m#1.instance1#1.width")).toDouble() == 0.,
+              "A button kept its Over-state child bounds after the pointer left it");
         // The debug position pair lives on the same integer-Twips grid (cf21): three nested
         // placements each scaled by 57044/65536 at tx 260 twips answer 260 -> 486 -> 683
         // twips (13 / 24.3 / 34.15 px), not the float chain's 34.164647216796875 (leo56's
