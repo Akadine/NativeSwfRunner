@@ -1814,6 +1814,24 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
     // Numbering only — no scripts, no descent — runs at a first placement so nested instances
     // take their add-order numbers before the sweep continues; the descent later finds the
     // handle already set and keeps it.
+    // The order is the authored PlaceObject order, NOT the depth order of `Frame`'s QMap:
+    // `alcohol&ammo.swf` places depth 44 before depth 42 and the reference answers those
+    // unnamed buttons as `instance1`/`instance2` in that tag order. Sorting only this naming
+    // walk keeps the display list and frame-script order pinned to depth/sequence semantics.
+    const auto authoredPlacementDepths = [](const Frame &placements) {
+        QVector<QPair<uint64_t, uint16_t>> ordered;
+        ordered.reserve(placements.size());
+        for (auto it = placements.cbegin(); it != placements.cend(); ++it)
+            ordered.push_back(qMakePair(it.value().authoredOrder, it.key()));
+        std::sort(ordered.begin(), ordered.end(),
+                  [](const QPair<uint64_t, uint16_t> &left,
+                     const QPair<uint64_t, uint16_t> &right) {
+                      if (left.first != right.first)
+                          return left.first < right.first;
+                      return left.second < right.second;
+                  });
+        return ordered;
+    };
     std::function<void(const AvmObjectPtr &, uint64_t, unsigned)> numberPlacedSubtree;
     numberPlacedSubtree = [&](const AvmObjectPtr &instance, uint64_t localTick, unsigned depth) {
         if (!instance || depth > 16)
@@ -1831,9 +1849,14 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         if (parentPath.isEmpty())
             return;
         const auto &placements = timeline->frames[frameIndex(*timeline, localTick, ownerId == 0)];
-        for (auto it = placements.cbegin(); it != placements.cend(); ++it) {
-            const auto &placement = it.value();
-            const auto key = timelineInstanceKey(parentPath, it.key(), placement);
+        const auto orderedDepths = authoredPlacementDepths(placements);
+        for (const auto &entry : orderedDepths) {
+            const auto placementIt = placements.constFind(entry.second);
+            if (placementIt == placements.cend())
+                continue;
+            const auto placementDepth = placementIt.key();
+            const auto &placement = placementIt.value();
+            const auto key = timelineInstanceKey(parentPath, placementDepth, placement);
             const auto child = avm1TimelineInstances.value(key);
             if (!child)
                 continue;
@@ -2047,6 +2070,69 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     return true;
             return false;
         };
+        // Take `instanceN` handles in the authored PlaceObject order BEFORE the depth-ordered
+        // bind sweep. Both engines keep the display list sorted by depth, but the reference
+        // instantiates (and therefore names) each object while scanning that frame's tags:
+        // `alcohol&ammo.swf` authors depth 44 before depth 42, so its two unnamed buttons are
+        // `instance1`/`instance2` in tag order even though NSR's QMap walks 42 first. Pre-
+        // numbering only unplaced children keeps frame-script and display-list order untouched;
+        // the placement site below sees a handle already set and reuses it.
+        struct AuthoredNaming {
+            uint64_t order = 0;
+            AvmObjectPtr child;
+        };
+        QVector<AuthoredNaming> authoredNaming;
+        QSet<const AvmObject *> authoredNamingSeen;
+        for (size_t i = 0; i < refreshChildCount; ++i) {
+            const auto child = refreshChildAt(i);
+            if (!child || authoredNamingSeen.contains(child.get()))
+                continue;
+            if (avmTruthy(child->get("__timelineDynamicClone")) ||
+                avmTruthy(child->get("__timelinePlaced")))
+                continue;
+            if (!avmString(child->get("__timelineInstanceName")).isEmpty() ||
+                !avmString(child->get("__timelineInstanceHandle")).isEmpty())
+                continue;
+            const auto id = uint16_t(std::clamp(avmNumber(child->get("characterId")),
+                                               0., 65535.));
+            if (!movie->sprites.contains(id) && !movie->buttonRecords.contains(id))
+                continue;
+            const auto owner = uint16_t(std::clamp(avmNumber(child->get("__timelineOwner")),
+                                                  0., 65535.));
+            const Timeline *timeline = nullptr;
+            if (owner == 0)
+                timeline = &movie->timeline;
+            else if (const auto sprite = movie->sprites.constFind(owner);
+                     sprite != movie->sprites.cend())
+                timeline = &*sprite;
+            if (!timeline)
+                continue;
+            const auto wantedKey = avmString(child->get("__timelineInstanceKey"));
+            const auto wantedName = avmString(child->get("__timelineInstanceName"));
+            visitPlacements(*timeline, owner, wantedKey,
+                            [&](int placementDepth, const Placement &placement) {
+                if (placement.id != id ||
+                    (!wantedName.isEmpty() && placement.instanceName != wantedName) ||
+                    (!wantedKey.isEmpty() &&
+                     timelineInstanceKey(parentPath, placementDepth, placement) != wantedKey))
+                    return false;
+                authoredNamingSeen.insert(child.get());
+                authoredNaming.push_back({placement.authoredOrder, child});
+                return true;
+            });
+        }
+        std::sort(authoredNaming.begin(), authoredNaming.end(),
+                  [](const AuthoredNaming &left, const AuthoredNaming &right) {
+                      return left.order < right.order;
+                  });
+        for (const auto &naming : authoredNaming) {
+            const auto child = naming.child;
+            if (!child || !avmString(child->get("__timelineInstanceHandle")).isEmpty())
+                continue;
+            child->set("__timelineInstanceHandle",
+                       QStringLiteral("instance%1").arg(avm1InstanceCounter++));
+            numberPlacedSubtree(child, localTick, 0);
+        }
         // Restore all active instance names before running any child frame
         // scripts. A child script can target a sibling through its parent;
         // binding aliases only as each sibling is recursively refreshed

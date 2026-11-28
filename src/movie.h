@@ -206,6 +206,12 @@ struct Placement {
     QVector3D colorMul{1, 1, 1};
     QVector3D colorAdd{0, 0, 0};
     uint64_t birth = 0;
+    // Monotonic PlaceObject tag order within this timeline. The reference assigns an
+    // unnamed display object's `instanceN` when the PLACEMENT TAG instantiates it, so
+    // sibling names follow authored tag order even when the display list (and NSR's
+    // depth-keyed Frame) is sorted by depth. `alcohol&ammo.swf` opens with depth 44
+    // before depth 42; a depth-sorted name walk swapped `instance1`/`instance2`.
+    uint64_t authoredOrder = 0;
     QVector<ClipActionSet> clipActions;
 };
 inline QString timelineInstanceKey(const QString &parentPath, uint16_t depth,

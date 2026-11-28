@@ -452,6 +452,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
     Timeline timeline;
     Frame frame;
     std::optional<Sound> streamSound;
+    uint64_t authoredOrderCounter = 0;
     bool end = false;
     // A movie-level refusal (as opposed to a per-tag warning) collected during
     // the tag walk; it is raised after the walk so the catch-all per-tag
@@ -708,6 +709,12 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             // depth 5 instead of the authored 131 at depth 15).
             const bool modifyOnly = move && !(flags & 2);
             Placement p = modifyOnly ? frame.value(depth) : Placement{};
+            // A modify-only tag keeps the placement's identity and therefore its authored
+            // slot. A new character is a new instantiation and takes the next tag slot,
+            // which is the order the reference's player-wide `instanceN` counter spends
+            // when it walks this frame's PlaceObject tags.
+            if (!modifyOnly)
+                p.authoredOrder = ++authoredOrderCounter;
             p.className = className;
             if (flags & 2) {
                 p.id = id;

@@ -7096,6 +7096,22 @@ int main(int argc, char **argv) {
                   buttonNamingState.contains(QStringLiteral("avm1.clip._root.x")) &&
                   buttonNamingState.value(QStringLiteral("avm1.clip._root.depth")).toDouble() == 0.,
                   "AVM1 nested unnamed button took no depth-first handle, answered a playhead pair, the empty sprite omitted its bounds pair, or the root answered no canon field set");
+        // The player-wide `instanceN` counter is spent while scanning each frame's
+        // PlaceObject TAGS, not while walking NSR's depth-keyed display list. Mirroring
+        // alcohol&ammo's depth-44-then-42 opening with depths 4 then 1 here, the two
+        // unnamed buttons answer `instance1`=#4/id95 and `instance2`=#1/id94; a
+        // depth-sorted name walk swaps them and breaks every script handle that
+        // resolves those names.
+        s.open(dir + "/avm1-authored-order-instance-naming-demo.swf");
+        s.advance(1.01 / (s.movie->swf.fps * s.speed));
+        const auto authoredNamingState = s.debugScalarState();
+        check(authoredNamingState.value(QStringLiteral("avm1.clip._root.instance1#4.characterId")).toDouble() == 95. &&
+                  authoredNamingState.value(QStringLiteral("avm1.clip._root.instance1#4.depth")).toDouble() == 4. &&
+                  authoredNamingState.value(QStringLiteral("avm1.clip._root.instance2#1.characterId")).toDouble() == 94. &&
+                  authoredNamingState.value(QStringLiteral("avm1.clip._root.instance2#1.depth")).toDouble() == 1. &&
+                  !authoredNamingState.contains(QStringLiteral("avm1.clip._root.instance1#4.currentFrame")) &&
+                  !authoredNamingState.contains(QStringLiteral("avm1.clip._root.instance2#1.currentFrame")),
+              "Unnamed buttons were numbered by display-list depth instead of authored PlaceObject order");
         // A placement authored without a Name string is still the context its own actions run
         // in, so the parent hop out of it lands on the timeline that placed it: Adobe names the
         // hop itself (`docs/swf-spec-19.txt:5598`, "`../` targets the main file from SpriteA")

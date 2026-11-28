@@ -99,6 +99,16 @@ EXPECT = {
              ('has', 'avm1.clip._root.x', None),
              ('=', 'avm1.clip._root.depth', 0)]),
     ],
+    'avm1-authored-order-instance-naming-demo.swf': [
+        (1, [('=', 'avm1.clip._root.instance1#4.characterId', 95),
+             ('=', 'avm1.clip._root.instance1#4.depth', 4),
+             ('=', 'avm1.clip._root.instance1#4.x', 150),
+             ('=', 'avm1.clip._root.instance2#1.characterId', 94),
+             ('=', 'avm1.clip._root.instance2#1.depth', 1),
+             ('=', 'avm1.clip._root.instance2#1.x', 50),
+             ('no', 'avm1.clip._root.instance1#4.currentFrame', None),
+             ('no', 'avm1.clip._root.instance2#1.currentFrame', None)]),
+    ],
     'avm1-clipdepth-not-a-child-demo.swf': [
         (0, [('has', 'avm1.clip._root.instance1.currentFrame', None),
              ('no', 'avm1.clip._root.instance2.x', None)]),

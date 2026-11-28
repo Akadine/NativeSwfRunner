@@ -2438,6 +2438,27 @@ button_naming_tags = (tag(9, bytes([0, 0, 0])) +
                       tag(1) + tag(1))
 (out/'avm1-unnamed-button-instance-naming-demo.swf').write_bytes(
     swf(movie(button_naming_tags, frames=2)))
+# The add-order counter follows the AUTHORS' PlaceObject sequence, not the display-list depth
+# order NSR builds from its QMap. `alcohol&ammo.swf` opens with depth 44 (button id 9) BEFORE
+# depth 42 (button id 14): the reference answers `instance1`/`instance2` in that tag order,
+# while a depth-sorted bind swapped them. This fixture pins the same rule with two unnamed
+# DefineButton2s placed high-depth first, so the name a script would resolve and every
+# `instanceN#depth` debug key disagree if NSR numbers by depth instead of by tag order.
+authored_order_button_a = (bytes([0x0F]) + u16(1) + u16(1) + matrix(0, 0) + bytes(8))
+authored_order_button_b = (bytes([0x0F]) + u16(2) + u16(2) + matrix(0, 0) + bytes(8))
+authored_order_button2_a = tag(34, u16(94) + bytes([0]) + u16(0) +
+                               authored_order_button_a + bytes([0]))
+authored_order_button2_b = tag(34, u16(95) + bytes([0]) + u16(0) +
+                               authored_order_button_b + bytes([0]))
+authored_order_tags = (tag(9, bytes([0, 0, 0])) +
+                       tag(32, square(blue=235, shape_id=1)) +
+                       tag(32, square(red=240, green=40, blue=40, shape_id=2)) +
+                       authored_order_button2_a + authored_order_button2_b +
+                       tag(26, bytes([6]) + u16(4) + u16(95) + matrix(3000, 0)) +
+                       tag(26, bytes([6]) + u16(1) + u16(94) + matrix(1000, 0)) +
+                       tag(1) + tag(1))
+(out/'avm1-authored-order-instance-naming-demo.swf').write_bytes(
+    swf(movie(authored_order_tags, frames=2)))
 # GetTime has no encoded payload and exposes monotonic elapsed player time.
 avm1_get_time_actions = avm1_long_action(0x96, b'\0elapsed\0') + bytes([0x34, 0x1d, 0])
 (out/'avm1-get-time-demo.swf').write_bytes(
