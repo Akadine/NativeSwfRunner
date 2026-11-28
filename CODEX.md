@@ -20,7 +20,7 @@ QT_QPA_PLATFORM=offscreen ./build/native-swf-runner --inspect path/to/movie.swf
 ```
 
 If Podman reports a sticky-bit error for `/run/user/1000/libpod`, follow the
-host workaround in `README.md`: run the read-write remount, then enter Fedora
+host workaround in `READ_ME_FOR_CODEX.md`: run the read-write remount, then enter Fedora
 and do the work in the same command sequence. This sequence has worked without
 another authorization prompt. Run it immediately because the host runtime mount
 may revert quickly.

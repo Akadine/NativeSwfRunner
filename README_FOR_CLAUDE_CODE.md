@@ -1,17 +1,17 @@
 # Workflow tools for the agent container
 
 This file records the tools that exist in the working container ("strata-box") so the next session
-does not rediscover them by trial. `AGENTS.md` still describes the Fedora Distrobox workflow for the
+does not rediscover them by trial. `CODEX.md` still describes the Fedora Distrobox workflow for the
 host; this file is the container workflow and `CLAUDE.md` points at it.
 
 ## 1. The container is not the host
 
 The agent session runs inside a plain Ubuntu 26.04 LTS container (glibc 2.43) that shares
 `/var/home/Spidey1980` with the host. It has **no** `distrobox`, `podman`, `systemd`, or `git`, and
-originally no compiler, `cmake`, `ninja`, `pkg-config`, or Qt. Every command block in `AGENTS.md`
+originally no compiler, `cmake`, `ninja`, `pkg-config`, or Qt. Every command block in `CODEX.md`
 that begins with `distrobox enter fedora --` fails here with `command not found`. Nothing in the
-container needs the host runtime mount, so the Podman sticky-bit workaround in `README.md` does not
-apply to container work.
+container needs the host runtime mount, so the Podman sticky-bit workaround in
+`READ_ME_FOR_CODEX.md` does not apply to container work.
 
 ## 2. One-time tool bootstrap (apt, passwordless sudo)
 
