@@ -3121,6 +3121,21 @@ bounds_text_bits = Bits(); bounds_text_bits.put(0, 8); bounds_text_bits.put(8, 8
                    bytes([0x0c]) + u16(50) + bytes([20, 40, 60]) + u16(800) +
                    bytes([1]) + bounds_text_bits.data() + bytes([0])) +
               tag(26, bytes([6]) + u16(1) + u16(51) + matrix(1000, 500)) + tag(1)), version=3))
+# The bounds chain truncates each Fixed x Twips product to the integer-Twips grid like the
+# reference's `mul_int` (cf26): a sprite's 800-twip square placed at scale 57044/65536 under
+# tx 260 maps its far corner to (57044*800)>>16 + 260 = 956 twips, so the stage union answers
+# 696 twips = 34.8 px, not the 696.3125-twip (34.815625 px) full-precision remainder (leo56's
+# `_root.height` 15782 twips against the fractional chain's 15781.26).
+cf26_square_sprite = (u16(90) + u16(1) +
+                      tag(26, bytes([6]) + u16(1) + u16(1) + matrix(0, 0)) +
+                      tag(1) + tag(0))
+cf26_root_tags = (tag(9, bytes([0, 0, 0])) +
+                  tag(32, square(blue=235, shape_id=1)) +
+                  tag(39, cf26_square_sprite) +
+                  tag(26, bytes([6]) + u16(1) + u16(90) + matrix_scale(57044, 57044, 260, 0)) +
+                  tag(12, bytes([0x06])) + tag(1) + tag(1))
+(out/'avm1-bounds-chain-twip-truncation-demo.swf').write_bytes(
+    swf(movie(cf26_root_tags, frames=2), version=3))
 # Wide DefineFont2 tables exercise 32-bit glyph offsets, 16-bit character
 # codes, and a DefineText run containing more than one glyph.
 wide_glyph_shape = glyph_shape

@@ -6507,6 +6507,20 @@ int main(int argc, char **argv) {
         check(textBoundsState.value(QStringLiteral("avm1.clip._root.@1.width")).toDouble() == 41.2 &&
                   textBoundsState.value(QStringLiteral("avm1.clip._root.@1.height")).toDouble() == 31.9,
               "A static DefineText instance answered no bounds pair instead of its authored RECT");
+        // The bounds chain truncates each Fixed x Twips product to the integer-Twips grid
+        // like the reference's `mul_int` (cf26): the 800-twip square at scale 57044/65536 under
+        // tx 260 maps its far corner to (57044*800)>>16 + 260 = 956 twips, so the pair answers
+        // 696 twips = 34.8 px, not the 34.815625 px a full-precision shift keeps (leo56's
+        // `_root.height` 15782 twips against the fractional chain's 15781.26).
+        s.open(dir + "/avm1-bounds-chain-twip-truncation-demo.swf");
+        for (int tick = 0; tick < 1; ++tick)
+            s.advance(0.034);
+        const auto chainTruncState = s.debugScalarState();
+        check(chainTruncState.value(QStringLiteral("avm1.clip._root.width")).toDouble() == 34.8 &&
+                  chainTruncState.value(QStringLiteral("avm1.clip._root.height")).toDouble() == 34.8 &&
+                  chainTruncState.value(QStringLiteral("avm1.clip._root.instance1#1.width")).toDouble() == 40. &&
+                  chainTruncState.value(QStringLiteral("avm1.clip._root.instance1#1.height")).toDouble() == 40.,
+              "The bounds chain kept the sub-twip product remainder instead of the Twips grid");
         // The debug position pair lives on the same integer-Twips grid (cf21): three nested
         // placements each scaled by 57044/65536 at tx 260 twips answer 260 -> 486 -> 683
         // twips (13 / 24.3 / 34.15 px), not the float chain's 34.164647216796875 (leo56's

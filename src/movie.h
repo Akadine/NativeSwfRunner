@@ -41,8 +41,14 @@ struct FixedMatrix {
             return -2147483647 - 1;
         return std::int32_t(scaled);
     }
-    static std::int64_t mulInt(std::int32_t fixed, std::int32_t integer) {
-        return (std::int64_t(fixed) * integer) >> 16;
+    /// Fixed x Twips exactly like the reference's `mul_int`: the Twips argument
+    /// arrives as Fixed16-twips, and the product is TRUNCATED to the integer-Twips
+    /// grid (arithmetic shift, floor toward negative infinity) before it is added,
+    /// so composed translations and mapped corners never carry the sub-twip
+    /// remainder a full-precision shift would keep (that remainder leaked 0.74
+    /// twips into leo56's stage union, 15781.26 against the reference's 15782).
+    static std::int64_t mulInt(std::int32_t fixed, std::int32_t twipsFixed16) {
+        return ((std::int64_t(fixed) * twipsFixed16) >> 32) << 16;
     }
     static std::int32_t fixedMul(std::int32_t left, std::int32_t right) {
         return std::int32_t((std::int64_t(left) * right) >> 16);

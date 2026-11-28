@@ -2575,7 +2575,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 const auto c = std::cos(radians);
                 const auto s = std::sin(radians);
                 // Script-set transforms decompose into x/y/scale/rotation props;
-                // translations stay Fixed16 twips so sub-twip fractions survive.
+                // the reference stores the translation as Twips::from_pixels, so the
+                // bounds chain sees the x/y pair snapped to the integer-Twips grid.
                 local = FixedMatrix{FixedMatrix::fromFloat(c * sx),
                                     FixedMatrix::fromFloat(s * sx),
                                     FixedMatrix::fromFloat(-s * sy),
@@ -2583,6 +2584,13 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                     std::int32_t(std::llround(avmNumber(child->get("x")) * 20. * 65536.)),
                                     std::int32_t(std::llround(avmNumber(child->get("y")) * 20. * 65536.))};
             }
+            // The reference's Matrix<Twips> carries INTEGER-Twips translations at
+            // every composition level — a tweened, re-placed or script-set matrix
+            // lands on the Twips grid before it is composed, so the stage union
+            // never accumulates sub-twip fractions (leo56's `_root` height answers
+            // 15782 twips, not the 15781.26 a fractional chain accumulated).
+            local.tx = std::int32_t(std::llround(double(local.tx) / 65536.) * 65536);
+            local.ty = std::int32_t(std::llround(double(local.ty) / 65536.) * 65536);
             return local;
         };
         struct BoundsAcc { qint64 minX = 0; qint64 minY = 0; qint64 maxX = 0; qint64 maxY = 0; bool set = false; };
