@@ -117,6 +117,15 @@ EXPECT = {
              ('=', 'avm1.clip._root.p.k.currentFrame', 1.0),
              ('bool', 'avm1.clip._root.p.k.playing', False)]),
     ],
+    'avm1-existing-parent-fresh-nested-entry-order-demo.swf': [
+        (4, [('=', 'avm1.clip._root.x', 123.0),
+             ('=', 'avm1.clip._root.p.currentFrame', 2.0),
+             ('bool', 'avm1.clip._root.p.playing', False),
+             ('=', 'avm1.clip._root.p.c.currentFrame', 1.0),
+             ('bool', 'avm1.clip._root.p.c.playing', False),
+             ('=', 'avm1.clip._root.p.c.g.currentFrame', 1.0),
+             ('bool', 'avm1.clip._root.p.c.g.playing', False)]),
+    ],
 }
 
 for name, stages in EXPECT.items():

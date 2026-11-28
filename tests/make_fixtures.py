@@ -3204,6 +3204,35 @@ initial_entry_movie = (
     tag(12, bytes([0x07, 0])) + tag(1))
 (out/'avm1-initial-frame-entry-order-demo.swf').write_bytes(
     swf(movie(initial_entry_movie, frames=1)))
+# An EXISTING clip's regular frame places a fresh child whose own first frame places a
+# grandchild. The reference queues the three scripts in execution-list order: the existing
+# parent's DoAction first, then the newly instantiated child's frame-1 entry, then the
+# grandchild's. Ranking a nested fresh clip by its own newer execution sequence runs the
+# grandchild before the parent (x=312 instead of 123), the leo56 `b` frame-730 shape.
+nested_entry_grandchild_actions = append_root_x(3) + bytes([0x07, 0])
+nested_entry_grandchild_sprite = tag(
+    39, u16(602) + u16(1) +
+    tag(12, nested_entry_grandchild_actions) + tag(1) + tag(0))
+nested_entry_child_actions = append_root_x(2)
+nested_entry_child_sprite = tag(
+    39, u16(601) + u16(1) +
+    tag(12, nested_entry_child_actions) +
+    tag(26, bytes([38]) + u16(0) + u16(602) + matrix(0, 0) + b'g\0') +
+    tag(1) + tag(0))
+nested_entry_parent_actions = append_root_x(1) + bytes([0x07, 0])
+nested_entry_parent_sprite = tag(
+    39, u16(600) + u16(2) +
+    tag(1) +
+    tag(12, nested_entry_parent_actions) +
+    tag(26, bytes([38]) + u16(0) + u16(601) + matrix(0, 0) + b'c\0') +
+    tag(1) + tag(0))
+nested_entry_movie = (
+    order_shapes + nested_entry_grandchild_sprite + nested_entry_child_sprite +
+    nested_entry_parent_sprite +
+    tag(26, bytes([38]) + u16(0) + u16(600) + matrix(0, 0) + b'p\0') +
+    tag(12, bytes([0x07, 0])) + tag(1))
+(out/'avm1-existing-parent-fresh-nested-entry-order-demo.swf').write_bytes(
+    swf(movie(nested_entry_movie, frames=1)))
 # A mixed Button2 condition may include both a mouse transition and a key code.
 # The key requirement applies only to key events; the release transition must
 # still run on a normal mouse click.

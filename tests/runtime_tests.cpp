@@ -6863,6 +6863,35 @@ int main(int argc, char **argv) {
                   nsr::avmNumber((*freshPlayheadZ)->get("currentFrame")) == 1. &&
                   !nsr::avmTruthy((*freshPlayheadZ)->get("playing")),
               "A freshly started child entry ran ahead of its placing clip's frame script");
+        // A fresh grandchild inherits the placing parent's execution-list slot. Its frame-1
+        // entry must not outrank the existing parent's DoAction (x=312 from the newer
+        // grandchild sequence), nor the fresh child that placed it (leo56's b frame 730).
+        s.open(dir + "/avm1-existing-parent-fresh-nested-entry-order-demo.swf");
+        for (int tick = 0; tick < 4; ++tick)
+            s.advance(1.01 / (s.movie->swf.fps * s.speed));
+        const auto nestedRootValue = s.avm1GlobalProperty("_root");
+        const auto nestedRoot = std::get_if<nsr::AvmObjectPtr>(&nestedRootValue);
+        const auto nestedParentValue = nestedRoot ? (*nestedRoot)->get("p")
+                                                  : nsr::AvmValue(std::monostate{});
+        const auto nestedParent = std::get_if<nsr::AvmObjectPtr>(&nestedParentValue);
+        const auto nestedChildValue = nestedParent ? (*nestedParent)->get("c")
+                                                   : nsr::AvmValue(std::monostate{});
+        const auto nestedChild = std::get_if<nsr::AvmObjectPtr>(&nestedChildValue);
+        const auto nestedGrandchildValue = nestedChild ? (*nestedChild)->get("g")
+                                                       : nsr::AvmValue(std::monostate{});
+        const auto nestedGrandchild = std::get_if<nsr::AvmObjectPtr>(&nestedGrandchildValue);
+        check(s.playable && nestedRoot &&
+                  nsr::avmNumber((*nestedRoot)->get("x")) == 123. &&
+                  nestedParent &&
+                  nsr::avmNumber((*nestedParent)->get("currentFrame")) == 2. &&
+                  !nsr::avmTruthy((*nestedParent)->get("playing")) &&
+                  nestedChild &&
+                  nsr::avmNumber((*nestedChild)->get("currentFrame")) == 1. &&
+                  !nsr::avmTruthy((*nestedChild)->get("playing")) &&
+                  nestedGrandchild &&
+                  nsr::avmNumber((*nestedGrandchild)->get("currentFrame")) == 1. &&
+                  !nsr::avmTruthy((*nestedGrandchild)->get("playing")),
+              "A fresh grandchild's frame entry ran ahead of its placing parent's script");
         // The debug position pair lives on the same integer-Twips grid (cf21): three nested
         // placements each scaled by 57044/65536 at tx 260 twips answer 260 -> 486 -> 683
         // twips (13 / 24.3 / 34.15 px), not the float chain's 34.164647216796875 (leo56's

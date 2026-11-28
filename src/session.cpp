@@ -2674,13 +2674,27 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                             double(sessionTick);
                         if (!existingClip || freshPlayhead) {
                             // A clip whose playhead starts in this frame queues its
-                            // first-frame entry at the placing clip's position in the
-                            // reference execution list, not at its own (newer) position.
+                            // first-frame entry at its placing parent's position in the
+                            // reference execution list, not at its own newer position.
+                            // Reuse the parent's collected entry when it has one: a nested
+                            // fresh clip's own execution sequence is newer than the slot
+                            // its recursive bind inherited from the placing ancestor.
                             childEntry = true;
+                            AvmObjectPtr placingParent = parent;
                             const auto ownerValue = parent->get(QStringLiteral("parent"));
                             if (const auto owner = std::get_if<AvmObjectPtr>(&ownerValue))
+                                placingParent = *owner;
+                            bool inheritedSequence = false;
+                            for (const auto &queued : regularFrameEntries) {
+                                if (queued.clip == placingParent) {
+                                    sequence = queued.sequence;
+                                    inheritedSequence = true;
+                                    break;
+                                }
+                            }
+                            if (!inheritedSequence)
                                 sequence = uint64_t(std::max(0., avmNumber(
-                                    (*owner)->get("__avm1ClipExecutionSequence"))));
+                                    placingParent->get("__avm1ClipExecutionSequence"))));
                         }
                         regularFrameEntries.push_back({parent, uint32_t(scriptFrame), sequence,
                                                       ++regularFrameEntryOrder, childEntry});
