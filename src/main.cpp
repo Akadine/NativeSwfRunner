@@ -165,7 +165,8 @@ class Window : public QMainWindow {
         closeFile = file->addAction("&Unload game");
         closeFile->setShortcut(QKeySequence("Ctrl+W"));
         connect(closeFile, &QAction::triggered, this, [this] {
-            stopSound();
+            // Unload tears the mixer down completely; load() rebuilds it.
+            stopSound(false);
             worker.stop();
             workerFrame = {};
             workerFrameReady = false;
@@ -549,15 +550,43 @@ class Window : public QMainWindow {
         refresh();
         showLibrary();
     }
-    void stopSound() {
+    /**
+     * @brief Stop and release every sound owned by the currently loaded movie.
+     * @param rebuildMixer Whether to immediately create a fresh mixer for the next movie.
+     * @remarks Unload passes false so the mixer is destroyed outright; load and
+     *          preview pass true. Destruction drops the sink buffer, voices and
+     *          asset-id keyed PCM cache; stopping voices alone would let a new
+     *          movie reuse an old id's PCM. QMediaPlayers are deleted as well,
+     *          not just removed from maps.
+     */
+    void stopSound(bool rebuildMixer = true) {
         player.stop();
         player.setSource(QUrl());
         audioBuffer.close();
         audioBuffer.setData(QByteArray());
-        if (runtimeMixer)
-            runtimeMixer->stopAll();
-        for (auto *channel : previewChannels)
+        // Destruction is the unload boundary: the sink, its buffered samples,
+        // every voice and the sound-id cache all belong to the old movie.
+        runtimeMixer.reset();
+        if (rebuildMixer)
+            runtimeMixer = std::make_unique<RuntimeAudioMixer>(this);
+        // Every runtime player (event, stream, preloaded pool and decoder fallback)
+        // is also registered in previewChannels by createAudioPlayer(). Stop and
+        // schedule deletion there, then drop all the alias maps.
+        for (auto *channel : previewChannels) {
+            if (!channel)
+                continue;
+            channel->blockSignals(true);
             channel->stop();
+            channel->setSource(QUrl());
+            channel->setAudioOutput(nullptr);
+            channel->deleteLater();
+        }
+        for (auto *output : previewOutputs)
+            if (output)
+                output->deleteLater();
+        for (auto *buffer : previewBuffers)
+            if (buffer)
+                buffer->deleteLater();
         previewChannels.clear();
         previewOutputs.clear();
         previewBuffers.clear();
