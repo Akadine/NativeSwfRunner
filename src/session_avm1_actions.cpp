@@ -49,42 +49,33 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
     } actionExecution{[this] {
         if (avm1ActionExecutionDepth > 0)
             --avm1ActionExecutionDepth;
-        if (avm1ActionExecutionDepth != 0 || avm1DrainingDeferredRootFrameScripts)
+        if (avm1ActionExecutionDepth != 0 || avm1DrainingDeferredFrameScripts)
             return;
-        avm1DrainingDeferredRootFrameScripts = true;
+        avm1DrainingDeferredFrameScripts = true;
+        // Both families run at the END of the seeking action-record sequence, in the
+        // order their gotos were authored. A single shared FIFO fixes leo56's exit
+        // click: the child `bl` goto is queued before the root goto, so its frame-1
+        // stops must run before the root's frame-112 Leo animation.
         unsigned enteredFrames = 0;
-        while (!avm1DeferredRootFrameScripts.isEmpty()) {
-            const auto frame = avm1DeferredRootFrameScripts.takeFirst();
-            if (++enteredFrames > 16) {
-                avm1DeferredRootFrameScripts.clear();
+        while (!avm1DeferredFrameScripts.isEmpty()) {
+            const auto entry = avm1DeferredFrameScripts.takeFirst();
+            if (++enteredFrames > 32) {
+                avm1DeferredFrameScripts.clear();
                 paused = true;
                 pauseReason = PauseReason::Unsupported;
                 Logger::global().scoped("session.timeline").debug(
-                    "stopped recursive deferred frame entry after 16 navigation levels");
+                    "stopped recursive deferred frame entry after 32 navigation levels");
                 break;
             }
-            ++avm1NavigationDepth;
-            const bool entered = runFrameScript(frame);
-            --avm1NavigationDepth;
-            if (!entered) {
-                paused = true;
-                pauseReason = PauseReason::Unsupported;
-            }
-        }
-        avm1DrainingDeferredRootFrameScripts = false;
-        // Drain the clip entries queued by ancestor-authored seeks: they run at the END of
-        // the seeking action-record sequence (after the DoAction's remaining actions, before
-        // any render or the next refresh), mirroring the reference's ruffle-d42 597-604 order.
-        unsigned enteredEntries = 0;
-        while (!avm1DeferredClipFrameEntries.isEmpty()) {
-            const auto entry = avm1DeferredClipFrameEntries.takeFirst();
-            if (++enteredEntries > 16) {
-                avm1DeferredClipFrameEntries.clear();
-                paused = true;
-                pauseReason = PauseReason::Unsupported;
-                Logger::global().scoped("session.timeline").debug(
-                    "stopped recursive deferred clip frame entry after 16 navigation levels");
-                break;
+            if (entry.kind == DeferredFrameScript::Kind::Root) {
+                ++avm1NavigationDepth;
+                const bool entered = runFrameScript(entry.rootFrame);
+                --avm1NavigationDepth;
+                if (!entered) {
+                    paused = true;
+                    pauseReason = PauseReason::Unsupported;
+                }
+                continue;
             }
             if (!entry.targetSession || !entry.target)
                 continue;
@@ -120,6 +111,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             }
             avm1TimelineScriptSource = previousDrainSource;
         }
+        avm1DrainingDeferredFrameScripts = false;
     }};
     struct ContextGuard {
         AvmObjectPtr &target;
@@ -413,8 +405,20 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             "root navigation to frame " + std::to_string(tick + 1) +
             (play ? " playing" : " stopped"));
         if (avm1ActionExecutionDepth > 0) {
-            avm1DeferredRootFrameScripts.clear();
-            avm1DeferredRootFrameScripts.push_back(tick);
+            // Keep the last-root-goto-wins rule, but only remove the ROOT family:
+            // a child entry queued earlier in this same sequence stays ahead of it.
+            for (auto it = avm1DeferredFrameScripts.begin();
+                 it != avm1DeferredFrameScripts.end();) {
+                if (it->kind == DeferredFrameScript::Kind::Root)
+                    it = avm1DeferredFrameScripts.erase(it);
+                else
+                    ++it;
+            }
+            DeferredFrameScript deferred;
+            deferred.kind = DeferredFrameScript::Kind::Root;
+            deferred.order = ++avm1DeferredFrameScriptOrder;
+            deferred.rootFrame = tick;
+            avm1DeferredFrameScripts.push_back(deferred);
         } else if (avm1NavigationDepth >= 16) {
             Logger::global().scoped("session.timeline").debug(
                 "stopped recursive frame entry after 16 navigation levels");
@@ -610,10 +614,11 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         // running last, against our old inline 5). The earlier "hunger flash"
         // rationale was a hack: what must not reach the renderer raw is the
         // destination frame's PLACEMENTS (the refresh above installs them in
-        // this pass), not its entry script. Only a true self-goto -- the
-        // navigating clip acting on ITSELF, before any SetTarget moved the
-        // execution target onto a seeked child -- enters in this pass, so
-        // compare against the base execution target captured before SetTarget.
+        // this pass), not its entry script. A self-goto -- the navigating clip
+        // acting on ITSELF, before any SetTarget moved the execution target onto
+        // a seeked child -- enters inline only when no action records are running.
+        // Script-authored self-gotos join the same deferred queue as the child
+        // seeks and root gotos, preserving their goto order.
         const bool selfNavigation = target == avm1BaseExecutionTarget;
         // The dedup marker covers both paths: the self-goto runs the entry inline below and
         // the ancestor seek queues it for the end of the seeking action sequence; either way
@@ -629,7 +634,15 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                 " key=" + avmString(target->get("__timelineInstanceKey")).toStdString() +
                 " frame=" + std::to_string(*destination + 1) +
                 " scripts=" + std::to_string(destinationScripts.size()));
-        if (selfNavigation) {
+        // A self-goto entered from AVM1 records is queued too: the reference's
+        // `MovieClip::goto_frame` only moves the playhead and queues the destination
+        // DoAction on the player action queue, so a button's final Play runs before
+        // the script. Running it inline here made leo56's exit click play the room's
+        // frame-112 Leo animation before `bl`'s frame-1 stops. Playhead-driven
+        // self-gotos (no action sequence) still enter inline with their placements.
+        const bool selfNavigationInline =
+            selfNavigation && avm1ActionExecutionDepth == 0;
+        if (selfNavigationInline) {
             for (const auto &bytes : destinationScripts) {
                 std::shared_ptr<const Avm1Program> program;
                 try {
@@ -652,9 +665,15 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             // seeking action-record sequence (the ActionExecutionGuard drain), so the DoAction's
             // remaining actions run FIRST -- the reference's container frame 66 runs SetTarget
             // a, GotoFrame 0, then the `bl` seek and Play, and only THEN `a`'s frame-1 Stop.
-            if (!destinationScripts.isEmpty())
-                targetSession->avm1DeferredClipFrameEntries.push_back(
-                    DeferredClipFrameEntry{targetSession, target, *destination});
+            if (!destinationScripts.isEmpty()) {
+                DeferredFrameScript deferred;
+                deferred.kind = DeferredFrameScript::Kind::Clip;
+                deferred.order = ++targetSession->avm1DeferredFrameScriptOrder;
+                deferred.targetSession = targetSession;
+                deferred.target = target;
+                deferred.frameIndex = uint32_t(*destination);
+                targetSession->avm1DeferredFrameScripts.push_back(deferred);
+            }
             // The seeked-placement entry variant (leo56 step-1 opcode 34) is carried by the
             // refresh's placement visit (session.cpp): a placement reached strictly INSIDE a
             // seeked subtree while an action sequence runs queues its frame-1 entry once for

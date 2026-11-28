@@ -202,19 +202,29 @@ class Session {
     /// authored by timeline scripts (the room-manager nav fixture proves button
     /// navigation must not queue descendant frame-1 entries).
     bool avm1TimelineScriptSource = false;
-    bool avm1DrainingDeferredRootFrameScripts = false;
-    QVector<uint64_t> avm1DeferredRootFrameScripts;
-    // An ancestor-authored seek queues its destination frame's ENTRY for the end of the
-    // seeking action-record sequence (the reference runs `a`'s re-entered frame-1 Stop only
-    // after the same DoAction's `bl` seek -- ruffle-d42 lines 597-604 -- and a button-nav
-    // chain must not render the intermediate frame), not at the next refresh tick.
-    struct DeferredClipFrameEntry
+    // Root frame actions and ancestor-seeked child entries share ONE queue so the
+    // sequence-end drain keeps the order in which their gotos were authored. The
+    // reference queues both on its action queue (a child seek followed by a root
+    // goto runs the child's Stop before the root's DoAction), and reversing the two
+    // families made leo56's exit click play the root's front-room Leo animation
+    // after the child's exit-frame stops instead of before them.
+    struct DeferredFrameScript
     {
+        enum class Kind
+        {
+            Root,
+            Clip
+        };
+        Kind kind = Kind::Root;
+        uint64_t order = 0;
+        uint64_t rootFrame = 0;
         Session *targetSession = nullptr;
         AvmObjectPtr target;
         uint32_t frameIndex = 0;
     };
-    QVector<DeferredClipFrameEntry> avm1DeferredClipFrameEntries;
+    bool avm1DrainingDeferredFrameScripts = false;
+    QVector<DeferredFrameScript> avm1DeferredFrameScripts;
+    uint64_t avm1DeferredFrameScriptOrder = 0;
     uint64_t avm1Clock = 0;
     uint64_t avm1GetTimeOffsetMs = 0;
     uint64_t avm1RandomState = 0x9e3779b97f4a7c15ULL;

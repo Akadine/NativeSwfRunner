@@ -2209,8 +2209,13 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                 QString::number(avm1ActionSequenceId)) {
                             child->set("__timelinePendingEntrySequence",
                                        QString::number(avm1ActionSequenceId));
-                            avm1DeferredClipFrameEntries.push_back(
-                                DeferredClipFrameEntry{this, child, 0});
+                            DeferredFrameScript deferred;
+                            deferred.kind = DeferredFrameScript::Kind::Clip;
+                            deferred.order = ++avm1DeferredFrameScriptOrder;
+                            deferred.targetSession = this;
+                            deferred.target = child;
+                            deferred.frameIndex = 0;
+                            avm1DeferredFrameScripts.push_back(deferred);
                         }
                         child->set("__timelinePlayheadStarted", false);
                         // A fresh instantiation is a NEW object at frame 1: the

@@ -6615,6 +6615,50 @@ int main(int argc, char **argv) {
                   buttonIdleState.value(QStringLiteral("avm1.clip._root.m#1.width")).toDouble() == 0. &&
                   buttonIdleState.value(QStringLiteral("avm1.clip._root.m#1.instance1#1.width")).toDouble() == 0.,
               "A button kept its Over-state child bounds after the pointer left it");
+        // One button action can seek a child and then the root in the same AVM1 sequence.
+        // The reference queues both destination DoActions on its single action queue, in
+        // call order, so the child's frame-2 script copies x before the root's frame-2
+        // script writes x=2: the observable answer is x=2, y=0. Draining root entries
+        // first answered y=2 and made leo56's exit click replay the front-room Leo
+        // animation after the child's exit-frame stops instead of before them.
+        s.open(dir + "/avm1-button-child-root-entry-order-demo.swf");
+        s.advance(0.034);
+        s.advance(0.034);
+        s.enqueueInput({"mousemove", 10., 10., false, 0});
+        s.enqueueInput({"mouse", 10., 10., true, 0});
+        s.enqueueInput({"mouse", 10., 10., false, 0});
+        s.advance(0.034);
+        const auto childRootOrderValue = s.avm1GlobalProperty("_root");
+        const auto childRootOrder = std::get_if<nsr::AvmObjectPtr>(&childRootOrderValue);
+        const auto childRootOrderX = childRootOrder ? (*childRootOrder)->get("x")
+                                                    : nsr::AvmValue(std::monostate{});
+        const auto childRootOrderY = childRootOrder ? (*childRootOrder)->get("y")
+                                                    : nsr::AvmValue(std::monostate{});
+        const auto childRootOrderFrame = childRootOrder ? (*childRootOrder)->get("currentFrame")
+                                                        : nsr::AvmValue(std::monostate{});
+        check(s.playable && childRootOrder && std::get_if<double>(&childRootOrderX) &&
+                  std::get<double>(childRootOrderX) == 2. && std::get_if<double>(&childRootOrderY) &&
+                  std::get<double>(childRootOrderY) == 0. &&
+                  nsr::avmNumber(childRootOrderFrame) == 2.,
+              "A child frame entry and a root frame script from one button action ran out of goto order");
+        // A button inside a sprite can seek its OWN containing timeline from an action list.
+        // The reference queues that destination frame's DoAction until the action list ends,
+        // so the button's later y=1 write is overwritten by the frame-2 entry's y=2.
+        // Inline self-goto entry answered y=1 and ran leo56's room animation too early.
+        s.open(dir + "/avm1-button-self-goto-entry-defer-demo.swf");
+        s.advance(0.034);
+        s.advance(0.034);
+        s.enqueueInput({"mousemove", 10., 10., false, 0});
+        s.enqueueInput({"mouse", 10., 10., true, 0});
+        s.enqueueInput({"mouse", 10., 10., false, 0});
+        s.advance(0.034);
+        const auto selfGotoRootValue = s.avm1GlobalProperty("_root");
+        const auto selfGotoRoot = std::get_if<nsr::AvmObjectPtr>(&selfGotoRootValue);
+        const auto selfGotoY = selfGotoRoot ? (*selfGotoRoot)->get("y")
+                                            : nsr::AvmValue(std::monostate{});
+        check(s.playable && selfGotoRoot && std::get_if<double>(&selfGotoY) &&
+                  std::get<double>(selfGotoY) == 2.,
+              "A self-goto from a button action ran its destination DoAction before the action ended");
         // The debug position pair lives on the same integer-Twips grid (cf21): three nested
         // placements each scaled by 57044/65536 at tx 260 twips answer 260 -> 486 -> 683
         // twips (13 / 24.3 / 34.15 px), not the float chain's 34.164647216796875 (leo56's

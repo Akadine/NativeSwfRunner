@@ -2886,6 +2886,67 @@ removed_reentry_movie = (removed_reentry_shapes + removed_reentry_sprite +
                          tag(1))
 (out/'avm1-button-seek-removed-child-entry-demo.swf').write_bytes(
     swf(movie(removed_reentry_movie, frames=1)))
+# One button action can seek a child and then its parent root. The reference queues both
+# destination frames' DoActions on the SAME action queue, in call order: the child's entry
+# (copy _root.x to _root.y) must run before the root's entry (_root.x = 2), leaving y=0.
+# Draining all deferred root scripts before all deferred child entries leaves y=2 and
+# mirrors leo56's exit click, where the root's frame-112 Leo animation ran before the
+# child `bl` frame-1 stops and moved Leo back to the front of the room.
+def order_property_set(target, index, value_actions):
+    return (avm1_long_action(0x96, b'\0' + target.encode('ascii') + b'\0') +
+            avm1_long_action(0x96, bytes([7]) + struct.pack('<i', index)) +
+            value_actions + bytes([0x23]))
+
+def order_number(value):
+    return avm1_long_action(0x96, bytes([7]) + struct.pack('<i', value))
+
+order_child_frame_two = (
+    order_property_set('_root', 1,
+                       avm1_long_action(0x96, b'\0_root\0') + order_number(1) + bytes([0x22])) +
+    bytes([0x07, 0]))
+order_child_sprite = tag(
+    39, u16(98) + u16(2) + tag(12, bytes([0x07, 0])) + tag(1) +
+    tag(12, order_child_frame_two) + tag(1) + tag(0))
+order_root_actions = (
+    order_property_set('_root', 0, order_number(0)) + bytes([0x07, 0]))
+order_root_frame_two = (
+    order_property_set('_root', 0, order_number(2)) + bytes([0x07, 0]))
+order_button_actions = (
+    avm1_long_action(0x8b, b'child\0') + avm1_long_action(0x81, u16(1)) +
+    avm1_long_action(0x8b, b'\0') + avm1_long_action(0x81, u16(1)) +
+    bytes([0x06, 0]))
+order_button = button2_tag(
+    124, button2_state_record[:-1], [(0x0004, order_button_actions), (0x0040, bytes([0]))])
+order_shapes = tag(32, square())
+order_movie = (order_shapes + order_child_sprite + order_button +
+               tag(26, bytes([38]) + u16(0) + u16(98) + matrix(0, 0) + b'child\0') +
+               tag(26, bytes([6]) + u16(1) + u16(124) + matrix(0, 0)) +
+               tag(12, order_root_actions) + tag(1) +
+               tag(12, order_root_frame_two) + tag(1))
+(out/'avm1-button-child-root-entry-order-demo.swf').write_bytes(
+    swf(movie(order_movie, frames=2)))
+# A button placed INSIDE a sprite can seek its own containing timeline. The reference's
+# MovieClip::goto_frame only moves the playhead and queues the destination DoAction on the
+# player action queue, so the button action's later `_root.y = 1` runs BEFORE the frame-2
+# script's `_root.y = 2` (final y=2). Running the self-goto inline answered y=1 and made
+# leo56's exit click play the room's frame-112 Leo animation before `bl`'s frame-1 stops.
+selfgoto_h_frame_two = (
+    order_property_set('_root', 1, order_number(2)) + bytes([0x07, 0]))
+selfgoto_button_actions = (
+    avm1_long_action(0x81, u16(1)) +
+    order_property_set('_root', 1, order_number(1)) + bytes([0x06, 0]))
+selfgoto_h_sprite = tag(
+    39, u16(125) + u16(2) +
+    tag(26, bytes([0x06]) + u16(1) + u16(126) + matrix(0, 0)) +
+    tag(12, bytes([0x07, 0])) + tag(1) +
+    tag(12, selfgoto_h_frame_two) + tag(1) + tag(0))
+selfgoto_button = button2_tag(
+    126, button2_state_record[:-1], [(0x0004, selfgoto_button_actions), (0x0040, bytes([0]))])
+selfgoto_movie = (order_shapes + selfgoto_h_sprite + selfgoto_button +
+                  tag(26, bytes([0x26]) + u16(1) + u16(125) + matrix(0, 0) + b'h\0') +
+                  tag(12, bytes([0x07, 0])) + tag(1))
+(out/'avm1-button-self-goto-entry-defer-demo.swf').write_bytes(
+    swf(movie(selfgoto_movie, frames=1)))
 # A mixed Button2 condition may include both a mouse transition and a key code.
 # The key requirement applies only to key events; the release transition must
 # still run on a normal mouse click.
