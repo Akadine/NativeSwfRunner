@@ -110,6 +110,13 @@ EXPECT = {
              ('=', 'avm1.clip._root.a.z.currentFrame', 1.0),
              ('bool', 'avm1.clip._root.a.z.playing', False)]),
     ],
+    'avm1-initial-frame-entry-order-demo.swf': [
+        (0, [('=', 'avm1.clip._root.x', 12.0),
+             ('=', 'avm1.clip._root.p.currentFrame', 1.0),
+             ('bool', 'avm1.clip._root.p.playing', False),
+             ('=', 'avm1.clip._root.p.k.currentFrame', 1.0),
+             ('bool', 'avm1.clip._root.p.k.playing', False)]),
+    ],
 }
 
 for name, stages in EXPECT.items():

@@ -6027,6 +6027,47 @@ int main(int argc, char **argv) {
               "playing: the frame-1 Stop of the re-instantiated clip must run at the "
               "end of the button action sequence, while a child that merely appears "
               "in a seeked frame still runs no descendant entry");
+        s.open(dir + "/avm1-button-seek-move-replacement-entry-demo.swf");
+        s.resolution = {650, 550};
+        s.resume();
+        // Do NOT pre-advance: the seek must cross the intermediate removal without
+        // NSR having visited it, which is the leo56 `b`/`fahrkarte` shape.
+        const auto seekReplacementRootValue = s.avm1GlobalProperty("_root");
+        const auto seekReplacementRoot = std::get_if<nsr::AvmObjectPtr>(
+            &seekReplacementRootValue);
+        const auto seekReplacementBoxValue = seekReplacementRoot && *seekReplacementRoot
+                                                 ? (*seekReplacementRoot)->get("box")
+                                                 : nsr::AvmValue(std::monostate{});
+        const auto seekReplacementBox = std::get_if<nsr::AvmObjectPtr>(
+            &seekReplacementBoxValue);
+        s.enqueueInput({"mouse", 120, 120, true});
+        s.advance(0.);
+        s.enqueueInput({"mouse", 120, 120, false});
+        s.advance(0.);
+        const auto seekReplacementFreshValue = seekReplacementBox && *seekReplacementBox
+                                                   ? (*seekReplacementBox)->get("t")
+                                                   : nsr::AvmValue(std::monostate{});
+        const auto seekReplacementFresh = std::get_if<nsr::AvmObjectPtr>(
+            &seekReplacementFreshValue);
+        const auto seekReplacementChar = seekReplacementFresh && *seekReplacementFresh
+                                             ? (*seekReplacementFresh)->get("characterId")
+                                             : nsr::AvmValue(std::monostate{});
+        const auto seekReplacementBoxFrame = seekReplacementBox && *seekReplacementBox
+                                                 ? (*seekReplacementBox)->get("currentFrame")
+                                                 : nsr::AvmValue(std::monostate{});
+        check(seekReplacementFresh && *seekReplacementFresh &&
+                  std::holds_alternative<double>(seekReplacementChar) &&
+                  std::get<double>(seekReplacementChar) == 98. &&
+                  !nsr::avmTruthy((*seekReplacementFresh)->get("playing")) &&
+                  seekReplacementBox && *seekReplacementBox &&
+                  std::holds_alternative<double>(seekReplacementBoxFrame) &&
+                  std::get<double>(seekReplacementBoxFrame) == 4.,
+              "A button seek crossed a frame that replaced a previously occupied depth "
+              "with a different character, but NSR did not run the fresh clip's frame-1 "
+              "Stop: the new instance must be stopped at the end of the button action "
+              "sequence even though the refresh binds only the destination frame and "
+              "never visits the intermediate RemoveObject2 (leo56's `b.fahrkarte`); a "
+              "child whose depth first appears on the destination still runs no entry");
         s.open(dir + "/avm1-relative-parent-target-demo.swf");
         const auto parentTargetRootValue = s.avm1GlobalProperty("_root");
         const auto parentTargetRoot = std::get_if<nsr::AvmObjectPtr>(&parentTargetRootValue);

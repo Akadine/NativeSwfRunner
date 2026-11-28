@@ -1644,6 +1644,35 @@ static bool timelineDepthRemovedOnFrame(const Timeline *timeline, size_t frameIn
 }
 
 /**
+ * @brief Whether an authored RemoveObject cleared this depth before its current placement.
+ *
+ * An action-driven seek jumps straight to the destination frame's placement map, so it
+ * never applies the intermediate RemoveObject2/PlaceObject2 tags one by one. The reference
+ * does: a depth whose LAST event before the current placement was a removal is a fresh
+ * instantiation, and that new clip's frame-1 entry joins the running action queue. A depth
+ * whose last event was an ordinary PlaceObject (the room-manager fixture's `rope` replacing
+ * a static shape at depth 0) only swaps static art in the reference and runs no entry.
+ * Walking back from the placement's birth stops at the first placement/removal for the
+ * depth, so a distant old removal cannot make a later ordinary replacement look fresh.
+ */
+static bool timelineDepthRemovedBeforePlacement(const Timeline *timeline, uint16_t depth,
+                                                uint64_t placementBirth) {
+    if (!timeline || depth == 0 || placementBirth == 0)
+        return false;
+    for (uint64_t frame = placementBirth; frame > 0; --frame) {
+        const auto earlier = frame - 1;
+        const auto removed = timeline->removedDepths.constFind(earlier);
+        if (removed != timeline->removedDepths.cend() && removed.value().contains(depth))
+            return true;
+        if (earlier < timeline->frames.size() &&
+            timeline->frames[size_t(earlier)].constFind(depth) !=
+                timeline->frames[size_t(earlier)].cend())
+            return false;
+    }
+    return false;
+}
+
+/**
  * @brief Whether a timeline clip still has a live placement chain to its root.
  *
  * A root goto can drop an ancestor's placement while the child objects are reused for a later
@@ -2235,6 +2264,14 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     // the object was explicitly removed before the seek: the re-placement is
                     // a new instantiation, so leo56's hub-exit button seek of `bl` re-runs
                     // the frame-1 `Stop` of the RemoveObject2'd `t`.
+                    // The same entry is required when the seek never actually visits the
+                    // removal frame: an action-driven goto jumps to the destination's
+                    // placement map, so `b` frame 375 -> `idcheck` (393) binds the NEW
+                    // depth-105 `fahrkarte` directly without re-applying frame 376's
+                    // PlaceObject2 or the earlier RemoveObject2. `replacedAtDepth` recovers
+                    // that fresh instantiation from the authored removal that preceded
+                    // this placement's birth. A depth first born on the destination frame,
+                    // or merely replaced by another PlaceObject, still queues nothing.
                     // Seeked-placement entry variant (leo56 step-1 opcode 34, the `bl/t` leg):
                     // a placement reached strictly INSIDE a seeked subtree while an action
                     // sequence runs is a fresh instantiation only when the instance was
@@ -2255,6 +2292,9 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     // frame-51 seek left `a` sitting at frame 1 with no Stop.
                     const bool removedByTag =
                         avmTruthy(child->get("__timelineRemovedByTag"));
+                    const bool removedBeforePlacement = parentTimeline &&
+                        timelineDepthRemovedBeforePlacement(
+                            parentTimeline, uint16_t(placementDepth), placement.birth);
                     child->set("__timelineRemovedByTag", false);
                     // A goto re-binds children that were instantiated at startup but whose
                     // playhead has not started yet. Their first frame entry belongs to the
@@ -2266,7 +2306,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     if (!wasPlaced || playheadStartsNow) {
                         if (onlySubtree && withinSubtree && child != onlySubtree &&
                             avm1ActionExecutionDepth > 0 &&
-                            (avm1TimelineScriptSource || removedByTag ||
+                            (avm1TimelineScriptSource || removedByTag || removedBeforePlacement ||
                              (avm1GotoBindEntryQueue && playheadStartsNow)) &&
                             avmString(child->get("__timelinePendingEntrySequence")) !=
                                 QString::number(avm1ActionSequenceId)) {

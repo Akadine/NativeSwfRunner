@@ -91,8 +91,25 @@ def run_engine(kind, fixture, stages):
         proc.stdin.flush()
 
     # The preamble (`READY`) is not JSON; send negotiate first and let read_json skip it.
-    send({'command': 'negotiate', 'frames': 'metadata-only'})
+    # Both workers warm one frame on negotiate. Request the binary frame explicitly and
+    # consume it exactly: the reference answers png-binary even when asked for
+    # metadata-only, and leaving that one image in the pipe can deadlock the next reply.
+    send({'command': 'negotiate', 'frames': 'png-binary'})
     read_json()
+    while True:
+        frame = read_json()
+        if frame is None:
+            raise RuntimeError('worker exited before its warmed frame')
+        if frame.get('type') == 'frame':
+            break
+    marker = proc.stdout.readline().split()
+    if len(marker) >= 2 and marker[0].startswith(b'@FRAME'):
+        remaining = int(marker[1])
+        while remaining > 0:
+            chunk = proc.stdout.read(min(remaining, 1 << 20))
+            if not chunk:
+                raise RuntimeError('worker sent a short frame')
+            remaining -= len(chunk)
 
     def dump():
         send({'command': 'debug-state'})
@@ -121,6 +138,7 @@ def run_engine(kind, fixture, stages):
             tick(0.034)
         states.append(dump())
     send({'command': 'quit'})
+    read_json()
     proc.wait(timeout=10)
     return states
 

@@ -2886,6 +2886,41 @@ removed_reentry_movie = (removed_reentry_shapes + removed_reentry_sprite +
                          tag(1))
 (out/'avm1-button-seek-removed-child-entry-demo.swf').write_bytes(
     swf(movie(removed_reentry_movie, frames=1)))
+# A button seek that passes over a frame placing a child previously removed by an
+# authored RemoveObject2 must enter the fresh character's frame-1 script at the end of
+# the button sequence. This is leo56's `b`/`fahrkarte` shape at the rocket panel: depth
+# 105 is removed long before the seek, then frame 376 places a new character 435 while
+# the button seeks `b` from frame 375 to `idcheck` (393), so the reference stops the new
+# instance at frame 1 while NSR leaves it playing and advances it to frame 2. A plain
+# placement in a seeked frame (avm1-navigation-room-manager-demo's `rope`) still runs no
+# entry, so the authored prior removal, not merely the fresh depth, is the discriminator.
+seek_replacement_child = (
+    tag(12, bytes([0x07, 0])) + tag(1) + tag(1) + tag(1) + tag(0))
+seek_replacement_child_sprite = tag(
+    39, u16(98) + u16(3) + seek_replacement_child + tag(0))
+seek_replacement_old_sprite = tag(39, u16(100) + u16(1) + tag(1) + tag(0))
+seek_replacement_container = tag(
+    39, u16(99) + u16(5) +
+    tag(26, bytes([0x26]) + u16(1) + u16(100) + matrix(0, 0) + b't\0') + tag(1) +
+    tag(28, u16(1)) + tag(1) +
+    tag(26, bytes([0x26]) + u16(1) + u16(98) + matrix(0, 0) + b't\0') + tag(1) +
+    tag(1) + tag(1) + tag(0))
+seek_replacement_actions = (
+    avm1_long_action(0x8b, b'/box\0') +
+    avm1_long_action(0x81, u16(3)) + bytes([0]))
+seek_replacement_button = button2_tag(
+    128, button2_state_record[:-1],
+    [(0x0004, seek_replacement_actions), (0x0040, bytes([0]))])
+seek_replacement_shapes = (tag(32, square()) +
+                           tag(32, square(red=220, green=40, blue=40, shape_id=2)))
+seek_replacement_movie = (seek_replacement_shapes + seek_replacement_child_sprite +
+                          seek_replacement_old_sprite + seek_replacement_container +
+                          seek_replacement_button +
+                          tag(26, bytes([0x26]) + u16(1) + u16(99) + matrix(0, 0) + b'box\0') +
+                          tag(26, bytes([6]) + u16(2) + u16(128) + matrix(2000, 2000)) +
+                          tag(1))
+(out/'avm1-button-seek-move-replacement-entry-demo.swf').write_bytes(
+    swf(movie(seek_replacement_movie, frames=1)))
 # One button action can seek a child and then its parent root. The reference queues both
 # destination frames' DoActions on the SAME action queue, in call order: the child's entry
 # (copy _root.x to _root.y) must run before the root's entry (_root.x = 2), leaving y=0.
@@ -3149,6 +3184,26 @@ fresh_playhead_movie = (
     tag(12, bytes([0x07, 0])) + tag(1))
 (out/'avm1-fresh-playhead-entry-order-demo.swf').write_bytes(
     swf(movie(fresh_playhead_movie, frames=1)))
+# A fresh clip's own DoAction runs BEFORE the first-frame entries of the children it
+# places later in the same tag scan. The reference instantiates children inline while
+# walking the parent's frame tags, so a parent append of 1 followed by a child append
+# of 2 answers x=12; binding the whole display list first answers x=21 (leo56's load
+# trace left the container's StopSounds after sixteen child Stop entries).
+initial_entry_parent_actions = append_root_x(1) + bytes([0x07, 0])
+initial_entry_child_sprite = tag(
+    39, u16(531) + u16(1) +
+    tag(12, append_root_x(2) + bytes([0x07, 0])) + tag(1) + tag(0))
+initial_entry_parent_sprite = tag(
+    39, u16(530) + u16(1) +
+    tag(12, initial_entry_parent_actions) +
+    tag(26, bytes([38]) + u16(0) + u16(531) + matrix(0, 0) + b'k\0') +
+    tag(1) + tag(0))
+initial_entry_movie = (
+    order_shapes + initial_entry_child_sprite + initial_entry_parent_sprite +
+    tag(26, bytes([38]) + u16(0) + u16(530) + matrix(0, 0) + b'p\0') +
+    tag(12, bytes([0x07, 0])) + tag(1))
+(out/'avm1-initial-frame-entry-order-demo.swf').write_bytes(
+    swf(movie(initial_entry_movie, frames=1)))
 # A mixed Button2 condition may include both a mouse transition and a key code.
 # The key requirement applies only to key events; the release transition must
 # still run on a normal mouse click.
