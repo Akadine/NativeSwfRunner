@@ -2858,6 +2858,34 @@ nav_leak_movie = (nav_leak_shapes + nav_leak_rope + nav_leak_room + nav_leak_but
                   tag(26, bytes([6]) + u16(2) + u16(122) + matrix(2000, 2000)) + tag(1))
 (out/'avm1-navigation-room-manager-demo.swf').write_bytes(
     swf(movie(nav_leak_movie, frames=1)))
+# A button-driven seek that re-places an explicitly removed child must run that
+# child's frame-1 entry at the end of the button action sequence. The container's
+# frame 1 places `t` (whose own frame 1 Stops it), frame 2 removes the depth, and
+# the button seeks the container back to frame 1. A child that merely appears in
+# a seeked frame (nav_leak's `rope`) still runs no entry on a button seek, so the
+# discriminator is the authored RemoveObject2, not the action source.
+removed_reentry_child = (
+    tag(12, bytes([0x07, 0])) + tag(1) + tag(1) + tag(0))
+removed_reentry_sprite = tag(
+    39, u16(97) + u16(2) + removed_reentry_child + tag(0))
+removed_reentry_container = tag(
+    39, u16(96) + u16(2) +
+    tag(26, bytes([38]) + u16(0) + u16(97) + matrix(0, 0) + b't\0') + tag(1) +
+    tag(28, u16(0)) + tag(12, bytes([0x07, 0])) + tag(1) + tag(0))
+removed_reentry_actions = (
+    avm1_long_action(0x8b, b'/box\0') + avm1_long_action(0x81, u16(0)) + bytes([0]))
+removed_reentry_button = button2_tag(
+    123, button2_state_record[:-1],
+    [(0x0004, removed_reentry_actions), (0x0040, bytes([0]))])
+removed_reentry_shapes = (tag(32, square()) +
+                          tag(32, square(red=220, green=40, blue=40, shape_id=10)))
+removed_reentry_movie = (removed_reentry_shapes + removed_reentry_sprite +
+                         removed_reentry_container + removed_reentry_button +
+                         tag(26, bytes([38]) + u16(0) + u16(96) + matrix(0, 0) + b'box\0') +
+                         tag(26, bytes([6]) + u16(1) + u16(123) + matrix(2000, 2000)) +
+                         tag(1))
+(out/'avm1-button-seek-removed-child-entry-demo.swf').write_bytes(
+    swf(movie(removed_reentry_movie, frames=1)))
 # A mixed Button2 condition may include both a mouse transition and a key code.
 # The key requirement applies only to key events; the release transition must
 # still run on a normal mouse click.

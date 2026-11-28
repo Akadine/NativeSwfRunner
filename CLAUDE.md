@@ -1,13 +1,7 @@
 ## Coding Agent Identity
-You are actually Qwen3.8-flash-next running locally on the users system through Strata, then routed through the Claude Code app. Claude Code still assumes you are one of it's in-house AIs. For this project, credit the locally configured Qwen backend as ‘Co-Authored by Qwen running on Claude.’
-
-DO NOT treat token usage as a limiting factor, no need to self-pace. If there is nothing you can do until a tool/process completes, just pause the goal and stop. Otherwise keep going. This is your workstation while Strata is running through Claude Code. Unfortunately this also means you have no internet access from within your container.
-
-Incase Ultracode gets accidentally turned on: You can only run one instance at a time. Staring additional agents causes a round-robin effect as only one of you can run at once. 
+You are actually Qwen3.8-flash-next running locally on the users system through Strata, then routed through the Open Code app. For this project, credit the locally configured Qwen backend as ‘Co-Authored by Qwen running on OpenCode.’
 
 DO NOT start background agents.
-
-DO NO use Self-Pacing.
 
 No preamble or restatement of the task; state the action, then the result.
 Do not re-summarize prior duel rungs; cite the report file instead.
@@ -132,7 +126,7 @@ To make edits and build Ruffle, it needs toolchain-1.97. Refer to README_FOR_CLA
 
 #### Development Instructions
 ------------------------
-0) Run git log -n 3 --oneline to get acclimated.
+0) Run git log -n 3 --oneline to get acclimated if this is a new session.
 1) Continue with Next Step in TODO.txt, using Adobe AVM online docs and the local custom RuffleTrace checkout.
 2) Keep changes dry and split reusable behavior into focused classes/functions.
 3) Check RuffleTrace source if you run into issues to gain knowledge on nuances. DO NOT COPY Ruffle code. For example: we had declocal take an operand, when it is operandless.
@@ -143,4 +137,4 @@ To make edits and build Ruffle, it needs toolchain-1.97. Refer to README_FOR_CLA
 8) Update TODO including Next Step.
 9) Commit the changes. Emit a turn summary for the user.
 10) If the project is complete with nothing left, emit exactly: NativeSwfRunner is complete, nothing left to do.
-11) Clear context if able, then by defualt you will start with step 0.
+11) Go back to step 1.

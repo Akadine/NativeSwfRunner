@@ -1595,6 +1595,22 @@ static void unplaceTimelineSubtree(const AvmObjectPtr &node) {
     }
 }
 
+/**
+ * @brief Take an authored RemoveObject/RemoveObject2 subtree off the display list and
+ * remember that its root was explicitly removed.
+ *
+ * A later placement of the same object is a re-instantiation, so its frame-1 entry must
+ * be drained at the end of the seeking action sequence even when that sequence came
+ * from a button event rather than a timeline DoAction. A child that merely appears in
+ * a seeked frame without ever being removed stays on the old rule: button-driven
+ * navigation does not run descendant frame entries (the room-manager nav fixture).
+ */
+static void unplaceRemovedTimelineSubtree(const AvmObjectPtr &node) {
+    if (node)
+        node->set(QStringLiteral("__timelineRemovedByTag"), true);
+    unplaceTimelineSubtree(node);
+}
+
 // Only an authored RemoveObject/RemoveObject2 may cascade the unplace: a placement that is merely
 // absent from the parent's current-frame map (a seeked re-placement, a stale refresh frame) is a
 // transient the pre-existing node-only sweep already survives, and cascading it would reset the
@@ -1886,7 +1902,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                                    avmNumber(child->get("characterId")), 0., 65535.)));
                     if (timelineDepthRemovedOnFrame(parentTimeline, parentFrameIndex,
                                                     avmString(child->get("__timelineInstanceKey"))))
-                        unplaceTimelineSubtree(child);
+                        unplaceRemovedTimelineSubtree(child);
                     else
                         unplaceTimelineNode(child);
                     child->set("__timelineLastSoundFrame", -1.);
@@ -2016,7 +2032,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                            avmString(child->get("__timelineInstanceName")), id);
                 if (child->contains("__timelineOwner")) {
                     if (timelineDepthRemovedOnFrame(parentTimeline, parentFrameIndex, wantedKey))
-                        unplaceTimelineSubtree(child);
+                        unplaceRemovedTimelineSubtree(child);
                     else
                         unplaceTimelineNode(child);
                     child->set("__timelineLastSoundFrame", -1.);
@@ -2146,11 +2162,13 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     // refresh's script gate and the goto's destination entry), so a
                     // placement whose entry was already entered in the running sequence
                     // stays out; startup and earlier sequences carry older ids.
-                    // The source must be a timeline DoAction, not a button/clip event: the
-                    // room-manager nav fixture navigates `room3` via a Button2 action and the
-                    // reference runs no descendant frame-1 entry there, while leo56's
-                    // container DoAction seek does queue `t`'s (d68: the source flag set only
-                    // around the refresh's script gate and the drain fixes the nav regression).
+                    // A timeline DoAction seek always queues the fresh entry. A button/clip
+                    // event does not for a child that merely appears in the seeked frame --
+                    // the room-manager nav fixture seeks `room3` from a Button2 action and the
+                    // reference runs no `rope` frame-1 entry there (d68) -- but it DOES when
+                    // the object was explicitly removed before the seek: the re-placement is
+                    // a new instantiation, so leo56's hub-exit button seek of `bl` re-runs
+                    // the frame-1 `Stop` of the RemoveObject2'd `t`.
                     // Seeked-placement entry variant (leo56 step-1 opcode 34, the `bl/t` leg):
                     // a placement reached strictly INSIDE a seeked subtree while an action
                     // sequence runs is a fresh instantiation only when the instance was
@@ -2169,9 +2187,13 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     // re-placed `c` at frame 1 on every loop). An ALREADY-PLACED re-bind
                     // runs no entry: leo56's container re-bound `a` at frame 50 and the
                     // frame-51 seek left `a` sitting at frame 1 with no Stop.
+                    const bool removedByTag =
+                        avmTruthy(child->get("__timelineRemovedByTag"));
+                    child->set("__timelineRemovedByTag", false);
                     if (!wasPlaced) {
                         if (onlySubtree && withinSubtree && child != onlySubtree &&
-                            avm1ActionExecutionDepth > 0 && avm1TimelineScriptSource &&
+                            avm1ActionExecutionDepth > 0 &&
+                            (avm1TimelineScriptSource || removedByTag) &&
                             avmString(child->get("__timelinePendingEntrySequence")) !=
                                 QString::number(avm1ActionSequenceId)) {
                             child->set("__timelinePendingEntrySequence",
@@ -2326,7 +2348,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     // its parent left the stage (leo56's `b` removed at instance1 frame 40 left
                     // `b#1.@1` reporting for hundreds of ticks).
                     if (timelineDepthRemovedOnFrame(parentTimeline, parentFrameIndex, wantedKey))
-                        unplaceTimelineSubtree(child);
+                        unplaceRemovedTimelineSubtree(child);
                     else
                         unplaceTimelineNode(child);
                     child->set("__timelineLastSoundFrame", -1.);

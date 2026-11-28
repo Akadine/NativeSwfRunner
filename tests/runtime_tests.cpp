@@ -5968,6 +5968,46 @@ int main(int argc, char **argv) {
               "navigated clip's destination entry script may run in the navigation "
               "pass, so the inner clip's age-based manager variable must stay "
               "undefined while the destination marker reaches 1");
+        s.open(dir + "/avm1-button-seek-removed-child-entry-demo.swf");
+        s.resolution = {650, 550};
+        s.resume();
+        s.advance(1. / (s.movie->swf.fps * s.speed));
+        const auto removedReentryRootValue = s.avm1GlobalProperty("_root");
+        const auto removedReentryRoot = std::get_if<nsr::AvmObjectPtr>(
+            &removedReentryRootValue);
+        const auto removedReentryBoxValue = removedReentryRoot && *removedReentryRoot
+                                                ? (*removedReentryRoot)->get("box")
+                                                : nsr::AvmValue(std::monostate{});
+        const auto removedReentryBox = std::get_if<nsr::AvmObjectPtr>(
+            &removedReentryBoxValue);
+        const auto removedReentryOldValue = removedReentryBox && *removedReentryBox
+                                                ? (*removedReentryBox)->get("t")
+                                                : nsr::AvmValue(std::monostate{});
+        const auto removedReentryOld = std::get_if<nsr::AvmObjectPtr>(
+            &removedReentryOldValue);
+        s.enqueueInput({"mouse", 110, 110, true});
+        s.advance(0.);
+        s.enqueueInput({"mouse", 110, 110, false});
+        s.advance(0.);
+        const auto removedReentryFreshValue = removedReentryBox && *removedReentryBox
+                                                  ? (*removedReentryBox)->get("t")
+                                                  : nsr::AvmValue(std::monostate{});
+        const auto removedReentryFresh = std::get_if<nsr::AvmObjectPtr>(
+            &removedReentryFreshValue);
+        const auto removedReentryBoxFrame = removedReentryBox && *removedReentryBox
+                                                ? (*removedReentryBox)->get("currentFrame")
+                                                : nsr::AvmValue(std::monostate{});
+        check(!removedReentryOld &&
+                  removedReentryFresh && *removedReentryFresh &&
+                  !nsr::avmTruthy((*removedReentryFresh)->get("playing")) &&
+                  removedReentryBox && *removedReentryBox &&
+                  std::holds_alternative<double>(removedReentryBoxFrame) &&
+                  std::get<double>(removedReentryBoxFrame) == 1.,
+              "A button-driven seek re-placed a child that an authored RemoveObject2 "
+              "had taken off the container's display list, but the fresh child kept "
+              "playing: the frame-1 Stop of the re-instantiated clip must run at the "
+              "end of the button action sequence, while a child that merely appears "
+              "in a seeked frame still runs no descendant entry");
         s.open(dir + "/avm1-relative-parent-target-demo.swf");
         const auto parentTargetRootValue = s.avm1GlobalProperty("_root");
         const auto parentTargetRoot = std::get_if<nsr::AvmObjectPtr>(&parentTargetRootValue);
