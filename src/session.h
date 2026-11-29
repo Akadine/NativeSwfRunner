@@ -134,6 +134,21 @@ class Session {
         paused = false;
         pauseReason = PauseReason::Runner;
     }
+    /**
+     * Resume a timeline stopped by an authored AVM1 Stop. Stopped-root frames
+     * keep advancing `avm1Clock` and restamp the root's explicit-frame refresh
+     * origin, while the root playhead `tick` stays parked. Play must rewind
+     * that refresh origin to the parked tick; otherwise the resumed root ignores
+     * every frame whose session clock is still behind the last stopped refresh.
+     * Moving the playhead itself to `avm1Clock` would instead fast-forward its
+     * frame scripts and placed clips by the number of stopped frames.
+     */
+    void resumeFromAuthoredStop() {
+        if (pauseReason == PauseReason::Game && avm1Clock > tick && avm1Root)
+            avm1Root->set("__timelineLastSessionTick", double(tick));
+        paused = false;
+        pauseReason = PauseReason::Runner;
+    }
     void setFocus(bool value) {
         focused = value;
         if (!focused)

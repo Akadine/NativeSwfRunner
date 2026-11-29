@@ -6176,6 +6176,32 @@ int main(int argc, char **argv) {
                   std::get_if<double>(&parentTargetFrame) &&
                   std::get<double>(parentTargetFrame) == 2.,
               "AVM1 SetTarget ../ did not navigate the parent timeline label");
+        // A root stopped by an authored Stop keeps progressing its clip clock.
+        // When a child later resumes that root through ../ Play, the root must
+        // adopt the elapsed clock instead of rewinding to its parked playhead;
+        // otherwise every refresh whose frame is still behind the stopped
+        // refresh's clock leaves the root frozen (MRS's 18-frame paper stall).
+        s.open(dir + "/avm1-nested-button-parent-play-demo.swf");
+        s.gotoLabel("Wait", false);
+        const auto resumeRootValue = s.avm1GlobalProperty("_root");
+        const auto resumeRoot = std::get_if<nsr::AvmObjectPtr>(&resumeRootValue);
+        const double pinFrameSeconds = 1. / (s.movie->swf.fps * s.speed);
+        s.enqueueInput({QStringLiteral("mousemove"), 110., 60., false, 0});
+        s.advance(0.);
+        s.advance(pinFrameSeconds);
+        s.enqueueInput({QStringLiteral("mouse"), 110., 60., true, 0});
+        s.advance(0.);
+        s.enqueueInput({QStringLiteral("mouse"), 110., 60., false, 0});
+        s.advance(0.);
+        for (int frame = 0; frame < 16; ++frame)
+            s.advance(pinFrameSeconds);
+        const auto resumedFrameValue = resumeRoot && *resumeRoot
+                                           ? (*resumeRoot)->get("currentFrame")
+                                           : nsr::AvmValue(std::monostate{});
+        const auto resumedFrame = std::get_if<double>(&resumedFrameValue);
+        check(s.playable && resumedFrame && *resumedFrame >= 2.,
+              "A child clip's ../ Play resumed a stopped root but the root kept its stale "
+              "playhead clock, freezing the stage until the elapsed clip clock caught up");
         s.open(dir + "/avm1-sibling-target-before-refresh-demo.swf");
         const auto siblingTargetRootValue = s.avm1GlobalProperty("_root");
         const auto siblingTargetRoot = std::get_if<nsr::AvmObjectPtr>(

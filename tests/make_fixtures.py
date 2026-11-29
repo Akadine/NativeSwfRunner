@@ -1783,6 +1783,42 @@ avm1_relative_parent_target_movie = (
     tag(1) + tag(0))
 (out/'avm1-relative-parent-target-demo.swf').write_bytes(
     swf(movie(avm1_relative_parent_target_movie)))
+# MRS's intro paper is a stopped child clip whose nested button first resumes
+# the child, and whose frame 16 then selects its parent with `SetTarget "../"`
+# before calling `Play`. The probe seeks to the `Wait` label before clicking, so
+# the root carries an explicit-frame clock like MRS's `goto Intro`. While the
+# root is stopped its clip clock advances; a long root timeline keeps the
+# resumed root playing long enough to expose a stale-clock delay instead of a
+# harmless one-frame slip.
+avm1_nested_button_parent_play_button_record = (
+    bytes([0x0f]) + u16(1) + u16(1) + matrix(0, 0) + bytes([0]))
+def avm1_nested_button_parent_play_button(entries):
+    """Encode a SWF 3 DefineButton2 with the given condition/action pairs."""
+    encoded = bytearray()
+    for index, (condition, actions) in enumerate(entries):
+        encoded += u16(0 if index == len(entries) - 1 else 4 + len(actions))
+        encoded += u16(condition) + actions
+    record_bytes = avm1_nested_button_parent_play_button_record
+    return tag(34, u16(94) + bytes([0]) + u16(3 + len(record_bytes)) +
+               record_bytes + bytes([0]) + bytes(encoded))
+avm1_nested_button_parent_play_sprite = (
+    u16(93) + u16(16) +
+    tag(26, bytes([6]) + u16(1) + u16(94) + matrix(0, 0)) + tag(1) +
+    tag(12, bytes([0x07, 0])) + tag(1) +
+    tag(1) * 13 +
+    tag(12, avm1_long_action(0x8b, b'../\0') + bytes([0x06, 0])) + tag(1) +
+    tag(0))
+avm1_nested_button_parent_play_tags = (
+    tag(9, bytes([0, 0, 0])) +
+    tag(32, square(blue=235, shape_id=1)) +
+    avm1_nested_button_parent_play_button([(0x0008, bytes([0x06, 0]))]) +
+    tag(39, avm1_nested_button_parent_play_sprite) +
+    tag(43, b'Wait\0') +
+    tag(12, bytes([0x07, 0])) +
+    tag(26, bytes([6]) + u16(1) + u16(93) + matrix(2000, 1000)) +
+    tag(1) * 64)
+(out/'avm1-nested-button-parent-play-demo.swf').write_bytes(
+    swf(movie(avm1_nested_button_parent_play_tags, frames=64), version=3))
 # A child frame script can target a later sibling even though that sibling has
 # not yet been recursively refreshed in the current display-list pass.
 avm1_sibling_target_actions = (

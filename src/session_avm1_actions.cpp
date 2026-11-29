@@ -1459,16 +1459,14 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                             return true;
                         case 0x06:
                             if (avm1CurrentActionIsRoot) {
-                                paused = false;
+                                resumeFromAuthoredStop();
                                 if (avm1Root)
                                     avm1Root->set("playing", true);
                             } else if (avm1ExecutionTarget) {
                                 avm1ExecutionTarget->set("playing", true);
                                 if (auto *owner = findAvm1TargetSession(avm1ExecutionTarget);
-                                    owner && owner != this && owner->avm1Root == avm1ExecutionTarget) {
-                                    owner->paused = false;
-                                    owner->pauseReason = PauseReason::Runner;
-                                }
+                                    owner && owner != this && owner->avm1Root == avm1ExecutionTarget)
+                                    owner->resumeFromAuthoredStop();
                             }
                             return true;
                         case 0x07:
@@ -1826,16 +1824,14 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             break; // prevFrame
         case 0x06:
             if (avm1CurrentActionIsRoot) {
-                paused = false;
+                resumeFromAuthoredStop();
                 if (avm1Root)
                     avm1Root->set("playing", true);
             } else if (avm1ExecutionTarget) {
                 avm1ExecutionTarget->set("playing", true);
                 if (auto *owner = findAvm1TargetSession(avm1ExecutionTarget);
-                    owner && owner != this && owner->avm1Root == avm1ExecutionTarget) {
-                    owner->paused = false;
-                    owner->pauseReason = PauseReason::Runner;
-                }
+                    owner && owner != this && owner->avm1Root == avm1ExecutionTarget)
+                    owner->resumeFromAuthoredStop();
             }
             break; // play
         case 0x07:
