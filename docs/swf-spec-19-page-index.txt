@@ -1,0 +1,243 @@
+1	40	SWF FILE FORMAT SPECIFICATION
+2	2496	Copyright © 2006-2012 Adobe Systems Incorporated. All rights reserved.
+3	3948	Contents
+4	4127	The dictionary .......................................................
+5	4153	Protect ..............................................................
+6	4103	Stack operator actions ...............................................
+7	4034	JPEGTables ...........................................................
+8	4027	Converting TrueType fonts to SWF glyphs ..............................
+9	4048	Event sounds .........................................................
+10	3999	DefineButtonCxform ...................................................
+11	1911	VP6 SWF video packet .................................................
+12	2854	Introduction
+13	758	Machine 2 Overview (PDF file) at www.adobe.com/go/avm2overview.
+14	2351	Chapter 1: Basic Data Types
+15	1535	Integer Types
+16	1438	Fixed-Point Types
+17	1182	This is the algorithm for parsing an EncodedU32:
+18	2437	Byte2. BV3 is spread across Byte2 and Byte3, while BV4 is wholly conta
+19	1441	As an example of variable-sized bit values, consider the RECT structur
+20	2117	StringEnd | UI8 | Marks end of string; always zero
+21	964	RGB color record
+22	1491	Rectangle record
+23	1199	The ScaleX, ScaleY, RotateSkew0 and RotateSkew1 fields are stored as 1
+24	1751	Color transform record
+25	1740	BlueMultTerm | If HasMultTerms = 1, SB[Nbits] | Blue multiply value
+26	1180	Addition and multiplication transforms can be combined as follows. The
+27	1477	Chapter 2: SWF Structure Summary
+28	1819	zip.org/sdk.html. ZWS file compression is permitted in SWF 13 or later
+29	1612	Tag format
+30	1779	Tag ordering in SWF files
+31	717	The following diagram illustrates a typical interaction between defini
+32	2320	Processing a SWF file
+33	1805	Chapter 3: The Display List
+34	801	The following diagram illustrates the display process. First, three ob
+35	1879	Clipping layers
+36	2114	• | An optional name string, which identifies the character being plac
+37	2339	Field | Type | Comment
+38	2159	subsequent frames. The first frame places the new character at the des
+39	1242	PlaceFlagHasMatrix | UB[1] | Has matrix
+40	2023	to next CLIPACTIONRECORD (or
+41	862	o Subtract
+42	1311	Reserved | UB[1] | Must be 0
+43	839	6 = darken;
+44	1449	DropShadowFilter | If FilterID = 0, DROPSHADOWFILTER | Drop Shadow fil
+45	308	Ma tri x Y – 1 Ma tri x X – 1
+46	1515	The convolution is applied on each of the RGBA color components and th
+47	1469	BLURFILTER
+48	935	InnerShadow | UB[1] | Inner shadow mode
+49	1297	BlurY | FIXED | Vertical blur amount
+50	980	Knockout | UB[1] | Knockout mode
+51	1178	Field | Type | Comment
+52	1714	ClipEventKeyPress | If SWF version >= 6, | Key press event
+53	289	Depth | UI16 | Depth of character
+54	1896	Chapter 4: Control Tags
+55	1445	NamedAnchor
+56	1771	For example, ten SWF files that are all part of the same website can s
+57	1397	Count | UI16 | Number of assets to import
+58	2166	ScriptLimits
+59	1961	Depth | UI16 | Depth of character
+60	1678	Reserved | UB[2] | Must be 0
+61	1916	in exporting SWF file)
+62	1956	The format of the metadata is RDF that is compliant with Adobe’s Exten
+63	1780	scaled independently. To maintain the visual integrity of the characte
+64	870	DefineSceneAndFrameLabelData
+65	1946	Chapter 5: Actions
+66	1520	is called Tell Target in the Adobe Flash user interface, can be used t
+67	1203	Field | Type | Comment
+68	1242	ActionStop
+69	1646	2. GotoFrame zero
+70	1800	All values on the stack, including numeric values, are stored as strin
+71	1064	ActionPush
+72	1381	If Type = 1, the value to be pushed is specified as a 32-bit IEEE sing
+73	817	ActionSubtract
+74	1017	ActionDivide
+75	1147	7. Otherwise, false is pushed to the stack for SWF 5 and later. (For S
+76	1097	Field | Type | Comment
+77	949	String manipulation
+78	1116	ActionStringAdd does the following:
+79	1276	ActionMBStringLength
+80	963	Field | Type | Comment
+81	1166	3. Pushes the resulting character to the stack.
+82	1106	Control flow
+83	1191	ActionCall
+84	1045	ActionSetVariable
+85	1971	• | A LoadTargetFlag value of 0 indicates that the target is a window.
+86	1286	argument
+87	573	2. Pops target off the stack.
+88	785	_quality | 19
+89	969	ActionRemoveSprite
+90	1036	ActionEndDrag
+91	997	ActionGetTime
+92	847	ActionDefineFunction
+93	1631	Field | Type | Comment
+94	1627	2. Pops the ScriptObject, object, from the stack.
+95	1466	...
+96	1059	ActionDefineLocal does the following:
+97	1170	ActionEnumerate
+98	1647	ActionGetMember
+99	2123	ActionInitArray pops elems and then [arg1, arg2, …, argn] off the stac
+100	2066	ActionNewMethod
+101	1514	ActionNewObject does the following:
+102	1223	ActionTargetPath does the following:
+103	999	ActionToNumber does the following:
+104	1085	Math actions
+105	1180	ActionModulo
+106	1151	ActionBitLShift does the following:
+107	1027	ActionBitURShift
+108	996	ActionDecrement
+109	945	ActionReturn
+110	1968	SWF 6 action model
+111	1360	Field | Type | Comment
+112	1398	2. Pushes a null value onto the stack to indicate the end of the slot 
+113	1686	Field | Type | Comment
+114	1526	SuppressArguments, and SuppressThis, common variables super, arguments
+115	1362	1 = Don’t create arguments variable
+116	2277	corresponding REGISTERPARAM record. Next, the preloaded variables are 
+117	1736	Subclass.prototype = new Object();
+118	1479	4. Sets the constructor function’s list of interfaces to the array col
+119	1786	ActionThrow
+120	232	For details on the contents and format of the ABCData field, see the A
+121	2100	Chapter 6: Shapes
+122	1536	Shape example
+123	1841	1. The next shape record selects the 1-pixel line style and the red fi
+124	1031	FILLSTYLEARRAY
+125	1278	Gradient | If type = 0x10 or 0x12, GRADIENT If | Gradient fill.
+126	1584	Note 2: The SWF file format has no native support for dashed or dotted
+127	1195	the object is scaled horizontally.
+128	1239	SHAPEWITHSTYLE is used by the DefineShape tag.
+129	1445	• | Style change record
+130	1878	StateFillStyle0 | UB[1] | Fill style 0 change flag.
+131	785	Note: FillStyle0 and FillStyle1 should not be confused with FILLSTYLEA
+132	1553	Field | Type | Comment
+133	1976	Field | Type | Comment
+134	1146	The minimum file format version is SWF 1.
+135	1250	allows new types of joins and caps as well as scaling options and the 
+136	1716	Chapter 7: Gradients
+137	1445	Example: In the following diagram a linear gradient is mapped onto a c
+138	1262	SpreadMode | UB[2] | 0 = Pad mode; 1 = Reflect mode; 2
+139	2227	Chapter 8: Bitmaps
+140	1695	DefineBits tag. There may only be one JPEGTables tag in a SWF file.
+141	1965	DefineBitsJPEG3
+142	1733	Two kinds of bitmaps are supported. Colormapped images define a colorm
+143	733	+ 1.
+144	1632	DefineBitsLossless2
+145	1363	ColormapPixelData | UI8[image data size] | Array of color indices. Num
+146	1635	Chapter 9: Shape Morphing
+147	1868	There are two tags involved in defining and playing a morph sequence:
+148	2507	of edges must equal the number of edges in EndEdges.
+149	1613	In addition, DefineMorphShape2 includes new hinting information, UsesN
+150	1002	Morph fill styles
+151	1070	EndGradientMatrix | If type = 0x10 or 0x12, MATRIX | Matrix for gradie
+152	1566	Morph line styles
+153	1693	StartWidth or EndWidth to calculate the maximum miter length:
+154	3044	Chapter 10: Fonts and Text
+155	1844	tags require DefineFont2 tags rather than DefineFont tags; DefineText 
+156	1790	To the left is the glyph for the TrueType letter 'b' of Monotype Arial
+157	1685	The complete procedure for converting TrueType glyphs to SWF glyphs is
+158	2969	The advanced text rendering engine uses Continuous Stroke Modulation (
+159	2651	The DefineFont tag defines all the glyphs used by subsequent DefineTex
+160	2046	Font tags
+161	1775	that identifies the character represented by each glyph in the corresp
+162	2484	SWF 6 or later files require Unicode text encoding. One aspect of this
+163	1154	UTF-8 Byte String (hex): | 5F E3 82 | B4 E3 82 | B7 E3 83 | 83 | E3 82
+164	1301	FontFlagsShiftJIS | UB[1] | Always 0.
+165	1520	uses 8 bit codes.
+166	2615	In SWF 6 or later files, DefineFont2 has the same Unicode requirements
+167	1362	FontID | UI16 | ID for this font character.
+168	1536	FontAdvanceTable | If FontFlagsHasLayout, | Advance value to be used f
+169	1372	CSMTableHint | UB[2] | Font thickness hint. Refers to the thickness of
+170	1118	Field | Type | Comment
+171	1503	Field | Type | Comment
+172	2124	StyleFlagsHasXOffset | UB[1] | 1 if x offset specified.
+173	1481	DefineText2
+174	1752	Bounds | RECT | Rectangle that completely encloses the text field.
+175	1725	FontHeight | If HasFont, UI16 | Height of font in twips.
+176	1688	<u> ... </u> | Defines a span of underlined text.
+177	1684	in advanced anti-aliased text readability, with crisp letters
+178	678	FontFlagsBold | UB[1] | Bold font
+179	1787	Chapter 11: Sounds
+180	1503	Uncompressed, little-endian | 3 | 4
+181	2111	snd16Bit
+182	1242	SoundInfo | SOUNDINFO | Sound style information.
+183	1691	HasInPoint | UB[1] | Has in-point information.
+184	1527	before the first sound data block (see “SoundStreamBlock”). The SoundS
+185	1509	SoundStreamHead2
+186	1904	SoundStreamBlock
+187	2829	ideal number of samples can be included in each SWF frame. For MP3 sou
+188	2584	example, after a seek to Frame 2, it will skip 343 samples of the Soun
+189	1437	The SWF file format extends Jansen’s implementation to support 2-, 3-,
+190	1639	ADPCMSTEREOPACKET
+191	175	For an explanation of the the SeekSamples field, see “Frame subdivisio
+192	1223	MP3 frame
+193	1120	---------------------
+194	1436	Nellymoser compression
+195	2615	Chapter 12: Buttons
+196	1899	(without releasing), the button changes to the over state, and the poi
+197	1824	State Transition | Event | Description | Visual Effect
+198	1689	ButtonStateOver | UB[1] | Present in over state
+199	1387	Characters | BUTTONRECORD[one or more] | Characters that make up the b
+200	717	BUTTONCONDACTION, or 0 if last action
+201	1454	• | 19 = escape
+202	599	ButtonSoundChar0 | UI16 | Sound ID for OverUpToIdle
+203	2291	Chapter 13: Sprites and Movie Clips
+204	1313	For example, the following outline shows four sprites defined within t
+205	259	The following tags are valid within a DefineSprite tag:
+206	2109	Chapter 14: Video
+207	1543	• | Picture freeze release
+208	1240	(176x144); 100: SQCIF (128x96); 101:
+209	1622	MacroblockType | varies | See H.263 5.3.2. Can cause various fields (s
+210	1723	001
+211	1140	The following is an example of blocking. The image in this example is 
+212	2107	Image block
+213	1849	• | Fetch next byte from decoded image
+214	1472	ImageBlocks | IMAGEBLOCKV2[n] | Blocks of image data. See Block format
+215	1664	Reserved | UB[3] | Must be 0
+216	2783	on Huffman and arithmetic principles) along with novel approaches to s
+217	1303	VP6 FLV video packet
+218	1031	VP6 SWF video packet
+219	1763	DefineVideoStream
+220	428	VideoFrame
+221	892	Chapter 15: Metadata
+222	1414	EnableTelemetry
+223	1763	Appendix A: SWF Uncovered: A Simple SWF
+224	2006	0x46 ➜ ‘F’ 0x57 ➜ ‘W’ 0x53 ➜ ‘S’ 0x03 ➜ 3
+225	1710	bits are read in order and evaluate to 15.
+226	1702	Now we are finished with the header. After the header is a series of t
+227	1023	111111 = 63 = body length (indicates that the body length value is in 
+228	1352	SHAPEWITHSTYLE
+229	1092	LineStyles | LINESTYLE[count] | Array of line styles
+230	1076	TypeFlag | UB[1] | Non-edge record flag, Always 0
+231	1598	StraightFlag | UB[1] | Straight edge. Always 1.
+232	1865	25 | C9 92 | 0D 21
+233	1038	1011 = 11 + 2 = 13 = NumBits
+234	1280	Since we are done with our structure, we must now fill our last byte w
+235	1429	Depth | UI16 | Depth of character.
+236	1295	NScaleBits | If HasScale = 1, UB[5] | Bits in each scale value field.
+237	539	Appendix B: Reverse index of tag values
+238	482	23 | DefineButtonCxform
+239	383	69 | FileAttributes
+240	863	Appendix C: Screen Video v2 Palette
+241	543	0x00FF00FF,
+242	531	0x00336666,
+243	53	0x00AAAAAA,

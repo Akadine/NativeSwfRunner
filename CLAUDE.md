@@ -3,15 +3,15 @@ You are actually Qwen3.8-flash-next running locally on the users system through 
 
 DO NOT start background agents.
 
-No preamble or restatement of the task; state the action, then the result.
-Do not re-summarize prior duel rungs; cite the report file instead.
-
 ## Repository Guidelines
 
 This file is the working copy of `CODEX.md` for the agent session that runs inside the
 **strata-box container** (Ubuntu 26.04 LTS). Where the two files differ, this file wins for
 that session: the Fedora Distrobox commands in `CODEX.md` do not exist inside the container.
-Read `README_FOR_CLAUDE_CODE.md` for the tool list and the exact commands.
+
+ALWAYS Read first! `README_FOR_CLAUDE_CODE.md` for the tool list and the exact commands.
+
+IMPORTANT: If you have not read `README_FOR_CLAUDE_CODE.md` this turn, do so now. This is IMPARATIVE so you don't guess at commands you previously figured out. Failure to do so is a waste of turns.
 
 ## Project Structure
 
@@ -130,11 +130,13 @@ To make edits and build Ruffle, it needs toolchain-1.97. Refer to README_FOR_CLA
 1) Continue with Next Step in TODO.txt, using Adobe AVM online docs and the local custom RuffleTrace checkout.
 2) Keep changes dry and split reusable behavior into focused classes/functions.
 3) Check RuffleTrace source if you run into issues to gain knowledge on nuances. DO NOT COPY Ruffle code. For example: we had declocal take an operand, when it is operandless.
-4) Add or update fixtures and tests for each implementation change, verify indended fixture behavior in Ruffle, revert on any regression in the tests or based on user ovservation.
-5) Check the FULL SWF GAMES archive for improvements.
-6) Update the verified baseline, archive findings, runtime work, test work, and Next Step it.
-7) Update AVM1_AVM2.md, SWF_TAG_AUDIT.md, avm1-action-catalog.json, and IMPLEMENTATION_AUDIT.md in docs and any other files you see fit.
-8) Update TODO including Next Step.
-9) Commit the changes. Emit a turn summary for the user.
-10) If the project is complete with nothing left, emit exactly: NativeSwfRunner is complete, nothing left to do.
-11) Go back to step 1.
+4) Add or update fixtures and tests for each implementation change:
+   - Verify indended fixture behavior in Ruffle and that the fixture recreates an error in NSR.
+   - Then fix NSR to match Ruffle's behavior, and verify the intended fixture behavior in NSR.
+   - Run the full fixture test suite to verify all asserts still pass, and revert on any regression in the tests or based on user ovservation.
+5) Update the verified baseline, archive findings, runtime work, test work, and Next Step it.
+6) Update AVM1_AVM2.md, SWF_TAG_AUDIT.md, avm1-action-catalog.json, and IMPLEMENTATION_AUDIT.md in docs and any other files you see fit.
+7) Update TODO including Next Step.
+6) Commit the changes. Emit a turn summary for the user.
+9) If the project is complete with nothing left, emit exactly: NativeSwfRunner is complete, nothing left to do.
+10) Go back to step 1.

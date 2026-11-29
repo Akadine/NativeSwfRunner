@@ -1,0 +1,108 @@
+1	63	®
+2	1288	Copyright © 2006–2007 Adobe Systems Incorporated. All rights reserved.
+3	7538	Contents
+4	1777	4.8.5 Method, getter, and setter traits...............................
+5	3324	1 | Introduction
+6	578	 | Verification—The contents of an ABC file undergo verification when
+7	2850	2 | The structure of the ActionScript Virtual Machine
+8	3318	o The operand stack holds operands for the instructions and receives t
+9	2549	RTQName should use. So when the RTQName is used, the top value of the 
+10	2969	use namespace t;
+11	2795	If the closure is a method closure, then the first argument of [[Call]
+12	3353	2.5.5 Object creation and manipulation instructions
+13	576	2.5.10 Debugging instructions
+14	3326	3 | Loading, linking, verification, and execution
+15	3259	3.3 Execution
+16	3278	3.3.4 Execution mechanics
+17	637	• | Some name fields (for example, instance_info) require the referenc
+18	2486	4 | The ActionScript Byte Code (abc) format
+19	2701	4.2 abcFile
+20	2670	method_body_count, method_body
+21	1760	string_count, string
+22	1416	4.4.1 Namespace
+23	1508	4.4.3 Multiname
+24	1326	RTQNameL
+25	2135	array of the constant pool; the name at that entry provides the name o
+26	846	Each optional value consists of a kind field that denotes the type of 
+27	1159	4.5.2 Parameter names
+28	1963	4.7 | Instance
+29	1827	iinit
+30	1447	4.8.2 Slot and const traits
+31	1825	4.8.4 Function traits
+32	1921	class_info
+33	1673	method_body_info
+34	1231	4.12 Exception
+35	1256	5 | AVM2 instructions
+36	1698	add
+37	886	add_i
+38	868	astypelate
+39	679	bitnot
+40	984	bitxor
+41	981	callmethod
+42	1896	Description
+43	1464	Runtime exceptions
+44	1030	callstatic
+45	2006	Description
+46	1175	Runtime exceptions
+47	1142	interfaces matches the type specified by the multiname, then the conve
+48	1231	construct
+49	1197	The property specified by the multiname at index is resolved on the ob
+50	979	Description
+51	682	convert_o
+52	1084	convert_s
+53	1081	When debug_type has a value of 1, this tells the debugger the name to 
+54	1173	If the debugger is running, then this instruction sets the current lin
+55	699	decrement
+56	1191	deleteproperty
+57	661	dup
+58	844	dxnslate
+59	812	esc_xattr
+60	1473	findproperty
+61	2037	Description
+62	811	getglobalscope
+63	954	getlex
+64	989	getlocal_<n>
+65	1104	getscopeobject
+66	1303	getsuper
+67	890	greaterthan
+68	1570	hasnext2
+69	930	Format
+70	1063	Format
+71	1050	Format
+72	1459	Format
+73	1194	undefined. In that case ifngt will branch (undefined is not true), but
+74	1256	Compute value1 < value2 using the abstract relational comparison algor
+75	1241	Description
+76	917	in
+77	849	Format
+78	1402	Description
+79	1260	Description
+80	891	Description
+81	1203	Notes
+82	1301	lessthan
+83	955	Notes
+84	759	multiply
+85	910	Forms
+86	1000	newarray
+87	1353	newclass
+88	1306	newobject
+89	572	nextvalue
+90	502	not
+91	471	popscope
+92	493	pushdouble
+93	698	pushint
+94	529	Stack
+95	522	pushshort
+96	501	pushtrue
+97	554	pushundefined
+98	854	returnvalue
+99	838	rshift
+100	886	setlocal_<n>
+101	1257	setproperty
+102	1180	This will set the value stored in the slot at slotindex on obj to valu
+103	854	Format
+104	784	Format
+105	1244	When a throw is executed, the current method’s exception handler table
+106	573	Format
+107	1677	6 | Hints for compiler writers
+108	2186	pushshort 0

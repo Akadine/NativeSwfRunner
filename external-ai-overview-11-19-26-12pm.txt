@@ -1,0 +1,16 @@
+This has grown into a substantial runtime project. The implementation has more depth than simply recognizing SWF tags and displaying frames.
+
+Several things stand out positively:
+- A shared VM direction. vm_instruction.h lowers AVM1 and ABC instructions into common operations while retaining source information. That gives you a foundation for sharing execution machinery without losing version-specific behavior.
+- Attention to compatibility details. The AVM1 helpers explicitly handle older SWF number coercion and Boolean results. Those small semantic differences matter when running real games.
+- Useful execution infrastructure. There’s a worker protocol, frame transport, sound events, execution profiling, manifest hashing, and native compilation with fallback paths. These support diagnosing failures and iterating on compatibility.
+- Some genuinely reusable pieces. The binary reader, timer, text editor, asset resolver, and audio mixer have separate implementations.
+My biggest architectural concern is concentration of responsibility. avm2.cpp is roughly 7,500 lines, session.cpp 6,100, and movie.cpp 4,700. File length alone isn’t a defect, but runtime behavior, compatibility APIs, loading, and timeline execution are accumulating in a few places. I’d extract cohesive components as you touch them, preserving the working fixtures through each extraction.
+
+A few concrete issues caught my eye:
+- Asset-root enforcement uses absolute paths rather than resolving symlinks. A symlink inside the permitted directory could point outside it.
+- Network size limits are checked after the reply finishes. That rejects oversized results, but doesn’t bound memory consumed while downloading.
+- The archive availability endpoint needs special handling. It returns metadata; the resolver shown accepts any successful response as resource bytes. Unless a caller handles this elsewhere, it can return that metadata instead of fetching the archived asset.
+- Text editing has inconsistent length enforcement. Both insertion paths reject overwrite at maximum length even when replacing existing characters; the Enter path can also insert a newline without checking the limit.
+- The numeric native-call ABI is becoming restrictive. The thread-local full-argument bridge in avm2.cpp is an understandable adaptation, but it signals pressure for a value-aware call interface as objects and callbacks become more central.
+My assessment: the architecture has a credible direction, and the code shows meaningful compatibility work. The next challenge is keeping semantics consistent across the shared VM, interpreter, native compiler, and fallback paths as coverage expands.
