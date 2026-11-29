@@ -2931,7 +2931,7 @@
     {
       "code": "0x9E",
       "name": "Call",
-      "status": "safely_bounded_ignored",
+      "status": "implemented",
       "payload": [],
       "payloadSchema": {
         "fields": [],
@@ -2942,7 +2942,8 @@
       ],
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
-      "runtimeDisposition": "stop_action_block_unsupported",
+      "behavior": "Pops a frame label/number with an optional clip path, runs that frame's DoAction records in the resolved clip context, then resumes the caller without moving either playhead; unresolved frames are no-ops and recursion is bounded.",
+      "runtimeDisposition": "dispatch_runtime_action",
       "operandShape": {
         "kind": "fixed",
         "fields": []

@@ -169,7 +169,8 @@ class Session {
                               AvmObjectPtr target = {},
                               std::vector<AvmValue> *sharedStack = nullptr,
                               std::vector<AvmValue> *sharedRegisters = nullptr,
-                              std::vector<QString> *sharedConstantPool = nullptr);
+                              std::vector<QString> *sharedConstantPool = nullptr,
+                              unsigned callDepth = 0);
     void drainDeferredFrameScripts();
     bool dispatchClipActions(uint32_t mask, int keyCode = -1);
     bool dispatchClipActions(const QVector<ClipActionSet> &sets, uint32_t mask,

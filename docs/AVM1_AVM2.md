@@ -25,7 +25,7 @@ Action blocks can contain nested function, `with`, and try/catch/finally bodies,
 
 The standard no-bytecode-operand AVM1 actions include `End` (0x00); 0x04–0x15 except reserved 0x16; 0x17–0x18; 0x1C–0x1D; 0x20–0x2C; 0x30–0x37; 0x3A–0x55; 0x60–0x69; and `Call` (0x9E, whose record has a zero-length payload). These actions still read arguments from or write results to the runtime stack. The action codes and names in those ranges were checked against Adobe SWF v19's action catalog and RuffleTrace `swf/src/avm1/opcode.rs`; they are not a list of actions implemented by this runner.
 
-The catalog's `safely_bounded_ignored` status records a known action encoding and payload boundary; it does not promise that runtime execution continues past the action. Each opcode has a `runtimeDisposition`. A fresh comparison found a switch case for every catalog row marked `dispatch_runtime_action`; separate explicit cases validate-and-ignore `StrictMode` (0x89) and validate then stop on unsupported `Call` (0x9E). This keeps byte-boundary knowledge separate from execution support.
+The catalog's `safely_bounded_ignored` status records a known action encoding and payload boundary; it does not promise that runtime execution continues past the action. Each opcode has a `runtimeDisposition`. A fresh comparison found a switch case for every catalog row marked `dispatch_runtime_action`; `StrictMode` (0x89) stays validate-and-ignore, while `Call` (0x9E) is now a dispatched action whose zero-length payload is followed by a runtime stack operand. This keeps byte-boundary knowledge separate from execution support.
 
 Four structured actions make the next record start differ from `opcode + ActionLength`: `DefineFunction` (0x9B), `DefineFunction2` (0x8E), `With` (0x94), and `Try` (0x8F). For the function actions, `ActionLength` covers name/parameter/register metadata and the UI16 `CodeSize`, while the function body follows that declared payload. `With` declares a UI16 body size in its two-byte payload, then places that body after the declared payload. `Try` declares three UI16 body sizes and the catch destination in its payload, then places try, catch, and finally bytes after that payload. The record's total span therefore adds the separately sized body bytes to the declared `ActionLength`. Adobe SWF v19 describes the fields; RuffleTrace's reader adjusts its length for all four actions; JPEXS `SWFInputStream.java` dispatches 0x8F and 0x94 to dedicated readers with the action length. A truncated nested body must reject the action block instead of exposing its bytes as sibling actions.
 
@@ -73,9 +73,9 @@ decoder has already kept the next record aligned.
 
 | Status | Actions |
 | --- | --- |
-| **Implemented or intentionally consumed** | 0x09 `StopSounds`; 0x04 `NextFrame`; 0x05 `PreviousFrame`; 0x06 `Play`; 0x07 `Stop`; 0x0A `Add`; 0x0B `Subtract`; 0x0C `Multiply`; 0x0D `Divide`; 0x0E `Equals`; 0x0F `Less`; 0x10 `And`; 0x11 `Or`; 0x12 `Not`; 0x13 `StringEquals`; 0x14 `StringLength`; 0x15 `StringExtract`; 0x17 `Pop`; 0x18 `ToInteger`; 0x1C `GetVariable`; 0x1D `SetVariable`; 0x20 `SetTarget2`; 0x21 `StringAdd`; 0x22 `GetProperty`; 0x23 `SetProperty`; 0x24 `CloneSprite`; 0x25 `RemoveSprite`; 0x26 `Trace`; 0x27 `StartDrag`; 0x28 `EndDrag`; 0x29 `StringLess`; 0x30 `RandomNumber`; 0x31 `MBStringLength`; 0x34 `GetTime`; 0x35 `MBStringExtract`; 0x3B `Delete2` (known action accepted across SWF versions per Ruffle; deletes supported variable bindings and returns a Boolean); 0x3C `DefineLocal`; 0x3D `CallFunction`; 0x3E `Return`; 0x3F `Modulo`; 0x40 `NewObject` (user-defined `DefineFunction` constructors only); 0x41 `DefineLocal2`; 0x42 `InitArray`; 0x43 `InitObject`; 0x44 `TypeOf`; 0x46 `Enumerate`; 0x47 `Add2`; 0x48 `Less2`; 0x49 `Equals2`; 0x4A `ToNumber`; 0x4B `ToString`; 0x4C `PushDuplicate`; 0x4D `StackSwap`; 0x4E `GetMember`; 0x4F `SetMember`; 0x50 `Increment`; 0x51 `Decrement`; 0x52 `CallMethod`; 0x55 `Enumerate2`; 0x66 `StrictEquals`; 0x67 `Greater`; 0x68 `StringGreater`; 0x81 `GotoFrame`; 0x83 `GetURL`; 0x87 `StoreRegister`; 0x88 `ConstantPool`; 0x8A `WaitForFrame`; 0x8B `SetTarget`; 0x8C `GotoLabel`; 0x8D `WaitForFrame2`; 0x8E `DefineFunction2` (zero preload/suppress flags); 0x94 `With`; 0x96 `Push`; 0x99 `Jump`; 0x9A `GetURL2`; 0x9B `DefineFunction`; 0x9D `If`; 0x9F `GotoFrame2`. |
+| **Implemented or intentionally consumed** | 0x09 `StopSounds`; 0x04 `NextFrame`; 0x05 `PreviousFrame`; 0x06 `Play`; 0x07 `Stop`; 0x0A `Add`; 0x0B `Subtract`; 0x0C `Multiply`; 0x0D `Divide`; 0x0E `Equals`; 0x0F `Less`; 0x10 `And`; 0x11 `Or`; 0x12 `Not`; 0x13 `StringEquals`; 0x14 `StringLength`; 0x15 `StringExtract`; 0x17 `Pop`; 0x18 `ToInteger`; 0x1C `GetVariable`; 0x1D `SetVariable`; 0x20 `SetTarget2`; 0x21 `StringAdd`; 0x22 `GetProperty`; 0x23 `SetProperty`; 0x24 `CloneSprite`; 0x25 `RemoveSprite`; 0x26 `Trace`; 0x27 `StartDrag`; 0x28 `EndDrag`; 0x29 `StringLess`; 0x30 `RandomNumber`; 0x31 `MBStringLength`; 0x34 `GetTime`; 0x35 `MBStringExtract`; 0x3B `Delete2` (known action accepted across SWF versions per Ruffle; deletes supported variable bindings and returns a Boolean); 0x3C `DefineLocal`; 0x3D `CallFunction`; 0x3E `Return`; 0x3F `Modulo`; 0x40 `NewObject` (user-defined `DefineFunction` constructors only); 0x41 `DefineLocal2`; 0x42 `InitArray`; 0x43 `InitObject`; 0x44 `TypeOf`; 0x46 `Enumerate`; 0x47 `Add2`; 0x48 `Less2`; 0x49 `Equals2`; 0x4A `ToNumber`; 0x4B `ToString`; 0x4C `PushDuplicate`; 0x4D `StackSwap`; 0x4E `GetMember`; 0x4F `SetMember`; 0x50 `Increment`; 0x51 `Decrement`; 0x52 `CallMethod`; 0x55 `Enumerate2`; 0x66 `StrictEquals`; 0x67 `Greater`; 0x68 `StringGreater`; 0x81 `GotoFrame`; 0x83 `GetURL`; 0x87 `StoreRegister`; 0x88 `ConstantPool`; 0x8A `WaitForFrame`; 0x8B `SetTarget`; 0x8C `GotoLabel`; 0x8D `WaitForFrame2`; 0x8E `DefineFunction2` (zero preload/suppress flags); 0x94 `With`; 0x96 `Push`; 0x99 `Jump`; 0x9A `GetURL2`; 0x9B `DefineFunction`; 0x9D `If`; 0x9E `Call` (runs the resolved frame's DoAction records as a subroutine, then resumes); 0x9F `GotoFrame2`. |
 | **Known and safely ignored while execution continues** | 0x08 `ToggleQuality` (standard SWF 3 action; no visual-quality effect in the fixed-quality renderer); 0x89 `StrictMode` (Flash Lite extension; its one-byte flag is bounded, but the runner does not change strictness). |
-| **Known, safely bounded, but execution stops** | 0x2A `Throw`; 0x2B `CastOp`; 0x2C `ImplementsOp`; 0x2D `FSCommand2` (JPEXS Flash Lite extension; short action, one byte total); 0x32 `CharToAscii`; 0x33 `AsciiToChar`; 0x36 `MBCharToAscii`; 0x37 `MBAsciiToChar`; 0x3A `Delete`; 0x45 `TargetPath`; 0x53 `NewMethod`; 0x54 `InstanceOf`; 0x61 `BitOr`; 0x63 `BitLShift`; 0x64 `BitRShift`; 0x65 `BitURShift`; 0x69 `Extends`; 0x8F `Try`; 0x9E `Call`. |
+| **Known, safely bounded, but execution stops** | 0x2A `Throw`; 0x2B `CastOp`; 0x2C `ImplementsOp`; 0x2D `FSCommand2` (JPEXS Flash Lite extension; short action, one byte total); 0x32 `CharToAscii`; 0x33 `AsciiToChar`; 0x36 `MBCharToAscii`; 0x37 `MBAsciiToChar`; 0x3A `Delete`; 0x45 `TargetPath`; 0x53 `NewMethod`; 0x54 `InstanceOf`; 0x61 `BitOr`; 0x63 `BitLShift`; 0x64 `BitRShift`; 0x65 `BitURShift`; 0x69 `Extends`; 0x8F `Try`. |
 | **Unknown/reserved code** | Any opcode not assigned in the current Adobe/Ruffle AVM1 catalog or the identified JPEXS Flash Lite extensions. The generic action record can still be bounded from the high bit and ActionLength; execution stops at the first such action. If an extension has bytes outside ActionLength and no verified extension rule, do not infer its body size or execute past it. |
 
 `Trace` (0x26) is a one-byte `ACTIONRECORDHEADER`; its operand is a runtime stack value. The runner pops the value, emits its string form under the `avm1.trace` logger scope, and continues. The fixture verifies that the next action executes and that decoding resumes one byte after Trace. Ruffle maps the action without payload and documents its `trace()` output through the `avm_trace` logging target; JPEXS mapping evidence confirms recognition and width only.
@@ -147,9 +147,10 @@ A source-to-catalog audit maps all 81 rows marked `dispatch_runtime_action`
 to either the direct `Session::executeActionRecords` action cases or the shared
 `lowerAvm1Action` VM table; no dispatch row is missing from both paths. `End`
 is consumed as a block terminator by the record decoder before dispatch.
-Explicit special cases also validate-and-ignore `StrictMode` (0x89) and validate
-then stop on unsupported `Call` (0x9E). This checks dispatch classification
-only; it does not establish complete semantics for each action.
+Explicit special cases also validate-and-ignore `StrictMode` (0x89); `Call`
+(0x9E) validates its zero-length payload and dispatches the runtime subroutine
+semantics described below. This checks dispatch classification only; it does
+not establish complete semantics for each action.
 
 The earlier 2026-11-12 AVM1-focused scan found 337 unsupported-action stops
 across 142 movies. After adding `StringAdd`, the count fell to 272 across 118
@@ -279,13 +280,15 @@ remain unknown, and are intentionally not represented as standard version
 introductions.
 
 For the **known but unsupported** list, all values below `0x80` are one-byte
-short actions with no encoded operands. The three high-byte forms have distinct
-contracts: `0x8E` and `0x8F` add their declared function/try body sizes to the
-outer ActionLength boundary; `0x9E Call` has an ActionLength of zero. These
-records are framed before execution and stop at the unsupported opcode. The
-generated `avm1-unknown-long-action-demo.swf` places action-like bytes inside
-an unknown `0x80` payload and verifies that decoding resumes at the declared
-end; its truncated companion must be rejected.
+short actions with no encoded operands. The two remaining high-byte forms have
+distinct contracts: `0x8E` and `0x8F` add their declared function/try body sizes
+to the outer ActionLength boundary. Those records are framed before execution
+and stop at the unsupported opcode. `0x9E Call` also has an ActionLength of
+zero, but it is now dispatched: its operand comes from the runtime stack and
+the target frame's DoAction runs as a subroutine. The generated
+`avm1-unknown-long-action-demo.swf` places action-like bytes inside an unknown
+`0x80` payload and verifies that decoding resumes at the declared end; its
+truncated companion must be rejected.
 `avm1-unknown-short-action-demo.swf` checks that unassigned short opcode
 `0x02` occupies exactly one byte, preserves the following `Play` record at
 offset 1, and stops execution at the unknown action.
@@ -324,7 +327,8 @@ The supported action payload shapes are:
 
 | Action | Encoded payload | Notes |
 | --- | --- | --- |
-| Standard no-payload actions listed above, including 0x42 `initArray` and 0x43 `initObject`; 0x9E `call` | zero bytes for short actions; `ActionLength = 0` for 0x9E | Operands for these actions are runtime stack values. The runner represents array literals with numeric-name properties and `length`; prototype behavior and full Array methods remain unsupported. |
+| Standard no-payload actions listed above, including 0x42 `initArray` and 0x43 `initObject` | zero bytes for short actions | Operands for these actions are runtime stack values. The runner represents array literals with numeric-name properties and `length`; prototype behavior and full Array methods remain unsupported. |
+| 0x9E `call` | `ActionLength = 0`; frame label/number popped from the stack | A string operand may carry a right-most `:` or `.` clip path; the frame is resolved numerically first and then as a case-insensitive label on the resolved root/sprite timeline. The target frame's DoAction records execute in that clip's context with the caller's constant pool, the caller's playhead is unchanged, execution resumes after the call, unresolved targets/frames are no-ops, and recursion is capped at 32. `avm1-action-call-demo.swf` (SWF 4) pins bare-label, numeric-frame and `helper:sub2` cross-clip calls on both engines. |
 | 0x1C `getVariable`; 0x1D `setVariable` | one null-terminated name | Adobe SWF v19 uses `:` as the target-path/variable separator (`docs/swf-spec-19.txt:2226-2246`); Ruffle's `get_variable()` splits at the right-most `:` in SWF 4 and at `:` or `.` in SWF 5+, then resolves the target as an ordinary relative path (`../RuffleTrace/core/src/avm1/activation.rs`). NSR already handles `/clip:var` and `../clip:var`; it now also accepts a bare `clip:var` and resolves it against `avm1ExecutionTarget` (falling back to `avm1Root`), which is what a root frame script reading its named child sees. Dotted names stay ordinary globals for now: moving SWF 5 `.` variable paths onto the object graph is a separate audit. `avm1-colon-variable-relative-demo.swf` (SWF 4) pins the bare path through a shared `avm1.root.observedColon` debug scalar and a stopped frame-2 playhead. |
 | 0x81 `gotoFrame` | UI16 frame index | Fixed two-byte payload. |
 | 0x83 `getURL` | URL C string, target C string | Both strings and exact payload end are validated. The action has no return value; an `_levelN` target loads or unloads a sibling SWF from the local asset root, and the loaded level is exposed through its MovieClip properties (including `_framesloaded` and `_totalframes`). Its artwork is composited after the host timeline explicitly navigates that level with `GotoFrame`/`GotoLabel`; this keeps pre-navigation host menu/loading frames clear while external levels preload. External navigation remains offline. |

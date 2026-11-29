@@ -9696,6 +9696,22 @@ int main(int argc, char **argv) {
         check(colonState.value(QStringLiteral("avm1.root.observedColon")).toInt() == 1 &&
                   colonState.value(QStringLiteral("avm1.clip._root.currentFrame")).toInt() == 2,
               "SWF4 colon variable path did not read the named child and release the intro loop");
+
+        // Fresh Session: ActionCall runs another frame's DoAction in that clip's
+        // context, then returns without moving either playhead. Bare label, numeric
+        // frame and prefixed clip:label calls each publish one observable property.
+        nsr::Session callSession;
+        callSession.open(dir + "/avm1-action-call-demo.swf");
+        callSession.advance(1.0 / 30.0);
+        const auto callState = callSession.debugScalarState();
+        check(callState.value(QStringLiteral("avm1.clip._root.currentFrame")).toInt() == 2 &&
+                  callState.value(QStringLiteral("avm1.clip._root.helper.currentFrame")).toInt() == 1 &&
+                  callState.value(QStringLiteral("avm1.clip._root.helper.x")).toInt() == 11 &&
+                  callState.value(QStringLiteral("avm1.clip._root.helper.y")).toInt() == 22 &&
+                  std::abs(callState.value(QStringLiteral("avm1.clip._root.helper.rotation"))
+                               .toDouble() - 33.) < 0.01 &&
+                  !callState.value(QStringLiteral("avm1.clip._root.helper.visible")).toBool(),
+              "SWF4 ActionCall did not run target-frame actions and resume without seeking");
         std::cout
             << "PASS: ABC parsing, native execution, invalid bytecode, shapes, sprites, speed, "
                "pause, resolution, state restore/recompile, hash rejection, unsupported playback\n";

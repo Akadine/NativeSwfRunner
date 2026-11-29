@@ -4305,4 +4305,49 @@ colon_done_body = (rect(0, 13000, 0, 11000) + u16(24 << 8) + u16(2) +
                    colon_done_tags + tag(0))
 (out/'avm1-colon-variable-relative-demo.swf').write_bytes(
     swf(colon_done_body, version=4))
+
+# ActionCall runs another frame's DoAction tags as a subroutine: it must not move
+# the caller's playhead, and execution resumes after the call. The named `helper`
+# clip calls its own `sub` label and frame 3 numerically; after both calls it hides
+# itself, proving execution resumed. The root then calls `helper:sub2` across the
+# clip path, which rotates helper. SnakeMania's player buttons use the bare-label
+# form to call `initSnake` on the game clip without leaving the selection frame.
+def avm1_call(target):
+    return avm1_push_string(target) + avm1_long_action(0x9e)
+
+def avm1_push_property_index(index):
+    return avm1_long_action(0x96, bytes([7]) + struct.pack('<i', index))
+
+def avm1_set_property(target, index, value):
+    return (avm1_push_string(target) + avm1_push_property_index(index) +
+            avm1_push_s32(value) + bytes([0x23]))
+
+call_helper_frame1 = (
+    avm1_call('sub') +
+    avm1_push_s32(3) + avm1_long_action(0x9e) +
+    avm1_set_property('', 7, 0) +
+    bytes([0x07, 0]))
+call_helper_frame2 = avm1_set_property('', 0, 11) + bytes([0])
+call_helper_frame3 = avm1_set_property('', 1, 22) + bytes([0])
+call_helper_frame4 = avm1_set_property('', 10, 33) + bytes([0])
+call_helper_sprite = (tag(39, u16(92) + u16(4) +
+    tag(43, b'entry\0') +
+    tag(12, call_helper_frame1) +
+    tag(1) +
+    tag(43, b'sub\0') +
+    tag(12, call_helper_frame2) +
+    tag(1) +
+    tag(12, call_helper_frame3) +
+    tag(1) +
+    tag(43, b'sub2\0') +
+    tag(12, call_helper_frame4) +
+    tag(1) + tag(0)))
+call_root_frame2 = avm1_call('helper:sub2') + bytes([0x07, 0])
+call_tags = (tag(9, bytes([0, 0, 0])) +
+             tag(32, square(blue=235, shape_id=1)) +
+             call_helper_sprite +
+             tag(26, bytes([0x26]) + u16(1) + u16(92) + matrix(0, 0) + b'helper\0') +
+             tag(1) +
+             tag(12, call_root_frame2) + tag(1))
+(out/'avm1-action-call-demo.swf').write_bytes(swf(movie(call_tags, frames=2), version=4))
 print('Generated', len(list(out.iterdir())), 'fixtures in', out)

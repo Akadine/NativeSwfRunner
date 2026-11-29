@@ -179,6 +179,14 @@ EXPECT = {
         (2, [('=', 'avm1.root.observedColon', 1.0),
              ('=', 'avm1.clip._root.currentFrame', 2.0)]),
     ],
+    'avm1-action-call-demo.swf': [
+        (1, [('=', 'avm1.clip._root.currentFrame', 2.0),
+             ('=', 'avm1.clip._root.helper.currentFrame', 1.0),
+             ('=', 'avm1.clip._root.helper.x', 11.0),
+             ('=', 'avm1.clip._root.helper.y', 22.0),
+             ('~', 'avm1.clip._root.helper.rotation', 33.0),
+             ('bool', 'avm1.clip._root.helper.visible', False)]),
+    ],
 }
 
 for name, stages in EXPECT.items():
