@@ -97,6 +97,21 @@ int main(int argc, char **argv) {
                       1e-12 &&
                   nsr::workerSimulationStepSeconds(2., 1., .5) == 2.,
               "Worker frame-sized simulation pacing is invalid");
+        check(nsr::workerNextDispatch(false, false, 0., 26., 1., false, false) ==
+                  nsr::WorkerDispatch::None &&
+                  nsr::workerNextDispatch(false, false, .25, 26., 1., false, false) ==
+                      nsr::WorkerDispatch::Tick &&
+                  nsr::workerNextDispatch(false, true, 0., 26., 1., false, false) ==
+                      nsr::WorkerDispatch::Render &&
+                  nsr::workerNextDispatch(false, true, .25, 26., 1., false, false) ==
+                      nsr::WorkerDispatch::Tick &&
+                  nsr::workerNextDispatch(true, false, .25, 26., 1., false, false) ==
+                      nsr::WorkerDispatch::Render &&
+                  nsr::workerNextDispatch(true, true, .25, 26., 1., true, false) ==
+                      nsr::WorkerDispatch::None &&
+                  nsr::workerNextDispatch(true, true, .25, 26., 1., false, true) ==
+                      nsr::WorkerDispatch::None,
+              "Worker render owed by a completed tick must precede backlogged simulation");
         {
             const auto registration = nsr::Abc::parse(
                 bytes(QString::fromLocal8Bit(argv[1]) + "/frame-script-registration.abc"),

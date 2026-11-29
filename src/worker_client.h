@@ -36,6 +36,47 @@ inline constexpr double workerSimulationStepSeconds(double pendingTickSeconds,
     return 1. / (frameRate * speed);
 }
 
+enum class WorkerDispatch {
+    None,
+    Tick,
+    Render,
+};
+
+/**
+ * Choose the next worker command from simulation debt and pending frames.
+ * @param renderAfterSimulationStep Whether a completed tick advanced simulation frames.
+ * @param renderRequested Whether input asked for an immediate presentation.
+ * @param pendingSeconds Accumulated wall time awaiting simulation.
+ * @param frameRate Movie frames per second.
+ * @param speed Playback speed multiplier.
+ * @param tickInFlight Whether a tick reply is outstanding.
+ * @param renderInFlight Whether a frame reply is outstanding.
+ * @return The command to dispatch, or None while a reply is in flight or nothing is due.
+ * @remarks A render owed by a completed tick outranks the next due tick. Under backpressure the
+ *          GUI can accumulate several movie frames of debt before it dispatches again; tick-first
+ *          ordering then defers the render forever while simulation and audio continue, leaving
+ *          the canvas frozen. An input-only render request stays behind a due tick so a stream of
+ *          mouse moves cannot starve simulation.
+ */
+inline constexpr WorkerDispatch workerNextDispatch(bool renderAfterSimulationStep,
+                                                   bool renderRequested,
+                                                   double pendingSeconds,
+                                                   double frameRate,
+                                                   double speed,
+                                                   bool tickInFlight,
+                                                   bool renderInFlight) {
+    if (tickInFlight || renderInFlight)
+        return WorkerDispatch::None;
+    if (renderAfterSimulationStep)
+        return WorkerDispatch::Render;
+    const auto interval = workerSimulationStepSeconds(pendingSeconds, frameRate, speed);
+    if (interval > 0. && pendingSeconds + 1e-9 >= interval)
+        return WorkerDispatch::Tick;
+    if (renderRequested)
+        return WorkerDispatch::Render;
+    return WorkerDispatch::None;
+}
+
 /** Consume accumulated wall time; Session advances each elapsed movie frame. */
 inline constexpr double workerCatchUpStepSeconds(double pendingTickSeconds) {
     if (pendingTickSeconds <= 0.)

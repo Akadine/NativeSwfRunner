@@ -217,17 +217,15 @@ void WorkerClient::requestRender() {
 }
 
 bool WorkerClient::dispatchIfIdle() {
-    if (!running() || tickInFlight || renderInFlight)
+    if (!running())
         return false;
-    const auto frameInterval = workerSimulationStepSeconds(
-        pendingTickSeconds, pendingTickFrameRate, pendingTickSpeed);
-    const bool simulationFrameDue = frameInterval > 0. &&
-                                    pendingTickSeconds + 1e-9 >= frameInterval;
-    // Run all elapsed simulation time before presenting its latest state.
-    // Session::advance iterates every movie frame in the batch, so scripts and
-    // collision checks still run for intermediate frames even when they are not
-    // individually rendered. This mirrors Flash's frame skipping under load.
-    if (simulationFrameDue) {
+    const auto decision =
+        workerNextDispatch(renderAfterSimulationStep, renderRequested, pendingTickSeconds,
+                           pendingTickFrameRate, pendingTickSpeed, tickInFlight, renderInFlight);
+    if (decision == WorkerDispatch::Tick) {
+        // Session::advance iterates every elapsed movie frame in the batch, so
+        // scripts and collision checks still run for intermediate frames even
+        // when they are not individually rendered.
         const auto step = workerCatchUpStepSeconds(pendingTickSeconds);
         pendingTickSeconds -= step;
         renderAfterSimulationStep = false;
@@ -241,7 +239,7 @@ bool WorkerClient::dispatchIfIdle() {
         send({{"command", "tick"}, {"seconds", step}, {"speed", pendingTickSpeed}});
         return false;
     }
-    if (renderAfterSimulationStep || renderRequested) {
+    if (decision == WorkerDispatch::Render) {
         const auto afterSimulation = renderAfterSimulationStep;
         const auto requested = renderRequested;
         renderRequested = false;

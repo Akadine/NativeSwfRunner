@@ -15,7 +15,8 @@ Verified foundation
 - SWF runtime network access and browser navigation stay disabled. AVM2 URLLoader, URLStream, and Loader requests cannot enable HTTP through an environment variable; local assets remain restricted to the movie asset root. External score registration is inert offline.
 - AVM1 schema profiles cover SWF 1–7, with Ruffle-first decoding and explicit file-version metadata. All 103 assigned/local catalog entries carry machine-readable operand shapes and runtime dispositions; the generator no longer hardcodes action shapes.
 - SWF 1–3 actions are implemented except safely consumed `ToggleQuality`. Provider extensions `FSCommand2`/`StrictMode` keep their minimum SWF versions unknown instead of inheriting a false SWF 3 default. CloneSprite/RemoveSprite and StartDrag/EndDrag statuses match runtime and fixture evidence. Remaining compatibility limits are in `docs/AVM1_AVM2.md`.
-- Container CTest is 4/4 green (`runtime`, `audio-backend`, `worker-protocol`, `swf-format`) over 389 generated SWFs; the runtime suite passes 1,986 assertions (2026-11-28). The assertion fixture sweep is 33 fixtures x 2 engines, 0 failures.
+- Container CTest is 4/4 green (`runtime`, `audio-backend`, `worker-protocol`, `swf-format`) over 389 generated SWFs; the runtime suite passes 1,987 assertions (2026-11-28). The assertion fixture sweep is 33 fixtures x 2 engines, 0 failures.
+- GUI worker dispatch presents the frame owed by a completed tick before another due tick. Under backpressure the old tick-first order kept accumulating wall time, so `renderPending=1` never became a `render` command and the canvas froze while simulation and audio continued; input-only render requests still yield to due ticks so mouse motion cannot starve simulation.
 - Regression coverage spans fitted-stage clipping, visible-on-load AVM1 levels with ascending stacking, operandless CloneSprite/RemoveSprite with occupied-depth replacement, unconstrained circular drag with grab offset and drag clamps, canonical DefineButton2 mixed conditions, DefineBinaryData prefix/tail recovery, signed-scale GetProperty in SWF4, Flash Lite StrictMode length, ordered curved-edge decoding, and same-frame button navigation with atomic destination-frame entry scripts.
 - Unnamed-placement identity model landed: `__timelineInstanceHandle` from a player-wide `instanceN` counter assigned at FIRST PLACEMENT in add order (once; a re-place keeps the name), kept separate from the authored `__timelineInstanceName`; the debug-state walk reports only placed instances, matching the reference's walk of the live render list.
 - The `instanceN` counter covers movie clips AND AVM1 buttons: the reference names clips in `post_instantiation` (`movie_clip.rs:2765`) and buttons unconditionally (`avm1_button.rs:275`), while the shape/text variants name only for AVM2 movies (`graphic.rs:302`), so shapes and texts stay nameless and their debug paths collapse onto the parent's (`avm1-unnamed-instance-numbering-demo.swf`, `avm1-unnamed-button-instance-naming-demo.swf`).
@@ -77,12 +78,11 @@ Playback/timing state
 
 Next Step (ordered)
 -------------------
-0. **I-Pong GUI frame delivery:** the user hears game audio while the canvas stays on the visible
-   countdown `5`; the worker log from that run reached frame 149/161 and continued dragging, so the
-   playhead and audio are alive and the GUI frame path is the suspect. `NSR_TRACE_INPUT` now logs
-   `worker.protocol` tick/render parsing and `worker.frames` presentations. Reproduce from the
-   project root with `NSR_LOG_LEVEL=debug NSR_TRACE_INPUT=1 ./build-container/native-swf-runner
-   "SWF GAMES/I-Pong/i-pong2.swf"`, then compare the present/render sequence at the frozen frame.
+0. **I-Pong GUI frame delivery:** the traced freeze showed `advanced … renderPending=1` repeating
+   while no `render` was dispatched; the post-tick frame now outranks backlogged simulation. Verify
+   in the live GUI with `NSR_LOG_LEVEL=debug NSR_TRACE_INPUT=1 ./build-container/native-swf-runner
+   "SWF GAMES/I-Pong/i-pong2.swf"`: after each `advanced` line there must be a `send render`,
+   `frame bytes`, and `worker.frames present`, with no multi-second gap at the countdown.
 1. **Fixtures: Make sure ALL the fixtured pass/fail on Ruffle as expected. Then fix NSR to match Ruffle behavior EXCEPT where NSR's behavior is more canonical/safe. (i.e the excluded opcode in the probe duels) This is a sanity sheck to be sure we are not asserting incorrect behavior in NSR.
    -first 17 GREEN (2026-11-26): the monotonic Player-frame child clock (`__timelineLastFrameSequence` vs `simulationFrameSequence`) landed — the root goto's rewritten session tick no longer hijacks the placed-clip advance; sweep 17 x 2, 0 failures, CTest 4/4.
    -minimum-version re-cut GREEN (2026-11-26): `swf()` computes each fixture's minimum from tags (`TAG_MIN_VERSION`, spec statements) + AVM1 opcode `introducedVersion` (schemas) + feature gates (clip actions 5, FrameLabel anchor 6, CWS 6); explicit versions kept only for version-family fixtures. Counts v1 27 / v2 2 / v3 134 / v4 32 / v5 31 / v6 60 / v7 17 / v8 29 / v9 18 / v10 4 / v13 1.
