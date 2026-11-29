@@ -4261,4 +4261,34 @@ loop_remove_child_tags = (tag(9, bytes([0, 0, 0])) +
                           tag(1) + tag(1) + tag(1) + tag(1))
 (out/'avm1-parent-loop-remove-child-frame1-entry-demo.swf').write_bytes(
     swf(movie(loop_remove_child_tags, frames=4), version=3))
+
+# A bare `clip:variable` GetVariable path addresses a named child movie clip even
+# without a leading slash. The intro clip sets `done="1"` on its own timeline; the
+# root frame-1 script copies `intro:done` to `observedColon` and stays on frame 1
+# until the child signal arrives, then advances into the stopped frame 2 menu.
+# Treating the whole string as a literal variable name never sees the child value
+# and freezes the main menu, as in SnakeMania.swf.
+colon_done_sprite = (tag(39, u16(91) + u16(1) +
+    tag(12, avm1_long_action(0x96, b'\0done\0') +
+            avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) +
+            bytes([0x1d, 0x07, 0])) +
+    tag(1) + tag(0)))
+colon_restart_actions = (avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 0)) +
+                         avm1_long_action(0x81, u16(0)))
+colon_done_root_actions = (
+    avm1_long_action(0x96, b'\0observedColon\0') +
+    avm1_long_action(0x96, b'\0intro:done\0') + bytes([0x1c, 0x1d]) +
+    avm1_long_action(0x96, b'\0intro:done\0') + bytes([0x1c]) +
+    avm1_long_action(0x96, b'\0' + b'1' + b'\0') + bytes([0x13]) +
+    avm1_long_action(0x9d, struct.pack('<h', len(colon_restart_actions))) +
+    colon_restart_actions + bytes([0]))
+colon_done_tags = (tag(32, square(blue=235, shape_id=1)) +
+                   colon_done_sprite +
+                   tag(26, bytes([0x26]) + u16(1) + u16(91) + matrix(0, 0) + b'intro\0') +
+                   tag(12, colon_done_root_actions) + tag(1) +
+                   tag(12, bytes([0x07, 0])) + tag(1))
+colon_done_body = (rect(0, 13000, 0, 11000) + u16(24 << 8) + u16(2) +
+                   colon_done_tags + tag(0))
+(out/'avm1-colon-variable-relative-demo.swf').write_bytes(
+    swf(colon_done_body, version=4))
 print('Generated', len(list(out.iterdir())), 'fixtures in', out)

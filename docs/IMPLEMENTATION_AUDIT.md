@@ -24,6 +24,24 @@ differences; the gameplay capture has 340 shared rabbit transform keys with zero
 `1e-3`. The remaining shared differences are the known stage/child bounds pairs. Fixture sweep
 35 fixtures x 2 engines, 0 failures; runtime 2,014 assertions; container CTest 4/4.
 
+## 2026-11-29: SWF4 relative colon variable paths
+
+SnakeMania's root frame-3 script reads `eval("intro:done")` after its named `intro` clip sets
+`done=1`. Ruffle resolves that bare colon path against the executing clip, but NSR treated the whole
+string as a global variable name, so the intro loop never released and the menu never appeared.
+The SWFv4 fixture `avm1-colon-variable-relative-demo.swf` was generated and checked on Ruffle first:
+the named child sets `done=1`, the root copies `intro:done` to `observedColon`, and both engines stop
+at frame 2 with `observedColon=1` after two `dt=0.034` fixture ticks. The fresh-`Session` runtime pin
+failed on the unfixed engine and passes now.
+
+`legacyPathVariable()` in `src/session_avm1_actions.cpp` now takes the right-most `:` separator and
+resolves the target side relative to `avm1ExecutionTarget` (or `avm1Root` for a root script). Bare
+`clip:var`, `/clip:var` and `../clip:var` all use that rule. Dotted variable names remain globals in
+NSR for now; Ruffle's SWF5+ `.` split is a separate semantics audit. No title-specific branch was
+added. The frame-0 `dt=0.04167` SnakeMania duel now agrees with Ruffle at root frame 4/menu frame 31
+and enters root frame 24 on click; fixture sweep 36 fixtures x 2 engines, runtime 2,017 assertions,
+container CTest 4/4.
+
 ## Regressions and player differences
 
 | Priority | Current behavior and impact | Reference and discriminating check |

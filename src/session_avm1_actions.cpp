@@ -780,13 +780,17 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
     std::function<AvmObjectPtr(const AvmValue &, const AvmObjectPtr &)> resolveAvm1Target;
     const auto legacyPathVariable = [this, &resolveAvm1Target](const QString &name)
         -> QPair<AvmObjectPtr, QString> {
+        // Adobe SWF v19 uses ':' as the target-path/variable separator wherever
+        // ActionGetVariable exists. The target side is an ordinary relative path,
+        // so `/clip:var`, `clip:var` and `../clip:var` address a movie clip without
+        // a leading slash. Keep '.' out of this legacy path: existing fixtures use
+        // dotted names as ordinary globals, and changing that is a separate audit.
         const auto separator = name.lastIndexOf(QLatin1Char(':'));
         if (separator <= 0 || separator + 1 >= name.size())
             return {};
         const auto targetPath = name.left(separator);
-        if (!targetPath.contains(QLatin1Char('/')))
-            return {};
-        const auto target = resolveAvm1Target(targetPath, avm1Root);
+        const auto context = avm1ExecutionTarget ? avm1ExecutionTarget : avm1Root;
+        const auto target = resolveAvm1Target(targetPath, context);
         return target ? qMakePair(target, name.mid(separator + 1))
                       : QPair<AvmObjectPtr, QString>{};
     };

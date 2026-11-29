@@ -175,6 +175,10 @@ EXPECT = {
              ('=', 'avm1.clip._root.mir#1.scaleY', 0.5),
              ('=', 'avm1.clip._root.mir#1.rotation', 180.0)]),
     ],
+    'avm1-colon-variable-relative-demo.swf': [
+        (2, [('=', 'avm1.root.observedColon', 1.0),
+             ('=', 'avm1.clip._root.currentFrame', 2.0)]),
+    ],
 }
 
 for name, stages in EXPECT.items():

@@ -9684,6 +9684,17 @@ int main(int argc, char **argv) {
               "AVM1 debug-state dropped a named placement beyond the old 128-instance cap while the reference still reported it");
         s.close();
         check(!s.compiler && !s.movie, "Close did not discard native code and assets");
+
+        // Fresh Session: a bare SWF4 `clip:variable` path must read the named child's
+        // variable. On the authored SnakeMania route this is the check that releases
+        // the root from its intro loop into the main menu.
+        nsr::Session colonSession;
+        colonSession.open(dir + "/avm1-colon-variable-relative-demo.swf");
+        colonSession.advance(1.0 / 24.0);
+        const auto colonState = colonSession.debugScalarState();
+        check(colonState.value(QStringLiteral("avm1.root.observedColon")).toInt() == 1 &&
+                  colonState.value(QStringLiteral("avm1.clip._root.currentFrame")).toInt() == 2,
+              "SWF4 colon variable path did not read the named child and release the intro loop");
         std::cout
             << "PASS: ABC parsing, native execution, invalid bytecode, shapes, sprites, speed, "
                "pause, resolution, state restore/recompile, hash rejection, unsupported playback\n";
