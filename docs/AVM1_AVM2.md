@@ -498,6 +498,19 @@ runner now applies RuffleTrace's version-gated coercion: invalid numeric
 strings become zero before SWF 5 and NaN from SWF 5 onward. Paired coercion
 fixtures cover Subtract and the other legacy arithmetic/comparison actions.
 
+AVM1 string opcodes use the matching version-gated ToString rule: Undefined
+stringifies to `""` before SWF 7, and Boolean to `"1"`/`"0"` before SWF 5
+(`../RuffleTrace/core/src/avm1/value.rs`, `coerce_to_string`). The shared
+`legacyString` helper in `src/avm1_vm_ops.h` applies this at `StringEquals`,
+`StringLength`, `StringAdd`, `StringLess`, `StringGreater`, `StringExtract`,
+`ToString`, `Add2`, and variable/member-name coercion; versionless synthetic
+instructions keep the typed behavior. Three generated fixtures
+(`avm1-string-coercion-swf4/5/7-demo.swf`) verify the rule first on Ruffle and
+then on NSR by writing the results to display properties: SWF 4 answers
+`true/0/1/1`, SWF 5 answers `true/0/4/1`, and SWF 7 answers `false/9/4/10`.
+This is the generic rule behind I-Pong's SWF 4 `recordcount ne ""` guard; it is
+not a title-specific exception.
+
 `avm1-unicode-string-actions-demo.swf` checks `StringLength`,
 `MBStringLength`, `StringExtract`, and `MBStringExtract` on a SWF 6 UTF-8
 string containing a two-byte BMP character. Adobe's SWF v10 text describes

@@ -3806,6 +3806,31 @@ int main(int argc, char **argv) {
                   std::get_if<double>(&swf7UndefinedAdd) &&
                   std::isnan(std::get<double>(swf7UndefinedAdd)),
               "AVM1 ActionAdd2 did not apply the SWF 7 undefined-to-number behavior change");
+        {
+            const auto legacyEquals4 = nsr::avm1vm::evaluateBinary(
+                nsr::lowerAvm1Action(0x13, 4, 0), std::monostate{}, QStringLiteral(""));
+            const auto legacyAdd4 = nsr::avm1vm::evaluateBinary(
+                nsr::lowerAvm1Action(0x21, 4, 0), std::monostate{}, QStringLiteral("x"));
+            const auto modernAdd7 = nsr::avm1vm::evaluateBinary(
+                nsr::lowerAvm1Action(0x21, 7, 0), std::monostate{}, QStringLiteral("x"));
+            const auto legacyBoolLength4 = nsr::avm1vm::evaluateUnary(
+                nsr::lowerAvm1Action(0x14, 4, 0), true,
+                [](const nsr::AvmObjectPtr &) { return false; });
+            const auto modernBoolLength5 = nsr::avm1vm::evaluateUnary(
+                nsr::lowerAvm1Action(0x14, 5, 0), true,
+                [](const nsr::AvmObjectPtr &) { return false; });
+            check(std::get_if<double>(&legacyEquals4) &&
+                      std::get<double>(legacyEquals4) == 1. &&
+                  std::get_if<QString>(&legacyAdd4) &&
+                  std::get<QString>(legacyAdd4) == QStringLiteral("x") &&
+                  std::get_if<QString>(&modernAdd7) &&
+                  std::get<QString>(modernAdd7) == QStringLiteral("undefinedx") &&
+                  std::get_if<double>(&legacyBoolLength4) &&
+                  std::get<double>(legacyBoolLength4) == 1. &&
+                  std::get_if<double>(&modernBoolLength5) &&
+                  std::get<double>(modernBoolLength5) == 4.,
+              "AVM1 legacy string coercion did not follow the SWF version gate");
+        }
         s.open(dir + "/avm1-arithmetic-demo.swf");
         const auto avm1Add = s.avm1GlobalProperty("addValue");
         const auto avm1Subtract = s.avm1GlobalProperty("subtractValue");

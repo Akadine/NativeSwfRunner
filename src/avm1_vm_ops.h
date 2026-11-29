@@ -49,6 +49,22 @@ inline AvmValue booleanResult(bool value, uint8_t swfVersion) {
 }
 
 /**
+ * Apply AVM1's version-gated ToString coercion for string opcodes. SWF 1–6
+ * Undefined becomes an empty string, and SWF 1–4 Boolean becomes "1"/"0".
+ * Versionless synthetic records keep the current typed behavior.
+ */
+inline QString legacyString(const AvmValue &value, uint8_t swfVersion) {
+    if (swfVersion > 0 && swfVersion < 7 &&
+        std::holds_alternative<std::monostate>(value))
+        return QString();
+    if (swfVersion > 0 && swfVersion < 5) {
+        if (const auto boolean = std::get_if<bool>(&value))
+            return *boolean ? QStringLiteral("1") : QStringLiteral("0");
+    }
+    return avmString(value);
+}
+
+/**
  * Apply the AVM1 primitive conversion used by abstract comparisons and Add2.
  * Ordinary objects stringify in this subset; user-defined valueOf/toString
  * methods remain unsupported.
@@ -152,7 +168,7 @@ inline AvmValue evaluateUnary(const VmInstruction &instruction, AvmValue value,
     }
     case 0x14:
     case 0x31:
-        return double(avmString(value).size());
+        return double(legacyString(value, instruction.sourceVersion).size());
     case 0x44:
         if (std::holds_alternative<std::monostate>(value))
             return QStringLiteral("undefined");
@@ -171,7 +187,7 @@ inline AvmValue evaluateUnary(const VmInstruction &instruction, AvmValue value,
     case 0x4a:
         return avmNumber(value);
     case 0x4b:
-        return avmString(value);
+        return legacyString(value, instruction.sourceVersion);
     case 0x50:
         return avmNumber(value) + 1.;
     case 0x51:
@@ -209,7 +225,8 @@ inline AvmValue evaluateBinary(const VmInstruction &instruction, AvmValue left,
         const auto rightValue = toPrimitive(right);
         if (std::holds_alternative<QString>(leftValue) ||
             std::holds_alternative<QString>(rightValue))
-            return avmString(leftValue) + avmString(rightValue);
+            return legacyString(leftValue, instruction.sourceVersion) +
+                   legacyString(rightValue, instruction.sourceVersion);
         return legacyNumber(leftValue, instruction.sourceVersion) +
                legacyNumber(rightValue, instruction.sourceVersion);
     }
@@ -224,7 +241,8 @@ inline AvmValue evaluateBinary(const VmInstruction &instruction, AvmValue left,
         return double(signedValue);
     }
     case 0x21:
-        return avmString(left) + avmString(right);
+        return legacyString(left, instruction.sourceVersion) +
+               legacyString(right, instruction.sourceVersion);
     case 0x0e:
     case 0x0f: {
         const auto lhs = legacyNumber(left, instruction.sourceVersion);
@@ -244,10 +262,12 @@ inline AvmValue evaluateBinary(const VmInstruction &instruction, AvmValue left,
                              instruction.sourceVersion);
     }
     case 0x13:
-        return booleanResult(avmString(left) == avmString(right),
+        return booleanResult(legacyString(left, instruction.sourceVersion) ==
+                                 legacyString(right, instruction.sourceVersion),
                              instruction.sourceVersion);
     case 0x29:
-        return booleanResult(avmString(left) < avmString(right),
+        return booleanResult(legacyString(left, instruction.sourceVersion) <
+                                 legacyString(right, instruction.sourceVersion),
                              instruction.sourceVersion);
     case 0x48: {
         const auto result = abstractLess(left, right);
@@ -262,7 +282,8 @@ inline AvmValue evaluateBinary(const VmInstruction &instruction, AvmValue left,
         return result ? AvmValue(*result) : AvmValue(std::monostate{});
     }
     case 0x68:
-        return avmString(left) > avmString(right);
+        return legacyString(left, instruction.sourceVersion) >
+               legacyString(right, instruction.sourceVersion);
     default:
         return std::monostate{};
     }
@@ -275,7 +296,7 @@ inline AvmValue evaluateTernary(const VmInstruction &instruction, AvmValue sourc
         return std::monostate{};
     const auto count = toInt32(countValue, instruction.sourceVersion);
     const auto oneBasedStart = toInt32(startValue, instruction.sourceVersion);
-    const auto source = avmString(sourceValue);
+    const auto source = legacyString(sourceValue, instruction.sourceVersion);
     const auto start = std::clamp<qint64>(qint64(oneBasedStart) - 1, 0,
                                           source.size());
     const auto end = count < 0
@@ -347,13 +368,13 @@ inline bool executeVariableOperation(const VmInstruction &instruction,
     if (instruction.source != VmSource::Avm1)
         return false;
     if (instruction.opcode == VmOpcode::LoadVariable) {
-        auto name = avmString(pop());
+        auto name = legacyString(pop(), instruction.sourceVersion);
         stack.push_back(loadVariable(name));
         return true;
     }
     if (instruction.opcode == VmOpcode::StoreVariable) {
         auto value = pop();
-        auto name = avmString(pop());
+        auto name = legacyString(pop(), instruction.sourceVersion);
         storeVariable(name, value);
         return true;
     }
@@ -370,7 +391,9 @@ inline bool executeMemberOperation(const VmInstruction &instruction,
         return false;
     return nsr::executeVmMemberOperation(
         instruction, stack, std::forward<Pop>(pop),
-        [](const AvmValue &value) { return avmString(value); },
+        [&instruction](const AvmValue &value) {
+            return legacyString(value, instruction.sourceVersion);
+        },
         std::forward<GetMember>(getMember), std::forward<SetMember>(setMember));
 }
 

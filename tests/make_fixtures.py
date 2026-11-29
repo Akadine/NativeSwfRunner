@@ -1094,6 +1094,42 @@ def avm1_push_s32(value):
 def avm1_push_string(value):
     return avm1_long_action(0x96, b'\0' + value.encode('ascii') + b'\0')
 
+# AVM1 string opcodes coerce Undefined to "" before SWF 7 and Boolean to "1"/"0"
+# before SWF 5 (reference: coerce_to_string in Ruffle's AVM1 value module).
+# I-Pong's SWF 4 frame-1 guard `if (recordcount ne "")` depends on the first rule.
+# Results are written to display properties so both debug workers expose them.
+def avm1_string_coercion_actions(version):
+    # GetVariable of a missing name yields Undefined in every SWF version, unlike the
+    # Push(undefined) variant which was only introduced in SWF 5.
+    undefined = avm1_push_string('missingRecordcount') + bytes([0x1c])
+
+    # SWF 4 target paths use '/' for root; '/_root' starts resolving in SWF 5.
+    rootPath = '/' if version < 5 else '/_root'
+
+    def setRootProperty(index, valueActions):
+        return (avm1_push_string(rootPath) +
+                avm1_long_action(0x96, bytes([7]) + struct.pack('<i', index)) +
+                valueActions + bytes([0x23]))
+
+    stringEquals = undefined + avm1_push_string('') + bytes([0x13])
+    actions = setRootProperty(0, stringEquals)
+    actions += setRootProperty(1, undefined + bytes([0x14]))
+    # _xscale is 100ths of a percent; expose StringAdd's coerced length.
+    actions += setRootProperty(2, undefined + avm1_push_string('x') + bytes([0x21]) +
+                               bytes([0x14]) +
+                               avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 100)) +
+                               bytes([0x0c]))
+    # Boolean literals arrived in SWF 5; SWF 4 can use StringEquals' true result
+    # (boolean in Ruffle, numeric 1 in NSR) to exercise the same coercion path.
+    booleanTrue = (stringEquals if version < 5 else
+                   avm1_long_action(0x96, bytes([5, 1])))
+    actions += setRootProperty(10, booleanTrue + bytes([0x14]))
+    return actions + bytes([0])
+
+for version in (4, 5, 7):
+    (out/f'avm1-string-coercion-swf{version}-demo.swf').write_bytes(
+        swf(movie(tag(12, avm1_string_coercion_actions(version)) + tag(1)), version=version))
+
 avm1_delete2_actions = (
     avm1_push_string('deleteTarget') + avm1_push_s32(9) + bytes([0x1d]) +
     avm1_push_string('deleteResult') + avm1_push_string('deleteTarget') +

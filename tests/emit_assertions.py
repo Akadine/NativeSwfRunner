@@ -136,6 +136,24 @@ EXPECT = {
              ('=', 'avm1.clip._root.p.c.g.currentFrame', 1.0),
              ('bool', 'avm1.clip._root.p.c.g.playing', False)]),
     ],
+    'avm1-string-coercion-swf4-demo.swf': [
+        (0, [('=', 'avm1.clip._root.x', 1.),
+             ('=', 'avm1.clip._root.y', 0.),
+             ('=', 'avm1.clip._root.rotation', 1.),
+             ('=', 'avm1.clip._root.scaleX', 1.)]),
+    ],
+    'avm1-string-coercion-swf5-demo.swf': [
+        (0, [('=', 'avm1.clip._root.x', 1.),
+             ('=', 'avm1.clip._root.y', 0.),
+             ('=', 'avm1.clip._root.rotation', 4.),
+             ('=', 'avm1.clip._root.scaleX', 1.)]),
+    ],
+    'avm1-string-coercion-swf7-demo.swf': [
+        (0, [('=', 'avm1.clip._root.x', 0.),
+             ('=', 'avm1.clip._root.y', 9.),
+             ('=', 'avm1.clip._root.rotation', 4.),
+             ('=', 'avm1.clip._root.scaleX', 10.)]),
+    ],
     'edit-text-initial-variable-demo.swf': [
         (0, [('=', 'avm1.clip._root.x', 10.0),
              ('=', 'avm1.clip._root.y', 0.0)]),
