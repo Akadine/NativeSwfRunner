@@ -2,6 +2,28 @@
 
 **Reviewed revision** `73e1126` on 2026-11-17. The most consequential verified regression is that successfully loaded AVM1 levels can remain invisible. The green test suite explicitly requires the regressed result. The one-frame navigation glitch reported in Leo56 and RabbitKiller is a separate investigation.
 
+## 2026-11-29: mirrored AVM1 transforms
+
+RabbitHunter's right-entry, left-moving rabbits were upside down only after their frame-104
+script re-applied `_xscale`/`_yscale`. JPEXS inspection of
+`SWF GAMES/Old Swf Fun Games/RabbitHunter.swf` (SHA-256
+`eb6ff739e8af8bb0595f2a58521e910ff58bfe8de5c01132a99181a2f1209f05`) showed those placements
+are authored horizontal mirrors (`scaleX < 0`, `scaleY > 0`), so this was not a game-specific
+sprite issue. Ruffle's `cache_scale_rotation` decomposes such a matrix to rotation 180 with a
+compensating -180 axis skew, and its `_yscale` setter rebuilds the Y axis from
+`rotation + skew`; NSR used one rotation for both axes and therefore also flipped Y.
+
+The SWFv3 fixture `avm1-mirrored-parent-script-scale-demo.swf` was verified on Ruffle first:
+a child at local `(50,50)` under a `-1,1` mirrored parent stays at `x=-25, y=25` when both
+scales are set to 50 percent. The fresh-`Session` runtime pin fails on the unfixed engine
+(`y=-25`) and passes after the fix. NSR now caches `__timelineSkew` beside the timeline
+observation stamps, rebuilds script-overridden matrices from the same decomposition as the
+reference in `displayMatrixFromProperties`, applies it to render overrides, dynamic clones and
+the bounds chain, and copies it in CloneSprite. The `rhfinal` duel has no transform or opcode
+differences; the gameplay capture has 340 shared rabbit transform keys with zero diffs above
+`1e-3`. The remaining shared differences are the known stage/child bounds pairs. Fixture sweep
+35 fixtures x 2 engines, 0 failures; runtime 2,014 assertions; container CTest 4/4.
+
 ## Regressions and player differences
 
 | Priority | Current behavior and impact | Reference and discriminating check |

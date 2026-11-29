@@ -163,6 +163,39 @@ inline bool buttonConditionMatches(const ClipActionSet &set, uint32_t mask) {
         return (condition & 0x0040u) != 0;
     return false;
 }
+/**
+ * Difference between the Y-axis and X-axis angles of an authored matrix. The
+ * reference caches this skew when it decomposes a matrix for `_xscale`,
+ * `_yscale` and `_rotation`; a horizontal mirror (`a < 0`, `d > 0`) therefore
+ * reports rotation 180 with a -180 skew instead of a vertically flipped matrix.
+ */
+inline double matrixSkewDegrees(const QTransform &matrix) {
+    const auto rotationX = std::atan2(matrix.m12(), matrix.m11());
+    const auto rotationY = std::atan2(-matrix.m21(), matrix.m22());
+    return (rotationY - rotationX) * 180. / std::numbers::pi;
+}
+/**
+ * Rebuild the local linear transform from the reference's cached decomposition.
+ * The X angle is `_rotation`; the Y axis keeps the authored skew so a mirrored
+ * clip stays mirrored rather than turning upside down when a script rewrites
+ * either scale property.
+ */
+inline QTransform displayMatrixFromProperties(const AvmObjectPtr &instance,
+                                              double x, double y) {
+    const auto property = [&instance](const QString &name, double fallback) {
+        return instance->contains(name) ? avmNumber(instance->get(name)) : fallback;
+    };
+    const auto sx = property(QStringLiteral("scaleX"), 1.);
+    const auto sy = property(QStringLiteral("scaleY"), 1.);
+    const auto degrees = property(QStringLiteral("rotation"), 0.);
+    const auto skew = instance->contains(QStringLiteral("__timelineSkew"))
+                          ? avmNumber(instance->get(QStringLiteral("__timelineSkew")))
+                          : 0.;
+    const auto xRadians = degrees * std::numbers::pi / 180.;
+    const auto yRadians = (degrees + skew) * std::numbers::pi / 180.;
+    return QTransform(std::cos(xRadians) * sx, std::sin(xRadians) * sx,
+                      -std::sin(yRadians) * sy, std::cos(yRadians) * sy, x, y);
+}
 inline QTransform timelineMatrix(const QTransform &base, double baseAlpha, bool baseVisible,
                                  const AvmObjectPtr &instance,
                                  TimelineRenderOverride &override) {
@@ -185,6 +218,12 @@ inline QTransform timelineMatrix(const QTransform &base, double baseAlpha, bool 
     const auto baseScaleX = std::hypot(base.m11(), base.m12());
     const auto baseScaleY = std::hypot(base.m21(), base.m22());
     const auto baseRotation = std::atan2(base.m12(), base.m11()) * 180. / std::numbers::pi;
+    const auto baseSkew = matrixSkewDegrees(base);
+    const auto axisOverridden = avmTruthy(instance->get(QStringLiteral("__timelineChanged_scaleX"))) ||
+                                avmTruthy(instance->get(QStringLiteral("__timelineChanged_scaleY"))) ||
+                                avmTruthy(instance->get(QStringLiteral("__timelineChanged_rotation")));
+    if (!axisOverridden)
+        instance->set(QStringLiteral("__timelineSkew"), baseSkew);
     const auto x = observeNumber(QStringLiteral("x"), base.dx());
     const auto y = observeNumber(QStringLiteral("y"), base.dy());
     const auto scaleX = observeNumber(QStringLiteral("scaleX"), baseScaleX);
@@ -213,14 +252,8 @@ inline QTransform timelineMatrix(const QTransform &base, double baseAlpha, bool 
     }
     if (!hasTransformOverride)
         return base;
-    const auto sx = scaleX.value_or(baseScaleX);
-    const auto sy = scaleY.value_or(baseScaleY);
-    const auto radians = rotation.value_or(baseRotation) * std::numbers::pi / 180.;
-    const auto c = std::cos(radians);
-    const auto s = std::sin(radians);
-    const auto tx = x.value_or(base.dx());
-    const auto ty = y.value_or(base.dy());
-    override.matrix = QTransform(c * sx, s * sx, -s * sy, c * sy, tx, ty);
+    override.matrix = displayMatrixFromProperties(instance, x.value_or(base.dx()),
+                                                   y.value_or(base.dy()));
     return *override.matrix;
 }
 inline void initializeTimelineProperties(const AvmObjectPtr &instance,
@@ -242,6 +275,7 @@ inline void initializeTimelineProperties(const AvmObjectPtr &instance,
     }
     instance->set("visible", visible);
     instance->set("__timelineObserved_visible", visible);
+    instance->set(QStringLiteral("__timelineSkew"), matrixSkewDegrees(matrix));
 }
 inline bool restoreCompilationPlan(const QJsonObject &plan, std::vector<Abc> &files) {
     if (plan.isEmpty() || !plan.value("methods").isArray())

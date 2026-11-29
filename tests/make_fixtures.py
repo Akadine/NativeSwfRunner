@@ -1605,6 +1605,32 @@ avm1_signed_scale_property_actions = (
     bytes([0x22, 0x1d, 0]))
 (out/'avm1-signed-scale-property-swf4-demo.swf').write_bytes(
     swf(movie(tag(12, avm1_signed_scale_property_actions) + tag(1)), version=4))
+# A horizontally mirrored placement decomposes to rotation 180 with a 180-degree
+# skew between its axes. Re-applying positive `_xscale`/`_yscale` must keep the Y
+# axis upright: the probe child sits at local (50, 50), so its world Y stays +50
+# while its world X mirrors to -50. Dropping the skew reconstructs a 180-degree
+# rotation instead and flips the child to Y=-50 (RabbitHunter's upside-down
+# right-to-left rabbits).
+mirrored_parent = (u16(92) + u16(1) +
+    tag(26, bytes([0x26]) + u16(1) + u16(1) + matrix(1000, 1000) + b'probe\0') +
+    tag(1) + tag(0))
+mirrored_scale_actions = (
+    avm1_long_action(0x96, b'\0mir\0') +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 2)) +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 50)) +
+    bytes([0x23]) +
+    avm1_long_action(0x96, b'\0mir\0') +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 3)) +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 50)) +
+    bytes([0x23, 0]))
+mirrored_scale_tags = (tag(9, bytes([0, 0, 0])) +
+    tag(32, square(shape_id=1)) +
+    tag(39, mirrored_parent) +
+    tag(26, bytes([0x26]) + u16(1) + u16(92) +
+        matrix_scale(-65536, 65536, 0, 0) + b'mir\0') +
+    tag(12, mirrored_scale_actions) + tag(1))
+(out/'avm1-mirrored-parent-script-scale-demo.swf').write_bytes(
+    swf(movie(mirrored_scale_tags), version=3))
 def avm1_get_display_width(variable_name):
     return (avm1_long_action(0x96, b'\0' + variable_name + b'\0') +
             avm1_long_action(0x96, b'\0Pad\0') +

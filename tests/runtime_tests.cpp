@@ -5046,6 +5046,23 @@ int main(int argc, char **argv) {
                   std::abs(nsr::avmNumber(observedXScale) - 50.) < .001 &&
                   std::abs(nsr::avmNumber(observedYScale) - 50.) < .001,
               "SWF4 GetProperty scale reads must return positive magnitudes after a flip");
+        // A mirrored placement decomposes to rotation 180 with a compensating axis
+        // skew. Re-applying positive scales must leave the child mirrored horizontally
+        // (x=-25) but upright vertically (y=+25); dropping the skew flips both axes.
+        nsr::Session mirroredScaleSession;
+        mirroredScaleSession.open(dir + "/avm1-mirrored-parent-script-scale-demo.swf");
+        mirroredScaleSession.advance(1. / mirroredScaleSession.movie->swf.fps);
+        const auto mirroredState = mirroredScaleSession.debugScalarState();
+        check(mirroredScaleSession.playable &&
+                  std::abs(mirroredState.value(QStringLiteral(
+                      "avm1.clip._root.mir#1.probe#1.x")).toDouble() + 25.) < .001 &&
+                  std::abs(mirroredState.value(QStringLiteral(
+                      "avm1.clip._root.mir#1.probe#1.y")).toDouble() - 25.) < .001 &&
+                  std::abs(mirroredState.value(QStringLiteral(
+                      "avm1.clip._root.mir#1.scaleX")).toDouble() - .5) < .001 &&
+                  std::abs(mirroredState.value(QStringLiteral(
+                      "avm1.clip._root.mir#1.scaleY")).toDouble() - .5) < .001,
+              "A script-rescaled mirrored clip flipped its Y axis instead of keeping its skew");
         s.open(dir + "/avm1-dynamic-display-width-demo.swf");
         const auto initialPadWidth = s.avm1GlobalProperty("initialPadWidth");
         check(s.playable && std::get_if<double>(&initialPadWidth) &&

@@ -168,6 +168,13 @@ EXPECT = {
         (1, [('=', 'avm1.clip._root.x', 10.0),
              ('=', 'avm1.clip._root.y', 0.0)]),
     ],
+    'avm1-mirrored-parent-script-scale-demo.swf': [
+        (0, [('=', 'avm1.clip._root.mir#1.probe#1.x', -25.0),
+             ('=', 'avm1.clip._root.mir#1.probe#1.y', 25.0),
+             ('=', 'avm1.clip._root.mir#1.scaleX', 0.5),
+             ('=', 'avm1.clip._root.mir#1.scaleY', 0.5),
+             ('=', 'avm1.clip._root.mir#1.rotation', 180.0)]),
+    ],
 }
 
 for name, stages in EXPECT.items():

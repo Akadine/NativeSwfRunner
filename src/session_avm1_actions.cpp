@@ -1911,6 +1911,8 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                        sourceProperty(QStringLiteral("visible"), true));
             clone->set(QStringLiteral("rotation"),
                        sourceProperty(QStringLiteral("rotation"), 0.));
+            clone->set(QStringLiteral("__timelineSkew"),
+                       sourceProperty(QStringLiteral("__timelineSkew"), 0.));
             clone->set(QStringLiteral("__runtimeCreatedDisplayObject"), true);
             clone->set(QStringLiteral("__timelineDynamicClone"), true);
             clone->set(QStringLiteral("__timelineDepth"), double(cloneDepth));

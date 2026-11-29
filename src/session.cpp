@@ -936,17 +936,8 @@ QImage Session::renderFrame(QSize size, int asset, bool transparentBackground,
                     const auto child = parent->childAt(i);
                     if (!child)
                         continue;
-                    auto local = QTransform();
-                    const auto sx = child->contains("scaleX")
-                                        ? avmNumber(child->get("scaleX")) : 1.;
-                    const auto sy = child->contains("scaleY")
-                                        ? avmNumber(child->get("scaleY")) : 1.;
-                    const auto radians = avmNumber(child->get("rotation")) *
-                                         std::numbers::pi / 180.;
-                    const auto c = std::cos(radians), s = std::sin(radians);
-                    local = QTransform(c * sx, s * sx, -s * sy, c * sy,
-                                        avmNumber(child->get("x")),
-                                        avmNumber(child->get("y")));
+                    const auto local = displayMatrixFromProperties(
+                        child, avmNumber(child->get("x")), avmNumber(child->get("y")));
                     const bool isTimelineBound = child->contains("__timelineOwner");
                     const auto world = isTimelineBound ? local : local * parentMatrix;
                     const auto childAlpha = child->contains("alpha")
@@ -2427,15 +2418,9 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             bool placementAgeStarted = false;
             uint64_t childTick = localTick;
             if (dynamicClone) {
-                const auto sx = avmNumber(child->get("scaleX"));
-                const auto sy = avmNumber(child->get("scaleY"));
-                const auto radians = avmNumber(child->get("rotation")) *
-                                     std::numbers::pi / 180.;
-                const auto c = std::cos(radians), s = std::sin(radians);
-                world = QTransform(
-                    c * sx, s * sx, -s * sy, c * sy,
-                    avmNumber(child->get("x")), avmNumber(child->get("y"))) *
-                    parentWorld;
+                world = displayMatrixFromProperties(
+                            child, avmNumber(child->get("x")), avmNumber(child->get("y"))) *
+                        parentWorld;
                 childTick = uint64_t(std::max(
                     0., avmNumber(child->get("currentFrame")) - 1.));
                 objectVisible = parentVisible &&
@@ -3266,19 +3251,16 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 local.tx = std::int32_t(avmNumber(child->get("__matrixTx")));
                 local.ty = std::int32_t(avmNumber(child->get("__matrixTy")));
             } else {
-                const auto sx = avmNumber(child->get("scaleX"));
-                const auto sy = avmNumber(child->get("scaleY"));
-                const auto radians = avmNumber(child->get("rotation")) *
-                                     std::numbers::pi / 180.;
-                const auto c = std::cos(radians);
-                const auto s = std::sin(radians);
-                // Script-set transforms decompose into x/y/scale/rotation props;
-                // the reference stores the translation as Twips::from_pixels, so the
-                // bounds chain sees the x/y pair snapped to the integer-Twips grid.
-                local = FixedMatrix{FixedMatrix::fromFloat(c * sx),
-                                    FixedMatrix::fromFloat(s * sx),
-                                    FixedMatrix::fromFloat(-s * sy),
-                                    FixedMatrix::fromFloat(c * sy),
+                // Script-set transforms decompose into x/y/scale/rotation props plus
+                // the authored axis skew; the reference stores the translation as
+                // Twips::from_pixels, so the bounds chain sees the x/y pair snapped
+                // to the integer-Twips grid below.
+                const auto propsMatrix = displayMatrixFromProperties(
+                    child, avmNumber(child->get("x")), avmNumber(child->get("y")));
+                local = FixedMatrix{FixedMatrix::fromFloat(propsMatrix.m11()),
+                                    FixedMatrix::fromFloat(propsMatrix.m12()),
+                                    FixedMatrix::fromFloat(propsMatrix.m21()),
+                                    FixedMatrix::fromFloat(propsMatrix.m22()),
                                     std::int32_t(std::llround(avmNumber(child->get("x")) * 20. * 65536.)),
                                     std::int32_t(std::llround(avmNumber(child->get("y")) * 20. * 65536.))};
             }
