@@ -84,8 +84,12 @@ Next Step (ordered)
 -------------------
 0. **I-Pong GUI playback:** the user confirmed the countdown freeze is fixed. Raw RGBA frames cut
    render cost from ~63 ms to ~15 ms, and display-list bind reuse cut gameplay ticks from ~43–51 ms
-   to ~8 ms. Ask for a live no-logging GUI check of I-Pong at 1×; only request a new
-   `NSR_LOG_LEVEL=debug NSR_TRACE_INPUT=1` trace if frames still drop or simulation slows.
+   to ~8 ms. Clean separate timing runs now show NSR at ~7.8 ms/tick against the instrumented
+   reference debug worker's ~25–36 ms/tick, and NSR's per-opcode costs are 0.04–0.60x Ruffle's;
+   `debug-tmp/ipong/smoothness/FINDINGS.md` records the route and numbers. Ask for a live
+   no-logging GUI check of I-Pong at 1× through gameplay, game over and the title screen; only
+   request a new `NSR_LOG_LEVEL=debug NSR_TRACE_INPUT=1` trace if frames still drop or simulation
+   slows. No further speculative engine change is justified without a live symptom.
 1. **Fixtures: Make sure ALL the fixtured pass/fail on Ruffle as expected. Then fix NSR to match Ruffle behavior EXCEPT where NSR's behavior is more canonical/safe. (i.e the excluded opcode in the probe duels) This is a sanity sheck to be sure we are not asserting incorrect behavior in NSR.
    -first 17 GREEN (2026-11-26): the monotonic Player-frame child clock (`__timelineLastFrameSequence` vs `simulationFrameSequence`) landed — the root goto's rewritten session tick no longer hijacks the placed-clip advance; sweep 17 x 2, 0 failures, CTest 4/4.
    -minimum-version re-cut GREEN (2026-11-26): `swf()` computes each fixture's minimum from tags (`TAG_MIN_VERSION`, spec statements) + AVM1 opcode `introducedVersion` (schemas) + feature gates (clip actions 5, FrameLabel anchor 6, CWS 6); explicit versions kept only for version-family fixtures. Counts v1 27 / v2 2 / v3 134 / v4 32 / v5 31 / v6 60 / v7 17 / v8 29 / v9 18 / v10 4 / v13 1.

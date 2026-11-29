@@ -210,8 +210,13 @@ filters are trace aids, not behavior, and are worth pruning later.
   `target/debug/avm1_debug_worker` does not exist. `RUSTC_BOOTSTRAP=1` does **not** help: the
   container's 1.93 std has no `ptr_as_ref_unchecked` at all, so the swap is the only route.
   Ruffle opcode tracing inflates tick cost (80–95 ms), so never compare timing against a traced
-  Ruffle run. The worker now runs frame 1 once before `READY` (one exact frame duration via
-  `player.frame_rate()`): autoplay only sets the run state, so an unprimed worker ran frame 1 on the
+  Ruffle run. The matching opt-in gates are `RUFFLE_TRACE_TIMING=1` (one-second
+  `[ruffle.timing]` windows with `tick_avg_ms`/`tick_max_ms`) and
+  `RUFFLE_PROFILE_AVM1_OPCODE_COSTS=1` (`0xnn:us/count` costs); use timing and cost runs
+  separately, and compare them with NSR's `NSR_TRACE_WORKER_TIMING`, `NSR_PROFILE_FRAMES`
+  and `NSR_PROFILE_AVM1_OPCODE_COSTS` gates. The worker now runs frame 1 once before `READY`
+  (one exact frame duration via `player.frame_rate()`): autoplay only sets the run state, so an
+  unprimed worker ran frame 1 on the
   FIRST tick and trailed every nsr playhead by one frame (the uniform +1 confound); with the prime
   both sides share one tick-to-frame mapping (cf9n ladder: MATCH at every step).
 - All .rs files use standard Rust. Treat invalid syntax as a generation or tool-output error unless     repository evidence demonstrates otherwise.
