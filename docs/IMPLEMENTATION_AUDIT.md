@@ -42,6 +42,31 @@ added. The frame-0 `dt=0.04167` SnakeMania duel now agrees with Ruffle at root f
 and enters root frame 24 on click; fixture sweep 36 fixtures x 2 engines, runtime 2,017 assertions,
 container CTest 4/4.
 
+## 2026-11-29: embedded DefineFont outlines by default
+
+With the intro loop released, SnakeMania's remaining symptom was the `SnakeMania` title painting in a
+host font. `NSR_TRACE_TEXT` named the text and reported `outlinesComplete=yes` with
+`outlineMode=host-fallback:outlines-disabled`; the only gate was the opt-in
+`NSR_USE_EMBEDDED_TEXT_OUTLINES` environment variable. Ruffle resolves `DefineText` glyphs through
+`Glyph::from_swf` and renders the authored shape, so a font with a complete outline table is not a
+host-font hint.
+
+The generated SWFv3 fixture `embedded-font-default-outline-demo.swf` assigns a triangular outline to
+code point `A`. Checked on Ruffle first, it paints the triangle at `(100,100)–(130,126)` in blue;
+unfixed NSR painted only a host-font sliver at `(100,70)–(100,99)` (AE 458 against the reference).
+`Movie::buildTextCommands` now uses complete embedded outlines by default and reserves host fallback
+for runs with genuinely missing contours; a contourless space still counts as authored. The runtime
+pin opens the new fixture through a fresh `Session`, checks winding fill and the rendered triangle
+pixels, and no longer sets the environment variable.
+
+On the user's SWF (SHA-256 `615ac56b9f707fa722a11f7e8be4eabee28b713a574816d78a5b88411b4ff77d`),
+the static title screenshot against Ruffle dropped from AE 3192 to AE 1556; in the title crop the
+fixed NSR's 1,980 light pixels are all inside Ruffle's 2,222 light pixels (IoU 0.891, the remainder
+is reference antialias coverage), against IoU 0.233 before the change. No title-specific branch was
+added. Full regression: 444 generated fixtures, 36 fixtures x 2 engines with 0 failures, runtime
+2,019 assertions, container CTest 4/4. The frame-0 `dt=0.04167` menu duel still reaches the same
+playheads and game state after the font change.
+
 ## Regressions and player differences
 
 | Priority | Current behavior and impact | Reference and discriminating check |

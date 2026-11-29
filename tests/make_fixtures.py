@@ -3627,6 +3627,20 @@ define_text = (u16(51) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([8, 8]) +
                bytes([1]) + text_bits.data() + bytes([0]))
 embedded_text = tag(48, define_font2) + tag(11, define_text) + tag(26, bytes([6]) + u16(1) + u16(51) + matrix(2000, 2000))
 (out/'embedded-font-text-demo.swf').write_bytes(swf(movie(embedded_text + tag(1))))
+# A complete embedded glyph outline is the authored text, not a host-font hint. This fixture
+# separates the default path from an opt-in: the triangle code point is 'A', but its outline
+# shape is not any host "A", so a host-font substitution paints the wrong pixels entirely.
+default_font_id = 70
+default_font_offset = u16(4) + u16(4 + len(glyph_shape))
+default_define_font2 = (u16(default_font_id) + bytes([0x00, 0x00, len(font_name)]) + font_name +
+                        u16(1) + default_font_offset + glyph_shape + bytes([65]))
+default_text_id = 71
+default_define_text = (u16(default_text_id) + rect(0, 1000, 0, 1000) + matrix(0, 0) +
+                       bytes([8, 8]) + bytes([0x0c]) + u16(default_font_id) +
+                       bytes([20, 40, 60]) + u16(800) + bytes([1]) + text_bits.data() + bytes([0]))
+(out/'embedded-font-default-outline-demo.swf').write_bytes(
+    swf(movie(tag(48, default_define_font2) + tag(11, default_define_text) +
+              tag(26, bytes([6]) + u16(1) + u16(default_text_id) + matrix(2000, 2000)) + tag(1))))
 (out/'embedded-font-curved-glyph-demo.swf').write_bytes(
     swf(movie(tag(48, define_curved_font2) + tag(1))))
 define_text2 = (u16(56) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([8, 8]) +

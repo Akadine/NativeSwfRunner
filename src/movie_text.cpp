@@ -83,9 +83,12 @@ QVector<TextRenderCommand> Movie::buildTextCommands(uint16_t textId) const {
         };
         const bool complete = std::all_of(
             run.glyphs.cbegin(), run.glyphs.cend(), hasOutline);
-        const bool embeddedOutlinesRequested =
-            qEnvironmentVariableIsSet("NSR_USE_EMBEDDED_TEXT_OUTLINES");
-        const bool useEmbeddedOutlines = complete && embeddedOutlinesRequested;
+        // The embedded glyph shapes are the authored text. Use them whenever every
+        // code point in the run has an outline; only a genuinely incomplete font falls
+        // back to a host family. Ruffle resolves DefineText through Glyph::from_swf and
+        // renders that shape directly, so a host "A" is not a substitute for a custom
+        // outline that happens to use code point 65.
+        const bool useEmbeddedOutlines = complete;
         QPainterPath path;
         if (useEmbeddedOutlines) {
             qreal penX = run.offset.x();
@@ -168,9 +171,9 @@ QVector<TextRenderCommand> Movie::buildTextCommands(uint16_t textId) const {
                 std::to_string(run.offset.x()) + "," + std::to_string(run.offset.y()) +
                 " family=" + fontNames.value(run.fontId, QStringLiteral("Sans Serif")).toStdString() +
                 " outlinesComplete=" + (complete ? "yes" : "no") +
-                " outlineMode=" + (useEmbeddedOutlines ? "embedded"
-                                    : complete ? "host-fallback:outlines-disabled"
-                                               : "host-fallback:missing-glyph-outline") +
+                " outlineMode=" + (useEmbeddedOutlines
+                                       ? "embedded"
+                                       : "host-fallback:missing-glyph-outline") +
                 " color=" + run.color.name(QColor::HexArgb).toStdString() +
                 " matrix=" + std::to_string(definition->matrix.m11()) + "," +
                 std::to_string(definition->matrix.m12()) + "," +

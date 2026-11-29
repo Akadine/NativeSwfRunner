@@ -8844,15 +8844,16 @@ int main(int argc, char **argv) {
         s.open(dir + "/embedded-font-text-demo.swf");
         const auto readableFontCommand = s.movie->buildTextCommands(51).value(0);
         check(!readableFontCommand.glyphs.isEmpty() &&
+                  readableFontCommand.glyphs.fillRule() == Qt::WindingFill &&
                   readableFontCommand.glyphs.boundingRect().height() > 20. &&
                   readableFontCommand.glyphs.boundingRect().width() > 0.,
-              "DefineText fallback did not render the authored text at its font height");
-        qputenv("NSR_USE_EMBEDDED_TEXT_OUTLINES", "1");
-        const auto embeddedFontCommand = s.movie->buildTextCommands(51).value(0);
-        qunsetenv("NSR_USE_EMBEDDED_TEXT_OUTLINES");
-        check(embeddedFontCommand.glyphs.fillRule() == Qt::WindingFill &&
-                  embeddedFontCommand.glyphs.boundingRect().height() > 20.,
-              "Opt-in DefineFont2 glyph outline lost winding or authored em-square scale");
+              "DefineText did not render complete embedded outlines at their authored font height");
+        s.open(dir + "/embedded-font-default-outline-demo.swf");
+        const auto defaultOutlineImage = s.renderFrame({650, 550});
+        check(s.movie->buildTextCommands(71).value(0).glyphs.fillRule() == Qt::WindingFill &&
+                  defaultOutlineImage.pixelColor(115, 100) == QColor(20, 40, 60) &&
+                  defaultOutlineImage.pixelColor(100, 80) == QColor(255, 255, 255),
+              "Complete embedded glyph outlines were not used by default");
         s.open(dir + "/embedded-font-text2-demo.swf");
         check(s.movie->textColors.value(56) == QColor(30, 50, 70, 128) &&
                   s.movie->textGlyphs.value(56).value(0) == 0,
