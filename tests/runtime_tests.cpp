@@ -9606,6 +9606,18 @@ int main(int argc, char **argv) {
                           .toStdString().c_str());
             }
         }
+        // The debug-state observer walks the whole live display list like the reference worker.
+        // MRS's death clip is named at depth 309 behind 150+ earlier instances; a 128-instance
+        // cap hid it even though Ruffle's bounded walk still reported it. The fixture puts 150
+        // depths beginning with `1` ahead of a named clip at depth 900 so the latter sorts
+        // beyond the old cap without approaching the reference's scalar budget.
+        s.open(dir + "/avm1-debug-state-deep-placement-demo.swf");
+        s.advance(2. / (s.movie->swf.fps * s.speed));
+        const auto deepState = s.debugScalarState();
+        check(deepState.value(QStringLiteral("avm1.clip._root.deep#900.characterId")).toDouble() == 2. &&
+                  deepState.value(QStringLiteral("avm1.clip._root.deep.characterId")).toDouble() == 2. &&
+                  deepState.value(QStringLiteral("avm1.clip._root.deep.depth")).toDouble() == 900.,
+              "AVM1 debug-state dropped a named placement beyond the old 128-instance cap while the reference still reported it");
         s.close();
         check(!s.compiler && !s.movie, "Close did not discard native code and assets");
         std::cout

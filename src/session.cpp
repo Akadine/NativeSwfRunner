@@ -1653,13 +1653,18 @@ QJsonObject Session::debugScalarState() const {
         // name and no path there either.
         if (!instance || !avmTruthy(instance->get("__timelinePlaced")))
             continue;
-        if (namedInstanceCount++ >= 128)
+        // The local scale/rotation triple rides in the property dump, so the cap has to
+        // cover the instance's whole internal `__timeline*` set, not just the canon fields.
+        // 128 instances cut MRS's depth-309 `Mort` clip out of the probe surface while the
+        // reference's scalar-bounded walk still reported it. The widened `path#depth` key
+        // emits roughly two dozen fields per placement, and the reference allows 8192
+        // scalars, so let up to 512 placements through here; the field cap below still
+        // bounds each instance's own property set.
+        if (namedInstanceCount++ >= 512)
             break;
         const auto path = avmString(instance->get("__timelineTargetPath"));
         const auto uniquePath = avmString(instance->get("__timelineUniquePath"));
         const auto depthField = key.section(QLatin1Char('/'), -1).section(QLatin1Char(':'), 0, 0);
-        // The local scale/rotation triple rides in the property dump, so the cap has to
-        // cover the instance's whole internal `__timeline*` set, not just the canon fields.
         const auto state = instance->debugScalarState(256);
         const auto uniquePrefix = QStringLiteral("avm1.clip.") +
                                   (uniquePath.isEmpty() ? path + QLatin1Char('#') + depthField

@@ -4168,4 +4168,21 @@ def constrained_drag_fixture(name, x_min, x_max, y_min, y_max):
 # constrain it to vertical travel.
 constrained_drag_fixture('avm1-drag-horizontal-demo.swf', 0, 300, 100, 100)
 constrained_drag_fixture('avm1-drag-vertical-demo.swf', 100, 100, 0, 300)
+
+# The debug-state observer must not silently drop deep placements. MRS places its
+# death clip named `Mort` at depth 309 while 150+ earlier instances are already
+# present; a 128-instance cap hid that clip from NSR's probe dump although the
+# reference walks the whole live display list. The instance keys sort as text, so
+# 150 depths beginning with `1` all precede depth 900, leaving `deep` beyond the
+# old cap while staying under the reference's scalar budget.
+debug_cap_sprite = (tag(39, u16(2) + u16(1) +
+                        tag(26, bytes([6]) + u16(1) + u16(1) + matrix(0, 0)) +
+                        tag(1) + tag(0)))
+debug_cap_tags = tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) + debug_cap_sprite
+for depth in range(1, 151):
+    debug_cap_tags += tag(26, bytes([0x26]) + u16(depth) + u16(2) +
+                          matrix(depth * 40, 2000) + f'c{depth}\0'.encode())
+debug_cap_tags += tag(26, bytes([0x26]) + u16(900) + u16(2) + matrix(0, 2000) + b'deep\0')
+debug_cap_tags += tag(1)
+(out/'avm1-debug-state-deep-placement-demo.swf').write_bytes(swf(movie(debug_cap_tags)))
 print('Generated', len(list(out.iterdir())), 'fixtures in', out)
