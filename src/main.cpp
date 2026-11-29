@@ -72,6 +72,7 @@ class Window : public QMainWindow {
     int selected = -1;
     bool previewing = false;
     bool canvasWantsFocus = true;
+    bool autoPauseOnFocusLoss = true;
     RunnerState runnerState = RunnerState::Idle;
     QMediaPlayer player;
     QAudioOutput audio;
@@ -115,7 +116,8 @@ class Window : public QMainWindow {
     }
 
     void pauseForFocusLoss() {
-        if (!session.movie || !session.playable || runnerState != RunnerState::Running)
+        if (!autoPauseOnFocusLoss || !session.movie || !session.playable ||
+            runnerState != RunnerState::Running)
             return;
         runnerState = RunnerState::Paused;
         clock.invalidate();
@@ -140,6 +142,8 @@ class Window : public QMainWindow {
 
   public:
     explicit Window(bool compileNative = true) : compileNative(compileNative) {
+        autoPauseOnFocusLoss =
+            QSettings().value(QStringLiteral("runner/autoPauseOnFocusLoss"), true).toBool();
         setWindowTitle("Native SWF Runner — development build");
         resize(1120, 800);
         setAcceptDrops(true);
@@ -278,6 +282,15 @@ class Window : public QMainWindow {
             }
             logger.info("file logging enabled: " + path.toStdString());
         });
+        auto autoPause = options->addAction("Auto-pause on focus loss");
+        autoPause->setCheckable(true);
+        autoPause->setChecked(autoPauseOnFocusLoss);
+        connect(autoPause, &QAction::toggled, this, [this](bool enabled) {
+            autoPauseOnFocusLoss = enabled;
+            QSettings().setValue(QStringLiteral("runner/autoPauseOnFocusLoss"), enabled);
+            statusBar()->showMessage(enabled ? "Auto-pause on focus loss enabled"
+                                             : "Auto-pause on focus loss disabled", 3000);
+        });
         auto resolution = options->addAction("Render resolution…");
         connect(resolution, &QAction::triggered, this, [this] {
             QDialog d(this);
@@ -329,7 +342,9 @@ class Window : public QMainWindow {
                 "reopens the current movie in this runner window. Each load "
                 "creates a fresh in-memory compiler. There is no compilation cache.\n3. Supported "
                 "movies play automatically. Ctrl+P pauses; Ctrl+Enter toggles full screen.\n4. View "
-                "toggles the playback toolbar and debug panels. Options → Render resolution "
+                "toggles the playback toolbar and debug panels. Options → Auto-pause on focus loss "
+                "can be disabled to keep playing while the window is not focused; Options → Render "
+                "resolution "
                 "controls internal pixels independently of window size. Speed changes timeline "
                 "progression.\n5. F5 saves supported timeline state; F8 reloads "
                 "the SWF, recompiles, verifies its hash, and restores state.\n6. Unsupported games "

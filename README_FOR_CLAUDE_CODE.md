@@ -76,6 +76,20 @@ QT_QPA_PLATFORM=offscreen ./build-container/native-swf-runner --make-runnable mo
 `abc_opcode_dispatches`, `advance_ms` and `render_ms`. `--debug-frames` honors
 `NSR_DEBUG_LABEL=<label>` to navigate before sweeping and stops when the session pauses.
 
+The GUI is `./build-container/native-swf-runner`, optionally followed by a `.swf` or `.nsr-run`
+path. Options → Auto-pause on focus loss is checked by default and persists in QSettings as
+`runner/autoPauseOnFocusLoss`; clear it when external tooling or screenshots would otherwise pause
+playback. Environment variables are assigned before the executable, not passed as arguments:
+
+```bash
+NSR_TRACE_INPUT=1 ./build-container/native-swf-runner "SWF GAMES/I-Pong/i-pong2.swf"
+```
+
+`./native-swf-runner NSR_TRACE_INPUT=1` instead asks the runner to open a file literally named
+`NSR_TRACE_INPUT=1`, which is why it reports no such file. With `NSR_TRACE_INPUT=1`, GUI input is
+appended to `debug-tmp/input-trace.log` relative to the launch directory, so launch from the project
+root (or create `debug-tmp` in the directory you launch from).
+
 ## 5. Headless interactive driver: the worker protocol
 
 `--worker <movie>` is the headless JSON line protocol on stdin/stdout; it is the practical way to
