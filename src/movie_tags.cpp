@@ -1703,6 +1703,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     editableTextVariables.insert(id, variableName);
                     if (editFlags & hasText)
                         candidate = t.cstring();
+                    editableTextInitialValues.insert(id, candidate);
                     if (qEnvironmentVariableIsSet("NSR_TRACE_TEXT"))
                         Logger::global().scoped("movie.text").debug(
                             "EditText id=" + std::to_string(id) + " flags=0x" +

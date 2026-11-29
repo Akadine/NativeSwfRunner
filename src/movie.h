@@ -365,6 +365,10 @@ struct Movie {
     QMap<uint16_t, bool> editableTextPassword;
     QMap<uint16_t, int> editableTextMaxLength;
     QMap<uint16_t, QString> editableTextVariables;
+    /// Authored InitialText for bound fields. Kept separate from `textContent`,
+    /// which reflects submitted edits, so re-instantiation always sees the
+    /// definition's value like the reference player's text-field binding.
+    QMap<uint16_t, QString> editableTextInitialValues;
     QMap<uint16_t, TextEditor> editableTextEditors;
     mutable uint16_t editableTextTarget = 0;
     QMap<uint16_t, QString> fontNames;

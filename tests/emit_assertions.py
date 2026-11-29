@@ -136,6 +136,12 @@ EXPECT = {
              ('=', 'avm1.clip._root.p.c.g.currentFrame', 1.0),
              ('bool', 'avm1.clip._root.p.c.g.playing', False)]),
     ],
+    'edit-text-initial-variable-demo.swf': [
+        (0, [('=', 'avm1.clip._root.x', 10.0),
+             ('=', 'avm1.clip._root.y', 0.0)]),
+        (1, [('=', 'avm1.clip._root.x', 10.0),
+             ('=', 'avm1.clip._root.y', 0.0)]),
+    ],
 }
 
 for name, stages in EXPECT.items():

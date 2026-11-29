@@ -5,6 +5,7 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QImage>
+#include <QPair>
 #include <QPointF>
 #include <QRectF>
 #include <QSet>
@@ -174,6 +175,17 @@ class Session {
     };
     bool loadAvm1Level(int level, const QString &url);
     void unloadAvm1Level(int level);
+    /// Resolve an AVM1 target path with the same rules ActionGetTarget uses, so
+    /// text-field variable bindings and script target paths share one parser.
+    AvmObjectPtr resolveAvm1TargetObject(const AvmValue &target,
+                                         const AvmObjectPtr &contextTarget);
+    /// Split a DefineEditText VariableName into its owning object and property,
+    /// as the reference's AVM1 variable-path binding does.
+    QPair<AvmObjectPtr, QString> resolveAvm1TextFieldBinding(
+        const AvmObjectPtr &scope, const QString &variableName);
+    /// Initialize an absent bound variable from the field's authored InitialText
+    /// at instantiation, without overwriting a value already set by a script.
+    void initializeAvm1EditTextVariable(const AvmObjectPtr &scope, uint16_t characterId);
     void updateAvm1DraggedObject();
     void refreshBoundTimeline(uint64_t frame, bool executeFrameScripts = true,
                               const AvmObjectPtr &onlySubtree = {},

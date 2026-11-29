@@ -3371,6 +3371,28 @@ edit_text_variable_demo = (tag(9, bytes([24, 34, 52])) +
                            tag(26, bytes([6]) + u16(1) + u16(38) + matrix(2000, 2000)) +
                            tag(12, edit_text_variable_actions) + tag(1))
 (out/'edit-text-variable-demo.swf').write_bytes(swf(movie(edit_text_variable_demo)))
+# DefineEditText binding when the authored variable is absent, then when it is
+# explicitly empty. The variable's StringLength is mirrored into root _x/_y so both
+# the shared debug-state surface and NSR's runtime pins can observe the binding.
+def edit_text_initial_length_to_property(variable_name, property_index):
+    return (avm1_long_action(0x96, b'\0_root\0') +
+            avm1_long_action(0x96, bytes([7]) + struct.pack('<i', property_index)) +
+            avm1_long_action(0x96, b'\0' + variable_name + b'\0') +
+            bytes([0x1c, 0x14, 0x23]))
+edit_text_initial_actions = (
+    edit_text_initial_length_to_property(b'naam', 0) + bytes([0]))
+edit_text_empty_actions = (
+    avm1_long_action(0x96, b'\0naam\0') +
+    avm1_long_action(0x96, b'\0\0') + bytes([0x1d]) +
+    edit_text_initial_length_to_property(b'naam', 1) + bytes([0]))
+edit_text_initial_demo = (tag(9, bytes([24, 34, 52])) +
+                          tag(37, u16(40) + rect(0, 1000, 0, 400) + u16(0x0080) +
+                              b'naam\0mmmmmmmmmm\0') +
+                          tag(26, bytes([6]) + u16(1) + u16(40) + matrix(2000, 2000)) +
+                          tag(12, edit_text_initial_actions) + tag(1) +
+                          tag(12, edit_text_empty_actions) + tag(1))
+(out/'edit-text-initial-variable-demo.swf').write_bytes(
+    swf(movie(edit_text_initial_demo, 2)))
 edit_text_fit_actions = (
     avm1_long_action(0x96, b'\0time\0') +
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 119)) +

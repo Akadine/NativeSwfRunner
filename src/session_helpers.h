@@ -272,42 +272,6 @@ inline bool restoreCompilationPlan(const QJsonObject &plan, std::vector<Abc> &fi
     }
     return true;
 }
-inline std::optional<AvmValue> resolveAvm1EditTextVariable(
-    const AvmObjectPtr &scope, const AvmObjectPtr &root, QString variableName) {
-    variableName.replace('/', '.');
-    const auto parts = variableName.split('.', Qt::SkipEmptyParts);
-    if (parts.isEmpty())
-        return {};
-
-    AvmValue value;
-    qsizetype nextPart = 1;
-    if (parts.front() == QStringLiteral("_root") ||
-        parts.front() == QStringLiteral("_level0")) {
-        if (!root)
-            return {};
-        value = root;
-    } else if (parts.front() == QStringLiteral("this")) {
-        if (!scope)
-            return {};
-        value = scope;
-    } else {
-        auto target = scope;
-        if (!target || !target->contains(parts.front()))
-            target = root;
-        if (!target || !target->contains(parts.front()))
-            return {};
-        value = target->get(parts.front());
-    }
-
-    for (; nextPart < parts.size(); ++nextPart) {
-        const auto object = std::get_if<AvmObjectPtr>(&value);
-        if (!object || !*object || !(*object)->contains(parts[nextPart]))
-            return {};
-        value = (*object)->get(parts[nextPart]);
-    }
-    return value;
-}
-
 /** Convert an AVM1 value for display in a bound EditText field. */
 inline QString avm1EditTextString(const AvmValue &value) {
     if (std::holds_alternative<std::monostate>(value))

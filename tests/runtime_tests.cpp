@@ -8762,6 +8762,16 @@ int main(int argc, char **argv) {
               "DefineEditText VariableName did not bind to its AVM1 timeline variable");
         check(boundEditTextGlyphPixels >= 4,
               "AVM1 variable value was not rendered into its bound EditText field");
+        s.open(dir + "/edit-text-initial-variable-demo.swf");
+        const auto initialEditTextRootState = s.debugScalarState();
+        s.advance(1.01 / (s.movie->swf.fps * s.speed));
+        const auto emptiedEditTextRootState = s.debugScalarState();
+        check(s.movie->editableTextInitialValues.value(40) == "mmmmmmmmmm" &&
+                  initialEditTextRootState.value(QStringLiteral("avm1.clip._root.x")).toDouble() ==
+                      10. &&
+                  emptiedEditTextRootState.value(QStringLiteral("avm1.clip._root.y")).toDouble() ==
+                      0.,
+              "DefineEditText InitialText did not seed an absent AVM1 variable at instantiation");
         s.open(dir + "/edit-text-fit-variable-demo.swf");
         const auto fittedEditTextImage = s.renderFrame({650, 550});
         int fittedFinalDigitPixels = 0;

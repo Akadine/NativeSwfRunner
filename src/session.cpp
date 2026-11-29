@@ -1257,7 +1257,175 @@ AvmValue Session::avm1GlobalProperty(const QString &name) const {
     return avm1Globals.value(name, AvmValue(std::monostate{}));
 }
 
-/** Resolve a DefineEditText variable relative to its owning timeline. */
+AvmObjectPtr Session::resolveAvm1TargetObject(const AvmValue &target,
+                                              const AvmObjectPtr &contextTarget) {
+    if (const auto object = std::get_if<AvmObjectPtr>(&target); object && *object)
+        return *object == avm1Root || (*object)->contains("__timelineOwner") ||
+                       avmTruthy((*object)->get("__timelineDynamicClone"))
+                   ? *object
+                   : AvmObjectPtr{};
+    auto path = avmString(target).trimmed();
+    if (path.isEmpty())
+        return contextTarget;
+    const bool slashPath = path.contains(QLatin1Char('/'));
+    const bool absolute = path.startsWith(QLatin1Char('/'));
+    QStringList pathParts = path.split(slashPath ? QLatin1Char('/') : QLatin1Char('.'),
+                                       Qt::KeepEmptyParts);
+
+    auto current = absolute ? avm1Root : contextTarget ? contextTarget : avm1Root;
+    const auto parentTarget = [this](const AvmObjectPtr &object) {
+        if (!object || object == avm1Root)
+            return AvmObjectPtr{};
+        const auto parentKey = avmString(object->get("__timelineParentInstanceKey"));
+        if (parentKey.isEmpty() || parentKey == QStringLiteral("root"))
+            return avm1Root;
+        return avm1TimelineInstances.value(parentKey);
+    };
+    const bool legacyCaseInsensitiveTargets = movie && movie->swf.version <= 6;
+    const auto descend = [&current, legacyCaseInsensitiveTargets](const QString &name) {
+        if (!current)
+            return false;
+        const auto value = current->get(name);
+        const auto object = std::get_if<AvmObjectPtr>(&value);
+        if (object && *object) {
+            current = *object;
+            return true;
+        }
+        // A timeline instance can be active in the display list while its
+        // named property alias is temporarily absent during frame rebinding.
+        // AVM1 target paths resolve through the display list, so consult the
+        // active placed children before failing the path.
+        for (size_t i = 0; i < current->childCount(); ++i) {
+            const auto child = current->childAt(i);
+            if (!child)
+                continue;
+            const auto placedName = avmString(child->get("__timelineInstanceName"));
+            const auto handleName = avmString(child->get("__timelineInstanceHandle"));
+            if (avmTruthy(child->get("__timelinePlaced")) &&
+                (placedName == name || handleName == name ||
+                 (legacyCaseInsensitiveTargets &&
+                  (placedName.compare(name, Qt::CaseInsensitive) == 0 ||
+                   handleName.compare(name, Qt::CaseInsensitive) == 0)))) {
+                current = child;
+                return true;
+            }
+        }
+        return false;
+    };
+    bool firstComponent = true;
+    qsizetype firstPathPart = 0;
+    while (firstPathPart < pathParts.size() && pathParts[firstPathPart].isEmpty())
+        ++firstPathPart;
+    static const QRegularExpression globalLevel(
+        QStringLiteral("^_level([0-9]+)$"),
+        QRegularExpression::CaseInsensitiveOption);
+    if (firstPathPart < pathParts.size()) {
+        const auto match = globalLevel.match(pathParts[firstPathPart]);
+        bool levelOk = false;
+        const auto levelId = match.hasMatch() ? match.captured(1).toInt(&levelOk) : -1;
+        if (levelOk) {
+            Session *host = this;
+            while (host->avm1ParentSession)
+                host = host->avm1ParentSession;
+            if (levelId == 0) {
+                current = host->avm1Root;
+            } else {
+                const auto level = host->avm1LoadedLevels.constFind(levelId);
+                if (level == host->avm1LoadedLevels.cend() || !level->session) {
+                    current = {};
+                    return {};
+                }
+                current = level->session->avm1Root;
+            }
+            pathParts.removeAt(firstPathPart);
+            firstComponent = false;
+        }
+    }
+    for (const auto &part : pathParts) {
+        if (part.isEmpty() || part == QStringLiteral("."))
+            continue;
+        if (part == QStringLiteral("..")) {
+            current = parentTarget(current);
+            if (!current)
+                return AvmObjectPtr{};
+            firstComponent = false;
+            continue;
+        }
+        if (firstComponent && (part == QStringLiteral("_root") ||
+                               part == QStringLiteral("_level0"))) {
+            current = avm1Root;
+            firstComponent = false;
+            continue;
+        }
+        firstComponent = false;
+        auto dottedPath = part;
+        dottedPath.replace(QLatin1Char(':'), QLatin1Char('.'));
+        const auto dottedNames = dottedPath.split(QLatin1Char('.'), Qt::SkipEmptyParts);
+        for (const auto &name : dottedNames) {
+            if (name == QStringLiteral("_root") || name == QStringLiteral("_level0")) {
+                current = avm1Root;
+                continue;
+            }
+            if (!descend(name))
+                return AvmObjectPtr{};
+        }
+    }
+    return current == avm1Root ||
+                   (current && (current->contains("__timelineOwner") ||
+                                avmTruthy(current->get("__timelineDynamicClone"))))
+               ? current
+               : AvmObjectPtr{};
+}
+
+QPair<AvmObjectPtr, QString> Session::resolveAvm1TextFieldBinding(
+    const AvmObjectPtr &scope, const QString &variableName) {
+    if (!scope || variableName.isEmpty())
+        return {};
+    // The reference's AVM1 variable-path binding splits at the right-most
+    // ':' or '.', resolving the left side as a MovieClip target path. A bare
+    // name binds to the display object that owns the text field.
+    const auto separator = std::max(variableName.lastIndexOf(QLatin1Char(':')),
+                                    variableName.lastIndexOf(QLatin1Char('.')));
+    if (separator < 0)
+        return {scope, variableName};
+    if (separator == 0)
+        return {};
+    const auto property = variableName.mid(separator + 1);
+    if (property.isEmpty())
+        return {};
+    const auto target = resolveAvm1TargetObject(variableName.left(separator), scope);
+    if (!target)
+        return {};
+    return {target, property};
+}
+
+void Session::initializeAvm1EditTextVariable(const AvmObjectPtr &scope,
+                                             uint16_t characterId) {
+    if (!movie || !scope)
+        return;
+    const auto variable = movie->editableTextVariables.constFind(characterId);
+    const auto initial = movie->editableTextInitialValues.constFind(characterId);
+    if (variable == movie->editableTextVariables.cend() ||
+        initial == movie->editableTextInitialValues.cend() || initial->isEmpty())
+        return;
+    const auto binding = resolveAvm1TextFieldBinding(scope, *variable);
+    if (!binding.first || binding.second.isEmpty())
+        return;
+    const bool rootBinding = binding.first == avm1Root;
+    // A value already set by a script (or a previous instance) wins. The
+    // reference overwrites the field's text from that value instead of
+    // re-seeding the authored InitialText.
+    if (binding.first->contains(binding.second) ||
+        (rootBinding && avm1Globals.contains(binding.second)))
+        return;
+    binding.first->set(binding.second, *initial);
+    if (rootBinding)
+        avm1Globals.insert(binding.second, *initial);
+    if (qEnvironmentVariableIsSet("NSR_TRACE_TEXT"))
+        Logger::global().scoped("avm1.editText").debug(
+            "initialized variable=" + variable->toStdString() + " initial=" +
+            initial->toStdString());
+}
 
 QByteArray Session::debugStateDigest() const {
     QCryptographicHash hash(QCryptographicHash::Sha256);
@@ -2319,6 +2487,11 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                    double(++avm1ClipExecutionSequence));
                     child->set("__timelinePlaced", true);
                     child->set("__timelinePlacementBirth", double(placement.birth));
+                    // Binding a DefineEditText variable happens at instantiation in
+                    // the reference player: seed an absent variable from the
+                    // definition's InitialText before any frame script can read it.
+                    if (!wasPlaced)
+                        initializeAvm1EditTextVariable(parent, id);
                     // Seeked-placement entry variant (leo56 step-1 opcode 34): an ancestor
                     // authored seek re-enters a clip's frame and this placement pass re-places
                     // the clip's children INSIDE the running action sequence. The reference
@@ -2483,8 +2656,15 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     TimelineRenderOverride renderOverride;
                     if (movie->editableTextVariables.contains(id)) {
                         const auto variableName = movie->editableTextVariables.value(id);
-                        const auto variable = resolveAvm1EditTextVariable(
-                            parent, rootObject, variableName);
+                        const auto binding = resolveAvm1TextFieldBinding(parent, variableName);
+                        std::optional<AvmValue> variable;
+                        if (binding.first && !binding.second.isEmpty()) {
+                            if (binding.first->contains(binding.second))
+                                variable = binding.first->get(binding.second);
+                            else if (binding.first == rootObject &&
+                                     avm1Globals.contains(binding.second))
+                                variable = avm1Globals.value(binding.second);
+                        }
                         if (variable) {
                             renderOverride.text = avm1EditTextString(*variable);
                             if (qEnvironmentVariableIsSet("NSR_TRACE_TEXT"))
