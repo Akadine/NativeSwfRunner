@@ -517,6 +517,38 @@ int main(int argc, char **argv) {
                       replaySession.replayQueue.front().second.x == 249.01171875 &&
                       replaySession.replayQueue.front().second.y == 223.8984375,
                   "Input replay truncated fractional pointer coordinates");
+
+            // Input routes use the monotonic simulation frame, not the root playhead,
+            // so a click on the same reference frame replays identically on both engines.
+            const auto timedReplayPath = libraryRoot.path() + "/timed-input.jsonl";
+            QFile timedReplay(timedReplayPath);
+            check(timedReplay.open(QIODevice::WriteOnly | QIODevice::Text),
+                  "Could not write timed input replay fixture");
+            timedReplay.write("{\"frame\":2,\"event\":\"key:X\",\"x\":0,\"y\":0,"
+                              "\"pressed\":true}\n");
+            timedReplay.write("{\"frame\":3,\"event\":\"key:Y\",\"x\":0,\"y\":0,"
+                              "\"pressed\":true}\n");
+            timedReplay.close();
+            nsr::Session replayTimingSession;
+            replayTimingSession.open(dir + "/square-C.swf");
+            replayTimingSession.pause(nsr::PauseReason::Game);
+            replayTimingSession.simulationFrameSequence = 2;
+            replayTimingSession.loadInputReplay(timedReplayPath);
+            replayTimingSession.advance(0.);
+            check(replayTimingSession.replayQueue.size() == 1 &&
+                      replayTimingSession.replayQueue.front().first == 3,
+                  "Input replay did not fire on its recorded simulation frame");
+
+            const auto recordPath = libraryRoot.path() + "/input-record.jsonl";
+            qputenv("NSR_RECORD_INPUT", recordPath.toUtf8());
+            nsr::Session recordSession;
+            recordSession.open(dir + "/square-C.swf");
+            recordSession.simulationFrameSequence = 7;
+            recordSession.enqueueInput({"key:A", 0, 0, true});
+            qunsetenv("NSR_RECORD_INPUT");
+            const auto recorded = QJsonDocument::fromJson(bytes(recordPath)).object();
+            check(recorded.value("frame").toDouble() == 7.,
+                  "Input recorder did not use the monotonic simulation frame");
         }
         {
             QStringList records;
@@ -5818,7 +5850,7 @@ int main(int argc, char **argv) {
         s.open(dir + "/avm1-main-scene-demo.swf");
         const auto avm1Answer = s.avm1GlobalProperty("answer");
         check(s.playable && s.paused && s.pauseReason == nsr::PauseReason::Game && s.tick == 2 &&
-                  s.movie->frameForLabel("remember") == std::optional<uint64_t>(3) &&
+                  s.movie->frameForLabel("remember") == std::optional<uint64_t>(4) &&
                   std::get_if<double>(&avm1Answer) && std::get<double>(avm1Answer) == 3.,
               "AVM1 loader did not evaluate CallFunction/ConstantPool or resolve Main scene entry");
         s.open(dir + "/avm1-navigation-entry-demo.swf");
@@ -9392,9 +9424,11 @@ int main(int argc, char **argv) {
         check(s.playable && s.movie->frameLabels.value(0) == "intro" &&
                   s.movie->frameLabels.value(1) == "play",
               "Frame-label demo labels were not parsed");
-        check(s.movie->frameForLabel("intro") == 0 && s.movie->frameForLabel("play") == 1 &&
+        check(s.movie->frameForLabel("intro") == 1 && s.movie->frameForLabel("play") == 2 &&
+                  s.movie->frameIndexForLabel("intro") == 0 &&
+                  s.movie->frameIndexForLabel("play") == 1 &&
                   !s.movie->frameForLabel("missing"),
-              "Frame-label lookup behavior was incorrect");
+              "Frame-label lookup did not return one-based frame numbers");
         check(!s.movie->frameAnchors.contains(0) && s.movie->frameAnchors.contains(1),
               "Frame-label anchor flag was not preserved");
         check(s.gotoLabel("play") && s.tick == 1 && s.paused,
@@ -9404,11 +9438,11 @@ int main(int argc, char **argv) {
         check(!s.gotoLabel("missing"), "Unknown frame label was accepted");
         s.open(dir + "/avm1-case-insensitive-label-demo.swf");
         check(s.playable && s.movie->frameLabels.value(0) == "Start" &&
-                  s.movie->frameForLabel("start") == 0,
+                  s.movie->frameForLabel("start") == 1,
               "AVM1 frame-label lookup was not ASCII case-insensitive");
         s.open(dir + "/label-edge-demo.swf");
         check(s.playable && s.movie->frameLabels.value(1) == "ümlaut" &&
-                  s.movie->frameForLabel("same") == 0 && s.movie->frameForLabel("ümlaut") == 1,
+                  s.movie->frameForLabel("same") == 1 && s.movie->frameForLabel("ümlaut") == 2,
               "Duplicate or UTF-8 frame labels were not resolved deterministically");
         s.pause();
         s.save(tmp.path() + "/label-state.nsstate");
@@ -9426,8 +9460,9 @@ int main(int argc, char **argv) {
                   s.movie->sprites[50].labels.value(1) == "child-end" &&
                   s.movie->sprites[50].anchors.contains(1),
               "Nested sprite frame labels were not preserved");
-        check(s.movie->sprites[50].frameForLabel("child-start") == 0 &&
-                  s.movie->sprites[50].frameForLabel("child-end") == 1 &&
+        check(s.movie->sprites[50].frameForLabel("child-start") == 1 &&
+                  s.movie->sprites[50].frameForLabel("child-end") == 2 &&
+                  s.movie->sprites[50].frameIndexForLabel("child-start") == 0 &&
                   !s.movie->sprites[50].frameForLabel("missing"),
               "Nested sprite frame-label lookup was incorrect");
         s.open(dir + "/sprite-background-demo.swf");

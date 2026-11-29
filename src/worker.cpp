@@ -269,6 +269,7 @@ int runWorker(int argc, char **argv, bool compileNative) {
                     reply(out, {{"type", "error"}, {"message", "unknown frame label"}});
                 else
                     reply(out, {{"type", "navigated"}, {"tick", QString::number(session.tick)},
+                                {"frame", QString::number(session.tick + 1)},
                                 {"paused", session.paused}});
                 continue;
             }

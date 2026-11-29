@@ -34,12 +34,14 @@
 #include "session_helpers.h"
 namespace nsr {
 
-/** Append one recorded input line. The session tick is the canonical timing — a
-    tick-based route cannot desync when the PC lags, unlike a wall-clock route. */
+/** Append one recorded input line. The monotonic simulation-frame count is the
+    canonical timing: it matches the reference player's `frames_advanced_total`,
+    keeps a route stable when the PC lags, and does not collapse when the root
+    playhead is stopped or looping. */
 void Session::appendInputRecord(const InputEvent &event) {
     if (inputRecordPath.isEmpty())
         return;
-    const QJsonObject line{{"frame", double(tick)},
+    const QJsonObject line{{"frame", double(simulationFrameSequence)},
                            {"event", event.type},
                            {"x", event.x},
                            {"y", event.y},
@@ -88,9 +90,9 @@ void Session::loadInputReplay(const QString &path) {
         "input replay loaded " + std::to_string(replayQueue.size()) + " events");
 }
 
-/** Move recorded events due at the current tick into the frame's input batch. */
+/** Move recorded events due at the current simulation frame into the frame's input batch. */
 void Session::drainReplayQueue() {
-    while (!replayQueue.empty() && replayQueue.front().first <= tick) {
+    while (!replayQueue.empty() && replayQueue.front().first <= simulationFrameSequence) {
         auto event = replayQueue.front().second;
         replayQueue.pop_front();
         if (input.size() >= 1024)
@@ -697,7 +699,7 @@ void Session::advance(double seconds) {
 bool Session::gotoLabel(const QString &label, bool play) {
     if (!movie)
         return false;
-    const auto frame = movie->frameForLabel(label);
+    const auto frame = movie->frameIndexForLabel(label);
     if (!frame)
         return false;
     tick = *frame;

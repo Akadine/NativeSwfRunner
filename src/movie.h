@@ -253,6 +253,10 @@ struct Timeline {
     QSet<uint64_t> anchors;
     QMap<uint64_t, QVector<QByteArray>> frameScripts;
     std::optional<uint16_t> streamSoundIndex;
+    /** @return Zero-based frame index for a label, used by timeline indexing. */
+    std::optional<uint64_t> frameIndexForLabel(const QString &label,
+                                               bool caseInsensitive = false) const;
+    /** @return One-based frame number for a label, matching AVM1 `_currentframe` and Ruffle. */
     std::optional<uint64_t> frameForLabel(const QString &label,
                                           bool caseInsensitive = false) const;
 };
@@ -517,6 +521,9 @@ struct Movie {
     bool characterContains(uint16_t id, uint64_t tick, QPointF point,
                           unsigned recursion = 0) const;
     QVector<QByteArray> frameScriptsAt(uint64_t frame) const;
+    /** @return Zero-based frame index for a label, used by timeline indexing. */
+    std::optional<uint64_t> frameIndexForLabel(const QString &label) const;
+    /** @return One-based frame number for a label, matching AVM1 `_currentframe` and Ruffle. */
     std::optional<uint64_t> frameForLabel(const QString &label) const;
     void drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recursion = 0,
                        QVector3D colorMul = {1, 1, 1}, QVector3D colorAdd = {0, 0, 0},

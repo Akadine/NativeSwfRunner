@@ -7224,7 +7224,7 @@ bool Avm2Interpreter::executeNestedFrameScripts(size_t index, uint64_t frame) co
                                         return false;
                                     if (!label->isEmpty()) {
                                         if (const auto destination =
-                                                nestedMovies[int(index)]->frameForLabel(
+                                                nestedMovies[int(index)]->frameIndexForLabel(
                                                     *label)) {
                                             frame = *destination;
                                             logger.debug(
@@ -7409,7 +7409,8 @@ bool Avm2Interpreter::executeNestedFrameScripts(size_t index, uint64_t frame) co
                     const auto label = QString::fromUtf8(record.payload.constData(),
                                                           labelEnd < 0 ? record.payload.size() : labelEnd);
                     if (!label.isEmpty()) {
-                        if (const auto destination = nestedMovies[int(index)]->frameForLabel(label)) {
+                        if (const auto destination =
+                                nestedMovies[int(index)]->frameIndexForLabel(label)) {
                             frame = *destination;
                             logger.debug("nested gotoLabel resolved: " + label.toStdString());
                         } else {

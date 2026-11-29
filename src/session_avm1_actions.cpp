@@ -368,7 +368,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                 // Older SWFs can omit DefineSceneAndFrameLabelData while still
                 // addressing their authored main scene. Squirrel1's first
                 // named control label follows the Main menu by one frame.
-                const auto remembered = movie->frameForLabel(QStringLiteral("remember"));
+                const auto remembered = movie->frameIndexForLabel(QStringLiteral("remember"));
                 if (remembered && *remembered > 0)
                     destination = *remembered - 1;
                 if (destination)
@@ -376,7 +376,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                         "resolved implicit Main scene to frame before remember label");
             }
             if (!destination)
-                destination = movie->frameForLabel(*label);
+                destination = movie->frameIndexForLabel(*label);
         } else {
             const auto frame = int64_t(std::trunc(avmNumber(frameValue)));
             if (frame > 0)
@@ -496,7 +496,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             auto &loaded = *targetSession;
             std::optional<uint64_t> destination;
             if (const auto label = std::get_if<QString>(&frameValue)) {
-                destination = loaded.movie->frameForLabel(*label);
+                destination = loaded.movie->frameIndexForLabel(*label);
             } else {
                 const auto frame = int64_t(std::trunc(avmNumber(frameValue)));
                 if (frame > 0)
@@ -573,7 +573,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         std::optional<uint64_t> destination;
         bool destinationClamped = false;
         if (const auto label = std::get_if<QString>(&frameValue)) {
-            destination = sprite->frameForLabel(
+            destination = sprite->frameIndexForLabel(
                 *label, !targetSession->movie->actionScript3);
         } else {
             const auto frame = int64_t(std::trunc(avmNumber(frameValue)));

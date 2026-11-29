@@ -165,7 +165,7 @@ trace also logs `worker.protocol` tick/render dispatch and frame-reply parsing p
 canvas presentations; that separates a stopped playhead from a stalled GUI frame path.
 
 Switches: `NSR_TRACE_INPUT`, `NSR_TRACE_BUTTON_SCAN`, `NSR_PROBE_BUTTON_GRID`,
-`NSR_RECORD_INPUT` (append one JSON line per input event with the session tick),
+`NSR_RECORD_INPUT` (append one JSON line per input event with the monotonic simulation frame, matching Ruffle's `RUFFLE_TRACE_INPUT_LOG` frame),
 `NSR_REPLAY_INPUT` (re-fire a recorded route at its recorded ticks; the worker
 `replay` command loads the same file on demand),
 `NSR_TRACE_TIMELINE`, `NSR_TRACE_TIMELINE_LEO`, `NSR_TRACE_TIMELINE_RABBIT`,

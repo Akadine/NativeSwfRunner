@@ -834,6 +834,9 @@ QImage Movie::render(uint64_t tick, QSize size, int asset,
     }
     return image;
 }
+std::optional<uint64_t> Movie::frameIndexForLabel(const QString &label) const {
+    return timeline.frameIndexForLabel(label, !actionScript3);
+}
 std::optional<uint64_t> Movie::frameForLabel(const QString &label) const {
     return timeline.frameForLabel(label, !actionScript3);
 }
@@ -858,8 +861,8 @@ QVector<QByteArray> Movie::frameScriptsAt(uint64_t frame) const {
     collect(timeline, frame);
     return scriptsAt;
 }
-std::optional<uint64_t> Timeline::frameForLabel(const QString &label,
-                                                bool caseInsensitive) const {
+std::optional<uint64_t> Timeline::frameIndexForLabel(const QString &label,
+                                                     bool caseInsensitive) const {
     if (label.isEmpty())
         return std::nullopt;
     for (auto it = labels.cbegin(); it != labels.cend(); ++it)
@@ -867,6 +870,13 @@ std::optional<uint64_t> Timeline::frameForLabel(const QString &label,
                             : it.value() == label)
             return it.key();
     return std::nullopt;
+}
+std::optional<uint64_t> Timeline::frameForLabel(const QString &label,
+                                                bool caseInsensitive) const {
+    const auto index = frameIndexForLabel(label, caseInsensitive);
+    if (!index)
+        return std::nullopt;
+    return *index + 1;
 }
 QString Movie::summary() const {
     size_t methods = 0;
