@@ -10,6 +10,17 @@
 
 namespace nsr {
 
+/**
+ * Emit a worker-protocol transition to the opt-in input trace.
+ * @param message Human-readable description of the protocol event.
+ * @remarks GUI-side frame delivery is otherwise invisible in the worker log,
+ *          which made a stalled render look identical to a stopped playhead.
+ */
+static void traceProtocol(const QString &message) {
+    if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+        Logger::global().scoped("worker.protocol").debug(message.toStdString());
+}
+
 WorkerClient::WorkerClient() {
     QObject::connect(&process, &QProcess::readyReadStandardError, [this] {
         drainStandardError();
@@ -24,6 +35,7 @@ WorkerClient::WorkerClient() {
                 bool ok = false;
                 const auto length = pending.mid(7, newline - 7).toLongLong(&ok);
                 if (!ok || length < 0 || length > 64 * 1024 * 1024) {
+                    traceProtocol(QStringLiteral("invalid frame marker; clearing pending"));
                     pending.clear();
                     return;
                 }
@@ -32,6 +44,10 @@ WorkerClient::WorkerClient() {
                 const auto image = QImage::fromData(pending.mid(newline + 1, length), "PNG");
                 pending.remove(0, newline + 1 + length);
                 renderInFlight = false;
+                traceProtocol(QStringLiteral("frame bytes=%1 decoded=%2 tick=%3")
+                                  .arg(length)
+                                  .arg(image.isNull() ? 0 : 1)
+                                  .arg(pendingTick));
                 if (!image.isNull() && frameHandler)
                     frameHandler(image, pendingTick);
                 continue;
@@ -71,6 +87,12 @@ WorkerClient::WorkerClient() {
                     lastSimulationFrameSequence = simulationFrames;
                 }
                 tickInFlight = false;
+                traceProtocol(QStringLiteral("advanced tick=%1 simulation=%2 paused=%3 "
+                                             "renderPending=%4")
+                                  .arg(pendingTick)
+                                  .arg(ok ? simulationFrames : 0)
+                                  .arg(object["paused"].toBool() ? 1 : 0)
+                                  .arg(renderAfterSimulationStep ? 1 : 0));
                 if (statusHandler)
                     statusHandler(QStringLiteral("advanced:%1:%2")
                                       .arg(pendingTick)
@@ -84,6 +106,9 @@ WorkerClient::WorkerClient() {
                     object["simulationFrameSequence"].toString().toULongLong(&ok);
                 if (!ok)
                     lastSimulationFrameSequence = 0;
+                traceProtocol(QStringLiteral("frame-reply tick=%1 simulation=%2")
+                                  .arg(pendingTick)
+                                  .arg(ok ? lastSimulationFrameSequence : 0));
             } else if (type == "sound" && soundHandler) {
                 soundHandler(object);
             } else if (statusHandler)
@@ -208,13 +233,23 @@ bool WorkerClient::dispatchIfIdle() {
         renderAfterSimulationStep = false;
         renderRequested = false;
         tickInFlight = true;
+        traceProtocol(QStringLiteral("send tick seconds=%1 pending=%2 speed=%3 frameRate=%4")
+                          .arg(step, 0, 'f', 6)
+                          .arg(pendingTickSeconds, 0, 'f', 6)
+                          .arg(pendingTickSpeed, 0, 'f', 3)
+                          .arg(pendingTickFrameRate, 0, 'f', 3));
         send({{"command", "tick"}, {"seconds", step}, {"speed", pendingTickSpeed}});
         return false;
     }
     if (renderAfterSimulationStep || renderRequested) {
+        const auto afterSimulation = renderAfterSimulationStep;
+        const auto requested = renderRequested;
         renderRequested = false;
         renderAfterSimulationStep = false;
         renderInFlight = true;
+        traceProtocol(QStringLiteral("send render afterSimulation=%1 requested=%2")
+                          .arg(afterSimulation ? 1 : 0)
+                          .arg(requested ? 1 : 0));
         send({{"command", "render"}});
         return true;
     }

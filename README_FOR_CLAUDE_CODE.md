@@ -157,7 +157,9 @@ assertions).
 `NSR_LOG_LEVEL=debug` lowers the logger floor; the worker and `--debug-frames`/`--benchmark` modes
 route scoped records to stderr. Scopes worth grepping: `avm1.display`, `avm1.timeline`,
 `session.timeline`, `movie.timeline`, `movie.text`, `movie.shape`, `movie.morph`, `movie.button`,
-`worker.timing`, `avm1.target`.
+`worker.timing`, `worker.protocol`, `worker.frames`, `avm1.target`. With `NSR_TRACE_INPUT`, the GUI
+trace also logs `worker.protocol` tick/render dispatch and frame-reply parsing plus `worker.frames`
+canvas presentations; that separates a stopped playhead from a stalled GUI frame path.
 
 Switches: `NSR_TRACE_INPUT`, `NSR_TRACE_BUTTON_SCAN`, `NSR_PROBE_BUTTON_GRID`,
 `NSR_RECORD_INPUT` (append one JSON line per input event with the session tick),

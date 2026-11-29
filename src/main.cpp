@@ -1109,6 +1109,14 @@ class Window : public QMainWindow {
                     workerFrame = frame;
                     workerFrameReady = true;
                     session.tick = tick;
+                    if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+                        Logger::global()
+                            .scoped("worker.frames")
+                            .debug(QStringLiteral("present tick=%1 size=%2x%3")
+                                       .arg(tick)
+                                       .arg(frame.width())
+                                       .arg(frame.height())
+                                       .toStdString());
                     refresh();
                 },
                 [this](const QString &status) {
