@@ -42,6 +42,8 @@ struct SessionExecutionMetrics {
     uint64_t subtreeTimelineRefreshNanoseconds = 0;
     uint64_t rootNavigationRefreshNanoseconds = 0;
     uint64_t rootNavigationRefreshCalls = 0;
+    /** Count gotos whose equivalent authored frames skipped display-list rebinding. */
+    uint64_t timelineBindSkips = 0;
     /** Per-opcode costs are collected only with NSR_PROFILE_AVM1_OPCODE_COSTS. */
     std::array<uint64_t, 256> avm1OpcodeNanoseconds{};
     std::array<uint64_t, 256> avm1OpcodeSamples{};
@@ -187,6 +189,11 @@ class Session {
     /// at instantiation, without overwriting a value already set by a script.
     void initializeAvm1EditTextVariable(const AvmObjectPtr &scope, uint16_t characterId);
     void updateAvm1DraggedObject();
+    /// Whether a goto between two timeline positions can keep its bound display list.
+    /// Equivalent placements still move the playhead and queue the destination frame
+    /// script; only the recursive bind is skipped.
+    bool timelineGotoBindEquivalent(const Timeline &timeline, uint64_t fromFrame,
+                                    uint64_t toFrame) const;
     void refreshBoundTimeline(uint64_t frame, bool executeFrameScripts = true,
                               const AvmObjectPtr &onlySubtree = {},
                               bool advanceChildren = true,

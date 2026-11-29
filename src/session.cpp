@@ -1867,6 +1867,30 @@ static bool timelineClipReachableFromRoot(const AvmObjectPtr &clip, const AvmObj
     return current == root;
 }
 
+/**
+ * @brief Decide whether a timeline seek can reuse its bound display list.
+ *
+ * Equivalent authored frames install the same placements, so rebuilding their display
+ * list cannot change the visible tree. Variable-bound text is excluded because its
+ * rendered string lives in the bind-time override and can change between frames; clip
+ * actions and removal history are excluded by `timelineFramesBindEquivalent` itself.
+ */
+bool Session::timelineGotoBindEquivalent(const Timeline &timeline, uint64_t fromFrame,
+                                         uint64_t toFrame) const {
+    if (!movie || fromFrame == toFrame ||
+        qEnvironmentVariableIsSet("NSR_DISABLE_TIMELINE_BIND_SKIP") ||
+        !timelineFramesBindEquivalent(timeline, size_t(fromFrame), size_t(toFrame)))
+        return false;
+    const auto hasDynamicText = [this](const Frame &frame) {
+        for (auto it = frame.cbegin(); it != frame.cend(); ++it)
+            if (movie->editableTextVariables.contains(it.value().id))
+                return true;
+        return false;
+    };
+    return !hasDynamicText(timeline.frames[size_t(fromFrame)]) &&
+           !hasDynamicText(timeline.frames[size_t(toFrame)]);
+}
+
 void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                    const AvmObjectPtr &onlySubtree, bool advanceChildren,
                                    bool queueFrameScripts) {

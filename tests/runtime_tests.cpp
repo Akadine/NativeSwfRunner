@@ -6790,6 +6790,33 @@ int main(int argc, char **argv) {
                   frameGotoChild && nsr::avmNumber(frameGotoChildFrame) == 1. &&
                   !nsr::avmTruthy(frameGotoChild->get("playing")),
               "A frame-script goto ran a newly placed child's entry before the script's Play");
+        // Gotos between frames with identical placements still run the destination
+        // DoAction (the digit-encoded x) but leave the unchanged child at its own
+        // frame 1 with a single y increment. The skip metric proves the equivalent
+        // bind was actually reused instead of silently rebuilding the display list.
+        nsr::Session equivalentSession;
+        equivalentSession.setExecutionMetricsEnabled(true);
+        equivalentSession.open(dir + "/avm1-equivalent-frame-goto-demo.swf");
+        equivalentSession.advance(0.034);
+        const auto equivalentRootValue = equivalentSession.avm1GlobalProperty("_root");
+        const auto equivalentRoot = std::get_if<nsr::AvmObjectPtr>(&equivalentRootValue);
+        const auto equivalentParentValue = equivalentRoot
+                                               ? (*equivalentRoot)->get("p")
+                                               : nsr::AvmValue(std::monostate{});
+        const auto equivalentParent = std::get_if<nsr::AvmObjectPtr>(&equivalentParentValue);
+        const auto equivalentChildValue = equivalentParent
+                                              ? (*equivalentParent)->get("d")
+                                              : nsr::AvmValue(std::monostate{});
+        const auto equivalentChild = std::get_if<nsr::AvmObjectPtr>(&equivalentChildValue);
+        check(equivalentSession.playable && equivalentRoot && equivalentParent &&
+                  equivalentChild && nsr::avmNumber((*equivalentRoot)->get("x")) == 1232. &&
+                  nsr::avmNumber((*equivalentRoot)->get("y")) == 1. &&
+                  nsr::avmNumber((*equivalentParent)->get("currentFrame")) == 2. &&
+                  !nsr::avmTruthy((*equivalentParent)->get("playing")) &&
+                  nsr::avmNumber((*equivalentChild)->get("currentFrame")) == 1. &&
+                  !nsr::avmTruthy((*equivalentChild)->get("playing")) &&
+                  equivalentSession.metrics.timelineBindSkips > 0,
+              "An equivalent-frame goto changed frame-entry or child-playhead semantics");
         // One regular clip-frame DoAction can place a child and seek a sibling with
         // NextFrame and its own child with GotoFrame. The entries must execute in
         // that order (1, 2, 3) after the seeking script's Stop; treating NextFrame as

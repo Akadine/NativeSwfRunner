@@ -136,6 +136,14 @@ EXPECT = {
              ('=', 'avm1.clip._root.p.c.g.currentFrame', 1.0),
              ('bool', 'avm1.clip._root.p.c.g.playing', False)]),
     ],
+    'avm1-equivalent-frame-goto-demo.swf': [
+        (0, [('=', 'avm1.clip._root.x', 1232.0),
+             ('=', 'avm1.clip._root.y', 1.0),
+             ('=', 'avm1.clip._root.p.currentFrame', 2.0),
+             ('bool', 'avm1.clip._root.p.playing', False),
+             ('=', 'avm1.clip._root.p.d.currentFrame', 1.0),
+             ('bool', 'avm1.clip._root.p.d.playing', False)]),
+    ],
     'avm1-string-coercion-swf4-demo.swf': [
         (0, [('=', 'avm1.clip._root.x', 1.),
              ('=', 'avm1.clip._root.y', 0.),

@@ -256,6 +256,64 @@ struct Timeline {
     std::optional<uint64_t> frameForLabel(const QString &label,
                                           bool caseInsensitive = false) const;
 };
+
+/**
+ * Compare two authored frames for display-list rebinding equivalence.
+ * @param left First frame.
+ * @param right Second frame.
+ * @return Whether both frames install the same active placements with the same authored state.
+ * @remarks A goto between equivalent frames still changes the playhead and queues the destination
+ *          frame's DoAction, but rebuilding the display list cannot change what is shown. Frames
+ *          with clip actions are never treated as equivalent because event bindings may differ.
+ */
+inline bool timelineFramesBindEquivalent(const Frame &left, const Frame &right) {
+    if (left.size() != right.size())
+        return false;
+    for (auto it = left.cbegin(); it != left.cend(); ++it) {
+        const auto other = right.constFind(it.key());
+        if (other == right.cend())
+            return false;
+        const auto &a = it.value();
+        const auto &b = other.value();
+        if (!a.clipActions.isEmpty() || !b.clipActions.isEmpty())
+            return false;
+        if (a.id != b.id || a.matrix != b.matrix || a.alpha != b.alpha ||
+            a.blendMode != b.blendMode || a.className != b.className ||
+            a.instanceName != b.instanceName || a.image != b.image ||
+            a.cacheAsBitmap != b.cacheAsBitmap || a.visible != b.visible ||
+            a.opaqueBackground != b.opaqueBackground || a.filterCount != b.filterCount ||
+            a.filterData != b.filterData || a.clipDepth != b.clipDepth ||
+            a.clipDepthFlag != b.clipDepthFlag || a.morphRatio != b.morphRatio ||
+            a.colorMul != b.colorMul || a.colorAdd != b.colorAdd || a.birth != b.birth ||
+            a.authoredOrder != b.authoredOrder)
+            return false;
+    }
+    return true;
+}
+
+/**
+ * Compare two timeline positions for display-list rebinding equivalence.
+ * @param timeline Timeline that owns both positions.
+ * @param left Zero-based frame index of the source position.
+ * @param right Zero-based frame index of the destination position.
+ * @return Whether the frames install the same placements and share the same removal history.
+ * @remarks Identical placement maps can still differ in which depths an authored RemoveObject
+ *          erased, which affects later re-entry bookkeeping, so removal sets are part of the key.
+ */
+inline bool timelineFramesBindEquivalent(const Timeline &timeline, size_t left, size_t right) {
+    if (left >= timeline.frames.size() || right >= timeline.frames.size() || left == right)
+        return false;
+    const auto leftRemovals = timeline.removedDepths.constFind(uint64_t(left));
+    const auto rightRemovals = timeline.removedDepths.constFind(uint64_t(right));
+    const auto leftSet = leftRemovals == timeline.removedDepths.cend() ? QSet<uint16_t>{}
+                                                                      : leftRemovals.value();
+    const auto rightSet = rightRemovals == timeline.removedDepths.cend()
+                              ? QSet<uint16_t>{}
+                              : rightRemovals.value();
+    return leftSet == rightSet &&
+           timelineFramesBindEquivalent(timeline.frames[left], timeline.frames[right]);
+}
+
 struct Scene {
     QString name;
     uint32_t offset = 0;

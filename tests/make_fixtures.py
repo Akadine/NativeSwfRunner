@@ -3071,6 +3071,36 @@ frame_goto_movie = (order_shapes + frame_goto_child_sprite +
                     tag(12, frame_goto_root_entry) + tag(1))
 (out/'avm1-frame-goto-child-entry-order-demo.swf').write_bytes(
     swf(movie(frame_goto_movie, frames=2)))
+# Repeated gotos BETWEEN authored frames with identical placements still run each
+# destination frame's DoAction, but must not re-instantiate the unchanged child:
+# the child's frame-1 Stop increments `_root.y` exactly once. Encoding each visited
+# parent frame as the next decimal digit keeps the destination entries observable.
+def bind_equiv_add_root(index, amount):
+    return order_property_set('_root', index,
+                              root_property(index) + order_number(amount) + bytes([0x0a]))
+
+bind_equiv_child_sprite = tag(
+    39, u16(191) + u16(2) +
+    tag(12, bind_equiv_add_root(1, 1) + bytes([0x07, 0])) + tag(1) +
+    tag(12, bind_equiv_add_root(1, 1000) + bytes([0])) + tag(1) + tag(0))
+bind_equiv_guard = avm1_long_action(0x96, b'\0_root.guard\0')
+bind_equiv_guard_set = bind_equiv_guard + order_number(1) + bytes([0x1d])
+bind_equiv_goto_three = avm1_long_action(0x81, u16(2))
+bind_equiv_skip_to_stop = len(bind_equiv_guard_set) + len(bind_equiv_goto_three) + 1
+bind_equiv_parent_sprite = tag(
+    39, u16(190) + u16(3) +
+    tag(26, bytes([38]) + u16(1) + u16(191) + matrix(0, 0) + b'd\0') +
+    tag(12, append_root_x(1) + avm1_long_action(0x81, u16(1)) + bytes([0])) + tag(1) +
+    tag(12, append_root_x(2) + bind_equiv_guard + bytes([0x1c]) +
+        avm1_long_action(0x9d, struct.pack('<h', bind_equiv_skip_to_stop)) +
+        bind_equiv_guard_set + bind_equiv_goto_three + bytes([0, 0x07, 0])) + tag(1) +
+    tag(12, append_root_x(3) + avm1_long_action(0x81, u16(1)) + bytes([0])) + tag(1) +
+    tag(0))
+bind_equiv_movie = (order_shapes + bind_equiv_child_sprite + bind_equiv_parent_sprite +
+                    tag(26, bytes([38]) + u16(0) + u16(190) + matrix(0, 0) + b'p\0') +
+                    tag(1))
+(out/'avm1-equivalent-frame-goto-demo.swf').write_bytes(
+    swf(movie(bind_equiv_movie, frames=1)))
 # A non-root clip's regular frame can place a child and seek two existing clips in
 # one DoAction. The reference binds the new child first, queues its frame-1 entry,
 # then queues the NextFrame destination and the GotoFrame destination in authored

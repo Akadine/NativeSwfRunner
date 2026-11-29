@@ -394,6 +394,8 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             pauseReason = play ? PauseReason::Runner : PauseReason::Game;
             return true;
         }
+        const bool reuseBoundFrames =
+            timelineGotoBindEquivalent(movie->timeline, tick, *destination);
         tick = *destination;
         avm1Clock = tick;
         fractional = 0;
@@ -427,7 +429,14 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         const auto refreshBeforeNavigation = metrics.fullTimelineRefreshNanoseconds;
         // Child frame entries discovered while building the destination display list
         // belong to the same action queue as the root entry above, not to this goto.
-        refreshBoundTimeline(tick, true, {}, false, true);
+        if (reuseBoundFrames) {
+            ++metrics.timelineBindSkips;
+            if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_BIND_SKIP"))
+                Logger::global().scoped("session.timeline").debug(
+                    "root bind skipped to frame " + std::to_string(tick + 1));
+        } else {
+            refreshBoundTimeline(tick, true, {}, false, true);
+        }
         if (metrics.enabled) {
             metrics.rootNavigationRefreshNanoseconds +=
                 metrics.fullTimelineRefreshNanoseconds - refreshBeforeNavigation;
@@ -598,6 +607,11 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             target->set("playing", play);
             return true;
         }
+        const auto sourceFrame = uint64_t(std::clamp(
+            avmNumber(target->get("currentFrame")) - 1., 0.,
+            double(sprite->frames.size() - 1)));
+        const bool reuseBoundFrames = targetSession->timelineGotoBindEquivalent(
+            *sprite, sourceFrame, *destination);
         target->set("currentFrame", double(*destination + 1));
         target->set("playing", play);
         target->set("__timelineExplicitFrame", true);
@@ -694,7 +708,15 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             avm1TimelineScriptSource || avm1DeferFrameScriptDrain;
         const bool previousGotoBindQueue = targetSession->avm1GotoBindEntryQueue;
         targetSession->avm1GotoBindEntryQueue = previousGotoBindQueue || timelineAuthoredSeek;
-        targetSession->refreshBoundTimeline(targetSession->avm1Clock, false, target);
+        if (reuseBoundFrames) {
+            ++targetSession->metrics.timelineBindSkips;
+            if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_BIND_SKIP"))
+                Logger::global().scoped("session.timeline").debug(
+                    "child bind skipped id=" + std::to_string(characterId) +
+                    " to frame " + std::to_string(*destination + 1));
+        } else {
+            targetSession->refreshBoundTimeline(targetSession->avm1Clock, false, target);
+        }
         targetSession->avm1GotoBindEntryQueue = previousGotoBindQueue;
         if (destinationEntryOrder) {
             // The seeked-placement entries queued by the bind carry their placement birth.
