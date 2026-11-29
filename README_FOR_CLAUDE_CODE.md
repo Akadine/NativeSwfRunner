@@ -97,15 +97,18 @@ feed key/mouse actions to a title and get screenshots without a window. It is al
 `--debug-frames` sweeps exist: one process keeps the parse, the display list, and the audio state
 warm across the whole capture.
 
-Commands: `negotiate {"frames":"png-binary"}`, `tick {"seconds":…,"speed":…}`, `render`,
+Commands: `negotiate {"frames":"png-binary|raw-rgba8888"}`, `tick {"seconds":…,"speed":…}`, `render`,
 `input {"event":"mouse|key:NAME","x":…,"y":…,"pressed":bool,"modifiers":…}`, `pause`, `resume`,
 `focus`, `resize {"width":…,"height":…}`, `goto {"label":…,"play":bool}`, `debug-state`,
 `save`/`restore`, `quit`. `input` also advances with `advance(0.)` so a button transition's action
 list runs on arrival.
 
 Replies are JSON lines; a `render` reply `{"type":"frame",…}` is followed on stdout by a binary
-frame: a line `@FRAME <byteCount>`, then exactly that many raw PNG bytes. Read the JSON line, then
-the marker line, then `read(byteCount)` — the ordering is why the drivers below look fiddly.
+frame: a line `@FRAME <byteCount>`, then exactly that many payload bytes. Read the JSON line, then
+the marker line, then `read(byteCount)` — the ordering is why the drivers below look fiddly. `ready`
+advertises `frameFormats`; `png-binary` payloads are PNG images, while `raw-rgba8888` payloads are
+`width*height*4` tightly packed RGBA bytes declared by the preceding frame reply. The GUI negotiates
+raw frames automatically; probes and legacy clients keep using PNG.
 
 `debug-state` returns `tick`, a `digest`, and `scalars`: every runtime movie-clip property as a key
 such as `avm1.clip._root.a.seil.currentFrame` or `…visible`. Diffing those scalars between steps

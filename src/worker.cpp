@@ -4,6 +4,7 @@
 #include "logger.h"
 #include "runnable.h"
 #include "session.h"
+#include "worker_frame.h"
 #include <QBuffer>
 #include <QCoreApplication>
 #include <QDataStream>
@@ -137,20 +138,37 @@ int runWorker(int argc, char **argv, bool compileNative) {
         };
         reply(out, {{"type", "ready"},
                     {"protocol", 2},
-                    {"frames", "png-binary"},
+                    {"frames", QLatin1String(workerPngFrameFormat)},
+                    {"frameFormats",
+                     QJsonArray{QLatin1String(workerPngFrameFormat),
+                                QLatin1String(workerRawFrameFormat)}},
                     {"playable", session.playable},
                     {"capability", session.capabilityState()},
                     {"compilationPlan", artifact.codeCurrent},
                     {"assetSource", sourcePath},
                     {"width", session.resolution.width()},
                     {"height", session.resolution.height()}});
-        const auto renderFrame = [&session, &out] {
-            QImage image = session.renderFrame(session.resolution);
+        WorkerFrameFormat frameFormat = WorkerFrameFormat::Png;
+        const auto renderFrame = [&session, &out, &frameFormat] {
+            const auto image = session.renderFrame(session.resolution);
             QByteArray encoded;
-            QBuffer buffer(&encoded);
-            buffer.open(QIODevice::WriteOnly);
-            image.save(&buffer, "PNG");
-            reply(out, {{"type", "frame"}, {"tick", QString::number(session.tick)},
+            auto width = image.width();
+            auto height = image.height();
+            if (frameFormat == WorkerFrameFormat::RawRgba8888) {
+                const auto raw = workerEncodeRawFrame(image);
+                encoded = raw.bytes;
+                width = raw.width;
+                height = raw.height;
+            } else {
+                QBuffer buffer(&encoded);
+                buffer.open(QIODevice::WriteOnly);
+                image.save(&buffer, "PNG");
+            }
+            reply(out, {{"type", "frame"},
+                        {"format", QLatin1String(workerFrameFormatName(frameFormat))},
+                        {"width", width},
+                        {"height", height},
+                        {"tick", QString::number(session.tick)},
                         {"simulationFrameSequence",
                          QString::number(session.simulationFrameSequence)}});
             sendFrame(encoded);
@@ -172,11 +190,14 @@ int runWorker(int argc, char **argv, bool compileNative) {
                 return 0;
             }
             if (name == "negotiate") {
-                if (command["frames"].toString() != "png-binary") {
+                WorkerFrameFormat requested;
+                if (!workerFrameFormatFromName(command["frames"].toString(), requested)) {
                     reply(out, {{"type", "error"}, {"message", "unsupported frame format"}});
                     continue;
                 }
-                reply(out, {{"type", "negotiated"}, {"frames", "png-binary"}});
+                frameFormat = requested;
+                reply(out, {{"type", "negotiated"},
+                            {"frames", QLatin1String(workerFrameFormatName(frameFormat))}});
                 renderFrame();
                 sendSoundEvents(out, session);
                 continue;

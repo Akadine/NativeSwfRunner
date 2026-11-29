@@ -1,5 +1,7 @@
 #pragma once
 
+#include "worker_frame.h"
+
 #include <QByteArray>
 #include <QImage>
 #include <QJsonObject>
@@ -117,6 +119,12 @@ class WorkerClient {
     QByteArray pending;
     QByteArray pendingStandardError;
     bool captureStandardError = false;
+    WorkerFrameFormat frameFormat = WorkerFrameFormat::Png;
+    WorkerFrameFormat pendingFrameFormat = WorkerFrameFormat::Png;
+    int pendingFrameWidth = 0;
+    int pendingFrameHeight = 0;
+    QString negotiatingFormat = QLatin1String(workerPngFrameFormat);
+    bool awaitingNegotiation = false;
     uint64_t pendingTick = 0;
     uint64_t lastSimulationFrameSequence = 0;
     QString workerExecutable;

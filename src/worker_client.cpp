@@ -3,6 +3,7 @@
 
 #include <QCoreApplication>
 #include <QImage>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <algorithm>
@@ -19,6 +20,17 @@ namespace nsr {
 static void traceProtocol(const QString &message) {
     if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
         Logger::global().scoped("worker.protocol").debug(message.toStdString());
+}
+
+/**
+ * Ask the worker to use a specific frame payload format.
+ * @param process Worker process that owns the JSON-line protocol.
+ * @param format Format name advertised by the worker.
+ */
+static void sendNegotiation(QProcess &process, const QString &format) {
+    process.write(QJsonDocument({{"command", "negotiate"}, {"frames", format}})
+                      .toJson(QJsonDocument::Compact));
+    process.write("\n");
 }
 
 WorkerClient::WorkerClient() {
@@ -41,13 +53,17 @@ WorkerClient::WorkerClient() {
                 }
                 if (pending.size() < newline + 1 + length)
                     return;
-                const auto image = QImage::fromData(pending.mid(newline + 1, length), "PNG");
+                const auto payload = pending.mid(newline + 1, length);
                 pending.remove(0, newline + 1 + length);
+                const auto image = workerDecodeFrame(payload, pendingFrameFormat,
+                                                     pendingFrameWidth, pendingFrameHeight);
                 renderInFlight = false;
-                traceProtocol(QStringLiteral("frame bytes=%1 decoded=%2 tick=%3")
+                traceProtocol(QStringLiteral("frame bytes=%1 decoded=%2 tick=%3 format=%4")
                                   .arg(length)
                                   .arg(image.isNull() ? 0 : 1)
-                                  .arg(pendingTick));
+                                  .arg(pendingTick)
+                                  .arg(QLatin1String(
+                                      workerFrameFormatName(pendingFrameFormat))));
                 if (!image.isNull() && frameHandler)
                     frameHandler(image, pendingTick);
                 continue;
@@ -70,11 +86,31 @@ WorkerClient::WorkerClient() {
                 return;
             }
             if (type == "ready") {
-                process.write(QJsonDocument({{"command", "negotiate"}, {"frames", "png-binary"}})
-                                  .toJson(QJsonDocument::Compact));
-                process.write("\n");
+                negotiatingFormat = QLatin1String(workerPngFrameFormat);
+                const auto formats = object["frameFormats"].toArray();
+                for (const auto &format : formats) {
+                    if (format.toString() == QLatin1String(workerRawFrameFormat)) {
+                        negotiatingFormat = QLatin1String(workerRawFrameFormat);
+                        break;
+                    }
+                }
+                awaitingNegotiation = true;
+                sendNegotiation(process, negotiatingFormat);
             }
-            if (type == "advanced") {
+            if (type == "negotiated") {
+                WorkerFrameFormat negotiated;
+                awaitingNegotiation = false;
+                if (workerFrameFormatFromName(object["frames"].toString(), negotiated))
+                    frameFormat = negotiated;
+                traceProtocol(QStringLiteral("negotiated format=%1")
+                                  .arg(QLatin1String(workerFrameFormatName(frameFormat))));
+            } else if (type == "error" && awaitingNegotiation &&
+                       object["message"].toString() == QLatin1String("unsupported frame format") &&
+                       negotiatingFormat == QLatin1String(workerRawFrameFormat)) {
+                awaitingNegotiation = false;
+                negotiatingFormat = QLatin1String(workerPngFrameFormat);
+                sendNegotiation(process, negotiatingFormat);
+            } else if (type == "advanced") {
                 bool ok = false;
                 pendingTick = object["tick"].toString().toULongLong(&ok);
                 if (!ok)
@@ -106,12 +142,20 @@ WorkerClient::WorkerClient() {
                     object["simulationFrameSequence"].toString().toULongLong(&ok);
                 if (!ok)
                     lastSimulationFrameSequence = 0;
-                traceProtocol(QStringLiteral("frame-reply tick=%1 simulation=%2")
+                pendingFrameFormat = frameFormat;
+                WorkerFrameFormat announced;
+                if (workerFrameFormatFromName(object["format"].toString(), announced))
+                    pendingFrameFormat = announced;
+                pendingFrameWidth = object["width"].toInt(0);
+                pendingFrameHeight = object["height"].toInt(0);
+                traceProtocol(QStringLiteral("frame-reply tick=%1 simulation=%2 format=%3")
                                   .arg(pendingTick)
-                                  .arg(ok ? lastSimulationFrameSequence : 0));
+                                  .arg(ok ? lastSimulationFrameSequence : 0)
+                                  .arg(QLatin1String(
+                                      workerFrameFormatName(pendingFrameFormat))));
             } else if (type == "sound" && soundHandler) {
                 soundHandler(object);
-            } else if (statusHandler)
+            } else if (statusHandler && type != "ready")
                 statusHandler(type);
         }
     });
@@ -174,6 +218,12 @@ void WorkerClient::start(const QString &workerExecutable, const QString &swfPath
                            qEnvironmentVariableIsSet("NSR_TRACE_WORKER_TIMING");
     pendingTick = 0;
     lastSimulationFrameSequence = 0;
+    frameFormat = WorkerFrameFormat::Png;
+    pendingFrameFormat = WorkerFrameFormat::Png;
+    pendingFrameWidth = 0;
+    pendingFrameHeight = 0;
+    negotiatingFormat = QLatin1String(workerPngFrameFormat);
+    awaitingNegotiation = false;
     tickInFlight = false;
     renderInFlight = false;
     renderRequested = false;
@@ -276,6 +326,12 @@ void WorkerClient::stop() {
     pendingTickSpeed = 1.;
     pendingTickFrameRate = 12.;
     lastSimulationFrameSequence = 0;
+    frameFormat = WorkerFrameFormat::Png;
+    pendingFrameFormat = WorkerFrameFormat::Png;
+    pendingFrameWidth = 0;
+    pendingFrameHeight = 0;
+    negotiatingFormat = QLatin1String(workerPngFrameFormat);
+    awaitingNegotiation = false;
 }
 
 bool WorkerClient::running() const {

@@ -113,6 +113,28 @@ int main(int argc, char **argv) {
                       nsr::WorkerDispatch::None,
               "Worker render owed by a completed tick must precede backlogged simulation");
         {
+            QImage source(2, 1, QImage::Format_ARGB32);
+            source.setPixel(0, 0, 0xffff0000);
+            source.setPixel(1, 0, 0xff00ff00);
+            const auto raw = nsr::workerEncodeRawFrame(source);
+            nsr::WorkerFrameFormat format;
+            check(raw.width == 2 && raw.height == 1 && raw.bytes.size() == 8 &&
+                      nsr::workerRawFrameByteCount(2, 1) == 8 &&
+                      nsr::workerRawFrameByteCount(0, 1) == 0 &&
+                      nsr::workerFrameFormatFromName(
+                          QLatin1String(nsr::workerRawFrameFormat), format) &&
+                      format == nsr::WorkerFrameFormat::RawRgba8888,
+                  "Worker raw frame encoding is invalid");
+            const auto decoded = nsr::workerDecodeFrame(raw.bytes, format, raw.width, raw.height);
+            check(!decoded.isNull() && decoded.size() == source.size() &&
+                      decoded.pixel(0, 0) == source.pixel(0, 0) &&
+                      decoded.pixel(1, 0) == source.pixel(1, 0) &&
+                      nsr::workerDecodeFrame(raw.bytes, nsr::WorkerFrameFormat::Png,
+                                             raw.width, raw.height)
+                          .isNull(),
+                  "Worker raw frame decoding is invalid");
+        }
+        {
             const auto registration = nsr::Abc::parse(
                 bytes(QString::fromLocal8Bit(argv[1]) + "/frame-script-registration.abc"),
                 "frame-script-registration");
