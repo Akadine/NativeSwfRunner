@@ -272,6 +272,11 @@ class Session {
     bool avm1GotoBindEntryQueue = false;
     QVector<DeferredFrameScript> avm1DeferredFrameScripts;
     uint64_t avm1DeferredFrameScriptOrder = 0;
+    /// Worker `goto <label>` calls do not run inside an action-record sequence. The
+    /// reference still queues the destination clip's DoAction on its action queue,
+    /// where the next player frame drains it before entering the frame. Keep those
+    /// root entries separately so they cannot be drained by an unrelated action.
+    QVector<uint64_t> avm1PendingLabelGotoFrames;
     /** Monotonic AVM1 clip-instantiation order; the reference prepends new clips to its execution list. */
     uint64_t avm1ClipExecutionSequence = 0;
     uint64_t avm1Clock = 0;

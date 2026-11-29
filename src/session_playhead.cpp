@@ -536,6 +536,30 @@ void Session::advance(double seconds) {
     // or advancing children so only the button-driven display-state changes land.
     if (!frameInput.empty() && seconds == 0.)
         refreshBoundTimeline(avm1Clock, false, {}, false);
+    // Drain worker-initiated label gotos before the clip execution list runs, just
+    // as Ruffle's player drains queued actions at the start of `run_frame`. An
+    // authored Stop then parks the playhead on the destination frame; an authored
+    // Play can resume it there. Both still keep the goto's requested play state
+    // until this point, so the queued action is observable on the correct tick.
+    if (!avm1PendingLabelGotoFrames.isEmpty()) {
+        QVector<uint64_t> pendingFrames;
+        pendingFrames.swap(avm1PendingLabelGotoFrames);
+        for (const auto frame : pendingFrames) {
+            if (avm1NavigationDepth >= 16) {
+                paused = true;
+                pauseReason = PauseReason::Unsupported;
+                break;
+            }
+            ++avm1NavigationDepth;
+            const bool entered = runFrameScript(frame);
+            --avm1NavigationDepth;
+            if (!entered) {
+                paused = true;
+                pauseReason = PauseReason::Unsupported;
+                break;
+            }
+        }
+    }
     if (paused && pauseReason != PauseReason::Game)
         return;
     for (const auto &runtime : avm2Runtimes)
@@ -711,14 +735,26 @@ bool Session::gotoLabel(const QString &label, bool play) {
         avm1Root->set("__timelineExplicitFrame", true);
         avm1Root->set("__timelineLastSessionTick", double(tick));
     }
+    // Ruffle's `goto_frame_now` applies StopOrPlay BEFORE it runs the destination
+    // frame's actions. Set the playback state first so an authored Stop or Play
+    // on that frame wins; assigning it after `refreshBoundTimeline` would undo
+    // the frame script and make `goto <label> play=1` resume a stopped scene.
+    paused = !play;
+    pauseReason = play ? PauseReason::Runner : PauseReason::Game;
     refreshBoundTimeline(tick, true, {}, false);
     queueFrameSounds(tick);
-    paused = !play;
+    // Ruffle's explicit goto queues the destination frame's DoAction on the
+    // player action queue; it reaches that action at the START of the next tick,
+    // before the clip execution list advances the playhead. Without the queued
+    // entry, the Stop on MRS's `Tableau1` frame was only discovered when the
+    // playhead came back around, so `goto ... play=1` ran through the life-loss
+    // ladder. Running it inline here would fix the playhead but emit the opcode
+    // one step too early, so leave it for advance().
+    avm1PendingLabelGotoFrames.push_back(tick);
     // A label seek re-binds the destination frame without advancing placed clips:
     // the reference's run_goto keeps existing children, and a stopped root's
     // Player.tick returns early, so child playheads stay put until the root
     // plays again (cf22's GotoFrame stop froze m and its frame-2 Move).
-    pauseReason = play ? PauseReason::Runner : PauseReason::Game;
     Logger::global().scoped("session.timeline").debug(
         "navigated to label " + label.toStdString() + " frame " + std::to_string(tick + 1));
     return true;

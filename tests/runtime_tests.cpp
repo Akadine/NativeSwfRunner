@@ -9462,6 +9462,18 @@ int main(int argc, char **argv) {
         check(s.gotoLabel("intro", true) && s.tick == 0 && !s.paused,
               "Session labeled play navigation failed");
         check(!s.gotoLabel("missing"), "Unknown frame label was accepted");
+        // Ruffle applies a goto's Play request before the destination frame's
+        // actions, then drains the queued DoAction at the start of the next tick,
+        // so the authored Stop on frame 2 wins. NSR used to leave the root playing
+        // and advance past that frame; running the Stop inline would fix the
+        // playhead but move the action one step too early.
+        s.open(dir + "/avm1-goto-play-stop-demo.swf");
+        check(s.gotoLabel("Wait", true) && s.tick == 1 && !s.paused,
+              "A labeled Play navigation did not reach the destination frame");
+        s.advance(2. / (s.movie->swf.fps * s.speed));
+        check(s.tick == 1 && s.paused &&
+                  s.debugScalarState().value(QStringLiteral("avm1.clip._root.playing")).toDouble() == 0.,
+              "The destination frame's authored Stop was not queued for the next tick");
         s.open(dir + "/avm1-case-insensitive-label-demo.swf");
         check(s.playable && s.movie->frameLabels.value(0) == "Start" &&
                   s.movie->frameForLabel("start") == 1,

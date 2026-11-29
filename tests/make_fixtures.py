@@ -4185,4 +4185,19 @@ for depth in range(1, 151):
 debug_cap_tags += tag(26, bytes([0x26]) + u16(900) + u16(2) + matrix(0, 2000) + b'deep\0')
 debug_cap_tags += tag(1)
 (out/'avm1-debug-state-deep-placement-demo.swf').write_bytes(swf(movie(debug_cap_tags)))
+
+# Ruffle applies a goto's Play request BEFORE the destination frame's actions, so
+# an authored Stop on that frame wins and the root stays parked. The worker's
+# `goto <label> play=1` must therefore leave the root paused here even though it
+# asked for Play. Keep a later frame so the buggy post-actions `paused = !play`
+# assignment is visible as an advance on the first tick.
+avm1_goto_play_stop_tags = (
+    tag(9, bytes([0, 0, 0])) +
+    tag(1) +
+    tag(43, b'Wait\0') +
+    tag(12, bytes([0x07, 0])) +
+    tag(1) +
+    tag(1))
+(out/'avm1-goto-play-stop-demo.swf').write_bytes(
+    swf(movie(avm1_goto_play_stop_tags, frames=3), version=3))
 print('Generated', len(list(out.iterdir())), 'fixtures in', out)

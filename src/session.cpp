@@ -633,6 +633,7 @@ void Session::open(const QString &path, bool compileNative) {
     avm1FunctionReturns.clear();
     avm1FunctionCallSucceeded = true;
     avm1NavigationDepth = 0;
+    avm1PendingLabelGotoFrames.clear();
     avm1ExecutionTarget.reset();
     avm1TimelineInstances.clear();
     avm1InstanceNames.clear();
@@ -1133,6 +1134,7 @@ void Session::close() {
     avm1FunctionReturns.clear();
     avm1FunctionCallSucceeded = true;
     avm1NavigationDepth = 0;
+    avm1PendingLabelGotoFrames.clear();
     avm1KeyObject.reset();
     avm1MathObject.reset();
     timelineSoundEvents.clear();
