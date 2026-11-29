@@ -4200,4 +4200,39 @@ avm1_goto_play_stop_tags = (
     tag(1))
 (out/'avm1-goto-play-stop-demo.swf').write_bytes(
     swf(movie(avm1_goto_play_stop_tags, frames=3), version=3))
+
+# A parent that loops from its own last frame back to frame 1 re-places the child at depth 1.
+# The child's frame-1 entry is a bare Stop, so the fresh instantiation must sit stopped at
+# frame 1. MRS's Tableau loops after the chute's `GoToLabel reset`, re-placing VarFumee1
+# (sprite 189) at frame 1; Ruffle runs that fresh frame-1 Stop, NSR resumed the re-placed
+# instance playing and advanced it to frame 2, whose `GoToLabel Fumee1` hijacked Tableau.
+loop_child_c_sprite = (tag(39, u16(96) + u16(3) +
+                           tag(12, bytes([0x07, 0])) + tag(1) + tag(1) + tag(1) + tag(0)))
+loop_child_p_sprite = (tag(39, u16(97) + u16(4) +
+                           tag(26, bytes([0x26]) + u16(1) + u16(96) + matrix(0, 0) + b'c\0') +
+                           tag(1) + tag(1) + tag(1) + tag(1) + tag(0)))
+loop_child_tags = (tag(9, bytes([0, 0, 0])) +
+                   tag(32, square(blue=235, shape_id=1)) +
+                   loop_child_c_sprite + loop_child_p_sprite +
+                   tag(26, bytes([0x26]) + u16(1) + u16(97) + matrix(0, 0) + b'p\0') +
+                   tag(1) + tag(1) + tag(1) + tag(1) + tag(1) + tag(1))
+(out/'avm1-parent-loop-child-frame1-entry-demo.swf').write_bytes(
+    swf(movie(loop_child_tags, frames=6), version=3))
+
+# The MRS shape adds an authored RemoveObject before the parent loops: VarFumee1 is placed
+# on Tableau frame 1 and removed at 1045, so the loop's next pass creates a FRESH instance.
+# The fresh instance's frame-1 Stop must still run. Without the removal the same child merely
+# survives the rewind and both engines agree, so the removal is the load-bearing difference.
+loop_remove_child_p_sprite = (tag(39, u16(97) + u16(4) +
+                                  tag(26, bytes([0x26]) + u16(1) + u16(96) + matrix(0, 0) + b'c\0') +
+                                  tag(1) + tag(1) +
+                                  tag(28, u16(1)) + tag(1) +
+                                  tag(1) + tag(0)))
+loop_remove_child_tags = (tag(9, bytes([0, 0, 0])) +
+                          tag(32, square(blue=235, shape_id=1)) +
+                          loop_child_c_sprite + loop_remove_child_p_sprite +
+                          tag(26, bytes([0x26]) + u16(1) + u16(97) + matrix(0, 0) + b'p\0') +
+                          tag(1) + tag(1) + tag(1) + tag(1))
+(out/'avm1-parent-loop-remove-child-frame1-entry-demo.swf').write_bytes(
+    swf(movie(loop_remove_child_tags, frames=4), version=3))
 print('Generated', len(list(out.iterdir())), 'fixtures in', out)

@@ -2624,6 +2624,15 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         // frame 1 and running its Stop. A seek in the SAME refresh
                         // still overwrites this below (cf10's `m/c` goto parks
                         // `c` at its frame-3 entry in the placement pass).
+                        // The entry marker belongs to the OLD instance: a reused object
+                        // whose previous frame-1 entry already ran still carries "0",
+                        // which would suppress the fresh instance's frame-1 DoAction
+                        // (MRS's VarFumee1 is removed at Tableau 1045 and re-placed on
+                        // the loop, so its Stop did not run and frame 2 hijacked the
+                        // playhead). Dropping it lets this instantiation's entry run;
+                        // a deferred entry queued in this same sequence re-stamps the
+                        // marker before it executes, so the Stop is still emitted once.
+                        child->remove(QStringLiteral("__lastAvm1FrameScript"));
                         child->set("currentFrame", 1.);
                         child->set("playing", true);
                         child->set("__timelineLastSoundFrame", -1.);

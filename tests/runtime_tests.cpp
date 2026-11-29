@@ -9618,6 +9618,41 @@ int main(int argc, char **argv) {
                           .toStdString().c_str());
             }
         }
+        // A parent loop that re-places a child AFTER an authored RemoveObject must run the
+        // fresh instance's frame-1 DoAction again. MRS's Tableau removes VarFumee1 at frame
+        // 1045; the loop's frame-1 re-placement reused an object whose frame-1 entry marker
+        // was still "0", so the bare Stop was skipped, frame 2's `GoToLabel Fumee1` ran, and
+        // the life-loss ladder diverged. Ruffle re-instantiates and stops it at frame 1.
+        nsr::Session loopSession;
+        loopSession.open(dir + "/avm1-parent-loop-remove-child-frame1-entry-demo.swf");
+        for (int tick = 0; tick < 4; ++tick)
+            loopSession.advance(0.034);
+        const auto loopRootValue = loopSession.avm1GlobalProperty(QStringLiteral("_root"));
+        const auto loopRoot = std::get_if<nsr::AvmObjectPtr>(&loopRootValue);
+        const auto loopPValue = loopRoot && *loopRoot
+                                    ? (*loopRoot)->get(QStringLiteral("p"))
+                                    : nsr::AvmValue(std::monostate{});
+        const auto loopP = std::get_if<nsr::AvmObjectPtr>(&loopPValue);
+        const auto loopCValue = loopP && *loopP
+                                    ? (*loopP)->get(QStringLiteral("c"))
+                                    : nsr::AvmValue(std::monostate{});
+        const auto loopC = std::get_if<nsr::AvmObjectPtr>(&loopCValue);
+        const auto loopCFrame = loopC && *loopC
+                                    ? (*loopC)->get(QStringLiteral("currentFrame"))
+                                    : nsr::AvmValue(std::monostate{});
+        const auto loopCPlaying = loopC && *loopC
+                                      ? (*loopC)->get(QStringLiteral("playing"))
+                                      : nsr::AvmValue(std::monostate{});
+        check(loopSession.playable && loopC && *loopC &&
+                  nsr::avmNumber(loopCFrame) == 1. && !nsr::avmTruthy(loopCPlaying),
+              "A removed child re-placed by its parent's loop skipped its fresh frame-1 Stop");
+        loopSession.advance(0.034);
+        const auto loopCFrameNext = loopC && *loopC
+                                        ? (*loopC)->get(QStringLiteral("currentFrame"))
+                                        : nsr::AvmValue(std::monostate{});
+        check(loopSession.playable && loopC && *loopC && nsr::avmNumber(loopCFrameNext) == 1.,
+              "The fresh frame-1 Stop on a loop re-placement did not keep the child parked");
+
         // The debug-state observer walks the whole live display list like the reference worker.
         // MRS's death clip is named at depth 309 behind 150+ earlier instances; a 128-instance
         // cap hid it even though Ruffle's bounded walk still reported it. The fixture puts 150
