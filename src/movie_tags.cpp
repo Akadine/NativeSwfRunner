@@ -2059,4 +2059,152 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
     }
     return timeline;
 }
+
+/** @return The catalog name an AVM1 opcode carries in the version's schema. */
+static QString dumpActionName(uint8_t opcode, uint8_t swfVersion) {
+    const auto schema = Avm1ActionSchema::forSwfVersion(swfVersion ? swfVersion : uint8_t(1));
+    const auto &definition = schema->actions[opcode];
+    return definition.defined ? definition.name : QStringLiteral("?");
+}
+
+/**
+ * Render one decoded AVM1 action record as a single dump line: byte offset,
+ * opcode, catalog name, payload hex and any NUL-terminated printable strings
+ * the payload carries, which is what makes authored instance names and literal
+ * operands readable.
+ * @param record The decoded record.
+ * @param swfVersion The authoring SWF version, which selects the opcode table.
+ * @return The rendered line.
+ */
+static QString dumpActionRecord(const ActionRecord &record, uint8_t swfVersion) {
+    QString hex;
+    const auto shown = qMin(record.payload.size(), qsizetype(96));
+    for (qsizetype i = 0; i < shown; ++i)
+        hex += QString(" %1").arg(uint8_t(record.payload[i]), 2, 16, QLatin1Char('0'));
+    if (record.payload.size() > shown)
+        hex += " ...";
+    // NUL-terminated printable runs are the record's strings: instance names,
+    // variable names and literal operands.
+    QStringList strings;
+    for (qsizetype i = 0; i < record.payload.size();) {
+        qsizetype end = i;
+        while (end < record.payload.size() && record.payload[end] != 0 &&
+               record.payload[end] >= 0x20 && record.payload[end] <= 0x7e)
+            ++end;
+        if (end > i && (end == record.payload.size() || record.payload[end] == 0))
+            strings << QString::fromLatin1(record.payload.constData() + i, int(end - i));
+        i = end + 1;
+    }
+    return QString("  offset=%1 opcode=0x%2 %3 length=%4 payload=%5 strings=%6")
+        .arg(record.offset)
+        .arg(record.opcode, 2, 16, QLatin1Char('0'))
+        .arg(dumpActionName(record.opcode, swfVersion))
+        .arg(record.payload.size())
+        .arg(hex)
+        .arg(strings.join("|"));
+}
+
+/**
+ * Serialize the whole decoded structure of a loaded movie: header fields, the
+ * asset inventory, then every timeline (the root and each DefineSprite) with
+ * its frames' placements and the AVM1 action blocks attached to those frames,
+ * plus each character's clip actions. The dump is the debug-tool counterpart
+ * of the tag walk and describes the file format only, so it stays useful for
+ * any authored movie.
+ * @return The dump text.
+ */
+QString Movie::structureDump() const {
+    QString out;
+    const auto line = [&out](const QString &text) { out += text; out += '\n'; };
+    line("NativeSwfRunner SWF structure dump");
+    line("path=" + path);
+    line(QString("header version=%1 frames=%2 fps=%3 width=%4 height=%5 bodyBytes=%6")
+             .arg(swf.version)
+             .arg(swf.frames)
+             .arg(swf.fps)
+             .arg(swf.width)
+             .arg(swf.height)
+             .arg(swf.body.size()));
+    line(QString("assets shapes=%1 images=%2 sprites=%3 sounds=%4 streams=%5 texts=%6 "
+                 "buttons=%7 clips=%8 abcBlocks=%9 placeholders=%10")
+             .arg(shapes.size())
+             .arg(images.size())
+             .arg(sprites.size())
+             .arg(sounds.size())
+             .arg(streamSounds.size())
+             .arg(staticTexts.size())
+             .arg(buttonRecords.size())
+             .arg(clipActionSets.size())
+             .arg(abc.size())
+             .arg(placeholders.size()));
+    line(QString("documentClass=%1 actionScript3=%2 rootFrameLabels=%3")
+             .arg(documentClass)
+             .arg(actionScript3 ? "yes" : "no")
+             .arg(frameLabels.size()));
+
+    const auto dumpTimeline = [&line, &out, this](const Timeline &value, const QString &name) {
+        line("timeline " + name + " frames=" + QString::number(int(value.frames.size())) +
+             " scripts=" + QString::number(int(value.frameScripts.size())) +
+             " labels=" + QString::number(int(value.labels.size())));
+        for (size_t f = 0; f < value.frames.size(); ++f) {
+            const auto &frame = value.frames[f];
+            for (auto it = frame.cbegin(); it != frame.cend(); ++it) {
+                const auto &p = it.value();
+                line(QString("  %1 frame=%2 depth=%3 char=%4 name=%5 class=%6 alpha=%7 visible=%8 "
+                             "clipDepth=%9 clipDepthFlag=%10 morphRatio=%11 birth=%12 order=%13 "
+                             "clipActions=%14 matrix=%15,%16,%17,%18,%19,%20")
+                         .arg(name)
+                         .arg(f)
+                         .arg(it.key())
+                         .arg(p.id)
+                         .arg(p.instanceName)
+                         .arg(p.className)
+                         .arg(p.alpha)
+                         .arg(p.visible ? "yes" : "no")
+                         .arg(p.clipDepth)
+                         .arg(p.clipDepthFlag ? "yes" : "no")
+                         .arg(p.morphRatio.has_value() ? QString::number(*p.morphRatio) : QStringLiteral("-"))
+                         .arg(p.birth)
+                         .arg(p.authoredOrder)
+                         .arg(p.clipActions.size())
+                         .arg(p.matrix.m11())
+                         .arg(p.matrix.m12())
+                         .arg(p.matrix.m21())
+                         .arg(p.matrix.m22())
+                         .arg(p.matrix.m31())
+                         .arg(p.matrix.m32()));
+            }
+        }
+        for (auto it = value.frameScripts.cbegin(); it != value.frameScripts.cend(); ++it) {
+            line(QString("  %1 frame=%2 actionBlocks=%3").arg(name).arg(it.key()).arg(it->size()));
+            for (const auto &bytes : *it) {
+                line(QString("  %1 frame=%2 actionBlock bytes=%3").arg(name).arg(it.key()).arg(bytes.size()));
+                QVector<ActionRecord> records;
+                try {
+                    records = Movie::decodeActionRecords(bytes, swf.version);
+                } catch (const std::exception &e) {
+                    line(QString("  action block decode failed: %1").arg(e.what()));
+                    continue;
+                }
+                for (const auto &record : records)
+                    line(dumpActionRecord(record, swf.version));
+            }
+        }
+    };
+    dumpTimeline(timeline, QStringLiteral("root"));
+    for (auto it = sprites.cbegin(); it != sprites.cend(); ++it)
+        dumpTimeline(it.value(), QStringLiteral("s%1").arg(it.key()));
+    for (auto it = clipActionSets.cbegin(); it != clipActionSets.cend(); ++it) {
+        line(QString("clipActions character=%1 sets=%2").arg(it.key()).arg(it->size()));
+        for (const auto &set : *it) {
+            line(QString("  events=0x%1 keyCode=%2 records=%3")
+                     .arg(set.eventFlags, 8, 16, QLatin1Char('0'))
+                     .arg(set.keyCode)
+                     .arg(set.records.size()));
+            for (const auto &record : set.records)
+                line(dumpActionRecord(record, swf.version));
+        }
+    }
+    return out;
+}
 } // namespace nsr

@@ -535,6 +535,8 @@ struct Movie {
                       const QHash<QString, TimelineRenderOverride> *frameOverrides = nullptr,
                       const QString &instancePath = {}) const;
     QString summary() const;
+    /** Serialize the decoded structure (timelines, placements, action blocks) for a debug dump. */
+    QString structureDump() const;
     // Runtime/front-end integrations call this after replacing a display
     // resource or mutating an asset generation that may be cached.
     void invalidatePlacementCache() const {

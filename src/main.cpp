@@ -1290,6 +1290,40 @@ int main(int argc, char **argv) {
     argv = filteredArguments.data();
     QApplication app(argc, argv);
     QApplication::setApplicationName("Native SWF Runner");
+    // Debug tool: NSR_DUMP_SWF names the file the decoded structure is written
+    // to. The movie arrives the same way the probe driver passes it (`--worker
+    // <movie>`), so one invocation serves both the dump and a normal worker run.
+    if (qEnvironmentVariableIsSet("NSR_DUMP_SWF")) {
+        QString moviePath;
+        if (argc >= 3 && QString(argv[1]) == QStringLiteral("--worker"))
+            moviePath = QString::fromLocal8Bit(argv[2]);
+        else if (argc >= 2)
+            moviePath = QString::fromLocal8Bit(argv[1]);
+        if (!moviePath.isEmpty()) {
+            try {
+                auto movie = Movie::load(moviePath);
+                const auto requested = qEnvironmentVariable("NSR_DUMP_SWF");
+                const auto destination = requested == QStringLiteral("1") || requested.isEmpty()
+                                             ? QFileInfo(moviePath).absoluteFilePath() +
+                                                   QStringLiteral(".dump.txt")
+                                             : requested;
+                QFile file(destination);
+                if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                    std::cerr << "Cannot write structure dump " << destination.toStdString() << '\n';
+                    return 1;
+                }
+                const auto text = movie->structureDump();
+                file.write(text.toUtf8());
+                file.close();
+                std::cout << "Wrote SWF structure dump " << destination.toStdString()
+                          << " (" << text.size() << " chars)\n";
+                return 0;
+            } catch (const std::exception &e) {
+                std::cerr << e.what() << '\n';
+                return 1;
+            }
+        }
+    }
     if (argc >= 3 && QString(argv[1]) == "--worker")
         return nsr::runWorker(argc, argv, compileNative);
     if (argc >= 4 && QString(argv[1]) == "--make-runnable") {
