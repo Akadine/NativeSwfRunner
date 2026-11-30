@@ -6865,6 +6865,37 @@ int main(int argc, char **argv) {
                   frameGotoChild && nsr::avmNumber(frameGotoChildFrame) == 1. &&
                   !nsr::avmTruthy(frameGotoChild->get("playing")),
               "A frame-script goto ran a newly placed child's entry before the script's Play");
+        // A seeked clip's destination frame places a fresh child whose frame-1
+        // placement places a nested grandchild. The destination entry must run
+        // before both, and the nested grandchild's placement birth is local to
+        // its own sprite: comparing it with the seeked clip's destination frame
+        // ran it first. The three Stop scripts append digits 1/2/3 to _root.x.
+        s.open(dir + "/avm1-nested-placement-entry-order-demo.swf");
+        const auto nestedSeekRootValue = s.avm1GlobalProperty("_root");
+        const auto nestedSeekRoot = std::get_if<nsr::AvmObjectPtr>(&nestedSeekRootValue);
+        const auto nestedSeekX = nestedSeekRoot ? (*nestedSeekRoot)->get("x")
+                                                : nsr::AvmValue(std::monostate{});
+        const auto nestedSeekPValue = nestedSeekRoot ? (*nestedSeekRoot)->get("p")
+                                                     : nsr::AvmValue(std::monostate{});
+        const auto nestedSeekP = std::get_if<nsr::AvmObjectPtr>(&nestedSeekPValue);
+        const auto nestedSeekMValue = nestedSeekP ? (*nestedSeekP)->get("m")
+                                                  : nsr::AvmValue(std::monostate{});
+        const auto nestedSeekM = std::get_if<nsr::AvmObjectPtr>(&nestedSeekMValue);
+        const auto nestedSeekCValue = nestedSeekM ? (*nestedSeekM)->get("c")
+                                                  : nsr::AvmValue(std::monostate{});
+        const auto nestedSeekC = std::get_if<nsr::AvmObjectPtr>(&nestedSeekCValue);
+        const auto nestedSeekGValue = nestedSeekC ? (*nestedSeekC)->get("g")
+                                                  : nsr::AvmValue(std::monostate{});
+        const auto nestedSeekG = std::get_if<nsr::AvmObjectPtr>(&nestedSeekGValue);
+        check(s.playable && nestedSeekRoot && std::get_if<double>(&nestedSeekX) &&
+                  std::get<double>(nestedSeekX) == 123. &&
+                  nestedSeekM && nsr::avmNumber((*nestedSeekM)->get("currentFrame")) == 2. &&
+                  !nsr::avmTruthy((*nestedSeekM)->get("playing")) &&
+                  nestedSeekC && nsr::avmNumber((*nestedSeekC)->get("currentFrame")) == 1. &&
+                  !nsr::avmTruthy((*nestedSeekC)->get("playing")) &&
+                  nestedSeekG && nsr::avmNumber((*nestedSeekG)->get("currentFrame")) == 1. &&
+                  !nsr::avmTruthy((*nestedSeekG)->get("playing")),
+              "A nested fresh placement's local frame-1 birth ran before the seeked clip's destination entry");
         // Gotos between frames with identical placements still run the destination
         // DoAction (the digit-encoded x) but leave the unchanged child at its own
         // frame 1 with a single y increment. The skip metric proves the equivalent

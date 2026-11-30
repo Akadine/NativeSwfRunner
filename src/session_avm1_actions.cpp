@@ -38,70 +38,70 @@ void Session::drainDeferredFrameScripts() {
     if (avm1DrainingDeferredFrameScripts)
         return;
     avm1DrainingDeferredFrameScripts = true;
-        // Both families run at the END of the seeking action-record sequence, in the
-        // order their gotos were authored. A single shared FIFO fixes leo56's exit
-        // click: the child `bl` goto is queued before the root goto, so its frame-1
-        // stops must run before the root's frame-112 Leo animation.
-        // The reference drains its action queue until empty; there is no fixed frame-
-        // entry budget (the SWF ScriptLimits recursion default is 256 FUNCTION calls,
-        // not queued frame scripts). Real titles can queue well over a thousand leaf
-        // child entries from one display-list rebuild, so do not truncate the FIFO.
-        while (!avm1DeferredFrameScripts.isEmpty()) {
-            const auto entry = avm1DeferredFrameScripts.takeFirst();
-            if (entry.kind == DeferredFrameScript::Kind::Root) {
-                ++avm1NavigationDepth;
-                const bool entered = runFrameScript(entry.rootFrame);
-                --avm1NavigationDepth;
-                if (!entered) {
-                    paused = true;
-                    pauseReason = PauseReason::Unsupported;
-                }
-                continue;
+    // Both families run at the END of the seeking action-record sequence, in the
+    // order their gotos were authored. A single shared FIFO fixes leo56's exit
+    // click: the child `bl` goto is queued before the root goto, so its frame-1
+    // stops must run before the root's frame-112 Leo animation.
+    // The reference drains its action queue until empty; there is no fixed frame-
+    // entry budget (the SWF ScriptLimits recursion default is 256 FUNCTION calls,
+    // not queued frame scripts). Real titles can queue well over a thousand leaf
+    // child entries from one display-list rebuild, so do not truncate the FIFO.
+    while (!avm1DeferredFrameScripts.isEmpty()) {
+        const auto entry = avm1DeferredFrameScripts.takeFirst();
+        if (entry.kind == DeferredFrameScript::Kind::Root) {
+            ++avm1NavigationDepth;
+            const bool entered = runFrameScript(entry.rootFrame);
+            --avm1NavigationDepth;
+            if (!entered) {
+                paused = true;
+                pauseReason = PauseReason::Unsupported;
             }
-            if (!entry.targetSession || !entry.target)
-                continue;
-            const auto owner = uint16_t(std::clamp(
-                avmNumber(entry.target->get("characterId")), 0., 65535.));
-            const auto sprite = entry.targetSession->movie->sprites.constFind(owner);
-            if (sprite == entry.targetSession->movie->sprites.cend())
-                continue;
-            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TIMELINE_SCRIPTS"))
-                Logger::global().scoped("avm1.timeline").debug(
-                    "deferred entry drain: key=" +
-                    avmString(entry.target->get("__timelineInstanceKey")).toStdString() +
-                    " frame=" + std::to_string(entry.frameIndex + 1) +
-                    " scripts=" + std::to_string(sprite->frameScripts.value(entry.frameIndex).size()));
-            // Running a queued entry is entering that frame, exactly like the
-            // destination of a goto or a normal refresh. Record it before the
-            // scripts execute: a placement found by the same refresh must not
-            // re-enter the frame and duplicate its Stop (leo56's `a.a` ran the
-            // frame-1 Stop twice at the frame-202 room change). The marker is
-            // also the dedup token for a later placement in this same sequence.
-            entry.target->set(QStringLiteral("__lastAvm1FrameScript"),
-                              QString::number(entry.frameIndex));
-            entry.target->set(QStringLiteral("__timelineEntryMarkerSequence"),
-                              QString::number(entry.targetSession->avm1ActionSequenceId));
-            const auto previousDrainSource = avm1TimelineScriptSource;
-            avm1TimelineScriptSource = true;
-            const auto scripts = sprite->frameScripts.value(entry.frameIndex);
-            for (const auto &bytes : scripts) {
-                std::shared_ptr<const Avm1Program> program;
-                try {
-                    program = entry.targetSession->movie->avm1Program(bytes);
-                } catch (const std::exception &error) {
-                    entry.targetSession->paused = true;
-                    entry.targetSession->pauseReason = PauseReason::Unsupported;
-                    break;
-                }
-                if (!entry.targetSession->executeActionRecords(program->instructions,
-                                                               {}, entry.target)) {
-                    entry.targetSession->paused = true;
-                    entry.targetSession->pauseReason = PauseReason::Unsupported;
-                    break;
-                }
-            }
-            avm1TimelineScriptSource = previousDrainSource;
+            continue;
         }
+        if (!entry.targetSession || !entry.target)
+            continue;
+        const auto owner = uint16_t(std::clamp(
+            avmNumber(entry.target->get("characterId")), 0., 65535.));
+        const auto sprite = entry.targetSession->movie->sprites.constFind(owner);
+        if (sprite == entry.targetSession->movie->sprites.cend())
+            continue;
+        if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TIMELINE_SCRIPTS"))
+            Logger::global().scoped("avm1.timeline").debug(
+                "deferred entry drain: key=" +
+                avmString(entry.target->get("__timelineInstanceKey")).toStdString() +
+                " frame=" + std::to_string(entry.frameIndex + 1) +
+                " scripts=" + std::to_string(sprite->frameScripts.value(entry.frameIndex).size()));
+        // Running a queued entry is entering that frame, exactly like the
+        // destination of a goto or a normal refresh. Record it before the
+        // scripts execute: a placement found by the same refresh must not
+        // re-enter the frame and duplicate its Stop (leo56's `a.a` ran the
+        // frame-1 Stop twice at the frame-202 room change). The marker is
+        // also the dedup token for a later placement in this same sequence.
+        entry.target->set(QStringLiteral("__lastAvm1FrameScript"),
+                          QString::number(entry.frameIndex));
+        entry.target->set(QStringLiteral("__timelineEntryMarkerSequence"),
+                          QString::number(entry.targetSession->avm1ActionSequenceId));
+        const auto previousDrainSource = avm1TimelineScriptSource;
+        avm1TimelineScriptSource = true;
+        const auto scripts = sprite->frameScripts.value(entry.frameIndex);
+        for (const auto &bytes : scripts) {
+            std::shared_ptr<const Avm1Program> program;
+            try {
+                program = entry.targetSession->movie->avm1Program(bytes);
+            } catch (const std::exception &error) {
+                entry.targetSession->paused = true;
+                entry.targetSession->pauseReason = PauseReason::Unsupported;
+                break;
+            }
+            if (!entry.targetSession->executeActionRecords(program->instructions,
+                                                           {}, entry.target)) {
+                entry.targetSession->paused = true;
+                entry.targetSession->pauseReason = PauseReason::Unsupported;
+                break;
+            }
+        }
+        avm1TimelineScriptSource = previousDrainSource;
+    }
     avm1DrainingDeferredFrameScripts = false;
 }
 
@@ -200,7 +200,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
     std::vector<QString> ownedConstantPool = std::move(inheritedConstantPool);
     auto &constantPool = sharedConstantPool ? *sharedConstantPool : ownedConstantPool;
     const bool traceAvm1 = qEnvironmentVariableIsSet("NSR_TRACE_AVM1");
-    const bool traceOpcodes = qEnvironmentVariableIsSet("NSR_TRACE_AVM1_OPCODES");
+    const bool traceOpcodes = qEnvironmentVariableIsSet("NSR_TRACE_AVM1_OPCODES") || avm1TraceOpcodesRuntime;
     const bool profileOpcodeCosts =
         qEnvironmentVariableIsSet("NSR_PROFILE_AVM1_OPCODE_COSTS");
     const auto traceLevelVariable = [this, &currentOffset](const QString &name) {
@@ -424,6 +424,10 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             // Queue the root destination entry BEFORE the refresh below: the reference's
             // goto queues the destination frame's DoAction before the frame scripts of
             // children placed on that frame, even though the display list is built first.
+            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+                Logger::global().scoped("avm1.queue").debug(
+                    "push order=" + std::to_string(deferred.order) +
+                    " source=root-goto frame=" + std::to_string(tick + 1));
             avm1DeferredFrameScripts.push_back(deferred);
             rootEntryQueued = true;
         }
@@ -698,13 +702,18 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             deferred.targetSession = targetSession;
             deferred.target = target;
             deferred.frameIndex = uint32_t(*destination);
+            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+                Logger::global().scoped("avm1.queue").debug(
+                    "push order=" + std::to_string(deferred.order) +
+                    " source=clip-goto key=" +
+                    avmString(target->get("__timelineInstanceKey")).toStdString() +
+                    " frame=" + std::to_string(*destination + 1));
             targetSession->avm1DeferredFrameScripts.push_back(deferred);
         }
-        // Bind-only goto refreshes suppress normal script execution, but children whose
-        // playheads start here still owe their first frame entry to the same action queue
-        // when the seek came from a timeline script. Button seeks must not pull age-based
-        // manager DoActions from the room the button navigates into (the room-manager fixture
-        // pins that: `rope`'s frame-1 leak must stay unset).
+        // A goto bind must queue frame-1 entries for clips whose playheads start in the
+        // destination frame when the seek came from a timeline script. Button seeks must
+        // not pull age-based manager DoActions from the room the button navigates into (the
+        // room-manager fixture pins that: `rope`'s frame-1 leak must stay unset).
         const bool timelineAuthoredSeek = avm1CurrentActionIsRoot ||
             avm1TimelineScriptSource || avm1DeferFrameScriptDrain;
         const bool previousGotoBindQueue = targetSession->avm1GotoBindEntryQueue;
@@ -735,8 +744,15 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             if (destinationIndex >= 0) {
                 QVector<DeferredFrameScript> reordered;
                 reordered.reserve(queue.size() - destinationIndex);
-                auto bornBeforeDestination = [destination](const DeferredFrameScript &entry) {
-                    return entry.hasPlacementBirth && entry.placementBirth < destination;
+                auto bornBeforeDestination = [destination, target](const DeferredFrameScript &entry) {
+                    // Only births in the seeked clip's OWN timeline are comparable with
+                    // the destination frame. A nested child's placement birth is local
+                    // to its placing sprite (SnakeMania's head/body are born on snake1
+                    // frame 1, not game frame 1), so it keeps its FIFO position after
+                    // the destination entry and after its placing parent's entry.
+                    return entry.hasPlacementBirth &&
+                           entry.placementOwner == target &&
+                           entry.placementBirth < destination;
                 };
                 for (qsizetype index = destinationIndex + 1; index < queue.size(); ++index)
                     if (bornBeforeDestination(queue[index]))

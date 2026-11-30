@@ -2535,10 +2535,16 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     // A timeline DoAction seek always queues the fresh entry. A button/clip
                     // event does not for a child that merely appears in the seeked frame --
                     // the room-manager nav fixture seeks `room3` from a Button2 action and the
-                    // reference runs no `rope` frame-1 entry there (d68) -- but it DOES when
-                    // the object was explicitly removed before the seek: the re-placement is
-                    // a new instantiation, so leo56's hub-exit button seek of `bl` re-runs
-                    // the frame-1 `Stop` of the RemoveObject2'd `t`.
+                    // reference runs no `rope` frame-1 entry there (d68) -- but a genuinely
+                    // NEW instantiation whose placement is born on the seeked frame still
+                    // runs its authored frame-1 script: SnakeMania's 1P click seeks `game`
+                    // to its `1p` frame, and Ruffle runs `snake1`'s initialization DoAction
+                    // in that same action queue even though the enclosing seek came from a
+                    // button. A placement born on an earlier frame (room-manager's `rope`)
+                    // is merely becoming current and still queues nothing. An object
+                    // explicitly removed before a button seek is a new instantiation too:
+                    // leo56's hub-exit button seek of `bl` re-runs the frame-1 `Stop` of the
+                    // RemoveObject2'd `t`.
                     // The same entry is required when the seek never actually visits the
                     // removal frame: an action-driven goto jumps to the destination's
                     // placement map, so `b` frame 375 -> `idcheck` (393) binds the NEW
@@ -2570,6 +2576,9 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     const bool removedBeforePlacement = parentTimeline &&
                         timelineDepthRemovedBeforePlacement(
                             parentTimeline, uint16_t(placementDepth), placement.birth);
+                    const auto freshSprite = movie->sprites.constFind(id);
+                    const bool freshHasFrame1Script = freshSprite != movie->sprites.cend() &&
+                        !freshSprite->frameScripts.value(0).isEmpty();
                     child->set("__timelineRemovedByTag", false);
                     // A goto re-binds children that were instantiated at startup but whose
                     // playhead has not started yet. Their first frame entry belongs to the
@@ -2578,10 +2587,24 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     const bool playheadStartsNow =
                         !avmTruthy(child->get("__timelinePlayheadStarted")) &&
                         localTick >= placement.birth;
+                    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+                        Logger::global().scoped("avm1.entry").debug(
+                            "bind key=" + instanceKey.toStdString() +
+                            " id=" + std::to_string(id) +
+                            " wasPlaced=" + std::to_string(wasPlaced) +
+                            " startNow=" + std::to_string(playheadStartsNow) +
+                            " localTick=" + std::to_string(localTick) +
+                            " birth=" + std::to_string(placement.birth) +
+                            " onlySubtree=" + std::to_string(bool(onlySubtree)) +
+                            " within=" + std::to_string(withinSubtree) +
+                            " actionDepth=" + std::to_string(avm1ActionExecutionDepth) +
+                            " timelineSource=" + std::to_string(avm1TimelineScriptSource));
                     if (!wasPlaced || playheadStartsNow) {
                         if (onlySubtree && withinSubtree && child != onlySubtree &&
                             avm1ActionExecutionDepth > 0 &&
                             (avm1TimelineScriptSource || removedByTag || removedBeforePlacement ||
+                             (!wasPlaced && localTick == placement.birth &&
+                              freshHasFrame1Script) ||
                              (avm1GotoBindEntryQueue && playheadStartsNow)) &&
                             avmString(child->get("__timelinePendingEntrySequence")) !=
                                 QString::number(avm1ActionSequenceId)) {
@@ -2594,7 +2617,13 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                             deferred.target = child;
                             deferred.frameIndex = 0;
                             deferred.placementBirth = placement.birth;
+                            deferred.placementOwner = parent;
                             deferred.hasPlacementBirth = true;
+                            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+                                Logger::global().scoped("avm1.queue").debug(
+                                    "push order=" + std::to_string(deferred.order) +
+                                    " source=placement key=" + instanceKey.toStdString() +
+                                    " frame=1 birth=" + std::to_string(placement.birth));
                             avm1DeferredFrameScripts.push_back(deferred);
                         }
                         child->set("__timelinePlayheadStarted", false);
@@ -3006,8 +3035,19 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         const auto birthValue = parent->get("__timelinePlacementBirth");
                         if (const auto birth = std::get_if<double>(&birthValue)) {
                             deferred.placementBirth = uint64_t(std::max(0., *birth));
+                            deferred.placementOwner = parent;
+                            const auto ownerValue = parent->get(QStringLiteral("parent"));
+                            if (const auto owner = std::get_if<AvmObjectPtr>(&ownerValue))
+                                deferred.placementOwner = *owner;
                             deferred.hasPlacementBirth = true;
                         }
+                        if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+                            Logger::global().scoped("avm1.queue").debug(
+                                "push order=" + std::to_string(deferred.order) +
+                                " source=runParentFrameScript key=" +
+                                avmString(parent->get("__timelineInstanceKey")).toStdString() +
+                                " frame=" + std::to_string(scriptFrame + 1) +
+                                " birth=" + std::to_string(deferred.placementBirth));
                         avm1DeferredFrameScripts.push_back(deferred);
                     } else {
                         const auto previousTimelineSource = avm1TimelineScriptSource;
@@ -3219,6 +3259,12 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             deferred.targetSession = this;
             deferred.target = entry.clip;
             deferred.frameIndex = entry.frameIndex;
+            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+                Logger::global().scoped("avm1.queue").debug(
+                    "push order=" + std::to_string(deferred.order) +
+                    " source=regular key=" +
+                    avmString(entry.clip->get("__timelineInstanceKey")).toStdString() +
+                    " frame=" + std::to_string(entry.frameIndex + 1));
             avm1DeferredFrameScripts.push_back(deferred);
         }
         drainDeferredFrameScripts();

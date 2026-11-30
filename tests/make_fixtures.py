@@ -3133,6 +3133,39 @@ frame_goto_movie = (order_shapes + frame_goto_child_sprite +
                     tag(12, frame_goto_root_entry) + tag(1))
 (out/'avm1-frame-goto-child-entry-order-demo.swf').write_bytes(
     swf(movie(frame_goto_movie, frames=2)))
+# A clip's destination frame can place a fresh child whose OWN frame-1 placement
+# places a nested grandchild. The reference queues the seeked clip's destination
+# DoAction before both fresh entries, and a nested placement's birth is local to
+# its placing sprite, not to the seeked clip: comparing that local birth with the
+# destination frame ran the grandchild's Stop first. Each frame entry appends one
+# decimal digit to _root.x, pinning the generic order as m=1, c=2, g=3 (x=123).
+nested_entry_grandchild_sprite = tag(
+    39, u16(216) + u16(1) +
+    tag(12, append_root_x(3) + bytes([0x07, 0])) + tag(1) + tag(0))
+nested_entry_child_sprite = tag(
+    39, u16(217) + u16(1) +
+    tag(12, append_root_x(2) + bytes([0x07, 0])) +
+    tag(26, bytes([0x26]) + u16(1) + u16(216) + matrix(0, 0) + b'g\0') +
+    tag(1) + tag(0))
+nested_entry_m_sprite = tag(
+    39, u16(218) + u16(2) + tag(12, bytes([0x07, 0])) + tag(1) +
+    tag(26, bytes([0x26]) + u16(1) + u16(217) + matrix(0, 0) + b'c\0') +
+    tag(12, append_root_x(1) + bytes([0x07, 0])) + tag(1) + tag(0))
+nested_entry_p_sprite = tag(
+    39, u16(219) + u16(1) +
+    tag(26, bytes([0x26]) + u16(1) + u16(218) + matrix(0, 0) + b'm\0') +
+    tag(12, bytes([0x07, 0])) + tag(1) + tag(0))
+nested_entry_root_script = (
+    order_property_set('_root', 0, order_number(0)) +
+    avm1_long_action(0x8b, b'p/m\0') + avm1_long_action(0x81, u16(1)) +
+    bytes([0x06, 0x07, 0]))
+nested_entry_movie = (
+    order_shapes + nested_entry_grandchild_sprite + nested_entry_child_sprite +
+    nested_entry_m_sprite + nested_entry_p_sprite +
+    tag(26, bytes([0x26]) + u16(0) + u16(219) + matrix(0, 0) + b'p\0') +
+    tag(12, nested_entry_root_script) + tag(1))
+(out/'avm1-nested-placement-entry-order-demo.swf').write_bytes(
+    swf(movie(nested_entry_movie, frames=1)))
 # Repeated gotos BETWEEN authored frames with identical placements still run each
 # destination frame's DoAction, but must not re-instantiate the unchanged child:
 # the child's frame-1 Stop increments `_root.y` exactly once. Encoding each visited

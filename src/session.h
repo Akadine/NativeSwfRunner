@@ -78,6 +78,7 @@ class Session {
     uint16_t pressedButtonTarget = 0;
     QString pressedButtonParentPath;
     PauseReason pauseReason = PauseReason::Startup;
+    bool avm1TraceOpcodesRuntime = false;
     // Stable capability label used by the launcher, worker protocol, and
     // external corpus scanner. It distinguishes a usable runtime from a
     // renderable timeline that cannot execute gameplay.
@@ -262,6 +263,9 @@ class Session {
         /// Placement-frame birth of a seeked child entry, when the entry came from the
         /// destination display-list bind rather than the seek itself.
         uint64_t placementBirth = 0;
+        /// Clip whose timeline owns that placement. A nested child's birth is local to
+        /// its own parent sprite and must not be compared with a seek on an ancestor.
+        AvmObjectPtr placementOwner;
         bool hasPlacementBirth = false;
     };
     bool avm1DrainingDeferredFrameScripts = false;

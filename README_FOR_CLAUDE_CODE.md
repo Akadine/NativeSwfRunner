@@ -195,20 +195,15 @@ filters are trace aids, not behavior, and are worth pruning later.
   scalars walked from the stage root, `trace` opens/closes the opcode and display gates — and is run
   from the repo root as `probe_runner.py --runner ruffle`. `core/examples/avm1_route_runner.rs` is the
   older route feeder that printed opcode/display windows without `debug-state`.
-- Building that example needs the newer toolchain: the system `rustc` 1.93 rejects `gc-arena` with
-  E0658, so `debug-tmp/leo56/bin-toolchain-1.97` goes first on PATH, and `cargo -C <dir>` is unstable
-  here so `cd` first (verified green: 12.25 s on 2026-11-23 after the debug-surface widening; 24 s
-  earlier for the `scalars:null` closure fix; 2 m 06 s for a cold `avm1_route_runner` build):
+- The user has installed the latest rustup and rustc, to build the example simple cd to the ruffle directory and build:
 
   ```bash
-  cd ../RuffleTrace && env PATH="<repo-dir>/debug-tmp/leo56/bin-toolchain-1.97:/usr/bin:/bin" \
-    cargo build --offline -j 10 --package ruffle_core --example avm1_debug_worker
+  cd ../RuffleTrace && cargo build --offline -j 10 --package ruffle_core --example avm1_debug_worker
   ```
 
   Swap the `--example` name for `avm1_route_runner` to rebuild the older route feeder. The binary
   lands at `target/debug/examples/avm1_debug_worker` — the `examples/` segment is required,
-  `target/debug/avm1_debug_worker` does not exist. `RUSTC_BOOTSTRAP=1` does **not** help: the
-  container's 1.93 std has no `ptr_as_ref_unchecked` at all, so the swap is the only route.
+  `target/debug/avm1_debug_worker` does not exist.
   Ruffle opcode tracing inflates tick cost (80–95 ms), so never compare timing against a traced
   Ruffle run. The matching opt-in gates are `RUFFLE_TRACE_TIMING=1` (one-second
   `[ruffle.timing]` windows with `tick_avg_ms`/`tick_max_ms`) and
@@ -219,7 +214,9 @@ filters are trace aids, not behavior, and are worth pruning later.
   unprimed worker ran frame 1 on the
   FIRST tick and trailed every nsr playhead by one frame (the uniform +1 confound); with the prime
   both sides share one tick-to-frame mapping (cf9n ladder: MATCH at every step).
-- All .rs files use standard Rust. Treat invalid syntax as a generation or tool-output error unless     repository evidence demonstrates otherwise.
+- Widen the debug scalar surface first in NSR and then always make sure to match it in Ruffle.
+- All .rs files use standard Rust. Treat invalid syntax as a generation or tool-output error unless
+  repository evidence demonstrates otherwise.
 - Useful comparison points for SWF semantics: `core/src/display_object/movie_clip.rs`
   (`run_goto`, `survives_rewind`, `queue_remove_object`, `place_object`, `remove_object`),
   `core/src/display_object.rs`, `core/src/avm1/globals/movie_clip.rs`, and the swf tag reader.

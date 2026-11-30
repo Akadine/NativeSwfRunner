@@ -219,7 +219,8 @@ int runWorker(int argc, char **argv, bool compileNative) {
                             {"tick", QString::number(session.tick)},
                             {"simulationFrameSequence",
                              QString::number(session.simulationFrameSequence)},
-                            {"paused", session.paused}});
+                            {"paused", session.paused &&
+                                       session.pauseReason != PauseReason::Game}});
                 sendSoundEvents(out, session);
                 reportTiming();
                 continue;
@@ -270,7 +271,16 @@ int runWorker(int argc, char **argv, bool compileNative) {
                 else
                     reply(out, {{"type", "navigated"}, {"tick", QString::number(session.tick)},
                                 {"frame", QString::number(session.tick + 1)},
-                                {"paused", session.paused}});
+                                {"paused", session.paused &&
+                                           session.pauseReason != PauseReason::Game}});
+                continue;
+            }
+            if (name == "trace") {
+                const auto what = command["what"].toString(QStringLiteral("opcodes"));
+                const bool on = command["on"].toBool(true);
+                if (what == "opcodes" || what == "avm1")
+                    session.avm1TraceOpcodesRuntime = on;
+                reply(out, {{"type","traced"},{"what",what},{"on",on}});
                 continue;
             }
             if (name == "input") {
