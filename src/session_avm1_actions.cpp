@@ -1968,6 +1968,27 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                     "cloned character=" + std::to_string(character) + " name=" +
                     instanceName.toStdString() + " depth=" + std::to_string(cloneDepth) +
                     " parent=" + avmString(parent->get("__timelineTargetPath")).toStdString());
+            if (const auto sprite = movie->sprites.constFind(character);
+                sprite != movie->sprites.cend() && !sprite->frames.empty()) {
+                const auto scripts = sprite->frameScripts.value(0);
+                if (!scripts.isEmpty()) {
+                    DeferredFrameScript deferred;
+                    deferred.kind = DeferredFrameScript::Kind::Clip;
+                    deferred.order = ++avm1DeferredFrameScriptOrder;
+                    deferred.targetSession = this;
+                    deferred.target = clone;
+                    deferred.frameIndex = 0;
+                    deferred.hasPlacementBirth = false;
+                    deferred.placementOwner = nullptr;
+                    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+                        Logger::global().scoped("avm1.queue").debug(
+                            "push order=" + std::to_string(deferred.order) +
+                            " source=clone key=" +
+                            avmString(clone->get("__timelineInstanceKey")).toStdString() +
+                            " frame=1");
+                    avm1DeferredFrameScripts.push_back(deferred);
+                }
+            }
             break;
         }
         case 0x25: { // removeSprite (SWF4+)
