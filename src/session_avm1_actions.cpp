@@ -234,6 +234,15 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                lowerName.contains(QStringLiteral("treffer")) ||
                lowerName.contains(QStringLiteral("punkte"));
     };
+    const auto traceVarMatch = [this](const QString &name) {
+        if (!qEnvironmentVariableIsSet("NSR_TRACE_VAR"))
+            return false;
+        const auto list = qEnvironmentVariable("NSR_TRACE_VAR").split(',', Qt::SkipEmptyParts);
+        for (const auto &needle : list)
+            if (name.contains(needle.trimmed(), Qt::CaseInsensitive))
+                return true;
+        return false;
+    };
     const auto pop = [&]() {
         if (stack.empty())
             throw std::runtime_error(
@@ -1261,12 +1270,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                                 }
                                 if (maximum <= 0)
                                     return 0.;
-                                avm1RandomState ^= avm1RandomState >> 12;
-                                avm1RandomState ^= avm1RandomState << 25;
-                                avm1RandomState ^= avm1RandomState >> 27;
-                                const auto random31 = uint32_t(
-                                    (avm1RandomState * 0x2545F4914F6CDD1DULL) >> 33);
-                                return double(random31 % uint32_t(maximum));
+                                return double(avm1RandomDraw() % uint32_t(maximum));
                             });
                     }
                     case VmOpcode::TraceOperation:
@@ -1696,6 +1700,16 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                                         "offset=" + std::to_string(currentOffset) +
                                         " read=" + name.toStdString() + " value=" +
                                         avmString(value).toStdString());
+                                if (traceVarMatch(name))
+                                    Logger::global().scoped("avm1.var").debug(
+                                        "offset=" + std::to_string(currentOffset) +
+                                        " read=" + name.toStdString() + " value=" +
+                                        avmString(value).toStdString() + " in=" +
+                                        (avm1ExecutionTarget
+                                             ? avmString(avm1ExecutionTarget->get(
+                                                   "__timelineTargetPath"))
+                                                   .toStdString()
+                                             : std::string("undefined")));
                                 return value;
                             },
                             [&](const QString &name, const AvmValue &value) {
@@ -1714,6 +1728,16 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                                         "offset=" + std::to_string(currentOffset) +
                                         " write=" + name.toStdString() + " value=" +
                                         avmString(value).toStdString());
+                                if (traceVarMatch(name))
+                                    Logger::global().scoped("avm1.var").debug(
+                                        "offset=" + std::to_string(currentOffset) +
+                                        " write=" + name.toStdString() + " value=" +
+                                        avmString(value).toStdString() + " in=" +
+                                        (avm1ExecutionTarget
+                                             ? avmString(avm1ExecutionTarget->get(
+                                                   "__timelineTargetPath"))
+                                                   .toStdString()
+                                             : std::string("undefined")));
                                 storeAvm1Variable(name, value);
                             });
                     case VmOpcode::DefineVariable:
@@ -2445,16 +2469,10 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             } else if (number > 0.) {
                 maximum = std::numeric_limits<int32_t>::max();
             }
-            if (maximum > 0) {
-                avm1RandomState ^= avm1RandomState >> 12;
-                avm1RandomState ^= avm1RandomState << 25;
-                avm1RandomState ^= avm1RandomState >> 27;
-                const auto random31 = uint32_t(
-                    (avm1RandomState * 0x2545F4914F6CDD1DULL) >> 33);
-                stack.push_back(double(random31 % uint32_t(maximum)));
-            } else {
+            if (maximum > 0)
+                stack.push_back(double(avm1RandomDraw() % uint32_t(maximum)));
+            else
                 stack.push_back(0.);
-            }
             break;
         }
         case 0x4a: // toNumber

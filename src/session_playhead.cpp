@@ -895,9 +895,9 @@ void Session::restore(const QString &path) {
     if (!o.value("avm1RandomState").isUndefined()) {
         const auto restoredRandomState = o.value("avm1RandomState").toString().toULongLong(
             &avm1RandomStateOk);
-        if (!avm1RandomStateOk || !restoredRandomState)
+        if (!avm1RandomStateOk || restoredRandomState > 0xffffffffULL)
             fail("Invalid AVM1 random-state save-state field");
-        restored.avm1RandomState = restoredRandomState;
+        restored.avm1RandomState = uint32_t(restoredRandomState);
     }
     if (!restored.playable && runtimeState != "timeline")
         fail("This state requires a runtime snapshot that this build cannot restore.");

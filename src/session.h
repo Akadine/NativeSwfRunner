@@ -219,6 +219,8 @@ class Session {
     bool runFrameScript(uint64_t frame);
     bool dispatchAvm1TimelineClipActions(uint32_t mask, int keyCode = -1);
     uint64_t avm1ElapsedMilliseconds() const;
+    /// Next AVM1 random draw in AVM reference form: a non-negative 31-bit value.
+    uint32_t avm1RandomDraw();
     void queueFrameSounds(uint64_t frame, bool includeRootTimeline = true);
     void queueButtonSounds(uint16_t buttonId, int transition);
     double fractional = 0;
@@ -286,7 +288,9 @@ class Session {
     uint64_t avm1ClipExecutionSequence = 0;
     uint64_t avm1Clock = 0;
     uint64_t avm1GetTimeOffsetMs = 0;
-    uint64_t avm1RandomState = 0x9e3779b97f4a7c15ULL;
+    /// AVM1 generator state: the avmplus 32-bit `u_value` halved with an XOR mask
+    /// once per draw. Zero means "not seeded yet", matching the reference.
+    uint32_t avm1RandomState = 0;
     AvmObjectPtr avm1Root;
     AvmObjectPtr avm1ExecutionTarget;
     QHash<QString, AvmObjectPtr> avm1TimelineInstances;

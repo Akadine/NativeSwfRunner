@@ -6896,6 +6896,34 @@ int main(int argc, char **argv) {
                   nestedSeekG && nsr::avmNumber((*nestedSeekG)->get("currentFrame")) == 1. &&
                   !nsr::avmTruthy((*nestedSeekG)->get("playing")),
               "A nested fresh placement's local frame-1 birth ran before the seeked clip's destination entry");
+        // AVM1 RandomNumber must follow the reference generator (avmplus MathUtils'
+        // fast/pure pair), not a machine-local PRNG, so a shared seed makes both
+        // players answer the same draws: five random(1000) calls give 754/318/477/488/855.
+        qputenv("NSR_AVM1_RNG_SEED", "12345");
+        nsr::Session rngSession;
+        rngSession.open(dir + "/avm1-random-number-shared-seed-demo.swf");
+        rngSession.advance(0.034);
+        qunsetenv("NSR_AVM1_RNG_SEED");
+        const auto rngRootValue = rngSession.avm1GlobalProperty("_root");
+        const auto rngRoot = std::get_if<nsr::AvmObjectPtr>(&rngRootValue);
+        const double rngExpected[] = {754., 318., 477., 488., 855.};
+        bool rngMatches = rngSession.playable && rngRoot;
+        for (int rngIndex = 0; rngIndex < 5; ++rngIndex) {
+            const auto drawn = rngMatches ? (*rngRoot)->get(QStringLiteral("r%1").arg(rngIndex + 1))
+                                          : nsr::AvmValue(std::monostate{});
+            const auto number = std::get_if<double>(&drawn);
+            rngMatches = rngMatches && number && *number == rngExpected[rngIndex];
+        }
+        check(rngMatches,
+              "AVM1 RandomNumber drifted from the reference generator under a shared seed");
+        const auto rngX = rngRoot ? (*rngRoot)->get(QStringLiteral("x"))
+                                  : nsr::AvmValue(std::monostate{});
+        const auto rngY = rngRoot ? (*rngRoot)->get(QStringLiteral("y"))
+                                  : nsr::AvmValue(std::monostate{});
+        const auto rngXNumber = std::get_if<double>(&rngX);
+        const auto rngYNumber = std::get_if<double>(&rngY);
+        check(rngMatches && rngXNumber && *rngXNumber == 306. && rngYNumber && *rngYNumber == 970.,
+              "AVM1 RandomNumber wrote display properties outside the reference sequence");
         // Gotos between frames with identical placements still run the destination
         // DoAction (the digit-encoded x) but leave the unchanged child at its own
         // frame 1 with a single y increment. The skip metric proves the equivalent

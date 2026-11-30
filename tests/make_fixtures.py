@@ -4383,4 +4383,24 @@ call_tags = (tag(9, bytes([0, 0, 0])) +
              tag(1) +
              tag(12, call_root_frame2) + tag(1))
 (out/'avm1-action-call-demo.swf').write_bytes(swf(movie(call_tags, frames=2), version=4))
+# AVM1 RandomNumber must follow the reference generator (avmplus MathUtils' fast/pure
+# pair), not a machine-local PRNG: the shared seed gate both players expose pins the
+# sequence, so five draws of random(1000) answer 754/318/477/488/855 for seed 12345.
+# Draws 6 and 7 also drive `_root._x`/`._y` so a dual-engine probe can read them
+# through the display-property surface both players answer.
+def rng_draw(index, maximum):
+    return (avm1_long_action(0x96, b'\0r%d\0' % index) +
+            avm1_long_action(0x96, bytes([7]) + struct.pack('<i', maximum)) +
+            bytes([0x30, 0x1d]))
+
+def rng_property_draw(property_index, maximum):
+    return order_property_set('_root', property_index,
+                              order_number(maximum) + bytes([0x30]))
+
+rng_root_actions = (b''.join(rng_draw(k, 1000) for k in range(1, 6)) +
+                    rng_property_draw(0, 1000) + rng_property_draw(1, 1000) +
+                    bytes([0x07, 0]))
+rng_movie = (order_shapes + tag(12, rng_root_actions) + tag(1))
+(out/'avm1-random-number-shared-seed-demo.swf').write_bytes(
+    swf(movie(rng_movie, frames=1), version=4))
 print('Generated', len(list(out.iterdir())), 'fixtures in', out)

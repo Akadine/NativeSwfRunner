@@ -46,14 +46,58 @@ uint64_t Session::avm1ElapsedMilliseconds() const {
     return avm1GetTimeOffsetMs + uint64_t(std::max<int64_t>(0, elapsed));
 }
 
+/**
+ * Draw the next AVM1 random number with the AVM reference generator: avmplus'
+ * `MathUtils` pair, where the 32-bit state halves with an XOR mask and is then
+ * hashed once. All arithmetic wraps in 32-bit two's-complement form, and the
+ * signed right shifts keep the sign, exactly as the reference generator does.
+ */
+uint32_t Session::avm1RandomDraw() {
+    const auto arithmeticShift = [](uint32_t value, unsigned shift) {
+        return uint32_t(int32_t(value) >> shift);
+    };
+    if (!avm1RandomState) {
+        avm1RandomState = uint32_t(
+                              std::chrono::steady_clock::now().time_since_epoch().count()) ^
+                          0x9e3779b9u;
+        if (!avm1RandomState)
+            avm1RandomState = 0x9e3779b9u;
+    }
+    if (avm1RandomState & 1u)
+        avm1RandomState = (avm1RandomState >> 1) ^ 0x48000000u;
+    else
+        avm1RandomState >>= 1;
+
+    auto seed = uint32_t(avm1RandomState * 71u);
+    seed = ((seed << 13) ^ seed) - arithmeticShift(seed, 21);
+    auto result = seed * seed;
+    result = result * 15731u;
+    result = result + 789221u;
+    result = result * seed;
+    result = result + 1376312589u;
+    result &= 0x7fffffffu;
+    result = result + seed;
+    result = ((result << 13) ^ result) - arithmeticShift(result, 21);
+    return result & 0x7fffffffu;
+}
+
 void Session::open(const QString &path, bool compileNative) {
     auto logger = Logger::global().scoped("session");
     executionStart = std::chrono::steady_clock::now();
     avm1GetTimeOffsetMs = 0;
-    avm1RandomState = uint64_t(executionStart.time_since_epoch().count()) ^
-                      0x9e3779b97f4a7c15ULL;
+    // Opt-in shared seed (`NSR_AVM1_RNG_SEED`): the reference player seeds its AVM1
+    // generator from the clock, so a dual-engine probe pins both sides to the same
+    // start value to compare RNG-driven behaviour without drift.
+    if (const auto seed = qEnvironmentVariable("NSR_AVM1_RNG_SEED"); !seed.isEmpty()) {
+        bool seedOk = false;
+        const auto parsed = seed.trimmed().toULongLong(&seedOk);
+        if (seedOk && parsed <= 0xffffffffULL)
+            avm1RandomState = uint32_t(parsed);
+    }
     if (!avm1RandomState)
-        avm1RandomState = 0x9e3779b97f4a7c15ULL;
+        avm1RandomState = uint32_t(executionStart.time_since_epoch().count()) ^ 0x9e3779b9u;
+    if (!avm1RandomState)
+        avm1RandomState = 0x9e3779b9u;
     // Opt-in input recorder/replay (shared format with the reference player's
     // `RUFFLE_TRACE_INPUT_LOG`): record every event with its session tick, and
     // re-fire a recorded route at its recorded ticks.
