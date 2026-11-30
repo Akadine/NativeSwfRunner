@@ -6896,6 +6896,30 @@ int main(int argc, char **argv) {
                   nestedSeekG && nsr::avmNumber((*nestedSeekG)->get("currentFrame")) == 1. &&
                   !nsr::avmTruthy((*nestedSeekG)->get("playing")),
               "A nested fresh placement's local frame-1 birth ran before the seeked clip's destination entry");
+        // A placement's instance name is not a script variable. The reference keeps
+        // the two apart: a plain GetVariable/SetVariable name resolves through the
+        // clip's scope, never through the display list, so a script that assigns
+        // `egg = 1` and a child placed under the same name must not overwrite each
+        // other. SnakeMania assigns egg-like names in an init frame, then places
+        // them in a later one, and its Equals -> Not -> If guards read the number.
+        s.open(dir + "/avm1-instance-name-variable-collision-swf4-demo.swf");
+        for (int collisionTick = 0; collisionTick < 4; ++collisionTick)
+            s.advance(0.04167);
+        const auto collisionRootValue = s.avm1GlobalProperty("_root");
+        const auto collisionRoot = std::get_if<nsr::AvmObjectPtr>(&collisionRootValue);
+        const auto collisionX = collisionRoot ? (*collisionRoot)->get("x")
+                                              : nsr::AvmValue(std::monostate{});
+        const auto collisionY = collisionRoot ? (*collisionRoot)->get("y")
+                                              : nsr::AvmValue(std::monostate{});
+        const auto collisionEgg = collisionRoot ? (*collisionRoot)->get("egg")
+                                                : nsr::AvmValue(std::monostate{});
+        const auto collisionXNumber = std::get_if<double>(&collisionX);
+        const auto collisionYNumber = std::get_if<double>(&collisionY);
+        const auto collisionEggNumber = std::get_if<double>(&collisionEgg);
+        check(s.playable && collisionRoot && collisionXNumber && *collisionXNumber == 11. &&
+                  collisionYNumber && *collisionYNumber == 22. &&
+                  collisionEggNumber && *collisionEggNumber == 1.,
+              "A placed instance name collided with the clip's script variable of that name");
         // AVM1 RandomNumber must follow the reference generator (avmplus MathUtils'
         // fast/pure pair), not a machine-local PRNG, so a shared seed makes both
         // players answer the same draws: five random(1000) calls give 754/318/477/488/855.

@@ -199,6 +199,12 @@ class Session {
     /// text-field variable bindings and script target paths share one parser.
     AvmObjectPtr resolveAvm1TargetObject(const AvmValue &target,
                                          const AvmObjectPtr &contextTarget);
+    /// Bind a placement's instance name in its parent clip's scope. A script
+    /// variable of the same name shadows the alias, so the binding replaces only
+    /// an empty slot or an earlier instance alias.
+    void bindAvm1InstanceName(const AvmObjectPtr &parent,
+                              const QString &name,
+                              const AvmObjectPtr &child);
     /// Split a DefineEditText VariableName into its owning object and property,
     /// as the reference's AVM1 variable-path binding does.
     QPair<AvmObjectPtr, QString> resolveAvm1TextFieldBinding(

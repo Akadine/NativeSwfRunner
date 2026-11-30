@@ -525,7 +525,7 @@ void Session::open(const QString &path, bool compileNative) {
                         initializeTimelineProperties(child, world, nested.alpha, nested.visible);
                         if (!nested.instanceName.isEmpty()) {
                             child->set("name", nested.instanceName);
-                            parent->set(nested.instanceName, child);
+                            bindAvm1InstanceName(parent, nested.instanceName, child);
                         } else if (!nested.className.isEmpty()) {
                             child->set("name", nested.className);
                         }
@@ -574,7 +574,7 @@ void Session::open(const QString &path, bool compileNative) {
                                                      placement.visible);
                         if (!placement.instanceName.isEmpty()) {
                             child->set("name", placement.instanceName);
-                            (*root)->set(placement.instanceName, child);
+                            bindAvm1InstanceName(*root, placement.instanceName, child);
                         } else if (!placement.className.isEmpty()) {
                             child->set("name", placement.className);
                         }
@@ -1292,6 +1292,31 @@ AvmValue Session::avm2GlobalProperty(size_t runtime, const QString &name) const 
 }
 AvmValue Session::avm1GlobalProperty(const QString &name) const {
     return avm1Globals.value(name, AvmValue(std::monostate{}));
+}
+
+// A placement's instance name is an alias for the placed child inside its parent
+// clip's scope, sharing the map that holds that clip's script variables. The
+// reference keeps the two apart: script variables live in the clip's own scope,
+// so a name a script assigned wins over the display list's binding. Rebinding an
+// earlier alias is still required, since the display list is rebuilt every frame.
+void Session::bindAvm1InstanceName(const AvmObjectPtr &parent,
+                                   const QString &name,
+                                   const AvmObjectPtr &child) {
+    if (!parent || name.isEmpty() || !child)
+        return;
+    const auto isInstanceAlias = [this](const AvmObjectPtr &object) {
+        return bool(object) &&
+               (object == avm1Root || object->contains("__timelineOwner") ||
+                avmTruthy(object->get("__timelineDynamicClone")));
+    };
+    const auto existing = parent->get(name);
+    if (const auto alias = std::get_if<AvmObjectPtr>(&existing); alias && *alias) {
+        if (!isInstanceAlias(*alias))
+            return;
+    } else if (!std::holds_alternative<std::monostate>(existing)) {
+        return;
+    }
+    parent->set(name, child);
 }
 
 AvmObjectPtr Session::resolveAvm1TargetObject(const AvmValue &target,
@@ -2280,7 +2305,13 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 !avmTruthy(child->get("__timelinePlaced")))
                 continue;
             const auto name = avmString(child->get("__timelineInstanceName"));
-            if (!name.isEmpty())
+            if (name.isEmpty())
+                continue;
+            // Only drop the alias itself. A script variable that uses the same
+            // name belongs to the clip's scope, not the display list, and the
+            // reference keeps it while the placement is rebound.
+            const auto alias = parent->get(name);
+            if (const auto bound = std::get_if<AvmObjectPtr>(&alias); bound && *bound == child)
                 parent->remove(name);
         }
         const auto visitPlacements = [&](const Timeline &timeline, uint16_t owner,
@@ -2381,7 +2412,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             if (avmTruthy(child->get("__timelineDynamicClone"))) {
                 const auto name = avmString(child->get("__timelineInstanceName"));
                 if (!name.isEmpty())
-                    parent->set(name, child);
+                    bindAvm1InstanceName(parent, name, child);
                 continue;
             }
             const auto owner = uint16_t(std::clamp(
@@ -2410,7 +2441,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     timelineInstanceKey(parentPath, placementDepth, placement) != wantedKey)
                     return false;
                 if (!placement.instanceName.isEmpty())
-                    parent->set(placement.instanceName, child);
+                    bindAvm1InstanceName(parent, placement.instanceName, child);
                 return true;
             });
         }
@@ -2811,7 +2842,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                std::atan2(localMatrix.m12(), localMatrix.m11()) * 180. /
                                    std::numbers::pi);
                     if (!wantedName.isEmpty())
-                        parent->set(wantedName, child);
+                        bindAvm1InstanceName(parent, wantedName, child);
                     // A navigation refresh re-binds the display list at the destination
                     // frame without advancing placed clips (the reference's run_goto keeps
                     // existing children), so an already-placed child keeps its own playhead

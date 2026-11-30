@@ -4403,4 +4403,136 @@ rng_root_actions = (b''.join(rng_draw(k, 1000) for k in range(1, 6)) +
 rng_movie = (order_shapes + tag(12, rng_root_actions) + tag(1))
 (out/'avm1-random-number-shared-seed-demo.swf').write_bytes(
     swf(movie(rng_movie, frames=1), version=4))
+# AVM1 numeric coercion must keep a movie clip's NaN in every SWF version: the SWF 1-4
+# rule that turns NaN into zero belongs to a failed *string* parse only, so the SWF 4
+# guard `if (!(egg == 0))` around a placed clip variable stays false in the reference
+# (NaN == 0 is false) and its If jumps. SnakeMania's loop guard fell through because
+# the runner zeroed the clip, so the egg-randomize block ran every frame. The branch
+# outcomes land on the placed clip's `_x`/`_y` so both debug workers answer them.
+def avm1_clip_numeric_coercion_actions():
+    actions = b''
+
+    def push_name(name):
+        return avm1_long_action(0x96, b'\0' + name.encode('ascii') + b'\0')
+
+    def push_number(value):
+        return avm1_long_action(0x96, bytes([7]) + struct.pack('<i', value))
+
+    def read(name):
+        return push_name(name) + bytes([0x1c])
+
+    def compare_with_zero(name):
+        return read(name) + push_number(0) + bytes([0x0e])
+
+    def set_property(name, index, value):
+        return push_name(name) + push_number(index) + push_number(value) + bytes([0x23])
+
+    # A placed sprite is a movie clip: it coerces to NaN in every SWF version, so
+    # `clip == 0` is false. ActionIf branches when its condition is false, so the
+    # false condition jumps past the block and `_x` keeps its initial 11.
+    actions += set_property('clip', 0, 11)
+    taken = set_property('clip', 0, 12)
+    actions += compare_with_zero('clip') + avm1_long_action(0x9d, struct.pack('<h', len(taken)))
+    actions += taken
+    # SnakeMania's guard chain Equals -> Not -> If: NaN == 0 is false, Not is true, so
+    # the reference does not branch and the block answers 22 in `_y`.
+    actions += set_property('clip', 1, 21)
+    taken = set_property('clip', 1, 22)
+    actions += compare_with_zero('clip') + bytes([0x12])
+    actions += avm1_long_action(0x9d, struct.pack('<h', len(taken))) + taken
+    # A placed shape is a plain display object: SWF 1-4 coerce objects to 0, so the
+    # same source answers the opposite way. This keeps the fix from over-applying the
+    # movie-clip rule to every object. The outcome is recorded on the clip's scale
+    # slots because SetProperty resolves its first operand as a target path and a
+    # placed shape is not addressable as one: writing it to `shape` silently retargets
+    # `_root`, which would make the fixture measure the wrong thing.
+    actions += set_property('clip', 2, 31)
+    taken = set_property('clip', 2, 32)
+    actions += compare_with_zero('shape') + avm1_long_action(0x9d, struct.pack('<h', len(taken)))
+    actions += taken
+    actions += set_property('clip', 3, 41)
+    taken = set_property('clip', 3, 42)
+    actions += compare_with_zero('shape') + bytes([0x12])
+    actions += avm1_long_action(0x9d, struct.pack('<h', len(taken))) + taken
+    return actions
+
+clip_coercion_sprite = tag(39, u16(3) + u16(2) + tag(32, square(shape_id=2)) + tag(1) + tag(1) + tag(0))
+clip_coercion_tags = (clip_coercion_sprite +
+                      tag(32, square()) +
+                      tag(26, bytes([0x26]) + u16(1) + u16(3) + matrix(0, 0) + b'clip\0') +
+                      tag(26, bytes([0x26]) + u16(2) + u16(1) + matrix(0, 0) + b'shape\0') +
+                      tag(1) +
+                      tag(12, avm1_clip_numeric_coercion_actions() + bytes([0x07, 0])) +
+                      tag(1))
+# A script variable and a placed instance can share a name in the same clip:
+# SnakeMania's `game` clip places a child named `whiteegg` and its own frame
+# scripts also assign a variable named `whiteegg`. The reference keeps the
+# placement in the clip's display list, addressed only through target paths, and
+# reads the name as the clip's dynamic property, so the script value is what the
+# guard sees. NSR binds the placement into the clip's property map, so the guard
+# sees the child object instead and takes the other branch.
+def avm1_instance_name_variable_collision_actions():
+    def push_name(name):
+        return avm1_long_action(0x96, b'\0' + name.encode('ascii') + b'\0')
+
+    def push_number(value):
+        return avm1_long_action(0x96, bytes([7]) + struct.pack('<i', value))
+
+    def read(name):
+        return push_name(name) + bytes([0x1c])
+
+    def compare_with_zero(name):
+        return read(name) + push_number(0) + bytes([0x0e])
+
+    def set_variable(name, value):
+        return push_name(name) + push_number(value) + bytes([0x1d])
+
+    def set_self_property(index, value):
+        return push_name('') + push_number(index) + push_number(value) + bytes([0x23])
+
+    # The clip's own `_x`/`_y` record which branch each guard took, so both debug
+    # workers answer them. SnakeMania's guard chain is Equals -> Not -> If.
+    init = set_variable('egg', 1)
+    test = set_self_property(0, 11)
+    taken = set_self_property(0, 12)
+    test += compare_with_zero('egg') + bytes([0x12])
+    test += avm1_long_action(0x9d, struct.pack('<h', len(taken))) + taken
+    test += set_self_property(1, 21)
+    taken = set_self_property(1, 22)
+    test += compare_with_zero('egg')
+    test += avm1_long_action(0x9d, struct.pack('<h', len(taken))) + taken
+    return init, test
+
+collision_egg_content = tag(39, u16(1) + u16(1) + tag(32, square(shape_id=5)) + tag(1) + tag(0))
+collision_egg_clip = tag(39, u16(2) + u16(1) +
+                         tag(26, bytes([0x06]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) + tag(0))
+collision_init, collision_test = avm1_instance_name_variable_collision_actions()
+# The variable is assigned in the clip's first frame, the child is placed in the
+# next one, and the guard reads the name in the frame after that: the order the
+# authored game uses, where the placement is bound after the assignment.
+collision_tags = (collision_egg_content + collision_egg_clip +
+                  tag(12, collision_init) + tag(1) +
+                  tag(26, bytes([0x26]) + u16(1) + u16(2) + matrix(0, 0) + b'egg\0') + tag(1) +
+                  tag(12, collision_test) + tag(1) + tag(1))
+(out/'avm1-instance-name-variable-collision-swf4-demo.swf').write_bytes(
+    swf(movie(collision_tags, frames=4), version=4))
+
+# Same display list without the script assignment: a bare GetVariable of a placed
+# instance name must answer the same in both engines, so the guard records whether
+# the name reads as the placed object (which coerces to 0 in SWF 4) or not.
+bare_push_name = lambda name: avm1_long_action(0x96, b'\0' + name.encode('ascii') + b'\0')
+bare_push_number = lambda value: avm1_long_action(0x96, bytes([7]) + struct.pack('<i', value))
+bare_self_set = lambda index, value: (bare_push_name('') + bare_push_number(index) +
+                                      bare_push_number(value) + bytes([0x23]))
+bare_read_zero = bare_push_name('egg') + bytes([0x1c]) + bare_push_number(0) + bytes([0x0e])
+bare_taken = bare_self_set(0, 11)
+bare_test = bare_self_set(0, 12) + bare_read_zero
+bare_test += avm1_long_action(0x9d, struct.pack('<h', len(bare_taken))) + bare_taken
+bare_tags = (collision_egg_content + collision_egg_clip +
+             tag(26, bytes([0x26]) + u16(1) + u16(2) + matrix(0, 0) + b'egg\0') + tag(1) +
+             tag(12, bare_test) + tag(1) + tag(1))
+(out/'avm1-instance-name-bare-read-swf4-demo.swf').write_bytes(
+    swf(movie(bare_tags, frames=4), version=4))
+(out/'avm1-instance-name-bare-read-swf4-demo.swf').write_bytes(
+    swf(movie(bare_tags, frames=4), version=4))
 print('Generated', len(list(out.iterdir())), 'fixtures in', out)
