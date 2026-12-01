@@ -516,6 +516,19 @@ struct Movie {
         uint64_t tick, QPointF point, QSize size,
         const QHash<QString, TimelineRenderOverride> *frameOverrides = nullptr,
         bool traceInput = false, QString *parentInstancePath = nullptr) const;
+    /** The placed button instance that a keyPress event reaches, if any.
+     *
+     * A keyPress is not positional, so it cannot reuse the hit-test walk: the
+     * reference dispatches it down the display list instead, and its own words
+     * describe the order ("Button and key events fire in render list order (low
+     * depth to high depth)" and "KeyPress events are consumed by a single
+     * instance"). An invisible instance filters the event out before its own
+     * subtree is visited, and the subtree answers before the instance itself.
+     */
+    uint16_t buttonForKeyPress(
+        uint64_t tick, int keyCode,
+        const QHash<QString, TimelineRenderOverride> *frameOverrides = nullptr,
+        QString *parentInstancePath = nullptr) const;
     QVector<ClipActionSet> clipActionsAtPoint(uint64_t tick, QPointF point, QSize size) const;
     QRectF characterBounds(uint16_t id, uint64_t tick = 0) const;
     bool characterContains(uint16_t id, uint64_t tick, QPointF point,

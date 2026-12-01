@@ -6920,6 +6920,28 @@ int main(int argc, char **argv) {
                   collisionYNumber && *collisionYNumber == 22. &&
                   collisionEggNumber && *collisionEggNumber == 1.,
               "A placed instance name collided with the clip's script variable of that name");
+        // A button's action record runs relative to the clip that placed it, never the
+        // button itself and never the stage. The fixture reproduces the idiom games use
+        // to depend on that: the clip named `snake` writes `_level0:` + GetProperty(13
+        // = `_name`, '') + 'dir', and the keyPress handler rebuilds the same name from
+        // its own current target, so an equal read must skip the `_x` write. A handler
+        // that ran relative to the stage would read `_level0:dir` and write the marker
+        // onto `_root` instead.
+        s.open(dir + "/avm1-button-keypress-parent-target-swf4-demo.swf");
+        for (int buttonTick = 0; buttonTick < 2; ++buttonTick)
+            s.advance(0.04167);
+        const auto buttonStateBefore = s.debugScalarState();
+        check(buttonStateBefore.value(QStringLiteral("avm1.clip._root.marker.x")).toDouble() == 7.,
+              "A clip-level script could not read the variable its own target named");
+        s.enqueueInput({"key:UP", 0, 0, true});
+        s.advance(0.04167);
+        const auto buttonState = s.debugScalarState();
+        check(s.playable &&
+                  buttonState.value(QStringLiteral("avm1.clip._root.snake.x")).toDouble() == 0. &&
+                  buttonState.value(QStringLiteral("avm1.clip._root.snake.y")).toDouble() == 22. &&
+                  buttonState.value(QStringLiteral("avm1.clip._root.marker.x")).toDouble() == 7. &&
+                  buttonState.value(QStringLiteral("avm1.clip._root.x")).toDouble() == 0.,
+              "AVM1 keyPress ran its action record relative to the stage instead of the placing clip");
         // AVM1 RandomNumber must follow the reference generator (avmplus MathUtils'
         // fast/pure pair), not a machine-local PRNG, so a shared seed makes both
         // players answer the same draws: five random(1000) calls give 754/318/477/488/855.

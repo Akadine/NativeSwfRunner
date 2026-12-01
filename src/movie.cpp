@@ -229,6 +229,58 @@ uint16_t Movie::buttonAtPoint(
     return hit(timeline, tick, localPoint, 0, QTransform(), QStringLiteral("root"));
 }
 
+uint16_t Movie::buttonForKeyPress(
+    uint64_t tick, int keyCode,
+    const QHash<QString, TimelineRenderOverride> *frameOverrides,
+    QString *parentInstancePath) const {
+    if (keyCode < 0 || timeline.frames.empty())
+        return 0;
+    // The reference walks the display list inside-out for a keyPress: a container
+    // filters the event for itself, then lets its children answer in render-list
+    // order (ascending depth, the opposite of a mouse event) before handling it
+    // itself, and the first instance that handles it stops the walk.
+    std::function<uint16_t(const Timeline &, uint64_t, unsigned, const QString &)> answer =
+        [&](const Timeline &current, uint64_t frameTick, unsigned depth,
+            const QString &instancePath) {
+            if (depth > 32 || current.frames.empty())
+                return uint16_t(0);
+            const auto &frame = current.frames[size_t(frameTick % current.frames.size())];
+            for (auto it = frame.cbegin(); it != frame.cend(); ++it) {
+                const auto instanceKey = timelineInstanceKey(instancePath, it.key(), it.value());
+                const auto overrideIt = frameOverrides
+                                            ? frameOverrides->constFind(instanceKey)
+                                            : QHash<QString, TimelineRenderOverride>::const_iterator{};
+                const bool hasOverride = frameOverrides && overrideIt != frameOverrides->cend();
+                // An invisible instance filters every button event out of itself and
+                // its subtree, so a keyPress never reaches content hidden above it.
+                if (!it->visible || (hasOverride && overrideIt->visible &&
+                                     !*overrideIt->visible))
+                    continue;
+                const auto childTick = hasOverride && overrideIt->frame
+                                           ? *overrideIt->frame
+                                           : frameTick >= it->birth ? frameTick - it->birth : 0;
+                const auto sprite = sprites.constFind(it->id);
+                if (sprite != sprites.cend()) {
+                    if (const auto nested = answer(*sprite, childTick, depth + 1, instanceKey))
+                        return nested;
+                }
+                if (!buttonAssets.contains(it->id))
+                    continue;
+                // A keyPress condition carries the trapped code in the condition's
+                // key bits, so the handler for this press is the one whose code
+                // matches; the transition bits never gate a keyPress.
+                for (const auto &set : buttonActionSets.value(it->id))
+                    if (set.keyCode == keyCode) {
+                        if (parentInstancePath)
+                            *parentInstancePath = instancePath;
+                        return it->id;
+                    }
+            }
+            return uint16_t(0);
+        };
+    return answer(timeline, tick, 0, QStringLiteral("root"));
+}
+
 QVector<ClipActionSet> Movie::clipActionsAtPoint(uint64_t tick, QPointF point,
                                                  QSize size) const {
     if (size.width() < 1 || size.height() < 1 || timeline.frames.empty())

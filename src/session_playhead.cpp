@@ -325,21 +325,30 @@ void Session::advance(double seconds) {
                         " pointerTarget=" + std::to_string(pointerButtonTarget));
             }
             if (event.type.startsWith("key:") && movie && flash.buttonCode) {
-                for (auto it = movie->buttonActionSets.cbegin();
-                     it != movie->buttonActionSets.cend(); ++it) {
-                    bool matched = false;
-                    for (const auto &set : it.value()) {
+                // A keyPress reaches the PLACED button instance rather than every button
+                // asset, and its record runs relative to that instance's parent clip: the
+                // reference queues a button's action against its parent because "AVM1
+                // buttons run actions relative to their parent, not themselves." Content
+                // that builds the variable it reads out of the current target (GetProperty
+                // 13 = `_name` with an empty path) only sees the variable the placing clip
+                // named when the handler runs relative to that clip.
+                QString keyButtonParentPath;
+                const auto keyButton = movie->buttonForKeyPress(
+                    tick, flash.buttonCode, &timelineFrameOverrides, &keyButtonParentPath);
+                if (keyButton) {
+                    const auto parent = buttonParentObject(keyButtonParentPath);
+                    for (const auto &set : movie->buttonActionSets.value(keyButton)) {
                         if (!buttonConditionMatches(set, 2u) ||
                             (set.keyCode >= 0 && set.keyCode != flash.buttonCode))
                             continue;
-                        matched = true;
-                        if (event.pressed && !executeActionRecords(set.records))
+                        if (event.pressed && !executeActionRecords(set.records, {}, parent))
                             Logger::global().scoped("avm1.button").debug(
                                 "key button action execution stopped for asset " +
-                                std::to_string(it.key()));
+                                std::to_string(keyButton));
+                        // "KeyPress events are consumed by a single instance."
+                        break;
                     }
-                    if (matched)
-                        movie->setButtonVisualState(it.key(), event.pressed ? 4 : 1);
+                    movie->setButtonVisualState(keyButton, event.pressed ? 4 : 1);
                 }
             }
             for (const auto &runtime : avm2Runtimes) {
