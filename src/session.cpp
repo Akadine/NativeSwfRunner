@@ -823,10 +823,10 @@ void Session::open(const QString &path, bool compileNative) {
                             sprite != movie->sprites.cend() && !sprite->frames.empty()) {
                             child->set("totalFrames", double(sprite->frames.size()));
                         }
-                        child->set("__matrixA", double(FixedMatrix::fromFloat(placement.matrix.m11())));
-                        child->set("__matrixB", double(FixedMatrix::fromFloat(placement.matrix.m12())));
-                        child->set("__matrixC", double(FixedMatrix::fromFloat(placement.matrix.m21())));
-                        child->set("__matrixD", double(FixedMatrix::fromFloat(placement.matrix.m22())));
+                        child->set("__matrixA", double(DisplayMatrix::toRawFixed16(placement.matrix.m11())));
+                        child->set("__matrixB", double(DisplayMatrix::toRawFixed16(placement.matrix.m12())));
+                        child->set("__matrixC", double(DisplayMatrix::toRawFixed16(placement.matrix.m21())));
+                        child->set("__matrixD", double(DisplayMatrix::toRawFixed16(placement.matrix.m22())));
                         child->set("__matrixTx", double(std::llround(placement.matrix.dx() * 20. * 65536.)));
                         child->set("__matrixTy", double(std::llround(placement.matrix.dy() * 20. * 65536.)));
                         const auto bounds = movie->characterBounds(placement.id, 0);
@@ -2566,10 +2566,10 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     // rotation props: decomposition of a sheared or rotated
                     // placement re-quantizes differently than the reference's
                     // `child.base().matrix()`.
-                    child->set("__matrixA", double(FixedMatrix::fromFloat(placement.matrix.m11())));
-                    child->set("__matrixB", double(FixedMatrix::fromFloat(placement.matrix.m12())));
-                    child->set("__matrixC", double(FixedMatrix::fromFloat(placement.matrix.m21())));
-                    child->set("__matrixD", double(FixedMatrix::fromFloat(placement.matrix.m22())));
+                    child->set("__matrixA", double(DisplayMatrix::toRawFixed16(placement.matrix.m11())));
+                    child->set("__matrixB", double(DisplayMatrix::toRawFixed16(placement.matrix.m12())));
+                    child->set("__matrixC", double(DisplayMatrix::toRawFixed16(placement.matrix.m21())));
+                    child->set("__matrixD", double(DisplayMatrix::toRawFixed16(placement.matrix.m22())));
                     child->set("__matrixTx", double(std::llround(placement.matrix.dx() * 20. * 65536.)));
                     child->set("__matrixTy", double(std::llround(placement.matrix.dy() * 20. * 65536.)));
                     if (cachedChildren) {
@@ -3368,14 +3368,14 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         // contributes its children's mapped AABBs, not its own static
         // character box.
         auto localMatrix = [](const AvmObjectPtr &child) {
-            FixedMatrix local{};
+            DisplayMatrix local{};
             if (child->contains("__matrixA")) {
-                local.a = std::int32_t(avmNumber(child->get("__matrixA")));
-                local.b = std::int32_t(avmNumber(child->get("__matrixB")));
-                local.c = std::int32_t(avmNumber(child->get("__matrixC")));
-                local.d = std::int32_t(avmNumber(child->get("__matrixD")));
-                local.tx = std::int32_t(avmNumber(child->get("__matrixTx")));
-                local.ty = std::int32_t(avmNumber(child->get("__matrixTy")));
+                local.a = DisplayMatrix::fromRawFixed16(std::int32_t(avmNumber(child->get("__matrixA"))));
+                local.b = DisplayMatrix::fromRawFixed16(std::int32_t(avmNumber(child->get("__matrixB"))));
+                local.c = DisplayMatrix::fromRawFixed16(std::int32_t(avmNumber(child->get("__matrixC"))));
+                local.d = DisplayMatrix::fromRawFixed16(std::int32_t(avmNumber(child->get("__matrixD"))));
+                local.tx = std::int32_t(avmNumber(child->get("__matrixTx")) / 65536.);
+                local.ty = std::int32_t(avmNumber(child->get("__matrixTy")) / 65536.);
             } else {
                 // Script-set transforms decompose into x/y/scale/rotation props plus
                 // the authored axis skew; the reference stores the translation as
@@ -3383,25 +3383,18 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 // to the integer-Twips grid below.
                 const auto propsMatrix = displayMatrixFromProperties(
                     child, avmNumber(child->get("x")), avmNumber(child->get("y")));
-                local = FixedMatrix{FixedMatrix::fromFloat(propsMatrix.m11()),
-                                    FixedMatrix::fromFloat(propsMatrix.m12()),
-                                    FixedMatrix::fromFloat(propsMatrix.m21()),
-                                    FixedMatrix::fromFloat(propsMatrix.m22()),
-                                    std::int32_t(std::llround(avmNumber(child->get("x")) * 20. * 65536.)),
-                                    std::int32_t(std::llround(avmNumber(child->get("y")) * 20. * 65536.))};
+                local = DisplayMatrix{DisplayMatrix::fromFloat(propsMatrix.m11()),
+                                      DisplayMatrix::fromFloat(propsMatrix.m12()),
+                                      DisplayMatrix::fromFloat(propsMatrix.m21()),
+                                      DisplayMatrix::fromFloat(propsMatrix.m22()),
+                                      std::int32_t(std::llround(avmNumber(child->get("x")) * 20.)),
+                                      std::int32_t(std::llround(avmNumber(child->get("y")) * 20.))};
             }
-            // The reference's Matrix<Twips> carries INTEGER-Twips translations at
-            // every composition level — a tweened, re-placed or script-set matrix
-            // lands on the Twips grid before it is composed, so the stage union
-            // never accumulates sub-twip fractions (leo56's `_root` height answers
-            // 15782 twips, not the 15781.26 a fractional chain accumulated).
-            local.tx = std::int32_t(std::llround(double(local.tx) / 65536.) * 65536);
-            local.ty = std::int32_t(std::llround(double(local.ty) / 65536.) * 65536);
             return local;
         };
         struct BoundsAcc { qint64 minX = 0; qint64 minY = 0; qint64 maxX = 0; qint64 maxY = 0; bool set = false; };
-        std::function<void(const AvmObjectPtr &, const FixedMatrix &, BoundsAcc &, unsigned)> walk =
-            [&](const AvmObjectPtr &parent, const FixedMatrix &chain, BoundsAcc &acc, unsigned depth) {
+        std::function<void(const AvmObjectPtr &, const DisplayMatrix &, BoundsAcc &, unsigned)> walk =
+            [&](const AvmObjectPtr &parent, const DisplayMatrix &chain, BoundsAcc &acc, unsigned depth) {
                 const auto characterId = uint16_t(std::clamp(
                     avmNumber(parent->get("characterId")), 0., 65535.));
                 const auto currentFrame = std::max(1., avmNumber(parent->get("currentFrame")));
@@ -3419,12 +3412,10 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                           QPointF(bounds.right(), bounds.top()),
                                           QPointF(bounds.left(), bounds.bottom()),
                                           QPointF(bounds.right(), bounds.bottom())}) {
-                        const auto mappedX = qint64(chain.mapX(
-                            std::int32_t(std::llround(corner.x() * 20. * 65536.)),
-                            std::int32_t(std::llround(corner.y() * 20. * 65536.))));
-                        const auto mappedY = qint64(chain.mapY(
-                            std::int32_t(std::llround(corner.x() * 20. * 65536.)),
-                            std::int32_t(std::llround(corner.y() * 20. * 65536.))));
+                        const auto cornerX = std::int32_t(std::llround(corner.x() * 20.));
+                        const auto cornerY = std::int32_t(std::llround(corner.y() * 20.));
+                        const auto mappedX = qint64(chain.mapX(cornerX, cornerY));
+                        const auto mappedY = qint64(chain.mapY(cornerX, cornerY));
                         if (!acc.set) {
                             acc.minX = acc.maxX = mappedX;
                             acc.minY = acc.maxY = mappedY;
@@ -3447,9 +3438,9 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 }
             };
         BoundsAcc stage;
-        walk(rootObject, FixedMatrix{}, stage, 0);
-        rootObject->set("width", stage.set ? double(stage.maxX - stage.minX) / 65536. / 20. : 0.);
-        rootObject->set("height", stage.set ? double(stage.maxY - stage.minY) / 65536. / 20. : 0.);
+        walk(rootObject, DisplayMatrix{}, stage, 0);
+        rootObject->set("width", stage.set ? double(stage.maxX - stage.minX) / 20. : 0.);
+        rootObject->set("height", stage.set ? double(stage.maxY - stage.minY) / 20. : 0.);
         // The AVM `_width`/`_height` getters answer local_bounds — the node's OWN
         // matrix composed into the live child chain — while the debug surface's
         // per-node pair answers bounds() with an identity chain (the reference
@@ -3467,15 +3458,15 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     BoundsAcc scriptAcc;
                     walk(child, localMatrix(child), scriptAcc, 0);
                     child->set("width", scriptAcc.set ?
-                                            double(scriptAcc.maxX - scriptAcc.minX) / 65536. / 20. : 0.);
+                                            double(scriptAcc.maxX - scriptAcc.minX) / 20. : 0.);
                     child->set("height", scriptAcc.set ?
-                                             double(scriptAcc.maxY - scriptAcc.minY) / 65536. / 20. : 0.);
+                                             double(scriptAcc.maxY - scriptAcc.minY) / 20. : 0.);
                     BoundsAcc debugAcc;
-                    walk(child, FixedMatrix{}, debugAcc, 0);
+                    walk(child, DisplayMatrix{}, debugAcc, 0);
                     child->set("__timelineDebugBoundsWidth", debugAcc.set ?
-                                                                 double(debugAcc.maxX - debugAcc.minX) / 65536. / 20. : 0.);
+                                                                 double(debugAcc.maxX - debugAcc.minX) / 20. : 0.);
                     child->set("__timelineDebugBoundsHeight", debugAcc.set ?
-                                                                  double(debugAcc.maxY - debugAcc.minY) / 65536. / 20. : 0.);
+                                                                  double(debugAcc.maxY - debugAcc.minY) / 20. : 0.);
                     stampInstanceBounds(child, depth + 1);
                 }
             };

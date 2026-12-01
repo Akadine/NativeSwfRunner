@@ -16,57 +16,79 @@
 #include <QVector3D>
 #include <flashlite/swf.h>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <optional>
 namespace nsr {
-/// SWF 16.16 fixed-point matrix with integer-Twips translation, mirroring the
-/// file's matrix fields and the reference's bounds chain: `fromFloat` truncates
-/// (Rust's `as i32`), products shift arithmetically (floor), and composition
-/// keeps the translation integral at EVERY level, so bounds round per level
-/// instead of once through a float-composed matrix.
-struct FixedMatrix {
-    std::int32_t a = 65536;
-    std::int32_t b = 0;
-    std::int32_t c = 0;
-    std::int32_t d = 65536;
-    std::int32_t tx = 0;
-    std::int32_t ty = 0;
+/// SWF display-object matrix mirroring the reference's `render/src/matrix.rs`:
+/// FLOAT (f32) coefficients -- the file's 16.16 fields widen to f32 and every
+/// composition step is float multiply-add -- plus an INTEGER-Twips translation
+/// that lands on the twip grid at EVERY level. Composition maps the child's
+/// translation through the parent's coefficients and rounds it with the
+/// reference's `round_to_i32` (round-half-to-even, NaN/infinite answers 0, an
+/// out-of-range value clamps to the minimum) before adding the parent's own
+/// integer translation, and a point map rounds the same way, so composed
+/// translations and mapped corners agree with the reference to the twip
+/// instead of accumulating a fixed-point truncation (SnakeMania's `body` at
+/// -12793 twips under a 1.0000305 x-scale answers -12593, not the -12594 an
+/// arithmetic shift floors to).
+struct DisplayMatrix {
+    float a = 1.f;
+    float b = 0.f;
+    float c = 0.f;
+    float d = 1.f;
+    std::int32_t tx = 0; // twips
+    std::int32_t ty = 0; // twips
 
-    static std::int32_t fromFloat(double value) {
-        const auto scaled = value * 65536.;
+    /// The reference's `swf::Matrix -> ruffle_render::matrix::Matrix`
+    /// conversion (`render/src/matrix.rs:271`): the file's 16.16 term widened to
+    /// an f32 coefficient.
+    static float fromRawFixed16(std::int32_t raw) { return float(raw) / 65536.f; }
+    /// The 16.16 raw term the file writes for a decomposed coefficient, i.e.
+    /// the `__matrixA..__matrixD` cache's storage unit.
+    static std::int32_t toRawFixed16(double value) {
+        const auto scaled = std::isfinite(value) ? value * 65536. : 0.;
         if (scaled >= 2147483647.)
             return 2147483647;
         if (scaled <= -2147483648.)
-            return -2147483647 - 1;
-        return std::int32_t(scaled);
+            return INT32_MIN;
+        return std::int32_t(std::trunc(scaled));
     }
-    /// Fixed x Twips exactly like the reference's `mul_int`: the Twips argument
-    /// arrives as Fixed16-twips, and the product is TRUNCATED to the integer-Twips
-    /// grid (arithmetic shift, floor toward negative infinity) before it is added,
-    /// so composed translations and mapped corners never carry the sub-twip
-    /// remainder a full-precision shift would keep (that remainder leaked 0.74
-    /// twips into leo56's stage union, 15781.26 against the reference's 15782).
-    static std::int64_t mulInt(std::int32_t fixed, std::int32_t twipsFixed16) {
-        return ((std::int64_t(fixed) * twipsFixed16) >> 32) << 16;
+    /// A coefficient that came from a decomposition rather than from the file,
+    /// snapped to the 16.16 grid the file writes and then widened.
+    static float fromFloat(double value) { return fromRawFixed16(toRawFixed16(value)); }
+    /// The reference's `round_to_i32` (render/src/matrix.rs:301).
+    static std::int32_t roundToInt(float value) {
+        if (!std::isfinite(value))
+            return 0;
+        if (value >= 2147483648.f)
+            return INT32_MIN;
+        const auto rounded = std::nearbyint(value); // ties to even, like `round_ties_even`
+        if (rounded <= -2147483648.)
+            return INT32_MIN;
+        return std::int32_t(rounded);
     }
-    static std::int32_t fixedMul(std::int32_t left, std::int32_t right) {
-        return std::int32_t((std::int64_t(left) * right) >> 16);
+    /// The reference's `Matrix * Matrix` (render/src/matrix.rs:185): float
+    /// coefficients, and the translation is rounded to the twip grid before the
+    /// parent's integer translation is added (`wrapping_add`).
+    DisplayMatrix mul(const DisplayMatrix &rhs) const {
+        const auto rhsX = float(rhs.tx);
+        const auto rhsY = float(rhs.ty);
+        return DisplayMatrix{
+            a * rhs.a + c * rhs.b,
+            b * rhs.a + d * rhs.b,
+            a * rhs.c + c * rhs.d,
+            b * rhs.c + d * rhs.d,
+            std::int32_t(uint32_t(roundToInt(a * rhsX + c * rhsY)) + uint32_t(tx)),
+            std::int32_t(uint32_t(roundToInt(b * rhsX + d * rhsY)) + uint32_t(ty))};
     }
-    FixedMatrix mul(const FixedMatrix &rhs) const {
-        return FixedMatrix{
-            fixedMul(a, rhs.a) + fixedMul(c, rhs.b),
-            fixedMul(b, rhs.a) + fixedMul(d, rhs.b),
-            fixedMul(a, rhs.c) + fixedMul(c, rhs.d),
-            fixedMul(b, rhs.c) + fixedMul(d, rhs.d),
-            std::int32_t(mulInt(a, rhs.tx) + mulInt(c, rhs.ty) + tx),
-            std::int32_t(mulInt(b, rhs.tx) + mulInt(d, rhs.ty) + ty)};
-    }
+    /// The reference's `Matrix * Point<Twips>` (render/src/matrix.rs:205).
     std::int32_t mapX(std::int32_t x, std::int32_t y) const {
-        return std::int32_t(mulInt(a, x) + mulInt(c, y) + tx);
+        return std::int32_t(uint32_t(roundToInt(a * float(x) + c * float(y))) + uint32_t(tx));
     }
     std::int32_t mapY(std::int32_t x, std::int32_t y) const {
-        return std::int32_t(mulInt(b, x) + mulInt(d, y) + ty);
+        return std::int32_t(uint32_t(roundToInt(b * float(x) + d * float(y))) + uint32_t(ty));
     }
 };
 struct Fill {
