@@ -4668,4 +4668,60 @@ keypress_target_tags = (tag(32, square(shape_id=1)) +
 (out / 'avm1-button-keypress-parent-target-swf4-demo.swf').write_bytes(
     swf(movie(keypress_target_tags, frames=3), version=4))
 
+# AVM1 SetProperty resolves its first operand as a target path, so a display
+# property write aimed at a *named placed instance* has to reach the child the
+# display list bound for that name, not a variable of the same name and not the
+# clip that ran the script. SnakeMania's snake clip hides its body segment
+# (`SetProperty('body', 7, 0)`, index 7 = `_visible` per core/src/avm1/object/
+# stage_object.rs PROPERTIES, 0 based) and moves its eggs
+# (`SetProperty('whiteegg', 0, ...)`, index 0 = `_x`) from the frame script of
+# the clip that placed them; the reference keeps the write on the instance for
+# the rest of its life, so a later placement of the same depth that carries no
+# IsVisible flag must not resurrect a hidden child. The runner wrote these
+# somewhere else, which left the body drawn as a translucent shadow and left
+# every egg parked at its authored position.
+def avm1_set_property_named_instance_actions():
+    def push_name(name):
+        return avm1_long_action(0x96, b'\0' + name.encode('ascii') + b'\0')
+
+    def push_number(value):
+        return avm1_long_action(0x96, bytes([7]) + struct.pack('<i', value))
+
+    def set_property(name, index, value):
+        return push_name(name) + push_number(index) + push_number(value) + bytes([0x23])
+
+    # The placing clip's own frame script: the writes address the child named
+    # `body`, so they only land when target-path resolution reaches the
+    # display list. Hiding it is index 7, moving it is indices 0 and 1.
+    init = set_property('body', 7, 0) + set_property('body', 0, 11) + set_property('body', 1, 22)
+    # The next frame re-places the child without touching visibility, and the
+    # marker records that the frame ran at all so a stalled timeline cannot
+    # pass by accident.
+    verify = set_property('/marker', 0, 7)
+    return init, verify
+
+snake_init, snake_verify = avm1_set_property_named_instance_actions()
+# The body is a clip that places a shape, so it also answers a non-empty
+# `_width`/`_height` pair: the reference reports the shape's extents for an
+# instance whose own frame carries no drawing.
+body_clip = tag(39, u16(2) + u16(1) +
+                tag(26, bytes([0x06]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) + tag(0))
+marker_clip = tag(39, u16(4) + u16(1) +
+                  tag(26, bytes([0x06]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) + tag(0))
+snake_clip = tag(39, u16(3) + u16(2) +
+                 tag(12, snake_init) +
+                 tag(26, bytes([0x06]) + u16(1) + u16(1) + matrix(0, 0)) +
+                 tag(26, bytes([0x26]) + u16(12) + u16(2) + matrix(0, 0) + b'body\0') +
+                 tag(1) +
+                 tag(12, snake_verify) +
+                 tag(26, bytes([0x06]) + u16(1) + u16(1) + matrix(0, 0)) +
+                 tag(26, bytes([0x26]) + u16(12) + u16(2) + matrix(0, 0) + b'body\0') +
+                 tag(1) + tag(0))
+set_property_tags = (tag(32, square(shape_id=1)) + body_clip + marker_clip + snake_clip +
+                     tag(26, bytes([0x26]) + u16(1) + u16(4) + matrix(0, 0) + b'marker\0') +
+                     tag(26, bytes([0x26]) + u16(2) + u16(3) + matrix(0, 0) + b'snake\0') +
+                     tag(1) * 3)
+(out / 'avm1-set-property-named-instance-swf4-demo.swf').write_bytes(
+    swf(movie(set_property_tags, frames=3), version=4))
+
 print('Generated', len(list(out.iterdir())), 'fixtures in', out)
