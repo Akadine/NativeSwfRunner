@@ -1096,7 +1096,10 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         else if (lower == "_xscale") object->set("scaleX", avmNumber(value) / 100.);
         else if (lower == "_yscale") object->set("scaleY", avmNumber(value) / 100.);
         else if (lower == "_alpha") object->set("alpha", avmNumber(value) / 100.);
-        else if (lower == "_visible") object->set("visible", avmTruthy(value));
+        else if (lower == "_visible") {
+            if (const auto visible = avm1VisibleFlag(value))
+                object->set("visible", *visible);
+        }
         else if (lower == "_rotation") object->set("rotation", avmNumber(value));
         else if (lower == "_width") object->set("width", avmNumber(value));
         else if (lower == "_height") object->set("height", avmNumber(value));
@@ -1624,8 +1627,13 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                                                 avmNumber(value) / 100.);
                                     break;
                                 case 7:
-                                    object->set(QStringLiteral("visible"),
-                                                avmTruthy(value));
+                                    // A display-property boolean is coerced with the
+                                    // reference's AVM1 `set_visible`: the value becomes
+                                    // a NUMBER, and Undefined/Null/NaN leave the flag
+                                    // untouched, so SnakeMania's `body._visible = "0"`
+                                    // hides the clip while `"false"` would not.
+                                    if (const auto visible = avm1VisibleFlag(value))
+                                        object->set(QStringLiteral("visible"), *visible);
                                     break;
                                 case 8:
                                     object->set(QStringLiteral("width"), avmNumber(value));

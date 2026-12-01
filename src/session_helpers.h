@@ -164,6 +164,23 @@ inline QTransform displayMatrixFromProperties(const AvmObjectPtr &instance,
     return QTransform(std::cos(xRadians) * sx, std::sin(xRadians) * sx,
                       -std::sin(yRadians) * sy, std::cos(yRadians) * sy, x, y);
 }
+/**
+ * Mirror the reference's AVM1 `_visible` setter (`set_visible`,
+ * core/src/avm1/object/stage_object.rs:437): the value is coerced to a NUMBER,
+ * and an Undefined/Null/NaN value leaves the flag untouched -- the property
+ * dates to Flash 4, so SnakeMania's `body._visible = "0"` hides the clip while
+ * `body._visible = "false"` does nothing at all.
+ */
+inline std::optional<bool> avm1VisibleFlag(const AvmValue &value)
+{
+    if (std::holds_alternative<std::monostate>(value) ||
+        std::holds_alternative<std::nullptr_t>(value))
+        return std::nullopt;
+    const auto number = avmNumber(value);
+    if (std::isnan(number))
+        return std::nullopt;
+    return number != 0.;
+}
 inline QTransform timelineMatrix(const QTransform &base, double baseAlpha, bool baseVisible,
                                  const AvmObjectPtr &instance,
                                  TimelineRenderOverride &override) {
