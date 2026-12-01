@@ -2205,6 +2205,41 @@ QString Movie::structureDump() const {
                 line(dumpActionRecord(record, swf.version));
         }
     }
+    // Button states and conditioned action streams: the only place AVM1 sees
+    // on(press)/on(release) and keyPress handlers, which carry a keyCode.
+    QSet<uint16_t> dumpedButtons;
+    for (auto it = buttonActionSets.cbegin(); it != buttonActionSets.cend(); ++it)
+        dumpedButtons.insert(it.key());
+    for (auto it = buttonRecords.cbegin(); it != buttonRecords.cend(); ++it)
+        dumpedButtons.insert(it.key());
+    for (const auto id: dumpedButtons) {
+        const auto states = buttonRecords.value(id);
+        const auto sets = buttonActionSets.value(id);
+        line(QString("button character=%1 states=%2 sets=%3")
+                 .arg(id)
+                 .arg(states.size())
+                 .arg(sets.size()));
+        for (const auto &state : states)
+            line(QString("  state flags=0x%1 char=%2 depth=%3 matrix=%4,%5,%6,%7,%8,%9")
+                     .arg(state.stateFlags, 2, 16, QLatin1Char('0'))
+                     .arg(state.characterId)
+                     .arg(state.depth)
+                     .arg(state.matrix.m11())
+                     .arg(state.matrix.m12())
+                     .arg(state.matrix.m21())
+                     .arg(state.matrix.m22())
+                     .arg(state.matrix.m31())
+                     .arg(state.matrix.m32()));
+        for (const auto &set : sets) {
+            line(QString("  events=0x%1 keyCode=%2 condition=0x%3 records=%4")
+                     .arg(set.eventFlags, 8, 16, QLatin1Char('0'))
+                     .arg(set.keyCode)
+                     .arg(set.conditionFlags, 4, 16, QLatin1Char('0'))
+                     .arg(set.records.size()));
+            for (const auto &record : set.records)
+                line(dumpActionRecord(record, swf.version));
+        }
+    }
     return out;
 }
 } // namespace nsr
