@@ -405,6 +405,14 @@ QRectF Movie::characterBounds(uint16_t id, uint64_t tick) const {
         };
         if (const auto shape = shapes.constFind(character); shape != shapes.cend())
             return shape->bounds;
+        // A DefineMorphShape answers the START shape's declared bounds: the
+        // reference's `self_bounds` for a morph picks `shared.start.shape_bounds`
+        // for BoundsMode::Script (getBounds/hitTestObject) and only interpolates
+        // for BoundsMode::Engine, so SnakeMania's shape-tweened `body` (sprite 31
+        // places morph 28 at ratio 0.166674) still answers its authored 10x6.15
+        // box rather than the empty rectangle it had before.
+        if (const auto morph = morphBounds.constFind(character); morph != morphBounds.cend())
+            return morph->first;
         if (const auto image = images.constFind(character); image != images.cend())
             return QRectF(0, 0, image->width(), image->height());
         if (const auto text = editableTextBounds.constFind(character);

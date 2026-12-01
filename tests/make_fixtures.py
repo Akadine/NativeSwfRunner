@@ -4724,4 +4724,41 @@ set_property_tags = (tag(32, square(shape_id=1)) + body_clip + marker_clip + sna
 (out / 'avm1-set-property-named-instance-swf4-demo.swf').write_bytes(
     swf(movie(set_property_tags, frames=3), version=4))
 
+# -----------------------------------------------------------------------------
+# 456. DefineMorphShape self-bounds. The reference's `self_bounds` for a
+# MorphShape (core/src/display_object/morph_shape.rs:122) answers
+# `shared.start.shape_bounds` for BoundsMode::Script -- the DECLARED StartBounds
+# rectangle off the tag, not an interpolation and not the edges -- which is what
+# `getBounds()` and the debug worker's `node.bounds(BoundsMode::Script)` ask for.
+# SnakeMania's snake `body` is exactly this: sprite 113 places morph 28, whose
+# declared start box is 10.0x6.15 px, and the reference reports that pair for the
+# instance while NSR answered 0/0 because its character-bounds table only knew
+# DefineShape, DefineBits, text and button assets.
+morph_shape = tag(46, (
+    u16(2) +
+    rect(0, 200, 0, 123) +
+    rect(0, 300, 0, 180) +
+    # U32 offset to EndEdges: bytes of the start shape's styles + records, which
+    # is where both readers stop the start shape and begin the end shape.
+    u32(13) +
+    bytes([1, 0x00]) + b'\x00\x00\xff\xff' + b'\xff\x00\x00\xff' +
+    bytes([0]) +
+    # Empty shape record streams: the NumFillBits/NumLineBits byte, then the
+    # End record (a 0 bit for "not an edge" plus five 0 flag bits, padded to a
+    # byte).
+    bytes([0x00, 0x00]) +
+    bytes([0x00, 0x00])
+))
+morph_sprite = tag(39, u16(3) + u16(1) +
+                   tag(26, bytes([0x06]) + u16(1) + u16(2) + matrix(0, 0)) +
+                   tag(1) + tag(0))
+morph_clip = tag(39, u16(4) + u16(1) +
+                 tag(26, bytes([0x06]) + u16(1) + u16(3) + matrix(0, 0)) +
+                 tag(1) + tag(0))
+morph_tags = (morph_shape + morph_sprite + morph_clip +
+              tag(26, bytes([0x26]) + u16(1) + u16(4) + matrix(0, 0) + b'body\0') +
+              tag(1))
+(out / 'avm1-morph-shape-script-bounds-swf4-demo.swf').write_bytes(
+    swf(movie(morph_tags, frames=1), version=4))
+
 print('Generated', len(list(out.iterdir())), 'fixtures in', out)

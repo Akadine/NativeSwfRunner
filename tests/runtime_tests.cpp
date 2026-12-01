@@ -9817,6 +9817,24 @@ int main(int argc, char **argv) {
                                .toDouble() - 33.) < 0.01 &&
                   !callState.value(QStringLiteral("avm1.clip._root.helper.visible")).toBool(),
               "SWF4 ActionCall did not run target-frame actions and resume without seeking");
+        // Fresh Session: a DefineMorphShape answers the START shape's declared
+        // bounds for BoundsMode::Script, so a shape-tweened child reports its
+        // authored box and a one-frame clip reports itself stopped from the tick
+        // it appears (the reference's determine_next_frame answers NextFrame::Same
+        // when frames_loaded <= 1, which stops the clip).
+        nsr::Session morphSession;
+        morphSession.open(dir + "/avm1-morph-shape-script-bounds-swf4-demo.swf");
+        morphSession.advance(1.0 / 8.0);
+        const auto morphState = morphSession.debugScalarState();
+        check(std::abs(morphState.value(QStringLiteral("avm1.clip._root.body#1.width")).toDouble() - 10.) < 0.01 &&
+                  std::abs(morphState.value(QStringLiteral("avm1.clip._root.body#1.height")).toDouble() - 6.15) < 0.01 &&
+                  std::abs(morphState.value(QStringLiteral("avm1.clip._root.width")).toDouble() - 10.) < 0.01 &&
+                  std::abs(morphState.value(QStringLiteral("avm1.clip._root.height")).toDouble() - 6.15) < 0.01 &&
+                  !morphState.value(QStringLiteral("avm1.clip._root.playing")).toBool() &&
+                  !morphState.value(QStringLiteral("avm1.clip._root.body#1.playing")).toBool(),
+              "DefineMorphShape answered empty bounds and a one-frame clip stayed playing");
+        morphSession.close();
+
         std::cout
             << "PASS: ABC parsing, native execution, invalid bytecode, shapes, sprites, speed, "
                "pause, resolution, state restore/recompile, hash rejection, unsupported playback\n";
