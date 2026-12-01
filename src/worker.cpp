@@ -25,6 +25,13 @@ static void reply(QTextStream &out, const QJsonObject &object) {
     out.flush();
 }
 
+// The reference worker reports its playhead as a 1-based frame number
+// (`Player.current_frame()`); this session's clock is a 0-based frame index, so
+// every worker reply adds one so a shared probe route compares the same frame.
+static QString workerTick(const Session &session) {
+    return QString::number(session.tick + 1);
+}
+
 static void sendFrame(const QByteArray &png) {
     QFile output;
     if (!output.open(stdout, QIODevice::WriteOnly, QFileDevice::DontCloseHandle))
@@ -168,7 +175,7 @@ int runWorker(int argc, char **argv, bool compileNative) {
                         {"format", QLatin1String(workerFrameFormatName(frameFormat))},
                         {"width", width},
                         {"height", height},
-                        {"tick", QString::number(session.tick)},
+                        {"tick", workerTick(session)},
                         {"simulationFrameSequence",
                          QString::number(session.simulationFrameSequence)}});
             sendFrame(encoded);
@@ -216,7 +223,7 @@ int runWorker(int argc, char **argv, bool compileNative) {
                 timingTickUs += elapsedUs;
                 timingMaxTickUs = std::max(timingMaxTickUs, elapsedUs);
                 reply(out, {{"type", "advanced"},
-                            {"tick", QString::number(session.tick)},
+                            {"tick", workerTick(session)},
                             {"simulationFrameSequence",
                              QString::number(session.simulationFrameSequence)},
                             {"paused", session.paused &&
@@ -253,7 +260,7 @@ int runWorker(int argc, char **argv, bool compileNative) {
             }
             if (name == "debug-state") {
                 reply(out, { {"type", "debug-state"},
-                             {"tick", QString::number(session.tick)},
+                             {"tick", workerTick(session)},
                              {"digest", QString::fromLatin1(session.debugStateDigest())},
                              {"scalars", session.debugScalarState()} });
                 continue;
@@ -269,7 +276,7 @@ int runWorker(int argc, char **argv, bool compileNative) {
                 if (!session.gotoLabel(command["label"].toString(), command["play"].toBool()))
                     reply(out, {{"type", "error"}, {"message", "unknown frame label"}});
                 else
-                    reply(out, {{"type", "navigated"}, {"tick", QString::number(session.tick)},
+                    reply(out, {{"type", "navigated"}, {"tick", workerTick(session)},
                                 {"frame", QString::number(session.tick + 1)},
                                 {"paused", session.paused &&
                                            session.pauseReason != PauseReason::Game}});
@@ -311,7 +318,7 @@ int runWorker(int argc, char **argv, bool compileNative) {
             }
             if (name == "restore") {
                 session.restore(command["path"].toString());
-                reply(out, {{"type", "restored"}, {"tick", QString::number(session.tick)}});
+                reply(out, {{"type", "restored"}, {"tick", workerTick(session)}});
                 renderFrame();
                 sendSoundEvents(out, session);
                 continue;
