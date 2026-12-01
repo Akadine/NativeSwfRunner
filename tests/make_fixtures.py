@@ -4584,4 +4584,88 @@ keypress_tags = (tag(32, square(shape_id=1)) +
                  tag(1) * 4)
 (out/'avm1-keypress-button-code-report-swf4-demo.swf').write_bytes(
     swf(movie(keypress_tags, frames=5), version=4))
+# A button's action record runs relative to the button's PARENT clip, not the button
+# itself and not the stage. The reference states this in its own words (core/src/
+# display_object/avm1_button.rs: "Note that AVM1 buttons run actions relative to their
+# parent, not themselves."). Games depend on that because they build the variable name
+# they read out of the current target: the idiom is `_level0:` + GetProperty(13, '') +
+# 'dir', and index 13 is `_name` (core/src/avm1/object/stage_object.rs PROPERTIES, 0
+# based), so the handler reads the variable the PLACING CLIP named. The fixture
+# reproduces that idiom end to end: the clip named `snake` assigns `_level0:snakedir`,
+# and the keyPress handler only skips its marker write when the read answers "right".
+# A handler that ran relative to the stage would read `_level0:dir` instead and take
+# the other branch.
+def avm1_button_keypress_target_actions():
+    def push_name(name):
+        return avm1_long_action(0x96, b'\0' + name.encode('ascii') + b'\0')
+
+    def push_number(value):
+        return avm1_long_action(0x96, bytes([7]) + struct.pack('<i', value))
+
+    def target_name():
+        # GetProperty(index 13 = `_name`, path '' = the current execution target).
+        return push_name('') + push_name('13') + bytes([0x22])
+
+    def dir_name():
+        return push_name('_level0:') + target_name() + bytes([0x21]) + push_name('dir') + bytes([0x21])
+
+    def read_dir():
+        return dir_name() + bytes([0x1c])
+
+    def set_dir(value):
+        return dir_name() + push_name(value) + bytes([0x1d])
+
+    def set_self_property(index, value):
+        return push_name('') + push_number(index) + push_number(value) + bytes([0x23])
+
+    def set_marker_property(index, value):
+        return push_name('/marker') + push_number(index) + push_number(value) + bytes([0x23])
+
+    # The clip's own frame script: `_name` is the placement name, so this writes the
+    # per-instance variable the handler later reads.
+    init = set_dir('right')
+
+    # Still in the clip, so the same idiom must read back what it wrote: the marker is
+    # written only when the read answers "right".
+    marked = set_marker_property(0, 7)
+    verify = read_dir() + push_name('right') + bytes([0x13]) + bytes([0x12])
+    verify += avm1_long_action(0x9d, struct.pack('<h', len(marked))) + marked
+
+    # The handler: the game's guard chain is Equals -> Not -> Not -> If, and the If
+    # jumps when the popped value is truthy, so an equal read skips the first write.
+    # Both writes address the current target, which is only observable when the
+    # handler ran relative to the clip that placed the button.
+    skipped = set_self_property(0, 11)
+    after = set_self_property(1, 22)
+    guard = read_dir() + push_name('right') + bytes([0x13]) + bytes([0x12]) + bytes([0x12])
+    handler = guard + avm1_long_action(0x9d, struct.pack('<h', len(skipped))) + skipped + after
+    return init, verify, handler
+
+
+def keypress_target_button(button_id, key_code, actions):
+    """The same DefineButton2 framing as the key-code report fixture."""
+    return tag(34, u16(button_id) + bytes([0]) + u16(3) + bytes([0]) +
+               u16(0) + u16(key_code << 9) + actions)
+
+
+button_init, button_verify, button_handler = avm1_button_keypress_target_actions()
+# The button is a child of the clip, so the clip is the object a relative target
+# resolves against; the marker sits in the stage because an absolute path is the
+# only way a clip-level script can address it.
+keypress_target_tags = (tag(32, square(shape_id=1)) +
+                        tag(39, u16(2) + u16(1) +
+                            tag(26, bytes([0x06]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) + tag(0)) +
+                        keypress_target_button(3, 14, button_handler) +
+                        tag(39, u16(4) + u16(2) +
+                            tag(12, button_init) +
+                            tag(26, bytes([0x02]) + u16(1) + u16(3)) +
+                            tag(1) +
+                            tag(12, button_verify) +
+                            tag(1) + tag(0)) +
+                        tag(26, bytes([0x26]) + u16(1) + u16(2) + matrix(0, 0) + b'marker\0') +
+                        tag(26, bytes([0x26]) + u16(2) + u16(4) + matrix(0, 0) + b'snake\0') +
+                        tag(1) * 2)
+(out / 'avm1-button-keypress-parent-target-swf4-demo.swf').write_bytes(
+    swf(movie(keypress_target_tags, frames=3), version=4))
+
 print('Generated', len(list(out.iterdir())), 'fixtures in', out)
