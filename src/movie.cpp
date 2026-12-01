@@ -502,8 +502,18 @@ std::unique_ptr<Movie> Movie::loadBytes(const QByteArray &bytes, QString virtual
     }
     movie->resolveStaticTextGlyphs();
     movie->validateReferences();
+    // The reference never compares the header's frame count against the tag
+    // stream: `determine_next_frame` (../RuffleTrace/core/src/display_object/
+    // movie_clip.rs:1356-1374) decides the next playhead step from `frames_loaded
+    // ()`, the decoded count, and its own comment says "There was really only one
+    // frame, regardless of what the header declared". A producer whose header
+    // over-counts the frames it actually emits therefore still plays, so this is
+    // a diagnostic only: clearing `complete` here would reject a movie the
+    // reference runs.
     if (movie->timeline.frames.size() != swf.frames)
-        movie->warning("Root frame count differs from the SWF header");
+        logger.warn("root frame count " + std::to_string(movie->timeline.frames.size()) +
+                    " decoded from the tag stream, header declares " +
+                    std::to_string(swf.frames));
     logger.info("loaded " + movie->summary().toStdString());
     return movie;
 }

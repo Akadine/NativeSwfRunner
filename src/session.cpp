@@ -299,6 +299,11 @@ void Session::open(const QString &path, bool compileNative) {
         logPhase("compile-skipped");
     }
     bool allowed = next->complete;
+    // A single asset diagnostic already clears `complete`, so name the ones that
+    // did: without this the worker reports `playable: false` and nothing says why.
+    if (!next->warnings.isEmpty())
+        Logger::global().scoped("movie").warn(
+            "load diagnostics: " + next->warnings.join(QStringLiteral("; ")).toStdString());
     // Large producer exports frequently contain isolated malformed optional
     // text/font/sprite assets while their root timeline and AVM2 startup are
     // still valid. Keep those movies runnable in degraded mode, but require
@@ -671,7 +676,7 @@ void Session::open(const QString &path, bool compileNative) {
     pressedButtonParentPath.clear();
     input.clear();
     avm1Globals.clear();
-    avm1PressedKeys.clear();
+    avm1Input.clear();
     avm1LocalScopes.clear();
     avm1WithScopes.clear();
     avm1FunctionReturns.clear();
@@ -1163,7 +1168,7 @@ void Session::close() {
     pressedButtonTarget = 0;
     pressedButtonParentPath.clear();
     avm1Globals.clear();
-    avm1PressedKeys.clear();
+    avm1Input.clear();
     avm1LocalScopes.clear();
     avm1WithScopes.clear();
     avm1FunctionReturns.clear();
