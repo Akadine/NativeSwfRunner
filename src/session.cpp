@@ -2938,6 +2938,13 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     if (placementAgeStarted) {
                         child->set("__timelinePlayheadStarted", true);
                         playheadJustStarted = true;
+                        // The reference runs the placement frame's `run_frame` immediately,
+                        // so `determine_next_frame` already answers NextFrame::Same for a
+                        // one-frame clip (frames_loaded <= 1) and `stop` clears `playing` on
+                        // the tick the instance appears -- the fixture's `body#1` answers
+                        // playing=false at tick 1, not after a later advance.
+                        if (total == 1)
+                            child->set("playing", false);
                     }
                 } else if (advanceChildren && avmTruthy(child->get("playing")) &&
                            simulationFrameSequence > lastSequence) {
@@ -3356,6 +3363,13 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             rootObject->set("currentFrame", current);
             rootTick = uint64_t(current - 1.);
         } else {
+            // The stage follows the same `determine_next_frame` rule as a placed
+            // clip: a header that declares a single frame answers NextFrame::Same,
+            // which stops the stage on the tick it runs (the morph fixture's
+            // `avm1.clip._root.playing` answers false from tick 1), so the playhead
+            // must not keep reporting itself as playing.
+            if (rootObject == avm1Root && movie->timeline.frames.size() <= 1)
+                rootObject->set("playing", false);
             rootObject->set("currentFrame", double(frame % movie->timeline.frames.size() + 1));
         }
     }
