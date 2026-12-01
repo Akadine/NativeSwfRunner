@@ -37,7 +37,10 @@ grep -q '"type":"resized"' "$output"
 grep -q '"type":"frame"' "$output"
 [ "$(grep -c '"type":"frame"' "$output")" -eq 9 ]
 grep -q '"simulationFrameSequence":"' "$output"
-grep -q '"tick":"3"' "$output"
+# The worker reports ticks on the reference's 1-based clock, so the second tick of
+# this session (one frame, then three more at speed 10) answers 4, not the 3 the
+# old 0-based clock gave.
+grep -q '"tick":"4"' "$output"
 grep -q '"type":"error"' "$output"
 [ "$(grep -c '"type":"bye"' "$output")" -eq 3 ]
 [ "$(grep -c '"type":"ready"' "$output")" -eq 3 ]
