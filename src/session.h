@@ -1,5 +1,6 @@
 #pragma once
 #include "avm2.h"
+#include "input.h"
 #include "movie.h"
 #include "timer.h"
 #include <QHash>
@@ -153,7 +154,7 @@ class Session {
     void setFocus(bool value) {
         focused = value;
         if (!focused)
-            avm1PressedKeys.clear();
+            avm1Input.clear();
     }
     void save(const QString &path) const;
     void restore(const QString &path);
@@ -232,7 +233,7 @@ class Session {
     double fractional = 0;
     std::deque<InputEvent> input;
     QHash<QString, AvmValue> avm1Globals;
-    QSet<int> avm1PressedKeys;
+    InputState avm1Input;
     QHash<const AvmObject *, std::shared_ptr<TimelineParentCache>> timelineParentCaches;
     std::vector<QHash<QString, AvmValue>> avm1LocalScopes;
     std::vector<AvmObjectPtr> avm1WithScopes;

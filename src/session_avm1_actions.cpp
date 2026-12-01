@@ -2880,7 +2880,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                     } else {
                         const auto code = avmNumber(arguments.front());
                         stack.push_back(std::isfinite(code) &&
-                                        avm1PressedKeys.contains(int(std::trunc(code))));
+                                        avm1Input.isDown(int(std::trunc(code))));
                     }
                 } else if (std::holds_alternative<std::monostate>(receiver) ||
                            std::holds_alternative<std::nullptr_t>(receiver)) {

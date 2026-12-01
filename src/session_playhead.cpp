@@ -151,6 +151,10 @@ void Session::advance(double seconds) {
             uint16_t buttonTarget = 0;
             QString name;
             QString secondary;
+            // One host key event, decoded once into every code space the rest of
+            // this iteration asks for: `buttonCode` for a `keyPress` condition and
+            // `legacyCode` for `Key.isDown` and the editable-text editor.
+            FlashKey flash;
             if (event.type == "mouse") {
                 name = event.pressed ? "mouseDown" : "mouseUp";
                 // Flash dispatches CLICK after a matching release. Deliver
@@ -162,21 +166,19 @@ void Session::advance(double seconds) {
             } else if (event.type.startsWith("key:")) {
                 if (!focused)
                     continue;
-                const auto keyCode = keyCodeForInput(event.type.mid(4));
-                if (keyCode) {
-                    if (event.pressed)
-                        avm1PressedKeys.insert(keyCode);
-                    else
-                        avm1PressedKeys.remove(keyCode);
-                }
+                flash = decodeHostKey(event.type.mid(4));
+                if (event.pressed)
+                    avm1Input.press(flash);
+                else
+                    avm1Input.release(flash);
                 if (event.pressed && movie) {
-                    if (keyCode == 9) {
+                    if (flash.legacyCode == 9) {
                         movie->focusEditableText(tick, event.modifiers & 0x02000000);
                         Logger::global().scoped("session.text").debug(
                             "advanced editable focus");
-                    } else if (keyCode && movie->applyEditableKey(keyCode, event.modifiers)) {
+                    } else if (flash.legacyCode && movie->applyEditableKey(flash.legacyCode, event.modifiers)) {
                         Logger::global().scoped("session.text").debug(
-                            "applied editable key " + std::to_string(keyCode));
+                            "applied editable key " + std::to_string(flash.legacyCode));
                     }
                 }
                 name = event.pressed ? "keyDown" : "keyUp";
@@ -322,32 +324,27 @@ void Session::advance(double seconds) {
                         " pressedTarget=" + std::to_string(pressedButtonTarget) +
                         " pointerTarget=" + std::to_string(pointerButtonTarget));
             }
-            if (event.type.startsWith("key:") && movie) {
-                const auto keyCode = keyCodeForInput(event.type.mid(4));
-                if (keyCode)
-                    for (auto it = movie->buttonActionSets.cbegin();
-                         it != movie->buttonActionSets.cend(); ++it) {
-                        bool matched = false;
-                        for (const auto &set : it.value()) {
-                            if (!buttonConditionMatches(set, 2u) ||
-                                (set.keyCode >= 0 && set.keyCode != keyCode))
-                                continue;
-                            matched = true;
-                            if (event.pressed && !executeActionRecords(set.records))
-                                Logger::global().scoped("avm1.button").debug(
-                                    "key button action execution stopped for asset " +
-                                    std::to_string(it.key()));
-                        }
-                        if (matched)
-                            movie->setButtonVisualState(it.key(), event.pressed ? 4 : 1);
+            if (event.type.startsWith("key:") && movie && flash.buttonCode) {
+                for (auto it = movie->buttonActionSets.cbegin();
+                     it != movie->buttonActionSets.cend(); ++it) {
+                    bool matched = false;
+                    for (const auto &set : it.value()) {
+                        if (!buttonConditionMatches(set, 2u) ||
+                            (set.keyCode >= 0 && set.keyCode != flash.buttonCode))
+                            continue;
+                        matched = true;
+                        if (event.pressed && !executeActionRecords(set.records))
+                            Logger::global().scoped("avm1.button").debug(
+                                "key button action execution stopped for asset " +
+                                std::to_string(it.key()));
                     }
+                    if (matched)
+                        movie->setButtonVisualState(it.key(), event.pressed ? 4 : 1);
+                }
             }
             for (const auto &runtime : avm2Runtimes) {
-                const auto keyCode = event.type.startsWith("key:")
-                                         ? keyCodeForInput(event.type.mid(4))
-                                         : 0;
                 const std::vector<double> args{event.type.startsWith("key:")
-                                                   ? double(keyCode)
+                                                   ? double(flash.legacyCode)
                                                    : double(event.x),
                                                event.type.startsWith("key:") ? 0. : double(event.y),
                                                event.pressed ? 1. : 0., double(event.modifiers)};
@@ -357,11 +354,8 @@ void Session::advance(double seconds) {
             }
             if (!secondary.isEmpty())
                 for (const auto &runtime : avm2Runtimes) {
-                    const auto keyCode = event.type.startsWith("key:")
-                                             ? keyCodeForInput(event.type.mid(4))
-                                             : 0;
                     const std::vector<double> args{event.type.startsWith("key:")
-                                                       ? double(keyCode)
+                                                       ? double(flash.legacyCode)
                                                        : double(event.x),
                                                    event.type.startsWith("key:") ? 0. : double(event.y),
                                                    event.pressed ? 1. : 0., double(event.modifiers)};

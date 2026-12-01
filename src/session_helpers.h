@@ -62,40 +62,8 @@ inline bool appendLoadedMovieSounds(Movie &destination, const Movie &source,
     return true;
 }
 
-inline int keyCodeForInput(const QString &value) {
-    bool numeric = false;
-    auto code = value.toInt(&numeric);
-    if (numeric) {
-        // Qt key values are used by the display surface; normalize the
-        // navigation keys to Flash's legacy keyCode values.
-        switch (code) {
-        case 0x01000012: return 37; // Qt::Key_Left
-        case 0x01000013: return 39; // Qt::Key_Right
-        case 0x01000014: return 38; // Qt::Key_Up
-        case 0x01000015: return 40; // Qt::Key_Down
-        case 0x01000004: return 13; // Qt::Key_Return
-        case 0x01000005: return 27; // Qt::Key_Escape
-        case 0x01000001: return 8;  // Qt::Key_Backspace
-        case 0x01000009: return 9;  // Qt::Key_Tab
-        default: return code;
-        }
-    }
-    const auto key = value.toUpper();
-    if (key == "LEFT") return 37;
-    if (key == "RIGHT") return 39;
-    if (key == "UP") return 38;
-    if (key == "DOWN") return 40;
-    if (key == "ENTER" || key == "RETURN") return 13;
-    if (key == "ESC" || key == "ESCAPE") return 27;
-    if (key == "BACKSPACE") return 8;
-    if (key == "TAB") return 9;
-    if (key == "SPACE") return 32;
-    if (key.size() == 1 && key[0].isLetterOrNumber())
-        return key[0].toLatin1() >= 'a' && key[0].toLatin1() <= 'z'
-                   ? key[0].toLatin1() - 'a' + 'A'
-                   : key[0].toLatin1();
-    return 0;
-}
+// A host key event's Flash key codes belong to the input module (src/input.h),
+// which keeps the `keyPress` condition space and the `Key.isDown` space apart.
 inline std::optional<AvmValue> avm1MathCall(const QString &method,
                                             const std::vector<AvmValue> &arguments) {
     const auto name = method.toLower();
