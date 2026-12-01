@@ -4758,7 +4758,49 @@ morph_clip = tag(39, u16(4) + u16(1) +
 morph_tags = (morph_shape + morph_sprite + morph_clip +
               tag(26, bytes([0x26]) + u16(1) + u16(4) + matrix(0, 0) + b'body\0') +
               tag(1))
-(out / 'avm1-morph-shape-script-bounds-swf4-demo.swf').write_bytes(
-    swf(movie(morph_tags, frames=1), version=4))
+# A gradient fill carrying a PlaceObject2 color transform, which is how SnakeMania
+# paints its eggs: one DefineShape3 whose only fill is a radial white->black
+# gradient, placed twice, once untouched and once with the reference's mul/add.
+# The style list is byte-aligned and separate from the bit-packed SHAPESTREAM
+# (swf/src/read.rs:1484 read_define_shape -> :1555 read_shape_styles), so the
+# U8 lineCount and the U8 numBits sit between the styles and the record bits;
+# the older gradient fixtures omit them, which is why the reference reader
+# reports their fill as SOLID.
+def gradient_fill_shape(shape_id=1):
+    b = Bits()
+    b.put(1, 4); b.put(0, 4)  # NumFillBits = 1, NumLineBits = 0
+    b.put(0, 1); b.put(5, 5)  # StyleChange: MoveTo | SetFillStyle1
+    b.put(1, 5); b.put(0, 1); b.put(0, 1)  # MoveTo(0,0)
+    for dx, dy in [(800, 0), (0, 800), (-800, 0), (0, -800)]:
+        n = 11
+        b.put(1, 1); b.put(1, 1); b.put(n - 2, 4); b.put(1, 1)  # straight, not axis aligned
+        b.put(dx, n); b.put(dy, n)
+    b.put(0, 6)  # EndShapeRecord
+    styles = (bytes([1, 0x12]) + matrix(0, 0) +
+              # flags: SpreadMode=pad, InterpolateColor=rgb, NumColors=2
+              bytes([0x02, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255]) +
+              bytes([0]))  # NumLineStyles = 0
+    return u16(shape_id) + rect(0, 800, 0, 800) + styles + b.data()
+
+def cform(mul=(256, 256, 256, 256), add=(0, 0, 0, 0)):
+    # PlaceObject2 HasColorTransform reads RGBA even in SWF 4
+    # (swf/src/read.rs:1947 read_color_transform(true)): hasAdd bit, hasMult bit,
+    # a 4-bit shared width, then the signed Fixed8 multipliers and the addends.
+    b = Bits(); b.put(1, 1); b.put(1, 1); b.put(10, 4)
+    for value in mul: b.put(value, 10)
+    for value in add: b.put(value, 10)
+    return b.data()
+
+gradient_transform_shape = tag(32, gradient_fill_shape(1))
+gradient_transform_tags = (
+    tag(9, bytes([51, 51, 51])) +
+    gradient_transform_shape +
+    tag(26, bytes([0x2E]) + u16(1) + u16(1) + matrix(0, 0) +
+        cform() + b'plain\0') +
+    tag(26, bytes([0x2E]) + u16(2) + u16(1) + matrix(3000, 0) +
+        cform(mul=(154, 154, 154, 256), add=(102, 0, 0, 0)) + b'tinted\0') +
+    tag(1))
+(out / 'avm1-gradient-fill-color-transform-swf4-demo.swf').write_bytes(
+    swf(movie(gradient_transform_tags, frames=1), version=4))
 
 print('Generated', len(list(out.iterdir())), 'fixtures in', out)
