@@ -1624,10 +1624,27 @@ QJsonObject Session::debugScalarState() const {
                     return QStringLiteral("__timelineLocalRotation");
                 return QString();
             };
+            // The reference's debug walk answers `local_to_global_matrix().tx/ty`,
+            // which the refresh composes from the live display chain; the stored
+            // property only records where the placement pass left the instance, so
+            // a script that moved the parent after that pass still has to re-derive
+            // where its children sit.
+            const auto globalKey = [](const QString &field) {
+                if (field == QStringLiteral("x"))
+                    return QStringLiteral("__timelineDebugX");
+                if (field == QStringLiteral("y"))
+                    return QStringLiteral("__timelineDebugY");
+                return QString();
+            };
             const auto value = state.value(field);
             const auto localName = localKey(field);
-            if ((field == QStringLiteral("x") || field == QStringLiteral("y")) &&
-                value.type() == QJsonValue::Double)
+            const auto globalName = globalKey(field);
+            if (!globalName.isEmpty() && state.contains(globalName) &&
+                state.value(globalName).type() == QJsonValue::Double)
+                result.insert(prefix + field,
+                              std::llround(state.value(globalName).toDouble() * 20.) / 20.);
+            else if ((field == QStringLiteral("x") || field == QStringLiteral("y")) &&
+                     value.type() == QJsonValue::Double)
                 result.insert(prefix + field, std::llround(value.toDouble() * 20.) / 20.);
             else if (!localName.isEmpty() && state.contains(localName) &&
                      state.value(localName).type() == QJsonValue::Double)
@@ -2566,12 +2583,32 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     // rotation props: decomposition of a sheared or rotated
                     // placement re-quantizes differently than the reference's
                     // `child.base().matrix()`.
-                    child->set("__matrixA", double(DisplayMatrix::toRawFixed16(placement.matrix.m11())));
-                    child->set("__matrixB", double(DisplayMatrix::toRawFixed16(placement.matrix.m12())));
-                    child->set("__matrixC", double(DisplayMatrix::toRawFixed16(placement.matrix.m21())));
-                    child->set("__matrixD", double(DisplayMatrix::toRawFixed16(placement.matrix.m22())));
-                    child->set("__matrixTx", double(std::llround(placement.matrix.dx() * 20. * 65536.)));
-                    child->set("__matrixTy", double(std::llround(placement.matrix.dy() * 20. * 65536.)));
+                    //
+                    // A re-bind of an instance that is already on the display list
+                    // must not resurrect the authored terms for a transform a script
+                    // already wrote: the reference keeps ONE authoritative matrix per
+                    // instance and every setter mutates it in place, and its PlaceObject2
+                    // at an occupied AVM1 depth is rejected outright (`instantiate_child`
+                    // answers "Failed to place object at depth"), so SnakeMania's snake
+                    // clip re-placing its body and eggs every frame leaves the script's
+                    // `_x`/`_y` in force for the rest of that instance's life. The render
+                    // path already keeps the script value through the `__timelineChanged_`
+                    // flags, so the cache follows the same rule.
+                    const auto scriptWrote = [&child](const QString &property) {
+                        return avmTruthy(child->get(QStringLiteral("__timelineChanged_") + property));
+                    };
+                    if (!scriptWrote(QStringLiteral("scaleX")) &&
+                        !scriptWrote(QStringLiteral("scaleY")) &&
+                        !scriptWrote(QStringLiteral("rotation"))) {
+                        child->set("__matrixA", double(DisplayMatrix::toRawFixed16(placement.matrix.m11())));
+                        child->set("__matrixB", double(DisplayMatrix::toRawFixed16(placement.matrix.m12())));
+                        child->set("__matrixC", double(DisplayMatrix::toRawFixed16(placement.matrix.m21())));
+                        child->set("__matrixD", double(DisplayMatrix::toRawFixed16(placement.matrix.m22())));
+                    }
+                    if (!scriptWrote(QStringLiteral("x")))
+                        child->set("__matrixTx", double(std::llround(placement.matrix.dx() * 20. * 65536.)));
+                    if (!scriptWrote(QStringLiteral("y")))
+                        child->set("__matrixTy", double(std::llround(placement.matrix.dy() * 20. * 65536.)));
                     if (cachedChildren) {
                         parentCache->byInstanceKey.insert(instanceKey, child);
                         parentCache->childOrder.insert(child.get(), parent->childIndex(child));
@@ -3446,8 +3483,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         // per-node pair answers bounds() with an identity chain (the reference
         // worker's `node.bounds(BoundsMode::Script)`). Keep both folds: a stopped
         // container's stale authored frame must not leak into the debug pair.
-        std::function<void(const AvmObjectPtr &, unsigned)> stampInstanceBounds =
-            [&](const AvmObjectPtr &parent, unsigned depth) {
+        std::function<void(const AvmObjectPtr &, const DisplayMatrix &, unsigned)> stampInstanceBounds =
+            [&](const AvmObjectPtr &parent, const DisplayMatrix &chain, unsigned depth) {
                 if (depth >= 32)
                     return;
                 for (size_t i = 0; i < parent->childCount(); ++i) {
@@ -3455,8 +3492,18 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     if (!child || !avmTruthy(child->get("__timelinePlaced")) ||
                         !child->contains("__timelineOwner"))
                         continue;
+                    const auto local = localMatrix(child);
+                    // The reference's debug walk answers `local_to_global_matrix().tx/ty`,
+                    // so the pair is composed from the live chain here rather than read
+                    // back from the placement pass: a script that moved the PARENT after
+                    // that pass still has to re-derive where its children sit (the set-
+                    // property fixture's `marker#1.@1` answers 7 once `/marker._x = 7`
+                    // ran, not the 0 its placement recorded).
+                    const auto global = chain.mul(local);
+                    child->set("__timelineDebugX", double(global.tx) / 20.);
+                    child->set("__timelineDebugY", double(global.ty) / 20.);
                     BoundsAcc scriptAcc;
-                    walk(child, localMatrix(child), scriptAcc, 0);
+                    walk(child, local, scriptAcc, 0);
                     child->set("width", scriptAcc.set ?
                                             double(scriptAcc.maxX - scriptAcc.minX) / 20. : 0.);
                     child->set("height", scriptAcc.set ?
@@ -3467,10 +3514,10 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                                                  double(debugAcc.maxX - debugAcc.minX) / 20. : 0.);
                     child->set("__timelineDebugBoundsHeight", debugAcc.set ?
                                                                   double(debugAcc.maxY - debugAcc.minY) / 20. : 0.);
-                    stampInstanceBounds(child, depth + 1);
+                    stampInstanceBounds(child, global, depth + 1);
                 }
             };
-        stampInstanceBounds(rootObject, 0);
+        stampInstanceBounds(rootObject, DisplayMatrix{}, 0);
         if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
             Logger::global().scoped("session.timeline").debug(
                 "root bounds twips=" + std::to_string(stage.minX) + "," +

@@ -1091,19 +1091,43 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         if (!object)
             return;
         const auto lower = name.toLower();
-        if (lower == "_x") object->set("x", avmNumber(value));
-        else if (lower == "_y") object->set("y", avmNumber(value));
-        else if (lower == "_xscale") object->set("scaleX", avmNumber(value) / 100.);
-        else if (lower == "_yscale") object->set("scaleY", avmNumber(value) / 100.);
-        else if (lower == "_alpha") object->set("alpha", avmNumber(value) / 100.);
+        QString transform;
+        if (lower == "_x") {
+            object->set("x", avmNumber(value));
+            transform = QStringLiteral("x");
+        }
+        else if (lower == "_y") {
+            object->set("y", avmNumber(value));
+            transform = QStringLiteral("y");
+        }
+        else if (lower == "_xscale") {
+            object->set("scaleX", avmNumber(value) / 100.);
+            transform = QStringLiteral("scaleX");
+        }
+        else if (lower == "_yscale") {
+            object->set("scaleY", avmNumber(value) / 100.);
+            transform = QStringLiteral("scaleY");
+        }
+        else if (lower == "_alpha")
+            object->set("alpha", avmNumber(value) / 100.);
         else if (lower == "_visible") {
             if (const auto visible = avm1VisibleFlag(value))
                 object->set("visible", *visible);
         }
-        else if (lower == "_rotation") object->set("rotation", avmNumber(value));
-        else if (lower == "_width") object->set("width", avmNumber(value));
-        else if (lower == "_height") object->set("height", avmNumber(value));
-        else object->set(name, value);
+        else if (lower == "_rotation") {
+            object->set("rotation", avmNumber(value));
+            transform = QStringLiteral("rotation");
+        }
+        else if (lower == "_width")
+            object->set("width", avmNumber(value));
+        else if (lower == "_height")
+            object->set("height", avmNumber(value));
+        else
+            object->set(name, value);
+        // The reference's setters mutate the instance's one authoritative matrix,
+        // so the placement cache the bounds chain walks has to follow the write.
+        if (!transform.isEmpty())
+            syncDisplayMatrixCache(object, transform);
     };
     const auto resolveActionProgram =
         [this](const QByteArray &source, uint8_t version)
@@ -1607,20 +1631,25 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                                     return;
                                 }
                                 const auto index = int(std::trunc(propertyIndex));
+                                QString transform;
                                 switch (index) {
                                 case 0:
                                     object->set(QStringLiteral("x"), avmNumber(value));
+                                    transform = QStringLiteral("x");
                                     break;
                                 case 1:
                                     object->set(QStringLiteral("y"), avmNumber(value));
+                                    transform = QStringLiteral("y");
                                     break;
                                 case 2:
                                     object->set(QStringLiteral("scaleX"),
                                                 avmNumber(value) / 100.);
+                                    transform = QStringLiteral("scaleX");
                                     break;
                                 case 3:
                                     object->set(QStringLiteral("scaleY"),
                                                 avmNumber(value) / 100.);
+                                    transform = QStringLiteral("scaleY");
                                     break;
                                 case 6:
                                     object->set(QStringLiteral("alpha"),
@@ -1644,6 +1673,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                                 case 10:
                                     object->set(QStringLiteral("rotation"),
                                                 avmNumber(value));
+                                    transform = QStringLiteral("rotation");
                                     break;
                                 case 13:
                                     object->set(QStringLiteral("name"), avmString(value));
@@ -1669,22 +1699,26 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                                         std::to_string(index));
                                     break;
                                 }
+                                // The reference's setters mutate the instance's one
+                                // authoritative matrix, so the placement cache the bounds
+                                // chain walks has to follow the write.
+                                if (!transform.isEmpty())
+                                    syncDisplayMatrixCache(object, transform);
                                 if (qEnvironmentVariableIsSet(
                                         "NSR_TRACE_AVM1_DISPLAY")) {
                                     const auto path = avmString(
                                         object->get("__timelineTargetPath"));
-                                    if (path.startsWith(QStringLiteral("_root.player"),
-                                                        Qt::CaseInsensitive) ||
-                                        path.contains(QStringLiteral("hase_"),
-                                                      Qt::CaseInsensitive))
-                                        Logger::global().scoped("avm1.display").debug(
-                                            "SetProperty target=" + path.toStdString() +
-                                            " index=" + std::to_string(index) +
-                                            " value=" + avmString(value).toStdString() +
-                                            " x=" + avmString(object->get("x")).toStdString() +
-                                            " y=" + avmString(object->get("y")).toStdString() +
-                                            " scaleX=" + avmString(object->get("scaleX")).toStdString() +
-                                            " scaleY=" + avmString(object->get("scaleY")).toStdString());
+                                    Logger::global().scoped("avm1.display").debug(
+                                        "SetProperty target=" + path.toStdString() +
+                                        " instance=" +
+                                        avmString(object->get("__timelineInstanceKey"))
+                                            .toStdString() +
+                                        " index=" + std::to_string(index) +
+                                        " value=" + avmString(value).toStdString() +
+                                        " x=" + avmString(object->get("x")).toStdString() +
+                                        " y=" + avmString(object->get("y")).toStdString() +
+                                        " scaleX=" + avmString(object->get("scaleX")).toStdString() +
+                                        " scaleY=" + avmString(object->get("scaleY")).toStdString());
                                 }
                             });
                     case VmOpcode::LoadVariable:

@@ -181,6 +181,82 @@ inline std::optional<bool> avm1VisibleFlag(const AvmValue &value)
         return std::nullopt;
     return number != 0.;
 }
+/**
+ * Mirror the reference's in-place mutation of its ONE authoritative display
+ * matrix when a script rewrites a transform property.
+ *
+ * The reference stores a single matrix per display object (`render/src/matrix.rs`:
+ * float a/b/c/d plus integer-Twips tx/ty) and every setter edits that matrix
+ * directly -- `set_x` assigns `matrix.tx`, `set_scale_x` recomposes a/b from the
+ * remembered rotation, `set_scale_y` recomposes c/d from rotation + skew and
+ * `set_rotation` recomposes all four terms from the remembered scale and skew
+ * (`core/src/display_object.rs`, after `cache_scale_rotation` derives that
+ * decomposition from the matrix itself) -- so the bounds chain, which composes
+ * `child.base().matrix()`, and the `_x`/`_y` pair, which reads `matrix.tx`/`ty`,
+ * can never disagree about where an instance sits. Rebuilding the whole cache
+ * from the decomposed properties would re-quantize a sheared or rotated
+ * placement, so only the terms the write actually reaches are touched.
+ */
+inline void syncDisplayMatrixCache(const AvmObjectPtr &instance, const QString &property)
+{
+    // An instance with no placement cache was not placed by a tag: the bounds
+    // chain already decomposes its properties for those.
+    if (!instance || !instance->contains(QStringLiteral("__matrixA")))
+        return;
+    // A script write is exactly the override the render path's `observeNumber`
+    // looks for, and it records it here rather than waiting for the render pass:
+    // the bounds pair is recomputed at the end of a refresh, before that pass has
+    // run for this instance, so the next refresh's re-bind would otherwise
+    // resurrect the authored matrix and answer the stale box.
+    instance->set(QStringLiteral("__timelineChanged_") + property, true);
+    const auto number = [&instance](const QString &name) {
+        return avmNumber(instance->get(name));
+    };
+    // The cache holds the authored Fixed16 terms, so store the recomposition the
+    // same way the placement pass does.
+    const auto remember = [&instance](const QString &name, double value) {
+        const auto scaled = std::isfinite(value) ? value * 65536. : 0.;
+        instance->set(name, scaled >= 2147483647. ? 2147483647.
+                      : scaled <= -2147483648. ? -2147483648.
+                                               : std::trunc(scaled));
+    };
+    // The reference's translation terms are `Twips`, an integer count of twips,
+    // so a script write lands on the twip grid before it is composed.
+    if (property == QLatin1String("x")) {
+        remember("__matrixTx", std::isfinite(number("x")) ? std::llround(number("x") * 20.) : 0.);
+        return;
+    }
+    if (property == QLatin1String("y")) {
+        remember("__matrixTy", std::isfinite(number("y")) ? std::llround(number("y") * 20.) : 0.);
+        return;
+    }
+    // The scale/rotation setters recompose from the decomposition of the matrix
+    // that is currently stored, which is what `cache_scale_rotation` derives.
+    const auto a = number("__matrixA") / 65536.;
+    const auto b = number("__matrixB") / 65536.;
+    const auto c = number("__matrixC") / 65536.;
+    const auto d = number("__matrixD") / 65536.;
+    const auto rotationX = std::atan2(b, a);
+    const auto rotationY = std::atan2(-c, d);
+    if (property == QLatin1String("scaleX")) {
+        const auto value = number("scaleX");
+        remember("__matrixA", std::cos(rotationX) * value);
+        remember("__matrixB", std::sin(rotationX) * value);
+    } else if (property == QLatin1String("scaleY")) {
+        const auto value = number("scaleY");
+        remember("__matrixC", -std::sin(rotationY) * value);
+        remember("__matrixD", std::cos(rotationY) * value);
+    } else {
+        const auto radians = number("rotation") * std::numbers::pi / 180.;
+        const auto scaleX = std::hypot(a, b);
+        const auto scaleY = std::hypot(c, d);
+        const auto skew = rotationY - rotationX;
+        remember("__matrixA", std::cos(radians) * scaleX);
+        remember("__matrixB", std::sin(radians) * scaleX);
+        remember("__matrixC", -std::sin(radians + skew) * scaleY);
+        remember("__matrixD", std::cos(radians + skew) * scaleY);
+    }
+}
 inline QTransform timelineMatrix(const QTransform &base, double baseAlpha, bool baseVisible,
                                  const AvmObjectPtr &instance,
                                  TimelineRenderOverride &override) {
