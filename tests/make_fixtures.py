@@ -4533,6 +4533,55 @@ bare_tags = (collision_egg_content + collision_egg_clip +
              tag(12, bare_test) + tag(1) + tag(1))
 (out/'avm1-instance-name-bare-read-swf4-demo.swf').write_bytes(
     swf(movie(bare_tags, frames=4), version=4))
-(out/'avm1-instance-name-bare-read-swf4-demo.swf').write_bytes(
-    swf(movie(bare_tags, frames=4), version=4))
+
+# Adobe introduced `keyPress` button conditions in SWF 4 (docs/swf-spec-19.txt:5501
+# "CondKeyPress | UB[7] | SWF 4 or later: key code / Otherwise: always 0"), so the
+# fixture carries that version: an earlier movie cannot legally trap a key. The
+# spec's own table is the oracle for the host-key translation -- 1 = left arrow,
+# 2 = right arrow, 14 = up arrow, 15 = down arrow, 13 = enter, 32 to 126 follows
+# ASCII, and for the ASCII range "the key event that is trapped is composite--it
+# takes into account the effect of the Shift key", so a lowercase 'w' (119) is a
+# different handler from an uppercase 'W' (87). SnakeMania's 16 player keys are
+# 16 DefineButton2 keyPress handlers, not KeyPress/KeyIsDown opcodes, so this
+# sweep is the fixture the input module is built against: one button per trapable
+# key, each recording the key code it was authored for into the marker clip's
+# `_x`/`_y` pair. `_x` answers WHICH handler ran, `_y` answers WHICH step of the
+# sweep ran, so a press that reaches no handler or the wrong one shows up as a
+# pair that is not the step's expected one.
+def keypress_button(button_id, key_code, step):
+    """One DefineButton2 whose only handler is a keyPress condition for `key_code`.
+
+    ActionOffset counts from the start of its own UI16 field, so with no visual
+    states the actions begin 3 bytes past it; the single BUTTONCONDACTION carries
+    a zero CondActionSize because it is the last one. CondKeyPress occupies bits
+    9-15 of the condition flags, matching the reference's KEY_PRESS mask. The
+    actions address `/marker` absolutely because a button's own script target is
+    the button, whose container holds only the button's visual children.
+    """
+    actions = (push_name('/marker') + push_number(0) + push_number(key_code) + bytes([0x23]) +
+               push_name('/marker') + push_number(1) + push_number(step) + bytes([0x23]))
+    return tag(34, u16(button_id) + bytes([0]) + u16(3) + bytes([0]) +
+               u16(0) + u16(key_code << 9) + actions)
+
+keypress_push_name = lambda name: avm1_long_action(0x96, b'\0' + name.encode('ascii') + b'\0')
+keypress_push_number = lambda value: avm1_long_action(0x96, bytes([7]) + struct.pack('<i', value))
+push_name, push_number = keypress_push_name, keypress_push_number
+# The spec's trapable codes: the four arrows, enter, space, the ASCII digits and
+# the lowercase letters a real keyboard press produces without Shift.
+keypress_codes = [1, 2, 14, 15, 13, 32] + list(range(0x30, 0x3a)) + list(range(0x61, 0x7b))
+keypress_buttons = b''.join(keypress_button(100 + index, code, index + 1)
+                            for index, code in enumerate(keypress_codes))
+# The marker is a sprite so the probe can address it as an instance path on both
+# engines; the buttons are placed beside it because a keyPress handler only runs
+# for a button that is on the display list.
+keypress_tags = (tag(32, square(shape_id=1)) +
+                 tag(39, u16(2) + u16(1) +
+                     tag(26, bytes([0x06]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) + tag(0)) +
+                 keypress_buttons +
+                 tag(26, bytes([0x26]) + u16(1) + u16(2) + matrix(0, 0) + b'marker\0') +
+                 b''.join(tag(26, bytes([0x02]) + u16(2 + index) + u16(100 + index))
+                          for index in range(len(keypress_codes))) +
+                 tag(1) * 4)
+(out/'avm1-keypress-button-code-report-swf4-demo.swf').write_bytes(
+    swf(movie(keypress_tags, frames=5), version=4))
 print('Generated', len(list(out.iterdir())), 'fixtures in', out)
