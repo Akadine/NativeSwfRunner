@@ -30,6 +30,15 @@ static const std::pair<std::string_view, KeyCodes> namedKeys[] = {
     // The spec's 32 is a typed space rather than a named key, so it carries a
     // character as well; `SPACE` is only the readable spelling of that space.
     {"SPACE", {32, 32}},
+    // Numpad aliases: most programs treat the numpad as the navigation keys it
+    // draws (the reference's map_to_key_code_logical answers Named(End/Home/
+    // PageUp/PageDown/Arrow*) with those codes regardless of KeyLocation, and
+    // does not model numpad-vs-top-row location), so `num1`..`num9` answer as
+    // End/Down/PageDown/Left/-/Right/Home/Up/PageUp. `num5` has no code. A
+    // single digit decodes earlier as the typed character, so `key:1` stays 49.
+    {"NUM1", {4, 35}},      {"NUM2", {15, 40}},     {"NUM3", {17, 34}},
+    {"NUM4", {1, 37}},      {"NUM6", {2, 39}},      {"NUM7", {3, 36}},
+    {"NUM8", {14, 38}},     {"NUM9", {16, 33}},
 };
 
 static FlashKey namedKeyFor(const QString &name) {

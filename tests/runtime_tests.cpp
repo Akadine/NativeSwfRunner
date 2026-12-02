@@ -9490,6 +9490,49 @@ int main(int argc, char **argv) {
         s.advance(0.0);
         check(s.movie->buttonVisualState(24) == 1,
               "DefineButton2 key release did not restore the up visual state");
+        // Numpad tokens share one fixture with the two code spaces they answer in: the
+        // End keyPress condition (button code 4) only traps `key:num1`, the typed-1
+        // condition (button code 49) only traps `key:1`, and `Key.isDown` inside each
+        // handler answers the legacy space (End 35, typed 1 is 49). The reference's
+        // answer is pinned here: a named key's keyPress handler runs on press only,
+        // while a printable character's runs on press AND release (its character
+        // travels in a TextInput the reference also emits when the key is released),
+        // so `onePressCount` reaches 2 and `oneDownNum` re-reads false. `key:num5`
+        // has no code at all and must fire neither button.
+        s.open(dir + "/avm1-key-numpad-demo.swf");
+        check(s.playable && s.movie->buttonActionSets.value(24).size() == 1 &&
+                  s.movie->buttonActionSets.value(25).size() == 1 &&
+                  s.movie->buttonActionSets.value(24).front().keyCode == 4 &&
+                  s.movie->buttonActionSets.value(25).front().keyCode == 49,
+              "DefineButton2 numpad keyPress conditions were not decoded as End and typed 1");
+        const auto numpadCounter = [&s](const QString &name, double expected) {
+            const auto value = s.avm1GlobalProperty(name);
+            return std::get_if<double>(&value) && std::get<double>(value) == expected;
+        };
+        s.resume();
+        s.enqueueInput({QStringLiteral("key:num1"), 0, 0, true, 0});
+        s.advance(0.0);
+        check(numpadCounter("endPressCount", 1.) && numpadCounter("endDownNum", 1.),
+              "key:num1 did not answer the End keyPress condition or its legacy code 35");
+        s.enqueueInput({QStringLiteral("key:num1"), 0, 0, false, 0});
+        s.advance(0.0);
+        check(numpadCounter("endPressCount", 1.),
+              "a named numpad key's release re-fired its keyPress condition");
+        s.enqueueInput({QStringLiteral("key:1"), 0, 0, true, 0});
+        s.advance(0.0);
+        check(numpadCounter("onePressCount", 1.) && numpadCounter("oneDownNum", 1.) &&
+                  numpadCounter("endSeenNum", 0.),
+              "key:1 did not answer the typed-1 condition while reporting legacy code 49 only");
+        s.enqueueInput({QStringLiteral("key:1"), 0, 0, false, 0});
+        s.advance(0.0);
+        check(numpadCounter("onePressCount", 2.) && numpadCounter("oneDownNum", 0.),
+              "a released printable key did not re-fire its keyPress condition with the key released");
+        s.enqueueInput({QStringLiteral("key:num5"), 0, 0, true, 0});
+        s.advance(0.0);
+        s.enqueueInput({QStringLiteral("key:num5"), 0, 0, false, 0});
+        s.advance(0.0);
+        check(numpadCounter("endPressCount", 1.) && numpadCounter("onePressCount", 2.),
+              "the codeless numpad key num5 fired a keyPress condition");
         s.open(dir + "/button2-rollover-condition-demo.swf");
         check(!s.movie->buttonActionSets.value(25).isEmpty() &&
                   (s.movie->buttonActionSets.value(25).front().eventFlags & 16u),

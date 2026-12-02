@@ -2887,6 +2887,56 @@ button2_key_condition = (button2_tag(24, b'', [(65 << 9, button2_key_actions)]) 
                            tag(26, bytes([0x26]) + u16(1) + u16(24) + matrix(1000, 1000) +
                                 b'button\0') + tag(1))
 (out/'button2-key-condition-demo.swf').write_bytes(swf(movie(button2_key_condition)))
+# Numpad tokens: `key:num1`..`num9` answer as the navigation keys the numpad draws
+# (num1=End, num7=Home, num9=PageUp, num3=PageDown, num4=Left, num8=Up, num6=Right,
+# num2=Down; num5 has no code), because the reference's map_to_key_code_logical
+# (../RuffleTrace core/src/input.rs:468) maps Named(End/Home/PageUp/PageDown/Arrow*)
+# to those codes regardless of KeyLocation and most programs treat the numpad as the
+# same keys. A single digit stays the TYPED character (`key:1` traps ASCII 49, not
+# num1). The two code spaces are pinned inside one handler each: the DefineButton2
+# keyPress condition carries the trapped buttonKeyCode ((condition & 0xFE00) >> 9,
+# ../RuffleTrace swf/src/types.rs:1120) so the End button only answers num1, and the
+# handler's Key.isDown read in the legacy space (End 35, typed 1 is 49) answers while
+# the key is held. `endSeenNum` is the negative half: a held typed 1 must not
+# report the End legacy code.
+button2_numpad_end_actions = (
+    avm1_long_action(0x96, b'\0endPressCount\0') +
+    avm1_long_action(0x96, b'\0endPressCount\0') + bytes([0x1c]) +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) + bytes([0x47, 0x1d]) +
+    # endDownNum = 0 + Key.isDown(35): the Add2 makes the boolean a number so both
+    # engines' scalar walks report it (the reference's debug-state scalars are f64).
+    avm1_long_action(0x96, b'\0endDownNum\0') +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 0)) +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 35)) +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) +
+    avm1_long_action(0x96, b'\0Key\0') + bytes([0x1c]) +
+    avm1_long_action(0x96, b'\0isDown\0') + bytes([0x52, 0x47, 0x1d, 0]))
+button2_numpad_one_actions = (
+    avm1_long_action(0x96, b'\0onePressCount\0') +
+    avm1_long_action(0x96, b'\0onePressCount\0') + bytes([0x1c]) +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) + bytes([0x47, 0x1d]) +
+    avm1_long_action(0x96, b'\0oneDownNum\0') +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 0)) +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 49)) +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) +
+    avm1_long_action(0x96, b'\0Key\0') + bytes([0x1c]) +
+    avm1_long_action(0x96, b'\0isDown\0') + bytes([0x52, 0x47, 0x1d]) +
+    avm1_long_action(0x96, b'\0endSeenNum\0') +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 0)) +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 35)) +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) +
+    avm1_long_action(0x96, b'\0Key\0') + bytes([0x1c]) +
+    avm1_long_action(0x96, b'\0isDown\0') + bytes([0x52, 0x47, 0x1d, 0]))
+button2_key_numpad = (button2_tag(24, b'', [(4 << 9, button2_numpad_end_actions)]) +
+                      button2_tag(25, b'', [(49 << 9, button2_numpad_one_actions)]) +
+                      tag(26, bytes([0x26]) + u16(1) + u16(24) + matrix(1000, 1000) +
+                          b'endButton\0') +
+                      tag(26, bytes([0x26]) + u16(2) + u16(25) + matrix(1000, 1000) +
+                          b'oneButton\0') + tag(1))
+(out/'avm1-key-numpad-demo.swf').write_bytes(
+    swf(movie(button2_key_numpad), version=5))  # Key.isDown/CallMethod is SWF 5;
+    # minVersionFor only walks DoAction/DoInitAction payloads, so the button's
+    # CallMethod would otherwise leave the movie at SWF 3.
 button2_rollover_condition = button2_tag(25, b'', [(0x0001, bytes([0]))]) + tag(1)
 (out/'button2-rollover-condition-demo.swf').write_bytes(swf(movie(button2_rollover_condition)))
 button2_rollout_condition = button2_tag(26, b'', [(0x0002, bytes([0]))]) + tag(1)

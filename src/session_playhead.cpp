@@ -337,11 +337,19 @@ void Session::advance(double seconds) {
                     tick, flash.buttonCode, &timelineFrameOverrides, &keyButtonParentPath);
                 if (keyButton) {
                     const auto parent = buttonParentObject(keyButtonParentPath);
+                    // The reference answers one printable host key with TWO events:
+                    // KeyDown/KeyUp carry only the named `ButtonKeyCode` (`ButtonKeyCode::from_input_event`,
+                    // ../RuffleTrace/core/src/events.rs:822 returns a code for TextInput and for KeyDown,
+                    // never for KeyUp), while the typed character travels in a TextInput the player also
+                    // emits when the key is RELEASED. So a typed character's keyPress handler runs on press
+                    // AND release — with the key already released, which is why its own `Key.isDown` read
+                    // answers false in the release handler — and a named key's handler runs on press only.
+                    const auto keyPressFires = event.pressed || flash.codepoint != 0;
                     for (const auto &set : movie->buttonActionSets.value(keyButton)) {
                         if (!buttonConditionMatches(set, 2u) ||
                             (set.keyCode >= 0 && set.keyCode != flash.buttonCode))
                             continue;
-                        if (event.pressed && !executeActionRecords(set.records, {}, parent))
+                        if (keyPressFires && !executeActionRecords(set.records, {}, parent))
                             Logger::global().scoped("avm1.button").debug(
                                 "key button action execution stopped for asset " +
                                 std::to_string(keyButton));
