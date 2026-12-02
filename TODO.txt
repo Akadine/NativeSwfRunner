@@ -30,9 +30,9 @@ Verified foundation
 
 Next Step (ordered)
 -------------------
-1. Run the SnakeMania duel on the new key handling and show the `[compare ...] verdict=` lines (`debug-tmp/snakemania/probe_runner.py --runner both --game 'SWF GAMES/Old Swf Fun Games/SnakeMania.swf'`).
+1. **SnakeMania playfield render.** The duel's scalar surface now agrees (`debug-tmp/snakemania/duel-afterdrag.out`: `[compare e1] verdict=MATCH shared-diff=0 observer-surface=459`, `[compare e25] verdict=MATCH shared-diff=0 observer-surface=793`), but `[framecmp f25] verdict=DIFF` covers 67.1% of the 500x350 stage with whole cells at 100%, so the playfield composition (the `game` clip's egg/snake placements and their bounds/state) is what still diverges. Investigate that, not input: input is proven by the sweep and by these MATCH verdicts.
 2. `runtime` CTest and the full sweep stay green on BOTH engines after every change; the container `audio-backend` reruns on the host when the sandbox denies PulseAudio.
-3. Commit each working change with the fixture/assert that proves it. The 2026-12-02 numpad/keyPress-release commit and the ReleaseOutside commit `d3933cd` are the current verified baseline; the 2026-12-01 gradient fixture `5eb7e19` remains the earlier one.
+3. Commit each working change with the fixture/assert that proves it. The 2026-12-02 drag release-leg commits `7005f50`/`92bb780`, the numpad/keyPress-release commit and the ReleaseOutside commit `d3933cd` are the current verified baseline; the 2026-12-01 gradient fixture `5eb7e19` remains the earlier one.
 7. Leo56: walk the settled route FORWARD for the generator-room holo fold (the fold cinematics live in the `holo` placement's Move+Matrix keyframes inside `hol`'s timeline). Do not re-land the move-tween snapshot blend; probe screenshots are not live evidence.
 8. **Input recorder/replay:** build the Leo56 route from a recorded playthrough (`RUFFLE_TRACE_INPUT_LOG`, NSR `NSR_RECORD_INPUT`/`NSR_REPLAY_RECORD`) instead of hand-solved clicks.
 9. **Mixer regression:** verify dense BeTheSlayer overlap and reload cutoff, then recheck Leo56 audio. `-Unload Game` does not fully unload; old audio plays during the next game.
