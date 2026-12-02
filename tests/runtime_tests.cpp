@@ -9570,9 +9570,28 @@ int main(int argc, char **argv) {
         check(s.playable && !s.movie->render(0, {650, 550}).isNull(),
               "Empty remove-depth demo was not handled safely");
         s.open(dir + "/frame-count-mismatch-demo.swf");
-        check(!s.playable && s.paused &&
-                  s.movie->warnings.join(" ").contains("Root frame count differs"),
-              "Frame-count mismatch demo was accepted");
+        // The reference never compares the header's declared frame count against the tag
+        // stream: `determine_next_frame` (../RuffleTrace/core/src/display_object/movie_clip.rs:1356-1374)
+        // steps the playhead from `frames_loaded()`, the decoded count, so a producer that
+        // over-declares still plays what it emitted. Verified on the reference worker: four
+        // ticks at 1/30 land `advanced tick=1 paused=false` every time and the root's
+        // `avm1.clip._root.currentFrame` stays 1, so the mismatch is a diagnostic only and
+        // the single decoded frame keeps rendering.
+        check(s.playable && s.movie->swf.frames == 2 && s.movie->timeline.frames.size() == 1 &&
+                  s.movie->render(0, {650, 550}).pixelColor(10, 10) == QColor(24, 34, 52),
+              "Frame-count mismatch demo was not playable through its decoded frame");
+        s.resume();
+        s.advance(1. / 30.);
+        s.advance(1. / 30.);
+        s.advance(1. / 30.);
+        // Compare the playhead on the scalar surface both engines publish: the reference
+        // answers `avm1.clip._root.currentFrame`=1 and `playing`=0 after four ticks, and
+        // NSR's session tick keeps counting because only the root clip's playhead froze.
+        const auto mismatchScalars = s.debugScalarState();
+        check(mismatchScalars.value("avm1.clip._root.currentFrame").toDouble(-1.) == 1. &&
+                  !nsr::avmTruthy(mismatchScalars.value("avm1.clip._root.playing").toDouble(-1.)) &&
+                  s.movie->render(0, {650, 550}).pixelColor(10, 10) == QColor(24, 34, 52),
+              "Frame-count mismatch demo walked past the frames it decoded");
         s.open(dir + "/background-change-demo.swf");
         check(s.playable && s.movie->swf.frames == 2,
               "Background-change demo was not playable");
