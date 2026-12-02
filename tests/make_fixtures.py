@@ -1532,8 +1532,12 @@ avm1_set_target2_movie = (
     swf(movie(avm1_set_target2_movie)))
 for version in (6, 7):
     undefined_target_actions = avm1_long_action(0x96, bytes([3])) + bytes([0x20, 0x07, 0])
+    # The nested movie clip spans two frames so the SWF-version Stop split is the
+    # only thing that can stop it: a one-frame clip also freezes at its placement
+    # tick (the reference's determine_next_frame stops frames_loaded <= 1), which
+    # would mask the SWF 7 case where the cleared target makes Stop inert.
     undefined_target_sprite = (
-        tag(39, u16(92) + u16(1) + tag(12, undefined_target_actions) + tag(1) + tag(0)) +
+        tag(39, u16(92) + u16(2) + tag(12, undefined_target_actions) + tag(1) + tag(1) + tag(0)) +
         tag(26, bytes([38]) + u16(1) + u16(92) + matrix(0, 0) + b'clip\0') + tag(1))
     (out/f'avm1-set-target2-undefined-swf{version}-demo.swf').write_bytes(
         swf(movie(undefined_target_sprite), version=version))

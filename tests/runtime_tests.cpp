@@ -3651,6 +3651,12 @@ int main(int argc, char **argv) {
                                                 ? (*undefinedRoot)->get("clip")
                                                 : nsr::AvmValue{};
             const auto undefinedClip = std::get_if<nsr::AvmObjectPtr>(&undefinedClipValue);
+            // The reference's SetTarget2 on an undefined value resets the target to the
+            // base clip only through SWF 6 (`core/src/avm1/activation.rs:2062-2082`), and
+            // Stop then stops `target_clip()`; a cleared target leaves Stop inert
+            // (`action_stop` warns `Stop: Invalid target` and changes nothing). The placed
+            // instance keeps a two-frame timeline so the reference's one-frame placement
+            // stop cannot stand in for the `Stop` action in the SWF 7 case.
             check(s.playable && undefinedClip && *undefinedClip &&
                       nsr::avmTruthy((*undefinedClip)->get("playing")) == expectedPlaying,
                   "SetTarget2 undefined target did not follow the SWF 6/7 target reset split");
