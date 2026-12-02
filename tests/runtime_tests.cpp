@@ -9436,6 +9436,42 @@ int main(int argc, char **argv) {
         s.advance(0.);
         check(dragPosition() == QPointF(200., 100.),
               "ClipEventReleaseOutside left a clamped drag following the pointer");
+        // The paired leg: a release while the pointer is still over the placement that
+        // answered the press. An unconstrained `startDrag` chases the pointer, so the
+        // pointer can never leave the box, and the release has to answer ClipEventRelease
+        // 0x800 AT THE DRAGGED PLACEMENT. A hit test that only sees the authored placement
+        // matrix answers no target there, so the leg that carries EndDrag never runs and
+        // the instance keeps chasing the pointer after the button came up
+        // (docs/swf-spec-19.txt:1342-1376 names both legs; the reference keeps the object
+        // it recorded at press, core/src/player.rs:1785 `released_inside`, and re-hit-tests
+        // the display list with bound placement matrices). The fixture's release handler is
+        // only EndDrag, so `dragStarted` stays set and only the position freezing proves
+        // the leg ran.
+        s.open(dir + "/avm1-drag-press-release-swf6-demo.swf");
+        const auto pressInsideParsed = s.avm1GlobalProperty("dragStarted");
+        check(s.movie->swf.version == 6 && s.movie->clipActionSets.value(1).size() == 2 &&
+                  !std::get_if<double>(&pressInsideParsed),
+              "The SWF 6 press/release drag fixture was not parsed");
+        s.resume();
+        s.enqueueInput({"mousemove", 110, 110, false});
+        s.advance(0.);
+        s.enqueueInput({"mouse", 110, 110, true});
+        s.advance(0.);
+        check(nsr::avmTruthy(s.avm1GlobalProperty("dragStarted")) &&
+                  dragPosition() == QPointF(100., 100.),
+              "A press over an unconstrained StartDrag placement did not begin the drag");
+        s.enqueueInput({"mousemove", 200, 110, false});
+        s.advance(0.);
+        check(dragPosition() == QPointF(190., 100.),
+              "An unconstrained StartDrag did not keep chasing the pointer");
+        s.enqueueInput({"mouse", 200, 110, false});
+        s.advance(0.);
+        check(dragPosition() == QPointF(190., 100.),
+              "A release still over the dragged placement did not answer ClipEventRelease");
+        s.enqueueInput({"mousemove", 400, 400, false});
+        s.advance(0.);
+        check(dragPosition() == QPointF(190., 100.),
+              "ClipEventRelease left the unconstrained drag following the pointer");
         s.open(dir + "/button-input-event-demo.swf");
         check(s.playable && !s.paused && s.movie->buttonActionSets.value(23).size() == 1 &&
                   !s.movie->warnings.join(" ").contains("Button behavior is partially implemented"),

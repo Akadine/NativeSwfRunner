@@ -282,7 +282,9 @@ uint16_t Movie::buttonForKeyPress(
 }
 
 QVector<ClipActionSet> Movie::clipActionsAtPoint(uint64_t tick, QPointF point,
-                                                 QSize size) const {
+                                                 QSize size,
+                                                 const QHash<QString, TimelineRenderOverride> *frameOverrides,
+                                                 QString *hoveredInstanceKey) const {
     if (size.width() < 1 || size.height() < 1 || timeline.frames.empty())
         return {};
     const QRectF bounds(swf.x, swf.y, swf.width, swf.height);
@@ -310,8 +312,9 @@ QVector<ClipActionSet> Movie::clipActionsAtPoint(uint64_t tick, QPointF point,
     // once per edge here, which is what stops one object consuming the same
     // input twice.
     QVector<ClipActionSet> chain;
-    std::function<bool(const Timeline &, uint64_t, QPointF, unsigned)> answer =
-        [&](const Timeline &current, uint64_t frameTick, QPointF query, unsigned depth) {
+    std::function<bool(const Timeline &, uint64_t, QPointF, unsigned, const QString &)> answer =
+        [&](const Timeline &current, uint64_t frameTick, QPointF query, unsigned depth,
+            const QString &instancePath) {
             if (depth > 32 || current.frames.empty())
                 return false;
             auto frameIndex = size_t(frameTick % current.frames.size());
@@ -329,18 +332,37 @@ QVector<ClipActionSet> Movie::clipActionsAtPoint(uint64_t tick, QPointF point,
                 const auto &placement = it.value();
                 if (!placement.visible || !placement.id)
                     continue;
+                // A bound placement overrides the authored matrix the way the render
+                // pass does, so a `startDrag` move stays under the pointer.
+                const auto instanceKey = timelineInstanceKey(instancePath, it.key(), placement);
+                const auto overrideIt = frameOverrides
+                                            ? frameOverrides->constFind(instanceKey)
+                                            : QHash<QString, TimelineRenderOverride>::const_iterator{};
+                const bool hasOverride = frameOverrides && overrideIt != frameOverrides->cend();
+                if (hasOverride && overrideIt->visible && !*overrideIt->visible)
+                    continue;
+                const auto placementMatrix = hasOverride && overrideIt->matrix
+                                                 ? *overrideIt->matrix
+                                                 : placement.matrix;
                 bool invertible = false;
-                const auto childQuery = placement.matrix.inverted(&invertible).map(query);
+                const auto childQuery = placementMatrix.inverted(&invertible).map(query);
                 if (!invertible)
                     continue;
-                const auto age = frameTick >= placement.birth ? frameTick - placement.birth : 0;
+                const auto age = hasOverride && overrideIt->frame
+                                     ? *overrideIt->frame
+                                     : frameTick >= placement.birth ? frameTick - placement.birth : 0;
                 bool answered = false;
                 if (const auto sprite = sprites.constFind(placement.id);
                     sprite != sprites.cend())
-                    answered = answer(*sprite, age, childQuery, depth + 1);
+                    answered = answer(*sprite, age, childQuery, depth + 1, instanceKey);
                 if (!answered && !placement.clipActions.isEmpty() &&
-                    characterContains(placement.id, age, childQuery))
+                    characterContains(placement.id, age, childQuery)) {
                     answered = true;
+                    // The deepest placement that still contains the point is the hover
+                    // target; a deeper answer already wrote its own, deeper key.
+                    if (hoveredInstanceKey)
+                        *hoveredInstanceKey = instanceKey;
+                }
                 if (!answered)
                     continue;
                 // Deeper handlers were appended while their own recursion
@@ -352,7 +374,7 @@ QVector<ClipActionSet> Movie::clipActionsAtPoint(uint64_t tick, QPointF point,
             }
             return false;
         };
-    answer(timeline, tick, localPoint, 0);
+    answer(timeline, tick, localPoint, 0, QStringLiteral("root"));
     return chain;
 }
 

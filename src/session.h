@@ -84,6 +84,11 @@ class Session {
     // it recorded at press for ClipEventReleaseOutside, which is the leg that
     // stops a clamped `startDrag` once the pointer runs past its bounds.
     QVector<ClipActionSet> pressedClipActionTargets;
+    // The placement the pointer rested on when the press landed, by its instance
+    // key. A release compares that identity with the hover at the release point to
+    // pick ClipEventRelease 0x800 over ClipEventReleaseOutside 0x1000, so an
+    // unconstrained drag that chased the pointer keeps answering the inside leg.
+    QString pressedClipActionKey;
     PauseReason pauseReason = PauseReason::Startup;
     bool avm1TraceOpcodesRuntime = false;
     // Stable capability label used by the launcher, worker protocol, and

@@ -572,7 +572,20 @@ struct Movie {
         uint64_t tick, int keyCode,
         const QHash<QString, TimelineRenderOverride> *frameOverrides = nullptr,
         QString *parentInstancePath = nullptr) const;
-    QVector<ClipActionSet> clipActionsAtPoint(uint64_t tick, QPointF point, QSize size) const;
+    /** The ClipAction-carrying placements under a pointer, inside-out.
+     *
+     * `hoveredInstanceKey` answers the placement the pointer actually rests on,
+     * which is not the same thing as the placements that carry handlers: the
+     * reference keeps the object it recorded at press and compares that with the
+     * hover at release to choose ClipEventRelease 0x800 over ClipEventRelease
+     * Outside 0x1000 (core/src/player.rs:1785 `released_inside`), so an input
+     * route needs the hover identity even for a placement with no ClipActions.
+     * `frameOverrides` carries the bound placement matrices, which is what lets
+     * a dragged instance still answer under a pointer that left its authored box.
+     */
+    QVector<ClipActionSet> clipActionsAtPoint(uint64_t tick, QPointF point, QSize size,
+                                              const QHash<QString, TimelineRenderOverride> *frameOverrides = nullptr,
+                                              QString *hoveredInstanceKey = nullptr) const;
     QRectF characterBounds(uint16_t id, uint64_t tick = 0) const;
     bool characterContains(uint16_t id, uint64_t tick, QPointF point,
                           unsigned recursion = 0) const;

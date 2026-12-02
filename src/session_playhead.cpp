@@ -239,6 +239,7 @@ void Session::advance(double seconds) {
                 }
             }
             QVector<ClipActionSet> mouseClipActionTargets;
+            QString hoveredClipActionKey;
             bool buttonConsumesMouseEvent = false;
             QString buttonParentPath;
             const auto buttonParentObject = [this](const QString &path) {
@@ -260,8 +261,12 @@ void Session::advance(double seconds) {
                     // this physical event. Button actions below can navigate
                     // immediately; re-hit-testing ClipActions afterward would
                     // deliver the same mouse edge to content on the new frame.
+                    // The bound placement matrices are part of that same display
+                    // list, so a dragged instance still answers under a pointer
+                    // that left its authored box.
                     mouseClipActionTargets = movie->clipActionsAtPoint(
-                        tick, QPointF(double(event.x), double(event.y)), resolution);
+                        tick, QPointF(double(event.x), double(event.y)), resolution,
+                        &timelineFrameOverrides, &hoveredClipActionKey);
                 if (event.type == "mouse")
                     // A Button2 owns the complete press/release gesture. Its
                     // press action may navigate before the matching release;
@@ -495,11 +500,12 @@ void Session::advance(double seconds) {
                     // authored before SWF 6 keep firing their on(press) handlers, and
                     // a release carries ClipEventRelease, the bit authored AVM1
                     // `on(release)` handlers on movie clips use (Squirrel1's GO!
-                    // instance among them). ClipEventReleaseOutside stays folded into
-                    // the release leg until the inside/outside split lands, because
-                    // this engine keeps no pressed-position record to compare against.
+                    // instance among them). The outside leg is chosen at the release
+                    // dispatch below, which answers ClipEventReleaseOutside 0x1000
+                    // instead of ClipEventRelease 0x800 once the pointer has left the
+                    // placement that took the press.
                     clipMask = event.pressed ? (0x0010u | 0x0400u)
-                                             : (0x0020u | 0x0800u | 0x1000u);
+                                             : 0x0020u;
                 else if (event.type == "mousemove")
                     clipMask = 8u;
                 else if (event.type.startsWith("key:"))
@@ -507,37 +513,50 @@ void Session::advance(double seconds) {
                 if (clipMask) {
                     if (event.type == "mouse") {
                         if (!buttonConsumesMouseEvent) {
-                            // Adobe CLIPEVENTFLAGS split a button release into two legs:
+                            // Adobe CLIPEVENTFLAGS split a mouse release into two legs:
                             // ClipEventRelease 0x800 answers while the pointer is still over
                             // the placement that took the press, and ClipEventReleaseOutside
                             // 0x1000 answers once the pointer has left it (docs/swf-spec-19.txt:1342-1376
-                            // names both; the reference replays the display list it recorded at
-                            // press, core/src/player.rs:1764 `mouse_data.pressed` against the
-                            // hovered object at core/src/player.rs:1770 `released_inside`). That
-                            // distinction is observable through `startDrag` with constrain and
-                            // pixel bounds, which follows the pointer only to its bounds: a
-                            // release past them lands outside the dragged instance, so an
-                            // inside-only hit test never runs the handler that stops the drag.
-                            // Replay the sets that answered the press for the outside leg.
-                            if (event.pressed)
+                            // names both; the reference keeps the object it recorded at press and
+                            // compares that with the hover at the release point, core/src/player.rs:1785
+                            // `released_inside`, then pushes either leg AT THE PRESSED OBJECT).
+                            // A `startDrag` follows the pointer, so the hit test has to see the
+                            // bound placement matrices: with only the authored matrix an inside
+                            // release answers no target at all and the handler that carries the
+                            // matching `stopDrag` never runs, which leaves the instance chasing
+                            // the pointer after the button came up.
+                            if (event.pressed) {
                                 pressedClipActionTargets = mouseClipActionTargets;
-                            if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT") &&
-                                !mouseClipActionTargets.isEmpty())
-                                Logger::global().scoped("session.input").debug(
-                                    "clip-action hit target sets=" +
-                                    std::to_string(mouseClipActionTargets.size()));
-                            if (!event.pressed && mouseClipActionTargets.isEmpty() &&
-                                !pressedClipActionTargets.isEmpty()) {
-                                if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+                                pressedClipActionKey = hoveredClipActionKey;
+                                if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT") &&
+                                    !mouseClipActionTargets.isEmpty())
                                     Logger::global().scoped("session.input").debug(
-                                        "clip-action release outside replay sets=" +
-                                        std::to_string(pressedClipActionTargets.size()));
-                                dispatchClipActions(pressedClipActionTargets, 0x1000u);
-                            } else {
+                                        "clip-action hit target sets=" +
+                                        std::to_string(mouseClipActionTargets.size()));
                                 dispatchClipActions(mouseClipActionTargets, clipMask);
+                            } else {
+                                const auto releasedInside =
+                                    !pressedClipActionKey.isEmpty() &&
+                                    pressedClipActionKey == hoveredClipActionKey;
+                                const auto releaseTargets =
+                                    pressedClipActionTargets.isEmpty()
+                                        ? mouseClipActionTargets
+                                        : pressedClipActionTargets;
+                                const auto releaseMask =
+                                    0x0020u | (releasedInside ? 0x0800u : 0x1000u);
+                                if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT") &&
+                                    !releaseTargets.isEmpty())
+                                    Logger::global().scoped("session.input").debug(
+                                        QString("clip-action release %1 sets=%2")
+                                            .arg(releasedInside ? QStringLiteral("inside")
+                                                                : QStringLiteral("outside"))
+                                            .arg(releaseTargets.size()).toStdString());
+                                dispatchClipActions(releaseTargets, releaseMask);
                             }
-                            if (!event.pressed)
+                            if (!event.pressed) {
                                 pressedClipActionTargets.clear();
+                                pressedClipActionKey.clear();
+                            }
                         }
                     } else {
                         bool parsed = false;
