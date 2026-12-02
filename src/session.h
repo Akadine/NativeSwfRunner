@@ -78,6 +78,12 @@ class Session {
     QString pointerButtonParentPath;
     uint16_t pressedButtonTarget = 0;
     QString pressedButtonParentPath;
+    // The ClipAction sets that answered the last press edge, kept in the hit
+    // test's inside-out order. A release whose pointer has left the pressed
+    // placement is not a new hit test: the reference replays the display list
+    // it recorded at press for ClipEventReleaseOutside, which is the leg that
+    // stops a clamped `startDrag` once the pointer runs past its bounds.
+    QVector<ClipActionSet> pressedClipActionTargets;
     PauseReason pauseReason = PauseReason::Startup;
     bool avm1TraceOpcodesRuntime = false;
     // Stable capability label used by the launcher, worker protocol, and

@@ -499,12 +499,37 @@ void Session::advance(double seconds) {
                 if (clipMask) {
                     if (event.type == "mouse") {
                         if (!buttonConsumesMouseEvent) {
+                            // Adobe CLIPEVENTFLAGS split a button release into two legs:
+                            // ClipEventRelease 0x800 answers while the pointer is still over
+                            // the placement that took the press, and ClipEventReleaseOutside
+                            // 0x1000 answers once the pointer has left it (docs/swf-spec-19.txt:1342-1376
+                            // names both; the reference replays the display list it recorded at
+                            // press, core/src/player.rs:1764 `mouse_data.pressed` against the
+                            // hovered object at core/src/player.rs:1770 `released_inside`). That
+                            // distinction is observable through `startDrag` with constrain and
+                            // pixel bounds, which follows the pointer only to its bounds: a
+                            // release past them lands outside the dragged instance, so an
+                            // inside-only hit test never runs the handler that stops the drag.
+                            // Replay the sets that answered the press for the outside leg.
+                            if (event.pressed)
+                                pressedClipActionTargets = mouseClipActionTargets;
                             if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT") &&
                                 !mouseClipActionTargets.isEmpty())
                                 Logger::global().scoped("session.input").debug(
                                     "clip-action hit target sets=" +
                                     std::to_string(mouseClipActionTargets.size()));
-                            dispatchClipActions(mouseClipActionTargets, clipMask);
+                            if (!event.pressed && mouseClipActionTargets.isEmpty() &&
+                                !pressedClipActionTargets.isEmpty()) {
+                                if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+                                    Logger::global().scoped("session.input").debug(
+                                        "clip-action release outside replay sets=" +
+                                        std::to_string(pressedClipActionTargets.size()));
+                                dispatchClipActions(pressedClipActionTargets, 0x1000u);
+                            } else {
+                                dispatchClipActions(mouseClipActionTargets, clipMask);
+                            }
+                            if (!event.pressed)
+                                pressedClipActionTargets.clear();
                         }
                     } else {
                         bool parsed = false;

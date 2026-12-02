@@ -1923,6 +1923,13 @@ void Session::updateAvm1DraggedObject() {
     }
     avm1DraggedObject->set(QStringLiteral("x"), x);
     avm1DraggedObject->set(QStringLiteral("y"), y);
+    // A dragged instance follows the pointer the same way a script `sprite._x = …` does: the
+    // reference's `update_drag` writes `matrix.tx`/`ty` (core/src/display_object.rs `set_x`), so
+    // the placement cache has to see the new translation too. Setting only the script property
+    // lets the next refresh re-bind the authored placement matrix and answers the instance's
+    // original position on the debug surface and in the render chain.
+    syncDisplayMatrixCache(avm1DraggedObject, QStringLiteral("x"));
+    syncDisplayMatrixCache(avm1DraggedObject, QStringLiteral("y"));
     refreshBoundTimeline(avm1Clock);
     if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
         Logger::global().scoped("avm1.drag").debug(

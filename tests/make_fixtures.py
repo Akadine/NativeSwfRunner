@@ -4260,6 +4260,72 @@ def constrained_drag_fixture(name, x_min, x_max, y_min, y_max):
 constrained_drag_fixture('avm1-drag-horizontal-demo.swf', 0, 300, 100, 100)
 constrained_drag_fixture('avm1-drag-vertical-demo.swf', 100, 100, 0, 300)
 
+# Press and Release ClipActions only exist from SWF 6 on (docs/swf-spec-19.txt:1336-1360
+# CLIPEVENTFLAGS: ClipEventPress/ClipEventRelease are "SWF 6 and later", and the 4-byte
+# CLIPEVENTFLAGS mask is the SWF 6+ form). The table's rows are MSB-first, so the emitted
+# bits follow swf/src/types.rs:474-497 in the reference: LOAD 1, ENTER_FRAME 2, UNLOAD 4,
+# MOUSE_MOVE 8, MOUSE_DOWN 0x10, MOUSE_UP 0x20, KEY_DOWN 0x40, KEY_UP 0x80, DATA 0x100,
+# INITIALIZE 0x200, PRESS 0x400, RELEASE 0x800. A ClipAction list also attaches only to a
+# MovieClip placement, never to a Graphic (core/src/display_object/movie_clip.rs:1551
+# `child.as_movie_clip()`), and Press fires through the hit-test hover (core/src/player.rs:1753
+# `context.mouse_data.hovered`), so the dragged instance is a DefineSprite that contains the
+# square and the pointer has to be inside it when the press arrives.
+drag_press_clip_actions = (
+    u16(0) + u32(0xc00) +
+    clip_action_record(0x400, drag_start_actions) +
+    clip_action_record(0x800, drag_end_actions) + u32(0))
+drag_sprite = tag(39, u16(2) + u16(1) +
+                  tag(26, bytes([6]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) + tag(0))
+drag_press_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) + drag_sprite +
+                   tag(26, bytes([0xA6]) + u16(1) + u16(2) + matrix(2000, 2000) +
+                       b'dragger\0' + drag_press_clip_actions) + tag(1))
+(out/'avm1-drag-press-release-swf6-demo.swf').write_bytes(
+    swf(movie(drag_press_tags, frames=2), version=6))
+
+# RELEASE_OUTSIDE (0x1000) is a separate CLIPEVENTFLAGS leg from RELEASE (0x800), and the
+# reference only answers RELEASE while the pointer is still over the display object it recorded
+# at PRESS (core/src/player.rs:1764 `context.mouse_data.pressed(button)` compared with the
+# hovered object at core/src/player.rs:1770 `released_inside`; otherwise the else arm pushes
+# ClipEvent::ReleaseOutside). An unconstrained drag chases the pointer, so the pointer can never
+# leave the box and the inside leg masks the outside one. A clamped drag (`startDrag` with
+# constrain=true and pixel bounds, the shape constrained_drag_fixture already proves) lets the
+# pointer run past the box, so this fixture presses, drags past the clamp, and releases where the
+# pointer is no longer over the instance. One counter per leg proves which flag answered: the
+# drive releases OUTSIDE, so v6ReleaseCount must stay absent while v6ReleaseOutsideCount lands,
+# and the follow-up mousemove must leave the instance parked because RELEASE_OUTSIDE ran stopDrag.
+drag_number = lambda value: bytes([7]) + struct.pack('<i', value)
+# `clip_bump` closes its action stream with an explicit End byte, which is fine as the LAST
+# record of a ClipAction list but would truncate the rest of a longer handler, so the bump
+# helper here leaves termination to the handler's trailing opcode.
+def drag_bump(name):
+    path = b'\0_root.' + name.encode() + b'\0'
+    return (avm1_long_action(0x96, path) + avm1_long_action(0x96, path) + bytes([0x1c]) +
+            avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) + bytes([0x47, 0x1d]))
+drag_press_out_actions = (
+    drag_bump('v6PressCount') +
+    avm1_long_action(0x96, b'\0_root.dragStarted\0' + bytes([5, 1])) + bytes([0x1d]) +
+    avm1_long_action(0x96, drag_number(0) + drag_number(0) + drag_number(200) +
+                     drag_number(200) + bytes([5, 1, 5, 0]) + b'\0_root.dragger\0') +
+    bytes([0x27, 0]))
+drag_release_in_actions = (
+    drag_bump('v6ReleaseCount') +
+    avm1_long_action(0x96, b'\0_root.dragStarted\0' + bytes([5, 0])) + bytes([0x1d]) +
+    bytes([0x28, 0]))
+drag_release_out_actions = (
+    drag_bump('v6ReleaseOutsideCount') +
+    avm1_long_action(0x96, b'\0_root.dragStarted\0' + bytes([5, 0])) + bytes([0x1d]) +
+    bytes([0x28, 0]))
+drag_press_outside_clip_actions = (
+    u16(0) + u32(0x1c00) +
+    clip_action_record(0x400, drag_press_out_actions) +
+    clip_action_record(0x800, drag_release_in_actions) +
+    clip_action_record(0x1000, drag_release_out_actions) + u32(0))
+drag_press_outside_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) + drag_sprite +
+                           tag(26, bytes([0xA6]) + u16(1) + u16(2) + matrix(2000, 2000) +
+                                b'dragger\0' + drag_press_outside_clip_actions) + tag(1))
+(out/'avm1-drag-press-release-outside-swf6-demo.swf').write_bytes(
+    swf(movie(drag_press_outside_tags, frames=2), version=6))
+
 # The debug-state observer must not silently drop deep placements. MRS places its
 # death clip named `Mort` at depth 309 while 150+ earlier instances are already
 # present; a 128-instance cap hid that clip from NSR's probe dump although the

@@ -9402,6 +9402,40 @@ int main(int argc, char **argv) {
                   std::get_if<double>(&v6RollOutAfterPress) &&
                   std::get<double>(v6RollOutAfterPress) == 0.,
               "A press edge re-ran the ClipEventInitialize handler or ran ClipEventRollOut");
+        s.open(dir + "/avm1-drag-press-release-outside-swf6-demo.swf");
+        const auto releaseOutsideParsed = s.avm1GlobalProperty("v6ReleaseOutsideCount");
+        check(s.movie->swf.version == 6 && s.movie->clipActionSets.value(1).size() == 3 &&
+                  !std::get_if<double>(&releaseOutsideParsed),
+              "The SWF 6 press/release-outside drag fixture was not parsed");
+        s.resume();
+        s.enqueueInput({"mousemove", 110, 110, false});
+        s.advance(0.);
+        s.enqueueInput({"mouse", 110, 110, true});
+        s.advance(0.);
+        const auto pressOutsideFired = s.avm1GlobalProperty("v6PressCount");
+        check(std::get_if<double>(&pressOutsideFired) &&
+                  std::get<double>(pressOutsideFired) == 1. &&
+                  nsr::avmTruthy(s.avm1GlobalProperty("dragStarted")) &&
+                  dragPosition() == QPointF(100., 100.),
+              "A press over a ClipAction placement did not run ClipEventPress and StartDrag");
+        s.enqueueInput({"mousemove", 300, 110, false});
+        s.advance(0.);
+        check(dragPosition() == QPointF(200., 100.),
+              "A constrained StartDrag did not stop the instance at its pixel bounds");
+        s.enqueueInput({"mouse", 300, 110, false});
+        s.advance(0.);
+        const auto releaseOutsideFired = s.avm1GlobalProperty("v6ReleaseOutsideCount");
+        const auto releaseInsideFired = s.avm1GlobalProperty("v6ReleaseCount");
+        check(std::get_if<double>(&releaseOutsideFired) &&
+                  std::get<double>(releaseOutsideFired) == 1. &&
+                  !std::get_if<double>(&releaseInsideFired) &&
+                  !nsr::avmTruthy(s.avm1GlobalProperty("dragStarted")) &&
+                  dragPosition() == QPointF(200., 100.),
+              "A release outside the pressed placement did not answer ClipEventReleaseOutside");
+        s.enqueueInput({"mousemove", 350, 350, false});
+        s.advance(0.);
+        check(dragPosition() == QPointF(200., 100.),
+              "ClipEventReleaseOutside left a clamped drag following the pointer");
         s.open(dir + "/button-input-event-demo.swf");
         check(s.playable && !s.paused && s.movie->buttonActionSets.value(23).size() == 1 &&
                   !s.movie->warnings.join(" ").contains("Button behavior is partially implemented"),
