@@ -739,7 +739,7 @@
         "ruffle": "The reader creates an operandless ActionStartDrag; runtime pops target, lock-center, and constrain, then conditionally pops the four bounds.",
         "jpexs": "Maps ActionStartDrag as a small action without an ActionLength payload; confirms framing, not player semantics.",
         "lightspark": "Runtime behavior was not confirmed in the pinned source snapshot.",
-        "nativeSwfRunner": "The operandless width and stack pop order are implemented. Generated positive and constrained/unconstrained drag fixtures verify movement, grab offset, bounds, and subsequent EndDrag behavior."
+        "nativeSwfRunner": "The operandless width and stack pop order are implemented. Generated positive and constrained/unconstrained drag fixtures verify movement, grab offset, bounds, and subsequent EndDrag behavior; the drag re-syncs the display matrix cache after its script x/y write so a later refresh cannot re-bind the authored placement matrix, and a drag started by ClipEventPress 0x400 stops through ClipEventReleaseOutside 0x1000 when the release is made outside the pressed placement (avm1-drag-press-release-swf6-demo.swf, avm1-drag-press-release-outside-swf6-demo.swf)."
       },
       "operandShape": {
         "kind": "fixed",
