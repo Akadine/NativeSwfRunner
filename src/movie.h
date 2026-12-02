@@ -91,10 +91,27 @@ struct DisplayMatrix {
         return std::int32_t(uint32_t(roundToInt(b * float(x) + d * float(y))) + uint32_t(ty));
     }
 };
+struct GradientStop {
+    uint8_t ratio = 0;
+    QColor color;
+};
 struct Fill {
     QBrush brush;
     uint16_t bitmap = 0;
     QTransform transform;
+    // The authored fill-style TABLE beside the tessellatable brush. The brush alone cannot
+    // answer what a gradient fixture asserts: the style kind, the style matrix as the tag
+    // authored it (scale coefficients plus the translate pair in display pixels), the spread
+    // and interpolation modes and every stop's ratio and RGBA channels. The reference keeps
+    // the `swf::Shape` styles verbatim on the graphic (`Graphic::from_swf_tag`), so the
+    // debug surface reads the parse, not a re-encode of the brush.
+    uint8_t style = 0; // 0 solid, 1 linear, 2 radial, 3 focal, 4 bitmap
+    uint8_t spread = 0; // 0 pad, 1 reflect, 2 repeat
+    uint8_t interpolation = 0; // 0 rgb, 1 linear rgb
+    bool smoothed = false;
+    bool repeating = false;
+    QTransform styleMatrix; // scale coefficients as authored, translation in display pixels
+    QVector<GradientStop> stops;
 };
 struct Layer {
     QPainterPath path;
@@ -107,6 +124,10 @@ struct Shape {
     QRectF bounds;
     Qt::FillRule fillRule = Qt::OddEvenFill;
     std::vector<Layer> layers;
+    // The parsed fill styles in authored order, index 0 being fill style 1, the same
+    // `ShapeStyles::fill_styles` list the reference worker answers as
+    // `avm1.shape.<id>.fill<i>.*` scalars.
+    QVector<Fill> fillStyles;
 };
 struct TextGlyph {
     uint16_t index = 0;

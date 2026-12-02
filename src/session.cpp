@@ -26,6 +26,11 @@
 #include <QJsonArray>
 #include "session_helpers.h"
 namespace nsr {
+// The shape-style surface mirrors the reference worker's unbounded tag-stream scan. These
+// bounds only keep a malformed tag from pinning the debug probe; they sit above SWF's own
+// style/count encodings, so the emitted key set is unchanged for valid movies.
+static constexpr qsizetype kMaxShapeFillStyles = 256;
+static constexpr qsizetype kMaxShapeGradientStops = 256;
 
 QString Session::capabilityState() const {
     if (!movie)
@@ -815,6 +820,7 @@ void Session::open(const QString &path, bool compileNative) {
                                         : instanceHandle + QLatin1Char('#') + QString::number(placementIt.key())));
                         initializeTimelineProperties(child, placement.matrix * parentWorld,
                                                      placement.alpha, placement.visible);
+                        setTimelinePlacementColor(child, placement.colorMul, placement.colorAdd);
                         child->set("name", placement.instanceName);
                         child->set("currentFrame", 1.);
                         child->set("playing", true);
@@ -1540,17 +1546,13 @@ QByteArray Session::debugStateDigest() const {
 /** Return bounded scalar values from AVM1 globals, the root, and named clips. */
 QJsonObject Session::debugScalarState() const {
     QJsonObject result;
-    const auto insertScalars = [&result](const QString &prefix,
-                                         const QJsonObject &state) {
-        for (auto it = state.begin(); it != state.end(); ++it) {
-            if (it.key().startsWith(QStringLiteral("__")) ||
-                it.key() == QStringLiteral("_children") ||
-                it.key() == QStringLiteral("_listeners"))
-                continue;
-            result.insert(prefix + it.key(), it.value());
-        }
-    };
+    const auto rootState = avm1Root ? avm1Root->debugScalarState(256) : QJsonObject{};
     for (auto it = avm1Globals.begin(); it != avm1Globals.end(); ++it) {
+        // `ACTIVATED` is this engine's compatibility flag, and a root variable is mirrored
+        // here so bare-name reads resolve (`storeAvm1Variable`). Ruffle's global object
+        // carries neither: a script's root assignment stays under `avm1.root.*` there.
+        if (it.key() == QStringLiteral("ACTIVATED") || rootState.contains(it.key()))
+            continue;
         const auto &value = it.value();
         const auto key = QStringLiteral("avm1.global.") + it.key();
         if (const auto number = std::get_if<double>(&value))
@@ -1560,8 +1562,20 @@ QJsonObject Session::debugScalarState() const {
         else if (const auto string = std::get_if<QString>(&value))
             result.insert(key, *string);
     }
-    if (avm1Root)
-        insertScalars(QStringLiteral("avm1.root."), avm1Root->debugScalarState(256));
+    if (avm1Root) {
+        // The clip surface already publishes the playhead/timeline pair under
+        // `avm1.clip._root.*`. Ruffle's root OBJECT only has stored script variables, so
+        // echoing our internal bookkeeping under `avm1.root.*` would add keys the
+        // reference never answers.
+        static const QSet<QString> rootInternalFields{
+            QStringLiteral("currentFrame"), QStringLiteral("playing"),
+            QStringLiteral("width"), QStringLiteral("height")};
+        for (auto it = rootState.begin(); it != rootState.end(); ++it) {
+            if (it.key().startsWith(QStringLiteral("__")) || rootInternalFields.contains(it.key()))
+                continue;
+            result.insert(QStringLiteral("avm1.root.") + it.key(), it.value());
+        }
+    }
 
     QStringList instanceKeys = avm1TimelineInstances.keys();
     instanceKeys.sort();
@@ -1652,6 +1666,22 @@ QJsonObject Session::debugScalarState() const {
             else
                 result.insert(prefix + field, value);
         }
+        // The placement's OWN color transform, mirroring the reference worker's
+        // `node.base().color_transform()` pair: the multipliers are the Fixed8 256ths the
+        // tag carries and the addends are raw signed units, so a fixture can assert where
+        // a tint's authored mul/add actually lives instead of only that the movie loads.
+        static const QList<std::pair<QString, QString>> colorFields = {
+            {QStringLiteral("colorMul.r"), QStringLiteral("__timelineColorMulR")},
+            {QStringLiteral("colorMul.g"), QStringLiteral("__timelineColorMulG")},
+            {QStringLiteral("colorMul.b"), QStringLiteral("__timelineColorMulB")},
+            {QStringLiteral("colorAdd.r"), QStringLiteral("__timelineColorAddR")},
+            {QStringLiteral("colorAdd.g"), QStringLiteral("__timelineColorAddG")},
+            {QStringLiteral("colorAdd.b"), QStringLiteral("__timelineColorAddB")}};
+        for (const auto &[field, internal] : colorFields)
+            result.insert(prefix + field,
+                          state.contains(internal) ? state.value(internal)
+                                                   : QJsonValue(field.startsWith(QStringLiteral("colorMul")) ? 1.
+                                                                                                           : 0.));
         const auto characterId = state.value(QStringLiteral("characterId")).toDouble();
         const auto currentFrame = state.contains(QStringLiteral("currentFrame"))
                                       ? state.value(QStringLiteral("currentFrame")).toDouble()
@@ -1691,9 +1721,13 @@ QJsonObject Session::debugScalarState() const {
             if (state.contains(QStringLiteral("currentFrame")))
                 result.insert(prefix + QStringLiteral("currentFrame"),
                               state.value(QStringLiteral("currentFrame")));
-            if (state.contains(QStringLiteral("playing")))
+            if (state.contains(QStringLiteral("playing"))) {
+                const auto playing = state.value(QStringLiteral("playing"));
                 result.insert(prefix + QStringLiteral("playing"),
-                              state.value(QStringLiteral("playing")));
+                              playing.type() == QJsonValue::Bool
+                                  ? QJsonValue(playing.toBool() ? 1. : 0.)
+                                  : playing);
+            }
         }
     };
     // The reference's debug walk starts AT the root display object, so the root answers the
@@ -1712,7 +1746,13 @@ QJsonObject Session::debugScalarState() const {
                                               {QStringLiteral("visible"), true},
                                               {QStringLiteral("scaleX"), 1.},
                                               {QStringLiteral("scaleY"), 1.},
-                                              {QStringLiteral("rotation"), 0.}};
+                                              {QStringLiteral("rotation"), 0.},
+                                              {QStringLiteral("colorMul.r"), 1.},
+                                              {QStringLiteral("colorMul.g"), 1.},
+                                              {QStringLiteral("colorMul.b"), 1.},
+                                              {QStringLiteral("colorAdd.r"), 0.},
+                                              {QStringLiteral("colorAdd.g"), 0.},
+                                              {QStringLiteral("colorAdd.b"), 0.}};
         for (auto it = rootDefaults.constBegin(); it != rootDefaults.constEnd(); ++it)
             result.insert(rootPrefix + it.key(),
                           rootState.contains(it.key()) ? rootState.value(it.key()) : it.value());
@@ -1724,9 +1764,13 @@ QJsonObject Session::debugScalarState() const {
         if (rootState.contains(QStringLiteral("currentFrame")))
             result.insert(rootPrefix + QStringLiteral("currentFrame"),
                           rootState.value(QStringLiteral("currentFrame")));
-        if (rootState.contains(QStringLiteral("playing")))
+        if (rootState.contains(QStringLiteral("playing"))) {
+            const auto playing = rootState.value(QStringLiteral("playing"));
             result.insert(rootPrefix + QStringLiteral("playing"),
-                          rootState.value(QStringLiteral("playing")));
+                          playing.type() == QJsonValue::Bool
+                              ? QJsonValue(playing.toBool() ? 1. : 0.)
+                              : playing);
+        }
         result.insert(rootPrefix + QStringLiteral("depth"), 0.);
     }
     int namedInstanceCount = 0;
@@ -1760,6 +1804,55 @@ QJsonObject Session::debugScalarState() const {
                                       (path.isEmpty() ? key : path) + QLatin1Char('.');
             insertInstanceScalars(scalarPrefix, state);
             result.insert(scalarPrefix + QStringLiteral("depth"), depthField.toDouble());
+        }
+    }
+    if (movie && movie->swf.fps > 0.)
+        result.insert(QStringLiteral("avm1.player.frame_rate"), double(movie->swf.fps));
+    // The parsed shape style TABLE, the reference worker's one-time scan of the tag stream:
+    // the tessellated layers have already folded the stops into vertices, so the table is the
+    // only place the authored style matrix, spread, interpolation and stop ratios survive,
+    // and a gradient fixture asserts them there.
+    if (movie) {
+        for (auto it = movie->shapes.cbegin(); it != movie->shapes.cend(); ++it) {
+            const auto shapeKey = QStringLiteral("avm1.shape.") + QString::number(it.key());
+            result.insert(shapeKey + QStringLiteral(".fillCount"), double(it->fillStyles.size()));
+            for (qsizetype style = 0; style < it->fillStyles.size() && style < kMaxShapeFillStyles; ++style) {
+                const auto &fill = it->fillStyles.at(style);
+                const auto fillKey = shapeKey + QStringLiteral(".fill") + QString::number(style);
+                result.insert(fillKey + QStringLiteral(".type"), double(fill.style));
+                if (fill.style == 0) {
+                    const auto color = fill.brush.color();
+                    result.insert(fillKey + QStringLiteral(".solid.r"), double(color.red()));
+                    result.insert(fillKey + QStringLiteral(".solid.g"), double(color.green()));
+                    result.insert(fillKey + QStringLiteral(".solid.b"), double(color.blue()));
+                    result.insert(fillKey + QStringLiteral(".solid.a"), double(color.alpha()));
+                    continue;
+                }
+                if (fill.style == 4) {
+                    result.insert(fillKey + QStringLiteral(".bitmap"), double(fill.bitmap));
+                    result.insert(fillKey + QStringLiteral(".smoothed"), fill.smoothed ? 1. : 0.);
+                    result.insert(fillKey + QStringLiteral(".repeating"), fill.repeating ? 1. : 0.);
+                    continue;
+                }
+                result.insert(fillKey + QStringLiteral(".matrix.a"), fill.styleMatrix.m11());
+                result.insert(fillKey + QStringLiteral(".matrix.b"), fill.styleMatrix.m12());
+                result.insert(fillKey + QStringLiteral(".matrix.c"), fill.styleMatrix.m21());
+                result.insert(fillKey + QStringLiteral(".matrix.d"), fill.styleMatrix.m22());
+                result.insert(fillKey + QStringLiteral(".matrix.tx"), fill.styleMatrix.dx());
+                result.insert(fillKey + QStringLiteral(".matrix.ty"), fill.styleMatrix.dy());
+                result.insert(fillKey + QStringLiteral(".spread"), double(fill.spread));
+                result.insert(fillKey + QStringLiteral(".interpolation"), double(fill.interpolation));
+                result.insert(fillKey + QStringLiteral(".stopCount"), double(fill.stops.size()));
+                for (qsizetype stop = 0; stop < fill.stops.size() && stop < kMaxShapeGradientStops; ++stop) {
+                    const auto &record = fill.stops.at(stop);
+                    const auto stopKey = fillKey + QStringLiteral(".stop") + QString::number(stop);
+                    result.insert(stopKey + QStringLiteral(".ratio"), double(record.ratio));
+                    result.insert(stopKey + QStringLiteral(".r"), double(record.color.red()));
+                    result.insert(stopKey + QStringLiteral(".g"), double(record.color.green()));
+                    result.insert(stopKey + QStringLiteral(".b"), double(record.color.blue()));
+                    result.insert(stopKey + QStringLiteral(".a"), double(record.color.alpha()));
+                }
+            }
         }
     }
     for (size_t i = 0; i < avm2Runtimes.size(); ++i) {
@@ -2867,12 +2960,17 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                     (renderOverride.visible.value_or(placement.visible));
                     child->set("__timelineWorldX", world.dx());
                     child->set("__timelineWorldY", world.dy());
+                    // The reference's debug surface answers each node's OWN placement color
+                    // transform (`node.base().color_transform()`), the same pair the render pass
+                    // composes down the tree, so a tinted placement answers its own multipliers
+                    // and addends rather than only the alpha the surface already carried.
+                    setTimelinePlacementColor(child, placement.colorMul, placement.colorAdd);
                     // The reference's debug worker decomposes the node's LOCAL matrix for the
                     // scale/rotation triple while x/y come from the global matrix, so a chain of
                     // distinct per-level scales answers each level's own placement scale, not the
                     // accumulated product (leo56's `a#45.@1` scale 1.0 against NSR's accumulated
                     // 1.16595458984375 = 76417/65536). Keep the authored local triple beside the
-                    // world pair; a script override already converted to local above.
+                    // world pair; a script override was converted to parent space above.
                     const QTransform localMatrix = renderOverride.matrix
                                                        ? *renderOverride.matrix
                                                        : placement.matrix;

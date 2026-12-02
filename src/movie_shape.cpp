@@ -343,6 +343,13 @@ Fill Movie::parseFill(Reader &r, int v) {
         f.bitmap = r.u16();
         auto m = r.matrix();
         f.transform = {m.m11() / 20., m.m12() / 20., m.m21() / 20., m.m22() / 20., m.dx(), m.dy()};
+        f.styleMatrix = m;
+        f.style = 4;
+        // The reference reads the two low bits of the fill type inverted and gates smoothing
+        // on the FILE version, not the shape version (`swf/src/read.rs:1629-1635`), so the
+        // debug surface answers the same pair.
+        f.smoothed = swf.version >= 8 && (type & 0b10) == 0;
+        f.repeating = (type & 0b01) == 0;
         return f;
     }
     if (type == 0x10 || type == 0x12 || type == 0x13) {
@@ -354,8 +361,13 @@ Fill Movie::parseFill(Reader &r, int v) {
             auto ratio = r.u8();
             auto c = color(r, v >= 3);
             stops << QGradientStop(ratio / 255., c);
+            f.stops << GradientStop{ratio, c};
         }
         double focal = type == 0x13 ? int16_t(r.u16()) / 256. : 0;
+        f.styleMatrix = matrix;
+        f.style = type == 0x10 ? 1 : type == 0x12 ? 2 : 3;
+        f.spread = flags >> 6;
+        f.interpolation = (flags >> 4) & 3;
         if (type == 0x10) {
             QLinearGradient g(-819.2, 0, 819.2, 0);
             g.setStops(stops);
@@ -719,6 +731,11 @@ Shape Movie::parseShape(Reader &r, int version) {
     r.align();
     flushFills();
     flushPaintLayer();
+    // `fills[0]` is NSR's style-index-0 sentinel; authored styles start at 1. The debug
+    // surface mirrors the reference's `ShapeStyles::fill_styles`, which starts at the
+    // first authored style, so keep the parsed table beside the tessellated layers.
+    for (size_t i = 1; i < fills.size(); ++i)
+        shape.fillStyles.push_back(fills[i]);
     return shape;
 }
 } // namespace nsr

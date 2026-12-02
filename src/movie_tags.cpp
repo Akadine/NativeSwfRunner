@@ -2152,7 +2152,7 @@ QString Movie::structureDump() const {
                 const auto &p = it.value();
                 line(QString("  %1 frame=%2 depth=%3 char=%4 name=%5 class=%6 alpha=%7 visible=%8 "
                              "clipDepth=%9 clipDepthFlag=%10 morphRatio=%11 birth=%12 order=%13 "
-                             "clipActions=%14 matrix=%15,%16,%17,%18,%19,%20")
+                             "clipActions=%14 matrix=%15,%16,%17,%18,%19,%20 mul=%21,%22,%23 add=%24,%25,%26")
                          .arg(name)
                          .arg(f)
                          .arg(it.key())
@@ -2172,7 +2172,13 @@ QString Movie::structureDump() const {
                          .arg(p.matrix.m21())
                          .arg(p.matrix.m22())
                          .arg(p.matrix.m31())
-                         .arg(p.matrix.m32()));
+                         .arg(p.matrix.m32())
+                         .arg(double(p.colorMul.x()))
+                         .arg(double(p.colorMul.y()))
+                         .arg(double(p.colorMul.z()))
+                         .arg(double(p.colorAdd.x()))
+                         .arg(double(p.colorAdd.y()))
+                         .arg(double(p.colorAdd.z())));
             }
         }
         for (auto it = value.frameScripts.cbegin(); it != value.frameScripts.cend(); ++it) {
