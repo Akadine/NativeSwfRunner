@@ -2871,7 +2871,21 @@ def button2_tag(button_id, button_records, entries):
 
 button2_condition = button2_tag(22, b'', [(0x0004, bytes([0]))]) + tag(1)
 (out/'button2-condition-demo.swf').write_bytes(swf(movie(button2_condition)))
-button2_key_condition = button2_tag(24, b'', [(65 << 9, bytes([0]))]) + tag(1)
+# A keyPress reaches a PLACED button instance: the reference answers the trapped code by
+# walking the display list (core/src/player.rs:1379 `handle_key` hands the key event to
+# core/src/display_object/button.rs:348 `handle_key`, which only runs for instances that
+# are on the list), so an un-placed DefineButton2 never sees the key event at all. The
+# handler also bumps a root counter, the shape the reference's debug scalars read back.
+button2_key_actions = (
+    avm1_long_action(0x96, b'\0root.keyCount\0') +
+    avm1_long_action(0x96, b'\0root.keyCount\0') + bytes([0x1c]) +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) + bytes([0x47, 0x1d, 0]))
+# Place the button so a keyPress can reach it: PlaceFlag bits (../RuffleTrace/swf/src/types.rs:337-347)
+# HAS_CHARACTER 2 + HAS_MATRIX 4 + HAS_NAME 32, read as flags, depth, character ID, matrix, name
+# (../RuffleTrace/swf/src/read.rs:1909-1956). 0x82 would also ask for clip actions.
+button2_key_condition = (button2_tag(24, b'', [(65 << 9, button2_key_actions)]) +
+                           tag(26, bytes([0x26]) + u16(1) + u16(24) + matrix(1000, 1000) +
+                                b'button\0') + tag(1))
 (out/'button2-key-condition-demo.swf').write_bytes(swf(movie(button2_key_condition)))
 button2_rollover_condition = button2_tag(25, b'', [(0x0001, bytes([0]))]) + tag(1)
 (out/'button2-rollover-condition-demo.swf').write_bytes(swf(movie(button2_rollover_condition)))
