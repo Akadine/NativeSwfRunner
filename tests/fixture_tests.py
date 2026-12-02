@@ -10,10 +10,14 @@ the reference worker (assumption audit) and against NSR (engine fix). Pins that 
 NSR-internal state (object walks, `__timeline*` stamps, session pause flags, rendered
 pixels, decoded action bytes) stay in `runtime_tests.cpp`; they are NSR-ONLY.
 
-Assertion JSON shape: {"stages": [{"ticks": N, "checks": [[kind, key, expected], ...]}]}
+Assertion JSON shape: {"stages": [{"inputs": [[event, x, y, pressed], ...],
+                                   "ticks": N, "checks": [[kind, key, expected], ...]}]}
 with kinds '=', '~' (1e-2), '>' (greater), 'bool' (truthiness), 'has', 'no',
 'has*' (prefix present), 'no*' (prefix absent). `ticks` is one-frame advances since
-the previous stage.
+the previous stage and `inputs` (optional, runs BEFORE the stage's ticks) is the same
+command shape the duel runner sends: `event` is `mouse`/`mousemove` (with `pressed`
+for `mouse`) or `key:NAME`, so a stage can press, drag, and release instead of only
+waiting for frames.
 """
 
 import json
@@ -127,13 +131,26 @@ def run_engine(kind, fixture, stages):
         send({'command': 'tick', 'seconds': seconds})
         read_json()
 
+    def send_input(event, x, y, pressed):
+        # One `input` command for both workers, spelled like the duel runner's
+        # ProbeWorker.input: only the move event is silent, so awaiting a reply for
+        # it would desync the next read.
+        send({'command': 'input', 'event': event, 'x': x, 'y': y,
+              'pressed': pressed, 'modifiers': 0})
+        if event != 'mousemove':
+            read_json()
+
     # Stage ticks are FRAME COUNTS, driven like the duel runner's generic probe
     # (probe_runner + generic.probe.txt: `tick = 6 dt=0.034`): one ~1/30 s command
     # advances one frame on both engines at the fixtures' 30 fps header. The reference
     # worker now runs frame 1 once before READY (its own load prime), so no driver-side
-    # prime tick is needed: both engines share the load-frame clock.
+    # prime tick is needed: both engines share the load-frame clock. A stage's inputs
+    # are sent before those advances, so a press/move/release route reads its scalars
+    # at the same point on both engines.
     states = []
     for stage in stages:
+        for event, x, y, pressed in stage.get('inputs') or ():
+            send_input(event, x, y, bool(pressed))
         for _ in range(stage['ticks']):
             tick(0.034)
         states.append(dump())

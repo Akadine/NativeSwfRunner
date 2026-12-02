@@ -224,12 +224,85 @@ EXPECT = {
              ('~', 'avm1.clip._root.helper.rotation', 33.0),
              ('bool', 'avm1.clip._root.helper.visible', False)]),
     ],
+    # SWF 6 ClipAction PRESS 0x400 starts a startDrag on the placement and RELEASE 0x800
+    # runs EndDrag. The route hovers inside the box (the reference fires PRESS only from
+    # the hit-test hover, core/src/player.rs:1749 `mouse_data.hovered`), presses, drags
+    # and releases INSIDE, then moves the pointer far away: the reference stops the drag
+    # at the inside release, so the instance stays parked at 150,100 and a later mousemove
+    # cannot move it. `dragStarted` is the script variable the PRESS handler writes, so it
+    # stays true and only proves the handler ran.
+    'avm1-drag-press-release-swf6-demo.swf': [
+        ([('mousemove', 110., 110., False)], 1, [
+            ('~', 'avm1.clip._root.dragger.x', 100.),
+            ('~', 'avm1.clip._root.dragger.y', 100.),
+            ('no', 'avm1.root.dragStarted', None)]),
+        ([('mouse', 110., 110., True)], 0, [
+            ('bool', 'avm1.root.dragStarted', True),
+            ('~', 'avm1.clip._root.dragger.x', 100.),
+            ('no', 'avm1.root.v6PressCount', None)]),
+        ([('mousemove', 150., 110., False)], 1, [
+            ('~', 'avm1.clip._root.dragger.x', 140.),
+            ('~', 'avm1.clip._root.dragger.y', 100.),
+            ('bool', 'avm1.root.dragStarted', True)]),
+        ([('mouse', 160., 110., False)], 1, [
+            ('~', 'avm1.clip._root.dragger.x', 150.),
+            ('bool', 'avm1.root.dragStarted', True)]),
+        ([('mousemove', 350., 350., False)], 1, [
+            ('~', 'avm1.clip._root.dragger.x', 150.),
+            ('~', 'avm1.clip._root.dragger.y', 100.),
+            ('bool', 'avm1.root.dragStarted', True)]),
+    ],
+    # Same fixture shape with a CONSTRAINED startDrag (pixel bounds 0..200 px): the
+    # pointer drags past the clamp, so the instance is held at x=200 while the pointer
+    # leaves the box, and the release lands OUTSIDE the pressed placement. The reference
+    # answers ClipEventReleaseOutside 0x1000 and not ClipEventRelease 0x800
+    # (core/src/player.rs:1764 `mouse_data.pressed` versus :1770 `released_inside`), which
+    # still runs EndDrag: the instance stays frozen at 200 for the rest of the route.
+    'avm1-drag-press-release-outside-swf6-demo.swf': [
+        ([('mousemove', 110., 110., False)], 1, [
+            ('~', 'avm1.clip._root.dragger.x', 100.),
+            ('~', 'avm1.clip._root.dragger.y', 100.),
+            ('no', 'avm1.root.dragStarted', None),
+            ('no', 'avm1.root.v6PressCount', None)]),
+        ([('mouse', 110., 110., True)], 0, [
+            ('bool', 'avm1.root.dragStarted', True),
+            ('=', 'avm1.root.v6PressCount', 1),
+            ('~', 'avm1.clip._root.dragger.x', 100.)]),
+        ([('mousemove', 150., 110., False)], 1, [
+            ('~', 'avm1.clip._root.dragger.x', 140.),
+            ('bool', 'avm1.root.dragStarted', True)]),
+        ([('mousemove', 300., 110., False)], 1, [
+            ('~', 'avm1.clip._root.dragger.x', 200.),
+            ('bool', 'avm1.root.dragStarted', True)]),
+        ([('mouse', 300., 110., False)], 1, [
+            ('~', 'avm1.clip._root.dragger.x', 200.),
+            ('bool', 'avm1.root.dragStarted', False),
+            ('=', 'avm1.root.v6ReleaseOutsideCount', 1),
+            ('no', 'avm1.root.v6ReleaseCount', None),
+            ('=', 'avm1.root.v6PressCount', 1)]),
+        ([('mousemove', 350., 350., False)], 1, [
+            ('~', 'avm1.clip._root.dragger.x', 200.),
+            ('bool', 'avm1.root.dragStarted', False)]),
+    ],
 }
 
+# A stage is (ticks, checks) or ([inputs], ticks, checks), where each input is
+# [event, x, y, pressed] and runs before the stage's frame advances (fixture_tests.py
+# sends the same `input` command as the duel runner). Values are the REFERENCE worker's
+# answers, recorded from debug-tmp/drag/release-outside.out for the press/release routes.
+def stagePayload(entry):
+    if isinstance(entry[0], list):
+        inputs, ticks, checks = entry
+    else:
+        inputs, ticks, checks = [], entry[0], entry[1]
+    payload = {'ticks': ticks,
+               'checks': [[k, key, exp] for (k, key, exp) in checks]}
+    if inputs:
+        payload['inputs'] = [[event, x, y, pressed] for (event, x, y, pressed) in inputs]
+    return payload
+
 for name, stages in EXPECT.items():
-    payload = {'stages': [{'ticks': ticks,
-                           'checks': [[k, key, exp] for (k, key, exp) in checks]}
-                          for (ticks, checks) in stages]}
+    payload = {'stages': [stagePayload(entry) for entry in stages]}
     stem = name[:-4]  # strip .swf
     path = fixtures / (stem + '.assertions.json')
     path.write_text(json.dumps(payload, indent=1) + '\n')
