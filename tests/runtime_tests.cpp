@@ -9101,37 +9101,41 @@ int main(int argc, char **argv) {
         s.resume();
         s.enqueueInput({"mouse", 110, 110, true});
         s.advance(0.0);
-        s.enqueueInput({"key:33", 0, 0, true});
+        // One host key spelling for both engines: `src/input.cpp` and the reference
+        // worker's `probe_key_descriptor` decode a one-character payload as a TYPED
+        // character before any numeric payload, so a control key is only portable as
+        // its named token (`key:8` is a typed `8`, `key:13` answers no code at all).
+        s.enqueueInput({"key:!", 0, 0, true});
         s.advance(0.0);
         check(s.movie->textContent.value(31) == "Bubble Tanks!",
               "Editable text did not accept printable focused input");
-        s.enqueueInput({"key:8", 0, 0, true});
+        s.enqueueInput({"key:BACKSPACE", 0, 0, true});
         s.advance(0.0);
         check(s.movie->textContent.value(31) == "Bubble Tanks",
               "Editable text backspace did not update content");
-        s.enqueueInput({"key:37", 0, 0, true});
-        s.enqueueInput({"key:8", 0, 0, true});
+        s.enqueueInput({"key:LEFT", 0, 0, true});
+        s.enqueueInput({"key:BACKSPACE", 0, 0, true});
         s.advance(0.0);
         check(s.movie->textContent.value(31) == "Bubble Tans",
               "Editable text cursor navigation did not affect backspace");
-        s.enqueueInput({"key:35", 0, 0, true});
-        s.enqueueInput({"key:45", 0, 0, true});
-        s.enqueueInput({"key:33", 0, 0, true});
+        s.enqueueInput({"key:END", 0, 0, true});
+        s.enqueueInput({"key:INSERT", 0, 0, true});
+        s.enqueueInput({"key:!", 0, 0, true});
         s.advance(0.0);
         check(s.movie->textContent.value(31) == "Bubble Tans!",
               "Editable text insert mode did not overwrite at the cursor");
-        s.enqueueInput({"key:36", 0, 0, true});
-        s.enqueueInput({"key:39", 0, 0, true, 0x02000000});
-        s.enqueueInput({"key:89", 0, 0, true});
+        s.enqueueInput({"key:HOME", 0, 0, true});
+        s.enqueueInput({"key:RIGHT", 0, 0, true, 0x02000000});
+        s.enqueueInput({"key:Y", 0, 0, true});
         s.advance(0.0);
         check(s.movie->textContent.value(31) == "Yubble Tans!",
               "Editable text Shift selection did not replace the selected range");
-        s.enqueueInput({"key:65", 0, 0, true, 0x04000000});
-        s.enqueueInput({"key:88", 0, 0, true});
+        s.enqueueInput({"key:A", 0, 0, true, 0x04000000});
+        s.enqueueInput({"key:X", 0, 0, true});
         s.advance(0.0);
         check(s.movie->textContent.value(31) == "X",
               "Editable text select-all replacement did not update content");
-        s.enqueueInput({"key:13", 0, 0, true});
+        s.enqueueInput({"key:RETURN", 0, 0, true});
         s.advance(0.0);
         check(s.movie->textContent.value(31).isEmpty(),
               "Editable text Enter did not submit and clear the field");
@@ -9155,15 +9159,15 @@ int main(int argc, char **argv) {
         s.open(dir + "/edit-text-focus-demo.swf");
         s.resume();
         s.movie->setEditableTextTarget(33);
-        s.enqueueInput({"key:9", 0, 0, true});
+        s.enqueueInput({"key:TAB", 0, 0, true});
         s.advance(0.0);
         check(s.movie->editableTextTargetId() == 34,
               "Tab did not advance editable focus in placement order");
-        s.enqueueInput({"key:9", 0, 0, true, 0x02000000});
+        s.enqueueInput({"key:TAB", 0, 0, true, 0x02000000});
         s.advance(0.0);
         check(s.movie->editableTextTargetId() == 33,
               "Shift+Tab did not reverse editable focus");
-        s.enqueueInput({"key:88", 0, 0, true});
+        s.enqueueInput({"key:X", 0, 0, true});
         s.advance(0.0);
         check(s.movie->textContent.value(33) == "FirstX",
               "Keyboard input did not follow the focused editable field");
@@ -9195,18 +9199,18 @@ int main(int argc, char **argv) {
                   !s.movie->warnings.join(" ").contains("condition filtering is not implemented"),
               "Input ClipAction fixture was not parsed");
         s.resume();
-        s.enqueueInput({"key:65", 0, 0, true});
+        s.enqueueInput({"key:A", 0, 0, true});
         s.advance(0.0);
         const auto clipDownOnce = s.avm1GlobalProperty("clipCounter");
         check(std::get_if<double>(&clipDownOnce) && std::get<double>(clipDownOnce) == 2. &&
                   s.takeInput().empty(),
               "Queued keyboard input did not execute repeated SWF ClipActions");
-        s.enqueueInput({"key:65", 0, 0, true});
+        s.enqueueInput({"key:A", 0, 0, true});
         s.advance(0.0);
         const auto clipDownTwice = s.avm1GlobalProperty("clipCounter");
         check(std::get_if<double>(&clipDownTwice) && std::get<double>(clipDownTwice) == 4.,
               "Repeated keyboard input did not remain deterministic");
-        s.enqueueInput({"key:65", 0, 0, false});
+        s.enqueueInput({"key:A", 0, 0, false});
         s.advance(0.0);
         const auto clipKeyUp = s.avm1GlobalProperty("clipReleaseCount");
         check(std::get_if<double>(&clipKeyUp) && std::get<double>(clipKeyUp) == 1.,
