@@ -1994,12 +1994,27 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                        sourceProperty(QStringLiteral("scaleY"), 1.));
             clone->set(QStringLiteral("alpha"),
                        sourceProperty(QStringLiteral("alpha"), 1.));
-            clone->set(QStringLiteral("visible"),
-                       sourceProperty(QStringLiteral("visible"), true));
+            // The reference's cloneSprite copies only the display matrix and the
+            // color transform (RuffleTrace movie_clip.rs:1008/1009: set_matrix,
+            // set_color_transform), so _visible is never inherited: a duplicate
+            // of a hidden authoring template, like SnakeMania's offscreen snake
+            // "body", paints with the default visible flag while parked and all.
             clone->set(QStringLiteral("rotation"),
                        sourceProperty(QStringLiteral("rotation"), 0.));
             clone->set(QStringLiteral("__timelineSkew"),
                        sourceProperty(QStringLiteral("__timelineSkew"), 0.));
+            clone->set(QStringLiteral("__timelineColorMulR"),
+                       sourceProperty(QStringLiteral("__timelineColorMulR"), 1.));
+            clone->set(QStringLiteral("__timelineColorMulG"),
+                       sourceProperty(QStringLiteral("__timelineColorMulG"), 1.));
+            clone->set(QStringLiteral("__timelineColorMulB"),
+                       sourceProperty(QStringLiteral("__timelineColorMulB"), 1.));
+            clone->set(QStringLiteral("__timelineColorAddR"),
+                       sourceProperty(QStringLiteral("__timelineColorAddR"), 0.));
+            clone->set(QStringLiteral("__timelineColorAddG"),
+                       sourceProperty(QStringLiteral("__timelineColorAddG"), 0.));
+            clone->set(QStringLiteral("__timelineColorAddB"),
+                       sourceProperty(QStringLiteral("__timelineColorAddB"), 0.));
             clone->set(QStringLiteral("__runtimeCreatedDisplayObject"), true);
             clone->set(QStringLiteral("__timelineDynamicClone"), true);
             clone->set(QStringLiteral("__timelineDepth"), double(cloneDepth));

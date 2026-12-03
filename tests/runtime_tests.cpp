@@ -7760,6 +7760,16 @@ int main(int argc, char **argv) {
               ("SWF4 CloneSprite kept multiple runtime children at one depth; children=" +
                std::to_string(cloneDepthRoot && *cloneDepthRoot
                                   ? (*cloneDepthRoot)->childCount() : 0)).c_str());
+        s.open(dir + "/avm1-clone-offscreen-body-swf4-demo.swf");
+        s.advance(1. / s.movie->swf.fps);
+        s.advance(1. / s.movie->swf.fps);
+        const auto offscreenBodyFrame = s.renderFrame({650, 550});
+        check(offscreenBodyFrame.pixelColor(130, 175) == QColor(153, 0, 0) &&
+                  offscreenBodyFrame.pixelColor(230, 175) == QColor(153, 0, 0),
+              "SWF4 CloneSprite duplicates did not paint with the template's tinted color transform");
+        check(offscreenBodyFrame.pixelColor(170, 175) == QColor(0, 0, 0) &&
+                  offscreenBodyFrame.pixelColor(130, 300) == QColor(0, 0, 0),
+              "SWF4 CloneSprite painted the parked template or oversized its duplicates");
         s.open(dir + "/avm1-random-number-demo.swf");
         const auto firstRandomNumber = nsr::avmNumber(s.avm1GlobalProperty("roll"));
         const auto randomBytes = s.movie->timeline.frameScripts.value(0).front();
@@ -7831,6 +7841,12 @@ int main(int argc, char **argv) {
                       s.movie->morphEdges.value(14).second.size() &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "Morph edge pairs were not decoded");
+        s.open(dir + "/morph-color-transform-swf3-demo.swf");
+        const auto tintedMorphFrame = s.renderFrame({650, 550});
+        check(s.playable && !s.movie->morphPaths.value(28).isEmpty() &&
+                  tintedMorphFrame.pixelColor(100, 250) == QColor(0, 0, 0) &&
+                  tintedMorphFrame.pixelColor(250, 250) == QColor(153, 0, 0),
+              "The tinted morph placement did not paint with the placement color transform");
         s.open(dir + "/morph-line-to-fill-demo.swf");
         const auto lineToFillPaths = s.movie->morphPaths.value(31);
         const auto lineToFillFrame = s.movie->render(0, {650, 550});
@@ -9092,6 +9108,26 @@ int main(int argc, char **argv) {
               "Bordered EditText white background was not rendered at its bounds");
         check(borderedEditText.pixelColor(100, 110).value() < 240,
               "Bordered EditText black border was not rendered at its bounds");
+        s.open(dir + "/edittext-bg-demo.swf");
+        check(s.movie->editableTextVariables.value(5) == "plain" &&
+                  !s.movie->editableTextBorders.value(5) &&
+                  s.movie->editableTextBorders.value(6) &&
+                  s.movie->editableTextBorders.value(7) &&
+                  s.movie->textColors.value(6) == QColor(0, 255, 0, 255) &&
+                  s.movie->textColors.value(7) == QColor(255, 0, 0, 255),
+              "DefineEditText border flags and text colors were not preserved per field");
+        const auto borderedFields = s.movie->render(0, {650, 550});
+        check(borderedFields.pixelColor(150, 50) == QColor(0, 0, 0) &&
+                  borderedFields.pixelColor(215, 50) == QColor(0, 0, 0) &&
+                  borderedFields.pixelColor(180, 25) == QColor(0, 0, 0) &&
+                  borderedFields.pixelColor(180, 75) == QColor(0, 0, 0),
+              "Bordered EditText outline did not cover the snapped bounds edges inclusively");
+        check(borderedFields.pixelColor(149, 50) == QColor(255, 255, 255) &&
+                  borderedFields.pixelColor(216, 50) == QColor(255, 255, 255) &&
+                  borderedFields.pixelColor(151, 50) != QColor(0, 0, 0) &&
+                  borderedFields.pixelColor(180, 26) != QColor(0, 0, 0) &&
+                  borderedFields.pixelColor(180, 74) != QColor(0, 0, 0),
+              "Bordered EditText outline was thicker than the reference's one-device-pixel ring");
         s.open(dir + "/edit-text-layout-demo.swf");
         const auto layout = s.movie->editableTextLayouts.value(39);
         const auto laidOutText = s.movie->render(0, {650, 550});

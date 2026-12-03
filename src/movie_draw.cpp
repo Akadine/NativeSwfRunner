@@ -109,6 +109,37 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
     auto bitmap = images.constFind(id);
     auto sprite = sprites.constFind(id);
     if (shape != shapes.cend()) {
+        if (qEnvironmentVariableIsSet("NSR_TRACE_DRAW")) {
+            const QTransform world = p.transform();
+            for (size_t layerIndex = 0; layerIndex < shape->layers.size(); ++layerIndex) {
+                const auto &layer = shape->layers[layerIndex];
+                const QRectF local = layer.path.boundingRect();
+                if (local.isNull())
+                    continue;
+                const QPointF corners[4] = {
+                    world.map(QPointF(local.left(), local.top())),
+                    world.map(QPointF(local.right(), local.top())),
+                    world.map(QPointF(local.left(), local.bottom())),
+                    world.map(QPointF(local.right(), local.bottom()))};
+                double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+                for (const auto &corner : corners) {
+                    x0 = std::min(x0, corner.x());
+                    x1 = std::max(x1, corner.x());
+                    y0 = std::min(y0, corner.y());
+                    y1 = std::max(y1, corner.y());
+                }
+                const auto pen = layer.pen;
+                Logger::global().scoped("movie.draw").debug(
+                    "shape id=" + std::to_string(id) + " layer=" + std::to_string(layerIndex) +
+                    " stroke=" + std::to_string(int(layer.stroke)) +
+                    " color=" + pen.color().name().toStdString() +
+                    " penWidth=" + std::to_string(pen.widthF()) +
+                    " local=" + std::to_string(local.x()) + "," + std::to_string(local.y()) + "," +
+                    std::to_string(local.width()) + "," + std::to_string(local.height()) +
+                    " world=" + std::to_string(x0) + "," + std::to_string(y0) + "," +
+                    std::to_string(x1) + "," + std::to_string(y1));
+            }
+        }
         for (const auto &layer : shape->layers) {
             if (layer.stroke) {
                 p.setBrush(Qt::NoBrush);
@@ -250,11 +281,50 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
         }
         if (kind == QStringLiteral("EditText") && editableTextBorders.value(id, false) &&
             editableTextBounds.contains(id)) {
+            // The reference forces HAS_BACKGROUND alongside the BORDER flag
+            // (edit_text.rs:303-306) and paints the bounds as a solid fill plus
+            // a ONE-DEVICE-PIXEL outline: draw_text_box:2955 draw_line_rect
+            // offsets its edges by Twips::ONE_PX after the world transform, so
+            // a cosmetic (unscaled) pen matches a 2x-scaled placement.
+            // The reference paints the bounds fill and a device-space ONE-PIXEL
+            // outline (draw_text_box:2944-2956: the box is pixel-snapped and
+            // draw_line_rect centers 1px lines on the box edges, so the outline
+            // is inclusive of the snapped edges). Reproduce that crisp ring by
+            // drawing snapped rectangles in device space.
+            const auto bounds = editableTextBounds.value(id).normalized();
+            const auto transform = p.transform();
+            const auto snapped = [bounds, transform](double &x0, double &y0, double &x1, double &y1) {
+                const QPointF corners[4] = {
+                    transform.map(QPointF(bounds.left(), bounds.top())),
+                    transform.map(QPointF(bounds.right(), bounds.top())),
+                    transform.map(QPointF(bounds.left(), bounds.bottom())),
+                    transform.map(QPointF(bounds.right(), bounds.bottom()))};
+                x0 = y0 = std::numeric_limits<double>::max();
+                x1 = y1 = std::numeric_limits<double>::lowest();
+                for (const auto &corner : corners) {
+                    x0 = std::min(x0, corner.x());
+                    x1 = std::max(x1, corner.x());
+                    y0 = std::min(y0, corner.y());
+                    y1 = std::max(y1, corner.y());
+                }
+            };
+            double bx0 = 0., by0 = 0., bx1 = 0., by1 = 0.;
+            snapped(bx0, by0, bx1, by1);
+            const auto x0 = qRound(bx0);
+            const auto y0 = qRound(by0);
+            const auto x1 = qRound(bx1);
+            const auto y1 = qRound(by1);
+            p.save();
+            p.setTransform(QTransform());
+            p.setPen(Qt::NoPen);
             p.setBrush(transformedColor(Qt::white, colorMul, colorAdd));
-            QPen border(transformedColor(Qt::black, colorMul, colorAdd));
-            border.setWidthF(1.);
-            p.setPen(border);
-            p.drawRect(editableTextBounds.value(id));
+            p.drawRect(QRect(x0, y0, x1 - x0 + 1, y1 - y0 + 1));
+            p.setBrush(transformedColor(Qt::black, colorMul, colorAdd));
+            p.drawRect(QRect(x0, y0, x1 - x0 + 1, 1));
+            p.drawRect(QRect(x0, y1, x1 - x0 + 1, 1));
+            p.drawRect(QRect(x0, y0, 1, y1 - y0 + 1));
+            p.drawRect(QRect(x1, y0, 1, y1 - y0 + 1));
+            p.restore();
             p.setBrush(textColor);
             p.setPen(Qt::NoPen);
         }
@@ -336,6 +406,10 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                                               mix(colors.first.blue(), colors.second.blue()),
                                               mix(colors.first.alpha(), colors.second.alpha()));
                         }
+                        // Flash composes the placement's color transform over the
+                        // interpolated morph fill, which is how SnakeMania tints
+                        // every cloned body segment with its per-player addend.
+                        pathFill = transformedColor(pathFill, colorMul, colorAdd);
                         QPolygonF contour;
                         contour.reserve(path.start.size());
                         for (int i = 0; i < path.start.size(); ++i) {
@@ -358,10 +432,10 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                             const auto fillProgress = path.startStrokeOnly ? ratio : 1. - ratio;
                             if (lineProgress > 0. && line.startColor.isValid()) {
                                 QPen pen(fadeAlpha(
-                                    QColor(mix(line.startColor.red(), line.endColor.red()),
+                                    transformedColor(QColor(mix(line.startColor.red(), line.endColor.red()),
                                            mix(line.startColor.green(), line.endColor.green()),
                                            mix(line.startColor.blue(), line.endColor.blue()),
-                                           mix(line.startColor.alpha(), line.endColor.alpha())),
+                                           mix(line.startColor.alpha(), line.endColor.alpha())), colorMul, colorAdd),
                                     lineProgress));
                                 pen.setWidthF(std::max(.25, (line.startWidth +
                                     (line.endWidth - line.startWidth) * ratio) / 20.));
@@ -382,10 +456,10 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                             auto mix = [ratio](int a, int b) {
                                 return int(std::round(a + (b - a) * ratio));
                             };
-                            QPen pen(QColor(mix(style.startColor.red(), style.endColor.red()),
+                            QPen pen(transformedColor(QColor(mix(style.startColor.red(), style.endColor.red()),
                                             mix(style.startColor.green(), style.endColor.green()),
                                             mix(style.startColor.blue(), style.endColor.blue()),
-                                            mix(style.startColor.alpha(), style.endColor.alpha())));
+                                            mix(style.startColor.alpha(), style.endColor.alpha())), colorMul, colorAdd));
                             pen.setWidthF(std::max(.25, (style.startWidth +
                                 (style.endWidth - style.startWidth) * ratio) / 20.));
                             p.setBrush(Qt::NoBrush);
@@ -419,10 +493,10 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                             auto mix = [ratio](int a, int b) {
                                 return int(std::round(a + (b - a) * ratio));
                             };
-                            QPen pen(QColor(mix(style.startColor.red(), style.endColor.red()),
+                            QPen pen(transformedColor(QColor(mix(style.startColor.red(), style.endColor.red()),
                                             mix(style.startColor.green(), style.endColor.green()),
                                             mix(style.startColor.blue(), style.endColor.blue()),
-                                            mix(style.startColor.alpha(), style.endColor.alpha())));
+                                            mix(style.startColor.alpha(), style.endColor.alpha())), colorMul, colorAdd));
                             pen.setWidthF(std::max(.25, (style.startWidth +
                                           (style.endWidth - style.startWidth) * ratio) / 20.));
                             p.setPen(pen);
@@ -903,8 +977,8 @@ QImage Movie::render(uint64_t tick, QSize size, int asset,
                     std::to_string(actual.x()) + "," + std::to_string(actual.y()) + "," +
                     std::to_string(actual.width()) + "x" + std::to_string(actual.height()));
             }
-            drawCharacter(p, item.characterId, item.frame, 0, {1, 1, 1}, {0, 0, 0}, nullptr,
-                          QStringLiteral("runtime:%1").arg(item.characterId));
+            drawCharacter(p, item.characterId, item.frame, 0, item.colorMul, item.colorAdd,
+                          nullptr, QStringLiteral("runtime:%1").arg(item.characterId));
             p.restore();
         }
     }

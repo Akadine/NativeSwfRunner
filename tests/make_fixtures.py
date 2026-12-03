@@ -155,6 +155,15 @@ def swf(body,kind=b'F',version=None):
     packed=lzma.compress(body,format=lzma.FORMAT_ALONE)
     # ZWS stores LZMA properties and payload, omitting the 8-byte size field.
     return h+u32(len(packed)-8)+packed[:5]+packed[13:]
+def cform(mul=(256, 256, 256, 256), add=(0, 0, 0, 0)):
+    # PlaceObject2 HasColorTransform reads RGBA even in SWF 4
+    # (swf/src/read.rs:1947 read_color_transform(true)): hasAdd bit, hasMult bit,
+    # a 4-bit shared width, then the signed Fixed8 multipliers and the addends.
+    b = Bits(); b.put(1, 1); b.put(1, 1); b.put(10, 4)
+    for value in mul: b.put(value, 10)
+    for value in add: b.put(value, 10)
+    return b.data()
+
 def square(red=55,green=201,blue=235,shape_id=1,gradient=False):
     b=Bits();b.put(1,4);b.put(0,4);b.put(0,1);b.put(5,5);b.put(1,5);b.put(0,1);b.put(0,1);b.put(1,1)
     for dx,dy in [(800,0),(0,800),(-800,0),(0,-800)]:
@@ -2666,6 +2675,7 @@ avm1_clone_depth_movie = (
     tag(12, avm1_clone_depth_actions) + tag(1))
 (out/'avm1-clone-depth-replacement-swf4-demo.swf').write_bytes(
     swf(movie(avm1_clone_depth_movie, frames=1), version=4))
+# (the offscreen-body clone fixture lives below, where the SetProperty helper is defined)
 
 # A stopped root keeps its display-list frame while a placed child's
 # playhead and ClipActions continue on the session clock. The event handlers
@@ -2780,6 +2790,24 @@ end_morph=morph_edges([(0,0),(1200,0),(900,1000),(-200,700)])
 morph_payload=u16(14)+rect(0,800,0,800)+rect(-200,1200,0,1000)+u32(2+len(start_morph))+bytes([0,0])+start_morph+end_morph
 morph_interp=(tag(46,morph_payload)+tag(26,bytes([6])+u16(14)+u16(1)+matrix(2000,2000)+u16(32768))+tag(1))
 (out/'morph-interpolate-demo.swf').write_bytes(swf(movie(morph_interp)))
+# SnakeMania tints its body's black DefineMorphShape segments with a red addend
+# color transform and clones them with cloneSprite, so the morph fill styles
+# must compose the placement CT: same unstyled-vs-styled pair as the game.
+# SnakeMania colors its body's black DefineMorphShape segments with a red addend
+# color transform on the placement (and cloneSprite copies that transform to the
+# duplicates). Hand-styled synthetic morph edges are NOT rasterizable by the
+# reference's shape_utils (it draws `tris=0` for them even when NSR's suite
+# passes), so reuse the game's exact id=28 payload, which Ruffle does paint:
+# mirror-pair bounds, one solid black fill style, one zero-width line style.
+sb_payload = bytes.fromhex(
+    '1c0044e325b99044e32672402a0000000100000000ff000000ff01000000000000000000000000112d1399dccc3a6ce5bb2c934cefcf90ecce0000051399d33090b3efecb24d325b3fa7b33800')
+assert len(sb_payload) == 77  # tag #00061 length from the SWFWalker dump
+sb_tinted = (tag(46, sb_payload) +
+             tag(26, bytes([0x16]) + u16(1) + u16(28) + matrix(2000, 5000) + u16(0)) +
+             tag(26, bytes([0x1E]) + u16(2) + u16(28) + matrix(5000, 5000) +
+                  cform(mul=(256, 256, 256, 256), add=(153, 0, 0, 0)) + u16(0)) +
+             tag(1))
+(out/'morph-color-transform-swf3-demo.swf').write_bytes(swf(movie(sb_tinted)))
 line_to_fill_points = [(0, 0), (800, 0), (800, 800), (0, 800), (0, 0)]
 line_to_fill_start = line_styled_morph_edges(line_to_fill_points)
 line_to_fill_end = styled_morph_edges(line_to_fill_points)
@@ -3779,6 +3807,31 @@ define_text = (u16(51) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([8, 8]) +
                bytes([1]) + text_bits.data() + bytes([0]))
 embedded_text = tag(48, define_font2) + tag(11, define_text) + tag(26, bytes([6]) + u16(1) + u16(51) + matrix(2000, 2000))
 (out/'embedded-font-text-demo.swf').write_bytes(swf(movie(embedded_text + tag(1))))
+# DefineEditText border semantics (swf-spec-19.txt:6996-7043): the border flag is
+# bit 11 and there is no separate draw-background flag, so the reference forces
+# HAS_BACKGROUND whenever BORDER is set (edit_text.rs:303-306) and paints the
+# field bounds as a WHITE fill plus a device-space ONE-PIXEL black rectangle
+# (draw_text_box:2955 draw_line_rect; render/src/lines.rs:16 offsets by
+# Twips::ONE_PX regardless of the placement scale). A field placed at 2x scale
+# therefore keeps a hairline border, not a scaled one.
+et_layout = bytes([2]) + u16(0) + u16(0) + u16(0) + u16(0)
+def edit_text_fields(id_value, flags, color, height, var_name, text):
+    body = u16(id_value) + rect(0, 1300, 0, 1000) + bytes([flags & 0xFF, flags >> 8]) + u16(12) + u16(height)
+    if color is not None:
+        body += bytes(color)
+    body += et_layout + var_name + b"\0"
+    if text:
+        body += text + b"\0"
+    return body
+edit_text_plain = tag(37, edit_text_fields(5, 0x2085, (0x00, 0x00, 0x00, 0xFF), 20, b'plain', b'plain'))
+edit_text_hairline = tag(37, edit_text_fields(6, 0x2885, (0x00, 0xFF, 0x00, 0xFF), 24, b'out', b'out'))
+edit_text_scaled = tag(37, edit_text_fields(7, 0x2885, (0xFF, 0x00, 0x00, 0xFF), 28, b'scale', b'scale'))
+edit_text_bg = (edit_text_plain + edit_text_hairline + edit_text_scaled +
+                tag(26, bytes([6]) + u16(1) + u16(5) + matrix(1000, 500)) +
+                tag(26, bytes([6]) + u16(2) + u16(6) + matrix(3000, 500)) +
+                tag(26, bytes([6]) + u16(3) + u16(7) + matrix_scale(2000, 2000, 3000, 3000)) +
+                tag(1))
+(out/'edittext-bg-demo.swf').write_bytes(swf(movie(edit_text_bg + tag(1)), version=4))
 # A complete embedded glyph outline is the authored text, not a host-font hint. This fixture
 # separates the default path from an opt-in: the triangle code point is 'A', but its outline
 # shape is not any host "A", so a host-font substitution paints the wrong pixels entirely.
@@ -4967,14 +5020,36 @@ def gradient_fill_shape(shape_id=1):
               bytes([0]))  # NumLineStyles = 0
     return u16(shape_id) + rect(0, 800, 0, 800) + styles + b.data()
 
-def cform(mul=(256, 256, 256, 256), add=(0, 0, 0, 0)):
-    # PlaceObject2 HasColorTransform reads RGBA even in SWF 4
-    # (swf/src/read.rs:1947 read_color_transform(true)): hasAdd bit, hasMult bit,
-    # a 4-bit shared width, then the signed Fixed8 multipliers and the addends.
-    b = Bits(); b.put(1, 1); b.put(1, 1); b.put(10, 4)
-    for value in mul: b.put(value, 10)
-    for value in add: b.put(value, 10)
-    return b.data()
+# SnakeMania's snake body: an offscreen "body" template lives inside a nested clip, and the
+# game duplicates that template (and each of its duplicates) at depths above the authored
+# placement, repositioning every copy with `_x`/`_y`. Nothing at the parked template paints,
+# so the only visible body pixels must come from the runtime duplicates. The template also
+# draws through a nested child, mirroring the game's body -> segment clip chain.
+sb_segment = tag(39, u16(31) + u16(1) +
+                 tag(26, bytes([6]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) + tag(0))
+sb_template = tag(39, u16(113) + u16(1) +
+                  tag(26, bytes([6]) + u16(1) + u16(31) + matrix(0, 0)) + tag(1) + tag(0))
+sb_reposition = (
+    avm1_set_property('/snake/body1', 0, 100) + avm1_set_property('/snake/body1', 1, 100) +
+    avm1_set_property('/snake/body2', 0, 200) + avm1_set_property('/snake/body2', 1, 100))
+sb_snake_actions = (
+    avm1_set_property('/snake/body', 7, 0) +
+    avm1_push_string('/snake/body') + avm1_push_string('body1') + avm1_push_s32(16385) + bytes([0x24]) +
+    avm1_push_string('/snake/body1') + avm1_push_string('body2') + avm1_push_s32(16386) + bytes([0x24]) +
+    sb_reposition + bytes([0x00]))
+sb_snake_movie = tag(39, u16(120) + u16(2) +
+                     tag(26, bytes([0x2E]) + u16(12) + u16(113) + matrix(-12000, -10000) +
+                          cform(mul=(256, 256, 256, 256), add=(153, 0, 0, 0)) +
+                          b'body\0') +
+                     tag(12, sb_snake_actions) + tag(1) + tag(1) + tag(0))
+sb_snake_tags = (tag(9, bytes([0, 0, 0])) +
+                 tag(32, square(red=0, green=0, blue=0, shape_id=1)) +
+                 sb_segment + sb_template + sb_snake_movie +
+                 tag(26, bytes([0x26]) + u16(1) + u16(120) + matrix(200, 1100) +
+                      b'snake\0') +
+                 tag(1))
+(out/'avm1-clone-offscreen-body-swf4-demo.swf').write_bytes(
+    swf(movie(sb_snake_tags, frames=3), version=4))
 
 gradient_transform_shape = tag(32, gradient_fill_shape(1))
 gradient_transform_tags = (

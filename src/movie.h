@@ -276,6 +276,11 @@ struct RuntimeRenderItem {
     QTransform matrix;
     double alpha = 1.;
     QString instanceName;
+    // The reference's cloneSprite copies the source's full color transform, so
+    // a runtime duplicate paints with the template's tint (SnakeMania colors
+    // every player's snake by tiling the black body symbol with a red/blue CT).
+    QVector3D colorMul{1, 1, 1};
+    QVector3D colorAdd{0, 0, 0};
 };
 struct ButtonRecord {
     uint8_t stateFlags = 0;
