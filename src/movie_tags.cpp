@@ -1417,18 +1417,20 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 Reader startReader(startData);
                 QVector<uint32_t> startStyles;
                 QVector<MorphContour> startContours;
+                bool startTerminated = false;
                 auto startEdges = parseMorphEdges(startReader, &startStyles, code == 84 ? 2 : 1,
-                                                  &startContours);
-                if (startEdges.size() < 3 || startReader.remaining())
+                                                  &startContours, false, &startTerminated);
+                if (startEdges.size() < 3 || !startTerminated)
                     startEdges = recoverMorphEdges(startData, 0, &startStyles,
                                                    code == 84 ? 2 : 1);
                 if (endPos < t.data.size()) {
                     Reader endReader(t.data.mid(endPos));
                     QVector<uint32_t> endStyles;
                     QVector<MorphContour> endContours;
+                    bool endTerminated = false;
                     auto endEdges = parseMorphEdges(endReader, &endStyles, code == 84 ? 2 : 1,
-                                                    &endContours, true);
-                    if (endEdges.size() < 3 || endReader.remaining())
+                                                    &endContours, true, &endTerminated);
+                    if (endEdges.size() < 3 || !endTerminated)
                         endEdges = recoverMorphEdges(endReader.data, 0, &endStyles,
                                                      code == 84 ? 2 : 1);
                     if (startEdges.size() >= 3 && endEdges.size() >= 3) {

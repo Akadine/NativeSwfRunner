@@ -71,7 +71,8 @@ uint32_t skipMorphEdgeStyles(Reader &r, int version) {
 QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles,
                                         int version,
                                         QVector<MorphContour> *contours,
-                                        bool captureUnstyled) {
+                                        bool captureUnstyled,
+                                        bool *terminated) {
     QVector<QPointF> points;
     QVector<uint32_t> *edgeStyles = styles;
     uint32_t fill0 = 0, fill1 = 0;
@@ -126,8 +127,11 @@ QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles,
             fail("Too many morph edge records");
         if (!r.ub(1)) {
             const auto flags = r.ub(5);
-            if (!flags)
+            if (!flags) {
+                if (terminated)
+                    *terminated = true;
                 break;
+            }
             if (flags & 1) {
                 const auto n = r.ub(5);
                 point = {double(r.sb(n)), double(r.sb(n))};
@@ -199,7 +203,13 @@ QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles,
         const auto anchorX = r.sb(n);
         const auto anchorY = r.sb(n);
         const QPointF end = control + QPointF(anchorX, anchorY);
-        constexpr int curveSegments = 8;
+        // Chord error grows with the square of the per-segment span, so the
+        // subdivision count follows the curve's own extent (authored twips):
+        // about two segments per screen pixel at unit scale keeps morph
+        // contours within anti-aliasing distance of the curve itself.
+        const auto span = qMax(qMax(qAbs(end.x() - start.x()), qAbs(control.x() - start.x())),
+                               qMax(qAbs(end.y() - start.y()), qAbs(control.y() - start.y())));
+        const int curveSegments = qBound(8, int(std::ceil(span / 10.)), 128);
         QVector<QPointF> edge{start};
         edge.reserve(curveSegments + 1);
         for (int segment = 1; segment <= curveSegments; ++segment) {
