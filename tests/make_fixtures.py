@@ -673,22 +673,73 @@ bad_import_assets2 = tag(71, b'local-library.swf\0' + bytes([1, 0, 1]))
 # DefineButtonSound has four transition slots. Use distinct loop counts in all
 # slots to verify hover-out, hover-in, press, and release dispatch. Include a
 # real Button2 hit target so the test exercises pointer hit testing.
-button_sound_hit_record = (bytes([0x0f]) + u16(1) + u16(1) + matrix(0, 0) + bytes([0]))
+# SnakeMania's menu buttons live inside the `playfield` clip the game moves with
+# _x/_y, and their chips are ONE black rectangle recolored by the per-record
+# DefineButton2 color transform (UP gray mul 0.6015 add 82, OVER blue, DOWN|HIT
+# red) while the label ("1 Player") is a DefineText character placed in the
+# button's own state records. A fixture must exercise all three at once: the
+# per-record transform, button-state text, and parent-relative placement
+# through the playfield origin (the same placement-origin behavior that fixed
+# the mis-placed snake head and eggs). Ruffle paints the gray chip and label
+# inside the playfield; a renderer that drops the record transform paints
+# black-on-black and a renderer that treats the playfield child placement as
+# stage-absolute paints the chip at the wrong spot.
+def button_ct_record(flags, char_id, depth, mul, add):
+    # Proven Ruffle-accepted layout (swf/src/read.rs:858): flags u8, charId u16,
+    # depth u16, MATRIX (matrix() helper), then the CXFORMWITHALPHA bit field:
+    # hasAdd, hasMult, 4-bit channel width, then the four signed fixed-8.8
+    # MULTIPLIER channels, then the four signed ADD channels.
+    b = Bits()
+    b.put(1, 1); b.put(1, 1); b.put(10, 4)
+    for v in mul: b.put(v, 10)
+    for v in add: b.put(v, 10)
+    return bytes([flags]) + u16(char_id) + u16(depth) + matrix(0, 0) + b.data()
+gray_ct = ((154, 154, 154, 256), (82, 82, 82, 0))
+blue_ct = ((0, 0, 0, 256), (0, 0, 255, 0))
+red_ct = ((0, 0, 0, 256), (255, 0, 0, 0))
+plain_ct = ((256, 256, 256, 256), (0, 0, 0, 0))
+button_chip = square(red=0, green=0, blue=0, shape_id=9)
+button_glyph_bits = Bits()
+button_glyph_bits.put(1, 4); button_glyph_bits.put(0, 4)
+button_glyph_bits.put(0, 1); button_glyph_bits.put(5, 5)
+button_glyph_bits.put(1, 5); button_glyph_bits.put(0, 1); button_glyph_bits.put(0, 1)
+button_glyph_bits.put(1, 1)
+for dx, dy in ((400, 0), (0, 400), (-400, 0), (0, -400)):
+    button_glyph_bits.put(1, 1); button_glyph_bits.put(1, 1); button_glyph_bits.put(8, 4)
+    button_glyph_bits.put(1, 1); button_glyph_bits.put(dx, 10); button_glyph_bits.put(dy, 10)
+button_glyph_bits.put(0, 1); button_glyph_bits.put(0, 5)
+button_glyph = button_glyph_bits.data()
+button_font_name = b'ButtonFont'
+button_font = (u16(20) + bytes([0x00, 0x00, len(button_font_name)]) + button_font_name +
+               u16(1) + u16(4) + u16(4 + len(button_glyph)) + button_glyph + bytes([65]))
+button_text_bits = Bits(); button_text_bits.put(0, 8); button_text_bits.put(8, 8)
+button_text = (u16(21) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([8, 8]) +
+               bytes([0x0c]) + u16(20) + bytes([20, 40, 60]) + u16(800) +
+               bytes([1]) + button_text_bits.data() + bytes([0]))
 button_sound_actions = u16(0) + u16(0) + bytes([0])
+button_ct_records = (button_ct_record(1, 9, 1, *gray_ct) +
+                     button_ct_record(2, 9, 1, *blue_ct) +
+                     button_ct_record(0x0c, 9, 1, *red_ct) +
+                     button_ct_record(1, 21, 2, *plain_ct) +
+                     button_ct_record(2, 21, 2, *plain_ct) +
+                     button_ct_record(0x0c, 21, 2, *plain_ct))
 button_sound_button = tag(34, u16(2) + bytes([0]) +
-                          u16(3 + len(button_sound_hit_record)) +
-                          button_sound_hit_record + bytes([0]) + button_sound_actions)
-button_sound = (sound + button_sound_button +
+                          u16(3 + len(button_ct_records)) + button_ct_records +
+                          bytes([0]) + button_sound_actions)
+button_playfield = tag(26, bytes([6]) + u16(1) + u16(2) + matrix(2000, 1000))
+button_sound = (sound + tag(32, button_chip) + tag(48, button_font) +
+                tag(11, button_text) + button_sound_button +
                 tag(17, u16(2) +
                     u16(7) + bytes([0x04]) + u16(1) +
                     u16(7) + bytes([0x04]) + u16(2) +
                     u16(7) + bytes([0x04]) + u16(3) +
                     u16(7) + bytes([0x04]) + u16(4))
-                + base + tag(26, bytes([6]) + u16(2) + u16(2) + matrix(0, 0)) + tag(1))
+                + button_playfield + tag(1))
 (out/'button-sound-demo.swf').write_bytes(
-    swf(movie(button_sound)))
+    swf(movie(button_sound, frames=2), version=4))
 bad_button_sound = sound + tag(17, u16(2) + u16(7) + bytes([0x08, 33]))
 (out/'bad-button-sound-demo.swf').write_bytes(swf(movie(bad_button_sound)))
+
 # Recognized but unsupported tag forms remain a bounded negative fixture.
 unsupported_tag_matrix = tag(91, b'') + tag(999, b'future')
 (out/'unsupported-tag-matrix.swf').write_bytes(swf(movie(unsupported_tag_matrix + tag(1))))

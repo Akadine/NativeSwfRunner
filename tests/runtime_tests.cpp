@@ -5267,6 +5267,26 @@ int main(int argc, char **argv) {
                   s.movie->buttonSounds.value(2)[2].info.loopCount == 3 &&
                   s.movie->buttonSounds.value(2)[3].info.loopCount == 4,
               "DefineButtonSound state transitions were not decoded");
+        // The button chips paint via per-record DefineButton2 color
+        // transforms over one solid-black character (gray idle mul 0.6015
+        // add 82, blue hover, red press) and the label is a DefineText
+        // character in the same state records (SnakeMania menu buttons).
+        const auto menuRecords = s.movie->buttonRecords.value(2);
+        check(menuRecords.size() == 6 &&
+                  menuRecords[0].stateFlags == 1 && menuRecords[0].characterId == 9 &&
+                  menuRecords[0].depth == 1 &&
+                  qFuzzyCompare(menuRecords[0].colorMul.x(), 0.6015625f) &&
+                  qFuzzyCompare(menuRecords[0].colorMul.y(), 0.6015625f) &&
+                  qFuzzyCompare(menuRecords[0].colorMul.z(), 0.6015625f) &&
+                  qRound(menuRecords[0].colorAdd.x()) == 82 &&
+                  qRound(menuRecords[0].colorAdd.y()) == 82 &&
+                  qRound(menuRecords[0].colorAdd.z()) == 82 &&
+                  menuRecords[1].stateFlags == 2 &&
+                  menuRecords[1].colorMul.x() == 0.f && menuRecords[1].colorAdd.z() > 254.f &&
+                  menuRecords[2].stateFlags == 0x0c &&
+                  menuRecords[2].colorAdd.x() > 254.f &&
+                  menuRecords[3].characterId == 21 && menuRecords[3].depth == 2,
+              "DefineButton2 per-record color transforms or state text were not decoded");
         s.takeSoundEvents();
         const auto hasButtonSound = [](const std::vector<nsr::SoundEvent> &events,
                                        uint16_t loopCount) {
@@ -5275,7 +5295,7 @@ int main(int argc, char **argv) {
                        event.loopCount == loopCount;
             });
         };
-        s.enqueueInput({"mousemove", 10, 10, false, 0});
+        s.enqueueInput({"mousemove", 240, 140, false, 0});
         s.advance(.01);
         check(hasButtonSound(s.takeSoundEvents(), 2),
               "Idle-to-over button transition did not dispatch slot 1 sound");
@@ -5283,14 +5303,14 @@ int main(int argc, char **argv) {
         s.advance(.01);
         check(hasButtonSound(s.takeSoundEvents(), 1),
               "Over-to-idle button transition did not dispatch slot 0 sound");
-        s.enqueueInput({"mousemove", 10, 10, false, 0});
+        s.enqueueInput({"mousemove", 240, 140, false, 0});
         s.advance(.01);
         s.takeSoundEvents();
-        s.enqueueInput({"mouse", 10, 10, true, 0});
+        s.enqueueInput({"mouse", 240, 140, true, 0});
         s.advance(.01);
         check(hasButtonSound(s.takeSoundEvents(), 3),
               "Over-up-to-over-down button transition did not dispatch slot 2 sound");
-        s.enqueueInput({"mouse", 10, 10, false, 0});
+        s.enqueueInput({"mouse", 240, 140, false, 0});
         s.advance(.01);
         check(hasButtonSound(s.takeSoundEvents(), 4),
               "Over-down-to-over-up button transition did not dispatch slot 3 sound");

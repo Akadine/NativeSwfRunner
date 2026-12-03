@@ -90,9 +90,16 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
         for (const auto &record : visibleRecords) {
             p.save();
             p.setTransform(record.matrix, true);
+            // The reference instantiates each state child with the record's
+            // color transform composed onto the button's inherited one
+            // (avm1_button.rs:167/186 then the standard Flash pair
+            // concatenation), so a solid-black chip recolours per menu
+            // state while plain-CT label text keeps the parent colour.
+            const auto childMul = colorMul * record.colorMul;
+            const auto childAdd = colorAdd * record.colorMul + record.colorAdd;
             drawCharacter(p, record.characterId,
                           buttonVisualFrameTicks.value(id, tick), recursion + 1,
-                          colorMul, colorAdd,
+                          childMul, childAdd,
                           frameOverrides, instancePath, morphRatio);
             p.restore();
         }
@@ -117,9 +124,52 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                 if (layer.fill.bitmap && images.contains(layer.fill.bitmap)) {
                     brush = QBrush(images[layer.fill.bitmap]);
                     brush.setTransform(layer.fill.transform);
+                    // The reference composes the node's color transform into
+                    // every paint style, bitmap texels included (SnakeMania
+                    // never tints its field, so the identity guard keeps the
+                    // huge background free of a per-texel pass).
+                    if (colorMul != QVector3D(1, 1, 1) || colorAdd != QVector3D(0, 0, 0)) {
+                        auto image = images[layer.fill.bitmap].convertToFormat(QImage::Format_ARGB32);
+                        for (int y = 0; y < image.height(); ++y)
+                            for (int x = 0; x < image.width(); ++x)
+                                image.setPixelColor(x, y,
+                                                    transformedColor(image.pixelColor(x, y), colorMul, colorAdd));
+                        brush = QBrush(image);
+                        brush.setTransform(layer.fill.transform);
+                    }
                 }
                 if (brush.style() == Qt::SolidPattern)
                     brush.setColor(transformedColor(brush.color(), colorMul, colorAdd));
+                else if ((layer.fill.style == 1 || layer.fill.style == 2) &&
+                         (colorMul != QVector3D(1, 1, 1) || colorAdd != QVector3D(0, 0, 0))) {
+                    // Gradient fills take the transform per stop, rebuilt from
+                    // the authored fill table beside the brush: one shape
+                    // (SnakeMania's egg shape 19, a white->black radial
+                    // gradient) is shared across the red/yellow/white eggs,
+                    // so editing the stored brush's stops in place would
+                    // bleed one tint into every instance.
+                    QGradientStops gs;
+                    for (const auto &stop : layer.fill.stops)
+                        gs << QGradientStop(stop.ratio / 255.,
+                                            transformedColor(stop.color, colorMul, colorAdd));
+                    const auto spread = layer.fill.spread == 1   ? QGradient::ReflectSpread
+                                        : layer.fill.spread == 2 ? QGradient::RepeatSpread
+                                                                 : QGradient::PadSpread;
+                    QBrush tinted;
+                    if (layer.fill.style == 1) {
+                        QLinearGradient g(-819.2, 0, 819.2, 0);
+                        g.setStops(gs);
+                        g.setSpread(spread);
+                        tinted = QBrush(g);
+                    } else {
+                        QRadialGradient g(QPointF(0, 0), 819.2, QPointF(0, 0));
+                        g.setStops(gs);
+                        g.setSpread(spread);
+                        tinted = QBrush(g);
+                    }
+                    tinted.setTransform(layer.fill.styleMatrix);
+                    brush = tinted;
+                }
                 p.setBrush(brush);
                 p.setPen(Qt::NoPen);
             }
@@ -155,7 +205,11 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                 std::to_string(colorAdd.y()) + "," + std::to_string(colorAdd.z()));
         }
         for (const auto &command : buildTextCommands(id)) {
-            p.setBrush(command.color);
+            // The reference composes the node's color transform into text runs
+            // as well (Ruffle paints glyph fills through the world transform),
+            // so SnakeMania's black-authored title and score runs answer their
+            // placement's tint -- exactly as the solid-fill branch above does.
+            p.setBrush(transformedColor(command.color, colorMul, colorAdd));
             p.setPen(Qt::NoPen);
             p.drawPath(command.glyphs);
         }
@@ -640,6 +694,28 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
             continue;
         }
         p.setTransform(localMatrix, true);
+        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE")) {
+            const auto composed = p.transform();
+            Logger::global().scoped("movie.draw").debug(
+                "placement id=" + std::to_string(placement.id) +
+                " depth=" + std::to_string(it.key()) +
+                " key=" + instanceKey.toStdString() +
+                " override=" + (hasOverride && overrideIt->matrix ? "y" : "n") +
+                " local=" + std::to_string(localMatrix.dx()) + "," +
+                std::to_string(localMatrix.dy()) +
+                " composed=" + std::to_string(composed.dx()) + "," +
+                std::to_string(composed.dy()) +
+                " inherited=" + std::to_string(colorMul.x()) + "," +
+                std::to_string(colorMul.y()) + "," + std::to_string(colorMul.z()) +
+                "," + std::to_string(colorAdd.x()) + "," + std::to_string(colorAdd.y()) +
+                "," + std::to_string(colorAdd.z()) +
+                " own=" + std::to_string(placement.colorMul.x()) + "," +
+                std::to_string(placement.colorMul.y()) + "," +
+                std::to_string(placement.colorMul.z()) +
+                "," + std::to_string(placement.colorAdd.x()) + "," +
+                std::to_string(placement.colorAdd.y()) +
+                "," + std::to_string(placement.colorAdd.z()));
+        }
         if (qEnvironmentVariableIsSet("NSR_TRACE_BUTTON_RENDER") &&
             buttonAssets.contains(placement.id)) {
             const auto transform = p.transform();

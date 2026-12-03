@@ -283,6 +283,13 @@ struct ButtonRecord {
     uint16_t depth = 0;
     QTransform matrix;
     uint8_t blendMode = 0;
+    // DefineButton2 records carry a full color transform beside the matrix
+    // (SWF tag 34 CTA field). SnakeMania paints its button chips by
+    // multiplying a solid-black rectangle character (mul 0.6015 add 82)
+    // and recolors it per state (blue OVER, red DOWN), so dropping the
+    // pair renders every chip black and hides the state feedback.
+    QVector3D colorMul{1, 1, 1};
+    QVector3D colorAdd{0, 0, 0};
 };
 using Frame = QMap<uint16_t, Placement>;
 struct Timeline {

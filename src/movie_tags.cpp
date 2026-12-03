@@ -253,16 +253,29 @@ static QVector<ClipActionSet> decodeButtonActionSets(const QByteArray &bytes, bo
     }
     return sets;
 }
-static void skipButtonColorTransform(Reader &r) {
+static void readButtonColorTransform(Reader &r, ButtonRecord &record) {
+    // DefineButton2 records carry a CXFORMWITHALPHA transform beside the
+    // matrix: a hasAdd/hasMult header pair with a 4-bit channel width, then
+    // the signed fixed-8.8 MULTIPLIER channels followed by the signed ADD
+    // channels (swf/src/read.rs:679-701). The reference instantiates each
+    // state child with this transform attached (avm1_button.rs:167/186), so
+    // SnakeMania's solid-black menu chips recolour per state (gray idle,
+    // blue hover, red press); keeping the channels is what paints them.
+    record.colorMul = QVector3D(1, 1, 1);
+    record.colorAdd = QVector3D(0, 0, 0);
     const auto hasAdd = r.ub(1);
     const auto hasMult = r.ub(1);
     const auto bits = r.ub(4);
-    for (int pass = 0; pass < 2; ++pass) {
-        if (!(pass ? hasAdd : hasMult))
-            continue;
+    float mul[4] = {1.f, 1.f, 1.f, 1.f};
+    float add[4] = {0.f, 0.f, 0.f, 0.f};
+    if (hasMult)
         for (int channel = 0; channel < 4; ++channel)
-            r.sb(bits);
-    }
+            mul[channel] = float(r.sb(bits)) / 256.f;
+    if (hasAdd)
+        for (int channel = 0; channel < 4; ++channel)
+            add[channel] = float(r.sb(bits));
+    record.colorMul = QVector3D(mul[0], mul[1], mul[2]);
+    record.colorAdd = QVector3D(add[0], add[1], add[2]);
     r.align();
 }
 static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool button2,
@@ -306,7 +319,7 @@ static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool b
             record.depth = r.u16();
             record.matrix = r.matrix();
             if (button2)
-                skipButtonColorTransform(r);
+                readButtonColorTransform(r, record);
             if (button2 && (flags & 0x10)) {
                 // ButtonRecord2 filter lists use the same bounded filter
                 // payloads as PlaceObject3. Consume known records so the
@@ -394,7 +407,7 @@ static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool b
                     record.depth = fallback.u16();
                     try {
                         record.matrix = fallback.matrix();
-                        skipButtonColorTransform(fallback);
+                        readButtonColorTransform(fallback, record);
                     } catch (...) {
                         // Keep the decoded state usable with an identity
                         // transform when only the producer's matrix tail is

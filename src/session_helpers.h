@@ -212,6 +212,12 @@ inline void syncDisplayMatrixCache(const AvmObjectPtr &instance, const QString &
     const auto number = [&instance](const QString &name) {
         return avmNumber(instance->get(name));
     };
+    if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+        Logger::global().scoped("session.matrix").debug(
+            "script write key=" +
+            avmString(instance->get(QStringLiteral("__timelineInstanceKey"))).toStdString() +
+            " prop=" + property.toStdString() +
+            " value=" + std::to_string(number(property)));
     // The cache holds the authored Fixed16 terms, so store the recomposition the
     // same way the placement pass does.
     const auto remember = [&instance](const QString &name, double value) {

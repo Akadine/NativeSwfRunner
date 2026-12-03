@@ -2085,6 +2085,48 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                    bool queueFrameScripts) {
     if (!movie)
         return;
+    // A frame script drained later in this refresh can rewrite the transform
+    // properties of a placement the walk already passed (SnakeMania moves its
+    // eggs and head every frame inside the `game` container), so the override
+    // matrices inserted while walking carry the pre-script values while the
+    // reference composites the end-of-frame ones. Record each props-based
+    // override with the base/parent matrices the walk used and rebuild it
+    // after the final drain below.
+    struct PropDrivenOverride {
+        AvmObjectPtr instance;
+        QTransform base;
+        QTransform parent;
+        double alpha = 1.;
+        bool visible = true;
+        QString instanceKey;
+    };
+    QVector<PropDrivenOverride> propDrivenOverrides;
+    // The reference keeps ONE authoritative display matrix per node in fixed16
+    // (`syncDisplayMatrixCache` recomposes it at every script write), and the
+    // bounds chain above already decomposes that cache for the debug pair.
+    // Script-driven render overrides must come from the same source: the
+    // float-mirrored properties drift (a written scale answers 1.000030517578125
+    // = 65538/65536 against the reference's exact 1.0) and the pair is
+    // PARENT-relative integer Twips, exactly the local override the draw pass
+    // concatenates with the parent CTM.
+    const auto cacheMatrix = [](const AvmObjectPtr &instance)
+        -> std::optional<QTransform> {
+        if (!instance || !instance->contains(QStringLiteral("__matrixA")))
+            return std::nullopt;
+        const auto raw = [&instance](const QString &name) {
+            return avmNumber(instance->get(name));
+        };
+        return QTransform(DisplayMatrix::fromRawFixed16(std::int32_t(raw(
+                            QStringLiteral("__matrixA")))),
+                          DisplayMatrix::fromRawFixed16(std::int32_t(raw(
+                            QStringLiteral("__matrixB")))),
+                          DisplayMatrix::fromRawFixed16(std::int32_t(raw(
+                            QStringLiteral("__matrixC")))),
+                          DisplayMatrix::fromRawFixed16(std::int32_t(raw(
+                            QStringLiteral("__matrixD")))),
+                          raw(QStringLiteral("__matrixTx")) / 65536. / 20.,
+                          raw(QStringLiteral("__matrixTy")) / 65536. / 20.);
+    };
     struct RefreshProfile {
         SessionExecutionMetrics *metrics = nullptr;
         bool subtree = false;
@@ -2958,10 +3000,25 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     world = timelineMatrix(worldBase, placement.alpha, placement.visible,
                                            child, renderOverride);
                     if (renderOverride.matrix) {
-                        bool invertible = false;
-                        const auto inverseParent = parentWorld.inverted(&invertible);
-                        if (invertible)
-                            renderOverride.matrix = *renderOverride.matrix * inverseParent;
+                        // A script rewrite of _x/_y/scale/rotation reaches the
+                        // reference's single display matrix IN PLACE, in the
+                        // placement's parent-relative space (`set_x` assigns
+                        // matrix.tx on the node's OWN matrix, core/src/
+                        // display_object.rs), so the override the draw pass
+                        // concatenates with the parent CTM (movie_draw.cpp
+                        // `setTransform(local, true)`) is that matrix verbatim
+                        // -- decomposed from the authoritative __matrix* cache
+                        // above, whose fixed16 terms also back the debug scale
+                        // pair. Answering world composes the container
+                        // (SnakeMania's eggs/head render at the written
+                        // coordinate PLUS `game`'s (10,55) like the
+                        // reference); the previous world-space conversion
+                        // treated the written pair as stage coordinates and
+                        // left them one parent translation short.
+                        const auto cached = cacheMatrix(child);
+                        if (cached)
+                            *renderOverride.matrix = *cached;
+                        world = *renderOverride.matrix * parentWorld;
                     }
                     objectVisible = parentVisible &&
                                     (renderOverride.visible.value_or(placement.visible));
@@ -3000,8 +3057,42 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         childTick = localTick >= placement.birth ? localTick - placement.birth : 0;
                     placed = true;
                     renderOverride.frame = childTick;
-                    if (!onlySubtree || withinSubtree || child == onlySubtree)
+                    if (!onlySubtree || withinSubtree || child == onlySubtree) {
                         timelineFrameOverrides.insert(instanceKey, renderOverride);
+                        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE")) {
+                            Logger::global().scoped("session.timeline").debug(
+                                "override insert key=" + instanceKey.toStdString() +
+                                " world=" + std::to_string(world.dx()) + "," +
+                                std::to_string(world.dy()) +
+                                " parent=" + std::to_string(parentWorld.dx()) + "," +
+                                std::to_string(parentWorld.dy()) +
+                                " stored=" +
+                                (renderOverride.matrix
+                                     ? std::to_string(renderOverride.matrix->dx()) + "," +
+                                       std::to_string(renderOverride.matrix->dy())
+                                     : std::string("n/a")) +
+                                " flags=x" +
+                                (avmTruthy(child->get(QStringLiteral("__timelineChanged_x")))
+                                    ? "y" : "n") +
+                                " y" +
+                                (avmTruthy(child->get(QStringLiteral("__timelineChanged_y")))
+                                    ? "y" : "n") +
+                                " rot" +
+                                (avmTruthy(child->get(QStringLiteral("__timelineChanged_rotation")))
+                                    ? "y" : "n") +
+                                " observed=" + std::to_string(avmNumber(child->get("x"))) + "," +
+                                std::to_string(avmNumber(child->get("y"))) +
+                                " obsProps=" + std::to_string(avmNumber(child->get(
+                                    QStringLiteral("__timelineObserved_x")))) + "," +
+                                std::to_string(avmNumber(child->get(
+                                    QStringLiteral("__timelineObserved_y")))));
+                        }
+                        if (renderOverride.matrix)
+                            propDrivenOverrides.push_back(
+                                PropDrivenOverride{child, worldBase, parentWorld,
+                                                   placement.alpha, placement.visible,
+                                                   instanceKey});
+                    }
                     return true;
                 });
                 if (!placed && child->contains("__timelineOwner")) {
@@ -3649,6 +3740,46 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
     if (!movie->timeline.frames.empty() && !avm2Runtimes.empty())
         avm2Runtimes.front()->executeTimelineFrame(
             rootObject, frameIndex(movie->timeline, rootTick, true));
+    // Rebuild the recorded props-based overrides from the instances' CURRENT
+    // transform properties after this refresh's frame scripts drained: the
+    // reference composites the end-of-frame values, so a placement whose _x/_y
+    // a same-frame script rewrote must render at the written coordinate
+    // (SnakeMania's eggs/head inside the `game` container), and the draw pass
+    // consumes the override as parent-space (`stored · parentWorld = world`).
+    for (const auto &entry : propDrivenOverrides) {
+        auto overrideIt = timelineFrameOverrides.find(entry.instanceKey);
+        if (overrideIt == timelineFrameOverrides.end() || !overrideIt->matrix) {
+            if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+                Logger::global().scoped("session.timeline").debug(
+                    "override refresh MISS key=" + entry.instanceKey.toStdString() +
+                    " present=" +
+                    (overrideIt == timelineFrameOverrides.end() ? "n" : "y"));
+            continue;
+        }
+        TimelineRenderOverride refreshed;
+        timelineMatrix(entry.base, entry.alpha, entry.visible, entry.instance, refreshed);
+        if (!refreshed.matrix) {
+            if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+                Logger::global().scoped("session.timeline").debug(
+                    "override refresh no-matrix key=" + entry.instanceKey.toStdString() +
+                    " props=" + std::to_string(avmNumber(entry.instance->get("x"))) + "," +
+                    std::to_string(avmNumber(entry.instance->get("y"))));
+            continue;
+        }
+        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+            Logger::global().scoped("session.timeline").debug(
+                "override refresh key=" + entry.instanceKey.toStdString() +
+                " oldStored=" + std::to_string(overrideIt->matrix->dx()) + "," +
+                std::to_string(overrideIt->matrix->dy()) +
+                " newWorld=" + std::to_string(refreshed.matrix->dx()) + "," +
+                std::to_string(refreshed.matrix->dy()) +
+                " props=" + std::to_string(avmNumber(entry.instance->get("x"))) + "," +
+                std::to_string(avmNumber(entry.instance->get("y"))));
+        // Same authoritative source as the walk's store above: the reference's
+        // single fixed16 display matrix for the instance (post-script writes).
+        const auto cached = cacheMatrix(entry.instance);
+        overrideIt->matrix = cached ? *cached : *refreshed.matrix;
+    }
     ++renderRevision;
 }
 void Session::queueFrameSounds(uint64_t frame, bool includeRootTimeline) {

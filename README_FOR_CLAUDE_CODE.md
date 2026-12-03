@@ -259,3 +259,36 @@ filters are trace aids, not behavior, and are worth pruning later.
 - Fixtures should be made in the MINIMUM swfVersion needed to test that opcode, by which version SWF we are on. 
 - Currently we are working on SWFv3 titles, so the fixtures made should be SWFv3.
 - When we move on to SWFv4, then the fixtures will be SWFv4 as well.
+
+## 12. External Agent: verified invocation (codex-cli 0.172.0, verified 2026-12-02)
+
+The working command form, run from the repository whose sources the agent should read so that relative paths resolve:
+
+```bash
+cd <repo-being-researched>
+# the request lives in an ignored file so shell quoting cannot break it
+codex --no-daemon exec --skip-git-repo-check "$(cat debug-tmp/codex-prompt-<topic>.txt)" \
+  > debug-tmp/<topic>.out 2> debug-tmp/<topic>.err
+```
+
+Verified behavior of that command:
+
+- `stdout` carries ONLY the final message; `stderr` carries the read/reasoning transcript and the
+  `tokens used` count. Redirect both to files under `debug-tmp/`, never to the system temp folder,
+  and background the process so it does not take the single agent thread.
+- Put the request in a file and pass it as the single argument `"$(cat <file>)"`. Composing the
+  request inline with `printf` and parentheses fails in bash (`syntax error near unexpected token
+  '('`, exit 127) and silently launches nothing.
+- The agent runs in a READ-ONLY sandbox: it never edits the repo. Ask for a whole file, and say in
+  the request that the deliverable is text on stdout and that writing files must not be attempted,
+  otherwise it answers with only a refusal line such as `// Unable to provide a verified drop-in
+  replacement: … the workspace is read-only` and the generated work is lost. A prompt that began
+  with an explicit `OUTPUT RULE: your final message must be ONLY the full Rust source` returned the
+  full source instead.
+- One request does a whole-file job: the same prompt without that rule spent 40,606 tokens and
+  printed 140 bytes (the refusal); with it, 54,921 tokens printed a 1,247-line Rust module. Spend
+  requests on whole deliverables plus the exact signatures/file paths it must read, not on chat.
+- Its output is a DRAFT: install it with `cp` into the tree and compile before trusting it. On the
+  software `SwBackend` module this round it went 61 compile errors (hand-repaired draft) -> 6
+  compile errors (agent-authored file) against `cargo build --offline -j 10 --package ruffle_core
+  --example avm1_debug_worker`.
