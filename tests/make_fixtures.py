@@ -1,7 +1,17 @@
 """Original, generated test movies; no third-party game assets."""
 from pathlib import Path
 import struct, zlib, lzma, math, json
+# tests/swf_builder.py carries the corpus-tested tag encoders and payload
+# validator (imported here so generated fixtures can be cross-checked), and
+# tests/logger.py is the Python port of src/logger.cpp that the builder
+# reports through. Both sit in this same tests/ directory on sys.path[0].
+import swf_builder
+from logger import Logger
 out=Path(__file__).parent/'fixtures';out.mkdir(exist_ok=True)
+_FIXTURE_LOGGER = Logger.global_logger().scoped("fixtures")
+_validation_log = Path(__file__).resolve().parent.parent/'debug-tmp'/'fixture-validation.log'
+_validation_log.unlink(missing_ok=True)
+_FIXTURE_LOGGER.setFile(_validation_log)
 def u16(v):return struct.pack('<H',v)
 def u32(v):return struct.pack('<I',v)
 def var(v):
@@ -2788,7 +2798,7 @@ def curved_morph_edges(control, anchor, tail):
 start_morph=morph_edges([(0,0),(800,0),(800,800),(0,800)])
 end_morph=morph_edges([(0,0),(1200,0),(900,1000),(-200,700)])
 morph_payload=u16(14)+rect(0,800,0,800)+rect(-200,1200,0,1000)+u32(2+len(start_morph))+bytes([0,0])+start_morph+end_morph
-morph_interp=(tag(46,morph_payload)+tag(26,bytes([6])+u16(14)+u16(1)+matrix(2000,2000)+u16(32768))+tag(1))
+morph_interp=(tag(46,morph_payload)+tag(26,bytes([0x16])+u16(14)+u16(1)+matrix(2000,2000)+u16(32768))+tag(1))
 (out/'morph-interpolate-demo.swf').write_bytes(swf(movie(morph_interp)))
 # SnakeMania tints its body's black DefineMorphShape segments with a red addend
 # color transform and clones them with cloneSprite, so the morph fill styles
@@ -2802,11 +2812,20 @@ morph_interp=(tag(46,morph_payload)+tag(26,bytes([6])+u16(14)+u16(1)+matrix(2000
 sb_payload = bytes.fromhex(
     '1c0044e325b99044e32672402a0000000100000000ff000000ff01000000000000000000000000112d1399dccc3a6ce5bb2c934cefcf90ecce0000051399d33090b3efecb24d325b3fa7b33800')
 assert len(sb_payload) == 77  # tag #00061 length from the SWFWalker dump
+# The EndEdges stream of the game's payload carries style-change records,
+# which the builder's strict tag check rejects but the whole-file validateSWF
+# accepts for authored-file compatibility, so encode this tag as-is.
 sb_tinted = (tag(46, sb_payload) +
-             tag(26, bytes([0x16]) + u16(1) + u16(28) + matrix(2000, 5000) + u16(0)) +
-             tag(26, bytes([0x1E]) + u16(2) + u16(28) + matrix(5000, 5000) +
-                  cform(mul=(256, 256, 256, 256), add=(153, 0, 0, 0)) + u16(0)) +
-             tag(1))
+             swf_builder.addPlaceObject2(depth=1, character_id=28,
+                                         transform=swf_builder.matrix(x=2000, y=5000),
+                                         ratio=0) +
+             swf_builder.addPlaceObject2(depth=2, character_id=28,
+                                         transform=swf_builder.matrix(x=5000, y=5000),
+                                         color_transform=swf_builder.color_transform(
+                                             multipliers=(256, 256, 256, 256),
+                                             addends=(153, 0, 0, 0), alpha=True),
+                                         ratio=0) +
+             swf_builder.addShowFrame())
 (out/'morph-color-transform-swf3-demo.swf').write_bytes(swf(movie(sb_tinted)))
 line_to_fill_points = [(0, 0), (800, 0), (800, 800), (0, 800), (0, 0)]
 line_to_fill_start = line_styled_morph_edges(line_to_fill_points)
@@ -5063,4 +5082,16 @@ gradient_transform_tags = (
 (out / 'avm1-gradient-fill-color-transform-swf4-demo.swf').write_bytes(
     swf(movie(gradient_transform_tags, frames=1), version=4))
 
+def diagnose_fixtures():
+    # validateSWF reports authored-file quirks through the shared Logger; the
+    # intentionally malformed bad-*/truncated-* fixtures are expected to raise,
+    # so the sweep logs diagnostics instead of failing the generation run.
+    for path in sorted(out.glob('*.swf')):
+        try:
+            swf_builder.validateSWF(path.read_bytes())
+        except swf_builder.SWFBuildError:
+            pass  # the builder already logged the field hint to the sink
+    for name in ('morph-interpolate-demo', 'morph-color-transform-swf3-demo'):
+        swf_builder.validateSWF((out / (name + '.swf')).read_bytes())
+diagnose_fixtures()
 print('Generated', len(list(out.iterdir())), 'fixtures in', out)
