@@ -464,6 +464,13 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
         fail("Sprite nesting limit exceeded");
     Timeline timeline;
     Frame frame;
+    // What stands at each depth when the tags of the frame being decoded run, i.e.
+    // this timeline's display list carried across frame boundaries. The reference
+    // tests that state when it applies a Modify or Replace tag
+    // (core/src/display_object/movie_clip.rs:4525-4536 `if let Some(child) =
+    // self.child_by_depth(place_object.depth.into())`), and a Replace whose depth
+    // is empty applies nothing at all.
+    Frame standing;
     std::optional<Sound> streamSound;
     uint64_t authoredOrderCounter = 0;
     bool end = false;
@@ -720,13 +727,40 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             // birth restarts. Inheriting the old placement's fields here hands
             // leo56's holo a phantom named child (id 185 answering `.a` at
             // depth 5 instead of the authored 131 at depth 15).
+            // Move without a character ID modifies the placement already at the
+            // depth: it keeps that placement's identity, name and birth. Move
+            // WITH a character ID is PlaceObjectAction::Replace, which the
+            // reference reads as three optional fields applied to whatever
+            // stands at the depth: `swf/src/read.rs:1929-1938` classifies the
+            // tag from the Move and HasCharacter bits, `movie_clip.rs:4530-4536`
+            // applies Replace ONLY when `child_by_depth(depth)` answers (a
+            // Replace at an empty depth applies nothing, so SnakeMania's and
+            // leo56's Move + character tags cannot invent an instance), and
+            // `apply_place_object` (display_object.rs:2554-2573) assigns the
+            // matrix, color transform and ratio only when the tag carried them
+            // while never touching name, clip depth or clip actions
+            // ("Purposely omitted properties", :2598-2601). SnakeMania's pause
+            // overlay is that tag verbatim: `PlaceObject2 (chid: 117, dpt: 3)`
+            // with the 5-byte payload `03 03 00 75 00` after the 'pause' FrameLabel
+            // of its per-player clips, no matrix and no name, so the reference
+            // keeps the standing depth-3 child's transform and name and NSR
+            // must not draw the glyph at the clip origin.
             const bool modifyOnly = move && !(flags & 2);
-            Placement p = modifyOnly ? frame.value(depth) : Placement{};
+            const bool replace = move && (flags & 2);
+            if (replace && !standing.contains(depth))
+                continue;
+            Placement p = (modifyOnly ? frame.value(depth)
+                                      : (replace ? standing.value(depth) : Placement{}));
             // A modify-only tag keeps the placement's identity and therefore its authored
             // slot. A new character is a new instantiation and takes the next tag slot,
             // which is the order the reference's player-wide `instanceN` counter spends
             // when it walks this frame's PlaceObject tags.
-            if (!modifyOnly)
+            // A modify-only tag keeps the placement's identity and therefore its authored
+            // slot, and a Replace keeps it too: the reference re-applies the tag to the
+            // child that already stands at the depth instead of instantiating one, so it
+            // spends no `instanceN` slot and the standing child keeps its authored name
+            // even when the Replace tag carries a Name of its own.
+            if (!modifyOnly && !replace)
                 p.authoredOrder = ++authoredOrderCounter;
             p.className = className;
             if (flags & 2) {
@@ -746,8 +780,15 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 if (p.morphRatio.value_or(0.) > 0 && !placeholders.contains(p.id))
                     warning("Morph-shape placement references an undecoded morph asset");
             }
-            if (flags & 32)
-                p.instanceName = t.cstring();
+            if (flags & 32) {
+                const auto name = t.cstring();
+                // Name is set on the initial placement only
+                // (core/src/display_object.rs:2598-2601 lists it among the
+                // properties `apply_place_object` purposely omits), so a Replace
+                // consumes the string without re-naming the standing child.
+                if (!replace)
+                    p.instanceName = name;
+            }
             if (flags & 64) {
                 p.clipDepth = t.u16();
                 p.clipDepthFlag = true;
@@ -845,18 +886,21 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             if (!p.id)
                 warning("Placement references an empty depth");
             frame[depth] = p;
+            standing[depth] = p;
             continue;
         }
         if (code == 5) {
             t.u16();
             const auto depth = t.u16();
             frame.remove(depth);
+            standing.remove(depth);
             timeline.removedDepths[uint64_t(timeline.frames.size())].insert(depth);
             continue;
         }
         if (code == 28) {
             const auto depth = t.u16();
             frame.remove(depth);
+            standing.remove(depth);
             timeline.removedDepths[uint64_t(timeline.frames.size())].insert(depth);
             continue;
         }

@@ -9769,10 +9769,19 @@ int main(int argc, char **argv) {
         check(s.movie->render(0, {650, 550}).pixelColor(110, 110) == QColor(55, 201, 235) &&
                   s.movie->render(1, {650, 550}).pixelColor(110, 110) == QColor(235, 90, 55),
               "Replace-depth demo did not replace the display character");
-        s.open(dir + "/placeobject2-replace-drops-name-demo.swf");
+        s.open(dir + "/placeobject2-replace-keeps-name-demo.swf");
         check(s.playable && s.movie->timeline.frames[1].value(1).id == 2 &&
-                  s.movie->timeline.frames[1].value(1).instanceName.isEmpty(),
-              "PlaceObject2 Replace inherited the replaced placement's name");
+                  s.movie->timeline.frames[1].value(1).instanceName == QStringLiteral("a") &&
+                  s.movie->timeline.frames[1].value(1).matrix.dx() == 5,
+              "PlaceObject2 Replace re-applies the tag to the standing child and keeps its name");
+        s.open(dir + "/avm1-placeobject2-replace-inherits-matrix-swf3-demo.swf");
+        check(s.playable && s.movie->timeline.frames[1].contains(3) &&
+                  !s.movie->timeline.frames[1].contains(9) &&
+                  s.movie->timeline.frames[1].value(3).id == 2 &&
+                  s.movie->timeline.frames[1].value(3).instanceName == QStringLiteral("overlay") &&
+                  s.movie->timeline.frames[1].value(3).matrix.dx() == 250 &&
+                  s.movie->timeline.frames[1].value(3).matrix.dy() == 100,
+              "PlaceObject2 Replace without HasMatrix inherits the standing child's transform and a Replace at an empty depth emits nothing");
         s.open(dir + "/invalid-remove-demo.swf");
         check(s.playable && !s.movie->render(0, {650, 550}).isNull(),
               "Empty remove-depth demo was not handled safely");

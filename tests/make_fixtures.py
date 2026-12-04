@@ -224,7 +224,7 @@ def open_fill_edges_out_of_order(shape_id=123):
     b.put(0,6)
     styles=bytes([1,0,240,40,40,255,0])
     return u16(shape_id)+rect(0,800,0,800)+styles+b.data()
-def shape4_fill0_rect(shape_id=122):
+def shape4_fill0_rect(shape_id=122,color=(240,40,40)):
     b=Bits();b.put(1,4);b.put(0,4)  # one fill bit, no line bits
     b.put(0,1);b.put(2,5);b.put(1,1)  # SetFillStyle0 = 1
     b.put(0,1);b.put(1,5);b.put(1,5);b.put(0,1);b.put(0,1)
@@ -232,7 +232,7 @@ def shape4_fill0_rect(shape_id=122):
         n=max(abs(dx).bit_length()+1,abs(dy).bit_length()+1)
         b.put(1,1);b.put(1,1);b.put(n-2,4);b.put(1,1);b.put(dx,n);b.put(dy,n)
     b.put(0,6)
-    styles=bytes([1,0,240,40,40,255,0])  # one opaque red fill, no lines
+    styles=bytes([1,0,*color,255,0])  # one opaque fill, no lines
     return (u16(shape_id)+rect(0,800,0,800)+rect(0,800,0,800)+bytes([4])+styles+b.data())
 def abc():
     a=u16(16)+u16(46)+bytes([0,0,0]) # int,uint,double pools
@@ -637,12 +637,17 @@ order_parent = tag(39, u16(62) + u16(1) +
 (out/'clip-entry-order-demo.swf').write_bytes(
     swf(movie(order_child + order_parent +
             tag(26, bytes([6]) + u16(1) + u16(62) + matrix(0, 0)) + tag(1))))
-# Move+HasCharacter removes the depth's character and places a FRESH one: the
-# reference's replace_with instantiates the new character, so the old placement's
-# Name does not survive the replace (leo56's holo frame 130 leans on this: the
-# depth-5 Replace of id 185 must stay nameless so the authored depth-15 `a`
-# keeps the `.a` debug path).
-(out/'placeobject2-replace-drops-name-demo.swf').write_bytes(
+# PlaceFlagMove + PlaceFlagHasCharacter is PlaceObjectAction::Replace
+# (swf/src/read.rs:1929-1938), and the reference applies it to the child that
+# already stands at the depth: movie_clip.rs:4530-4536 takes
+# `child_by_depth(depth)`, calls `replace_with(id)` on that same DisplayObject
+# and then `apply_place_object`, which assigns matrix/color transform/ratio only
+# when the tag carried them and never re-sets name, clip depth or clip actions
+# ("Purposely omitted properties", display_object.rs:2598-2601). Verified on the
+# reference worker: the depth-1 Replace of id 2 that carries a matrix but no Name
+# answers `avm1.clip._root.a#1.characterId = 2` at x=5 on the reference's frame-2
+# dump, so the standing child keeps its authored name across the character swap.
+(out/'placeobject2-replace-keeps-name-demo.swf').write_bytes(
     swf(movie(tag(32,square(shape_id=1)) + tag(32,square(shape_id=2,red=24,green=34,blue=52)) +
             tag(26, bytes([0x26]) + u16(1) + u16(1) + matrix(0,0) + b'a\0') + tag(1) +
             tag(26, bytes([7]) + u16(1) + u16(2) + matrix(100,0)) + tag(1),
@@ -5100,6 +5105,33 @@ gradient_transform_tags = (
     tag(1))
 (out / 'avm1-gradient-fill-color-transform-swf4-demo.swf').write_bytes(
     swf(movie(gradient_transform_tags, frames=1), version=4))
+
+# PlaceObject2 optional-field inheritance on a depth that already holds a child.
+# SnakeMania's pause overlay is exactly this: inside its per-player clips the
+# FrameLabel 'pause' carries `PlaceObject2 (chid: 117, dpt: 3) len=5 bytes 03 03 00 75 00`,
+# i.e. flags 0x03 = PlaceFlagMove + PlaceFlagHasCharacter and NO HasMatrix, while
+# depth 3 has held a matrix-bearing placement since the clip's first frame and was
+# never RemoveObject2'd. docs/swf-spec-19.txt:982-983 says the Move+HasCharacter pair
+# "removes the character at the specified Depth, and places a new character", and the
+# reference keeps every PlaceObject field optional (swf/src/read.rs:1941 only reads a
+# matrix when PlaceFlag::HAS_MATRIX is set, so PlaceObject.matrix stays None), so
+# apply_place_object (core/src/display_object.rs:2557-2573) assigns matrix / color
+# transform / ratio ONLY when they are Some: the standing child at that depth keeps its
+# own matrix and color transform across the replacement. A placement at a depth that
+# has never been occupied is a fresh instantiation whose matrix defaults to identity
+# (core/src/display_object.rs:349 Matrix::default), so the pair of Replace tags below
+# pins both halves of the rule: the occupied depth 3 keeps (5000,2000) and the fresh
+# depth 9 stays at the parent origin.
+replace_tags = (
+    tag(32,square(240,40,40,shape_id=1)) +
+    tag(32,square(40,40,240,shape_id=2)) +
+    tag(26,bytes([0x26])+u16(3)+u16(1)+matrix(5000,2000)+b'overlay\0') +
+    tag(1) +
+    tag(26,bytes([3])+u16(3)+u16(2)) +
+    tag(26,bytes([0x23])+u16(9)+u16(2)+b'fresh\0') +
+    tag(1))
+(out/'avm1-placeobject2-replace-inherits-matrix-swf3-demo.swf').write_bytes(
+    swf(movie(replace_tags,frames=2)))
 
 def diagnose_fixtures():
     # validateSWF reports authored-file quirks through the shared Logger; the
