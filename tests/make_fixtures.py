@@ -4841,6 +4841,25 @@ keypress_tags = (tag(32, square(shape_id=1)) +
                  tag(1) * 4)
 (out/'avm1-keypress-button-code-report-swf4-demo.swf').write_bytes(
     swf(movie(keypress_tags, frames=5), version=4))
+# A `pause = !pause`-style keyPress toggle exactly as SnakeMania authors it: its
+# player button's only pause handler is a BUTTONCONDACTION with condition 0x4000,
+# i.e. CondKeyPress for code 32 with no transition bits (decoded straight from
+# debug-tmp/snakemania/walk.txt: tag#00370 is the only button trapping 32). The
+# counter lives at the root because a button runs its actions relative to its
+# placing clip. One probe press AND release of a printable token must answer
+# TWO `keyPress` records in the reference: the probe worker
+# (../RuffleTrace/core/examples/avm1_debug_worker.rs:582-591) emits `TextInput`
+# for both press and release, while the desktop frontend
+# (../RuffleTrace/desktop/src/app.rs:283-297) emits it only for
+# `ElementState::Pressed`. The handler bump budget per press+release cycle is
+# therefore a protocol decision, not an engine one: a probe cycle bumps twice,
+# a GUI-shaped cycle (a release that carries no typed character) bumps once.
+# A release that fires the handler in a GUI-shaped cycle is what makes SnakeMania's
+# pause stay engaged only while SPACE is held.
+keypress_toggle = button2_tag(200, b'', [(0x4000, clip_bump('toggleCount'))])
+(out/'avm1-keypress-toggle-gui-release-swf4-demo.swf').write_bytes(
+    swf(movie(tag(32, square(shape_id=1)) + keypress_toggle +
+              tag(26, bytes([0x02]) + u16(1) + u16(200)) + tag(1) * 4, frames=5), version=4))
 # A button's action record runs relative to the button's PARENT clip, not the button
 # itself and not the stage. The reference states this in its own words (core/src/
 # display_object/avm1_button.rs: "Note that AVM1 buttons run actions relative to their

@@ -26,6 +26,15 @@ struct InputEvent {
     double y = 0.;
     bool pressed = false;
     int modifiers = 0;
+    // Whether this key event carries a typed character (`TextInput` in the
+    // reference). The reference frontends decide per path: the desktop player
+    // (../RuffleTrace/desktop/src/app.rs:283-297) emits `TextInput` only for
+    // `ElementState::Pressed`, so a printable key's `keyPress` button handler
+    // runs once per press; the probe worker (../RuffleTrace/core/examples/avm1_debug_worker.rs:582-591)
+    // emits it for press AND release, which is probe-protocol behavior, not a
+    // GUI one. Key releases from a GUI surface therefore must not set this flag,
+    // or a `pause = !pause`-style `on keyPress` handler toggles back on release.
+    bool hasTextInput = true;
 };
 enum class PauseReason { Startup, Runner, Game, Unsupported };
 /** Optional counters used by the deterministic benchmark path. */

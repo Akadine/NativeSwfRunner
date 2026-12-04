@@ -342,14 +342,21 @@ void Session::advance(double seconds) {
                     tick, flash.buttonCode, &timelineFrameOverrides, &keyButtonParentPath);
                 if (keyButton) {
                     const auto parent = buttonParentObject(keyButtonParentPath);
-                    // The reference answers one printable host key with TWO events:
-                    // KeyDown/KeyUp carry only the named `ButtonKeyCode` (`ButtonKeyCode::from_input_event`,
-                    // ../RuffleTrace/core/src/events.rs:822 returns a code for TextInput and for KeyDown,
-                    // never for KeyUp), while the typed character travels in a TextInput the player also
-                    // emits when the key is RELEASED. So a typed character's keyPress handler runs on press
-                    // AND release — with the key already released, which is why its own `Key.isDown` read
-                    // answers false in the release handler — and a named key's handler runs on press only.
-                    const auto keyPressFires = event.pressed || flash.codepoint != 0;
+                    // A key press is an EDGE, not a held state: the reference desktop
+                    // frontend (../RuffleTrace/desktop/src/app.rs:283-297) emits `TextInput`
+                    // only for `ElementState::Pressed` and answers a release with `KeyUp`
+                    // alone, and `ButtonKeyCode::from_input_event` (../RuffleTrace/core/src/events.rs:822)
+                    // never maps KeyUp to a code, so a `keyPress` button handler — SnakeMania's
+                    // `pause = !pause` toggle — runs exactly once per press, and holding the key
+                    // re-fires only through the host's autorepeat (hence the reference's blinking
+                    // pause). The press-release `TextInput` the PROBE worker pairs with printable
+                    // tokens (../RuffleTrace/core/examples/avm1_debug_worker.rs:582-591) is a
+                    // protocol choice the input front marks with `InputEvent::hasTextInput`, not
+                    // an engine one. Games that need held-key state read the separate pressed-key
+                    // table through `Key.isDown` (`InputState::press/release`), which stays
+                    // independent of this handler budget.
+                    const auto keyPressFires =
+                        event.pressed || (flash.codepoint != 0 && event.hasTextInput);
                     for (const auto &set : movie->buttonActionSets.value(keyButton)) {
                         if (!buttonConditionMatches(set, 2u) ||
                             (set.keyCode >= 0 && set.keyCode != flash.buttonCode))

@@ -292,9 +292,17 @@ int runWorker(int argc, char **argv, bool compileNative) {
             }
             if (name == "input") {
                 const auto event = command["event"].toString();
+                // The probe protocol keeps the reference worker behavior
+                // (../RuffleTrace/core/examples/avm1_debug_worker.rs:582-591 emits
+                // `TextInput` for press AND release of a printable token) unless the
+                // GUI front explicitly marks the release as text-free
+                // (`textinput: false`, mirroring desktop/src/app.rs:283-297).
                 session.enqueueInput({event, command["x"].toDouble(),
                                       command["y"].toDouble(), command["pressed"].toBool(),
-                                      command["modifiers"].toInt()});
+                                      command["modifiers"].toInt(),
+                                      command.contains("textinput")
+                                          ? command["textinput"].toBool()
+                                          : true});
                 // Adobe dispatches a button transition's action list after
                 // the state change. Consume input on arrival instead of
                 // leaving it behind the next movie-frame timer tick.

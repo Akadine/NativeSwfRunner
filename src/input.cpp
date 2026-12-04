@@ -12,6 +12,13 @@ namespace nsr {
 struct KeyCodes {
     int buttonCode;
     int legacyCode;
+    // The character the key types, for the `TextInput` event the reference's
+    // probe worker pairs with printable keys (`core/src/input.rs:481` answers
+    // `LogicalKey::Character(' ')` with `KeyCode::SPACE`, and the worker
+    // (core/examples/avm1_debug_worker.rs:582-591) emits `TextInput` for a
+    // printable descriptor on press AND release). Only SPACE types among the
+    // spec's named trap keys, so the other entries keep the default 0.
+    int typedCode = 0;
 };
 
 /**
@@ -29,7 +36,7 @@ static const std::pair<std::string_view, KeyCodes> namedKeys[] = {
     {"TAB", {18, 9}},        {"ESCAPE", {19, 27}},
     // The spec's 32 is a typed space rather than a named key, so it carries a
     // character as well; `SPACE` is only the readable spelling of that space.
-    {"SPACE", {32, 32}},
+    {"SPACE", {32, 32, 32}},
     // Numpad aliases: most programs treat the numpad as the navigation keys it
     // draws (the reference's map_to_key_code_logical answers Named(End/Home/
     // PageUp/PageDown/Arrow*) with those codes regardless of KeyLocation, and
@@ -45,7 +52,7 @@ static FlashKey namedKeyFor(const QString &name) {
     for (const auto &[key, codes] : namedKeys)
         if (name.compare(QString::fromLatin1(key.data(), qsizetype(key.size())),
                          Qt::CaseInsensitive) == 0)
-            return FlashKey{codes.buttonCode, codes.legacyCode, 0};
+            return FlashKey{codes.buttonCode, codes.legacyCode, codes.typedCode};
     return {};
 }
 

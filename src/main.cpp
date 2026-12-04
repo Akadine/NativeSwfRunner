@@ -466,7 +466,11 @@ class Window : public QMainWindow {
                 return;
             const auto mapped = canvas->framePoint({x, y});
             if (!worker.running() || previewing)
-                session.enqueueInput({type, double(mapped.x()), double(mapped.y()), pressed});
+                // The desktop reference frontend (../RuffleTrace/desktop/src/app.rs:283-297)
+                // emits `TextInput` only on Press, so a key release from the GUI carries
+                // no typed character.
+                session.enqueueInput({type, double(mapped.x()), double(mapped.y()), pressed,
+                                      0, type.startsWith("key:") ? pressed : true});
             if (worker.running() && !previewing) {
                 if (type == "mousemove") {
                     workerMouseX = mapped.x();
@@ -476,7 +480,8 @@ class Window : public QMainWindow {
                     flushWorkerMouseMove();
                     workerMouseMovePending = false;
                     worker.send({{"command", "input"}, {"event", type}, {"x", mapped.x()},
-                                 {"y", mapped.y()}, {"pressed", pressed}});
+                                 {"y", mapped.y()}, {"pressed", pressed},
+                                 {"textinput", type.startsWith("key:") ? pressed : true}});
                 }
                 worker.requestRender();
             }

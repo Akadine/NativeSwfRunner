@@ -6968,6 +6968,38 @@ int main(int argc, char **argv) {
                   buttonState.value(QStringLiteral("avm1.clip._root.marker.x")).toDouble() == 7. &&
                   buttonState.value(QStringLiteral("avm1.clip._root.x")).toDouble() == 0.,
               "AVM1 keyPress ran its action record relative to the stage instead of the placing clip");
+        // The probe protocol's keyPress firing budget, pinned against the fixture's
+        // SnakeMania-style CondKeyPress(32) toggle: the reference probe worker
+        // (../RuffleTrace/core/examples/avm1_debug_worker.rs:582-591) answers a printable
+        // token's press AND release with `TextInput`, so a down+up probe cycle runs the
+        // handler exactly twice per cycle. The reference DESKTOP frontend
+        // (../RuffleTrace/desktop/src/app.rs:283-297) emits `TextInput` only on Press, so
+        // a GUI-shaped release (no `TextInput` carrier: InputEvent::hasTextInput false)
+        // must run the handler once per cycle — a `pause = !pause` handler would otherwise
+        // toggle back on release and only stay engaged while the key is held.
+        s.open(dir + "/avm1-keypress-toggle-gui-release-swf4-demo.swf");
+        for (int probeTick = 0; probeTick < 2; ++probeTick)
+            s.advance(0.04167);
+        for (int cycle = 0; cycle < 2; ++cycle) {
+            s.enqueueInput({"key:SPACE", 0, 0, true});
+            s.advance(0.);
+            s.enqueueInput({"key:SPACE", 0, 0, false});
+            s.advance(0.);
+        }
+        const auto probeToggleCount = s.avm1GlobalProperty("toggleCount");
+        check(std::get_if<double>(&probeToggleCount) &&
+                  std::get<double>(probeToggleCount) == 4.,
+              "A printable keyPress counter did not fire twice per probe press+release cycle");
+        for (int cycle = 0; cycle < 2; ++cycle) {
+            s.enqueueInput({"key:SPACE", 0, 0, true, 0, true});
+            s.advance(0.);
+            s.enqueueInput({"key:SPACE", 0, 0, false, 0, false});
+            s.advance(0.);
+        }
+        const auto guiToggleCount = s.avm1GlobalProperty("toggleCount");
+        check(std::get_if<double>(&guiToggleCount) &&
+                  std::get<double>(guiToggleCount) == 6.,
+              "A GUI-shaped key release synthesized an extra keyPress firing");
         // AVM1 RandomNumber must follow the reference generator (avmplus MathUtils'
         // fast/pure pair), not a machine-local PRNG, so a shared seed makes both
         // players answer the same draws: five random(1000) calls give 754/318/477/488/855.
