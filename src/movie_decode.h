@@ -17,6 +17,10 @@ struct MorphContour {
     uint32_t lineStyle = 0;
     bool strokeOnly = false;
     QVector<QPointF> points;
+    /** Parallel to points: nonzero marks a quadratic control point, kept
+     * unflattened so ratio interpolation matches the reference's
+     * CurvedEdge control-point lerp rather than pre-subdivided chords. */
+    QVector<uint8_t> curve;
 };
 
 struct Edge {
@@ -38,6 +42,10 @@ QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles = nullptr,
                                  bool captureUnstyled = false,
                                  bool *terminated = nullptr);
 QVector<uint32_t> resampleMorphStyles(const QVector<uint32_t> &styles, int count);
+/** Evaluate a control-flagged morph contour into a dense polyline, for the
+ * fallback path where the start/end contour shapes cannot be paired. */
+QVector<QPointF> flattenMorphContour(const QVector<QPointF> &points,
+                                     const QVector<uint8_t> &curve);
 QVector<QPointF> recoverMorphEdges(const QByteArray &data, qsizetype start,
                                    QVector<uint32_t> *styles = nullptr, int version = 1);
 QVector<QPointF> resampleMorphPath(const QVector<QPointF> &path, int count, bool closed);

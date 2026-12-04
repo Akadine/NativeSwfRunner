@@ -86,6 +86,7 @@ QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles,
     bool contourBreak = true;
     QHash<uint32_t, int> activeContours;
     const auto addContourPoints = [&](uint32_t style, const QVector<QPointF> &edge,
+                                      const QVector<uint8_t> &flags,
                                       bool strokeOnly = false) {
         if (!contours || edge.isEmpty())
             return;
@@ -100,26 +101,33 @@ QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles,
             contours->push_back({strokeOnly ? 0u : style,
                                  strokeOnly ? style : 0u,
                                  strokeOnly,
-                                 {edge.front()}});
+                                 {edge.front()},
+                                 {flags.front()}});
             index = contours->size() - 1;
             activeContours.insert(contourKey, index);
         }
         auto &path = (*contours)[index].points;
+        auto &pathFlags = (*contours)[index].curve;
         if (path.back() == edge.front()) {
-            for (qsizetype i = 1; i < edge.size(); ++i)
+            for (qsizetype i = 1; i < edge.size(); ++i) {
                 path.push_back(edge[i]);
+                pathFlags.push_back(flags[i]);
+            }
             return;
         }
         if (path.front() == edge.back()) {
-            for (qsizetype i = edge.size() - 2; i >= 0; --i)
+            for (qsizetype i = edge.size() - 2; i >= 0; --i) {
                 path.prepend(edge[i]);
+                pathFlags.prepend(flags[i]);
+            }
             return;
         }
         // The next edge can begin a separate contour for the same fill.
         contours->push_back({strokeOnly ? 0u : style,
                              strokeOnly ? style : 0u,
                              strokeOnly,
-                             edge});
+                             edge,
+                             flags});
         activeContours.insert(contourKey, contours->size() - 1);
     };
     while (r.remaining() > 0) {
@@ -185,17 +193,17 @@ QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles,
             if (edgeStyles)
                 edgeStyles->push_back(fill1 ? fill1 : fill0);
             if (fill0)
-                addContourPoints(fill0, {edge.back(), edge.front()});
+                addContourPoints(fill0, {edge.back(), edge.front()}, {0, 0});
             if (fill1)
-                addContourPoints(fill1, edge);
+                addContourPoints(fill1, edge, {0, 0});
             if (lineStyle)
-                addContourPoints(lineStyle, edge, true);
+                addContourPoints(lineStyle, edge, {0, 0}, true);
             if (!fill0 && !fill1 && !lineStyle && captureUnstyled)
                 // EndEdges carry no style bits, but they interpolate point-by-
                 // point against the StartEdges edges; the reference keeps that
                 // pairing in one orientation, and a single-fill StartEdges
                 // stream uses fill0, whose contours are stored reversed.
-                addContourPoints(1, QVector<QPointF>{edge.back(), edge.front()});
+                addContourPoints(1, QVector<QPointF>{edge.back(), edge.front()}, {0, 0});
             contourBreak = false;
             continue;
         }
@@ -207,37 +215,38 @@ QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles,
         const auto anchorX = r.sb(n);
         const auto anchorY = r.sb(n);
         const QPointF end = control + QPointF(anchorX, anchorY);
-        // Chord error grows with the square of the per-segment span, so the
-        // subdivision count follows the curve's own extent (authored twips):
-        // about two segments per screen pixel at unit scale keeps morph
-        // contours within anti-aliasing distance of the curve itself.
+        // Keep the curve's control point unflattened in the contour: the
+        // reference lerps CurvedEdge control points and the rasterizer
+        // tessellates the result after the placement matrix, so subdividing
+        // here (in authored twip space) would bow-tie scaled placements.
+        // The flattened stream still evaluates the quadratic so the decoded
+        // edge surface keeps its per-segment style records.
+        point = end;
         const auto span = qMax(qMax(qAbs(end.x() - start.x()), qAbs(control.x() - start.x())),
                                qMax(qAbs(end.y() - start.y()), qAbs(control.y() - start.y())));
         const int curveSegments = qBound(8, int(std::ceil(span / 10.)), 128);
-        QVector<QPointF> edge{start};
-        edge.reserve(curveSegments + 1);
         for (int segment = 1; segment <= curveSegments; ++segment) {
             const auto t = double(segment) / curveSegments;
             const auto inverse = 1. - t;
-            point = inverse * inverse * start + 2. * inverse * t * control + t * t * end;
-            edge.push_back(point);
-            points.push_back(point);
+            const QPointF onCurve = inverse * inverse * start + 2. * inverse * t * control + t * t * end;
+            points.push_back(onCurve);
             if (edgeStyles)
                 edgeStyles->push_back(fill1 ? fill1 : fill0);
         }
+        const QVector<QPointF> edge{start, control, end};
         if (fill0) {
             auto reversed = edge;
             std::reverse(reversed.begin(), reversed.end());
-            addContourPoints(fill0, reversed);
+            addContourPoints(fill0, reversed, {0, 1, 0});
         }
         if (fill1)
-            addContourPoints(fill1, edge);
+            addContourPoints(fill1, edge, {0, 1, 0});
         if (lineStyle)
-            addContourPoints(lineStyle, edge, true);
+            addContourPoints(lineStyle, edge, {0, 1, 0}, true);
         if (!fill0 && !fill1 && !lineStyle && captureUnstyled) {
             auto reversed = edge;
             std::reverse(reversed.begin(), reversed.end());
-            addContourPoints(1, reversed);
+            addContourPoints(1, reversed, {0, 1, 0});
         }
         contourBreak = false;
     }
@@ -276,6 +285,42 @@ QVector<QPointF> recoverMorphEdges(const QByteArray &data, qsizetype start,
         }
     }
     return {};
+}
+/** Evaluate a control-flagged morph contour into a dense polyline: each
+ * control point is replaced by quadratic samples, matching the pen path. */
+QVector<QPointF> flattenMorphContour(const QVector<QPointF> &points,
+                                     const QVector<uint8_t> &curve) {
+    QVector<QPointF> result;
+    if (points.isEmpty())
+        return result;
+    result.reserve(points.size());
+    auto emit = [&result](const QPointF &p) { result.push_back(p); };
+    emit(points.front());
+    QPointF pendingControl;
+    bool hasControl = false;
+    for (qsizetype i = 1; i < points.size(); ++i) {
+        if (i < curve.size() && curve[i]) {
+            pendingControl = points[i];
+            hasControl = true;
+            continue;
+        }
+        if (hasControl) {
+            const auto start = result.back();
+            const auto end = points[i];
+            const auto span = qMax(qMax(qAbs(end.x() - start.x()), qAbs(pendingControl.x() - start.x())),
+                                   qMax(qAbs(end.y() - start.y()), qAbs(pendingControl.y() - start.y())));
+            const int segments = qBound(8, int(std::ceil(span / 10.)), 128);
+            for (int segment = 1; segment <= segments; ++segment) {
+                const auto t = double(segment) / segments;
+                const auto inverse = 1. - t;
+                emit(inverse * inverse * start + 2. * inverse * t * pendingControl + t * t * end);
+            }
+            hasControl = false;
+        } else {
+            emit(points[i]);
+        }
+    }
+    return result;
 }
 QVector<QPointF> resampleMorphPath(const QVector<QPointF> &path, int count, bool closed) {
     if (path.isEmpty() || count <= 0 || path.size() == count)

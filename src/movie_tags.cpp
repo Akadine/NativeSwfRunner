@@ -1517,9 +1517,26 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                             const auto endClosed = endPath.points.size() > 2 &&
                                                    endPath.points.front() ==
                                                        endPath.points.back();
-                            path.start = resampleMorphPath(startPath.points, pointCount,
-                                                           startClosed);
-                            path.end = resampleMorphPath(endPath.points, pointCount, endClosed);
+                            // Pairing follows the reference's edge-to-edge lerp:
+                            // when both contours carry the same control/anchor
+                            // structure, keep the control points so the
+                            // renderer tessellates after the placement matrix.
+                            // Otherwise flatten both and resample the dense
+                            // polylines, the old approximation.
+                            if (startPath.points.size() == endPath.points.size() &&
+                                startPath.curve == endPath.curve) {
+                                path.start = startPath.points;
+                                path.end = endPath.points;
+                                path.startCurve = startPath.curve;
+                                path.endCurve = endPath.curve;
+                            } else {
+                                path.start = resampleMorphPath(flattenMorphContour(
+                                                                   startPath.points, startPath.curve),
+                                                               pointCount, startClosed);
+                                path.end = resampleMorphPath(flattenMorphContour(
+                                                                   endPath.points, endPath.curve),
+                                                               pointCount, endClosed);
+                            }
                             paths.push_back(std::move(path));
                         }
                         if (!paths.isEmpty())
@@ -1531,6 +1548,14 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                                 " endRecords=" + std::to_string(endEdges.size()) +
                                 " startContours=" + std::to_string(startContours.size()) +
                                 " endContours=" + std::to_string(endContours.size()) +
+                                " startContour=" +
+                                    std::to_string(startContours.isEmpty()
+                                                       ? 0
+                                                       : startContours.first().points.size()) +
+                                " endContour=" +
+                                    std::to_string(endContours.isEmpty()
+                                                       ? 0
+                                                       : endContours.first().points.size()) +
                                 " fillPaths=" + std::to_string(morphPaths.value(id).size()) +
                                 (morphPaths.value(id).isEmpty()
                                      ? std::string()

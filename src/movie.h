@@ -224,6 +224,11 @@ struct MorphPath {
     bool endStrokeOnly = false;
     QVector<QPointF> start;
     QVector<QPointF> end;
+    /** Parallel to start/end: nonzero marks a quadratic control point, so
+     * the renderer can tessellate the interpolated curve in device space
+     * after the placement matrix, as the reference rasterizer does. */
+    QVector<uint8_t> startCurve;
+    QVector<uint8_t> endCurve;
 };
 struct Placement {
     uint16_t id = 0;

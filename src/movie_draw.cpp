@@ -14,6 +14,7 @@
 #include <QFontMetricsF>
 #include <QImageReader>
 #include <QFont>
+#include <QPainterPath>
 #include <QPainterPathStroker>
 #include <QLinearGradient>
 #include <QRadialGradient>
@@ -410,13 +411,29 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                         // interpolated morph fill, which is how SnakeMania tints
                         // every cloned body segment with its per-player addend.
                         pathFill = transformedColor(pathFill, colorMul, colorAdd);
-                        QPolygonF contour;
-                        contour.reserve(path.start.size());
+                        QPainterPath contour;
+                        QPointF controlPoint;
+                        bool pendingControl = false;
                         for (int i = 0; i < path.start.size(); ++i) {
                             const auto a = path.start[i];
                             const auto b = path.end[i];
-                            contour << QPointF((a.x() + (b.x() - a.x()) * ratio) / 20.,
-                                               (a.y() + (b.y() - a.y()) * ratio) / 20.);
+                            const QPointF point((a.x() + (b.x() - a.x()) * ratio) / 20.,
+                                                (a.y() + (b.y() - a.y()) * ratio) / 20.);
+                            if (i == 0) {
+                                contour.moveTo(point);
+                                continue;
+                            }
+                            const bool isControl = i < path.startCurve.size() &&
+                                                   path.startCurve[i];
+                            if (isControl) {
+                                controlPoint = point;
+                                pendingControl = true;
+                            } else if (pendingControl) {
+                                contour.quadTo(controlPoint, point);
+                                pendingControl = false;
+                            } else {
+                                contour.lineTo(point);
+                            }
                         }
                         if (mixedStyle) {
                             const auto line = morphLineStyles.value(id);
@@ -441,13 +458,13 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                                     (line.endWidth - line.startWidth) * ratio) / 20.));
                                 p.setBrush(Qt::NoBrush);
                                 p.setPen(pen);
-                                p.drawPolyline(contour);
+                                p.drawPath(contour);
                             }
                             if (fillProgress > 0.) {
                                 pathFill = fadeAlpha(pathFill, fillProgress);
                                 p.setBrush(pathFill);
                                 p.setPen(Qt::NoPen);
-                                p.drawPolygon(contour);
+                                p.drawPath(contour);
                             }
                             continue;
                         }
@@ -464,7 +481,7 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                                 (style.endWidth - style.startWidth) * ratio) / 20.));
                             p.setBrush(Qt::NoBrush);
                             p.setPen(pen);
-                            p.drawPolyline(contour);
+                            p.drawPath(contour);
                             continue;
                         }
                         if (morphBitmapPalettes.contains(id) &&
@@ -500,11 +517,11 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                             pen.setWidthF(std::max(.25, (style.startWidth +
                                           (style.endWidth - style.startWidth) * ratio) / 20.));
                             p.setPen(pen);
-                            p.drawPolyline(contour);
+                            p.drawPath(contour);
                         } else {
                             p.setPen(Qt::NoPen);
                         }
-                        p.drawPolygon(contour);
+                        p.drawPath(contour);
                     }
                 } else {
                     // Raw morph edge streams contain move/style records as well

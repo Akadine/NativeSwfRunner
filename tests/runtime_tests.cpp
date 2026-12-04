@@ -7879,7 +7879,9 @@ int main(int argc, char **argv) {
                   tintedMorphFrame.pixelColor(100, 250) == QColor(0, 0, 0) &&
                   tintedMorphFrame.pixelColor(250, 250) == QColor(153, 0, 0) &&
                   tintedMorphFrame.pixelColor(400, 225) == QColor(153, 0, 0) &&
-                  tintedMorphFrame.pixelColor(400, 262) == QColor(153, 0, 0),
+                  tintedMorphFrame.pixelColor(400, 262) == QColor(153, 0, 0) &&
+                  tintedMorphFrame.pixelColor(385, 266) == QColor(153, 0, 0) &&
+                  tintedMorphFrame.pixelColor(375, 267) == QColor(153, 0, 0),
               "The tinted morph placement did not paint with the placement color transform, "
               "or the mid-ratio placement collapsed its unstyled EndEdges contour against the "
               "reversed StartEdges fill0 contour");
@@ -7948,11 +7950,13 @@ int main(int argc, char **argv) {
         const auto curvedMorphStart = curvedMorphPaths.isEmpty()
                                           ? QVector<QPointF>{}
                                           : curvedMorphPaths.front().start;
+        const auto curvedMorphEdges = s.movie->morphEdges.value(29);
         check(curvedMorphPaths.size() == 1 &&
-                  curvedMorphStart.size() >= 10 &&
-                  curvedMorphStart[1].x() >= 0.1 &&
-                  curvedMorphStart[1].y() > 0. &&
-                  curvedMorphStart[1].x() > curvedMorphStart[1].y() * 8. &&
+                  curvedMorphEdges.first.size() >= 10 &&
+                  curvedMorphEdges.first[1].x() >= 0.1 &&
+                  curvedMorphEdges.first[1].y() > 0. &&
+                  curvedMorphEdges.first[1].x() > curvedMorphEdges.first[1].y() * 8. &&
+                  curvedMorphStart.size() >= 3 &&
                   s.movie->morphPaths.value(29).front().start.size() ==
                       s.movie->morphPaths.value(29).front().end.size() &&
                   s.movie->morphFillPalettes.value(29).first.size() == 1 &&
