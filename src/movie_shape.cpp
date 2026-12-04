@@ -191,7 +191,11 @@ QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles,
             if (lineStyle)
                 addContourPoints(lineStyle, edge, true);
             if (!fill0 && !fill1 && !lineStyle && captureUnstyled)
-                addContourPoints(1, edge);
+                // EndEdges carry no style bits, but they interpolate point-by-
+                // point against the StartEdges edges; the reference keeps that
+                // pairing in one orientation, and a single-fill StartEdges
+                // stream uses fill0, whose contours are stored reversed.
+                addContourPoints(1, QVector<QPointF>{edge.back(), edge.front()});
             contourBreak = false;
             continue;
         }
@@ -230,8 +234,11 @@ QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles,
             addContourPoints(fill1, edge);
         if (lineStyle)
             addContourPoints(lineStyle, edge, true);
-        if (!fill0 && !fill1 && !lineStyle && captureUnstyled)
-            addContourPoints(1, edge);
+        if (!fill0 && !fill1 && !lineStyle && captureUnstyled) {
+            auto reversed = edge;
+            std::reverse(reversed.begin(), reversed.end());
+            addContourPoints(1, reversed);
+        }
         contourBreak = false;
     }
     r.align();

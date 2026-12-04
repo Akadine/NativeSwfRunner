@@ -2830,6 +2830,17 @@ sb_tinted = (tag(46, sb_payload) +
                                              multipliers=(256, 256, 256, 256),
                                              addends=(153, 0, 0, 0), alpha=True),
                                          ratio=0) +
+             # Mid-morph placement: SnakeMania paints these id=28/29 segments at
+             # ratio ~0x2AAA, and the EndEdges stream of this payload has no
+             # style bits, so the fill contour must keep the StartEdges fill0
+             # orientation while the two edge sets interpolate point-by-point.
+             swf_builder.addPlaceObject2(depth=3, character_id=28,
+                                         transform=swf_builder.matrix(scale_x=8 << 16, scale_y=8 << 16,
+                                                                      x=8000, y=5000),
+                                         color_transform=swf_builder.color_transform(
+                                             multipliers=(256, 256, 256, 256),
+                                             addends=(153, 0, 0, 0), alpha=True),
+                                         ratio=0x2AAA) +
              swf_builder.addShowFrame())
 (out/'morph-color-transform-swf3-demo.swf').write_bytes(swf(movie(sb_tinted)))
 line_to_fill_points = [(0, 0), (800, 0), (800, 800), (0, 800), (0, 0)]

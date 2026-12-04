@@ -7877,8 +7877,12 @@ int main(int argc, char **argv) {
         const auto tintedMorphFrame = s.renderFrame({650, 550});
         check(s.playable && !s.movie->morphPaths.value(28).isEmpty() &&
                   tintedMorphFrame.pixelColor(100, 250) == QColor(0, 0, 0) &&
-                  tintedMorphFrame.pixelColor(250, 250) == QColor(153, 0, 0),
-              "The tinted morph placement did not paint with the placement color transform");
+                  tintedMorphFrame.pixelColor(250, 250) == QColor(153, 0, 0) &&
+                  tintedMorphFrame.pixelColor(400, 225) == QColor(153, 0, 0) &&
+                  tintedMorphFrame.pixelColor(400, 262) == QColor(153, 0, 0),
+              "The tinted morph placement did not paint with the placement color transform, "
+              "or the mid-ratio placement collapsed its unstyled EndEdges contour against the "
+              "reversed StartEdges fill0 contour");
         check(s.movie->morphEdges.value(28).first.size() ==
                   s.movie->morphEdges.value(28).second.size() &&
                   s.movie->morphEdges.value(28).first.size() >= 40,
