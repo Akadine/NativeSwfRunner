@@ -9782,6 +9782,25 @@ int main(int argc, char **argv) {
                   s.movie->timeline.frames[1].value(3).matrix.dx() == 250 &&
                   s.movie->timeline.frames[1].value(3).matrix.dy() == 100,
               "PlaceObject2 Replace without HasMatrix inherits the standing child's transform and a Replace at an empty depth emits nothing");
+        s.open(dir + "/avm1-define-text-glyph-ink-demo.swf");
+        // The reference's software surface rasterizes AVM1 fills with pixel-center
+        // sampling only: SwBackend::paintPrepared tests (px + 0.5, py + 0.5) and no
+        // subsample grid (../RuffleTrace/core/examples/swBackendRenderer.rs:498-505),
+        // and the stage quality's anti-aliasing setting has no effect there
+        // (../RuffleTrace/render/src/quality.rs:6-10). The fixture's DefineText of two
+        // rectangle glyphs therefore lands its fractional right edge at 19.53125 px and
+        // its bottom edge at 30.859375 px WITHOUT any blended edge pixels: the reference
+        // worker paints pure runs (white x0..19 and x50..69 on black, verified by the
+        // sp16 duel's scanline read), while an anti-aliased fill thins the runs and
+        // paints coverage grays -- SnakeMania's title line showed exactly this fringe.
+        check(s.playable && s.movie->render(0, {650, 550}).pixelColor(19, 15) == QColor(255, 255, 255) &&
+                  s.movie->render(0, {650, 550}).pixelColor(20, 15) == QColor(0, 0, 0) &&
+                  s.movie->render(0, {650, 550}).pixelColor(10, 30) == QColor(255, 255, 255) &&
+                  s.movie->render(0, {650, 550}).pixelColor(10, 31) == QColor(0, 0, 0) &&
+                  s.movie->render(0, {650, 550}).pixelColor(50, 15) == QColor(255, 255, 255) &&
+                  s.movie->render(0, {650, 550}).pixelColor(69, 15) == QColor(255, 255, 255) &&
+                  s.movie->render(0, {650, 550}).pixelColor(70, 15) == QColor(0, 0, 0),
+              "DefineText glyph fills must use binary pixel-center coverage to the authored advances");
         s.open(dir + "/invalid-remove-demo.swf");
         check(s.playable && !s.movie->render(0, {650, 550}).isNull(),
               "Empty remove-depth demo was not handled safely");

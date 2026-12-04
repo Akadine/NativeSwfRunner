@@ -3995,6 +3995,39 @@ legacy_text = (u16(61) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([8, 8]) +
 legacy_tags = (legacy_font + legacy_info + tag(11, legacy_text) +
                tag(26, bytes([6]) + u16(1) + u16(61) + matrix(2000, 2000)))
 (out/'embedded-font-legacy-demo.swf').write_bytes(swf(movie(legacy_tags + tag(1))))
+# DefineText glyph coverage rung: the reference software surface rasterizes AVM1
+# shape/text fills with pixel-center sampling only -- SwBackend::paintPrepared tests
+# (px + 0.5, py + 0.5) and nothing else (../RuffleTrace/core/examples/swBackendRenderer.rs:498-505),
+# and StageQuality's anti-aliasing flag has no effect (../RuffleTrace/render/src/quality.rs:6-10).
+# Two legacy DefineFont (tag 10) rectangle glyphs at font height 800 twips put their
+# right/bottom edges INSIDE pixels: width 500 em * (800 / 1024) / 20 = 19.53125 px,
+# height 790 em * (800 / 1024) / 20 = 30.859375 px, and a 1000 twips advance lands the
+# second rectangle at x = 50 px. Pixel-center coverage then keeps columns 0..19 and
+# rows 0..30 for the first glyph plus columns 50..69 for the second, with no partial
+# edge pixels anywhere; an anti-aliased fill instead paints those edge columns in
+# blended colors, which is what SnakeMania's title line showed in the sp14 duel.
+ink_glyph_bits = Bits(); ink_glyph_bits.put(1, 4); ink_glyph_bits.put(0, 4)
+ink_glyph_bits.put(0, 1); ink_glyph_bits.put(5, 5)
+ink_glyph_bits.put(1, 5); ink_glyph_bits.put(0, 1); ink_glyph_bits.put(0, 1); ink_glyph_bits.put(1, 1)
+for dx, dy in ((500, 0), (0, 790), (-500, 0)):
+    ink_glyph_bits.put(1, 1); ink_glyph_bits.put(1, 1); ink_glyph_bits.put(9, 4)
+    ink_glyph_bits.put(1, 1); ink_glyph_bits.put(dx, 11); ink_glyph_bits.put(dy, 11)
+ink_glyph_bits.put(0, 1); ink_glyph_bits.put(0, 5)
+ink_glyph = ink_glyph_bits.data()
+# DefineFont v1 keeps the glyph streams inline: the first table entry doubles as the
+# glyph count (read_define_font_1: numGlyphs = u16 / 2, ../RuffleTrace/swf/src/read.rs:969-985),
+# and the one skipped table entry must still consume glyph zero's byte length so both
+# readers agree where the second glyph starts.
+ink_font = tag(10, u16(60) + u16(2) + ink_glyph)
+ink_info = tag(13, u16(60) + bytes([3]) + b'Ink' + bytes([0, 65]))
+ink_text_bits = Bits(); ink_text_bits.put(0, 4); ink_text_bits.put(1000, 12)
+ink_text_bits.put(0, 4); ink_text_bits.put(0, 12)
+ink_text = (u16(61) + rect(0, 1600, 0, 900) + matrix(0, 0) + bytes([4, 12]) +
+            bytes([0x0C]) + u16(60) + bytes([255, 255, 255]) + u16(800) + bytes([2]) +
+            ink_text_bits.data() + bytes([0]))
+ink_tags = (tag(9, bytes([0, 0, 0])) + ink_font + ink_info + tag(11, ink_text) +
+            tag(26, bytes([6]) + u16(1) + u16(61) + matrix(0, 0)) + tag(1) + tag(1))
+(out/'avm1-define-text-glyph-ink-demo.swf').write_bytes(swf(movie(ink_tags, frames=2)))
 font_info2_tags = (legacy_font +
                    tag(62, u16(60) + bytes([8]) + font_name + bytes([1, 1]) + u16(65)) +
                    tag(1))

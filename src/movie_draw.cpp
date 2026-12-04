@@ -909,7 +909,16 @@ QImage Movie::render(uint64_t tick, QSize size, int asset,
     image.fill(transparentBackground ? QColor(Qt::transparent)
                                      : asset < 0 ? QColor(Qt::black) : QColor("#151d2c"));
     QPainter p(&image);
-    p.setRenderHint(QPainter::Antialiasing);
+    // The reference's software surface never anti-aliases AVM1 fills: SwBackend's
+    // write loop samples exactly one point per pixel, the center (px + 0.5, py + 0.5),
+    // and the stage quality's anti-aliasing flag has no effect on that surface
+    // (../RuffleTrace/core/examples/swBackendRenderer.rs:498-505,
+    // ../RuffleTrace/render/src/quality.rs:6-10). Qt's Antialiasing hint instead
+    // integrates coverage per pixel, which paints the fractional part of every
+    // diagonal or off-grid edge as a blended gray (proven by avm1-define-text-glyph-ink-demo:
+    // the reference's glyph edges land on the pixel-center grid with no partials).
+    // Turn the hint off so fills keep the same binary inside-or-outside decision.
+    p.setRenderHint(QPainter::Antialiasing, false);
     p.setRenderHint(QPainter::SmoothPixmapTransform);
     QRectF bounds(swf.x, swf.y, swf.width, swf.height);
     if (asset >= 0) {
