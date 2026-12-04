@@ -100,6 +100,13 @@ class Session {
     QString pressedClipActionKey;
     PauseReason pauseReason = PauseReason::Startup;
     bool avm1TraceOpcodesRuntime = false;
+    // Mirrors the reference's runtime `display_place_enable()` gate
+    // (../RuffleTrace/core/src/logger.rs:146, read by `display_place_active()` at
+    // :137 which also answers the `RUFFLE_TRACE_DISPLAY` env): a probe's
+    // `{"command":"trace","what":"display"}` turns per-placement place/modify and
+    // remove records on for the rest of the run, so duel logs can intersect the
+    // display-list mutation lines the two engines made.
+    bool avm1TraceDisplayRuntime = false;
     // Stable capability label used by the launcher, worker protocol, and
     // external corpus scanner. It distinguishes a usable runtime from a
     // renderable timeline that cannot execute gameplay.

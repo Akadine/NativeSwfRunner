@@ -449,6 +449,59 @@ inline void logTimelineUnplacedBinding(unsigned &emitted, const QString &clipPat
         " frame=" + std::to_string(frameIndex + 1) + " instance=" + instanceKey.toStdString() +
         " name=" + name.toStdString() + " id=" + std::to_string(id));
 }
+/**
+ * @brief Emit the reference's `display_place` records for one timeline placement pass.
+ *
+ * Mirrors the reference worker-visible trace lines: `movie_clip.rs:4497` prints a
+ * raw-tag record (`clip_id` `frame` `depth` `action` `name` `visible` `matrix`
+ * `ratio`) before it dispatches the tag, and `:4513` adds a `placed_id` record for
+ * Place/Replace actions; the port folds both into one scope so a duel probe can
+ * grep the placement set of a clip per frame. NSR applies a frame's merged
+ * placement map instead of re-reading the tag stream, so a first placement reads
+ * as `action=Place` and a re-bind of the standing instance as `action=Modify`.
+ */
+inline void logAvm1DisplayPlace(bool traced, unsigned &emitted, uint16_t clipId,
+                                const QString &clipPath, uint64_t frameIndex, int depth,
+                                const Placement &placement, bool rebind)
+{
+    if (!traced || emitted >= kTraceBindingRecords)
+        return;
+    ++emitted;
+    Logger::global().scoped("avm1.display").debug(
+        "place clip_id=" + std::to_string(clipId) + " clip_path=" + clipPath.toStdString() +
+        " frame=" + std::to_string(frameIndex + 1) + " depth=" + std::to_string(depth) +
+        " action=" + (rebind ? "Modify" : "Place") + " name=\"" +
+        placement.instanceName.toStdString() + "\" visible=" +
+        (placement.visible ? "true" : "false") + " matrix=" +
+        timelineMatrixText(placement.matrix) + " ratio=" +
+        (placement.morphRatio
+             ? QString::number(placement.morphRatio.value(), 'f', 4).toStdString()
+             : std::string("-")));
+    Logger::global().scoped("avm1.display").debug(
+        "place clip_id=" + std::to_string(clipId) + " clip_path=" + clipPath.toStdString() +
+        " frame=" + std::to_string(frameIndex + 1) + " depth=" + std::to_string(depth) +
+        " placed_id=" + std::to_string(placement.id) + " name=\"" +
+        placement.instanceName.toStdString() + "\"");
+}
+/** @brief Emit the reference's remove records: `movie_clip.rs:4558/4570` prints the depth a
+ * RemoveObject addressed, then the path/id/name of the instance it took off the list. */
+inline void logAvm1DisplayRemove(bool traced, unsigned &emitted, const QString &clipPath,
+                                 uint16_t clipId, uint64_t frameIndex, int depth,
+                                 const QString &removedPath, uint16_t removedId,
+                                 const QString &removedName)
+{
+    if (!traced || emitted >= kTraceBindingRecords)
+        return;
+    ++emitted;
+    Logger::global().scoped("avm1.display").debug(
+        "remove clip_path=" + clipPath.toStdString() + " clip_id=" + std::to_string(clipId) +
+        " frame=" + std::to_string(frameIndex + 1) + " remove_depth=" + std::to_string(depth));
+    Logger::global().scoped("avm1.display").debug(
+        "remove clip_path=" + clipPath.toStdString() + " clip_id=" + std::to_string(clipId) +
+        " frame=" + std::to_string(frameIndex + 1) + " remove_depth=" + std::to_string(depth) +
+        " removed_path=" + removedPath.toStdString() + " removed_id=" + std::to_string(removedId) +
+        " removed_name=\"" + removedName.toStdString() + "\"");
+}
 inline SoundEvent timelineSoundEvent(const TimelineSoundCue &cue) {
     SoundEvent event;
     event.action = cue.info.syncStop ? QStringLiteral("stop") : QStringLiteral("start");

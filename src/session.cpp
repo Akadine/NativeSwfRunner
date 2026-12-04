@@ -1988,6 +1988,16 @@ static void unplaceTimelineSubtree(const AvmObjectPtr &node) {
     }
 }
 
+// Depth of an instance key's own segment (`depth:name#depth` or `@depth`), matching the
+// split `timelineDepthRemovedOnFrame` reads.
+static int instanceKeyDepth(const QString &instanceKey)
+{
+    const auto slash = instanceKey.lastIndexOf('/');
+    const auto segment = slash >= 0 ? instanceKey.mid(slash + 1) : instanceKey;
+    const auto colon = segment.indexOf(':');
+    return colon > 0 ? segment.left(colon).toInt() : -1;
+}
+
 /**
  * @brief Take an authored RemoveObject/RemoveObject2 subtree off the display list and
  * remember that its root was explicitly removed.
@@ -1998,9 +2008,25 @@ static void unplaceTimelineSubtree(const AvmObjectPtr &node) {
  * a seeked frame without ever being removed stays on the old rule: button-driven
  * navigation does not run descendant frame entries (the room-manager nav fixture).
  */
-static void unplaceRemovedTimelineSubtree(const AvmObjectPtr &node) {
-    if (node)
-        node->set(QStringLiteral("__timelineRemovedByTag"), true);
+static void unplaceRemovedTimelineSubtree(const AvmObjectPtr &node, bool traced,
+                                          unsigned &displayRecords,
+                                          const QString &clipPath, uint16_t clipId,
+                                          uint64_t frameIndex, const QString &instanceKey) {
+    if (!node)
+        return;
+    // The ported reference remove records (movie_clip.rs:4558 prints the addressed
+    // depth, :4570 the instance it took off the list, path/id/name included).
+    logAvm1DisplayRemove(traced, displayRecords, clipPath, clipId, frameIndex,
+                         instanceKeyDepth(instanceKey),
+                         avmString(node->get("__timelineTargetPath")),
+                         uint16_t(std::clamp(avmNumber(node->get("characterId")), 0., 65535.)),
+                         [&node] {
+                             const auto name = avmString(node->get("__timelineInstanceName"));
+                             return name.isEmpty()
+                                        ? avmString(node->get("__timelineInstanceHandle"))
+                                        : name;
+                         }());
+    node->set(QStringLiteral("__timelineRemovedByTag"), true);
     unplaceTimelineSubtree(node);
 }
 
@@ -2253,6 +2279,11 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
     // Budget shared by every clip visited in one refresh so a traced route
     // cannot flood the log with per-frame binding records.
     unsigned bindingRecords = 0;
+    // The ported reference `display_place` gate (logger.rs:137 also answers the
+    // env, and the probe's `trace = display on` verb sets the runtime flag).
+    unsigned displayRecords = 0;
+    const auto displayTraced = avm1TraceDisplayRuntime ||
+                               qEnvironmentVariableIsSet("NSR_TRACE_AVM1_DISPLAY");
     // The reference numbers an unnamed instance when it is ADDED, and a clip's frame
     // children are added DURING that clip's instantiation, so the add order is depth-first:
     // leo56's container places sprite 64 at depth 73 and sprite 64's own timeline places
@@ -2463,7 +2494,10 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                                    avmNumber(child->get("characterId")), 0., 65535.)));
                     if (timelineDepthRemovedOnFrame(parentTimeline, parentFrameIndex,
                                                     avmString(child->get("__timelineInstanceKey"))))
-                        unplaceRemovedTimelineSubtree(child);
+                        unplaceRemovedTimelineSubtree(
+                            child, displayTraced, displayRecords, parentPath, parentOwner,
+                            parentFrameIndex,
+                            avmString(child->get("__timelineInstanceKey")));
                     else
                         unplaceTimelineNode(child);
                     child->set("__timelineLastSoundFrame", -1.);
@@ -2662,7 +2696,9 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                            avmString(child->get("__timelineInstanceName")), id);
                 if (child->contains("__timelineOwner")) {
                     if (timelineDepthRemovedOnFrame(parentTimeline, parentFrameIndex, wantedKey))
-                        unplaceRemovedTimelineSubtree(child);
+                        unplaceRemovedTimelineSubtree(
+                            child, displayTraced, displayRecords, parentPath, parentOwner,
+                            parentFrameIndex, wantedKey);
                     else
                         unplaceTimelineNode(child);
                     child->set("__timelineLastSoundFrame", -1.);
@@ -2781,6 +2817,9 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     }
                     logTimelinePlacementBinding(bindingRecords, parentPath, parentOwner,
                                                 parentFrameIndex, placementDepth, placement);
+                    logAvm1DisplayPlace(displayTraced, displayRecords, parentOwner, parentPath,
+                                        parentFrameIndex, placementDepth, placement,
+                                        wasPlaced);
                     if (!wasPlaced)
                         child->set("__avm1ClipExecutionSequence",
                                    double(++avm1ClipExecutionSequence));
@@ -3128,7 +3167,9 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     // its parent left the stage (leo56's `b` removed at instance1 frame 40 left
                     // `b#1.@1` reporting for hundreds of ticks).
                     if (timelineDepthRemovedOnFrame(parentTimeline, parentFrameIndex, wantedKey))
-                        unplaceRemovedTimelineSubtree(child);
+                        unplaceRemovedTimelineSubtree(
+                            child, displayTraced, displayRecords, parentPath, parentOwner,
+                            parentFrameIndex, wantedKey);
                     else
                         unplaceTimelineNode(child);
                     child->set("__timelineLastSoundFrame", -1.);

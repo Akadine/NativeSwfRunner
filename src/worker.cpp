@@ -287,6 +287,12 @@ int runWorker(int argc, char **argv, bool compileNative) {
                 const bool on = command["on"].toBool(true);
                 if (what == "opcodes" || what == "avm1")
                     session.avm1TraceOpcodesRuntime = on;
+                else if (what == "display")
+                    // The reference worker's `display` branch
+                    // (../RuffleTrace/core/examples/avm1_debug_worker.rs:542) turns
+                    // `logger::display_place_enable()` on; an off step stays a no-op
+                    // there too, and its log records the gate has no off verb.
+                    session.avm1TraceDisplayRuntime = on;
                 reply(out, {{"type","traced"},{"what",what},{"on",on}});
                 continue;
             }
