@@ -7881,10 +7881,13 @@ int main(int argc, char **argv) {
                   tintedMorphFrame.pixelColor(400, 225) == QColor(153, 0, 0) &&
                   tintedMorphFrame.pixelColor(400, 262) == QColor(153, 0, 0) &&
                   tintedMorphFrame.pixelColor(385, 266) == QColor(153, 0, 0) &&
-                  tintedMorphFrame.pixelColor(375, 267) == QColor(153, 0, 0),
+                  tintedMorphFrame.pixelColor(375, 267) == QColor(153, 0, 0) &&
+                  tintedMorphFrame.pixelColor(356, 247) == QColor(153, 0, 0) &&
+                  tintedMorphFrame.pixelColor(443, 247) == QColor(153, 0, 0),
               "The tinted morph placement did not paint with the placement color transform, "
               "or the mid-ratio placement collapsed its unstyled EndEdges contour against the "
-              "reversed StartEdges fill0 contour");
+              "reversed StartEdges fill0 contour, or the zero-width morph line style was not "
+              "floored to the 1-pixel hairline the reference strokes the outline with");
         check(s.movie->morphEdges.value(28).first.size() ==
                   s.movie->morphEdges.value(28).second.size() &&
                   s.movie->morphEdges.value(28).first.size() >= 40,

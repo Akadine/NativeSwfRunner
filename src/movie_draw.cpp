@@ -514,8 +514,21 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                                             mix(style.startColor.green(), style.endColor.green()),
                                             mix(style.startColor.blue(), style.endColor.blue()),
                                             mix(style.startColor.alpha(), style.endColor.alpha())), colorMul, colorAdd));
-                            pen.setWidthF(std::max(.25, (style.startWidth +
+                            pen.setWidthF(std::max(1., (style.startWidth +
                                           (style.endWidth - style.startWidth) * ratio) / 20.));
+                            // The reference's software backend folds the morph's
+                            // stroke tessellation into the fill draw (its mesh
+                            // trace reports draws=1), floored at 1 pixel of SHAPE
+                            // space because the mesh is built with scale 1.0
+                            // (render/src/tessellator.rs:179-186
+                            // `min_screen_width = 1.0 / scale`) and the placement
+                            // matrix is applied when painting. So an invisible
+                            // line style still fattens the silhouette by half a
+                            // shape pixel on every side, in the FILL's own color
+                            // (SnakeMania's id=28/29 body segments and the
+                            // fixture's 8x placement: +4 device px per side).
+                            if (pen.color().alpha() == 0)
+                                pen.setColor(pathFill);
                             p.setPen(pen);
                             p.drawPath(contour);
                         } else {
