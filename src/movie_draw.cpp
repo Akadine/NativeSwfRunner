@@ -518,6 +518,7 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                                             mix(style.startColor.alpha(), style.endColor.alpha())), colorMul, colorAdd));
                             pen.setWidthF(std::max(.25, (style.startWidth +
                                 (style.endWidth - style.startWidth) * ratio) / 20.));
+                            floorPenToOneDevicePixel(p, pen);
                             p.setBrush(Qt::NoBrush);
                             p.setPen(pen);
                             p.drawPath(contour);

@@ -72,7 +72,8 @@ QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles,
                                         int version,
                                         QVector<MorphContour> *contours,
                                         bool captureUnstyled,
-                                        bool *terminated) {
+                                        bool *terminated,
+                                        bool unstyledForward) {
     QVector<QPointF> points;
     QVector<uint32_t> *edgeStyles = styles;
     uint32_t fill0 = 0, fill1 = 0;
@@ -202,8 +203,14 @@ QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles,
                 // EndEdges carry no style bits, but they interpolate point-by-
                 // point against the StartEdges edges; the reference keeps that
                 // pairing in one orientation, and a single-fill StartEdges
-                // stream uses fill0, whose contours are stored reversed.
-                addContourPoints(1, QVector<QPointF>{edge.back(), edge.front()}, {0, 0});
+                // stream uses fill0, whose contours are stored reversed. A
+                // stroke-only StartEdges stream (SnakeMania's eye) stores its
+                // contour forward and stays a LINE style, so `unstyledForward`
+                // mirrors that orientation and style kind.
+                addContourPoints(1, unstyledForward
+                                     ? edge
+                                     : QVector<QPointF>{edge.back(), edge.front()},
+                                 {0, 0}, unstyledForward);
             contourBreak = false;
             continue;
         }
@@ -244,9 +251,10 @@ QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles,
         if (lineStyle)
             addContourPoints(lineStyle, edge, {0, 1, 0}, true);
         if (!fill0 && !fill1 && !lineStyle && captureUnstyled) {
-            auto reversed = edge;
-            std::reverse(reversed.begin(), reversed.end());
-            addContourPoints(1, reversed, {0, 1, 0});
+            auto unstyled = edge;
+            if (!unstyledForward)
+                std::reverse(unstyled.begin(), unstyled.end());
+            addContourPoints(1, unstyled, {0, 1, 0}, unstyledForward);
         }
         contourBreak = false;
     }

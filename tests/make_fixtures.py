@@ -3059,6 +3059,29 @@ morph2_line4_tags = (swf_builder.addSetBackgroundColor(10, 20, 30) +
                      swf_builder.addShowFrame())
 (out/'morph2-line-style-swf4-demo.swf').write_bytes(
     swf(movie(morph2_line4_tags), version=4))
+# SnakeMania draws its snake's eye as morph id=5: tag 46 DefineMorphShape in a SWFv4 movie with
+# an EMPTY fill table (`fills=0` on both sides) and one 1-twip white LINE style on each side
+# (dumpshape on the game: `line 0 LineStyle { width: Twips(1), ... Color(0xffffffff) }`).
+# StartEdges opens with MOVE_TO|LINE_STYLE selecting the line only (`fill0=None fill1=None
+# line=Some(1)`) and EndEdges is a bare move, so the ONLY paint is the lerped contour stroked
+# at a 1-twip width: at the game's small placement scale the reference floors that to one
+# DEVICE pixel (`tessellator.rs width.max(1.0/scale)`), and the placement's multiply color
+# transform tints the white line red exactly like the game's eye.
+eye_morph4_tags = (swf_builder.addDefineMorphShape(
+                       5, [(-50, -25), (50, -25), (50, 25), (-50, 25), (-50, -25)],
+                       [(-4800, -2400), (4801, -2400), (4801, 2400), (-4800, 2400), (-4800, -2400)],
+                       None, None,
+                       line_styles=((1, 1, (255, 255, 255, 255), (255, 255, 255, 255)),),
+                       line_select=True, shape2=False) +
+                   swf_builder.addPlaceObject2(
+                       depth=1, character_id=5, ratio=32768,
+                       transform=swf_builder.matrix(scale_x=1 << 15, scale_y=1 << 15,
+                                                    x=6000, y=4000),
+                       color_transform=swf_builder.color_transform(
+                           multipliers=(153, 0, 0, 256), addends=(0, 0, 0, 0), alpha=True)) +
+                   swf_builder.addShowFrame())
+(out/'morph-eye-hairline-swf4-demo.swf').write_bytes(
+    swf(movie(eye_morph4_tags), version=4))
 multi_fill_styles = bytes([2] +
                           [0, 255, 0, 0, 255, 255, 0, 0, 255] +
                           [0, 0, 0, 255, 255, 0, 0, 255, 255])

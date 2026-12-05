@@ -534,10 +534,13 @@ def addDoInitAction(sprite_id, action_bytes):
 
 
 def addDefineMorphShape(character_id, start_points, end_points, start_color,
-                       end_color, line_styles=None, gradients=None, shape2=True):
+                       end_color, line_styles=None, gradients=None, shape2=True,
+                       line_select=False):
     """Encode DefineMorphShape; gradient descriptors replace the solid fill (colors are then ignored)."""
     if not isinstance(shape2, bool):
         raise SWFBuildError(f"DefineMorphShape.shape2={shape2!r} is not boolean. Fix: pass True for tag 84 or False for tag 46.")
+    if not isinstance(line_select, bool):
+        raise SWFBuildError(f"DefineMorphShape.line_select={line_select!r} is not boolean. Fix: pass True or False.")
     start_points = list(start_points)
     end_points = list(end_points)
     if len(start_points) != len(end_points):
@@ -549,15 +552,28 @@ def addDefineMorphShape(character_id, start_points, end_points, start_color,
     if len(line_styles) > (0xffff if shape2 else 254):
         limit = "65535" if shape2 else "254"
         raise SWFBuildError(f"DefineMorphShape.line_styles has {len(line_styles)} styles. Fix: use at most {limit} line styles for this grammar.")
+    if line_select and not line_styles:
+        raise SWFBuildError("DefineMorphShape.line_select requires at least one line style. Fix: provide a line-style descriptor.")
+    if gradients is not None:
+        try:
+            gradients = list(gradients)
+        except (TypeError, ValueError) as exc:
+            raise SWFBuildError("DefineMorphShape.gradients must be a sequence. Fix: pass gradient descriptor tuples.") from exc
+    fill_count = len(gradients) if gradients is not None else (0 if start_color is None and end_color is None else 1)
+    fill_bits = fill_count.bit_length()
+    line_bits = len(line_styles).bit_length()
     if not start_points:
         raise ValueError("Morph point lists must contain at least one point")
 
     def edge_stream(points, styled):
-        fields = [(1 if styled else 0, 4), (0, 4)]
+        fields = [((1 if fill_count else 0) if styled else 0, 4),
+                  (line_bits if styled and line_select else 0, 4)]
         x0, y0 = points[0]
         if styled:
             n = max(_signed_bits(x0), _signed_bits(y0))
-            fields += [(0, 1), (3, 5), (n, 5), (x0, n), (y0, n), (1, 1)]
+            style_flags = 9 if line_select else 3
+            style_width = line_bits if line_select else fill_bits
+            fields += [(0, 1), (style_flags, 5), (n, 5), (x0, n), (y0, n), (1, style_width)]
         px, py = x0, y0
         for x, y in points[1:]:
             dx, dy = x - px, y - py
@@ -575,12 +591,11 @@ def addDefineMorphShape(character_id, start_points, end_points, start_color,
     start_edges = edge_stream(start_points, True)
     end_edges = edge_stream(end_points, False)
     if gradients is None:
-        styles = b"\x01\x00" + bytes(start_color) + bytes(end_color)
+        if fill_count:
+            styles = b"\x01\x00" + bytes(start_color) + bytes(end_color)
+        else:
+            styles = b"\x00"
     else:
-        try:
-            gradients = list(gradients)
-        except (TypeError, ValueError) as exc:
-            raise SWFBuildError("DefineMorphShape.gradients must be a sequence. Fix: pass gradient descriptor tuples.") from exc
         if not 1 <= len(gradients) <= 255:
             raise SWFBuildError("DefineMorphShape.gradients must contain 1..255 styles. Fix: provide at least one gradient descriptor.")
         style_data = bytearray()

@@ -7930,6 +7930,24 @@ int main(int argc, char **argv) {
                   swf4LineFrame.pixelColor(325, 275) == QColor(34, 43, 52),
               "The SWFv4 tag-46 morph line-style record was misdecoded, or its unselected "
               "line style was painted where the reference paints only the fill");
+        s.open(dir + "/morph-eye-hairline-swf4-demo.swf");
+        const auto eyeHairlineFrame = s.movie->render(0, {650, 550});
+        check(s.movie->morphLineStyles.value(5).startColor == QColor(255, 255, 255, 255) &&
+                  // SnakeMania draws its snake's eye as morph id=5: tag 46 DefineMorphShape in a
+                  // SWFv4 movie with an EMPTY fill table (`dumpshape: fills=0`) and one 1-twip
+                  // white line style; the StartEdges StyleChange SELECTS the line only
+                  // (`fill0=None line=Some(1)`), so the ONLY paint is the lerped contour stroked
+                  // at one DEVICE pixel (`tessellator.rs:352 width.max(1.0/scale)`) tinted by the
+                  // placement's multiply color transform (153,0,0): the 1-twip white line lerps to
+                  // white, truncates through `morph_shape.rs:408 lerp_color`, and 255*153/256
+                  // floors to 152. The ring spans x=299..420, y=199..260 device pixels.
+                  eyeHairlineFrame.pixelColor(360, 199) == QColor(152, 0, 0) &&
+                  eyeHairlineFrame.pixelColor(299, 230) == QColor(152, 0, 0) &&
+                  eyeHairlineFrame.pixelColor(420, 230) == QColor(152, 0, 0) &&
+                  eyeHairlineFrame.pixelColor(360, 260) == QColor(152, 0, 0) &&
+                  eyeHairlineFrame.pixelColor(360, 230) == QColor(255, 255, 255),
+              "The line-selecting tag-46 morph edge stream was not stroked as the reference "
+              "strokes its 1-twip tinted hairline contour");
         s.open(dir + "/morph-gradient-fill-swf4-demo.swf");
         const auto swf4GradientFrame = s.movie->render(0, {650, 550});
         check(s.movie->morphFillPalettes.value(45).first.size() == 1 &&

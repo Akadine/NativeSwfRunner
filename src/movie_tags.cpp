@@ -1480,8 +1480,23 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     QVector<uint32_t> endStyles;
                     QVector<MorphContour> endContours;
                     bool endTerminated = false;
+                    // An unstyled EndEdges stream pairs against the StartEdges
+                    // contours, and the reference stores those contours in the
+                    // stream's own winding: fill styles are stored reversed
+                    // while line styles keep the stream's order, so a morph
+                    // whose StartEdges only select a line style (SnakeMania's
+                    // eye) must be captured forward to keep the pair aligned.
+                    bool startHasFillStyle = false;
+                    bool startHasLineStyle = false;
+                    for (const auto &contour : startContours) {
+                        if (contour.strokeOnly)
+                            startHasLineStyle = true;
+                        else
+                            startHasFillStyle = true;
+                    }
                     auto endEdges = parseMorphEdges(endReader, &endStyles, code == 84 ? 2 : 1,
-                                                    &endContours, true, &endTerminated);
+                                                    &endContours, true, &endTerminated,
+                                                    startHasLineStyle && !startHasFillStyle);
                     if (endEdges.size() < 3 || !endTerminated)
                         endEdges = recoverMorphEdges(endReader.data, 0, &endStyles,
                                                      code == 84 ? 2 : 1);
