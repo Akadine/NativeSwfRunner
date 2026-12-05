@@ -217,6 +217,7 @@ filters are trace aids, not behavior, and are worth pruning later.
 - Widen the debug scalar surface first in NSR and then always make sure to match it in Ruffle.
 - All .rs files use standard Rust. Treat invalid syntax as a generation or tool-output error unless
   repository evidence demonstrates otherwise.
+- Commit any changes to RuffleTrace (it is our fork)
 - Useful comparison points for SWF semantics: `core/src/display_object/movie_clip.rs`
   (`run_goto`, `survives_rewind`, `queue_remove_object`, `place_object`, `remove_object`),
   `core/src/display_object.rs`, `core/src/avm1/globals/movie_clip.rs`, and the swf tag reader.
@@ -260,35 +261,35 @@ filters are trace aids, not behavior, and are worth pruning later.
 - Currently we are working on SWFv3 titles, so the fixtures made should be SWFv3.
 - When we move on to SWFv4, then the fixtures will be SWFv4 as well.
 
-## 12. External Agent: verified invocation (codex-cli 0.172.0, verified 2026-12-02)
+## 12. Python Tools
+
+Scan the entire repo for existing python tools. Prefer to use/extend an existing tool before handrolling a new one.
+
+## 13. External Agent: verified invocation (codex-cli 0.172.0, verified 2026-12-02)
 
 The working command form, run from the repository whose sources the agent should read so that relative paths resolve:
 
 ```bash
 cd <repo-being-researched>
 # the request lives in an ignored file so shell quoting cannot break it
-codex --no-daemon exec --skip-git-repo-check "$(cat debug-tmp/codex-prompt-<topic>.txt)" \
+codex --no-daemon exec --skip-git-repo-check \
+  --sandbox workspace-write \
+  "$(cat debug-tmp/codex-prompt-<topic>.txt)" \
   > debug-tmp/<topic>.out 2> debug-tmp/<topic>.err
 ```
+
+--OR--
+PythonTools/codexloop.py --prompt prompt_file.txt --sentinel "STRING TO EMIT WHEN TASK COMPLETE" --verify "file_to_verify_completion.py --OR-- python3 command to verify completion (either must exit 0 for completion)" --rounds 3 --out debug-tmp/<folder-to-output-to> > debug-tmp/file_name.out 2> debug-tmp/codex-loop.err & echo started $!
 
 Verified behavior of that command:
 
 - `stdout` carries ONLY the final message; `stderr` carries the read/reasoning transcript and the
   `tokens used` count. Redirect both to files under `debug-tmp/`, never to the system temp folder,
-  and background the process so it does not take the single agent thread.
-- Put the request in a file and pass it as the single argument `"$(cat <file>)"`. Composing the
-  request inline with `printf` and parentheses fails in bash (`syntax error near unexpected token
-  '('`, exit 127) and silently launches nothing.
-- The agent runs in a READ-ONLY sandbox: it never edits the repo. Ask for a whole file, and say in
-  the request that the deliverable is text on stdout and that writing files must not be attempted,
-  otherwise it answers with only a refusal line such as `// Unable to provide a verified drop-in
-  replacement: … the workspace is read-only` and the generated work is lost. A prompt that began
-  with an explicit `OUTPUT RULE: your final message must be ONLY the full Rust source` returned the
-  full source instead.
-- One request does a whole-file job: the same prompt without that rule spent 40,606 tokens and
-  printed 140 bytes (the refusal); with it, 54,921 tokens printed a 1,247-line Rust module. Spend
-  requests on whole deliverables plus the exact signatures/file paths it must read, not on chat.
-- Its output is a DRAFT: install it with `cp` into the tree and compile before trusting it. On the
-  software `SwBackend` module this round it went 61 compile errors (hand-repaired draft) -> 6
-  compile errors (agent-authored file) against `cargo build --offline -j 10 --package ruffle_core
-  --example avm1_debug_worker`.
+- Codex is really fast. If the request is unusually large you may want background the process so it does not take the single agent thread.
+- This codebase is large. it can take you 7-10 tool calls to find the loction of code, while it only takes 2 calls (3 if you background it) with codex.
+- Put the request in a file and pass it as the single argument `"$(cat <file>)"`. Composing the request inline with `printf` and parentheses fails in bash (`syntax error near unexpected token '('`, exit 127) and silently launches nothing.
+- One request does a whole-file job.
+- Make sure to give it NON-COMPETING work.
+- Use codexloop.py to coax it to complete the full tasklist and not just the first part of the list. A 20 part list with out the loop produced only the 6 easiest items on the list, the next request dropped the 14 remaining to 7. A following request using codexloop.py ran 7 loops autonomously and produced the remaining 7 large items complete and in working order.
+- DO NOT use nohup (detached), it blocks you from seeing when codex finishes. Give it a very large respectable timeout, like 18 or 20 minutes.
+

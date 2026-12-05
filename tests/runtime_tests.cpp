@@ -5363,8 +5363,15 @@ int main(int argc, char **argv) {
                   s.movie->frameLabels.value(0) == "gameplay" &&
                   s.movie->fontNames.value(5) == "DemoFont" &&
                   s.movie->scalingGrids.value(1).width() > 0 &&
-                  s.movie->fontAlignZones.value(1) == QByteArray("align-zones") &&
-                  s.movie->textSettings.value(1) == QByteArray("csm-settings") &&
+                  // The two text-metadata payloads keep the reference's field layout, so the
+                  // retained bytes are the CSMTableHint + ZONERECORD and the flag byte +
+                  // Thickness/Sharpness + Reserved byte (docs/swf-spec-19.txt:4610-4626 and
+                  // 4829-4845; ../RuffleTrace/swf/src/read.rs:1164-1189 and 920-934 reject a
+                  // thickness hint of 3 or a grid fit of 3).
+                  s.movie->fontAlignZones.value(1) ==
+                      QByteArray::fromHex("40020000e8030000200303") &&
+                  s.movie->textSettings.value(1) ==
+                      QByteArray::fromHex("48000000000000000000") &&
                   s.movie->fontNames.value(9) == "DemoFont4" &&
                   s.movie->font4Data.value(9) == QByteArray("cff-data"),
               "Timeline metadata and scene/frame labels were not retained");
@@ -7873,6 +7880,75 @@ int main(int argc, char **argv) {
                       s.movie->morphEdges.value(14).second.size() &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "Morph edge pairs were not decoded");
+        // The reference lerps each morph control point in f32 and rounds to whole
+        // twips before placement (`morph_shape.rs:419 lerp_twips`, weights a=1-b,
+        // b=ratio u16/65535). At ratio 16384 the x edges 4->35 and 8->39 land at
+        // 12 and 16 twips; at 20x placement an unrounded 11.75/15.75 leaves the
+        // probe pixels (236,40) and (316,120) outside the fill, so these pins
+        // fail until the interpolation rounds to twips like the reference.
+        s.open(dir + "/morph-twips-ratio-rounding-demo.swf");
+        const auto twipsRoundFrame = s.movie->render(0, {650, 550});
+        const auto twipsStepProbe = twipsRoundFrame.pixelColor(316, 120);
+        check(s.movie->morphEdges.value(40).first.size() >= 11 &&
+                  s.movie->morphEdges.value(40).first.size() ==
+                      s.movie->morphEdges.value(40).second.size() &&
+                  twipsRoundFrame.pixelColor(236, 40).red() > 150 &&
+                  twipsRoundFrame.pixelColor(236, 40).green() < 100 &&
+                  twipsStepProbe.red() > 150 && twipsStepProbe.green() < 100,
+              "Morph control points were not interpolated with the reference f32 lerp rounded to whole twips");
+        // The same morphs in SnakeMania's own grammar and version: tag 46 `DefineMorphShape`
+        // (SHAPE version 1) inside a SWFv4 movie, which the reference reads through
+        // `read.rs:467 Tag::DefineMorphShape -> read.rs:1233 read_define_morph_shape(1)`:
+        // two bounds RECTs then Offset, with NO edge-bound RECTs and NO flags byte (those are
+        // gated on shape version >= 2), while `read.rs:1389 read_morph_fill_style` still reads
+        // RGBA pairs and `read.rs:1326 read_morph_line_style` reads a v1 record four bytes
+        // shorter than MorphLineStyle2. The tag-84 fixtures above would pass without this
+        // v1 path, so each game-grammar twin is pinned on its own.
+        s.open(dir + "/morph-twips-ratio-rounding-swf4-demo.swf");
+        const auto swf4TwipsFrame = s.movie->render(0, {650, 550});
+        const auto swf4TwipsStep = swf4TwipsFrame.pixelColor(316, 120);
+        check(s.movie->morphEdges.value(40).first.size() >= 11 &&
+                  s.movie->morphEdges.value(40).first.size() ==
+                      s.movie->morphEdges.value(40).second.size() &&
+                  swf4TwipsFrame.pixelColor(236, 40).red() > 150 &&
+                  swf4TwipsFrame.pixelColor(236, 40).green() < 100 &&
+                  swf4TwipsStep.red() > 150 && swf4TwipsStep.green() < 100,
+              "The SWFv4 tag-46 (shape version 1) morph grammar was not decoded and interpolated to whole twips");
+        s.open(dir + "/morph2-alpha-swf4-demo.swf");
+        const auto swf4AlphaFrame = s.movie->render(0, {650, 550});
+        check(s.movie->morphFillPalettes.value(27).first.value(0).alpha() == 0 &&
+                  s.movie->morphFillPalettes.value(27).second.value(0).alpha() == 56 &&
+                  swf4AlphaFrame.pixelColor(325, 275) == QColor(34, 43, 52),
+              "The SWFv4 tag-46 morph did not lerp its RGBA fill pair with the reference u8 truncating cast");
+        s.open(dir + "/morph2-line-style-swf4-demo.swf");
+        const auto swf4LineFrame = s.movie->render(0, {650, 550});
+        check(s.movie->morphLineStyles.value(28).startColor == QColor(255, 0, 0, 255) &&
+                  // The reference strokes nothing here: `swBackendRenderer` draws one
+                  // fill command (`types=C colors=229, 229, 229,28 tris=2`) because the
+                  // morph edge stream never selects a line style, so a renderer that
+                  // strokes every morph line style in the table lands (55, 63, 71).
+                  swf4LineFrame.pixelColor(325, 275) == QColor(34, 43, 52),
+              "The SWFv4 tag-46 morph line-style record was misdecoded, or its unselected "
+              "line style was painted where the reference paints only the fill");
+        s.open(dir + "/morph-gradient-fill-swf4-demo.swf");
+        const auto swf4GradientFrame = s.movie->render(0, {650, 550});
+        check(s.movie->morphFillPalettes.value(45).first.size() == 1 &&
+                  // A morph gradient is lerped as a whole style at the placement ratio,
+                  // never approximated by one stop: `morph_shape.rs:615 lerp_gradient`
+                  // lerps the two matrices with `lerp_matrix` (`morph_shape.rs:591`,
+                  // Fixed16 elementwise plus `lerp_twips` translation) and every stop
+                  // ratio and channel with the same truncating u8 cast as `lerp_color`
+                  // (`morph_shape.rs:408`). The fixture's stops sit at ratios 128/129 so
+                  // each half of the shape is a flat field of one lerped stop color: at
+                  // ratio u16 8192 (f32 b=0.12500191) stop 0 goes (255,0,0,255)+(0,0,255,255)
+                  // -> (223,0,31) and stop 1 goes (0,255,0,255)+(255,0,255,255) ->
+                  // (31,223,31); the reference's own `swbackend.shape` trace paints exactly
+                  // those two fields, split at the shape's x = 250 device column.
+                  swf4GradientFrame.pixelColor(200, 250) == QColor(223, 0, 31) &&
+                  swf4GradientFrame.pixelColor(300, 250) == QColor(31, 223, 31) &&
+                  !swf4GradientFrame.isNull(),
+              "A tag-46 morph gradient fill style was discarded instead of lerped and painted "
+              "as a gradient, so the shape is one flat field of the first stop color");
         s.open(dir + "/morph-color-transform-swf3-demo.swf");
         const auto tintedMorphFrame = s.renderFrame({650, 550});
         check(s.playable && !s.movie->morphPaths.value(28).isEmpty() &&
@@ -7882,12 +7958,20 @@ int main(int argc, char **argv) {
                   tintedMorphFrame.pixelColor(400, 262) == QColor(153, 0, 0) &&
                   tintedMorphFrame.pixelColor(385, 266) == QColor(153, 0, 0) &&
                   tintedMorphFrame.pixelColor(375, 267) == QColor(153, 0, 0) &&
-                  tintedMorphFrame.pixelColor(356, 247) == QColor(153, 0, 0) &&
-                  tintedMorphFrame.pixelColor(443, 247) == QColor(153, 0, 0),
+                  // The reference paints NO outline stroke for these morph segments: its own
+                  // rasterizer trace (`[swbackend.shape] id=1 draws=1 tris=31 types=C`) lists
+                  // only fill commands and never `L`, because the authored edge stream selects
+                  // fill style 1 only (`dumpshape`: morph id=28 `fills=1 records=5 newStyles=1`,
+                  // one zero-width line style in the TABLE). The mid-ratio placement's fill
+                  // spans x=359..439 and y=224..264 device pixels, so the columns just outside
+                  // it stay background; a renderer that strokes every morph line style in the
+                  // table paints (153,0,0) there instead.
+                  tintedMorphFrame.pixelColor(356, 247) == QColor(255, 255, 255) &&
+                  tintedMorphFrame.pixelColor(443, 247) == QColor(255, 255, 255),
               "The tinted morph placement did not paint with the placement color transform, "
-              "or the mid-ratio placement collapsed its unstyled EndEdges contour against the "
-              "reversed StartEdges fill0 contour, or the zero-width morph line style was not "
-              "floored to the 1-pixel hairline the reference strokes the outline with");
+              "the mid-ratio placement collapsed its unstyled EndEdges contour against the "
+              "reversed StartEdges fill0 contour, or a morph line style the edge stream never "
+              "selected was painted as an outline stroke the reference does not draw");
         check(s.movie->morphEdges.value(28).first.size() ==
                   s.movie->morphEdges.value(28).second.size() &&
                   s.movie->morphEdges.value(28).first.size() >= 40,
@@ -7909,6 +7993,31 @@ int main(int argc, char **argv) {
                   lineToFillFrame.pixelColor(420, 145).red() < 30 &&
                   lineToFillFrame.pixelColor(570, 145).green() > 240,
               "Morph contour ratios were not kept per placement, or line-to-fill rendering failed");
+        // The reference floors a stroked path at one DEVICE pixel at the placement's
+        // world scale (render/src/tessellator.rs width.max(1.0/scale) with the scale the
+        // core reads off the world matrix, core/src/display_object/graphic.rs current_scale
+        // = ((|a+c|^2 + |b+d|^2)/2)^.5). So a one-twip line style still paints a one-pixel
+        // band hugging the contour: the fill of each 40px square reaches x15..54 at 1x
+        // (A), x150..229 at 2x (B) and x300..619 at 8x (C), and the floored stroke adds
+        // exactly one device pixel on the right (55, 230, 620) and never the extra shape
+        // pixels a shape-space floor would add at 8x (x299 stays background).
+        s.open(dir + "/stroke-hairline-demo.swf");
+        const auto hairlineFrame = s.movie->render(0, {650, 550});
+        check(s.playable &&
+                  hairlineFrame.pixelColor(55, 50) == QColor(20, 60, 255) &&
+                  hairlineFrame.pixelColor(56, 50) != QColor(20, 60, 255) &&
+                  hairlineFrame.pixelColor(14, 50) != QColor(20, 60, 255) &&
+                  hairlineFrame.pixelColor(230, 70) == QColor(20, 60, 255) &&
+                  hairlineFrame.pixelColor(231, 70) != QColor(20, 60, 255) &&
+                  hairlineFrame.pixelColor(149, 70) != QColor(20, 60, 255) &&
+                  hairlineFrame.pixelColor(620, 180) == QColor(20, 60, 255) &&
+                  hairlineFrame.pixelColor(621, 180) != QColor(20, 60, 255) &&
+                  hairlineFrame.pixelColor(299, 180) != QColor(20, 60, 255) &&
+                  hairlineFrame.pixelColor(632, 70) == QColor(20, 60, 255) &&
+                  hairlineFrame.pixelColor(633, 70) != QColor(20, 60, 255),
+              "A sub-pixel DefineShape line style was not floored to one pixel by the "
+              "shape's own stroke color, so the floored hairline band is missing at some "
+              "placement scale");
         s.open(dir + "/morph2-alpha-demo.swf");
         const auto morph2Frame = s.movie->render(0, {650, 550});
         const auto morph2Pixel = morph2Frame.pixelColor(325, 275);

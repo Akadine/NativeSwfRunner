@@ -35,6 +35,25 @@ static QColor transformedColor(const QColor &source, const QVector3D &mul, const
     result.setBlue(channel(source.blue(), 2));
     return result;
 }
+/** Device pixels per shape pixel for the placement a painter is currently at.
+ *
+ * The reference derives the same factor from the world matrix before it tessellates a
+ * shape (core/src/display_object/graphic.rs `current_scale = ((|a+c|^2 + |b+d|^2)/2)^.5`
+ * feeding `register_shape_with_scale`), and render/src/tessellator.rs then floors every
+ * stroke at `width.max(1.0/scale)`, i.e. one DEVICE pixel at the placement's scale.
+ * One shared helper keeps the shape-layer and morph-line pens under the same rule.
+ */
+static double deviceScale(const QPainter &p) {
+    const auto world = p.transform();
+    const auto scaleX = std::abs(world.m11() + world.m21());
+    const auto scaleY = std::abs(world.m12() + world.m22());
+    return std::sqrt((scaleX * scaleX + scaleY * scaleY) / 2.);
+}
+static void floorPenToOneDevicePixel(const QPainter &p, QPen &pen) {
+    const auto scale = deviceScale(p);
+    if (scale > 1e-6)
+        pen.setWidthF(std::max(1. / scale, pen.widthF()));
+}
 static QPainter::CompositionMode blendMode(uint8_t mode) {
     switch (mode) {
     case 3: return QPainter::CompositionMode_Multiply;
@@ -141,7 +160,7 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                     std::to_string(x1) + "," + std::to_string(y1));
             }
         }
-        for (const auto &layer : shape->layers) {
+        for (auto &layer : shape->layers) {
             if (layer.stroke) {
                 p.setBrush(Qt::NoBrush);
                 auto pen = layer.pen;
@@ -150,6 +169,12 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                     brush.setTransform(layer.strokeFill.transform);
                     pen.setBrush(brush);
                 }
+                // The reference floors every stroke, hairline or not, at one DEVICE pixel
+                // at the placement's scale (render/src/tessellator.rs width.max(1.0/scale)
+                // with the scale read off the world matrix), so a thin outline stays one
+                // pixel wide at any zoom: the scorebar's dark digits keep their stems and
+                // the snakes keep their eyes.
+                floorPenToOneDevicePixel(p, pen);
                 p.setPen(pen);
             } else {
                 auto brush = layer.fill.brush;
@@ -414,11 +439,25 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                         QPainterPath contour;
                         QPointF controlPoint;
                         bool pendingControl = false;
+                        // The reference re-quantizes every morph control point before placement:
+                        // `morph_shape.rs:419 lerp_twips` lerps in f32 with weights a=1-b,
+                        // b=ratio u16/65535 (`(start.get() as f32 * a + end.get() as f32 * b)
+                        // .round() as i32`). Replicate it bit-for-bit: recover the u16 ratio,
+                        // keep f32 precision, and round to whole twips. The volatile stores
+                        // keep the multiply/add split from FMA fusion, which Rust also has.
+                        const auto ratioU16 = int(std::lround(ratio * 65535.));
+                        const float bWeight = float(ratioU16) / 65535.0f;
+                        const float aWeight = 1.0f - bWeight;
+                        auto lerpTwips = [aWeight, bWeight](qreal from, qreal to) {
+                            volatile float first = aWeight * float(from);
+                            volatile float second = bWeight * float(to);
+                            return double(std::round(first + second));
+                        };
                         for (int i = 0; i < path.start.size(); ++i) {
                             const auto a = path.start[i];
                             const auto b = path.end[i];
-                            const QPointF point((a.x() + (b.x() - a.x()) * ratio) / 20.,
-                                                (a.y() + (b.y() - a.y()) * ratio) / 20.);
+                            const QPointF point(lerpTwips(a.x(), b.x()) / 20.,
+                                                lerpTwips(a.y(), b.y()) / 20.);
                             if (i == 0) {
                                 contour.moveTo(point);
                                 continue;
@@ -484,7 +523,61 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                             p.drawPath(contour);
                             continue;
                         }
-                        if (morphBitmapPalettes.contains(id) &&
+                        if (morphGradientPalettes.contains(id) &&
+                            morphGradientPalettes.value(id).contains(uint32_t(style))) {
+                            const auto gradient = morphGradientPalettes.value(id).value(uint32_t(style));
+                            const auto ratioU16 = int(std::lround(ratio * 65535.));
+                            const float bWeight = float(ratioU16) / 65535.f;
+                            const float aWeight = 1.f - bWeight;
+                            const auto lerp = [aWeight, bWeight](double a, double b) {
+                                volatile float first = float(a) * aWeight;
+                                volatile float second = float(b) * bWeight;
+                                return double(first + second);
+                            };
+                            const auto lerpTwips = [&lerp](double a, double b) {
+                                return std::round(lerp(a * 20., b * 20.)) / 20.;
+                            };
+                            const auto &a = gradient.startMatrix;
+                            const auto &b = gradient.endMatrix;
+                            QTransform matrix(lerp(a.m11(), b.m11()), lerp(a.m12(), b.m12()),
+                                              lerp(a.m21(), b.m21()), lerp(a.m22(), b.m22()),
+                                              lerpTwips(a.dx(), b.dx()), lerpTwips(a.dy(), b.dy()));
+                            QGradientStops stops;
+                            const auto count = std::min(gradient.startStops.size(),
+                                                        gradient.endStops.size());
+                            for (int i = 0; i < count; ++i) {
+                                const auto &from = gradient.startStops[i];
+                                const auto &to = gradient.endStops[i];
+                                auto channel = [&lerp](int x, int y) {
+                                    return std::clamp(int(lerp(x, y)), 0, 255);
+                                };
+                                QColor c(channel(from.color.red(), to.color.red()),
+                                         channel(from.color.green(), to.color.green()),
+                                         channel(from.color.blue(), to.color.blue()),
+                                         channel(from.color.alpha(), to.color.alpha()));
+                                c = transformedColor(c, colorMul, colorAdd);
+                                stops << QGradientStop(lerp(from.ratio, to.ratio) / 255., c);
+                            }
+                            const auto spread = gradient.spread == 1 ? QGradient::ReflectSpread
+                                              : gradient.spread == 2 ? QGradient::RepeatSpread
+                                                                     : QGradient::PadSpread;
+                            if (gradient.kind == 1) {
+                                QLinearGradient g(-819.2, 0, 819.2, 0);
+                                g.setStops(stops); g.setSpread(spread);
+                                QBrush brush(g);
+                                brush.setTransform(matrix);
+                                p.setBrush(brush);
+                            } else {
+                                const auto focal = lerp(gradient.startFocal,
+                                                        gradient.endFocal) * 819.2;
+                                QRadialGradient g(QPointF(0, 0), 819.2,
+                                                  QPointF(focal, 0));
+                                g.setStops(stops); g.setSpread(spread);
+                                QBrush brush(g);
+                                brush.setTransform(matrix);
+                                p.setBrush(brush);
+                            }
+                        } else if (morphBitmapPalettes.contains(id) &&
                             morphBitmapPalettes.value(id).contains(uint32_t(style))) {
                             const auto bitmapStyle = morphBitmapPalettes.value(id).value(uint32_t(style));
                             if (images.contains(bitmapStyle.bitmap)) {
@@ -505,7 +598,8 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                         } else {
                             p.setBrush(pathFill);
                         }
-                        if (morphLineStyles.contains(id)) {
+                        if (morphLineStyles.contains(id) &&
+                            (path.startLineStyle != 0 || path.endLineStyle != 0)) {
                             const auto style = morphLineStyles.value(id);
                             auto mix = [ratio](int a, int b) {
                                 return int(std::round(a + (b - a) * ratio));

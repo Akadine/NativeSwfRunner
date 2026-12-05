@@ -289,6 +289,42 @@ def addTag(code, payload=b"", validate_payload=True, swf_version=19):
     return record
 
 
+def actionBlock(action_bytes, terminate=True, version=19):
+    """Return an AVM1 ACTIONBLOCK, closed by ActionEnd (0x00) when it lacks one.
+
+    A trailing 0x00 is not proof of a terminator: an action's operand can end in
+    NUL (a string constant) without closing the block, so the block is scanned and
+    closed only when that scan reports `missing ActionEnd` (docs/swf-spec-19.txt
+    terminates ACTIONBLOCK with ActionEnd; ../RuffleTrace/swf/src/read.rs:896-908
+    read_button_action takes CondActionSize - 4 bytes, or the rest of the tag when
+    CondActionSize is 0). Set terminate=False to ship an unterminated block, which
+    only the malformed-input fixtures do.
+    """
+    try:
+        payload = bytes(action_bytes)
+    except (TypeError, ValueError) as exc:
+        raise SWFBuildError("ACTIONBLOCK must be bytes-like. Fix: encode the AVM1 records as bytes.") from exc
+    if not terminate:
+        return payload
+    try:
+        validateTagPayload(12, payload, version=version)
+    except SWFBuildError as exc:
+        if "missing ActionEnd" not in str(exc):
+            raise
+        return payload + b"\x00"
+    return payload
+
+
+def addDoAction(action_bytes, swf_version=19, terminate=True):
+    """Encode a DoAction (tag 12) from an ACTIONBLOCK closed by ActionEnd (0x00).
+
+    See actionBlock() for the terminator rule; the tag framing is the only thing
+    this helper adds.
+    """
+    return addTag(12, actionBlock(action_bytes, terminate, swf_version),
+                  validate_payload=False, swf_version=swf_version)
+
+
 def addPlaceObject(depth, character_id, transform=None, color=None):
     """Encode PlaceObject (tag 4; SWF 1)."""
     payload = u16(character_id) + u16(depth) + (transform or matrix())
@@ -497,6 +533,149 @@ def addDoInitAction(sprite_id, action_bytes):
     return addTag(59, u16(sprite_id) + bytes(action_bytes))
 
 
+def addDefineMorphShape(character_id, start_points, end_points, start_color,
+                       end_color, line_styles=None, gradients=None, shape2=True):
+    """Encode DefineMorphShape; gradient descriptors replace the solid fill (colors are then ignored)."""
+    if not isinstance(shape2, bool):
+        raise SWFBuildError(f"DefineMorphShape.shape2={shape2!r} is not boolean. Fix: pass True for tag 84 or False for tag 46.")
+    start_points = list(start_points)
+    end_points = list(end_points)
+    if len(start_points) != len(end_points):
+        raise ValueError("StartPoints and EndPoints must have equal lengths")
+    try:
+        line_styles = [] if line_styles is None else list(line_styles)
+    except (TypeError, ValueError) as exc:
+        raise SWFBuildError("DefineMorphShape.line_styles must be a sequence. Fix: pass line-style descriptor tuples.") from exc
+    if len(line_styles) > (0xffff if shape2 else 254):
+        limit = "65535" if shape2 else "254"
+        raise SWFBuildError(f"DefineMorphShape.line_styles has {len(line_styles)} styles. Fix: use at most {limit} line styles for this grammar.")
+    if not start_points:
+        raise ValueError("Morph point lists must contain at least one point")
+
+    def edge_stream(points, styled):
+        fields = [(1 if styled else 0, 4), (0, 4)]
+        x0, y0 = points[0]
+        if styled:
+            n = max(_signed_bits(x0), _signed_bits(y0))
+            fields += [(0, 1), (3, 5), (n, 5), (x0, n), (y0, n), (1, 1)]
+        px, py = x0, y0
+        for x, y in points[1:]:
+            dx, dy = x - px, y - py
+            n = max(_signed_bits(dx), _signed_bits(dy))
+            fields += [(1, 1), (1, 1), (n - 2, 4), (1, 1), (dx, n), (dy, n)]
+            px, py = x, y
+        fields.append((0, 6))
+        return _bits(fields)
+
+    def bounds(points):
+        xs = [point[0] for point in points]
+        ys = [point[1] for point in points]
+        return rect(min(xs), max(xs), min(ys), max(ys))
+
+    start_edges = edge_stream(start_points, True)
+    end_edges = edge_stream(end_points, False)
+    if gradients is None:
+        styles = b"\x01\x00" + bytes(start_color) + bytes(end_color)
+    else:
+        try:
+            gradients = list(gradients)
+        except (TypeError, ValueError) as exc:
+            raise SWFBuildError("DefineMorphShape.gradients must be a sequence. Fix: pass gradient descriptor tuples.") from exc
+        if not 1 <= len(gradients) <= 255:
+            raise SWFBuildError("DefineMorphShape.gradients must contain 1..255 styles. Fix: provide at least one gradient descriptor.")
+        style_data = bytearray()
+        type_codes = {"linear": 0x10, "radial": 0x12, "focal": 0x13}
+        for index, descriptor in enumerate(gradients):
+            field = f"DefineMorphShape.gradients[{index}]"
+            if not isinstance(descriptor, (tuple, list)) or not 4 <= len(descriptor) <= 8:
+                raise SWFBuildError(f"{field} has invalid shape. Fix: use (kind, start_matrix, end_matrix, stops, spread=0, interpolation=0[, start_focal, end_focal]).")
+            kind, start_matrix, end_matrix, stops = descriptor[:4]
+            spread = descriptor[4] if len(descriptor) >= 5 else 0
+            interpolation = descriptor[5] if len(descriptor) >= 6 else 0
+            focal = descriptor[6:] if len(descriptor) > 6 else ()
+            if kind not in type_codes:
+                raise SWFBuildError(f"{field}.kind={kind!r} is unsupported. Fix: use 'linear', 'radial', or 'focal'.")
+            if kind == "focal" and not shape2:
+                raise SWFBuildError(f"{field}.kind='focal' is not supported by the v1 morph grammar. Fix: use 'linear' or 'radial' when shape2=False.")
+            for name, value in (("start_matrix", start_matrix), ("end_matrix", end_matrix)):
+                if not isinstance(value, bytes):
+                    raise SWFBuildError(f"{field}.{name} must be bytes. Fix: encode it with matrix(...).")
+            if spread not in (0, 1, 2):
+                raise SWFBuildError(f"{field}.spread={spread!r} is invalid. Fix: use 0, 1, or 2.")
+            if interpolation not in (0, 1):
+                raise SWFBuildError(f"{field}.interpolation={interpolation!r} is invalid. Fix: use 0 or 1.")
+            if (kind == "focal" and len(focal) != 2) or (kind != "focal" and focal):
+                raise SWFBuildError(f"{field}.focal requires exactly two values only for focal gradients. Fix: append start_focal and end_focal after interpolation for focal.")
+            if any(not isinstance(v, int) or not -32768 <= v <= 32767 for v in focal):
+                raise SWFBuildError(f"{field}.focal values must be signed Fixed8 raw i16 patterns. Fix: pass integers from -32768 through 32767.")
+            try:
+                stops = list(stops)
+            except (TypeError, ValueError) as exc:
+                raise SWFBuildError(f"{field}.stops must be a sequence. Fix: provide one through eight stop tuples.") from exc
+            if not 1 <= len(stops) <= 8:
+                raise SWFBuildError(f"{field}.stops must contain 1..8 entries. Fix: provide one through eight stop tuples.")
+            style_data.append(type_codes[kind])
+            style_data += start_matrix + end_matrix
+            style_data.append((spread << 6) | (interpolation << 4) | len(stops))
+            for si, stop in enumerate(stops):
+                sf = f"{field}.stops[{si}]"
+                if not isinstance(stop, (tuple, list)) or len(stop) != 4:
+                    raise SWFBuildError(f"{sf} has invalid shape. Fix: use (start_ratio, start_rgba, end_ratio, end_rgba).")
+                sr, sc, er, ec = stop
+                for name, ratio in (("start_ratio", sr), ("end_ratio", er)):
+                    if not isinstance(ratio, int) or not 0 <= ratio <= 255:
+                        raise SWFBuildError(f"{sf}.{name}={ratio!r} is invalid. Fix: use an integer from 0 through 255.")
+                for name, color in (("start_rgba", sc), ("end_rgba", ec)):
+                    if not isinstance(color, (bytes, bytearray, tuple, list)) or len(color) != 4 or any(not isinstance(c, int) or not 0 <= c <= 255 for c in color):
+                        raise SWFBuildError(f"{sf}.{name} is invalid. Fix: provide four integer channels from 0 through 255.")
+                style_data.append(sr)
+                style_data.extend(sc)
+                style_data.append(er)
+                style_data.extend(ec)
+            if kind == "focal":
+                style_data += int(focal[0]).to_bytes(2, "little", signed=True)
+                style_data += int(focal[1]).to_bytes(2, "little", signed=True)
+        styles = ((b"\xff" + u16(len(gradients))) if len(gradients) >= 0xff else bytes((len(gradients),))) + bytes(style_data)
+    line_data = bytearray()
+    for index, descriptor in enumerate(line_styles):
+        field = f"DefineMorphShape.line_styles[{index}]"
+        if not isinstance(descriptor, (tuple, list)) or len(descriptor) not in ((4, 5) if shape2 else (4,)):
+            expected = "(start_width, end_width, start_rgba, end_rgba[, flags])" if shape2 else "(start_width, end_width, start_rgba, end_rgba)"
+            raise SWFBuildError(f"{field} has invalid shape. Fix: use {expected}.")
+        sw, ew, start_rgba, end_rgba = descriptor[:4]
+        for name, width in (("start_width", sw), ("end_width", ew)):
+            if not isinstance(width, int) or not 0 <= width <= 0xffff:
+                raise SWFBuildError(f"{field}.{name}={width!r} is invalid. Fix: use an integer from 0 through 65535.")
+        for name, color in (("start_rgba", start_rgba), ("end_rgba", end_rgba)):
+            if not isinstance(color, (bytes, bytearray, tuple, list)) or len(color) != 4 or any(not isinstance(c, int) or not 0 <= c <= 255 for c in color):
+                raise SWFBuildError(f"{field}.{name} is invalid. Fix: provide four integer channels from 0 through 255.")
+        line_data += u16(sw) + u16(ew)
+        if shape2:
+            flags = descriptor[4] if len(descriptor) == 5 else 0
+            if not isinstance(flags, int) or not 0 <= flags <= 0xffff:
+                raise SWFBuildError(f"{field}.flags={flags!r} is invalid. Fix: use a UI16 MorphLineStyle2 flags value.")
+            if flags & 0x0008:
+                raise SWFBuildError(f"{field}.flags requests HAS_FILL but this descriptor has no nested fill. Fix: clear bit 3 of flags.")
+            line_data += u16(flags)
+            if ((flags >> 4) & 3) == 2:
+                line_data += u16(0)
+        line_data += bytes(start_rgba) + bytes(end_rgba)
+    line_count = len(line_styles)
+    if line_count >= 0xff:
+        styles += b"\xff" + u16(line_count)
+    else:
+        styles += bytes((line_count,))
+    styles += bytes(line_data)
+    offset = len(styles) + len(start_edges)
+    # Tag 84 (SHAPE version 2) adds edge bounds and flags; tag 46 (version 1)
+    # proceeds directly from the two shape bounds to Offset.
+    payload = u16(character_id) + bounds(start_points) + bounds(end_points)
+    if shape2:
+        payload += bounds(start_points) + bounds(end_points) + b"\x00"
+    payload += u32(offset) + styles + start_edges + end_edges
+    return addTag(84 if shape2 else 46, payload, validate_payload=True)
+
+
 def addEnableTelemetry(password_hash=None):
     if password_hash is None:
         data = b""
@@ -628,8 +807,22 @@ def validateTagPayload(code, payload, version=19, strict=True):
     if code in exact_sizes:
         expected = exact_sizes[code]
         if len(r.data) != expected:
-            r.fail("payload", f"has {len(r.data)} byte(s), expected exactly {expected}",
-                   f"encode all required fields for {r.name}; omit any extra bytes")
+            if expected == 0:
+                # End (0) and ShowFrame (1) carry no fields, so a payload can never be
+                # a missing optional field: it is a stray record. A hand-written marker
+                # such as bytes([1]) leaves 0x01 followed by the End header, which decodes
+                # as an End header whose low length bits are 1, i.e. an End tag with a
+                # one-byte payload. NSR refuses that file the same way the spec does.
+                stray = int.from_bytes(r.data[:2], "little")
+                r.fail("payload", f"must be empty: {r.name} carries no fields, and {len(r.data)} "
+                                  f"byte(s) are present (decoded RECORDHEADER 0x{stray:04x} "
+                                  f"is code {stray >> 6} with length {stray & 0x3f})",
+                       f"emit the {r.name} record with add{r.name}() or tag({code}) inside the "
+                       f"timeline and let movie()/buildSWF() close the file; never append bare "
+                       f"marker bytes such as bytes([{code}])")
+            else:
+                r.fail("payload", f"has {len(r.data)} byte(s), expected exactly {expected}",
+                       f"encode all required fields for {r.name}; omit any extra bytes")
         if code == 69:
             flags = int.from_bytes(r.data, "little")
             if flags & ~0x7F:
@@ -824,7 +1017,15 @@ def validateTagPayload(code, payload, version=19, strict=True):
             r.word(f"ButtonRecord[{record_index}].CharacterID")
             r.word(f"ButtonRecord[{record_index}].PlaceDepth")
             _read_matrix_field(r, f"ButtonRecord[{record_index}].Matrix")
-            _read_color_transform_field(r, f"ButtonRecord[{record_index}].ColorTransform", alpha=False)
+            # A legacy BUTTONRECORD carries no COLORTRANSFORM: DefineButton's color
+            # comes from the separate DefineButtonCxform (tag 22). urinal.swf and
+            # communicate.swf are FWS SWFv1 files with 87 and 118 tag-7 payloads, and
+            # reading the record as Flags/CharacterID/PlaceDepth/Matrix lands every one
+            # of them exactly on its zero CharacterEndFlag (the tail then begins with
+            # the authored action bytes, e.g. 81 02 00 20 00 00), while demanding a
+            # color transform consumes a record's terminator and leaves the following
+            # record's first bytes as garbage. ../RuffleTrace/swf/src/read.rs:858-871
+            # reads the color transform only for BUTTONRECORD2 (version >= 2).
             record_index += 1
         if record_index == 0:
             r.fail("ButtonRecords", "must contain at least one BUTTONRECORD", "add at least one character state before the zero terminator")

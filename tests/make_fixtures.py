@@ -124,8 +124,24 @@ def avm1MinVersion(stream):
                 j+=size
     return versions
 def tag(code,data=b''):
-    return u16((code<<6)|len(data))+data if len(data)<63 else u16((code<<6)|63)+u32(len(data))+data
-def movie(tags,frames=1):return rect(0,13000,0,11000)+u16(30<<8)+u16(frames)+tags+tag(0)  # header FPS is fixed 8.8 (swf-spec-19.txt:6178-6181)
+    # Encoding only; the corpus gate validates every generated file with validateSWF,
+    # which validates each tag payload at the file's own version. Payload checks here
+    # would refuse the malformed-input fixtures before they reach that gate.
+    # ImportAssets is intentionally present in legacy and malformed fixtures.
+    return swf_builder.addTag(code,data,validate_payload=False,swf_version=7 if code==57 else 19)
+def doAction(actions, terminate=True):return swf_builder.addDoAction(actions, terminate=terminate)
+def clip_actions(records, version=6):
+    """Encode CLIPACTIONS with AllEventFlags derived from its records."""
+    width = 2 if version <= 5 else 4
+    flags = 0
+    for record_flags, _actions in records:
+        flags |= record_flags
+    encoded = bytearray(u16(0) + flags.to_bytes(width, 'little'))
+    for record_flags, actions in records:
+        encoded += record_flags.to_bytes(width, 'little') + u32(len(actions)) + actions
+    encoded += bytes(width)
+    return bytes(encoded)
+def movie(tags,frames=1):return swf_builder.addHeader(13000,11000,30,frames)+bytes(tags)+swf_builder.addEnd()  # header FPS is fixed 8.8 (swf-spec-19.txt:6178-6181)
 def minVersionFor(body,kind):
     # Compute the minimum SWF version that legally carries this movie body: every
     # tag (recursing into DefineSprite bodies), every AVM1 opcode inside DoAction/
@@ -133,6 +149,7 @@ def minVersionFor(body,kind):
     # as CWS compression (swf-spec-19.txt:6115 "SWF 6 or later only").
     versions={1}
     if kind==b'C': versions.add(6)
+    if kind==b'Z': versions.add(13)  # ZWS/LZMA is SWF 13+ (swf-spec-19.txt:6115-6140)
     if len(body)<13: return max(versions)  # truncated header: nothing to walk
     n=body[0]>>3  # RECT nBits is the first 5 bits, MSB-first (Bits.put order)
     i=(5+4*n+7)//8+4  # rect bits + FPS u16 + frame count u16
@@ -149,7 +166,9 @@ def minVersionFor(body,kind):
             if code==39:  # DefineSprite: U16LE character id + tag count, then tags
                 walkTags(payload,4,len(payload))
             elif code==26 and payload and payload[0]&0x80:  # clip actions: SWF 5+
-                versions.add(5)
+                # This corpus encodes CLIPEVENTFLAGS in their SWF 6+ UI32 form.
+                # Keep each generated header consistent with that declared layout.
+                versions.add(6)
             elif code==43:  # FrameLabel anchor flag byte: SWF 6+
                 nul=payload.find(b'\0')
                 if nul>=0 and len(payload)>nul+1: versions.add(6)
@@ -157,7 +176,19 @@ def minVersionFor(body,kind):
                 versions.update(avm1MinVersion(payload))
     walkTags(body,i,len(body))
     return max(versions)
+COMPRESSION={b'F':'FWS',b'C':'CWS',b'Z':'ZWS'}
 def swf(body,kind=b'F',version=None):
+    # Spec-clean container: buildSWF writes the signature/version/FileLength triple and
+    # refuses a compression the version cannot carry (swf-spec-19.txt:6115 CWS is SWF 6+,
+    # ZWS/LZMA is SWF 13+), so no positive fixture can ship a container the parser
+    # would only accept by tolerance. validate_tags stays off: the corpus gate runs
+    # validateSWF once per file at the file's own version.
+    if version is None: version=minVersionFor(body,kind)
+    return swf_builder.buildSWF(body,version=version,compression=COMPRESSION[kind],validate_tags=False)
+def invalidSWF(body,kind=b'F',version=None):
+    # Malformed-container path, for the negative corpus only: hand-assembles a header the
+    # builder refuses (a ZWS stream under a pre-13 version, a wrong FileLength) so the
+    # parser's bounded diagnostics keep their fixture. Never use this for a positive demo.
     if version is None: version=minVersionFor(body,kind)
     h=kind+b'WS'+bytes([version])+u32(8+len(body))
     if kind==b'F':return h+body
@@ -180,11 +211,27 @@ def square(red=55,green=201,blue=235,shape_id=1,gradient=False):
         n=11;b.put(1,1);b.put(1,1);b.put(n-2,4);b.put(1,1);b.put(dx,n);b.put(dy,n)
     b.put(0,6)
     if gradient:
-        fill = bytes([1, 0, 0x10]) + matrix(0, 0) + bytes([0x02, 0, red, green, blue, 255,
-                                                            255, 255, 255, 255, 255])
+        fill = bytes([1, 0, 0x10]) + matrix(0, 0) + bytes([0x02, 0, red, green, blue,
+                                                            255, 255, 255, 255, 255, 255])
     else:
         fill = bytes([1, 0, red, green, blue, 255, 0])
     return u16(shape_id)+rect(0,800,0,800)+fill+b.data()
+
+def legacyButton(button_id, char_id, depth=1, flags=0x09, actions=bytes([7])):
+    """Encode DefineButton (tag 7) in the order real Flash authored it.
+
+    ButtonId UI16, then BUTTONRECORD[] as ControlFlags UI8 / CharacterID UI16 / PlaceDepth
+    UI16 / Matrix with NO color transform, the zero CharacterEndFlag, then ACTIONRECORD[]
+    closed by the zero ActionEndFlag. urinal.swf and communicate.swf are FWS SWFv1 files
+    with 87 and 118 tag-7 payloads, and every one lands exactly on its zero terminator
+    under this field list (debug-tmp/PythonTools/btnlayout.py); their button color comes
+    from the separate DefineButtonCxform tag 22 (25 and 23 of those files), and leo56.swf
+    pairs 67 DefineButton2 with 4 DefineButtonCxform. ../RuffleTrace/swf/src/read.rs:858-871
+    reads a color transform only for BUTTONRECORD2, so demanding one here eats the record
+    terminator and leaves the next record's bytes as garbage.
+    """
+    return (u16(button_id) + bytes([flags]) + u16(char_id) + u16(depth) + matrix(0, 0) +
+            bytes([0]) + swf_builder.actionBlock(actions))
 def square_bitmap(bitmap_id=10,shape_id=20):
     b=Bits();b.put(1,4);b.put(0,4);b.put(0,1);b.put(5,5);b.put(1,5);b.put(0,1);b.put(0,1);b.put(1,1)
     for dx,dy in [(800,0),(0,800),(-800,0),(0,-800)]:
@@ -518,7 +565,10 @@ shape1_max_styles = (u16(120) + rect(0, 800, 0, 800) + bytes([255]) +
 (out/'shape1-max-styles-demo.swf').write_bytes(
     swf(movie(tag(2, shape1_max_styles) + tag(1))))
 static=movie(base+tag(26,bytes([6])+u16(1)+u16(1)+matrix(2000,2000))+tag(1))
-for kind in (b'F',b'C',b'Z'):(out/f'square-{kind.decode()}.swf').write_bytes(swf(static,kind))
+for kind in (b'F',b'C'):(out/f'square-{kind.decode()}.swf').write_bytes(swf(static,kind))
+# A ZWS container under a pre-13 version is a spec violation, so it stays in the
+# negative corpus: NSR and the reference must diagnose it, not inflate it silently.
+(out/'square-Z.swf').write_bytes(invalidSWF(static,b'Z',3))
 (out/'trailing-fws-demo.swf').write_bytes(
     swf(static, b'F') + bytes.fromhex('563412fac68c0400'))
 tags=tag(69,u32(8))+tag(82,u32(0)+b'\0'+abc())+base
@@ -624,13 +674,13 @@ sound_sprite_movie = (
 # x=5; the placed child's script copies x into y. Pre-order gives y=5; a
 # post-order subtree would read x before the parent set it and store 0.
 order_child = tag(39, u16(61) + u16(1) +
-                  tag(12, bytes([0x96]) + u16(9) + b'\0_root.y\0' +
+                  doAction(bytes([0x96]) + u16(9) + b'\0_root.y\0' +
                         bytes([0x96]) + u16(9) + b'\0_root.x\0' +
                         bytes([0x1c, 0x1d])) +
                   tag(1) + tag(0))
 order_parent = tag(39, u16(62) + u16(1) +
                    tag(26, bytes([6]) + u16(1) + u16(61) + matrix(0, 0)) +
-                   tag(12, bytes([0x96]) + u16(9) + b'\0_root.x\0' +
+                   doAction(bytes([0x96]) + u16(9) + b'\0_root.x\0' +
                          bytes([0x96]) + u16(5) + bytes([7]) + struct.pack('<i', 5) +
                          bytes([0x1d])) +
                    tag(1) + tag(0))
@@ -738,7 +788,7 @@ button_font = (u16(20) + bytes([0x00, 0x00, len(button_font_name)]) + button_fon
                u16(1) + u16(4) + u16(4 + len(button_glyph)) + button_glyph + bytes([65]))
 button_text_bits = Bits(); button_text_bits.put(0, 8); button_text_bits.put(8, 8)
 button_text = (u16(21) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([8, 8]) +
-               bytes([0x0c]) + u16(20) + bytes([20, 40, 60]) + u16(800) +
+               bytes([0x8c]) + u16(20) + bytes([20, 40, 60]) + u16(800) +
                bytes([1]) + button_text_bits.data() + bytes([0]))
 button_sound_actions = u16(0) + u16(0) + bytes([0])
 button_ct_records = (button_ct_record(1, 9, 1, *gray_ct) +
@@ -749,7 +799,7 @@ button_ct_records = (button_ct_record(1, 9, 1, *gray_ct) +
                      button_ct_record(0x0c, 21, 2, *plain_ct))
 button_sound_button = tag(34, u16(2) + bytes([0]) +
                           u16(3 + len(button_ct_records)) + button_ct_records +
-                          bytes([0]) + button_sound_actions)
+                          bytes([0]) + u16(0) + u16(0x0004) + bytes([0]))
 button_playfield = tag(26, bytes([6]) + u16(1) + u16(2) + matrix(2000, 1000))
 button_sound = (sound + tag(32, button_chip) + tag(48, button_font) +
                 tag(11, button_text) + button_sound_button +
@@ -788,8 +838,22 @@ scene_labels = tag(86, var(1) + var(0) + b'root\0' +
 metadata = tag(77, b'<demo version="1"/>\0')
 font_name = tag(88, u16(5) + b'DemoFont\0copyright\0')
 scaling_grid = tag(78, u16(1) + rect(100, 700, 100, 700))
-font_align = tag(73, u16(1) + b'align-zones')
-csm_settings = tag(74, u16(1) + b'csm-settings')
+# DefineFontAlignZones (tag 73): FontID UI16, one CSMTableHint byte (CSMTableHint UB[2]
+# = 0 thin / 1 medium / 2 thick, then Reserved UB[6], docs/swf-spec-19.txt:4610-4614), then
+# a ZoneTable of ZONERECORDs = NumZoneData UI8 (always 2), two ZONEDATA pairs
+# (AlignmentCoordinate + Range, docs/swf-spec-19.txt:4620-4626) and a trailing
+# Reserved UB[6] | ZoneMaskY | ZoneMaskX byte (0b11 when both axes have zones).
+# The reference reads exactly this layout and rejects a thickness hint of 3
+# (../RuffleTrace/swf/src/read.rs:1164-1189: thickness = flags >> 6 must be Thin/Medium/Thick,
+# then per zone: u8 2, four i16, u8 3).
+font_align = tag(73, u16(1) + bytes([1 << 6]) + bytes([2]) +
+                 struct.pack('<hhhh', 0, 1000, 0, 800) + bytes([0x03]))
+# CSMTextSettings (tag 74): TextID UI16, flag byte (UseFlashType UB[2], GridFit UB[3],
+# Reserved UB[3]) with GridFit only None/Pixel/SubPixel, Thickness/Sharpness F32 and a
+# trailing Reserved UI8 (docs/swf-spec-19.txt:4829-4845); 12 bytes total. The reference
+# decodes use_advanced_rendering = flags & 0x40 and grid_fit = (flags >> 3) & 3 and rejects
+# grid_fit 3 (../RuffleTrace/swf/src/read.rs:920-934), so 0x48 = advanced + Pixel grid fit.
+csm_settings = tag(74, u16(1) + bytes([0x48]) + struct.pack('<ff', 0.0, 0.0) + bytes([0]))
 font4 = tag(91, u16(9) + bytes([0x04]) + b'DemoFont4\0cff-data')
 (out/'timeline-metadata-demo.swf').write_bytes(
     swf(movie(tag(69, u32(0x10)) + scene_labels + metadata + font_name +
@@ -851,7 +915,7 @@ display_tags = (display_base + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(200
 # Nested timeline, transparency, unknown tags, and malformed inputs.
 sprite=tag(39,u16(2)+u16(1)+tag(26,bytes([6])+u16(1)+u16(1)+matrix(0,0))+tag(1)+tag(0))
 (out/'nested.swf').write_bytes(swf(movie(base+sprite+tag(26,bytes([6])+u16(1)+u16(2)+matrix(2000,2000))+tag(1))))
-nested_frame_action = tag(39, u16(3) + u16(1) + tag(12, bytes([7, 0])) +
+nested_frame_action = tag(39, u16(3) + u16(1) + doAction(bytes([7, 0])) +
                            tag(26, bytes([6]) + u16(1) + u16(1) + matrix(0, 0)) +
                            tag(1) + tag(0))
 (out/'nested-frame-action-demo.swf').write_bytes(
@@ -866,15 +930,15 @@ nested_shared_stack_actions = (
     bytes([0x96]) + struct.pack('<H', 5) + bytes([7]) + struct.pack('<i', 42) +
     bytes([0x4c, 0x4d, 0x17, 0]))
 (out/'nested-frame-branch-end-demo.swf').write_bytes(
-    swf(movie(tag(12, nested_branch_end_actions) + tag(1) +
-              tag(12, nested_if_zero_actions) + tag(1) +
-              tag(12, nested_shared_stack_actions) + tag(1), 3)))
+    swf(movie(doAction(nested_branch_end_actions) + tag(1) +
+              doAction(nested_if_zero_actions) + tag(1) +
+              doAction(nested_shared_stack_actions) + tag(1), 3)))
 nested_push_swf3_payload = b'\0' + b'unavailable\0'
 nested_push_swf3_actions = (
     bytes([0x96]) + struct.pack('<H', len(nested_push_swf3_payload)) +
     nested_push_swf3_payload + bytes([0]))
 (out/'nested-frame-push-unavailable-swf3-demo.swf').write_bytes(
-    swf(movie(tag(12, nested_push_swf3_actions) + tag(1)), version=3))
+    swf(movie(doAction(nested_push_swf3_actions) + tag(1)), version=3))
 (out/'unsupported.swf').write_bytes(swf(movie(tag(999,b'future')+tag(1))))
 (out/'opaque-tag-demo.swf').write_bytes(swf(movie(tag(253, b'producer-metadata') +
                                                   tag(25, b'legacy-postscript') +
@@ -882,7 +946,7 @@ nested_push_swf3_actions = (
 (out/'opaque-high-tag-demo.swf').write_bytes(swf(movie(tag(1002, b'producer-metadata') + tag(1))))
 (out/'truncated.swf').write_bytes(swf(static,b'C')[:-4])
 (out/'truncated-fws.swf').write_bytes(swf(static,b'F')[:-4])
-(out/'truncated-zws.swf').write_bytes(swf(static,b'Z')[:-4])
+(out/'truncated-zws.swf').write_bytes(invalidSWF(static,b'Z',3)[:-4])
 (out/'oversize.swf').write_bytes(b'FWS'+bytes([10])+u32(0xffffffff))
 (out/'resource-limit-demo.swf').write_bytes(
     b'FWS' + bytes([13]) + u32(0x10000020) + rect(0, 13000, 0, 11000) + u16(7680) + u16(1) +
@@ -1015,7 +1079,7 @@ interaction_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
 (out/'interaction-display-demo.swf').write_bytes(swf(movie(interaction_tags)))
 bad_abc = tag(82, u32(0) + b'\0' + bytes([0xff, 0xff, 0xff]))
 (out/'bad-abc-demo.swf').write_bytes(swf(movie(bad_abc + base + tag(1))))
-avm1 = tag(12, bytes([0x96, 0x01, 0x00, 0x00, 0x00]))
+avm1 = doAction(bytes([0x96, 0x01, 0x00, 0x00, 0x00]))
 (out/'avm1-demo.swf').write_bytes(swf(movie(avm1 + base + tag(1))))
 # AVM1 uses ConstantPool references and CallMethod in the legacy loader.
 # With no SceneAndFrameLabelData tag, this exercises the implicit Main entry
@@ -1034,7 +1098,7 @@ truncated_unknown_tag = movie(b'')[:-2] + u16((999 << 6) | 5) + bytes([0x12, 0x3
 (out/'truncated-unknown-tag-demo.swf').write_bytes(swf(truncated_unknown_tag))
 opaque_tag_followed_by_action = (
     tag(253, bytes([0x06, 0x07])) +
-    tag(12, avm1_long_action(0x96, b'\0afterOpaque253\0') +
+    doAction(avm1_long_action(0x96, b'\0afterOpaque253\0') +
         avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 253)) +
         bytes([0x1d, 0])) + tag(1))
 (out/'opaque-tag-before-doaction-demo.swf').write_bytes(
@@ -1046,7 +1110,7 @@ avm1_double_actions = (avm1_long_action(0x96, b'\0swfDouble\0') +
                                         bytes.fromhex('0000f83f00000000')) +
                        bytes([0x1d, 0]))
 (out/'avm1-push-double-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_double_actions) + tag(1))))
+    swf(movie(doAction(avm1_double_actions) + tag(1))))
 avm1_get_url2_actions = (avm1_long_action(0x96, b'\0https://offline.invalid/score\0') +
                          avm1_long_action(0x96, b'\0_root\0') +
                          avm1_long_action(0x9a, bytes([0])) +
@@ -1054,7 +1118,7 @@ avm1_get_url2_actions = (avm1_long_action(0x96, b'\0https://offline.invalid/scor
                          avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 7)) +
                          bytes([0x1d, 0]))
 (out/'avm1-get-url2-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_get_url2_actions) + tag(1))))
+    swf(movie(doAction(avm1_get_url2_actions) + tag(1))))
 for label, opcode, payload in (
         ('get-url2-empty', 0x9a, b''),
         ('get-url2-extra', 0x9a, bytes([0, 1])),
@@ -1065,7 +1129,7 @@ for label, opcode, payload in (
     prefix = avm1_long_action(0x96, b'\0branchCondition\0') if opcode == 0x9d else b''
     actions = prefix + avm1_long_action(opcode, payload) + bytes([0x06])
     (out/f'avm1-bad-{label}-operands-demo.swf').write_bytes(
-        swf(movie(tag(12, actions) + tag(1)), version=4))
+        swf(movie(doAction(actions) + tag(1)), version=4))
 avm1_wait_frame_actions = (
     avm1_long_action(0x96, b'\0waitFrame2Result\0') +
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 5)) +
@@ -1076,41 +1140,41 @@ avm1_wait_frame_actions = (
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 2)) +
     bytes([0x0a, 0x1d, 0]))
 (out/'avm1-wait-frame-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_wait_frame_actions) + tag(1))))
+    swf(movie(doAction(avm1_wait_frame_actions) + tag(1))))
 bad_wait_frame2_actions = avm1_long_action(0x8d) + bytes([0x06])
 (out/'avm1-bad-wait-frame2-operands-demo.swf').write_bytes(
-    swf(movie(tag(12, bad_wait_frame2_actions) + tag(1))))
+    swf(movie(doAction(bad_wait_frame2_actions) + tag(1))))
 bad_wait_frame_actions = avm1_long_action(0x8a, u16(1)) + bytes([0x06])
 (out/'avm1-bad-wait-frame-operands-demo.swf').write_bytes(
-    swf(movie(tag(12, bad_wait_frame_actions) + tag(1))))
+    swf(movie(doAction(bad_wait_frame_actions) + tag(1))))
 bad_goto_frame_actions = avm1_long_action(0x81, u16(1)[:1]) + bytes([0x06])
 (out/'avm1-bad-goto-frame-operands-demo.swf').write_bytes(
-    swf(movie(tag(12, bad_goto_frame_actions) + tag(1))))
+    swf(movie(doAction(bad_goto_frame_actions) + tag(1))))
 bad_get_url_actions = avm1_long_action(0x83, b'https://offline.invalid/score\0') + bytes([0x06])
 (out/'avm1-bad-get-url-operands-demo.swf').write_bytes(
-    swf(movie(tag(12, bad_get_url_actions) + tag(1))))
+    swf(movie(doAction(bad_get_url_actions) + tag(1))))
 bad_get_url_extra_actions = avm1_long_action(
     0x83, b'https://offline.invalid/score\0_root\0\xff') + bytes([0x06])
 (out/'avm1-bad-get-url-extra-operands-demo.swf').write_bytes(
-    swf(movie(tag(12, bad_get_url_extra_actions) + tag(1))))
+    swf(movie(doAction(bad_get_url_extra_actions) + tag(1))))
 bad_strict_mode_actions = avm1_long_action(0x89, bytes([0, 1])) + bytes([0x06])
 (out/'avm1-bad-strict-mode-operands-demo.swf').write_bytes(
-    swf(movie(tag(12, bad_strict_mode_actions) + tag(1))))
+    swf(movie(doAction(bad_strict_mode_actions) + tag(1))))
 bad_strict_mode_empty_actions = avm1_long_action(0x89) + bytes([0x06])
 (out/'avm1-bad-strict-mode-empty-operands-demo.swf').write_bytes(
-    swf(movie(tag(12, bad_strict_mode_empty_actions) + tag(1))))
+    swf(movie(doAction(bad_strict_mode_empty_actions) + tag(1))))
 bad_set_target_actions = avm1_long_action(0x8b, b'_root') + bytes([0x06])
 (out/'avm1-bad-set-target-operands-demo.swf').write_bytes(
-    swf(movie(tag(12, bad_set_target_actions) + tag(1))))
+    swf(movie(doAction(bad_set_target_actions) + tag(1))))
 bad_set_target_extra_actions = avm1_long_action(0x8b, b'_root\0\xff') + bytes([0x06])
 (out/'avm1-bad-set-target-extra-operands-demo.swf').write_bytes(
-    swf(movie(tag(12, bad_set_target_extra_actions) + tag(1))))
+    swf(movie(doAction(bad_set_target_extra_actions) + tag(1))))
 bad_goto_label_actions = avm1_long_action(0x8c, b'gameplay') + bytes([0x06])
 (out/'avm1-bad-goto-label-operands-demo.swf').write_bytes(
-    swf(movie(tag(12, bad_goto_label_actions) + tag(1))))
+    swf(movie(doAction(bad_goto_label_actions) + tag(1))))
 bad_goto_label_extra_actions = avm1_long_action(0x8c, b'gameplay\0\xff') + bytes([0x06])
 (out/'avm1-bad-goto-label-extra-operands-demo.swf').write_bytes(
-    swf(movie(tag(12, bad_goto_label_extra_actions) + tag(1))))
+    swf(movie(doAction(bad_goto_label_extra_actions) + tag(1))))
 for label, opcode, payload in (
         ('goto-frame-extra', 0x81, u16(1) + bytes([0])),
         ('store-register-extra', 0x87, bytes([3, 4])),
@@ -1118,29 +1182,29 @@ for label, opcode, payload in (
         ('wait-frame2-extra', 0x8d, bytes([0, 1]))):
     actions = avm1_long_action(opcode, payload) + bytes([0x06])
     (out/f'avm1-bad-{label}-operands-demo.swf').write_bytes(
-        swf(movie(tag(12, actions) + tag(1))))
+        swf(movie(doAction(actions) + tag(1))))
 avm1_store_register_actions = (
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 42)) +
     avm1_long_action(0x87, bytes([3])) +
     avm1_long_action(0x96, b'\0registerValue\0') +
     avm1_long_action(0x96, bytes([4, 3])) + bytes([0x1d, 0x06, 0]))
 (out/'avm1-store-register-boundary-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_store_register_actions) + tag(1))))
+    swf(movie(doAction(avm1_store_register_actions) + tag(1))))
 bad_store_register_actions = avm1_long_action(0x87) + bytes([0x06, 0])
 (out/'avm1-bad-store-register-operands-demo.swf').write_bytes(
-    swf(movie(tag(12, bad_store_register_actions) + tag(1))))
+    swf(movie(doAction(bad_store_register_actions) + tag(1))))
 unknown_short_action = bytes([0x02, 0x06, 0])
 (out/'avm1-unknown-short-action-demo.swf').write_bytes(
-    swf(movie(tag(12, unknown_short_action) + tag(1))))
+    swf(movie(doAction(unknown_short_action) + tag(1))))
 avm1_toggle_quality_actions = bytes([0x08, 0x04, 0x07, 0])
 (out/'avm1-toggle-quality-boundary-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_toggle_quality_actions) + tag(1)), version=3))
+    swf(movie(doAction(avm1_toggle_quality_actions) + tag(1)), version=3))
 unknown_long_action = avm1_long_action(0x80, bytes([0x06, 0x07])) + bytes([0x04, 0])
 (out/'avm1-unknown-long-action-demo.swf').write_bytes(
-    swf(movie(tag(12, unknown_long_action) + tag(1))))
+    swf(movie(doAction(unknown_long_action) + tag(1))))
 truncated_unknown_action = bytes([0xF2]) + u16(3) + bytes([0x06, 0x07, 0])
 (out/'avm1-truncated-unknown-action-demo.swf').write_bytes(
-    swf(movie(tag(12, truncated_unknown_action) + tag(1))))
+    swf(movie(doAction(truncated_unknown_action) + tag(1))))
 avm1_add2_actions = (
     avm1_long_action(0x96, b'\0numericSum\0') +
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 5)) +
@@ -1155,14 +1219,14 @@ avm1_add2_actions = (
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 12)) +
     bytes([0x47, 0x1d, 0]))
 (out/'avm1-add2-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_add2_actions) + tag(1))))
+    swf(movie(doAction(avm1_add2_actions) + tag(1))))
 avm1_string_add_actions = (
     avm1_long_action(0x96, b'\0stringAddResult\0') +
     avm1_long_action(0x96, b'\0left\0') +
     avm1_long_action(0x96, b'\0right\0') +
     bytes([0x21, 0x1d, 0]))
 (out/'avm1-string-add-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_string_add_actions) + tag(1)), version=4))
+    swf(movie(doAction(avm1_string_add_actions) + tag(1)), version=4))
 def avm1_push_s32(value):
     return avm1_long_action(0x96, bytes([7]) + struct.pack('<i', value))
 
@@ -1203,7 +1267,7 @@ def avm1_string_coercion_actions(version):
 
 for version in (4, 5, 7):
     (out/f'avm1-string-coercion-swf{version}-demo.swf').write_bytes(
-        swf(movie(tag(12, avm1_string_coercion_actions(version)) + tag(1)), version=version))
+        swf(movie(doAction(avm1_string_coercion_actions(version)) + tag(1)), version=version))
 
 avm1_delete2_actions = (
     avm1_push_string('deleteTarget') + avm1_push_s32(9) + bytes([0x1d]) +
@@ -1212,7 +1276,7 @@ avm1_delete2_actions = (
     avm1_push_string('afterDeleteUnderflow') + avm1_push_s32(1) + bytes([0x1d, 0])
 )
 (out/'avm1-delete2-swf3-compat-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_delete2_actions) + tag(1)), version=3))
+    swf(movie(doAction(avm1_delete2_actions) + tag(1)), version=3))
 
 avm1_bitwise_actions = (
     avm1_push_string('andResult') + avm1_push_s32(-1) +
@@ -1222,7 +1286,7 @@ avm1_bitwise_actions = (
     avm1_push_string('coercedAnd') + avm1_push_string('12.9') +
     avm1_push_s32(7) + bytes([0x60, 0x1d, 0]))
 (out/'avm1-bitwise-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_bitwise_actions) + tag(1)), version=5))
+    swf(movie(doAction(avm1_bitwise_actions) + tag(1)), version=5))
 for version in (6, 7):
     undefined_add2_actions = (
         avm1_long_action(0x96, b'\0undefinedAdd\0') +
@@ -1232,14 +1296,14 @@ for version in (6, 7):
         bytes([0x47, 0x1d, 0])
     )
     (out/f'avm1-undefined-add2-swf{version}-demo.swf').write_bytes(
-        swf(movie(tag(12, undefined_add2_actions) + tag(1)), version=version))
+        swf(movie(doAction(undefined_add2_actions) + tag(1)), version=version))
 avm1_subtract_actions = (
     avm1_long_action(0x96, b'\0difference\0') +
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 20)) +
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 3)) +
     bytes([0x0b, 0x1d, 0]))
 (out/'avm1-subtract-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_subtract_actions) + tag(1))))
+    swf(movie(doAction(avm1_subtract_actions) + tag(1))))
 avm1_greater_actions = (
     avm1_long_action(0x96, b'\0numericGreater\0') +
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 9)) +
@@ -1250,7 +1314,7 @@ avm1_greater_actions = (
     avm1_long_action(0x96, b'\0a\0') +
     bytes([0x67, 0x1d, 0]))
 (out/'avm1-greater-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_greater_actions) + tag(1))))
+    swf(movie(doAction(avm1_greater_actions) + tag(1))))
 def avm1_comparison_push(value):
     kind, payload = value
     if kind == 'string':
@@ -1281,7 +1345,7 @@ for name, left, right, opcode in (
         bytes([opcode, 0x1d]))
 avm1_comparison_actions += bytes([0])
 (out/'avm1-comparison-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_comparison_actions) + tag(1)), version=6))
+    swf(movie(doAction(avm1_comparison_actions) + tag(1)), version=6))
 
 def avm1_boolean_version_actions():
     actions = b''
@@ -1311,7 +1375,7 @@ def avm1_boolean_version_actions():
 
 for version in (4, 5):
     (out/f'avm1-boolean-results-swf{version}-demo.swf').write_bytes(
-        swf(movie(tag(12, avm1_boolean_version_actions()) + tag(1)), version=version))
+        swf(movie(doAction(avm1_boolean_version_actions()) + tag(1)), version=version))
 
 def avm1_divide_zero_actions():
     return (
@@ -1322,7 +1386,7 @@ def avm1_divide_zero_actions():
 
 for version in (4, 5):
     (out/f'avm1-divide-zero-swf{version}-demo.swf').write_bytes(
-        swf(movie(tag(12, avm1_divide_zero_actions()) + tag(1)), version=version))
+        swf(movie(doAction(avm1_divide_zero_actions()) + tag(1)), version=version))
 
 def avm1_numeric_coercion_actions():
     actions = b''
@@ -1351,7 +1415,7 @@ def avm1_numeric_coercion_actions():
 
 for version in (4, 5):
     (out/f'avm1-numeric-coercion-swf{version}-demo.swf').write_bytes(
-        swf(movie(tag(12, avm1_numeric_coercion_actions()) + tag(1)), version=version))
+        swf(movie(doAction(avm1_numeric_coercion_actions()) + tag(1)), version=version))
 
 avm1_local_actions = (
     avm1_long_action(0x96, b'\0newLocal\0') +
@@ -1374,7 +1438,7 @@ avm1_local_actions = (
     avm1_long_action(0x96, b'\0undefinedLocalResult\0') +
     avm1_long_action(0x96, b'\0undefinedLocal\0') + bytes([0x1c, 0x1d, 0]))
 (out/'avm1-local-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_local_actions) + tag(1))))
+    swf(movie(doAction(avm1_local_actions) + tag(1))))
 avm1_enumeration_actions = (
     avm1_long_action(0x96, b'\0enumA\0') +
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) + bytes([0x1d]) +
@@ -1387,7 +1451,7 @@ avm1_enumeration_actions = (
     avm1_long_action(0x96, b'\0this\0') + bytes([0x1c, 0x55, 0x17, 0x17, 0x17]) +
     avm1_long_action(0x96, bytes([3])) + bytes([0x49, 0x1d, 0]))
 (out/'avm1-enumeration-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_enumeration_actions) + tag(1)), version=6))
+    swf(movie(doAction(avm1_enumeration_actions) + tag(1)), version=6))
 avm1_substring_actions = (
     avm1_long_action(0x96, b'\0substringNormal\0') +
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 4)) +
@@ -1402,7 +1466,7 @@ avm1_substring_actions = (
     avm1_long_action(0x96, b'\0abcdef\0') +
     avm1_long_action(0x96, b'\0substring\0') + bytes([0x52, 0x1d, 0]))
 (out/'avm1-substring-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_substring_actions) + tag(1))))
+    swf(movie(doAction(avm1_substring_actions) + tag(1))))
 avm1_arithmetic_actions = b''
 for name, first, second, opcode in (
         (b'addValue', 11, 4, 0x0a),
@@ -1416,7 +1480,7 @@ for name, first, second, opcode in (
         bytes([opcode, 0x1d]))
 avm1_arithmetic_actions += bytes([0])
 (out/'avm1-arithmetic-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_arithmetic_actions) + tag(1))))
+    swf(movie(doAction(avm1_arithmetic_actions) + tag(1))))
 avm1_with_body = (
     avm1_long_action(0x96, b'\0insideWith\0') +
     avm1_long_action(0x96, b'\0scopeValue\0') +
@@ -1448,7 +1512,7 @@ avm1_array_actions = (
     avm1_long_action(0x96, b'\0' + b'0\0') + bytes([0x4e]) +
     bytes([0x1d]))
 (out/'avm1-with-literals-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_array_actions + avm1_with_actions) + tag(1))))
+    swf(movie(doAction(avm1_array_actions + avm1_with_actions) + tag(1))))
 avm1_stack_math_actions = (
     avm1_long_action(0x96, b'\0moduloValue\0') +
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 20)) +
@@ -1489,7 +1553,7 @@ avm1_stack_math_actions = (
     avm1_long_action(0x96, b'\0Math\0') + bytes([0x1c]) +
     avm1_long_action(0x96, b'\0abs\0') + bytes([0x52, 0x1d, 0]))
 (out/'avm1-stack-math-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_stack_math_actions) + tag(1))))
+    swf(movie(doAction(avm1_stack_math_actions) + tag(1))))
 avm1_function_body = (avm1_long_action(0x96, bytes([8, 0])) + bytes([0x1c]) +
                       avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 2)) +
                       bytes([0x47, 0x3e]))
@@ -1505,8 +1569,8 @@ avm1_function_call_actions = (
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) +
     avm1_long_action(0x96, b'\0doubleValue\0') + bytes([0x3d, 0x1d, 0]))
 (out/'avm1-function-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_function_define_actions) +
-              tag(12, avm1_function_call_actions) + tag(1))))
+    swf(movie(doAction(avm1_function_define_actions) +
+              doAction(avm1_function_call_actions) + tag(1))))
 avm1_constructor_body = (
     avm1_long_action(0x96, b'\0this\0') + bytes([0x1c]) +
     avm1_long_action(0x96, b'\0constructedValue\0') +
@@ -1522,17 +1586,17 @@ avm1_new_object_actions = (
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) +
     avm1_long_action(0x96, b'\0Ctor\0') + bytes([0x40, 0x1d, 0]))
 (out/'avm1-new-object-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_constructor_action + avm1_new_object_actions) + tag(1)),
+    swf(movie(doAction(avm1_constructor_action + avm1_new_object_actions) + tag(1)),
         version=5))
 avm1_parameterized_function_metadata = b'\0' + u16(1) + b'x\0' + u16(1)
 avm1_parameterized_function_action = (
     bytes([0x9b]) + u16(len(avm1_parameterized_function_metadata)) +
     avm1_parameterized_function_metadata + bytes([0x04, 0x06, 0]))
 (out/'avm1-function-boundary-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_parameterized_function_action) + tag(1))))
+    swf(movie(doAction(avm1_parameterized_function_action) + tag(1))))
 malformed_function_parameters = bytes([0x9b]) + u16(3) + b'\0' + u16(1) + bytes([0x06, 0])
 (out/'bad-avm1-function-parameter-demo.swf').write_bytes(
-    swf(movie(tag(12, malformed_function_parameters) + tag(1))))
+    swf(movie(doAction(malformed_function_parameters) + tag(1))))
 avm1_two_parameter_function_metadata = (
     b'\0' + u16(2) + b'a\0b\0' + u16(1))
 avm1_two_parameter_function = (
@@ -1545,7 +1609,7 @@ avm1_two_parameter_function2 = (
 avm1_function_parameter_counts = (
     avm1_two_parameter_function + avm1_two_parameter_function2 + bytes([0x06, 0]))
 (out/'avm1-function-parameter-counts-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_function_parameter_counts) + tag(1)), version=7))
+    swf(movie(doAction(avm1_function_parameter_counts) + tag(1)), version=7))
 avm1_function2_register_body = avm1_long_action(0x96, bytes([4, 2])) + bytes([0x3e])
 avm1_function2_register_metadata = (
     b'copyArgument\0' + u16(1) + bytes([3]) + u16(0) +
@@ -1558,7 +1622,7 @@ avm1_function2_register_actions = (
     avm1_long_action(0x96, b'\0copyArgument\0') + bytes([0x3d]) +
     avm1_long_action(0x96, b'\0function2Result\0') + bytes([0x4d, 0x1d, 0]))
 (out/'avm1-function2-register-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_function2_register_actions) + tag(1)), version=7))
+    swf(movie(doAction(avm1_function2_register_actions) + tag(1)), version=7))
 avm1_function2_preload_root_body = avm1_long_action(0x96, bytes([4, 1])) + bytes([0x3e])
 avm1_function2_preload_root_metadata = (
     b'copyRoot\0' + u16(0) + bytes([2]) + u16(0x0040) +
@@ -1570,7 +1634,7 @@ avm1_function2_preload_root_actions = (
     avm1_long_action(0x96, b'\0copyRoot\0') + bytes([0x3d]) +
     avm1_long_action(0x96, b'\0preloadedRoot\0') + bytes([0x4d, 0x1d, 0]))
 (out/'avm1-function2-preload-root-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_function2_preload_root_actions) + tag(1)), version=7))
+    swf(movie(doAction(avm1_function2_preload_root_actions) + tag(1)), version=7))
 for fixture_name, flags in (
         ('avm1-function2-suppress-arguments-demo.swf', 0x0008),
         ('avm1-function2-root-parent-global-demo.swf', 0x0180)):
@@ -1583,10 +1647,10 @@ for fixture_name, flags in (
         avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) +
         bytes([0x1d, 0]))
     (out/fixture_name).write_bytes(
-        swf(movie(tag(12, rejected_actions) + tag(1)), version=7))
+        swf(movie(doAction(rejected_actions) + tag(1)), version=7))
 avm1_stop_sounds_actions = bytes([0x09, 0x07])
 (out/'avm1-stop-sounds-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_stop_sounds_actions) + tag(1)), version=3))
+    swf(movie(doAction(avm1_stop_sounds_actions) + tag(1)), version=3))
 avm1_set_target2_actions = (
     avm1_long_action(0x96, b'\0clip\0') + bytes([0x20]) +
     avm1_long_action(0x96, b'\0childValue\0') +
@@ -1602,7 +1666,7 @@ avm1_set_target2_movie = (
     tag(39, u16(91) + u16(1) + tag(1) + tag(0)) +
     tag(26, bytes([38]) + u16(1) + u16(91) + matrix(0, 0) + b'clip\0') +
     tag(26, bytes([38]) + u16(2) + u16(91) + matrix(0, 0) + b'other\0') +
-    tag(12, avm1_set_target2_actions) + tag(1))
+    doAction(avm1_set_target2_actions) + tag(1))
 (out/'avm1-set-target2-demo.swf').write_bytes(
     swf(movie(avm1_set_target2_movie)))
 for version in (6, 7):
@@ -1612,7 +1676,7 @@ for version in (6, 7):
     # tick (the reference's determine_next_frame stops frames_loaded <= 1), which
     # would mask the SWF 7 case where the cleared target makes Stop inert.
     undefined_target_sprite = (
-        tag(39, u16(92) + u16(2) + tag(12, undefined_target_actions) + tag(1) + tag(1) + tag(0)) +
+        tag(39, u16(92) + u16(2) + doAction(undefined_target_actions) + tag(1) + tag(1) + tag(0)) +
         tag(26, bytes([38]) + u16(1) + u16(92) + matrix(0, 0) + b'clip\0') + tag(1))
     (out/f'avm1-set-target2-undefined-swf{version}-demo.swf').write_bytes(
         swf(movie(undefined_target_sprite), version=version))
@@ -1621,36 +1685,38 @@ bad_avm1_function2_parameter_name = (
 bad_avm1_function2_parameter_actions = (
     avm1_long_action(0x8e, bad_avm1_function2_parameter_name) + bytes([0x06]))
 (out/'bad-avm1-function2-parameter-name-boundary-demo.swf').write_bytes(
-    swf(movie(tag(12, bad_avm1_function2_parameter_actions) + tag(1)), version=7))
+    swf(movie(doAction(bad_avm1_function2_parameter_actions) + tag(1)), version=7))
 avm1_constant_pool_boundary_actions = (
     avm1_long_action(0x88, u16(2) + b'first\0second\0') + bytes([0x06, 0]))
 (out/'avm1-constant-pool-boundary-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_constant_pool_boundary_actions) + tag(1))))
+    swf(movie(doAction(avm1_constant_pool_boundary_actions) + tag(1))))
 bad_avm1_constant_pool_actions = (
     avm1_long_action(0x88, u16(2) + b'onlyOne\0') + bytes([0x06, 0]))
 (out/'bad-avm1-constant-pool-demo.swf').write_bytes(
-    swf(movie(tag(12, bad_avm1_constant_pool_actions) + tag(1))))
+    swf(movie(doAction(bad_avm1_constant_pool_actions) + tag(1))))
 avm1_try_blocks_metadata = bytes([0x03]) + u16(1) + u16(2) + u16(3) + b'\0'
 avm1_try_blocks_actions = (
     avm1_long_action(0x8f, avm1_try_blocks_metadata) +
     bytes([0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x06, 0]))
 (out/'avm1-try-blocks-boundary-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_try_blocks_actions) + tag(1)), version=7))
+    swf(movie(doAction(avm1_try_blocks_actions) + tag(1)), version=7))
 bad_avm1_try_blocks_actions = (
     avm1_long_action(0x8f, avm1_try_blocks_metadata) +
     bytes([0x04, 0x05, 0x06, 0x07, 0x08]))
 (out/'bad-avm1-try-blocks-truncated-demo.swf').write_bytes(
-    swf(movie(tag(12, bad_avm1_try_blocks_actions) + tag(1)), version=7))
+    # The truncated ActionTry body is the point of this fixture, so the block stays
+    # unclosed: closing it with ActionEnd would heal the very defect under test.
+    swf(movie(doAction(bad_avm1_try_blocks_actions, terminate=False) + tag(1)), version=7))
 bad_avm1_try_catch_name_actions = (
     avm1_long_action(0x8f, bytes([0]) + u16(0) + u16(0) + u16(0)) +
     bytes([0x06]))
 (out/'bad-avm1-try-catch-name-boundary-demo.swf').write_bytes(
-    swf(movie(tag(12, bad_avm1_try_catch_name_actions) + tag(1)), version=7))
+    swf(movie(doAction(bad_avm1_try_catch_name_actions) + tag(1)), version=7))
 avm1_try_reserved_flags_actions = (
     avm1_long_action(0x8f, bytes([0x80]) + u16(0) + u16(0) + u16(0) + b'\0') +
     bytes([0x06]))
 (out/'avm1-try-reserved-flags-boundary-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_try_reserved_flags_actions) + tag(1)), version=7))
+    swf(movie(doAction(avm1_try_reserved_flags_actions) + tag(1)), version=7))
 avm1_property_actions = (
     avm1_long_action(0x96, b'\0_root\0') +
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 0)) +
@@ -1665,7 +1731,7 @@ avm1_property_actions = (
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 4)) +
     bytes([0x22, 0x1d, 0]))
 (out/'avm1-property-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_property_actions) + tag(1))))
+    swf(movie(doAction(avm1_property_actions) + tag(1))))
 avm1_signed_scale_property_actions = (
     avm1_long_action(0x96, b'\0_root\0') +
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 2)) +
@@ -1683,7 +1749,7 @@ avm1_signed_scale_property_actions = (
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 3)) +
     bytes([0x22, 0x1d, 0]))
 (out/'avm1-signed-scale-property-swf4-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_signed_scale_property_actions) + tag(1)), version=4))
+    swf(movie(doAction(avm1_signed_scale_property_actions) + tag(1)), version=4))
 # A horizontally mirrored placement decomposes to rotation 180 with a 180-degree
 # skew between its axes. Re-applying positive `_xscale`/`_yscale` must keep the Y
 # axis upright: the probe child sits at local (50, 50), so its world Y stays +50
@@ -1707,7 +1773,7 @@ mirrored_scale_tags = (tag(9, bytes([0, 0, 0])) +
     tag(39, mirrored_parent) +
     tag(26, bytes([0x26]) + u16(1) + u16(92) +
         matrix_scale(-65536, 65536, 0, 0) + b'mir\0') +
-    tag(12, mirrored_scale_actions) + tag(1))
+    doAction(mirrored_scale_actions) + tag(1))
 (out/'avm1-mirrored-parent-script-scale-demo.swf').write_bytes(
     swf(movie(mirrored_scale_tags), version=3))
 def avm1_get_display_width(variable_name):
@@ -1720,9 +1786,9 @@ dynamic_width_sprite = (tag(39, u16(2) + u16(2) +
         matrix_scale(1638, 65536, 0, 0) + b'Artwork\0') + tag(1) +
     tag(26, bytes([0x07]) + u16(1) + u16(1) + matrix(0, 0)) +
     tag(1) + tag(0)))
-dynamic_width_actions = (tag(12, avm1_get_display_width(b'initialPadWidth')) +
+dynamic_width_actions = (doAction(avm1_get_display_width(b'initialPadWidth')) +
                          tag(1) +
-                         tag(12, avm1_get_display_width(b'widePadWidth')) +
+                         doAction(avm1_get_display_width(b'widePadWidth')) +
                          tag(1))
 dynamic_width_tags = (tag(32, square(shape_id=1)) + dynamic_width_sprite +
     tag(26, bytes([0x26]) + u16(1) + u16(2) + matrix(0, 0) + b'Pad\0') +
@@ -1757,7 +1823,7 @@ avm1_key_and_hit_test_actions += (
     avm1_long_action(0x96, b'\0Key\0') + bytes([0x1c]) +
     avm1_long_action(0x96, b'\0isDown\0') + bytes([0x52, 0x1d, 0]))
 (out/'avm1-key-hit-test-demo.swf').write_bytes(
-    swf(movie(tag(12, bytes(avm1_key_and_hit_test_actions)) + tag(1))))
+    swf(movie(doAction(bytes(avm1_key_and_hit_test_actions)) + tag(1))))
 avm1_pool = avm1_long_action(0x88, u16(5) +
                              b'Main\0_root\0gotoAndStop\0int\0answer\0')
 avm1_call_int = (avm1_long_action(0x96, bytes([8, 4])) +
@@ -1770,21 +1836,21 @@ avm1_main_navigation = (avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)
                         avm1_long_action(0x96, bytes([8, 1])) + bytes([0x1c]) +
                         avm1_long_action(0x96, bytes([8, 2])) + bytes([0x52, 0x17, 0]))
 avm1_scene_navigation = (avm1_pool + avm1_call_int + avm1_main_navigation)
-avm1_scene_tags = (tag(12, avm1_scene_navigation) + tag(1) + tag(1) + tag(1) +
+avm1_scene_tags = (doAction(avm1_scene_navigation) + tag(1) + tag(1) + tag(1) +
                    tag(43, b'remember\0') + tag(1))
 (out/'avm1-main-scene-demo.swf').write_bytes(swf(movie(avm1_scene_tags, 4)))
-avm1_delayed_scene_tags = (tag(1) + tag(12, avm1_scene_navigation) + tag(1) + tag(1) +
+avm1_delayed_scene_tags = (tag(1) + doAction(avm1_scene_navigation) + tag(1) + tag(1) +
                            tag(43, b'remember\0') + tag(1))
 (out/'avm1-stop-boundary-demo.swf').write_bytes(swf(movie(avm1_delayed_scene_tags, 4)))
 avm1_goto_frame_stop_tags = (
-    tag(12, avm1_long_action(0x81, u16(2))) + tag(1) + tag(1) +
-    tag(12, bytes([0x07, 0])) + tag(1))
+    doAction(avm1_long_action(0x81, u16(2))) + tag(1) + tag(1) +
+    doAction(bytes([0x07, 0])) + tag(1))
 (out/'avm1-goto-frame-stop-demo.swf').write_bytes(
     swf(movie(avm1_goto_frame_stop_tags, 3)))
 # ActionGotoFrame seeks to its zero-based destination and stops the target
 # timeline, even when the destination has no Stop frame script.
 avm1_goto_frame_action_stops_tags = (
-    tag(12, avm1_long_action(0x81, u16(2))) + tag(1) + tag(1) + tag(1))
+    doAction(avm1_long_action(0x81, u16(2))) + tag(1) + tag(1) + tag(1))
 (out/'avm1-goto-frame-action-stops-demo.swf').write_bytes(
     swf(movie(avm1_goto_frame_action_stops_tags, 3)))
 avm1_enter_second_frame = (
@@ -1797,14 +1863,14 @@ avm1_destination_frame = (
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 9)) +
     bytes([0x1d, 0x07, 0]))
 avm1_navigation_entry_tags = (
-    tag(12, avm1_enter_second_frame) + tag(1) +
-    tag(12, avm1_destination_frame) + tag(1))
+    doAction(avm1_enter_second_frame) + tag(1) +
+    doAction(avm1_destination_frame) + tag(1))
 (out/'avm1-navigation-entry-demo.swf').write_bytes(
     swf(movie(avm1_navigation_entry_tags, 2)))
 avm1_startup_seek_actions = avm1_long_action(0x81, u16(4)) + bytes([0x06, 0])
 avm1_startup_seek_sprite = u16(92) + u16(8) + (tag(1) * 8) + tag(0)
 avm1_startup_seek_tags = (
-    tag(39, avm1_startup_seek_sprite) + tag(12, avm1_startup_seek_actions) +
+    tag(39, avm1_startup_seek_sprite) + doAction(avm1_startup_seek_actions) +
     tag(1) + (tag(1) * 3) +
     tag(26, bytes([6]) + u16(1) + u16(92) + matrix(0, 0)) +
     tag(1) + tag(1))
@@ -1813,7 +1879,7 @@ avm1_startup_seek_tags = (
 avm1_branch_end = (avm1_long_action(0x96, bytes([5, 1])) +
                    avm1_long_action(0x9d, bytes([0, 0])) + bytes([0]))
 (out/'avm1-branch-end-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_branch_end) + tag(1))))
+    swf(movie(doAction(avm1_branch_end) + tag(1))))
 def avm1_if_zero_string_actions():
     push_name = avm1_long_action(0x96, b'\0ifResult\0')
     push_zero = avm1_long_action(0x96, bytes([1]) + struct.pack('<f', 0.0))
@@ -1825,7 +1891,7 @@ def avm1_if_zero_string_actions():
     return initialize + push_condition + branch + set_true + bytes([0])
 for version in (4, 6, 7):
     (out/f'avm1-if-string-zero-swf{version}-demo.swf').write_bytes(
-        swf(movie(tag(12, avm1_if_zero_string_actions()) + tag(1)), version=version))
+        swf(movie(doAction(avm1_if_zero_string_actions()) + tag(1)), version=version))
 avm1_branch_negative_recovery = (
     avm1_long_action(0x99, struct.pack('<h', -6)) +
     avm1_long_action(0x96, b'\0negativeJumpExecuted\0') +
@@ -1837,14 +1903,14 @@ avm1_branch_positive_recovery = (
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) +
     bytes([0x1d, 0]))
 (out/'avm1-branch-recovery-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_branch_negative_recovery) +
-              tag(12, avm1_branch_positive_recovery) + tag(1))))
+    swf(movie(doAction(avm1_branch_negative_recovery) +
+              doAction(avm1_branch_positive_recovery) + tag(1))))
 avm1_branch_mid_record = (
     avm1_long_action(0x99, struct.pack('<h', 1)) +
     avm1_long_action(0x96, b'\0inside\0') + bytes([0x06]))
 (out/'avm1-branch-mid-record-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_branch_mid_record) + tag(1)), version=4))
-avm1_child_stop = (tag(39, u16(91) + u16(1) + tag(12, bytes([0x07, 0])) +
+    swf(movie(doAction(avm1_branch_mid_record) + tag(1)), version=4))
+avm1_child_stop = (tag(39, u16(91) + u16(1) + doAction(bytes([0x07, 0])) +
                       tag(1) + tag(0)) +
                    tag(26, bytes([6]) + u16(1) + u16(91) + matrix(0, 0)) + tag(1))
 (out/'avm1-child-stop-demo.swf').write_bytes(swf(movie(avm1_child_stop)))
@@ -1865,7 +1931,7 @@ avm1_child_navigation_play_actions = (
 def avm1_child_navigation_movie(actions):
     return (tag(39, u16(91) + u16(3) + avm1_child_frames) +
             tag(26, bytes([38]) + u16(1) + u16(91) + matrix(0, 0) + b'clip\0') +
-            tag(12, actions) + tag(1))
+            doAction(actions) + tag(1))
 avm1_child_navigation = avm1_child_navigation_movie(avm1_child_navigation_actions)
 (out/'avm1-child-navigation-demo.swf').write_bytes(
     swf(movie(avm1_child_navigation)))
@@ -1879,7 +1945,7 @@ avm1_relative_parent_target_actions = (
     avm1_long_action(0x8b, b'../\0') +
     avm1_long_action(0x8c, b'parentDone\0') + bytes([0x06]))
 avm1_relative_parent_target_movie = (
-    tag(39, u16(92) + u16(1) + tag(12, avm1_relative_parent_target_actions) +
+    tag(39, u16(92) + u16(1) + doAction(avm1_relative_parent_target_actions) +
         tag(1) + tag(0)) +
     tag(39, u16(91) + u16(2) +
         tag(26, bytes([38]) + u16(1) + u16(92) + matrix(0, 0) + b'child\0') +
@@ -1909,9 +1975,9 @@ def avm1_nested_button_parent_play_button(entries):
 avm1_nested_button_parent_play_sprite = (
     u16(93) + u16(16) +
     tag(26, bytes([6]) + u16(1) + u16(94) + matrix(0, 0)) + tag(1) +
-    tag(12, bytes([0x07, 0])) + tag(1) +
+    doAction(bytes([0x07, 0])) + tag(1) +
     tag(1) * 13 +
-    tag(12, avm1_long_action(0x8b, b'../\0') + bytes([0x06, 0])) + tag(1) +
+    doAction(avm1_long_action(0x8b, b'../\0') + bytes([0x06, 0])) + tag(1) +
     tag(0))
 avm1_nested_button_parent_play_tags = (
     tag(9, bytes([0, 0, 0])) +
@@ -1919,7 +1985,7 @@ avm1_nested_button_parent_play_tags = (
     avm1_nested_button_parent_play_button([(0x0008, bytes([0x06, 0]))]) +
     tag(39, avm1_nested_button_parent_play_sprite) +
     tag(43, b'Wait\0') +
-    tag(12, bytes([0x07, 0])) +
+    doAction(bytes([0x07, 0])) +
     tag(26, bytes([6]) + u16(1) + u16(93) + matrix(2000, 1000)) +
     tag(1) * 64)
 (out/'avm1-nested-button-parent-play-demo.swf').write_bytes(
@@ -1930,8 +1996,8 @@ avm1_sibling_target_actions = (
     avm1_long_action(0x8b, b'../sibling\0') + bytes([0x06, 0]))
 avm1_sibling_target_movie = (
     tag(39, u16(91) + u16(2) + tag(1) +
-        tag(12, avm1_sibling_target_actions) + tag(1) + tag(0)) +
-    tag(39, u16(93) + u16(2) + tag(12, bytes([0x07, 0])) +
+        doAction(avm1_sibling_target_actions) + tag(1) + tag(0)) +
+    tag(39, u16(93) + u16(2) + doAction(bytes([0x07, 0])) +
         tag(1) + tag(1) + tag(0)) +
     tag(26, bytes([38]) + u16(1) + u16(91) + matrix(0, 0) + b'parent\0') +
     tag(26, bytes([38]) + u16(2) + u16(93) + matrix(0, 0) + b'sibling\0') +
@@ -1950,16 +2016,16 @@ avm1_navigation_actions = (
     avm1_long_action(0x8b, b'/prev\0') + bytes([0x05]) +
     avm1_long_action(0x8b, b'\0') + bytes([0]))
 (out/'avm1-frame-step-boundaries-demo.swf').write_bytes(
-    swf(movie(avm1_navigation_clips + tag(12, avm1_navigation_actions) +
+    swf(movie(avm1_navigation_clips + doAction(avm1_navigation_actions) +
               tag(1) + tag(1) + tag(1), frames=3)))
 # ActionGotoFrame is local to the executing clip. It redirects to frame 2,
 # stops that child timeline, and does not wrap through frame 1.
 avm1_child_goto_frame_actions = avm1_long_action(0x81, u16(1)) + bytes([0])
 avm1_child_goto_frame_sprite = (
     u16(92) + u16(3) + tag(1) + tag(1) +
-    tag(12, avm1_child_goto_frame_actions) + tag(1) + tag(0))
+    doAction(avm1_child_goto_frame_actions) + tag(1) + tag(0))
 (out/'avm1-child-goto-frame-demo.swf').write_bytes(
-    swf(movie(tag(39, avm1_child_goto_frame_sprite) + tag(12, bytes([0x07, 0])) +
+    swf(movie(tag(39, avm1_child_goto_frame_sprite) + doAction(bytes([0x07, 0])) +
               tag(26, bytes([6]) + u16(1) + u16(92) + matrix(0, 0)) + tag(1))))
 # ActionSetTarget sends subsequent timeline actions to a named object, so a root
 # action list that sets a placed child as target and then runs ActionGotoFrame moves
@@ -1981,7 +2047,7 @@ set_target_seek_tags = (tag(9, bytes([0, 0, 0])) +
                         tag(39, set_target_seek_sprite) +
                         tag(26, bytes([0x26]) + u16(1) + u16(96) + matrix(0, 0) +
                             b'seek\0') +
-                        tag(12, set_target_seek_actions) + tag(1) + tag(1) + tag(1) + tag(1))
+                        doAction(set_target_seek_actions) + tag(1) + tag(1) + tag(1) + tag(1))
 (out/'avm1-set-target-child-goto-frame-demo.swf').write_bytes(
     swf(movie(set_target_seek_tags, frames=4)))
 # Frame content is not execution order: an action list authored BEFORE the placement in
@@ -1995,7 +2061,7 @@ set_target_early_actions_seek_tags = (tag(9, bytes([0, 0, 0])) +
                         tag(32, square(red=240, green=40, blue=40, shape_id=2)) +
                         tag(32, square(red=40, green=200, blue=40, shape_id=3)) +
                         tag(39, set_target_seek_sprite) +
-                        tag(12, set_target_seek_actions) +
+                        doAction(set_target_seek_actions) +
                         tag(26, bytes([0x26]) + u16(1) + u16(96) + matrix(0, 0) +
                             b'seek\0') + tag(1) + tag(1) + tag(1) + tag(1))
 (out/'avm1-set-target-place-order-demo.swf').write_bytes(
@@ -2011,10 +2077,10 @@ seek_frames = (tag(26, bytes([6]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) +
 seek_stage_a = tag(39, u16(91) + u16(3) + seek_frames + tag(0))
 seek_child_a = tag(39, u16(94) + u16(3) + seek_frames + tag(0))
 seek_container_actions = (avm1_long_action(0x8b, b'a\0') + avm1_long_action(0x81, u16(2)) +
-                          bytes([0x06, 0]))
+                          bytes([0x06]))
 seek_container = tag(39, u16(92) + u16(1) +
                      tag(26, bytes([0x26]) + u16(1) + u16(94) + matrix(0, 0) + b'a\0') +
-                     tag(12, seek_container_actions) + tag(1) + tag(0))
+                     doAction(seek_container_actions) + tag(1) + tag(0))
 seek_duplicate_tags = (tag(9, bytes([0, 0, 0])) +
                        tag(32, square(blue=235, shape_id=1)) +
                        tag(32, square(red=240, green=40, blue=40, shape_id=2)) +
@@ -2037,11 +2103,11 @@ seek_duplicate_tags = (tag(9, bytes([0, 0, 0])) +
 seek_stop_actions = (avm1_long_action(0x8b, b'seek\0') + avm1_long_action(0x81, u16(2)) +
                      bytes([0x06, 0]))
 seek_stop_sprite = (u16(96) + u16(8) +
-                    tag(12, bytes([0x07, 0])) + tag(1) + tag(1) + tag(1) + tag(1) +
+                    doAction(bytes([0x07, 0])) + tag(1) + tag(1) + tag(1) + tag(1) +
                     tag(1) + tag(1) + tag(1) + tag(1) + tag(0))
 seek_stop_tags = (tag(39, seek_stop_sprite) +
                   tag(26, bytes([0x26]) + u16(1) + u16(96) + matrix(0, 0) + b'seek\0') +
-                  tag(1) + tag(12, seek_stop_actions) + tag(1) + tag(1) + tag(1))
+                  tag(1) + doAction(seek_stop_actions) + tag(1) + tag(1) + tag(1))
 (out/'avm1-ancestor-seek-stop-reentry-demo.swf').write_bytes(
     swf(movie(seek_stop_tags, frames=4)))
 # A placement's first-frame ENTRY waits for the child's next advance: the reference runs a
@@ -2054,11 +2120,11 @@ seek_stop_tags = (tag(39, seek_stop_sprite) +
 entry_deferred_actions = (avm1_long_action(0x8b, b'seek\0') + avm1_long_action(0x81, u16(5)) +
                          bytes([0x06, 0]))
 entry_deferred_sprite = (u16(96) + u16(7) +
-                         tag(12, bytes([0x07, 0])) + tag(1) + tag(1) + tag(1) + tag(1) +
+                         doAction(bytes([0x07, 0])) + tag(1) + tag(1) + tag(1) + tag(1) +
                          tag(1) + tag(1) + tag(1) + tag(0))
 entry_deferred_tags = (tag(39, entry_deferred_sprite) + tag(1) +
                        tag(26, bytes([0x26]) + u16(1) + u16(96) + matrix(0, 0) + b'seek\0') +
-                       tag(1) + tag(12, entry_deferred_actions) + tag(1) + tag(1) + tag(1))
+                       tag(1) + doAction(entry_deferred_actions) + tag(1) + tag(1) + tag(1))
 (out/'avm1-placed-child-entry-defer-demo.swf').write_bytes(
     swf(movie(entry_deferred_tags, frames=5)))
 # The seeked-placement variant: leo56's container 234 places `a` (sprite 189) at its frame 50
@@ -2072,18 +2138,18 @@ cf_leaf_sprite = (u16(98) + u16(1) + tag(1) + tag(0))
 cf_sib_sprite = (u16(99) + u16(1) + tag(1) + tag(0))
 cf_a_sprite = (u16(96) + u16(7) +
                tag(26, bytes([0x06]) + u16(1) + u16(98) + matrix(0, 0)) +
-               tag(12, bytes([0x07, 0])) + tag(1) + tag(1) + tag(1) + tag(1) +
+               doAction(bytes([0x07, 0])) + tag(1) + tag(1) + tag(1) + tag(1) +
                tag(1) + tag(1) + tag(1) + tag(0))
 cf_box_sprite = (u16(97) + u16(6) +
                  tag(1) + tag(1) +
                  tag(26, bytes([0x06]) + u16(1) + u16(99) + matrix(0, 0)) +
                  tag(26, bytes([0x36]) + u16(2) + u16(96) +
                      matrix_scale(70388, 70388, 4369, 5711) + u16(49) + b'a\0') +
-                 tag(1) + tag(12, cf_a_actions) + tag(1) + tag(1) + tag(1) + tag(0))
+                 tag(1) + doAction(cf_a_actions) + tag(1) + tag(1) + tag(1) + tag(0))
 cf_root_tags = (tag(39, cf_leaf_sprite) + tag(39, cf_sib_sprite) + tag(39, cf_a_sprite) +
                 tag(39, cf_box_sprite) +
                 tag(26, bytes([0x26]) + u16(1) + u16(97) + matrix(0, 0) + b'box\0') +
-                tag(1) + tag(12, bytes([0x07, 0])) +
+                tag(1) + doAction(bytes([0x07, 0])) +
                 tag(1) + tag(1) + tag(1) + tag(1) + tag(0))
 (out/'avm1-container-seek-fresh-child-demo.swf').write_bytes(
     swf(movie(cf_root_tags, frames=5)))
@@ -2109,17 +2175,17 @@ cf8_sib_sprite = u16(99) + u16(3) + tag(1) * 3 + tag(0)
 # target=None), and the container's DoAction reaches the same instance through the path "a/c".
 cf8_a_sprite = (u16(96) + u16(7) +
                 tag(26, bytes([0x26]) + u16(1) + u16(98) + matrix(0, 0) + b'c\0') +
-                tag(12, cf8_a_entry) + tag(1) * 7 + tag(0))
+                doAction(cf8_a_entry) + tag(1) * 7 + tag(0))
 cf8_box_sprite = (u16(97) + u16(6) +
                   tag(1) + tag(1) +
                   tag(26, bytes([0x26]) + u16(1) + u16(99) + matrix(0, 0) + b's\0') +
                   tag(26, bytes([0x26]) + u16(2) + u16(96) + matrix(0, 0) + b'a\0') +
-                  tag(1) + tag(12, cf8_seek_a) + tag(1) +
-                  tag(12, cf8_reentry) + tag(1) + tag(1) + tag(0))
+                  tag(1) + doAction(cf8_seek_a) + tag(1) +
+                  doAction(cf8_reentry) + tag(1) + tag(1) + tag(0))
 cf8_root_tags = (tag(39, cf8_c_sprite) + tag(39, cf8_sib_sprite) + tag(39, cf8_a_sprite) +
                  tag(39, cf8_box_sprite) +
                  tag(26, bytes([0x26]) + u16(1) + u16(97) + matrix(0, 0) + b'box\0') +
-                 tag(1) + tag(12, bytes([0x07, 0])) +
+                 tag(1) + doAction(bytes([0x07, 0])) +
                  tag(1) + tag(1) + tag(1) + tag(1) + tag(0))
 (out/'avm1-reentry-order-after-seek-demo.swf').write_bytes(
     swf(movie(cf8_root_tags, frames=5)))
@@ -2139,12 +2205,12 @@ cf9_seek_back = (avm1_long_action(0x8b, b'm\0') + avm1_long_action(0x81, u16(0))
                  bytes([0x06, 0]))
 cf9_c_sprite = u16(98) + u16(6) + tag(1) * 6 + tag(0)
 cf9_m_sprite = (u16(96) + u16(6) +
-                tag(12, cf9_c_entry) + tag(1) + tag(1) + tag(1) +
-                tag(12, cf9_m_entry4) + tag(1) + tag(1) + tag(1) + tag(0))
+                doAction(cf9_c_entry) + tag(1) + tag(1) + tag(1) +
+                doAction(cf9_m_entry4) + tag(1) + tag(1) + tag(1) + tag(0))
 cf9_k_sprite = (u16(97) + u16(11) +
                 tag(26, bytes([0x26]) + u16(1) + u16(96) + matrix(0, 0) + b'm\0') + tag(1) +
                 tag(1) + tag(1) + tag(1) +
-                tag(12, cf9_seek_back) + tag(1) * 7 + tag(0))
+                doAction(cf9_seek_back) + tag(1) * 7 + tag(0))
 cf9_root_tags = (tag(39, cf9_c_sprite) + tag(39, cf9_m_sprite) + tag(39, cf9_k_sprite) +
                  tag(26, bytes([0x26]) + u16(1) + u16(97) + matrix(0, 0) + b'k\0') +
                  tag(26, bytes([0x26]) + u16(2) + u16(98) + matrix(0, 0) + b'c\0') +
@@ -2159,7 +2225,7 @@ cf9_root_tags = (tag(39, cf9_c_sprite) + tag(39, cf9_m_sprite) + tag(39, cf9_k_s
 cf10_c_entry3 = bytes([0x07, 0])
 cf10_c_sprite = (u16(98) + u16(6) +
                  tag(1) + tag(1) +
-                 tag(12, cf10_c_entry3) + tag(1) + tag(1) + tag(1) + tag(1) + tag(0))
+                 doAction(cf10_c_entry3) + tag(1) + tag(1) + tag(1) + tag(1) + tag(0))
 cf10_m_sprite = (u16(96) + u16(6) +
                  tag(1) +
                  tag(26, bytes([0x26]) + u16(1) + u16(98) + matrix(0, 0) + b'c\0') +
@@ -2171,7 +2237,7 @@ cf10_seek_fresh = (avm1_long_action(0x8b, b'm\0') + avm1_long_action(0x81, u16(1
 cf10_k_sprite = (u16(97) + u16(6) +
                  tag(1) +
                  tag(26, bytes([0x26]) + u16(1) + u16(96) + matrix(0, 0) + b'm\0') +
-                 tag(12, cf10_seek_fresh) + tag(1) + tag(1) + tag(1) + tag(1) + tag(1) + tag(0))
+                 doAction(cf10_seek_fresh) + tag(1) + tag(1) + tag(1) + tag(1) + tag(1) + tag(0))
 cf10_root_tags = (tag(39, cf10_c_sprite) + tag(39, cf10_m_sprite) + tag(39, cf10_k_sprite) +
                   tag(26, bytes([0x26]) + u16(1) + u16(97) + matrix(0, 0) + b'k\0') +
                   tag(1) * 6 + tag(0))
@@ -2193,7 +2259,7 @@ cf10_root_tags = (tag(39, cf10_c_sprite) + tag(39, cf10_m_sprite) + tag(39, cf10
 # reference runs no `t` Stop there). Without the pending-entry rule `c` plays on to 3.
 cf13_c_entry1 = bytes([0x07, 0])
 cf13_c_sprite = (u16(96) + u16(3) +
-                 tag(12, cf13_c_entry1) + tag(1) + tag(1) + tag(1) + tag(0))
+                 doAction(cf13_c_entry1) + tag(1) + tag(1) + tag(1) + tag(0))
 cf13_m_sprite = (u16(97) + u16(4) +
                  tag(26, bytes([0x26]) + u16(1) + u16(96) + matrix(0, 0) + b'c\0') +
                  tag(1) + tag(1) + tag(1) + tag(1) + tag(0))
@@ -2203,7 +2269,7 @@ cf13_seek_fresh = (avm1_long_action(0x8b, b'm\0') + avm1_long_action(0x81, u16(0
                    bytes([0x06]))
 cf13_k_sprite = (u16(98) + u16(3) +
                  tag(26, bytes([0x26]) + u16(1) + u16(97) + matrix(0, 0) + b'm\0') +
-                 tag(1) + tag(12, cf13_seek_fresh) + tag(1) + tag(1) + tag(0))
+                 tag(1) + doAction(cf13_seek_fresh) + tag(1) + tag(1) + tag(0))
 cf13_root_tags = (tag(39, cf13_c_sprite) + tag(39, cf13_m_sprite) + tag(39, cf13_k_sprite) +
                   tag(26, bytes([0x26]) + u16(1) + u16(98) + matrix(0, 0) + b'k\0') +
                   tag(1) + tag(1) + tag(1) + tag(1))
@@ -2220,7 +2286,7 @@ cf13_root_tags = (tag(39, cf13_c_sprite) + tag(39, cf13_m_sprite) + tag(39, cf13
 # c off; root frame 3 DoAction seeks k->1 (the re-placement) then k/c->2 (no Play).
 cf16_c_entry1 = bytes([0x07, 0])
 cf16_c_sprite = (u16(96) + u16(3) +
-                 tag(12, cf16_c_entry1) + tag(1) + tag(1) + tag(1) + tag(0))
+                 doAction(cf16_c_entry1) + tag(1) + tag(1) + tag(1) + tag(0))
 cf16_k_sprite = (u16(97) + u16(3) +
                  tag(26, bytes([0x26]) + u16(1) + u16(96) + matrix(0, 0) + b'c\0') +
                  tag(1) + tag(28, u16(1)) + tag(1) + tag(1) + tag(0))
@@ -2231,7 +2297,7 @@ cf16_seek = (avm1_long_action(0x8b, b'k\0') + avm1_long_action(0x81, u16(0)) +
 cf16_root_tags = (tag(39, cf16_c_sprite) + tag(39, cf16_k_sprite) +
                   tag(26, bytes([0x26]) + u16(1) + u16(97) + matrix(0, 0) + b'k\0') +
                   tag(1) + tag(1) +
-                  tag(12, cf16_seek) + tag(1))
+                  doAction(cf16_seek) + tag(1))
 (out/'avm1-seek-replacement-after-remove-entry-demo.swf').write_bytes(
     swf(movie(cf16_root_tags, frames=3), version=3))
 # The fresh-replacement entry restart (cf17): a fresh placement runs its frame-1 entry AT the
@@ -2246,11 +2312,11 @@ cf16_root_tags = (tag(39, cf16_c_sprite) + tag(39, cf16_k_sprite) +
 # entry is a Stop); k frame 3 DoAction seeks c->3 with Play; root loops.
 cf17_c_entry1 = bytes([0x07, 0])
 cf17_c_sprite = (u16(96) + u16(4) +
-                 tag(12, cf17_c_entry1) + tag(1) + tag(1) + tag(1) + tag(1) + tag(0))
+                 doAction(cf17_c_entry1) + tag(1) + tag(1) + tag(1) + tag(1) + tag(0))
 cf17_k_sprite = (u16(97) + u16(3) +
                  tag(1) +
                  tag(26, bytes([0x26]) + u16(1) + u16(96) + matrix(0, 0) + b'c\0') + tag(1) +
-                 tag(12, avm1_long_action(0x8b, b'c\0') + avm1_long_action(0x81, u16(2)) +
+                 doAction(avm1_long_action(0x8b, b'c\0') + avm1_long_action(0x81, u16(2)) +
                       bytes([0x06])) +
                  tag(1) + tag(0))
 cf17_root_tags = (tag(39, cf17_c_sprite) + tag(39, cf17_k_sprite) +
@@ -2268,7 +2334,7 @@ cf17_root_tags = (tag(39, cf17_c_sprite) + tag(39, cf17_k_sprite) +
 # clip), so the leo56 shape is the BARE Stop: k frame 3's DoAction is just `Stop`.
 cf18_k_sprite = (u16(97) + u16(6) +
                  tag(1) + tag(1) +
-                 tag(12, bytes([0x07])) + tag(1) +
+                 doAction(bytes([0x07])) + tag(1) +
                  tag(1) + tag(1) + tag(1) + tag(0))
 cf18_root_tags = (tag(39, cf18_k_sprite) +
                   tag(26, bytes([0x26]) + u16(1) + u16(97) + matrix(0, 0) + b'k\0') +
@@ -2297,7 +2363,7 @@ cf19_root_tags = (tag(9, bytes([0, 0, 0])) +
                   tag(32, square(blue=235, shape_id=1)) +
                   tag(32, square(red=240, green=40, blue=40, shape_id=2)) +
                   tag(39, cf19_s1_sprite) + tag(39, cf19_s2_sprite) + tag(39, cf19_c_sprite) +
-                  tag(12, bytes([0x06])) + tag(1) + tag(1) +
+                  doAction(bytes([0x06])) + tag(1) + tag(1) +
                   tag(26, bytes([6]) + u16(1) + u16(92) + matrix(2000, 2000)) +
                   tag(1) + tag(1) + tag(1))
 (out/'avm1-fresh-instantiation-subtree-numbering-demo.swf').write_bytes(
@@ -2314,7 +2380,7 @@ cf20_root_tags = (tag(9, bytes([0, 0, 0])) +
                   tag(32, square(blue=235, shape_id=1)) +
                   tag(39, cf20_c_sprite) +
                   tag(26, bytes([6]) + u16(1) + u16(92) + matrix(0, 0)) +
-                  tag(12, bytes([0x06])) + tag(1) + tag(1))
+                  doAction(bytes([0x06])) + tag(1) + tag(1))
 (out/'avm1-bounds-union-twip-quantization-demo.swf').write_bytes(
     swf(movie(cf20_root_tags, frames=3), version=3))
 # The debug-surface position grid (cf21): the reference's display-object transform lives in
@@ -2333,7 +2399,7 @@ cf21_root_tags = (tag(9, bytes([0, 0, 0])) +
                   tag(32, square(blue=235, shape_id=1)) +
                   tag(39, cf21_inner_sprite) + tag(39, cf21_mid_sprite) + tag(39, cf21_c_sprite) +
                   tag(26, bytes([0x06]) + u16(1) + u16(92) + matrix_scale(57044, 57044, 260, 260)) +
-                  tag(12, bytes([0x06])) + tag(1) + tag(1))
+                  doAction(bytes([0x06])) + tag(1) + tag(1))
 (out/'avm1-debug-position-twip-grid-demo.swf').write_bytes(
     swf(movie(cf21_root_tags, frames=2), version=3))
 # The debug scale pair is the instance's OWN placement scale, not the accumulated chain (cf22):
@@ -2352,7 +2418,7 @@ cf22_root_tags = (tag(9, bytes([0, 0, 0])) +
                   tag(32, square(blue=235, shape_id=1)) +
                   tag(39, cf22_inner_sprite) + tag(39, cf22_mid_sprite) + tag(39, cf22_c_sprite) +
                   tag(26, bytes([0x06]) + u16(1) + u16(92) + matrix_scale(57044, 57044, 0, 0)) +
-                  tag(12, bytes([0x06])) + tag(1) + tag(1))
+                  doAction(bytes([0x06])) + tag(1) + tag(1))
 (out/'avm1-debug-placement-local-scale-demo.swf').write_bytes(
     swf(movie(cf22_root_tags, frames=2), version=3))
 # The seeked-placement entry variant, next-frame seek (cf23, leo56 step-1 opcode 34 family):
@@ -2367,7 +2433,7 @@ cf22_root_tags = (tag(9, bytes([0, 0, 0])) +
 # entry drained at the seeking sequence would leave c stopped at 2 (cf16's same-sequence shape).
 cf23_c_entry1 = bytes([0x07, 0])
 cf23_c_sprite = (u16(96) + u16(3) +
-                 tag(12, cf23_c_entry1) + tag(1) + tag(1) + tag(1) + tag(0))
+                 doAction(cf23_c_entry1) + tag(1) + tag(1) + tag(1) + tag(0))
 cf23_m_sprite = (u16(97) + u16(3) +
                  tag(26, bytes([0x26]) + u16(1) + u16(96) + matrix(0, 0) + b'c\0') +
                  tag(1) + tag(1) + tag(28, u16(1)) + tag(1) + tag(0))
@@ -2376,8 +2442,8 @@ cf23_seek_c = (avm1_long_action(0x8b, b'm/c\0') + avm1_long_action(0x81, u16(1))
 cf23_root_tags = (tag(39, cf23_c_sprite) + tag(39, cf23_m_sprite) +
                   tag(26, bytes([0x26]) + u16(1) + u16(97) + matrix(0, 0) + b'm\0') +
                   tag(1) + tag(1) +
-                  tag(12, cf23_seek_m) + tag(1) +
-                  tag(12, cf23_seek_c) + tag(1))
+                  doAction(cf23_seek_m) + tag(1) +
+                  doAction(cf23_seek_c) + tag(1))
 (out/'avm1-seek-fresh-placement-next-frame-entry-lose-demo.swf').write_bytes(
     swf(movie(cf23_root_tags, frames=4), version=3))
 # End-of-movie semantics for PLACED clips stay open: the sweep ledger's 522 `_root.playing`
@@ -2407,7 +2473,7 @@ cf14_root_tags = (tag(39, cf14_c_sprite) + tag(39, cf14_m_sprite) +
                   # resumes the stage so the container keeps stepping one frame per tick and
                   # its frame-2 Move lands on the audit stage (a stopped stage froze the
                   # Move behind a two-frame parity flip).
-                  tag(12, avm1_long_action(0x81, u16(1)) + bytes([0x06])) +
+                  doAction(avm1_long_action(0x81, u16(1)) + bytes([0x06])) +
                   tag(1) + tag(1))
 (out/'avm1-placement-matrix-order-demo.swf').write_bytes(
     swf(movie(cf14_root_tags, frames=2), version=3))
@@ -2427,7 +2493,7 @@ cf15_b_sprite = (u16(98) + u16(2) +
                  tag(1) + tag(28, u16(5)) + tag(1) + tag(0))
 cf15_root_tags = (tag(39, cf15_d_sprite) + tag(39, cf15_c_sprite) + tag(39, cf15_b_sprite) +
                   tag(26, bytes([0x26]) + u16(1) + u16(98) + matrix(0, 0) + b'b\0') +
-                  tag(12, avm1_long_action(0x8b, b'b\0') + avm1_long_action(0x81, u16(1)) + bytes([0x06])) +
+                  doAction(avm1_long_action(0x8b, b'b\0') + avm1_long_action(0x81, u16(1)) + bytes([0x06])) +
                   tag(1) + tag(1))
 (out/'avm1-removeobject2-subtree-lifetime-demo.swf').write_bytes(
     swf(movie(cf15_root_tags, frames=2), version=3))
@@ -2472,7 +2538,7 @@ unnamed_hop_actions = (avm1_long_action(0x8b, b'../\0') + avm1_long_action(0x81,
 # seek has to land on the MIDDLE timeline: one hop from the root would be the same answer a
 # flattened context model gives by accident, two levels of unnamed placement are what tell
 # the instance model and the flattened one apart.
-unnamed_hop_inner = tag(39, u16(93) + u16(1) + tag(12, unnamed_hop_actions) + tag(1) + tag(0))
+unnamed_hop_inner = tag(39, u16(93) + u16(1) + doAction(unnamed_hop_actions) + tag(1) + tag(0))
 unnamed_hop_outer = (tag(39, u16(92) + u16(3) +
                      tag(26, bytes([6]) + u16(1) + u16(93) + matrix(0, 0)) +
                      tag(1) + tag(1) + tag(1) + tag(0)))
@@ -2509,7 +2575,7 @@ unnamed_handle_tags = (tag(9, bytes([0, 0, 0])) +
                        unnamed_handle_first_sprite + unnamed_handle_second_sprite +
                        tag(26, bytes([6]) + u16(1) + u16(92) + matrix(0, 0)) +
                        tag(26, bytes([6]) + u16(2) + u16(93) + matrix(4000, 2000)) +
-                       tag(12, unnamed_handle_actions) +
+                       doAction(unnamed_handle_actions) +
                        tag(1) + tag(1) + tag(1) + tag(1))
 (out/'avm1-unnamed-instance-handle-demo.swf').write_bytes(
     swf(movie(unnamed_handle_tags, frames=4)))
@@ -2540,7 +2606,7 @@ numbering_tags = (tag(9, bytes([0, 0, 0])) +
                   numbering_sprite +
                   tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) +
                   tag(26, bytes([6]) + u16(2) + u16(92) + matrix(4000, 2000)) +
-                  tag(12, numbering_actions) +
+                  doAction(numbering_actions) +
                   tag(1) + tag(1) + tag(1) + tag(1))
 (out/'avm1-unnamed-instance-numbering-demo.swf').write_bytes(
     swf(movie(numbering_tags, frames=4)))
@@ -2565,7 +2631,7 @@ addorder_tags = (tag(9, bytes([0, 0, 0])) +
                  tag(32, square(red=40, green=200, blue=40, shape_id=3)) +
                  addorder_early + addorder_late +
                  tag(26, bytes([6]) + u16(1) + u16(92) + matrix(2000, 2000)) +
-                 tag(12, addorder_actions) +
+                 doAction(addorder_actions) +
                  tag(1) +
                  tag(26, bytes([6]) + u16(1) + u16(93) + matrix(4000, 2000)) +
                  tag(1) + tag(1) + tag(1))
@@ -2602,7 +2668,7 @@ clipdepth_tags = (tag(9, bytes([0, 0, 0])) +
 # `instance3` with the bounds pair at 0 rather than omitting it: the reference worker answers
 # `node.bounds(Script)` for every placed node, and leo56's `ausg`, `bl`, `buch`, `display`, `es`
 # and `grr` answer 0 at their current frames while our static walk came back empty.
-button_record = bytes([0x0F]) + u16(1) + u16(1) + matrix(0, 0) + bytes(8)
+button_record = bytes([0x0F]) + u16(1) + u16(1) + matrix(0, 0) + bytes([0])
 button2_tags = tag(34, u16(94) + bytes([0]) + u16(0) + button_record + bytes([0]))
 button_sprite = tag(39, u16(95) + u16(1) +
                     tag(26, bytes([6]) + u16(1) + u16(94) + matrix(0, 0)) + tag(1) + tag(0))
@@ -2621,8 +2687,8 @@ button_naming_tags = (tag(9, bytes([0, 0, 0])) +
 # while a depth-sorted bind swapped them. This fixture pins the same rule with two unnamed
 # DefineButton2s placed high-depth first, so the name a script would resolve and every
 # `instanceN#depth` debug key disagree if NSR numbers by depth instead of by tag order.
-authored_order_button_a = (bytes([0x0F]) + u16(1) + u16(1) + matrix(0, 0) + bytes(8))
-authored_order_button_b = (bytes([0x0F]) + u16(2) + u16(2) + matrix(0, 0) + bytes(8))
+authored_order_button_a = (bytes([0x0F]) + u16(1) + u16(1) + matrix(0, 0) + bytes(1))
+authored_order_button_b = (bytes([0x0F]) + u16(2) + u16(2) + matrix(0, 0) + bytes(1))
 authored_order_button2_a = tag(34, u16(94) + bytes([0]) + u16(0) +
                                authored_order_button_a + bytes([0]))
 authored_order_button2_b = tag(34, u16(95) + bytes([0]) + u16(0) +
@@ -2639,21 +2705,21 @@ authored_order_tags = (tag(9, bytes([0, 0, 0])) +
 # GetTime has no encoded payload and exposes monotonic elapsed player time.
 avm1_get_time_actions = avm1_long_action(0x96, b'\0elapsed\0') + bytes([0x34, 0x1d, 0])
 (out/'avm1-get-time-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_get_time_actions) + tag(1)), version=4))
+    swf(movie(doAction(avm1_get_time_actions) + tag(1)), version=4))
 # Trace consumes one runtime stack value, emits it, and continues at the next action.
 avm1_trace_actions = (
     avm1_long_action(0x96, b'\0trace-payload\0') + bytes([0x26]) +
     avm1_long_action(0x96, b'\0traceAfter\0') +
     avm1_long_action(0x96, bytes([1]) + struct.pack('<f', 42.0)) + bytes([0x1d, 0]))
 (out/'avm1-trace-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_trace_actions) + tag(1)), version=4))
+    swf(movie(doAction(avm1_trace_actions) + tag(1)), version=4))
 # RandomNumber consumes a stack maximum and pushes an integer in [0, maximum).
 avm1_random_number_actions = (
     avm1_long_action(0x96, b'\0roll\0') +
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 10)) +
     bytes([0x30, 0x1d, 0]))
 (out/'avm1-random-number-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_random_number_actions) + tag(1)), version=5))
+    swf(movie(doAction(avm1_random_number_actions) + tag(1)), version=5))
 # A SWF4 ActionCloneSprite instance gets its own advancing movie-clip
 # playhead. The source is a two-frame color block; the cloned instance must
 # advance independently while the root timeline remains short.
@@ -2673,8 +2739,8 @@ avm1_clone_playhead_movie = (
     tag(32, square(red=40, green=80, blue=220, shape_id=2)) +
     tag(39, avm1_clone_playhead_sprite) +
     tag(26, bytes([0x26]) + u16(1) + u16(91) + matrix(500, 500) + b'source\0') +
-    tag(12, avm1_clone_playhead_actions) + tag(1) + tag(1) +
-    tag(12, avm1_clone_playhead_remove_actions) + tag(1) + tag(1))
+    doAction(avm1_clone_playhead_actions) + tag(1) + tag(1) +
+    doAction(avm1_clone_playhead_remove_actions) + tag(1) + tag(1))
 (out/'avm1-clone-playhead-swf4-demo.swf').write_bytes(
     swf(movie(avm1_clone_playhead_movie, frames=4), version=4))
 avm1_clone_depth_actions = (
@@ -2687,7 +2753,7 @@ avm1_clone_depth_movie = (
     tag(32, square(red=40, green=80, blue=220, shape_id=2)) +
     tag(39, avm1_clone_playhead_sprite) +
     tag(26, bytes([0x26]) + u16(1) + u16(91) + matrix(500, 500) + b'source\0') +
-    tag(12, avm1_clone_depth_actions) + tag(1))
+    doAction(avm1_clone_depth_actions) + tag(1))
 (out/'avm1-clone-depth-replacement-swf4-demo.swf').write_bytes(
     swf(movie(avm1_clone_depth_movie, frames=1), version=4))
 # (the offscreen-body clone fixture lives below, where the SetProperty helper is defined)
@@ -2716,7 +2782,7 @@ stopped_root_tags = (tag(9, bytes([0, 0, 0])) +
                      tag(32, square(blue=235, shape_id=1)) +
                      tag(32, square(red=240, green=40, blue=40, shape_id=2)) +
                      tag(39, stopped_root_sprite) +
-                     tag(12, stopped_root_init) +
+                     doAction(stopped_root_init) +
                      tag(26, bytes([0xa6]) + u16(1) + u16(91) + matrix(0, 0) +
                          b'runner\0' + stopped_root_clip_actions) +
                      tag(1))
@@ -2730,7 +2796,7 @@ goto_label_root_tags = (tag(9, bytes([0, 0, 0])) +
                         tag(32, square(red=240, green=40, blue=40, shape_id=2)) +
                         tag(39, stopped_root_sprite) +
                         tag(26, bytes([6]) + u16(1) + u16(91) + matrix(0, 0)) +
-                        tag(43, b'dead\0') + tag(12, goto_label_root_actions) + tag(1))
+                        tag(43, b'dead\0') + doAction(goto_label_root_actions) + tag(1))
 (out/'avm1-goto-label-child-clock-demo.swf').write_bytes(
     swf(movie(goto_label_root_tags)))
 # A longer AVM1 action stream keeps legacy bytecode coverage independent from
@@ -2738,8 +2804,8 @@ goto_label_root_tags = (tag(9, bytes([0, 0, 0])) +
 # NextFrame is part of the portable AVM1 subset and gives the stream a real
 # executable body without depending on unsupported stack/string operations.
 avm1_long_actions = bytes([0x04]) * 96 + bytes([0])
-(out/'avm1-long-demo.swf').write_bytes(swf(movie(tag(12, avm1_long_actions) + base + tag(1))))
-frame_script = tag(12, bytes([0x81, 2, 0, 1, 0, 0]))
+(out/'avm1-long-demo.swf').write_bytes(swf(movie(doAction(avm1_long_actions) + base + tag(1))))
+frame_script = doAction(bytes([0x81, 2, 0, 1, 0, 0]))
 (out/'frame-script-demo.swf').write_bytes(swf(movie(frame_script + base + tag(1) + tag(1), 2)))
 # DoInitAction executes a bounded AVM1 startup action for a target sprite.
 init_action = tag(59, u16(3) + bytes([0x07, 0]))
@@ -2752,7 +2818,7 @@ bad_placement = tag(9, bytes([24, 34, 52])) + tag(32, square()) + tag(26, bytes(
 # files. Keep the timeline playable while reporting that the ratio is ignored.
 morph_ratio_on_shape = (tag(32, square()) +
                         tag(26, bytes([22]) + u16(1) + u16(1) + matrix(2000, 2000) +
-                            u16(32768)) + tag(1) + tag(12, bytes([0])) + tag(1))
+                            u16(32768)) + tag(1) + doAction(bytes([0])) + tag(1))
 (out/'morph-ratio-on-shape-swf3-demo.swf').write_bytes(
     swf(movie(morph_ratio_on_shape, frames=2), version=3))
 morph_demo = tag(9, bytes([24, 34, 52])) + tag(46, u16(13)) + tag(1)
@@ -2805,6 +2871,64 @@ end_morph=morph_edges([(0,0),(1200,0),(900,1000),(-200,700)])
 morph_payload=u16(14)+rect(0,800,0,800)+rect(-200,1200,0,1000)+u32(2+len(start_morph))+bytes([0,0])+start_morph+end_morph
 morph_interp=(tag(46,morph_payload)+tag(26,bytes([0x16])+u16(14)+u16(1)+matrix(2000,2000)+u16(32768))+tag(1))
 (out/'morph-interpolate-demo.swf').write_bytes(swf(movie(morph_interp)))
+# Morph control points are interpolated with the reference's own arithmetic:
+# `morph_shape.rs:419 lerp_twips` lerps in f32 (`start.get() as f32 * a + end.get() as f32 * b`)
+# and ROUNDS to whole twips before placement. At ratio u16 16384 (f32 b=0.25000381) an x edge
+# 4->35 lands at 12 twips, not 11.7501: an unrounded interpolation leaves a ~5 px band at
+# 20x placement, so device-pixel probes in that band pin the rounding. The contour is a 12
+# point staircase alternating x=4/x=8 steps so several interpolated edges land in the band.
+stair_start = [(0, 0), (4, 0), (4, 4), (8, 4), (8, 8), (4, 8),
+               (4, 12), (8, 12), (8, 16), (4, 16), (4, 20), (0, 20)]
+stair_end = [(0, 0), (35, 0), (35, 4), (39, 4), (39, 8), (35, 8),
+             (35, 12), (39, 12), (39, 16), (35, 16), (35, 20), (0, 20)]
+twips_round_tags = (tag(9, bytes([10, 20, 30])) +
+                    swf_builder.addDefineMorphShape(40, stair_start, stair_end,
+                                                    (220, 30, 30, 255), (220, 30, 30, 255)) +
+                    tag(26, bytes([22]) + u16(1) + u16(40) +
+                        matrix_scale(26214400, 26214400, 0, 0) + u16(16384)) + tag(1))
+(out/'morph-twips-ratio-rounding-demo.swf').write_bytes(swf(movie(twips_round_tags)))
+# SnakeMania is a SWFv4 movie whose morphs are tag 46 (DefineMorphShape, SHAPE version 1),
+# so the reference reads it through `read.rs:467 read_define_morph_shape(1)`: TWO bounds
+# RECTs then Offset, no edge-bound RECTs and no flags byte (`read.rs:1233` gates those on
+# shape version >= 2). The v8 tag-84 fixture above would pass without exercising that v1
+# header path, so the same staircase morph is re-authored here in the game's own grammar and
+# version by the builder helper (`shape2=False`), and pinned at the same device pixels.
+stair_round4_tags = (swf_builder.addSetBackgroundColor(10, 20, 30) +
+                     swf_builder.addDefineMorphShape(40, stair_start, stair_end,
+                                                     (220, 30, 30, 255), (220, 30, 30, 255),
+                                                     shape2=False) +
+                     swf_builder.addPlaceObject2(depth=1, character_id=40,
+                                                 transform=swf_builder.matrix(
+                                                     scale_x=26214400, scale_y=26214400),
+                                                 ratio=16384) +
+                     swf_builder.addShowFrame())
+(out/'morph-twips-ratio-rounding-swf4-demo.swf').write_bytes(
+    swf(movie(stair_round4_tags), version=4))
+# SnakeMania's eyeballs are tag-46 (v1-grammar) morphs whose single morph fill style is a
+# GRADIENT (`read.rs:1350 read_morph_fill_style` type 0x10/0x12, `read.rs:1452 read_morph_gradient`
+# with a start and an end matrix), and the reference lerps the whole style at the placement
+# ratio: `morph_shape.rs:615 lerp_gradient` lerps the two matrices with `lerp_matrix`
+# (`morph_shape.rs:591`, Fixed16 elementwise plus `lerp_twips` translation) and every stop
+# ratio with the same u8 truncating cast used by `lerp_color` (`morph_shape.rs:408`).
+# This fixture puts the two stops at ratios 128/129, so the placement's pad spread makes
+# each half of the shape an EXACT flat field of one lerped stop color: at ratio u16 8192
+# (f32 b=0.12500191, a=0.87499809) stop 0 goes (255,0,0,255)+(0,0,255,255) ->
+# (223,0,31) and stop 1 goes (0,255,0,255)+(255,0,255,255) -> (31,223,31). A renderer that
+# approximates a morph gradient by its first stop paints one flat color everywhere, which
+# is exactly how SnakeMania's eye whites came out white instead of salmon.
+grad_start = [(-400, 0), (400, 0), (400, 400), (-400, 400)]
+grad_end = [(-400, 0), (400, 0), (400, 400), (-400, 400)]
+grad_matrix = swf_builder.matrix(scale_x=1600, scale_y=1600)
+grad_stops = [(128, (255, 0, 0, 255), 128, (0, 0, 255, 255)),
+              (129, (0, 255, 0, 255), 129, (255, 0, 255, 255))]
+grad_descriptors = (("linear", grad_matrix, grad_matrix, grad_stops, 0, 0),)
+grad_morph = swf_builder.addDefineMorphShape(45, grad_start, grad_end, (0, 0, 0, 255),
+                                             (0, 0, 0, 255), gradients=grad_descriptors,
+                                             shape2=False)
+morph_gradient_tags = (tag(9, bytes([10, 20, 30])) + grad_morph +
+                       tag(26, bytes([22]) + u16(1) + u16(45) +
+                           matrix_scale(327680, 327680, 5000, 4000) + u16(8192)) + tag(1))
+(out/'morph-gradient-fill-swf4-demo.swf').write_bytes(swf(movie(morph_gradient_tags, frames=1), version=4))
 # SnakeMania tints its body's black DefineMorphShape segments with a red addend
 # color transform and clones them with cloneSprite, so the morph fill styles
 # must compose the placement CT: same unstyled-vs-styled pair as the game.
@@ -2860,6 +2984,35 @@ line_to_fill_unratioed_place = tag(
 line_to_fill_tags = (tag(46, line_to_fill_payload) + line_to_fill_places +
                      line_to_fill_unratioed_place + tag(1))
 (out/'morph-line-to-fill-demo.swf').write_bytes(swf(movie(line_to_fill_tags)))
+# Hairline probe: the reference's tessellator floors a stroked path at one DEVICE
+# pixel regardless of the placement's scale (render/src/tessellator.rs width.max(1.0/scale)),
+# so a sub-pixel line style still paints a one-pixel band hugging the contour. Fill
+# and line share one color so any later pin speaks only about coverage.
+def stroked_square(shape_id, line_width_twips):
+    b=Bits();b.put(1,4);b.put(1,4)
+    b.put(0,1);b.put(0b00001|0b00100|0b01000,5)
+    b.put(7,5);b.put(line_width_twips,7);b.put(0,7);b.put(1,1)
+    b.put(1,1)
+    for dx,dy in ((800,0),(0,800),(-800,0),(0,-800)):
+        b.put(1,1);b.put(1,1);b.put(9,4);b.put(1,1);b.put(dx,11);b.put(dy,11)
+    b.put(0,1);b.put(0,5)
+    styles=bytes([1, 0, 20, 60, 255, 255])
+    styles+=bytes([1])+u16(line_width_twips)+bytes([20, 60, 255, 255])
+    return u16(shape_id)+rect(0,800,0,800)+styles+b.data()
+stroke_places = (swf_builder.addPlaceObject2(depth=1, character_id=1, x=300, y=600) +
+                 swf_builder.addPlaceObject2(depth=2, character_id=2, x=3000, y=600,
+                                             transform=swf_builder.matrix(scale_x=2 << 16,
+                                                                          scale_y=2 << 16, x=3000, y=600)) +
+                 swf_builder.addPlaceObject2(depth=3, character_id=3, x=6000, y=600,
+                                             transform=swf_builder.matrix(scale_x=8 << 16,
+                                                                          scale_y=8 << 16, x=6000, y=600)) +
+                 swf_builder.addPlaceObject2(depth=4, character_id=4, x=11000, y=600,
+                                             transform=swf_builder.matrix(scale_x=2 << 16,
+                                                                          scale_y=2 << 16, x=11000, y=600)))
+stroke_tags = (tag(32, stroked_square(1, 1)) + tag(32, stroked_square(2, 1)) +
+               tag(32, stroked_square(3, 1)) + tag(32, stroked_square(4, 20)) +
+               stroke_places + swf_builder.addShowFrame())
+(out/'stroke-hairline-demo.swf').write_bytes(swf(movie(stroke_tags), version=3))
 morph2_points = [(0, 0), (13000, 0), (13000, 11000), (0, 11000)]
 morph2_edges = styled_morph_edges(morph2_points, 1, 1)
 morph2_styles = bytes([1, 0, 204, 204, 204, 0, 255, 255, 255, 56])
@@ -2870,6 +3023,19 @@ morph2_payload = (u16(27) + rect(0, 13000, 0, 11000) * 4 + bytes([0]) +
 morph2_tags = (tag(9, bytes([10, 20, 30])) + tag(84, morph2_payload) +
                tag(26, bytes([22]) + u16(1) + u16(27) + matrix(0, 0) + u16(32768)) + tag(1))
 (out/'morph2-alpha-demo.swf').write_bytes(swf(movie(morph2_tags)))
+# The same alpha morph in SnakeMania's own grammar and version: tag 46 DefineMorphShape in
+# a SWFv4 movie. `read.rs:1389 read_morph_fill_style` reads the solid morph fill as start
+# RGBA + end RGBA for BOTH shape versions (never the RGB pair plain shapes use in SWFv3),
+# so `morph_shape.rs:408 lerp_color` must lerp the alpha channel on the v1 path too, and
+# the tag-84 fixture above cannot prove it.
+morph2_alpha4_tags = (swf_builder.addSetBackgroundColor(10, 20, 30) +
+                      swf_builder.addDefineMorphShape(27, morph2_points, morph2_points,
+                                                      (204, 204, 204, 0), (255, 255, 255, 56),
+                                                      shape2=False) +
+                      swf_builder.addPlaceObject2(depth=1, character_id=27, ratio=32768) +
+                      swf_builder.addShowFrame())
+(out/'morph2-alpha-swf4-demo.swf').write_bytes(
+    swf(movie(morph2_alpha4_tags), version=4))
 morph2_line_styles = (bytes([1]) + u16(40) + u16(60) + bytes([0, 0]) +
                       bytes([255, 0, 0, 255, 0, 0, 255, 255]))
 morph2_line_payload = (u16(28) + rect(0, 13000, 0, 11000) * 4 + bytes([0]) +
@@ -2878,6 +3044,21 @@ morph2_line_payload = (u16(28) + rect(0, 13000, 0, 11000) * 4 + bytes([0]) +
 morph2_line_tags = (tag(9, bytes([10, 20, 30])) + tag(84, morph2_line_payload) +
                     tag(26, bytes([22]) + u16(1) + u16(28) + matrix(0, 0) + u16(32768)) + tag(1))
 (out/'morph2-line-style-demo.swf').write_bytes(swf(movie(morph2_line_tags)))
+# The same morph LINE style in SnakeMania's grammar and version: tag 46 DefineMorphShape in
+# a SWFv4 movie, where `read.rs:1326 read_morph_line_style(shape_version < 2)` reads the
+# width pair then two RGBA colors with no MorphLineStyle2 flags word, so the v1 line record
+# is four bytes shorter than the tag-84 record above and lerps width and color at the
+# placement ratio (`morph_shape.rs` lerps both sides).
+morph2_line4_tags = (swf_builder.addSetBackgroundColor(10, 20, 30) +
+                     swf_builder.addDefineMorphShape(28, morph2_points, morph2_points,
+                                                     (204, 204, 204, 0), (255, 255, 255, 56),
+                                                     line_styles=((40, 60, (255, 0, 0, 255),
+                                                                    (0, 0, 255, 255)),),
+                                                     shape2=False) +
+                     swf_builder.addPlaceObject2(depth=1, character_id=28, ratio=32768) +
+                     swf_builder.addShowFrame())
+(out/'morph2-line-style-swf4-demo.swf').write_bytes(
+    swf(movie(morph2_line4_tags), version=4))
 multi_fill_styles = bytes([2] +
                           [0, 255, 0, 0, 255, 255, 0, 0, 255] +
                           [0, 0, 0, 255, 255, 0, 0, 255, 255])
@@ -2971,6 +3152,13 @@ def button2_actions(entries):
     """Encode ButtonCondActions, with a zero-sized final record per SWF."""
     encoded = bytearray()
     for index, (condition, action_bytes) in enumerate(entries):
+        # A BUTTONCONDACTION carries a raw ACTIONBLOCK, not a DoAction tag: CondActionSize
+        # and the condition bits already frame it, so only the ActionEnd (0x00) terminator
+        # is added, and only when the scan reports it missing
+        # (../RuffleTrace/swf/src/read.rs:896-908 read_button_action takes CondActionSize - 4
+        # action bytes, or the rest of the tag when CondActionSize is 0). Wrapping the block
+        # in a tag here would ship a DoAction header inside the action stream.
+        action_bytes = swf_builder.actionBlock(action_bytes)
         encoded += u16(0 if index == len(entries) - 1 else 4 + len(action_bytes))
         encoded += u16(condition) + action_bytes
     return bytes(encoded)
@@ -3100,7 +3288,7 @@ button_nav_movie = (button_nav_shapes + button_nav_room + button_nav_button +
 button_nav_script_frame_two = (
     tag(5, u16(10) + u16(0)) +
     tag(26, bytes([6]) + u16(0) + u16(11) + matrix(0, 0)) +
-    tag(12, avm1_long_action(0x81, u16(2)) + bytes([0])) + tag(1))
+    doAction(avm1_long_action(0x81, u16(2)) + bytes([0])) + tag(1))
 button_nav_script_frame_three = (
     tag(5, u16(11) + u16(0)) +
     tag(26, bytes([6]) + u16(0) + u16(12) + matrix(0, 0)) + tag(1))
@@ -3135,12 +3323,12 @@ button_nav_script_movie = (button_nav_script_shapes + button_nav_script_room +
 # `leak` unset while its own entry script still sets `entered` atomically.
 nav_leak_rope = tag(
     39, u16(94) + u16(3) +
-    tag(12, avm1_push_string('leak') + avm1_push_s32(1) + bytes([0x1d]) + bytes([0])) +
+    doAction(avm1_push_string('leak') + avm1_push_s32(1) + bytes([0x1d]) + bytes([0])) +
     tag(1) + tag(1) + tag(1) + tag(0))
 nav_leak_room_frame_one = tag(26, bytes([6]) + u16(0) + u16(10) + matrix(0, 0)) + tag(1)
 nav_leak_room_frame_two = tag(26, bytes([38]) + u16(0) + u16(94) + matrix(0, 0) + b'rope\0') + tag(1)
 nav_leak_room_frame_three = tag(1)
-nav_leak_room_frame_four = (tag(12, avm1_push_string('entered') +
+nav_leak_room_frame_four = (doAction(avm1_push_string('entered') +
                                 avm1_push_s32(1) + bytes([0x1d]) + bytes([0])) +
                             tag(26, bytes([6]) + u16(1) + u16(12) + matrix(0, 0)) + tag(1))
 nav_leak_room = tag(39, u16(93) + u16(4) + nav_leak_room_frame_one +
@@ -3166,13 +3354,13 @@ nav_leak_movie = (nav_leak_shapes + nav_leak_rope + nav_leak_room + nav_leak_but
 # a seeked frame (nav_leak's `rope`) still runs no entry on a button seek, so the
 # discriminator is the authored RemoveObject2, not the action source.
 removed_reentry_child = (
-    tag(12, bytes([0x07, 0])) + tag(1) + tag(1) + tag(0))
+    doAction(bytes([0x07, 0])) + tag(1) + tag(1) + tag(0))
 removed_reentry_sprite = tag(
     39, u16(97) + u16(2) + removed_reentry_child + tag(0))
 removed_reentry_container = tag(
     39, u16(96) + u16(2) +
     tag(26, bytes([38]) + u16(0) + u16(97) + matrix(0, 0) + b't\0') + tag(1) +
-    tag(28, u16(0)) + tag(12, bytes([0x07, 0])) + tag(1) + tag(0))
+    tag(28, u16(0)) + doAction(bytes([0x07, 0])) + tag(1) + tag(0))
 removed_reentry_actions = (
     avm1_long_action(0x8b, b'/box\0') + avm1_long_action(0x81, u16(0)) + bytes([0]))
 removed_reentry_button = button2_tag(
@@ -3196,7 +3384,7 @@ removed_reentry_movie = (removed_reentry_shapes + removed_reentry_sprite +
 # placement in a seeked frame (avm1-navigation-room-manager-demo's `rope`) still runs no
 # entry, so the authored prior removal, not merely the fresh depth, is the discriminator.
 seek_replacement_child = (
-    tag(12, bytes([0x07, 0])) + tag(1) + tag(1) + tag(1) + tag(0))
+    doAction(bytes([0x07, 0])) + tag(1) + tag(1) + tag(1) + tag(0))
 seek_replacement_child_sprite = tag(
     39, u16(98) + u16(3) + seek_replacement_child + tag(0))
 seek_replacement_old_sprite = tag(39, u16(100) + u16(1) + tag(1) + tag(0))
@@ -3241,8 +3429,8 @@ order_child_frame_two = (
                        avm1_long_action(0x96, b'\0_root\0') + order_number(1) + bytes([0x22])) +
     bytes([0x07, 0]))
 order_child_sprite = tag(
-    39, u16(98) + u16(2) + tag(12, bytes([0x07, 0])) + tag(1) +
-    tag(12, order_child_frame_two) + tag(1) + tag(0))
+    39, u16(98) + u16(2) + doAction(bytes([0x07, 0])) + tag(1) +
+    doAction(order_child_frame_two) + tag(1) + tag(0))
 order_root_actions = (
     order_property_set('_root', 0, order_number(0)) + bytes([0x07, 0]))
 order_root_frame_two = (
@@ -3257,8 +3445,8 @@ order_shapes = tag(32, square())
 order_movie = (order_shapes + order_child_sprite + order_button +
                tag(26, bytes([38]) + u16(0) + u16(98) + matrix(0, 0) + b'child\0') +
                tag(26, bytes([6]) + u16(1) + u16(124) + matrix(0, 0)) +
-               tag(12, order_root_actions) + tag(1) +
-               tag(12, order_root_frame_two) + tag(1))
+               doAction(order_root_actions) + tag(1) +
+               doAction(order_root_frame_two) + tag(1))
 (out/'avm1-button-child-root-entry-order-demo.swf').write_bytes(
     swf(movie(order_movie, frames=2)))
 # A button placed INSIDE a sprite can seek its own containing timeline. The reference's
@@ -3274,13 +3462,13 @@ selfgoto_button_actions = (
 selfgoto_h_sprite = tag(
     39, u16(125) + u16(2) +
     tag(26, bytes([0x06]) + u16(1) + u16(126) + matrix(0, 0)) +
-    tag(12, bytes([0x07, 0])) + tag(1) +
-    tag(12, selfgoto_h_frame_two) + tag(1) + tag(0))
+    doAction(bytes([0x07, 0])) + tag(1) +
+    doAction(selfgoto_h_frame_two) + tag(1) + tag(0))
 selfgoto_button = button2_tag(
     126, button2_state_record[:-1], [(0x0004, selfgoto_button_actions), (0x0040, bytes([0]))])
 selfgoto_movie = (order_shapes + selfgoto_h_sprite + selfgoto_button +
                   tag(26, bytes([0x26]) + u16(1) + u16(125) + matrix(0, 0) + b'h\0') +
-                  tag(12, bytes([0x07, 0])) + tag(1))
+                  doAction(bytes([0x07, 0])) + tag(1))
 (out/'avm1-button-self-goto-entry-defer-demo.swf').write_bytes(
     swf(movie(selfgoto_movie, frames=1)))
 # A root frame script can goto a frame that newly places a child with its own
@@ -3301,7 +3489,7 @@ def append_root_x(digit):
 frame_goto_child_frame_one = (
     append_root_x(1) + order_property_set('_root', 1, order_number(1)) + bytes([0x07, 0]))
 frame_goto_child_sprite = tag(
-    39, u16(170) + u16(2) + tag(12, frame_goto_child_frame_one) + tag(1) + tag(1) + tag(0))
+    39, u16(170) + u16(2) + doAction(frame_goto_child_frame_one) + tag(1) + tag(1) + tag(0))
 frame_goto_root_entry = (
     append_root_x(2) + order_property_set('_root', 1, order_number(2)) + bytes([0x07, 0]))
 frame_goto_root_script = (
@@ -3310,9 +3498,9 @@ frame_goto_root_script = (
     avm1_long_action(0x81, u16(1)) + bytes([0x06]) +
     order_property_set('_root', 0, order_number(3)) + bytes([0]))
 frame_goto_movie = (order_shapes + frame_goto_child_sprite +
-                    tag(12, frame_goto_root_script) + tag(1) +
+                    doAction(frame_goto_root_script) + tag(1) +
                     tag(26, bytes([38]) + u16(0) + u16(170) + matrix(0, 0) + b'c\0') +
-                    tag(12, frame_goto_root_entry) + tag(1))
+                    doAction(frame_goto_root_entry) + tag(1))
 (out/'avm1-frame-goto-child-entry-order-demo.swf').write_bytes(
     swf(movie(frame_goto_movie, frames=2)))
 # A clip's destination frame can place a fresh child whose OWN frame-1 placement
@@ -3323,20 +3511,20 @@ frame_goto_movie = (order_shapes + frame_goto_child_sprite +
 # decimal digit to _root.x, pinning the generic order as m=1, c=2, g=3 (x=123).
 nested_entry_grandchild_sprite = tag(
     39, u16(216) + u16(1) +
-    tag(12, append_root_x(3) + bytes([0x07, 0])) + tag(1) + tag(0))
+    doAction(append_root_x(3) + bytes([0x07, 0])) + tag(1) + tag(0))
 nested_entry_child_sprite = tag(
     39, u16(217) + u16(1) +
-    tag(12, append_root_x(2) + bytes([0x07, 0])) +
+    doAction(append_root_x(2) + bytes([0x07, 0])) +
     tag(26, bytes([0x26]) + u16(1) + u16(216) + matrix(0, 0) + b'g\0') +
     tag(1) + tag(0))
 nested_entry_m_sprite = tag(
-    39, u16(218) + u16(2) + tag(12, bytes([0x07, 0])) + tag(1) +
+    39, u16(218) + u16(2) + doAction(bytes([0x07, 0])) + tag(1) +
     tag(26, bytes([0x26]) + u16(1) + u16(217) + matrix(0, 0) + b'c\0') +
-    tag(12, append_root_x(1) + bytes([0x07, 0])) + tag(1) + tag(0))
+    doAction(append_root_x(1) + bytes([0x07, 0])) + tag(1) + tag(0))
 nested_entry_p_sprite = tag(
     39, u16(219) + u16(1) +
     tag(26, bytes([0x26]) + u16(1) + u16(218) + matrix(0, 0) + b'm\0') +
-    tag(12, bytes([0x07, 0])) + tag(1) + tag(0))
+    doAction(bytes([0x07, 0])) + tag(1) + tag(0))
 nested_entry_root_script = (
     order_property_set('_root', 0, order_number(0)) +
     avm1_long_action(0x8b, b'p/m\0') + avm1_long_action(0x81, u16(1)) +
@@ -3345,7 +3533,7 @@ nested_entry_movie = (
     order_shapes + nested_entry_grandchild_sprite + nested_entry_child_sprite +
     nested_entry_m_sprite + nested_entry_p_sprite +
     tag(26, bytes([0x26]) + u16(0) + u16(219) + matrix(0, 0) + b'p\0') +
-    tag(12, nested_entry_root_script) + tag(1))
+    doAction(nested_entry_root_script) + tag(1))
 (out/'avm1-nested-placement-entry-order-demo.swf').write_bytes(
     swf(movie(nested_entry_movie, frames=1)))
 # Repeated gotos BETWEEN authored frames with identical placements still run each
@@ -3358,8 +3546,8 @@ def bind_equiv_add_root(index, amount):
 
 bind_equiv_child_sprite = tag(
     39, u16(191) + u16(2) +
-    tag(12, bind_equiv_add_root(1, 1) + bytes([0x07, 0])) + tag(1) +
-    tag(12, bind_equiv_add_root(1, 1000) + bytes([0])) + tag(1) + tag(0))
+    doAction(bind_equiv_add_root(1, 1) + bytes([0x07, 0])) + tag(1) +
+    doAction(bind_equiv_add_root(1, 1000) + bytes([0])) + tag(1) + tag(0))
 bind_equiv_guard = avm1_long_action(0x96, b'\0_root.guard\0')
 bind_equiv_guard_set = bind_equiv_guard + order_number(1) + bytes([0x1d])
 bind_equiv_goto_three = avm1_long_action(0x81, u16(2))
@@ -3367,11 +3555,11 @@ bind_equiv_skip_to_stop = len(bind_equiv_guard_set) + len(bind_equiv_goto_three)
 bind_equiv_parent_sprite = tag(
     39, u16(190) + u16(3) +
     tag(26, bytes([38]) + u16(1) + u16(191) + matrix(0, 0) + b'd\0') +
-    tag(12, append_root_x(1) + avm1_long_action(0x81, u16(1)) + bytes([0])) + tag(1) +
-    tag(12, append_root_x(2) + bind_equiv_guard + bytes([0x1c]) +
+    doAction(append_root_x(1) + avm1_long_action(0x81, u16(1)) + bytes([0])) + tag(1) +
+    doAction(append_root_x(2) + bind_equiv_guard + bytes([0x1c]) +
         avm1_long_action(0x9d, struct.pack('<h', bind_equiv_skip_to_stop)) +
         bind_equiv_guard_set + bind_equiv_goto_three + bytes([0, 0x07, 0])) + tag(1) +
-    tag(12, append_root_x(3) + avm1_long_action(0x81, u16(1)) + bytes([0])) + tag(1) +
+    doAction(append_root_x(3) + avm1_long_action(0x81, u16(1)) + bytes([0])) + tag(1) +
     tag(0))
 bind_equiv_movie = (order_shapes + bind_equiv_child_sprite + bind_equiv_parent_sprite +
                     tag(26, bytes([38]) + u16(0) + u16(190) + matrix(0, 0) + b'p\0') +
@@ -3390,26 +3578,26 @@ queue_order_a_script = (
     avm1_long_action(0x8b, b'\0') + bytes([0x07, 0]))
 queue_order_n_sprite = tag(
     39, u16(173) + u16(1) +
-    tag(12, append_root_x(1) + bytes([0x07, 0])) + tag(1) + tag(0))
+    doAction(append_root_x(1) + bytes([0x07, 0])) + tag(1) + tag(0))
 queue_order_c_sprite = tag(
     39, u16(172) + u16(2) +
-    tag(12, bytes([0x07, 0])) + tag(1) +
-    tag(12, append_root_x(3) + bytes([0x07, 0])) + tag(1) + tag(0))
+    doAction(bytes([0x07, 0])) + tag(1) +
+    doAction(append_root_x(3) + bytes([0x07, 0])) + tag(1) + tag(0))
 queue_order_p_sprite = tag(
     39, u16(171) + u16(2) +
-    tag(12, bytes([0x07, 0])) + tag(1) +
-    tag(12, append_root_x(2) + bytes([0x07, 0])) + tag(1) + tag(0))
+    doAction(bytes([0x07, 0])) + tag(1) +
+    doAction(append_root_x(2) + bytes([0x07, 0])) + tag(1) + tag(0))
 queue_order_a_sprite = tag(
     39, u16(170) + u16(2) +
     tag(26, bytes([38]) + u16(0) + u16(172) + matrix(0, 0) + b'c\0') + tag(1) +
     tag(26, bytes([38]) + u16(1) + u16(173) + matrix(0, 0) + b'n\0') +
-    tag(12, queue_order_a_script) + tag(1) + tag(0))
+    doAction(queue_order_a_script) + tag(1) + tag(0))
 queue_order_movie = (
     order_shapes + queue_order_n_sprite + queue_order_c_sprite +
     queue_order_p_sprite + queue_order_a_sprite +
     tag(26, bytes([38]) + u16(0) + u16(170) + matrix(0, 0) + b'a\0') +
     tag(26, bytes([38]) + u16(1) + u16(171) + matrix(0, 0) + b'p\0') +
-    tag(12, bytes([0x07, 0])) + tag(1))
+    doAction(bytes([0x07, 0])) + tag(1))
 (out/'avm1-frame-script-queue-order-demo.swf').write_bytes(
     swf(movie(queue_order_movie, frames=1)))
 # Two DoAction tags on ONE frame are two entries on the same player action queue. The
@@ -3421,38 +3609,38 @@ queue_order_movie = (
 sibling_child_frame_two = append_root_x(8) + bytes([0x07, 0])
 sibling_child_sprite = tag(
     39, u16(174) + u16(2) +
-    tag(12, bytes([0x07, 0])) + tag(1) +
-    tag(12, sibling_child_frame_two) + tag(1) + tag(0))
+    doAction(bytes([0x07, 0])) + tag(1) +
+    doAction(sibling_child_frame_two) + tag(1) + tag(0))
 sibling_parent_frames = (
     tag(1) +
-    tag(12, avm1_long_action(0x81, u16(2)) + bytes([0])) +
-    tag(12, avm1_long_action(0x8b, b'../c\0') + avm1_long_action(0x81, u16(1)) +
+    doAction(avm1_long_action(0x81, u16(2)) + bytes([0])) +
+    doAction(avm1_long_action(0x8b, b'../c\0') + avm1_long_action(0x81, u16(1)) +
           append_root_x(3) + bytes([0x07, 0])) +
     tag(1) +
-    tag(12, append_root_x(9) + bytes([0x07, 0])) + tag(1) + tag(0))
+    doAction(append_root_x(9) + bytes([0x07, 0])) + tag(1) + tag(0))
 sibling_parent_sprite = tag(39, u16(175) + u16(3) + sibling_parent_frames)
 sibling_movie = (
     order_shapes + sibling_child_sprite + sibling_parent_sprite +
     tag(26, bytes([38]) + u16(0) + u16(175) + matrix(0, 0) + b'a\0') +
     tag(26, bytes([38]) + u16(1) + u16(174) + matrix(0, 0) + b'c\0') +
-    tag(12, bytes([0x07, 0])) + tag(1))
+    doAction(bytes([0x07, 0])) + tag(1))
 (out/'avm1-sibling-doaction-goto-order-demo.swf').write_bytes(
     swf(movie(sibling_movie, frames=1)))
 # The root-timeline variant pins the same rule for Session::runFrameScript: its two
 # sibling DoAction tags must finish before the queued root and child entries drain.
 root_sibling_child_sprite = tag(
     39, u16(176) + u16(2) +
-    tag(12, bytes([0x07, 0])) + tag(1) +
-    tag(12, append_root_x(8) + bytes([0x07, 0])) + tag(1) + tag(0))
+    doAction(bytes([0x07, 0])) + tag(1) +
+    doAction(append_root_x(8) + bytes([0x07, 0])) + tag(1) + tag(0))
 root_sibling_movie = (
     order_shapes + root_sibling_child_sprite +
     tag(26, bytes([38]) + u16(1) + u16(176) + matrix(0, 0) + b'c\0') +
     tag(1) +
-    tag(12, avm1_long_action(0x81, u16(2)) + bytes([0])) +
-    tag(12, avm1_long_action(0x8b, b'c\0') + avm1_long_action(0x81, u16(1)) +
+    doAction(avm1_long_action(0x81, u16(2)) + bytes([0])) +
+    doAction(avm1_long_action(0x8b, b'c\0') + avm1_long_action(0x81, u16(1)) +
           append_root_x(3) + bytes([0x07, 0])) +
     tag(1) +
-    tag(12, append_root_x(9) + bytes([0x07, 0])) + tag(1))
+    doAction(append_root_x(9) + bytes([0x07, 0])) + tag(1))
 (out/'avm1-root-sibling-doaction-goto-order-demo.swf').write_bytes(
     swf(movie(root_sibling_movie, frames=3)))
 # A child goto builds the destination display list before it queues that frame's DoAction.
@@ -3462,21 +3650,21 @@ root_sibling_movie = (
 # (leo56's `a.beamme`, frame-61 script, `a.zlinks`).
 goto_entry_order_p_sprite = tag(
     39, u16(177) + u16(1) +
-    tag(12, append_root_x(1) + bytes([0x07, 0])) + tag(1) + tag(0))
+    doAction(append_root_x(1) + bytes([0x07, 0])) + tag(1) + tag(0))
 goto_entry_order_n_sprite = tag(
     39, u16(178) + u16(1) +
-    tag(12, append_root_x(3) + bytes([0x07, 0])) + tag(1) + tag(0))
+    doAction(append_root_x(3) + bytes([0x07, 0])) + tag(1) + tag(0))
 goto_entry_order_frames = (
-    tag(12, bytes([0x07, 0])) + tag(1) +
+    doAction(bytes([0x07, 0])) + tag(1) +
     tag(26, bytes([38]) + u16(0) + u16(177) + matrix(0, 0) + b'p\0') + tag(1) +
     tag(26, bytes([38]) + u16(1) + u16(178) + matrix(0, 0) + b'n\0') +
-    tag(12, append_root_x(2) + bytes([0x07, 0])) + tag(1) + tag(0))
+    doAction(append_root_x(2) + bytes([0x07, 0])) + tag(1) + tag(0))
 goto_entry_order_a_sprite = tag(39, u16(179) + u16(3) + goto_entry_order_frames)
 goto_entry_order_movie = (
     order_shapes + goto_entry_order_p_sprite + goto_entry_order_n_sprite +
     goto_entry_order_a_sprite +
     tag(26, bytes([38]) + u16(0) + u16(179) + matrix(0, 0) + b'a\0') +
-    tag(12, avm1_long_action(0x8b, b'a\0') + avm1_long_action(0x81, u16(2)) +
+    doAction(avm1_long_action(0x8b, b'a\0') + avm1_long_action(0x81, u16(2)) +
           bytes([0x07, 0])) +
     tag(1))
 (out/'avm1-child-goto-destination-entry-order-demo.swf').write_bytes(
@@ -3487,13 +3675,13 @@ goto_entry_order_movie = (
 # in a two-frame sprite must leave x=13 and `a.currentFrame=2`; queueing the clamped
 # frame's entry appends 2 and leaves x=132 (leo56's `ausg` frame-4 GotoFrame(0)).
 clamped_goto_clip_frames = (
-    tag(12, bytes([0x07, 0])) + tag(1) +
-    tag(12, append_root_x(2) + bytes([0x07, 0])) + tag(1) + tag(0))
+    doAction(bytes([0x07, 0])) + tag(1) +
+    doAction(append_root_x(2) + bytes([0x07, 0])) + tag(1) + tag(0))
 clamped_goto_clip = tag(39, u16(500) + u16(2) + clamped_goto_clip_frames)
 clamped_goto_movie = (
     order_shapes + clamped_goto_clip +
     tag(26, bytes([38]) + u16(0) + u16(500) + matrix(0, 0) + b'a\0') +
-    tag(12, append_root_x(1) +
+    doAction(append_root_x(1) +
           avm1_long_action(0x8b, b'a\0') +
           avm1_long_action(0x81, u16(99)) +
           avm1_long_action(0x8b, b'\0') +
@@ -3512,10 +3700,10 @@ sibling_entry_older_actions = append_root_x(1) + bytes([0x07, 0])
 sibling_entry_newer_actions = append_root_x(2) + bytes([0x07, 0])
 sibling_entry_older_sprite = tag(
     39, u16(510) + u16(3) +
-    tag(1) + tag(1) + tag(12, sibling_entry_older_actions) + tag(1) + tag(0))
+    tag(1) + tag(1) + doAction(sibling_entry_older_actions) + tag(1) + tag(0))
 sibling_entry_newer_sprite = tag(
     39, u16(511) + u16(3) +
-    tag(1) + tag(1) + tag(12, sibling_entry_newer_actions) + tag(1) + tag(0))
+    tag(1) + tag(1) + doAction(sibling_entry_newer_actions) + tag(1) + tag(0))
 sibling_entry_container_sprite = tag(
     39, u16(512) + u16(3) +
     tag(26, bytes([38]) + u16(0) + u16(510) + matrix(0, 0) + b'a\0') +
@@ -3525,7 +3713,7 @@ sibling_entry_movie = (
     order_shapes + sibling_entry_older_sprite + sibling_entry_newer_sprite +
     sibling_entry_container_sprite +
     tag(26, bytes([38]) + u16(0) + u16(512) + matrix(0, 0) + b'p\0') +
-    tag(12, bytes([0x07, 0])) + tag(1))
+    doAction(bytes([0x07, 0])) + tag(1))
 (out/'avm1-existing-sibling-frame-script-order-demo.swf').write_bytes(
     swf(movie(sibling_entry_movie, frames=1)))
 # A child first placed on an OLD authored frame can start its playhead much later in
@@ -3536,16 +3724,16 @@ sibling_entry_movie = (
 # (leo56's `a` frame-61 entry before `a.zlinks` frame 1).
 fresh_playhead_z_actions = append_root_x(1) + bytes([0x07, 0])
 fresh_playhead_z_sprite = tag(
-    39, u16(521) + u16(1) + tag(12, fresh_playhead_z_actions) + tag(1) + tag(0))
+    39, u16(521) + u16(1) + doAction(fresh_playhead_z_actions) + tag(1) + tag(0))
 fresh_playhead_a_frames = (
     tag(1) + tag(1) +
-    tag(12, append_root_x(2) + bytes([0x07, 0])) +
+    doAction(append_root_x(2) + bytes([0x07, 0])) +
     tag(26, bytes([38]) + u16(0) + u16(521) + matrix(0, 0) + b'z\0') + tag(1) + tag(0))
 fresh_playhead_a_sprite = tag(39, u16(520) + u16(3) + fresh_playhead_a_frames)
 fresh_playhead_movie = (
     order_shapes + fresh_playhead_z_sprite + fresh_playhead_a_sprite +
     tag(26, bytes([38]) + u16(0) + u16(520) + matrix(0, 0) + b'a\0') +
-    tag(12, bytes([0x07, 0])) + tag(1))
+    doAction(bytes([0x07, 0])) + tag(1))
 (out/'avm1-fresh-playhead-entry-order-demo.swf').write_bytes(
     swf(movie(fresh_playhead_movie, frames=1)))
 # A fresh clip's own DoAction runs BEFORE the first-frame entries of the children it
@@ -3556,16 +3744,16 @@ fresh_playhead_movie = (
 initial_entry_parent_actions = append_root_x(1) + bytes([0x07, 0])
 initial_entry_child_sprite = tag(
     39, u16(531) + u16(1) +
-    tag(12, append_root_x(2) + bytes([0x07, 0])) + tag(1) + tag(0))
+    doAction(append_root_x(2) + bytes([0x07, 0])) + tag(1) + tag(0))
 initial_entry_parent_sprite = tag(
     39, u16(530) + u16(1) +
-    tag(12, initial_entry_parent_actions) +
+    doAction(initial_entry_parent_actions) +
     tag(26, bytes([38]) + u16(0) + u16(531) + matrix(0, 0) + b'k\0') +
     tag(1) + tag(0))
 initial_entry_movie = (
     order_shapes + initial_entry_child_sprite + initial_entry_parent_sprite +
     tag(26, bytes([38]) + u16(0) + u16(530) + matrix(0, 0) + b'p\0') +
-    tag(12, bytes([0x07, 0])) + tag(1))
+    doAction(bytes([0x07, 0])) + tag(1))
 (out/'avm1-initial-frame-entry-order-demo.swf').write_bytes(
     swf(movie(initial_entry_movie, frames=1)))
 # An EXISTING clip's regular frame places a fresh child whose own first frame places a
@@ -3576,25 +3764,25 @@ initial_entry_movie = (
 nested_entry_grandchild_actions = append_root_x(3) + bytes([0x07, 0])
 nested_entry_grandchild_sprite = tag(
     39, u16(602) + u16(1) +
-    tag(12, nested_entry_grandchild_actions) + tag(1) + tag(0))
+    doAction(nested_entry_grandchild_actions) + tag(1) + tag(0))
 nested_entry_child_actions = append_root_x(2)
 nested_entry_child_sprite = tag(
     39, u16(601) + u16(1) +
-    tag(12, nested_entry_child_actions) +
+    doAction(nested_entry_child_actions) +
     tag(26, bytes([38]) + u16(0) + u16(602) + matrix(0, 0) + b'g\0') +
     tag(1) + tag(0))
 nested_entry_parent_actions = append_root_x(1) + bytes([0x07, 0])
 nested_entry_parent_sprite = tag(
     39, u16(600) + u16(2) +
     tag(1) +
-    tag(12, nested_entry_parent_actions) +
+    doAction(nested_entry_parent_actions) +
     tag(26, bytes([38]) + u16(0) + u16(601) + matrix(0, 0) + b'c\0') +
     tag(1) + tag(0))
 nested_entry_movie = (
     order_shapes + nested_entry_grandchild_sprite + nested_entry_child_sprite +
     nested_entry_parent_sprite +
     tag(26, bytes([38]) + u16(0) + u16(600) + matrix(0, 0) + b'p\0') +
-    tag(12, bytes([0x07, 0])) + tag(1))
+    doAction(bytes([0x07, 0])) + tag(1))
 (out/'avm1-existing-parent-fresh-nested-entry-order-demo.swf').write_bytes(
     swf(movie(nested_entry_movie, frames=1)))
 # A mixed Button2 condition may include both a mouse transition and a key code.
@@ -3627,24 +3815,29 @@ button2_multiple_hit_demo = (
 (out/'button2-multiple-hit-records-demo.swf').write_bytes(swf(movie(button2_multiple_hit_demo, 2)))
 # Button2 filter-list records retain their hit/state geometry while the
 # renderer safely ignores the backend filter payload.
-button2_filter_record = (bytes([0x1f]) + u16(1) + u16(1) + matrix(0, 0) + bytes([0]) +
-                         bytes([1, 1]) + bytes(9))
+button2_filter_record = (bytes([0x1f]) + u16(1) + u16(1) + matrix(0, 0) +
+                         bytes([0]) + bytes([1, 0]) + bytes(23))
 button2_filter_demo = (tag(32, square()) +
-                       tag(34, u16(101) + bytes([0]) + u16(3 + len(button2_filter_record)) +
-                           button2_filter_record + u16(0)) +
+                       tag(34, u16(101) + bytes([0]) + u16(0) +
+                           button2_filter_record + bytes([0])) +
                        tag(26, bytes([6]) + u16(1) + u16(101) + matrix(2000, 2000)) + tag(1))
 (out/'button2-filter-record-demo.swf').write_bytes(swf(movie(button2_filter_demo)))
 button2_filter_order_tags = tag(32, square())
-button2_filter_cases = [
-    (107, bytes([2]) + bytes(15)),
-    (108, bytes([4, 1]) + bytes(4) + bytes([128]) + bytes(16) + bytes(2) + bytes([0])),
-    (109, bytes([6, 1, 1]) + bytes(8) + bytes(4) + bytes(4) + bytes([0])),
-]
+# One FILTERRECORD per button, three different operand widths, each followed by the
+# BlendMode byte: a record whose operands were mis-sized would slide that byte and the
+# pin below would observe the wrong blend mode. The operand sizes are the ones tests/
+# swf_builder.py::_validate_filter_payload requires: GlowFilter (id 2) is RGBA + BlurX +
+# BlurY + strength + flags = 15, GradientGlowFilter (id 4) is a NumColors UI8 then
+# NumColors*5 + 19 bytes, and ConvolutionFilter (id 5) is MatrixX/MatrixY UI8s then
+# divisor + bias + 4*MatrixX*MatrixY matrix floats + default color + flags.
+button2_filter_cases = [(107, bytes([2]) + bytes(15)),
+                        (108, bytes([4, 1]) + bytes(24)),
+                        (109, bytes([5, 2, 2]) + bytes(29))]
 for button_id, filter_payload in button2_filter_cases:
-    record = (bytes([0x3f]) + u16(1) + u16(1) + matrix(0, 0) + bytes([0]) +
-              bytes([1]) + filter_payload + bytes([3, 0]))
-    button2_filter_order_tags += tag(34, u16(button_id) + bytes([0]) + u16(3 + len(record)) +
-                                     record + u16(0))
+    record = (bytes([0x3f]) + u16(1) + u16(1) + matrix(0, 0) +
+              bytes([0]) + bytes([1]) + filter_payload + bytes([3]))
+    button2_filter_order_tags += tag(34, u16(button_id) + bytes([0]) + u16(0) +
+                                     record + bytes([0]))
 button2_filter_order_tags += tag(1)
 (out/'button2-filter-order-demo.swf').write_bytes(swf(movie(button2_filter_order_tags)))
 button2_unknown_filter = (bytes([0x1f]) + u16(1) + u16(1) + matrix(0, 0) + bytes([0]) +
@@ -3687,8 +3880,8 @@ button2_hover_demo = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
 clip_action = tag(9, bytes([24, 34, 52])) + tag(26, bytes([128]) + u16(1) + bytes([6, 0])) + tag(1)
 (out/'clip-action-demo.swf').write_bytes(swf(movie(clip_action)))
 clip_action_short_flags = (tag(9, bytes([24, 34, 52])) +
-                           tag(26, bytes([128]) + u16(1) + u16(0) + u16(0x80) +
-                               u16(0x80) + u32(2) + bytes([65, 6]) + u16(0)) + tag(1))
+                           tag(26, bytes([128]) + u16(1) + u16(0) + u32(0x80) +
+                               u32(0x80) + u32(1) + bytes([6]) + u32(0)) + tag(1))
 (out/'clip-action-short-flags-demo.swf').write_bytes(swf(movie(clip_action_short_flags)))
 clip_action_truncated_tail = (tag(9, bytes([24, 34, 52])) +
                               tag(26, bytes([128]) + u16(1) + u16(0) + u32(1) +
@@ -3712,7 +3905,7 @@ edit_text_variable_demo = (tag(9, bytes([24, 34, 52])) +
                            tag(37, u16(38) + rect(0, 1000, 0, 400) + u16(0x0000) +
                                b'score\0') +
                            tag(26, bytes([6]) + u16(1) + u16(38) + matrix(2000, 2000)) +
-                           tag(12, edit_text_variable_actions) + tag(1))
+                           doAction(edit_text_variable_actions) + tag(1))
 (out/'edit-text-variable-demo.swf').write_bytes(swf(movie(edit_text_variable_demo)))
 # DefineEditText binding when the authored variable is absent, then when it is
 # explicitly empty. The variable's StringLength is mirrored into root _x/_y so both
@@ -3732,8 +3925,8 @@ edit_text_initial_demo = (tag(9, bytes([24, 34, 52])) +
                           tag(37, u16(40) + rect(0, 1000, 0, 400) + u16(0x0080) +
                               b'naam\0mmmmmmmmmm\0') +
                           tag(26, bytes([6]) + u16(1) + u16(40) + matrix(2000, 2000)) +
-                          tag(12, edit_text_initial_actions) + tag(1) +
-                          tag(12, edit_text_empty_actions) + tag(1))
+                          doAction(edit_text_initial_actions) + tag(1) +
+                          doAction(edit_text_empty_actions) + tag(1))
 (out/'edit-text-initial-variable-demo.swf').write_bytes(
     swf(movie(edit_text_initial_demo, 2)))
 edit_text_fit_actions = (
@@ -3744,7 +3937,7 @@ edit_text_fit_demo = (tag(9, bytes([24, 34, 52])) +
                       tag(37, u16(39) + rect(0, 880, 0, 800) + u16(0x0001) +
                           u16(0) + u16(900) + b'time\0') +
                       tag(26, bytes([6]) + u16(1) + u16(39) + matrix(2000, 2000)) +
-                      tag(12, edit_text_fit_actions) + tag(1))
+                      doAction(edit_text_fit_actions) + tag(1))
 (out/'edit-text-fit-variable-demo.swf').write_bytes(swf(movie(edit_text_fit_demo)))
 avm1_unicode_string = 'AéB'.encode('utf-8') + b'\0'
 avm1_unicode_string_actions = (
@@ -3764,7 +3957,7 @@ avm1_unicode_string_actions = (
 # later, STRING values are always encoded ... UTF-8"), so this fixture's minimum
 # is the feature gate, not the tag/opcode floor.
 (out/'avm1-unicode-string-actions-demo.swf').write_bytes(
-    swf(movie(tag(12, avm1_unicode_string_actions) + tag(1)), version=6))
+    swf(movie(doAction(avm1_unicode_string_actions) + tag(1)), version=6))
 edit_text_multiline_demo = (tag(9, bytes([24, 34, 52])) +
                             tag(37, u16(32) + rect(0, 1000, 0, 600) + u16(0x00a0) +
                                 b'multiline\0Line\0') +
@@ -3838,7 +4031,7 @@ define_curved_font2 = (u16(curved_font_id) + bytes([0x00, 0x00, len(font_name)])
                        curved_font_offset + curved_glyph_shape + bytes([65]))
 text_bits = Bits(); text_bits.put(0, 8); text_bits.put(8, 8)
 define_text = (u16(51) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([8, 8]) +
-               bytes([0x0c]) + u16(font_id) + bytes([20, 40, 60]) + u16(800) +
+                bytes([0x8c]) + u16(font_id) + bytes([20, 40, 60]) + u16(800) +
                bytes([1]) + text_bits.data() + bytes([0]))
 embedded_text = tag(48, define_font2) + tag(11, define_text) + tag(26, bytes([6]) + u16(1) + u16(51) + matrix(2000, 2000))
 (out/'embedded-font-text-demo.swf').write_bytes(swf(movie(embedded_text + tag(1))))
@@ -3876,7 +4069,7 @@ default_define_font2 = (u16(default_font_id) + bytes([0x00, 0x00, len(font_name)
                         u16(1) + default_font_offset + glyph_shape + bytes([65]))
 default_text_id = 71
 default_define_text = (u16(default_text_id) + rect(0, 1000, 0, 1000) + matrix(0, 0) +
-                       bytes([8, 8]) + bytes([0x0c]) + u16(default_font_id) +
+                       bytes([8, 8]) + bytes([0x8c]) + u16(default_font_id) +
                        bytes([20, 40, 60]) + u16(800) + bytes([1]) + text_bits.data() + bytes([0]))
 (out/'embedded-font-default-outline-demo.swf').write_bytes(
     swf(movie(tag(48, default_define_font2) + tag(11, default_define_text) +
@@ -3884,7 +4077,7 @@ default_define_text = (u16(default_text_id) + rect(0, 1000, 0, 1000) + matrix(0,
 (out/'embedded-font-curved-glyph-demo.swf').write_bytes(
     swf(movie(tag(48, define_curved_font2) + tag(1))))
 define_text2 = (u16(56) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([8, 8]) +
-                bytes([0x0c]) + u16(font_id) + bytes([30, 50, 70, 128]) + u16(800) +
+                bytes([0x8c]) + u16(font_id) + bytes([30, 50, 70, 128]) + u16(800) +
                 bytes([1]) + text_bits.data() + bytes([0]))
 (out/'embedded-font-text2-demo.swf').write_bytes(
     swf(movie(tag(48, define_font2) + tag(33, define_text2) +
@@ -3893,18 +4086,18 @@ canonical_font2_id = 57
 canonical_font2 = (u16(canonical_font2_id) + bytes([0, 0, len(font_name)]) + font_name +
                    u16(1) + u16(4) + u16(4 + len(glyph_shape)) + glyph_shape + bytes([65]))
 canonical_text = (u16(58) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([8, 8]) +
-                  bytes([0x08]) + u16(canonical_font2_id) + u16(800) + bytes([1]) +
+                  bytes([0x88]) + u16(canonical_font2_id) + u16(800) + bytes([1]) +
                   text_bits.data() + bytes([0]))
 (out/'embedded-font-canonical-offset-demo.swf').write_bytes(
     swf(movie(tag(48, canonical_font2) + tag(11, canonical_text) +
              tag(26, bytes([6]) + u16(1) + u16(58) + matrix(2000, 2000)) + tag(1))))
 # Compatibility form used by older runner fixtures: glyph offsets are
 # relative to the shape-table start, while the code offset remains canonical.
-alt_font_offset = u16(0) + u16(4 + len(glyph_shape))
+alt_font_offset = u16(4) + u16(4 + len(glyph_shape))
 alt_define_font2 = (u16(54) + bytes([0x00, 0x00, len(font_name)]) + font_name + u16(1) +
                     alt_font_offset + glyph_shape + bytes([65]))
 alt_define_text = (u16(55) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([8, 8]) +
-                   bytes([0x08]) + u16(54) + u16(800) + bytes([1]) +
+                   bytes([0x88]) + u16(54) + u16(800) + bytes([1]) +
                    text_bits.data() + bytes([0]))
 (out/'embedded-font-alternate-offset-demo.swf').write_bytes(
     swf(movie(tag(48, alt_define_font2) + tag(11, alt_define_text) +
@@ -3915,10 +4108,11 @@ alt_define_text = (u16(55) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([8, 8
 # form keeps DefineFont/DefineFontInfo metadata (tags 22/24) and a plain placement.
 bounds_text_bits = Bits(); bounds_text_bits.put(0, 8); bounds_text_bits.put(8, 8)
 (out/'avm1-define-text-bounds-demo.swf').write_bytes(
-    swf(movie(tag(22, u16(50) + bytes([6]) + b'Bounds' + u16(0)) +
-              tag(24, u16(50) + bytes([6]) + b'Bounds' + bytes([0]) + u16(0)) +
+    swf(movie(tag(22, u16(50) + rect(0, 800, 0, 800) +
+                  bytes([1, 0, 55, 201, 235, 0]) + square()[16:]) +
+              tag(13, u16(50) + bytes([6]) + b'Bounds' + bytes([0]) + u16(0)) +
               tag(11, u16(51) + rect(0, 824, 0, 638) + matrix(0, 0) + bytes([8, 8]) +
-                   bytes([0x0c]) + u16(50) + bytes([20, 40, 60]) + u16(800) +
+                   bytes([0x8c]) + u16(50) + bytes([20, 40, 60]) + u16(800) +
                    bytes([1]) + bounds_text_bits.data() + bytes([0])) +
               tag(26, bytes([6]) + u16(1) + u16(51) + matrix(1000, 500)) + tag(1)), version=3))
 # The bounds chain truncates each Fixed x Twips product to the integer-Twips grid like the
@@ -3933,7 +4127,7 @@ cf26_root_tags = (tag(9, bytes([0, 0, 0])) +
                   tag(32, square(blue=235, shape_id=1)) +
                   tag(39, cf26_square_sprite) +
                   tag(26, bytes([6]) + u16(1) + u16(90) + matrix_scale(57044, 57044, 260, 0)) +
-                  tag(12, bytes([0x06])) + tag(1) + tag(1))
+                  doAction(bytes([0x06])) + tag(1) + tag(1))
 (out/'avm1-bounds-chain-twip-truncation-demo.swf').write_bytes(
     swf(movie(cf26_root_tags, frames=2), version=3))
 # cf27: a container's debug bounds pair walks the LIVE display list, not the
@@ -3949,7 +4143,7 @@ cf27_child_sprite = (u16(91) + u16(2) +
     tag(26, bytes([0x05]) + u16(1) + matrix_scale(65536, 65536, 0, 0)) +
     tag(1) + tag(0))
 cf27_container_sprite = (u16(90) + u16(1) +
-    tag(12, bytes([0x07, 0])) +
+    doAction(bytes([0x07, 0])) +
     tag(26, bytes([0x26]) + u16(1) + u16(91) + matrix(0, 0) + b'c\0') +
     tag(1) + tag(0))
 cf27_seek_child = (avm1_long_action(0x8b, b'/s/c\0') + avm1_long_action(0x81, u16(1)) +
@@ -3957,7 +4151,7 @@ cf27_seek_child = (avm1_long_action(0x8b, b'/s/c\0') + avm1_long_action(0x81, u1
 cf27_root_tags = (tag(9, bytes([0, 0, 0])) + tag(32, square(blue=235, shape_id=1)) +
                   tag(39, cf27_child_sprite) + tag(39, cf27_container_sprite) +
                   tag(26, bytes([0x26]) + u16(1) + u16(90) + matrix(0, 0) + b's\0') +
-                  tag(12, cf27_seek_child + bytes([0])) + tag(1) + tag(1))
+                  doAction(cf27_seek_child + bytes([0])) + tag(1) + tag(1))
 (out/'avm1-live-child-bounds-demo.swf').write_bytes(
     swf(movie(cf27_root_tags, frames=2), version=3))
 # cf37: a button's engine bounds fold the children of its CURRENT visual state,
@@ -3973,10 +4167,10 @@ cf37_container_sprite = (u16(95) + u16(1) +
     tag(1) + tag(0))
 cf37_root_tags = (tag(9, bytes([0, 0, 0])) + tag(32, square(blue=235, shape_id=1)) +
                   tag(32, square(red=235, shape_id=96)) +
-                  button2_tag(94, cf37_button_records, [(0, b'')]) +
+                  button2_tag(94, cf37_button_records, [(0x0004, b'')]) +
                   tag(39, cf37_container_sprite) +
                   tag(26, bytes([0x26]) + u16(1) + u16(95) + matrix(0, 0) + b'm\0') +
-                  tag(12, b'\x07') + tag(1))
+                  doAction(b'\x07') + tag(1))
 (out/'avm1-button-live-child-bounds-demo.swf').write_bytes(
     swf(movie(cf37_root_tags, frames=1), version=3))
 # Wide DefineFont2 tables exercise 32-bit glyph offsets, 16-bit character
@@ -3985,12 +4179,13 @@ wide_glyph_shape = glyph_shape
 wide_glyphs = wide_glyph_shape + wide_glyph_shape
 wide_font_offset = u32(8 + 4 + len(wide_glyphs))
 wide_define_font2 = (u16(52) + bytes([0x0c, 0x00, len(font_name)]) + font_name + u16(2) +
-                     u32(0) + u32(len(wide_glyph_shape)) + wide_font_offset + wide_glyphs +
+                     u32(12) + u32(12 + len(wide_glyph_shape)) +
+                     u32(12 + len(wide_glyphs)) + wide_glyphs +
                      u16(65) + u16(66))
 wide_text_bits = Bits(); wide_text_bits.put(0, 2); wide_text_bits.put(8, 8)
 wide_text_bits.put(1, 2); wide_text_bits.put(8, 8)
 wide_define_text = (u16(53) + rect(0, 1800, 0, 1000) + matrix(0, 0) + bytes([2, 8]) +
-                    bytes([0x08]) + u16(52) + u16(800) + bytes([2]) +
+                    bytes([0x88]) + u16(52) + u16(800) + bytes([2]) +
                     wide_text_bits.data() + bytes([0]))
 wide_embedded_text = (tag(48, wide_define_font2) + tag(11, wide_define_text) +
                       tag(26, bytes([6]) + u16(1) + u16(53) + matrix(2000, 2000)))
@@ -4001,7 +4196,7 @@ legacy_font = tag(10, u16(60) + u16(2) + glyph_shape)
 legacy_info = tag(13, u16(60) + bytes([8]) + font_name + bytes([0, 65]))
 legacy_text_bits = Bits(); legacy_text_bits.put(0, 8); legacy_text_bits.put(8, 8)
 legacy_text = (u16(61) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([8, 8]) +
-               bytes([0x08]) + u16(60) + u16(800) + bytes([1]) +
+               bytes([0x88]) + u16(60) + u16(800) + bytes([1]) +
                legacy_text_bits.data() + bytes([0]))
 legacy_tags = (legacy_font + legacy_info + tag(11, legacy_text) +
                tag(26, bytes([6]) + u16(1) + u16(61) + matrix(2000, 2000)))
@@ -4034,7 +4229,7 @@ ink_info = tag(13, u16(60) + bytes([3]) + b'Ink' + bytes([0, 65]))
 ink_text_bits = Bits(); ink_text_bits.put(0, 4); ink_text_bits.put(1000, 12)
 ink_text_bits.put(0, 4); ink_text_bits.put(0, 12)
 ink_text = (u16(61) + rect(0, 1600, 0, 900) + matrix(0, 0) + bytes([4, 12]) +
-            bytes([0x0C]) + u16(60) + bytes([255, 255, 255]) + u16(800) + bytes([2]) +
+            bytes([0x8C]) + u16(60) + bytes([255, 255, 255]) + u16(800) + bytes([2]) +
             ink_text_bits.data() + bytes([0]))
 ink_tags = (tag(9, bytes([0, 0, 0])) + ink_font + ink_info + tag(11, ink_text) +
             tag(26, bytes([6]) + u16(1) + u16(61) + matrix(0, 0)) + tag(1) + tag(1))
@@ -4050,7 +4245,7 @@ font_info2_tags = (legacy_font +
 # loader must preserve the run and use its replacement character safely.
 missing_text_bits = Bits(); missing_text_bits.put(1, 8); missing_text_bits.put(8, 8)
 missing_text = (u16(63) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([8, 8]) +
-                bytes([0x08]) + u16(50) + u16(800) + bytes([1]) +
+                bytes([0x88]) + u16(50) + u16(800) + bytes([1]) +
                 missing_text_bits.data() + bytes([0]))
 (out/'embedded-font-missing-glyph-demo.swf').write_bytes(
     swf(movie(tag(11, missing_text) + tag(26, bytes([6]) + u16(1) + u16(63) + matrix(2000, 2000)) + tag(1))))
@@ -4065,7 +4260,7 @@ missing_text = (u16(63) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([8, 8]) 
 (out/'text-truncated-fallback-demo.swf').write_bytes(
     swf(movie(tag(11, define_text[:-2]) + tag(1))))
 # Display/event fixture combines a button tag with nested display content.
-event_display_demo = (tag(9, bytes([24, 34, 52])) + tag(7, u16(40) + bytes([6, 0])) +
+event_display_demo = (tag(9, bytes([24, 34, 52])) + tag(7, legacyButton(40, 1, flags=0x06)) +
                       tag(32, square()) + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))
 (out/'event-display-demo.swf').write_bytes(swf(movie(event_display_demo)))
 # Repeated ClipAction key-down records update a root counter through SetVariable.
@@ -4087,14 +4282,14 @@ clip_event_init = (
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 0)) + bytes([0x1d, 0]))
 def clip_action_record(flags, actions):
     return u32(flags) + u32(len(actions)) + actions
-clip_event_records = (u16(0) + u32(0x00c0) +
+clip_event_records = (u16(0) + u32(0x00d0) +
                       clip_action_record(0x0040, clip_key_down_action) +
                       clip_action_record(0x0040, clip_key_down_action) +
                       clip_action_record(0x0080, clip_key_up_action) +
                       clip_action_record(0x0010, clip_mouse_down_action) + u32(0))
 input_event_demo = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
                     tag(26, bytes([0x82]) + u16(1) + u16(1) + clip_event_records) +
-                    tag(12, clip_event_init) + tag(1) + tag(1))
+                    doAction(clip_event_init) + tag(1) + tag(1))
 (out/'input-clip-event-demo.swf').write_bytes(swf(movie(input_event_demo, 2)))
 # A button release navigates to a frame containing a MovieClip release target
 # at the same pointer position. The one release must remain associated with
@@ -4106,13 +4301,13 @@ transition_clip_action = (
     avm1_long_action(0x96, b'\0_root.clipReleaseCount\0') +
     avm1_long_action(0x96, b'\0_root.clipReleaseCount\0') + bytes([0x1c]) +
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) + bytes([0x47, 0x1d, 0]))
-transition_clip_records = (u16(0) + u32(0x00c0) +
+transition_clip_records = (u16(0) + u32(0x0020) +
                            clip_action_record(0x0020, transition_clip_action) + u32(0))
 transition_release_init = (
     avm1_long_action(0x96, b'\0_root.clipReleaseCount\0') +
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 0)) + bytes([0x1d, 0]))
 transition_release_demo = (
-    tag(9, bytes([24, 34, 52])) + tag(32, square()) + tag(12, transition_release_init) +
+    tag(9, bytes([24, 34, 52])) + tag(32, square()) + doAction(transition_release_init) +
     transition_release_button +
     tag(26, bytes([6]) + u16(1) + u16(24) + matrix(0, 0)) + tag(1) +
     tag(28, u16(1)) +
@@ -4159,7 +4354,7 @@ def chain_nested_tags(inner_records, outer_records):
                        tag(26, bytes([0x86]) + u16(1) + u16(101) + matrix(0, 0) +
                            inner_records) + tag(1) + tag(0))
     return (tag(9, bytes([24, 34, 52])) + tag(32, square()) + inner_sprite + outer_sprite +
-            tag(12, chain_init_action) +
+            doAction(chain_init_action) +
             tag(26, bytes([0x86]) + u16(1) + u16(102) + matrix(0, 0) +
                  outer_records) + tag(1))
 (out/'clip-event-nested-chain-demo.swf').write_bytes(
@@ -4186,7 +4381,7 @@ swf6_press_records = (u16(0) + u32(0x2c00) +
 swf6_press_init = (clip_zero('v6PressCount') + clip_zero('v6ReleaseCount') +
                    clip_zero('v6RollOverCount') + bytes([0]))
 swf6_press_demo = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
-                   tag(12, swf6_press_init) +
+                   doAction(swf6_press_init) +
                    tag(26, bytes([0x82]) + u16(1) + u16(1) + swf6_press_records) +
                    tag(1) + tag(1))
 (out/'clip-event-swf6-flag-bits-demo.swf').write_bytes(
@@ -4207,7 +4402,7 @@ swf6_init_records = (u16(0) + u32(0x4200) +
 # the evidence the moment the handler fired.
 swf6_init_zero = (clip_zero('v6RollOutCount') + bytes([0]))
 swf6_init_demo = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
-                  tag(12, swf6_init_zero) +
+                  doAction(swf6_init_zero) +
                   tag(26, bytes([0x82]) + u16(1) + u16(1) + swf6_init_records) +
                   tag(1) + tag(1))
 (out/'clip-event-swf6-init-on-load-demo.swf').write_bytes(
@@ -4246,7 +4441,7 @@ button_label_actions = (avm1_long_action(0x96, b'\0highscore\0') +
 button_label_button = button2_tag(124, button_label_record[:-1],
                                   [(0x0008, button_label_actions)])
 button_label_tags = (tag(9, bytes([24, 34, 52])) +
-                     tag(12, bytes([0x07, 0])) + tag(32, button_label_shape) +
+                     doAction(bytes([0x07, 0])) + tag(32, button_label_shape) +
                      button_label_button +
                      tag(26, bytes([6]) + u16(1) + u16(124) + matrix(0, 0)) +
                      tag(1) + tag(43, b'highscore\0') + tag(1))
@@ -4364,7 +4559,7 @@ product_debug = (tag(41, product_info) + tag(9, bytes([12, 34, 56])) +
 (out/'bad-set-tab-index-trailing-demo.swf').write_bytes(
     swf(movie(tag(66, u16(3) + u16(1) + b'\0') + tag(1))))
 # DefineButton state record with a valid up/hit character and a tiny stop action.
-button_state = u16(41) + bytes([0x09]) + u16(1) + u16(1) + matrix(0, 0) + bytes([0, 7, 0])
+button_state = legacyButton(41, 1)
 (out/'button-state-record-demo.swf').write_bytes(
     swf(movie(tag(32, square()) + tag(7, button_state) +
               tag(26, bytes([6]) + u16(1) + u16(41) + matrix(2000, 2000)) + tag(1))))
@@ -4429,7 +4624,7 @@ level_stack_actions = (avm1_long_action(0x83, b'stack-level2-demo.swf\0_level2\0
                        avm1_long_action(0x83, b'stack-level3-demo.swf\0_level3\0'))
 level_stack_root = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
                     tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) +
-                    tag(12, level_stack_actions) + tag(1))
+                    doAction(level_stack_actions) + tag(1))
 (out/'level-stack-root-demo.swf').write_bytes(swf(movie(level_stack_root)))
 level_stack_request_actions = (
     avm1_long_action(0x8b, b'_level2\0') + avm1_long_action(0x81, u16(0)) +
@@ -4439,8 +4634,8 @@ level_stack_request_actions = (
 level_stack_request_root = (
     tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
     tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) +
-    tag(12, level_stack_actions) + tag(1) +
-    tag(12, level_stack_request_actions) + tag(1))
+    doAction(level_stack_actions) + tag(1) +
+    doAction(level_stack_request_actions) + tag(1))
 (out/'level-stack-request-demo.swf').write_bytes(
     swf(movie(level_stack_request_root, frames=2)))
 
@@ -4574,7 +4769,7 @@ avm1_goto_play_stop_tags = (
     tag(9, bytes([0, 0, 0])) +
     tag(1) +
     tag(43, b'Wait\0') +
-    tag(12, bytes([0x07, 0])) +
+    doAction(bytes([0x07, 0])) +
     tag(1) +
     tag(1))
 (out/'avm1-goto-play-stop-demo.swf').write_bytes(
@@ -4586,7 +4781,7 @@ avm1_goto_play_stop_tags = (
 # (sprite 189) at frame 1; Ruffle runs that fresh frame-1 Stop, NSR resumed the re-placed
 # instance playing and advanced it to frame 2, whose `GoToLabel Fumee1` hijacked Tableau.
 loop_child_c_sprite = (tag(39, u16(96) + u16(3) +
-                           tag(12, bytes([0x07, 0])) + tag(1) + tag(1) + tag(1) + tag(0)))
+                           doAction(bytes([0x07, 0])) + tag(1) + tag(1) + tag(1) + tag(0)))
 loop_child_p_sprite = (tag(39, u16(97) + u16(4) +
                            tag(26, bytes([0x26]) + u16(1) + u16(96) + matrix(0, 0) + b'c\0') +
                            tag(1) + tag(1) + tag(1) + tag(1) + tag(0)))
@@ -4622,7 +4817,7 @@ loop_remove_child_tags = (tag(9, bytes([0, 0, 0])) +
 # Treating the whole string as a literal variable name never sees the child value
 # and freezes the main menu, as in SnakeMania.swf.
 colon_done_sprite = (tag(39, u16(91) + u16(1) +
-    tag(12, avm1_long_action(0x96, b'\0done\0') +
+    doAction(avm1_long_action(0x96, b'\0done\0') +
             avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) +
             bytes([0x1d, 0x07, 0])) +
     tag(1) + tag(0)))
@@ -4638,8 +4833,8 @@ colon_done_root_actions = (
 colon_done_tags = (tag(32, square(blue=235, shape_id=1)) +
                    colon_done_sprite +
                    tag(26, bytes([0x26]) + u16(1) + u16(91) + matrix(0, 0) + b'intro\0') +
-                   tag(12, colon_done_root_actions) + tag(1) +
-                   tag(12, bytes([0x07, 0])) + tag(1))
+                   doAction(colon_done_root_actions) + tag(1) +
+                   doAction(bytes([0x07, 0])) + tag(1))
 colon_done_body = (rect(0, 13000, 0, 11000) + u16(24 << 8) + u16(2) +
                    colon_done_tags + tag(0))
 (out/'avm1-colon-variable-relative-demo.swf').write_bytes(
@@ -4671,15 +4866,15 @@ call_helper_frame3 = avm1_set_property('', 1, 22) + bytes([0])
 call_helper_frame4 = avm1_set_property('', 10, 33) + bytes([0])
 call_helper_sprite = (tag(39, u16(92) + u16(4) +
     tag(43, b'entry\0') +
-    tag(12, call_helper_frame1) +
+    doAction(call_helper_frame1) +
     tag(1) +
     tag(43, b'sub\0') +
-    tag(12, call_helper_frame2) +
+    doAction(call_helper_frame2) +
     tag(1) +
-    tag(12, call_helper_frame3) +
+    doAction(call_helper_frame3) +
     tag(1) +
     tag(43, b'sub2\0') +
-    tag(12, call_helper_frame4) +
+    doAction(call_helper_frame4) +
     tag(1) + tag(0)))
 call_root_frame2 = avm1_call('helper:sub2') + bytes([0x07, 0])
 call_tags = (tag(9, bytes([0, 0, 0])) +
@@ -4687,7 +4882,7 @@ call_tags = (tag(9, bytes([0, 0, 0])) +
              call_helper_sprite +
              tag(26, bytes([0x26]) + u16(1) + u16(92) + matrix(0, 0) + b'helper\0') +
              tag(1) +
-             tag(12, call_root_frame2) + tag(1))
+             doAction(call_root_frame2) + tag(1))
 (out/'avm1-action-call-demo.swf').write_bytes(swf(movie(call_tags, frames=2), version=4))
 # AVM1 RandomNumber must follow the reference generator (avmplus MathUtils' fast/pure
 # pair), not a machine-local PRNG: the shared seed gate both players expose pins the
@@ -4706,7 +4901,7 @@ def rng_property_draw(property_index, maximum):
 rng_root_actions = (b''.join(rng_draw(k, 1000) for k in range(1, 6)) +
                     rng_property_draw(0, 1000) + rng_property_draw(1, 1000) +
                     bytes([0x07, 0]))
-rng_movie = (order_shapes + tag(12, rng_root_actions) + tag(1))
+rng_movie = (order_shapes + doAction(rng_root_actions) + tag(1))
 (out/'avm1-random-number-shared-seed-demo.swf').write_bytes(
     swf(movie(rng_movie, frames=1), version=4))
 # AVM1 numeric coercion must keep a movie clip's NaN in every SWF version: the SWF 1-4
@@ -4768,7 +4963,7 @@ clip_coercion_tags = (clip_coercion_sprite +
                       tag(26, bytes([0x26]) + u16(1) + u16(3) + matrix(0, 0) + b'clip\0') +
                       tag(26, bytes([0x26]) + u16(2) + u16(1) + matrix(0, 0) + b'shape\0') +
                       tag(1) +
-                      tag(12, avm1_clip_numeric_coercion_actions() + bytes([0x07, 0])) +
+                      doAction(avm1_clip_numeric_coercion_actions() + bytes([0x07, 0])) +
                       tag(1))
 # A script variable and a placed instance can share a name in the same clip:
 # SnakeMania's `game` clip places a child named `whiteegg` and its own frame
@@ -4817,9 +5012,9 @@ collision_init, collision_test = avm1_instance_name_variable_collision_actions()
 # next one, and the guard reads the name in the frame after that: the order the
 # authored game uses, where the placement is bound after the assignment.
 collision_tags = (collision_egg_content + collision_egg_clip +
-                  tag(12, collision_init) + tag(1) +
+                  doAction(collision_init) + tag(1) +
                   tag(26, bytes([0x26]) + u16(1) + u16(2) + matrix(0, 0) + b'egg\0') + tag(1) +
-                  tag(12, collision_test) + tag(1) + tag(1))
+                  doAction(collision_test) + tag(1) + tag(1))
 (out/'avm1-instance-name-variable-collision-swf4-demo.swf').write_bytes(
     swf(movie(collision_tags, frames=4), version=4))
 
@@ -4836,7 +5031,7 @@ bare_test = bare_self_set(0, 12) + bare_read_zero
 bare_test += avm1_long_action(0x9d, struct.pack('<h', len(bare_taken))) + bare_taken
 bare_tags = (collision_egg_content + collision_egg_clip +
              tag(26, bytes([0x26]) + u16(1) + u16(2) + matrix(0, 0) + b'egg\0') + tag(1) +
-             tag(12, bare_test) + tag(1) + tag(1))
+             doAction(bare_test) + tag(1) + tag(1))
 (out/'avm1-instance-name-bare-read-swf4-demo.swf').write_bytes(
     swf(movie(bare_tags, frames=4), version=4))
 
@@ -4867,7 +5062,7 @@ def keypress_button(button_id, key_code, step):
     actions = (push_name('/marker') + push_number(0) + push_number(key_code) + bytes([0x23]) +
                push_name('/marker') + push_number(1) + push_number(step) + bytes([0x23]))
     return tag(34, u16(button_id) + bytes([0]) + u16(3) + bytes([0]) +
-               u16(0) + u16(key_code << 9) + actions)
+               u16(0) + u16(key_code << 9) + actions + (b'' if actions.endswith(b'\0') else b'\0'))
 
 keypress_push_name = lambda name: avm1_long_action(0x96, b'\0' + name.encode('ascii') + b'\0')
 keypress_push_number = lambda value: avm1_long_action(0x96, bytes([7]) + struct.pack('<i', value))
@@ -4970,7 +5165,7 @@ def avm1_button_keypress_target_actions():
 def keypress_target_button(button_id, key_code, actions):
     """The same DefineButton2 framing as the key-code report fixture."""
     return tag(34, u16(button_id) + bytes([0]) + u16(3) + bytes([0]) +
-               u16(0) + u16(key_code << 9) + actions)
+               u16(0) + u16(key_code << 9) + actions + (b'' if actions.endswith(b'\0') else b'\0'))
 
 
 button_init, button_verify, button_handler = avm1_button_keypress_target_actions()
@@ -4982,10 +5177,10 @@ keypress_target_tags = (tag(32, square(shape_id=1)) +
                             tag(26, bytes([0x06]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) + tag(0)) +
                         keypress_target_button(3, 14, button_handler) +
                         tag(39, u16(4) + u16(2) +
-                            tag(12, button_init) +
+                            doAction(button_init) +
                             tag(26, bytes([0x02]) + u16(1) + u16(3)) +
                             tag(1) +
-                            tag(12, button_verify) +
+                            doAction(button_verify) +
                             tag(1) + tag(0)) +
                         tag(26, bytes([0x26]) + u16(1) + u16(2) + matrix(0, 0) + b'marker\0') +
                         tag(26, bytes([0x26]) + u16(2) + u16(4) + matrix(0, 0) + b'snake\0') +
@@ -5034,11 +5229,11 @@ body_clip = tag(39, u16(2) + u16(1) +
 marker_clip = tag(39, u16(4) + u16(1) +
                   tag(26, bytes([0x06]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) + tag(0))
 snake_clip = tag(39, u16(3) + u16(2) +
-                 tag(12, snake_init) +
+                 doAction(snake_init) +
                  tag(26, bytes([0x06]) + u16(1) + u16(1) + matrix(0, 0)) +
                  tag(26, bytes([0x26]) + u16(12) + u16(2) + matrix(0, 0) + b'body\0') +
                  tag(1) +
-                 tag(12, snake_verify) +
+                 doAction(snake_verify) +
                  tag(26, bytes([0x06]) + u16(1) + u16(1) + matrix(0, 0)) +
                  tag(26, bytes([0x26]) + u16(12) + u16(2) + matrix(0, 0) + b'body\0') +
                  tag(1) + tag(0))
@@ -5090,12 +5285,13 @@ morph_tags = (morph_shape + morph_sprite + morph_clip +
 # (swf/src/read.rs:1484 read_define_shape -> :1555 read_shape_styles), so the
 # U8 lineCount and the U8 numBits sit between the styles and the record bits;
 # the older gradient fixtures omit them, which is why the reference reader
-# reports their fill as SOLID.
+# reports their fill as SOLID. The FILLSTYLEARRAY and SHAPE record order follows
+# docs/swf-spec-19.txt:3518-3568 and 3570-3582 (MoveTo fields precede FillStyle1).
 def gradient_fill_shape(shape_id=1):
     b = Bits()
     b.put(1, 4); b.put(0, 4)  # NumFillBits = 1, NumLineBits = 0
     b.put(0, 1); b.put(5, 5)  # StyleChange: MoveTo | SetFillStyle1
-    b.put(1, 5); b.put(0, 1); b.put(0, 1)  # MoveTo(0,0)
+    b.put(1, 5); b.put(0, 1); b.put(0, 1); b.put(1, 1)  # MoveTo(0,0), then FillStyle1
     for dx, dy in [(800, 0), (0, 800), (-800, 0), (0, -800)]:
         n = 11
         b.put(1, 1); b.put(1, 1); b.put(n - 2, 4); b.put(1, 1)  # straight, not axis aligned
@@ -5128,7 +5324,7 @@ sb_snake_movie = tag(39, u16(120) + u16(2) +
                      tag(26, bytes([0x2E]) + u16(12) + u16(113) + matrix(-12000, -10000) +
                           cform(mul=(256, 256, 256, 256), add=(153, 0, 0, 0)) +
                           b'body\0') +
-                     tag(12, sb_snake_actions) + tag(1) + tag(1) + tag(0))
+                     doAction(sb_snake_actions) + tag(1) + tag(1) + tag(0))
 sb_snake_tags = (tag(9, bytes([0, 0, 0])) +
                  tag(32, square(red=0, green=0, blue=0, shape_id=1)) +
                  sb_segment + sb_template + sb_snake_movie +
@@ -5177,16 +5373,60 @@ replace_tags = (
 (out/'avm1-placeobject2-replace-inherits-matrix-swf3-demo.swf').write_bytes(
     swf(movie(replace_tags,frames=2)))
 
-def diagnose_fixtures():
-    # validateSWF reports authored-file quirks through the shared Logger; the
-    # intentionally malformed bad-*/truncated-* fixtures are expected to raise,
-    # so the sweep logs diagnostics instead of failing the generation run.
+# Rebuild the legacy load-bearing SWF 4 morph fixture from structured tags.
+# DefineMorphShape StartBounds is 200x123 twips; its one-frame sprite freezes
+# both its own and the placed morph playheads. Spec: DefineMorphShape fields
+# and start/end SHAPE streams, docs/swf-spec-19.txt:3988-4051; DefineSprite
+# minimum/version and frame structure, docs/swf-spec-19.txt:6485-6543.
+morph_bounds_demo = (
+    u16(28) + rect(0, 200, 0, 123) + rect(0, 200, 0, 123) +
+    u32(11) + bytes([0, 0]) + bytes([0, 0]) + bytes([0, 0])
+)
+morph_bounds_sprite = swf_builder.addDefineSprite(113, 1,
+    tag(26, bytes([0x06]) + u16(1) + u16(28) + matrix(0, 0)) + tag(1) + tag(0))
+morph_bounds_tags = (tag(46, morph_bounds_demo) + morph_bounds_sprite +
+    tag(26, bytes([0x26]) + u16(1) + u16(113) + matrix(0, 0) + b'body\0') + tag(1))
+(out / 'avm1-morph-shape-script-bounds-swf4-demo.swf').write_bytes(
+    swf(movie(morph_bounds_tags), version=4))
+
+NEGATIVE_FIXTURES=frozenset({
+    'asset-placeholder-demo','interactive-placeholder-demo','exportassets-demo',
+    'text-placeholder-demo','oversize','unsupported-tag-matrix','opaque-tag-demo',
+    'deep-nesting-demo','nested-depth-demo','morph-malformed-edge-demo',
+    'morph-unsupported-fill-demo','morph-recoverable-edge-demo','morph-unequal-open-demo',
+    'frame-label-pre-v6-demo','placeobject3-visibility-demo',
+    'button-state-truncated-demo','button-state-unterminated-demo',
+    'button2-partial-tail-demo','button2-unknown-filter-demo','button2-filter-overflow-demo','button2-color-overflow-demo',
+    'clip-action-demo','sound-info-truncated-boundary-demo',
+    'sound-stream-mp3-truncated-head-demo',
+    # Containers/tags the corpus exists to reject: a ZWS stream under a pre-13 version,
+    # a FileLength past the reader limit, and a DefineMorphShape shipped as its 2-byte
+    # character ID alone.
+    'square-Z','resource-limit-demo','morph-demo',
+})
+
+def _negative_fixture(stem):
+    return (stem.startswith(('bad-','truncated-')) or '-bad-' in stem or
+            '-truncated' in stem or stem in NEGATIVE_FIXTURES)
+
+def validate_fixtures():
+    offenders=[]
+    valid=set()
     for path in sorted(out.glob('*.swf')):
         try:
             swf_builder.validateSWF(path.read_bytes())
-        except swf_builder.SWFBuildError:
-            pass  # the builder already logged the field hint to the sink
+            valid.add(path.stem)
+        except swf_builder.SWFBuildError as exc:
+            if not _negative_fixture(path.stem):
+                offenders.append((path.stem,str(exc).splitlines()[0]))
     for name in ('morph-interpolate-demo', 'morph-color-transform-swf3-demo'):
-        swf_builder.validateSWF((out / (name + '.swf')).read_bytes())
-diagnose_fixtures()
-print('Generated', len(list(out.iterdir())), 'fixtures in', out)
+        assert name in valid, f'{name} must validate clean'
+    print('Positive fixture validation failures:',len(offenders))
+    if offenders:
+        for stem,message in offenders:print(f'{stem}: {message}')
+        raise SystemExit(1)
+if __name__=='__main__':
+    # Corpus authors import this module to reuse its encoders (probe builders under
+    # debug-tmp/ do the same), so the gate and the report run only for the sweep itself.
+    validate_fixtures()
+    print('Generated', len(list(out.iterdir())), 'fixtures in', out)

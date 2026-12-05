@@ -72,11 +72,11 @@ def run_engine(kind, fixture, stages):
         argv = [str(NSR_WORKER), '--worker', str(game)]
         env = dict(os.environ, QT_QPA_PLATFORM='offscreen')
     else:
-        worker_json = ROOT / 'debug-tmp/leo56/worker.json'
+        worker_json = ROOT / 'debug-tmp/json/worker.json'
         config = json.loads(worker_json.read_text())
         config['swf'] = str(game.relative_to(ROOT))
         worker_json.write_text(json.dumps(config))
-        argv = [str(REFERENCE_WORKER), str(ROOT)]
+        argv = [str(REFERENCE_WORKER), str(ROOT), str((ROOT / "debug-tmp/json/worker.json").resolve())]
         env = dict(os.environ)
     proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL, env=env)

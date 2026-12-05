@@ -342,7 +342,9 @@ static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool b
                         bytes = kind == 1 ? 9 : 15; // blur / glow
                     else if (kind == 3)
                         bytes = 27; // bevel
-                    else if (kind == 4 || kind == 5) {
+                    else if (kind == 4 || kind == 7) {
+                        // GradientGlowFilter (4) / GradientBevelFilter (7): a color count,
+                        // then one RGBA+ratio (5 bytes) per color plus 19 parameter bytes.
                         const auto colors = r.u8();
                         if (colors > 32) {
                             Logger::global().scoped("movie.button").debug(
@@ -351,7 +353,9 @@ static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool b
                             return records;
                         }
                         bytes = 19 + qsizetype(colors) * 5;
-                    } else if (kind == 6) {
+                    } else if (kind == 5) {
+                        // ConvolutionFilter (5): MatrixX/MatrixY then divisor, bias, the
+                        // matrix floats and the default color plus the flags byte.
                         const auto columns = r.u8();
                         const auto rows = r.u8();
                         if (!columns || !rows || columns > 16 || rows > 16) {
@@ -361,8 +365,8 @@ static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool b
                             return records;
                         }
                         bytes = 13 + qsizetype(columns) * rows * 4;
-                    } else if (kind == 7)
-                        bytes = 80; // color matrix
+                    } else if (kind == 6)
+                        bytes = 80; // ColorMatrixFilter: twenty IEEE-754 floats
                     else {
                         Logger::global().scoped("movie.button").debug(
                             "unsupported button filter kind retained as opaque tail");
@@ -1365,32 +1369,36 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                             morphFillColors.insert(id, {startFill, endFill});
                         }
                     } else if (fillType == 0x10 || fillType == 0x12 || fillType == 0x13) {
-                        const auto startMatrix = t.matrix();
-                        const auto endMatrix = t.matrix();
-                        const auto gradientCount = t.u8() & 15;
+                        MorphGradientStyle gradient;
+                        gradient.kind = fillType == 0x10 ? 1 : fillType == 0x12 ? 2 : 3;
+                        gradient.startMatrix = t.matrix();
+                        gradient.endMatrix = t.matrix();
+                        const auto flags = t.u8();
+                        gradient.spread = flags >> 6;
+                        gradient.interpolation = (flags >> 4) & 3;
+                        const auto gradientCount = flags & 15;
                         QColor firstStart, firstEnd;
                         for (uint8_t stop = 0; stop < gradientCount; ++stop) {
                             const auto startRatio = t.u8();
                             const auto a = color(t, true);
                             const auto endRatio = t.u8();
                             const auto b = color(t, true);
-                            Q_UNUSED(startRatio);
-                            Q_UNUSED(endRatio);
+                            gradient.startStops.push_back({startRatio, a});
+                            gradient.endStops.push_back({endRatio, b});
                             if (!stop) {
                                 firstStart = a;
                                 firstEnd = b;
                             }
                         }
                         if (fillType == 0x13) {
-                            t.u16();
-                            t.u16();
+                            gradient.startFocal = int16_t(t.u16()) / 256.;
+                            gradient.endFocal = int16_t(t.u16()) / 256.;
                         }
+                        morphGradientPalettes[id].insert(fillIndex, gradient);
                         if (gradientCount && !fillIndex)
                             morphFillColors.insert(id, {firstStart, firstEnd});
                         startPalette.push_back(firstStart.isValid() ? firstStart : QColor(120, 80, 180, 180));
                         endPalette.push_back(firstEnd.isValid() ? firstEnd : QColor(120, 80, 180, 180));
-                        Q_UNUSED(startMatrix);
-                        Q_UNUSED(endMatrix);
                     } else if (fillType >= 0x40 && fillType <= 0x43) {
                         MorphBitmapStyle bitmap;
                         bitmap.bitmap = t.u16();

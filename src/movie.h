@@ -412,6 +412,17 @@ struct MorphBitmapStyle {
     QTransform start;
     QTransform end;
 };
+struct MorphGradientStyle {
+    uint8_t kind = 1; // 1 linear, 2 radial, 3 focal
+    QTransform startMatrix;
+    QTransform endMatrix;
+    uint8_t spread = 0;
+    uint8_t interpolation = 0;
+    QVector<GradientStop> startStops;
+    QVector<GradientStop> endStops;
+    double startFocal = 0;
+    double endFocal = 0;
+};
 struct MorphLineStyle {
     double startWidth = 1;
     double endWidth = 1;
@@ -533,6 +544,7 @@ struct Movie {
     QMap<uint16_t, QPair<QColor, QColor>> morphFillColors;
     QMap<uint16_t, MorphBitmapStyle> morphBitmapStyles;
     QMap<uint16_t, QMap<uint32_t, MorphBitmapStyle>> morphBitmapPalettes;
+    QMap<uint16_t, QMap<uint32_t, MorphGradientStyle>> morphGradientPalettes;
     QMap<uint16_t, MorphLineStyle> morphLineStyles;
     QSet<uint16_t> placeholders;
     Timeline timeline;
