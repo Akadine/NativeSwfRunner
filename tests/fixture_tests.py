@@ -70,7 +70,10 @@ def run_engine(kind, fixture, stages):
     game = FIXTURE_DIR / fixture
     if kind == 'nsr':
         argv = [str(NSR_WORKER), '--worker', str(game)]
-        env = dict(os.environ, QT_QPA_PLATFORM='offscreen')
+        # The pins assert the point-sampled surface the hand-rolled software
+        # reference rasterizes; the AA toggle is ON in the product by default,
+        # so the comparison runs opt out explicitly (see tests/runtime_tests.cpp).
+        env = dict(os.environ, QT_QPA_PLATFORM='offscreen', NSR_DISABLE_ANTIALIASING='1')
     else:
         worker_json = ROOT / 'debug-tmp/json/worker.json'
         config = json.loads(worker_json.read_text())

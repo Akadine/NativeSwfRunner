@@ -968,7 +968,7 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
                     QImage layer(QSize(width, height), QImage::Format_ARGB32_Premultiplied);
                     layer.fill(Qt::transparent);
                     QPainter layerPainter(&layer);
-                    layerPainter.setRenderHint(QPainter::Antialiasing);
+                    layerPainter.setRenderHint(QPainter::Antialiasing, antiAliasing);
                     layerPainter.setRenderHint(QPainter::SmoothPixmapTransform);
                     layerPainter.setTransform(p.transform());
                     layerPainter.setOpacity(p.opacity());
@@ -1034,16 +1034,20 @@ QImage Movie::render(uint64_t tick, QSize size, int asset,
     image.fill(transparentBackground ? QColor(Qt::transparent)
                                      : asset < 0 ? QColor(Qt::black) : QColor("#151d2c"));
     QPainter p(&image);
-    // The reference's software surface never anti-aliases AVM1 fills: SwBackend's
-    // write loop samples exactly one point per pixel, the center (px + 0.5, py + 0.5),
-    // and the stage quality's anti-aliasing flag has no effect on that surface
-    // (../RuffleTrace/core/examples/swBackendRenderer.rs:498-505,
-    // ../RuffleTrace/render/src/quality.rs:6-10). Qt's Antialiasing hint instead
-    // integrates coverage per pixel, which paints the fractional part of every
-    // diagonal or off-grid edge as a blended gray (proven by avm1-define-text-glyph-ink-demo:
-    // the reference's glyph edges land on the pixel-center grid with no partials).
-    // Turn the hint off so fills keep the same binary inside-or-outside decision.
-    p.setRenderHint(QPainter::Antialiasing, false);
+    // The reference applies stage AA: its default quality asks for coverage
+    // sampling (../RuffleTrace/render/src/quality.rs:22 default High and
+    // :65 `sample_count()` 4), and AA is baked in BEFORE the write loop —
+    // SnakeMania's morph hairlines and rotated body segments land softly on
+    // the reference frames, so the product default here is Qt's Antialiasing
+    // hint ON. The hand-rolled software write loop tests one center point per
+    // pixel (px + 0.5, py + 0.5), ../RuffleTrace/core/examples/
+    // swBackendRenderer.rs:510-512, and that binary inside-or-outside surface
+    // is what the pixel-exact fixture pins and comparison runs reproduce:
+    // they set NSR_DISABLE_ANTIALIASING=1 (Options → Anti-aliasing mirrors it
+    // in the app, see the Movie::render hint and movie.h), where grid-aligned
+    // edges such as avm1-define-text-glyph-ink-demo's glyph borders are
+    // identical either way.
+    p.setRenderHint(QPainter::Antialiasing, antiAliasing);
     p.setRenderHint(QPainter::SmoothPixmapTransform);
     QRectF bounds(swf.x, swf.y, swf.width, swf.height);
     if (asset >= 0) {

@@ -14,6 +14,7 @@
 #include <QCryptographicHash>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QSettings>
 #include <QSet>
 #include <cmath>
 #include <bit>
@@ -127,6 +128,14 @@ void Session::open(const QString &path, bool compileNative) {
                 (artifact.codeCurrent ? "validated and available" : "missing or stale") +
                 " (in-memory JIT remains authoritative)");
     auto next = Movie::load(path);
+    // Stage AA is a runner option persisted under the app settings (Options →
+    // Anti-aliasing); NSR_DISABLE_ANTIALIASING=1 overrides it off for the
+    // binary center-sampled surface the pixel-exact pins and comparison runs
+    // reproduce (see the Movie::render hint and the member comment in movie.h).
+    if (qEnvironmentVariableIsSet("NSR_DISABLE_ANTIALIASING"))
+        next->setAntiAliasing(false);
+    else
+        next->setAntiAliasing(QSettings().value(QStringLiteral("runner/antiAliasing"), true).toBool());
     logPhase("parse");
     logger.debug("startup assets: AVM1 frame scripts=" +
                  std::to_string(next->frameScripts.size()) +

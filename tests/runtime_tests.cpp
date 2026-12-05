@@ -81,6 +81,16 @@ static QByteArray bytes(const QString &p) {
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     RuntimeProgress progress;
+    // The pixel-exact fixture pins reproduce the hand-rolled reference
+    // surface, whose write loop tests only the pixel center (px + 0.5, py +
+    // 0.5) per pixel (../RuffleTrace/core/examples/swBackendRenderer.rs:510-
+    // 512). The AA toggle is ON in the product by default
+    // (../RuffleTrace/render/src/quality.rs:22 default High and :65
+    // `sample_count()` 4 ask for coverage sampling), so the suite pins run
+    // with the toggle OFF through the same env var the app and duel routes
+    // use; grid-aligned fixtures such as avm1-define-text-glyph-ink-demo
+    // answer identically in either mode.
+    qputenv("NSR_DISABLE_ANTIALIASING", "1");
     try {
         if (argc != 2)
             return 2;

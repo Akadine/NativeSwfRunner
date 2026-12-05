@@ -559,6 +559,11 @@ std::unique_ptr<Movie> Movie::loadBytes(const QByteArray &bytes, QString virtual
     auto movie = std::make_unique<Movie>();
     movie->path = std::move(virtualPath);
     movie->hash = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
+    // Stage AA default: ON (see the member comment in movie.h). `NSR_DISABLE_
+    // ANTIALIASING=1` selects the binary center-sampled surface here so every
+    // load path — the worker, the pin suites and the app — honors the env var.
+    if (qEnvironmentVariableIsSet("NSR_DISABLE_ANTIALIASING"))
+        movie->setAntiAliasing(false);
     movie->swf = flashlite::Swf::parse(
         std::span(reinterpret_cast<const uint8_t *>(bytes.constData()), size_t(bytes.size())));
     auto &swf = movie->swf;

@@ -3,6 +3,7 @@
 #include "avm1_schema.h"
 #include "text_editor.h"
 #include "vm_instruction.h"
+#include <QtGlobal>
 #include <QBrush>
 #include <QColor>
 #include <QHash>
@@ -567,6 +568,21 @@ struct Movie {
     QMap<QString, QMap<uint16_t, QString>> imports;
     QColor background = Qt::white;
     QMap<uint64_t, QColor> backgroundFrames;
+    /** Stage anti-aliasing toggle: the reference's rendered surface applies
+     * stage AA (../RuffleTrace/render/src/quality.rs:22 default High and
+     * :65 `sample_count()` 4), so diagonal and off-grid edges — SnakeMania's
+     * morph hairlines and rotated body segments — land softly, and NSR
+     * mirrors that by default with Qt's Antialiasing hint ON.
+     * `NSR_DISABLE_ANTIALIASING=1` (and Options → Anti-aliasing in the app)
+     * switches to the binary center-sampled software surface that our
+     * hand-rolled reference rasterizes — its write loop tests only the pixel
+     * center (px + 0.5, py + 0.5), ../RuffleTrace/core/examples/
+     * swBackendRenderer.rs:510-512 — which is the surface the pixel-exact
+     * fixture pins and comparison runs reproduce. `Movie::loadBytes` seeds
+     * this from the environment and QSettings; the Options menu changes it
+     * live on the open movie. */
+    bool antiAliasing = true;
+    void setAntiAliasing(bool enabled) { antiAliasing = enabled; }
     bool scripts = false, complete = true;
     size_t decodedBytes = 0, placements = 0, geometryRecords = 0;
     static std::unique_ptr<Movie> load(const QString &path);
