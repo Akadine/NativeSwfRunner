@@ -164,6 +164,17 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
             if (layer.stroke) {
                 p.setBrush(Qt::NoBrush);
                 auto pen = layer.pen;
+                // The node's color transform composes into EVERY paint style,
+                // stroke pens included: the reference's line draws carry the
+                // transformed vertex color (render/src/tessellator.rs `RuffleVertexCtor`
+                // and render/src/lines.rs `emulate_line` take the style color under the
+                // node's transform). SnakeMania proves it on the eye: shape 26's
+                // 1-twip white line[0] (dumpshape: `line[0] LineStyle { width:
+                // Twips(1), fill_style: Color(0xffffffff) }`, selected by the eye's
+                // edge records) lands on the (255,102,102) ring under the head
+                // placement's ct=0.398+0.600,0,0 — white × 0.398 + 153 — not the
+                // authored pure white.
+                pen.setColor(transformedColor(pen.color(), colorMul, colorAdd));
                 if (layer.strokeFill.bitmap && images.contains(layer.strokeFill.bitmap)) {
                     QBrush brush(images[layer.strokeFill.bitmap]);
                     brush.setTransform(layer.strokeFill.transform);
