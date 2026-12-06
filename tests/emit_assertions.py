@@ -136,6 +136,13 @@ EXPECT = {
              ('has', 'avm1.clip._root.x', None),
              ('=', 'avm1.clip._root.depth', 0)]),
     ],
+    'avm1-named-parent-subtree-instance-order-swf4-demo.swf': [
+        (1, [('=', 'avm1.clip._root.box#1.characterId', 95),
+             ('=', 'avm1.clip._root.box#1.instance1#1.characterId', 96),
+             ('=', 'avm1.clip._root.instance2#2.characterId', 96),
+             ('no', 'avm1.clip._root.instance1#2.characterId', None),
+             ('no', 'avm1.clip._root.box#1.instance2#1.characterId', None)]),
+    ],
     'avm1-authored-order-instance-naming-demo.swf': [
         (1, [('=', 'avm1.clip._root.instance1#4.characterId', 95),
              ('=', 'avm1.clip._root.instance1#4.depth', 4),

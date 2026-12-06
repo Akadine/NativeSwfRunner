@@ -2702,6 +2702,31 @@ authored_order_tags = (tag(9, bytes([0, 0, 0])) +
                        tag(1) + tag(1))
 (out/'avm1-authored-order-instance-naming-demo.swf').write_bytes(
     swf(movie(authored_order_tags, frames=2)))
+# The reference spends the add-order counter depth-first WHILE EACH PLACEMENT IS
+# INSTANTIATED, and a NAMED placement is a naming stop but not a recursion stop:
+# place_object -> instantiate_child runs the child's own first frame — its placements
+# included — inside the enclosing tag scan (../RuffleTrace core/src/display_object/movie_clip.rs
+# :1566 runs the first frame at the placement), so rabbitkiller's named `schild` spends
+# `instance2`/`instance3` for its subtree BEFORE the root tag at depth 113 takes
+# `instance8`. NSR's refresh pre-pass only recursed under the UNNAMED children it just
+# numbered, so named `schild`/`Hilfe` left their subtrees for the later refresh recursion
+# and the root-level tags behind them took the lower numbers (NSR answered schild's
+# child `instance4` and root depth 113 `instance2`). The pin: the named box at depth 1
+# places the unnamed sprite 96 inside its timeline, which answers `instance1` BEFORE the
+# root's own unnamed sprite at depth 2 answers `instance2`; a root-sibling-first walk
+# answers `instance1#2` at the root and leaves the box's child `instance2#1`.
+named_box_sprite = tag(39, u16(95) + u16(1) +
+                       swf_builder.addPlaceObject2(1, 96) + tag(1) + tag(0))
+named_box_empty_sprite = tag(39, u16(96) + u16(1) + tag(1) + tag(0))
+named_parent_tags = (tag(9, bytes([0, 0, 0])) +
+                     tag(32, square(blue=235, shape_id=1)) +
+                     tag(32, square(red=240, green=40, blue=40, shape_id=2)) +
+                     named_box_sprite + named_box_empty_sprite +
+                     swf_builder.addPlaceObject2(1, 95, x=2000, y=0, name="box") +
+                     swf_builder.addPlaceObject2(2, 96, x=4000, y=0) +
+                     tag(1) + tag(1))
+(out/'avm1-named-parent-subtree-instance-order-swf4-demo.swf').write_bytes(
+    swf(movie(named_parent_tags, frames=2), version=4))
 # GetTime has no encoded payload and exposes monotonic elapsed player time.
 avm1_get_time_actions = avm1_long_action(0x96, b'\0elapsed\0') + bytes([0x34, 0x1d, 0])
 (out/'avm1-get-time-demo.swf').write_bytes(
@@ -2756,6 +2781,26 @@ avm1_clone_depth_movie = (
     doAction(avm1_clone_depth_actions) + tag(1))
 (out/'avm1-clone-depth-replacement-swf4-demo.swf').write_bytes(
     swf(movie(avm1_clone_depth_movie, frames=1), version=4))
+# ActionCloneSprite must replace the display object occupying the requested depth,
+# not merely the previous runtime clone: the reference's cloneSprite attaches at the
+# depth and replace_with removes whatever is there (../RuffleTrace/core/src/display_object/
+# movie_clip.rs), so a spawner duplicating onto an occupied depth never leaves the
+# authored instance behind - RabbitKiller's rabbit overpopulation. A named sprite
+# 'blocker' occupies depth 2; frame 2's DoAction clones '/source' there, so frame 2
+# answers with 'cloneAt2' and without 'blocker'.
+avm1_clone_occupant_actions = (
+    avm1_push_string('/source') + avm1_push_string('cloneAt2') +
+    avm1_push_s32(2) + bytes([0x24, 0]))
+avm1_clone_occupant_movie = (
+    tag(32, square(red=220, green=40, blue=40, shape_id=1)) +
+    tag(32, square(red=40, green=80, blue=220, shape_id=2)) +
+    tag(39, avm1_clone_playhead_sprite) +
+    tag(26, bytes([0x26]) + u16(1) + u16(91) + matrix(500, 500) + b'source\0') +
+    tag(26, bytes([0x26]) + u16(2) + u16(91) + matrix(2000, 2000) + b'blocker\0') +
+    tag(1) +
+    doAction(avm1_clone_occupant_actions) + tag(1))
+(out/'avm1-clone-depth-occupant-swf4-demo.swf').write_bytes(
+    swf(movie(avm1_clone_occupant_movie, frames=2), version=4))
 # (the offscreen-body clone fixture lives below, where the SetProperty helper is defined)
 
 # A stopped root keeps its display-list frame while a placed child's

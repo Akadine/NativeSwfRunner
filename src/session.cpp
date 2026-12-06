@@ -2704,6 +2704,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         struct AuthoredNaming {
             uint64_t order = 0;
             AvmObjectPtr child;
+            bool assignHandle = false;
         };
         QVector<AuthoredNaming> authoredNaming;
         QSet<const AvmObject *> authoredNamingSeen;
@@ -2714,12 +2715,21 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             if (avmTruthy(child->get("__timelineDynamicClone")) ||
                 avmTruthy(child->get("__timelinePlaced")))
                 continue;
-            if (!avmString(child->get("__timelineInstanceName")).isEmpty() ||
-                !avmString(child->get("__timelineInstanceHandle")).isEmpty())
-                continue;
+            const auto instanceName = avmString(child->get("__timelineInstanceName"));
+            const auto handle = avmString(child->get("__timelineInstanceHandle"));
             const auto id = uint16_t(std::clamp(avmNumber(child->get("characterId")),
                                                0., 65535.));
-            if (!movie->sprites.contains(id) && !movie->buttonRecords.contains(id))
+            if (!handle.isEmpty() && instanceName.isEmpty())
+                continue;
+            // A NAMED placement carries no number, but its subtree spends numbers while
+            // the placement is added -- rabbitkiller's named `schild`/`Hilfe` answer
+            // `instance2`...`instance7` for their children BEFORE the root tags behind
+            // them take `instance8`/`instance9`, so named clips join this sweep as
+            // recursion-only entries (only sprites host placed children).
+            if (!instanceName.isEmpty() && !movie->sprites.contains(id))
+                continue;
+            if (instanceName.isEmpty() && !movie->sprites.contains(id) &&
+                !movie->buttonRecords.contains(id))
                 continue;
             const auto owner = uint16_t(std::clamp(avmNumber(child->get("__timelineOwner")),
                                                   0., 65535.));
@@ -2741,7 +2751,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                      timelineInstanceKey(parentPath, placementDepth, placement) != wantedKey))
                     return false;
                 authoredNamingSeen.insert(child.get());
-                authoredNaming.push_back({placement.authoredOrder, child});
+                authoredNaming.push_back({placement.authoredOrder, child, instanceName.isEmpty()});
                 return true;
             });
         }
@@ -2751,11 +2761,21 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                   });
         for (const auto &naming : authoredNaming) {
             const auto child = naming.child;
-            if (!child || !avmString(child->get("__timelineInstanceHandle")).isEmpty())
+            if (!child)
                 continue;
-            child->set("__timelineInstanceHandle",
-                       QStringLiteral("instance%1").arg(avm1InstanceCounter++));
-            numberPlacedSubtree(child, localTick, 0);
+            if (naming.assignHandle &&
+                avmString(child->get("__timelineInstanceHandle")).isEmpty())
+                child->set("__timelineInstanceHandle",
+                           QStringLiteral("instance%1").arg(avm1InstanceCounter++));
+            // The sweep walks the child's OWN frame: an unstarted playhead answers
+            // its frame `currentFrame` (1 at bind), not the parent refresh's tick --
+            // rabbitkiller's named Hilfe places its depth-20 button on ITS frame 1,
+            // which the parent's tick mapped to sprite frame 2 and skipped, leaving
+            // the button for a later refresh (`instance9` behind the root tags).
+            const auto namingChildTick = avmTruthy(child->get("__timelinePlayheadStarted"))
+                        ? localTick
+                        : uint64_t(std::max(0., avmNumber(child->get("currentFrame")) - 1.));
+            numberPlacedSubtree(child, namingChildTick, 0);
         }
         // Restore all active instance names before running any child frame
         // scripts. A child script can target a sibling through its parent;

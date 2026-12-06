@@ -7446,6 +7446,25 @@ int main(int argc, char **argv) {
         // unnamed buttons answer `instance1`=#4/id95 and `instance2`=#1/id94; a
         // depth-sorted name walk swaps them and breaks every script handle that
         // resolves those names.
+        // A NAMED placement is a naming stop but not a recursion stop: the reference
+        // instantiates the child and runs ITS first frame (placements included) while
+        // adding it (instantiate_child -> run first frame at the placement,
+        // ../RuffleTrace core/src/display_object/movie_clip.rs:1566), so the add-order
+        // counter runs depth-first THROUGH the named subtree: rabbitkiller's named
+        // `schild` spends `instance2` for its child before the root tag at depth 113
+        // takes `instance8`. The named box at depth 1 places the unnamed sprite 96
+        // inside its timeline, which must answer `instance1` BEFORE the root's own
+        // unnamed sprite at depth 2 answers `instance2`; NSR's root-sibling sweep
+        // answered `instance1#2` at the root and left the box's child `instance2#1`.
+        s.open(dir + "/avm1-named-parent-subtree-instance-order-swf4-demo.swf");
+        s.advance(1.01 / (s.movie->swf.fps * s.speed));
+        const auto namedParentNamingState = s.debugScalarState();
+        check(namedParentNamingState.value(QStringLiteral("avm1.clip._root.box#1.characterId")).toDouble() == 95. &&
+                  namedParentNamingState.value(QStringLiteral("avm1.clip._root.box#1.instance1#1.characterId")).toDouble() == 96. &&
+                  namedParentNamingState.value(QStringLiteral("avm1.clip._root.instance2#2.characterId")).toDouble() == 96. &&
+                  !namedParentNamingState.contains(QStringLiteral("avm1.clip._root.instance1#2.characterId")) &&
+                  !namedParentNamingState.contains(QStringLiteral("avm1.clip._root.box#1.instance2#1.characterId")),
+              "A named placement's subtree was numbered after the root's later tags instead of depth-first at its instantiation");
         s.open(dir + "/avm1-authored-order-instance-naming-demo.swf");
         s.advance(1.01 / (s.movie->swf.fps * s.speed));
         const auto authoredNamingState = s.debugScalarState();
