@@ -35,7 +35,7 @@ Notes that cost a session to learn:
   linked `libLLVM.so.22.1`, so `llvm-22-dev` is the matching choice in the container: headers at
   `/usr/include/llvm-22`, CMake config at `/usr/lib/llvm-22/cmake`. Older `llvm-*-dev` versions also
   exist; 22 matches the host best.
-- SwfWalker and other PythonTools in debug-tmp have already been made, check those folders before handrolling a new tool. 
+- SwfWalker, CodexMiniHarness, and other PythonTools in debug-tmp have already been made, check those folders before handrolling a new tool. 
 
 ## 3. Build and test in the container
 
@@ -282,8 +282,9 @@ codex --no-daemon exec --skip-git-repo-check \
 --OR--
 
 ```bash
-PythonTools/codexloop.py --prompt prompt_file.txt --sentinel "STRING TO EMIT WHEN TASK COMPLETE" --verify "file_to_verify_completion.py --OR-- python3 command to verify completion (either must exit 0 for completion)" --rounds 3 --out debug-tmp/<folder-to-output-to> > debug-tmp/file_name.out 2> debug-tmp/codex-loop.err & echo started $!
+debug-tmp/CodexMiniHarness/codexloop.py --prompt prompt_file.txt --sentinel "STRING TO EMIT WHEN TASK COMPLETE" --verify "file_to_verify_completion.py --OR-- python3 command to verify completion (either must exit 0 for completion)" --rounds 3 --out debug-tmp/<folder-to-output-to> > debug-tmp/file_name.out 2> debug-tmp/codex-loop.err & echo started $!
 ```
+read debug-tmp/CodexMiniHarness/codexloop.md for more info.
 
 Verified behavior of that command:
 
@@ -297,4 +298,3 @@ Verified behavior of that command:
 - Make sure to give it NON-COMPETING work.
 - Use codexloop.py to coax it to complete the full tasklist and not just the first part of the list. A 20 part list with out the loop produced only the 6 easiest items on the list, the next request dropped the 14 remaining to 7. A following request using codexloop.py ran 7 loops autonomously and produced the remaining 7 large items complete and in working order.
 - DO NOT use nohup (detached), it blocks you from seeing when codex finishes. Give it a very large respectable timeout, like 18 or 20 minutes.
-
