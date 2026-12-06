@@ -1128,16 +1128,20 @@ QImage Session::renderFrame(QSize size, int asset, bool transparentBackground,
     auto frame = movie->render(renderTick, size, asset, &timelineFrameOverrides, runtimeItems,
                                transparentBackground);
     // Flash levels are composited above _level0, with higher numbered levels
-    // above lower numbered levels. Keep the root movie at the bottom, then
-    // paint loaded local SWFs in level order; each nested render clips itself
-    // to that SWF's stage and leaves its letterbox transparent.
+    // above lower numbered levels, but only after the host timeline navigated into
+    // them: a level loaded through GetURL/GetURL2 stays at frame 0 with its frame-1
+    // tags unapplied and the reference never auto-advances stage children, so a
+    // preloaded level must not paint over host menu frames (RabbitKiller's level2
+    // and level3 preloads sitting on the menu were exactly this). Keep the root
+    // movie at the bottom, then paint navigated local SWFs in level order; each
+    // nested render clips itself to that SWF's stage and leaves its letterbox transparent.
     if (drawLoadedLevels && !frame.isNull()) {
         QPainter levelPainter(&frame);
         QList<int> levelIds = avm1LoadedLevels.keys();
         std::sort(levelIds.begin(), levelIds.end());
         for (const auto levelId : levelIds) {
             const auto level = avm1LoadedLevels.constFind(levelId);
-            if (level == avm1LoadedLevels.cend() || !level->session)
+            if (level == avm1LoadedLevels.cend() || !level->session || !level->navigated)
                 continue;
             const auto levelFrame = level->session->renderFrame(size, -1, true, levelDepth + 1);
             if (!levelFrame.isNull())

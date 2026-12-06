@@ -4635,9 +4635,12 @@ stage_edge_clip = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
                    tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 10600)) + tag(1))
 (out/'stage-edge-clip-demo.swf').write_bytes(swf(movie(stage_edge_clip)))
 
-# AVM1 local levels appear when loaded, without a prior timeline navigation.
-# Higher level numbers stack in front. Each opaque square occupies the same
-# point so the final pixel identifies the visible level.
+# AVM1 local levels load quietly: the host stage stays clear until the timeline
+# navigates into a level (vanilla parks the loaded level clip at frame 0 with
+# frame-1 tags unapplied, RuffleTrace loader.rs:1791/movie_clip.rs:399, and the
+# stage never auto-advances it). Higher level numbers stack in front once
+# navigated. Each opaque square occupies the same point so the final pixel
+# identifies the visible level: red host-only, green once level3 is navigated.
 def level_stack_movie(red, green, blue):
     return movie(tag(32, square(red, green, blue)) +
                  tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))

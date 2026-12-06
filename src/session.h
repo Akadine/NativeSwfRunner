@@ -219,6 +219,12 @@ class Session {
         AvmObjectPtr levelObject;
         QHash<int, int> soundIds;
         QHash<int, int> streamIds;
+        // Vanilla Ruffle keeps a loaded level at frame 0 with its frame-1 tags unapplied and
+        // the stage never auto-advances it (core/src/avm1/runtime.rs:510 walks the clip
+        // execution list, not stage children), so its artwork stays invisible until an
+        // action script seeks that level. Mirror that gate: composite only after the
+        // host timeline navigated into the level at least once.
+        bool navigated = false;
     };
     struct TimelineParentCache {
         std::weak_ptr<AvmObject> parent;

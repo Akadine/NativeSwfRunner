@@ -531,6 +531,11 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                     levelMatch.captured(0).toStdString());
                 return false;
             }
+            // A resolved seek into the level is the host telling the level to play;
+            // that is the only event that lets its artwork composite (vanilla keeps a
+            // loaded level at frame 0 until such a navigation).
+            if (auto levelIt = avm1LoadedLevels.find(levelId); levelIt != avm1LoadedLevels.end())
+                levelIt->navigated = true;
             if (qEnvironmentVariableIsSet("NSR_PROFILE_AVM1_OPCODE_COSTS"))
                 Logger::global().scoped("avm1.navigation.profile").debug(
                     "level target=" + targetPath.toStdString() +
