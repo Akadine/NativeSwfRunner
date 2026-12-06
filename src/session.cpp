@@ -703,6 +703,7 @@ void Session::open(const QString &path, bool compileNative) {
     avm1InstanceCounter = 1;
     avm1Globals.insert(QStringLiteral("ACTIVATED"), true);
     avm1Root = std::make_shared<AvmObject>();
+    avm1Root->set(QStringLiteral("__timelineTargetPath"), QStringLiteral("_root"));
     avm1Root->set("currentFrame", 1.);
     avm1Root->set("playing", true);
     avm1Root->set("__timelineLastSessionTick", 0.);
