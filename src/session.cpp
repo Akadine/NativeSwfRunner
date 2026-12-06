@@ -1034,12 +1034,17 @@ QImage Session::renderFrame(QSize size, int asset, bool transparentBackground,
                             runtimeItems.push_back({id,
                                 uint64_t(std::max(0., avmNumber(child->get("currentFrame")) - 1.)),
                                 world, alpha, avmString(child->get("name")),
+                                {},
                                 QVector3D(mul(QStringLiteral("__timelineColorMulR"), 1.),
                                           mul(QStringLiteral("__timelineColorMulG"), 1.),
                                           mul(QStringLiteral("__timelineColorMulB"), 1.)),
                                 QVector3D(mul(QStringLiteral("__timelineColorAddR"), 0.),
                                           mul(QStringLiteral("__timelineColorAddG"), 0.),
                                           mul(QStringLiteral("__timelineColorAddB"), 0.))});
+                            runtimeItems.last().renderPath =
+                                QStringLiteral("runtime:%1:%2")
+                                    .arg(id)
+                                    .arg(qint64(avmNumber(child->get(QStringLiteral("__timelineDepth")))));
                             if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_RABBIT") &&
                                 avmTruthy(child->get("__timelineDynamicClone"))) {
                                 QStringList descendants;
@@ -1839,6 +1844,63 @@ QJsonObject Session::debugScalarState() const {
             result.insert(scalarPrefix + QStringLiteral("depth"), depthField.toDouble());
         }
     }
+    // Runtime-created display objects (AVM1 CloneSprite / duplicateMovieClip) answer
+    // the same canon fields on both engines: the reference's debug walk visits the LIVE
+    // render list, where a duplicate is a real display object with its own playhead, so
+    // a duel reading the moving `body1#16385.currentFrame` of SnakeMania's cloned snake
+    // segments finds nothing on our side while the loop above only sees authored
+    // `__timelinePlaced` bindings. Walk the AVM child lists under the same grammar the
+    // reference worker emits (`name#depth` unique keys, plain `name` collapsed keys, and
+    // `@depth` for nameless nodes) and answer both surfaces for every runtime node.
+    std::function<void(const AvmObjectPtr &, const QString &, const QString &, unsigned)>
+        emitRuntimeTree;
+    emitRuntimeTree = [&](const AvmObjectPtr &parent, const QString &uniquePath,
+                          const QString &path, unsigned level) {
+        if (!parent || level >= 12)
+            return;
+        for (size_t i = 0; i < parent->childCount(); ++i) {
+            const auto child = parent->childAt(i);
+            if (!child)
+                continue;
+            const auto runtime = avmTruthy(child->get(QStringLiteral("__runtimeCreatedDisplayObject")));
+            const auto name = avmString(child->get(QStringLiteral("name")));
+            const auto depthValue = avmNumber(child->get(QStringLiteral("__timelineDepth")));
+            const auto depthText = QString::number(qint64(depthValue));
+            const auto segment = name.isEmpty()
+                ? QStringLiteral("@") + depthText
+                : name + QLatin1Char('#') + depthText;
+            const auto childUniquePath = uniquePath + QLatin1Char('.') + segment;
+            const auto childPath = name.isEmpty()
+                ? path
+                : (path.isEmpty() ? name : path + QLatin1Char('.') + name);
+            // Descend through authored placements too - a runtime clone hangs off
+            // one (SnakeMania's `body1` sits under the placed `snake#1`) - but do
+            // not re-emit them: the `__timelinePlaced` loop above already answers
+            // those with the collapsed-winner rule. For the recursion path, the
+            // stored authored grammar wins where it exists.
+            if (!runtime) {
+                const auto storedUnique = avmString(child->get(QStringLiteral("__timelineUniquePath")));
+                const auto storedPath = avmString(child->get(QStringLiteral("__timelineTargetPath")));
+                emitRuntimeTree(child,
+                                storedUnique.isEmpty() ? childUniquePath : storedUnique,
+                                storedPath.isEmpty() ? childPath : storedPath,
+                                level + 1);
+                continue;
+            }
+            const auto state = child->debugScalarState(256);
+            const auto uniquePrefix = QStringLiteral("avm1.clip.") + childUniquePath + QLatin1Char('.');
+            insertInstanceScalars(uniquePrefix, state);
+            result.insert(uniquePrefix + QStringLiteral("depth"), depthValue);
+            if (!childPath.isEmpty()) {
+                const auto collapsedPrefix = QStringLiteral("avm1.clip.") + childPath + QLatin1Char('.');
+                insertInstanceScalars(collapsedPrefix, state);
+                result.insert(collapsedPrefix + QStringLiteral("depth"), depthValue);
+            }
+            emitRuntimeTree(child, childUniquePath, childPath, level + 1);
+        }
+    };
+    if (avm1Root)
+        emitRuntimeTree(avm1Root, QStringLiteral("_root"), QStringLiteral("_root"), 0);
     if (movie && movie->swf.fps > 0.)
         result.insert(QStringLiteral("avm1.player.frame_rate"), double(movie->swf.fps));
     // The parsed shape style TABLE, the reference worker's one-time scan of the tag stream:
@@ -2185,6 +2247,49 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                             QStringLiteral("__matrixD")))),
                           raw(QStringLiteral("__matrixTx")) / 65536. / 20.,
                           raw(QStringLiteral("__matrixTy")) / 65536. / 20.);
+    };
+    // A runtime-created clone's authored SUBTREE (the sprite placements inside
+    // the duplicated character) has no AVM child objects the refresh can bind,
+    // so its playhead is published as render overrides keyed under the clone's
+    // unique render-path prefix (`runtime:characterId:depth`, the prefix the
+    // collect pass writes into RuntimeRenderItem::renderPath). Age counts from
+    // THIS creation: a fresh `cloneSprite` registers a fresh clip in the
+    // reference's execution list, which starts its walk at frame 1 (SnakeMania
+    // duplicates its body clip every frame and each duplicate's segment
+    // restarts), and the subtree advances on the PLAYER clock because the
+    // reference's clip_exec_list runs every registered clip's `run_frame_avm1`
+    // once per enter_frame regardless of the stage's own
+    // clock (../RuffleTrace/core/src/avm1/runtime.rs:510-524 gates only on the
+    // clip's own `playing`, so a clip parked by its one-frame Stop still runs).
+    const auto publishRuntimeSubtreePlayhead = [&](const AvmObjectPtr &clone) {
+        if (!avmTruthy(clone->get(QStringLiteral("__timelineDynamicClone"))))
+            return;
+        const auto characterId = uint16_t(std::clamp(
+            avmNumber(clone->get(QStringLiteral("characterId"))), 0., 65535.));
+        if (!characterId)
+            return;
+        const auto sprite = movie->sprites.constFind(characterId);
+        if (sprite == movie->sprites.cend() || sprite->frames.empty())
+            return;
+        const auto total = sprite->frames.size();
+        const auto current = std::clamp(avmNumber(clone->get("currentFrame")), 1., double(total));
+        const auto birthSequence =
+            avmNumber(clone->get(QStringLiteral("__runtimeSubtreeSequence")));
+        const auto subtreeAge = uint64_t(std::max(
+            0., double(simulationFrameSequence) - birthSequence));
+        const auto runtimePrefix = QStringLiteral("runtime:%1:%2")
+                                       .arg(characterId)
+                                       .arg(qint64(avmNumber(clone->get(
+                                           QStringLiteral("__timelineDepth")))));
+        const auto &placements = sprite->frames.at(size_t(uint64_t(current - 1.) % total));
+        for (auto placementIt = placements.cbegin();
+             placementIt != placements.cend(); ++placementIt) {
+            TimelineRenderOverride subtreeOverride;
+            subtreeOverride.frame = subtreeAge;
+            timelineFrameOverrides.insert(
+                timelineInstanceKey(runtimePrefix, placementIt.key(), placementIt.value()),
+                subtreeOverride);
+        }
     };
     struct RefreshProfile {
         SessionExecutionMetrics *metrics = nullptr;
@@ -2771,7 +2876,14 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                             " last=" + std::to_string(lastSequence) +
                             " session=" + std::to_string(sessionTick) +
                             " playing=" +
-                            (avmTruthy(child->get("playing")) ? "1" : "0"));
+                            (avmTruthy(child->get("playing")) ? "1" : "0") +
+                            " birth=" + std::to_string(avmNumber(child->get(QStringLiteral("__runtimeSubtreeSequence")))));
+                    // The clone's authored SUBTREE plays itself on the session
+                    // clock: the reference's clip_exec_list runs `run_frame` for
+                    // every registered clip once per player frame regardless of
+                    // the parent being parked, so SnakeMania's segment placed
+                    // inside a stopped one-frame duplicate still walks its
+                    // frames while the template answers currentFrame 1 forever.
                 }
                 child->set("__timelineWorldX", world.dx());
                 child->set("__timelineWorldY", world.dy());
@@ -3643,6 +3755,12 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             rootObject->set("currentFrame", double(frame % movie->timeline.frames.size() + 1));
         }
     }
+    if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+        Logger::global().scoped("session.timeline").debug(
+            "root clock frame=" + std::to_string(frame) + " decodedTotal=" +
+            std::to_string(movie->timeline.frames.size()) + " headerTotal=" +
+            std::to_string(movie->swf.frames) + " rootTick=" + std::to_string(rootTick) +
+            " playing=" + (avmTruthy(rootObject->get("playing")) ? "1" : "0"));
     refresh(rootObject, QTransform(), rootTick, frame, 0, false, true, true);
     if (collectRegularFrameEntries && !regularFrameEntries.isEmpty()) {
         std::stable_sort(regularFrameEntries.begin(), regularFrameEntries.end(),
@@ -3853,6 +3971,43 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         // single fixed16 display matrix for the instance (post-script writes).
         const auto cached = cacheMatrix(entry.instance);
         overrideIt->matrix = cached ? *cached : *refreshed.matrix;
+    }
+    // Live runtime clones publish their authored subtree's playhead LAST, after
+    // this refresh's frame scripts and deferred entries drained: a `cloneSprite`
+    // running in a same-frame script registers a fresh clip the reference renders
+    // at that clip's frame 1 on the SAME player tick, so publishing before the
+    // drain would show every duplicate one frame late. Publication is driven
+    // from the Session's own clone list rather than the placement recursion
+    // above, which only descends while the stage keeps advancing its
+    // placements: the reference's `clip_exec_list` runs every registered
+    // clip's `run_frame_avm1` once per enter_frame regardless of the stage's
+    // own clock (`../RuffleTrace/core/src/avm1/runtime.rs:510-544` gates only
+    // on the clip's own `playing`), so SnakeMania's body duplicates keep
+    // walking after the stage parks. A clone detached by `RemoveObject` or a
+    // depth replacement answers a null `parent` property (AvmObject::removeChild
+    // at src/avm2.cpp:607-616 clears it), which is how dead entries leave the
+    // list; creation order lets a later duplicate at the same depth win.
+    if (advanceChildren && !onlySubtree) {
+        for (auto cloneIt = avm1DynamicClones.begin(); cloneIt != avm1DynamicClones.end();) {
+            const auto clone = cloneIt->lock();
+            const auto parentValue = clone ? clone->get("parent") : AvmValue{};
+            if (!clone || !std::get_if<AvmObjectPtr>(&parentValue))
+                cloneIt = avm1DynamicClones.erase(cloneIt);
+            else {
+                if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+                    Logger::global().scoped("session.clone.walk").debug(
+                        "prefix=runtime:" +
+                        std::to_string(uint16_t(std::clamp(
+                            avmNumber(clone->get(QStringLiteral("characterId"))), 0., 65535.))) +
+                        ":" + std::to_string(qint64(avmNumber(clone->get(
+                            QStringLiteral("__timelineDepth"))))) +
+                        " birth=" + std::to_string(avmNumber(clone->get(
+                            QStringLiteral("__runtimeSubtreeSequence")))) +
+                        " seq=" + std::to_string(simulationFrameSequence));
+                publishRuntimeSubtreePlayhead(clone);
+                ++cloneIt;
+            }
+        }
     }
     ++renderRevision;
 }

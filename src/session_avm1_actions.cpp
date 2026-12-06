@@ -95,6 +95,10 @@ void Session::drainDeferredFrameScripts() {
             }
             if (!entry.targetSession->executeActionRecords(program->instructions,
                                                            {}, entry.target)) {
+                Logger::global().scoped("avm1.timeline").debug(
+                    "deferred entry action records stopped: key=" +
+                    avmString(entry.target->get("__timelineInstanceKey")).toStdString() +
+                    " frame=" + std::to_string(entry.frameIndex + 1));
                 entry.targetSession->paused = true;
                 entry.targetSession->pauseReason = PauseReason::Unsupported;
                 break;
@@ -2020,6 +2024,15 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             clone->set(QStringLiteral("__timelineDepth"), double(cloneDepth));
             clone->set(QStringLiteral("__timelineLastSessionTick"), double(avm1Clock));
             clone->set(QStringLiteral("__timelinePlayheadStarted"), true);
+            // The clone's authored SUBTREE (its sprite's placements) is not an AVM
+            // child list NSR can bind, so refresh publishes its playhead as frame
+            // overrides keyed under the clone's render-path prefix; the age since
+            // THIS creation is what the reference's clip list advances for a fresh
+            // instantiation - SnakeMania duplicates its body every frame and each
+            // duplicate's segment starts its own walk at frame 1.
+            clone->set(QStringLiteral("__runtimeSubtreeSequence"),
+                       double(simulationFrameSequence));
+            avm1DynamicClones.push_back(clone);
             QVector<AvmObjectPtr> replacedClones;
             for (size_t index = 0; index < parent->childCount(); ++index) {
                 const auto sibling = parent->childAt(index);
@@ -2048,7 +2061,8 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                 Logger::global().scoped("avm1.clone").debug(
                     "cloned character=" + std::to_string(character) + " name=" +
                     instanceName.toStdString() + " depth=" + std::to_string(cloneDepth) +
-                    " parent=" + avmString(parent->get("__timelineTargetPath")).toStdString());
+                    " parent=" + avmString(parent->get("__timelineTargetPath")).toStdString() +
+                    " seq=" + std::to_string(simulationFrameSequence));
             if (const auto sprite = movie->sprites.constFind(character);
                 sprite != movie->sprites.cend() && !sprite->frames.empty()) {
                 const auto scripts = sprite->frameScripts.value(0);

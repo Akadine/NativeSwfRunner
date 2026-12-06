@@ -35,6 +35,7 @@ Notes that cost a session to learn:
   linked `libLLVM.so.22.1`, so `llvm-22-dev` is the matching choice in the container: headers at
   `/usr/include/llvm-22`, CMake config at `/usr/lib/llvm-22/cmake`. Older `llvm-*-dev` versions also
   exist; 22 matches the host best.
+- SwfWalker and other PythonTools in debug-tmp have already been made, check those folders before handrolling a new tool. 
 
 ## 3. Build and test in the container
 
@@ -279,13 +280,17 @@ codex --no-daemon exec --skip-git-repo-check \
 ```
 
 --OR--
+
+```bash
 PythonTools/codexloop.py --prompt prompt_file.txt --sentinel "STRING TO EMIT WHEN TASK COMPLETE" --verify "file_to_verify_completion.py --OR-- python3 command to verify completion (either must exit 0 for completion)" --rounds 3 --out debug-tmp/<folder-to-output-to> > debug-tmp/file_name.out 2> debug-tmp/codex-loop.err & echo started $!
+```
 
 Verified behavior of that command:
 
 - `stdout` carries ONLY the final message; `stderr` carries the read/reasoning transcript and the
   `tokens used` count. Redirect both to files under `debug-tmp/`, never to the system temp folder,
 - Codex is really fast. If the request is unusually large you may want background the process so it does not take the single agent thread.
+- Codex should be ALWAYS doing something in the background for you; if Codex is not running you are not micromanaging resources effectively.
 - This codebase is large. it can take you 7-10 tool calls to find the loction of code, while it only takes 2 calls (3 if you background it) with codex.
 - Put the request in a file and pass it as the single argument `"$(cat <file>)"`. Composing the request inline with `printf` and parentheses fails in bash (`syntax error near unexpected token '('`, exit 127) and silently launches nothing.
 - One request does a whole-file job.

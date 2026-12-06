@@ -108,8 +108,16 @@ void Session::advance(double seconds) {
     // Authored AVM1 Stop pauses the playhead without disabling interaction.
     // Keep runner/startup/unsupported pauses frozen and preserve their queued
     // input, while allowing stopped game screens to receive button events.
-    if (paused && pauseReason != PauseReason::Game)
+    if (paused && pauseReason != PauseReason::Game) {
+        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+            Logger::global().scoped("session.playhead").debug(
+                "advance frozen paused=1 reason=" +
+                std::string(pauseReason == PauseReason::Unsupported ? "unsupported" :
+                            pauseReason == PauseReason::Runner ? "runner" :
+                            pauseReason == PauseReason::Startup ? "startup" : "other") +
+                " clock=" + std::to_string(avm1Clock));
         return;
+    }
     const bool profileFrames = qEnvironmentVariableIsSet("NSR_PROFILE_FRAMES");
     if (profileFrames && !metrics.enabled)
         setExecutionMetricsEnabled(true);
@@ -650,6 +658,9 @@ void Session::advance(double seconds) {
             // clips, and the post-action refresh below advances them again.
             refreshBoundTimeline(avm1Clock, false);
             if (!dispatchAvm1TimelineClipActions(2u)) {
+                Logger::global().scoped("session.playhead").debug(
+                    "stopped by stopped-root clip action dispatch at clock " +
+                    std::to_string(avm1Clock));
                 paused = true;
                 pauseReason = PauseReason::Unsupported;
                 break;
@@ -675,6 +686,8 @@ void Session::advance(double seconds) {
         // theirs in the second refresh after that (reference pre-order).
         refreshBoundTimeline(tick, false);
         if (avm2Runtimes.empty() && !dispatchAvm1TimelineClipActions(2u)) {
+            Logger::global().scoped("session.playhead").debug(
+                "stopped by timeline clip action dispatch at tick " + std::to_string(tick));
             paused = true;
             pauseReason = PauseReason::Unsupported;
             break;
@@ -684,6 +697,8 @@ void Session::advance(double seconds) {
                 runtime->advanceNestedTimelines(tick);
         queueFrameSounds(tick);
         if (!runFrameScript(tick)) {
+            Logger::global().scoped("session.playhead").debug(
+                "stopped by root frame script at tick " + std::to_string(tick));
             paused = true;
             pauseReason = PauseReason::Unsupported;
             break;

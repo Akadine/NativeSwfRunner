@@ -1127,7 +1127,10 @@ QImage Movie::render(uint64_t tick, QSize size, int asset,
                     std::to_string(actual.width()) + "x" + std::to_string(actual.height()));
             }
             drawCharacter(p, item.characterId, item.frame, 0, item.colorMul, item.colorAdd,
-                          nullptr, QStringLiteral("runtime:%1").arg(item.characterId));
+                          frameOverrides,
+                          item.renderPath.isEmpty()
+                              ? QStringLiteral("runtime:%1").arg(item.characterId)
+                              : item.renderPath);
             p.restore();
         }
     }

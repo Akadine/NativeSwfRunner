@@ -282,6 +282,13 @@ struct RuntimeRenderItem {
     QTransform matrix;
     double alpha = 1.;
     QString instanceName;
+    // The runtime instance's unique render-path prefix (`runtime:charId:depth`):
+    // refresh inserts `renderPath/depth:id:nameLen:name` frame overrides under it
+    // and `drawCharacter` passes it as the subtree's instance path, so the clone's
+    // authored descendants take their playheads from refresh instead of the
+    // frozen `age - birth` derivation (SnakeMania duplicates a stopped one-frame
+    // body template whose placed segment keeps advancing on the session clock).
+    QString renderPath;
     // The reference's cloneSprite copies the source's full color transform, so
     // a runtime duplicate paints with the template's tint (SnakeMania colors
     // every player's snake by tiling the black body symbol with a red/blue CT).

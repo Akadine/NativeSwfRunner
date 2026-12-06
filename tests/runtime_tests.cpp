@@ -7810,8 +7810,22 @@ int main(int argc, char **argv) {
                std::to_string(cloneDepthRoot && *cloneDepthRoot
                                   ? (*cloneDepthRoot)->childCount() : 0)).c_str());
         s.open(dir + "/avm1-clone-offscreen-body-swf4-demo.swf");
-        s.advance(1. / s.movie->swf.fps);
-        s.advance(1. / s.movie->swf.fps);
+        // The reference registers a `cloneSprite`d clip in its `clip_exec_list` and runs
+        // that clip's `run_frame_avm1` once per enter_frame regardless of the stage's
+        // clock (../RuffleTrace/core/src/avm1/runtime.rs:510-544 gates only on the
+        // clip's own `playing`), and it runs a newly placed clip's first frame inline
+        // (../RuffleTrace/core/src/display_object/movie_clip.rs:1566), so every
+        // duplicate's 3-frame segment walks AND RESTARTS on the tick it is created:
+        // the body answers the segment's green frame on the odd ticks it is created
+        // on and the black frame on the following tick, never the blue frame at all.
+        // A subtree aged monotonically from the first creation instead freezes on the
+        // segment's blue frame from tick 3 on (the SnakeMania body bug).
+        s.advance(0.5 / s.movie->swf.fps);
+        const auto offscreenBodyFirstWalkFrame = s.renderFrame({650, 550});
+        check(offscreenBodyFirstWalkFrame.pixelColor(130, 175) == QColor(153, 120, 0) &&
+                  offscreenBodyFirstWalkFrame.pixelColor(230, 175) == QColor(153, 120, 0),
+              "SWF4 CloneSprite duplicates did not start their segment walk on the creation tick");
+        s.advance(0.5 / s.movie->swf.fps);
         const auto offscreenBodyFrame = s.renderFrame({650, 550});
         check(offscreenBodyFrame.pixelColor(130, 175) == QColor(153, 0, 0) &&
                   offscreenBodyFrame.pixelColor(230, 175) == QColor(153, 0, 0),
@@ -7819,6 +7833,16 @@ int main(int argc, char **argv) {
         check(offscreenBodyFrame.pixelColor(170, 175) == QColor(0, 0, 0) &&
                   offscreenBodyFrame.pixelColor(130, 300) == QColor(0, 0, 0),
               "SWF4 CloneSprite painted the parked template or oversized its duplicates");
+        s.advance(0.5 / s.movie->swf.fps);
+        const auto offscreenBodySecondWalkFrame = s.renderFrame({650, 550});
+        check(offscreenBodySecondWalkFrame.pixelColor(130, 175) == QColor(153, 120, 0) &&
+                  offscreenBodySecondWalkFrame.pixelColor(230, 175) == QColor(153, 120, 0),
+              "SWF4 CloneSprite duplicates did not restart their segment walk when re-created");
+        s.advance(0.5 / s.movie->swf.fps);
+        const auto offscreenBodyThirdWalkFrame = s.renderFrame({650, 550});
+        check(offscreenBodyThirdWalkFrame.pixelColor(130, 175) == QColor(153, 0, 0) &&
+                  offscreenBodyThirdWalkFrame.pixelColor(230, 175) == QColor(153, 0, 0),
+              "SWF4 CloneSprite kept one duplicate's segment age instead of restarting the walk");
         s.open(dir + "/avm1-random-number-demo.swf");
         const auto firstRandomNumber = nsr::avmNumber(s.avm1GlobalProperty("roll"));
         const auto randomBytes = s.movie->timeline.frameScripts.value(0).front();

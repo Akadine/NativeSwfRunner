@@ -5331,10 +5331,24 @@ def gradient_fill_shape(shape_id=1):
 # placement, repositioning every copy with `_x`/`_y`. Nothing at the parked template paints,
 # so the only visible body pixels must come from the runtime duplicates. The template also
 # draws through a nested child, mirroring the game's body -> segment clip chain.
-sb_segment = tag(39, u16(31) + u16(1) +
-                 tag(26, bytes([6]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) + tag(0))
+# The segment clip animates: its three frames paint three generations of the
+# same box (black, green, black) separated by RemoveObject2 so each frame's
+# content is unambiguous. SnakeMania's body does the same thing through per-frame
+# morph ratios inside its segment clip, so the observable behavior this fixture
+# isolates is the segment's OWN advancing playhead beneath a parked host.
+sb_segment = tag(39, u16(31) + u16(3) +
+                 tag(26, bytes([6]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) +
+                 tag(28, u16(1)) +
+                 tag(26, bytes([6]) + u16(1) + u16(2) + matrix(0, 0)) + tag(1) +
+                 tag(28, u16(1)) +
+                 tag(26, bytes([6]) + u16(1) + u16(3) + matrix(0, 0)) + tag(1) + tag(0))
 sb_template = tag(39, u16(113) + u16(1) +
-                  tag(26, bytes([6]) + u16(1) + u16(31) + matrix(0, 0)) + tag(1) + tag(0))
+                  tag(26, bytes([6]) + u16(1) + u16(31) + matrix(0, 0)) +
+                  # SnakeMania's body clip answers currentFrame 1 and playing 0: its one
+                  # frame closes with ActionStop (docs/swf-spec-19.txt:1823 ActionCode 0x07),
+                  # so the host parks while its placed segment keeps advancing on the
+                  # session clock.
+                  doAction(bytes([0x07])) + tag(1) + tag(0))
 sb_reposition = (
     avm1_set_property('/snake/body1', 0, 100) + avm1_set_property('/snake/body1', 1, 100) +
     avm1_set_property('/snake/body2', 0, 200) + avm1_set_property('/snake/body2', 1, 100))
@@ -5350,12 +5364,17 @@ sb_snake_movie = tag(39, u16(120) + u16(2) +
                      doAction(sb_snake_actions) + tag(1) + tag(1) + tag(0))
 sb_snake_tags = (tag(9, bytes([0, 0, 0])) +
                  tag(32, square(red=0, green=0, blue=0, shape_id=1)) +
+                 tag(32, square(red=0, green=120, blue=0, shape_id=2)) +
+                 tag(32, square(red=0, green=0, blue=200, shape_id=3)) +
                  sb_segment + sb_template + sb_snake_movie +
                  tag(26, bytes([0x26]) + u16(1) + u16(120) + matrix(200, 1100) +
                       b'snake\0') +
-                 tag(1))
+                 # Six loaded root frames so the six-tick duel window never reaches
+                 # the root's end of movie in either engine; the placed `snake`
+                 # persists and its playhead advances once per root frame.
+                 tag(1) * 6)
 (out/'avm1-clone-offscreen-body-swf4-demo.swf').write_bytes(
-    swf(movie(sb_snake_tags, frames=3), version=4))
+    swf(movie(sb_snake_tags, frames=6), version=4))
 
 gradient_transform_shape = tag(32, gradient_fill_shape(1))
 gradient_transform_tags = (

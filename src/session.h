@@ -67,6 +67,14 @@ class Session {
     uint64_t renderRevision = 0;
     /** Monotonic count of simulation frame-clock iterations for worker pacing. */
     uint64_t simulationFrameSequence = 0;
+    /** Live runtime-created clones (AVM1 `cloneSprite`), in creation order. The
+        reference registers every placed clip in `clip_exec_list` and runs
+        `run_frame_avm1` for each one once per player frame regardless of the
+        stage's own clock (`../RuffleTrace/core/src/avm1/runtime.rs:510-524`), so
+        refresh publishes each duplicate's authored-subtree playhead from this
+        list instead of only when the placement recursion happens to reach it
+        (SnakeMania's body duplicates keep walking after the stage parks). */
+    QVector<std::weak_ptr<AvmObject>> avm1DynamicClones;
     SessionExecutionMetrics metrics;
     double speed = 1;
     QSize resolution{650, 550};
