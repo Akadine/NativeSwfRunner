@@ -1619,6 +1619,24 @@ QJsonObject Session::debugScalarState() const {
         }
     }
 
+    for (auto it = avm1LoadedLevels.constBegin(); it != avm1LoadedLevels.constEnd(); ++it) {
+        // The reference snapshots every stage child, so a loaded external level answers
+        // `avm1.clip._levelN.*` with its own playhead pair (reference naming: activation.rs
+        // attaches the level clip at its level ID as the stage depth). Map each loaded
+        // level session's root-clip surface onto that spelling; other prefixes stay out
+        // because their keys belong to the host movie's surface.
+        if (!it->session || !it->session->movie)
+            continue;
+        const auto levelState = it->session->debugScalarState();
+        const auto sourcePrefix = QStringLiteral("avm1.clip._root.");
+        const auto targetPrefix = QStringLiteral("avm1.clip._level") + QString::number(it.key()) + QLatin1Char('.');
+        for (auto sit = levelState.constBegin(); sit != levelState.constEnd(); ++sit) {
+            if (!sit.key().startsWith(sourcePrefix))
+                continue;
+            result.insert(targetPrefix + sit.key().mid(sourcePrefix.size()), sit.value());
+        }
+    }
+
     QStringList instanceKeys = avm1TimelineInstances.keys();
     instanceKeys.sort();
     // The debug surface answers TWO keys per placed instance. The AVM1 target path stays
