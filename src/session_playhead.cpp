@@ -647,7 +647,11 @@ void Session::advance(double seconds) {
     fractional += gameSeconds * movie->swf.fps;
     auto frames = uint64_t(fractional);
     fractional -= frames;
+    // Host frames actually executed by this call, before an authored Stop breaks the loop;
+    // loaded level clips advance by this count only.
+    uint64_t executedFrames = 0;
     for (uint64_t frame = 0; frame < frames; ++frame) {
+        ++executedFrames;
         ++simulationFrameSequence;
         if (metrics.enabled)
             ++metrics.simulationTicks;
@@ -787,13 +791,23 @@ void Session::advance(double seconds) {
         if (!it->session)
             continue;
         it->session->speed = speed;
+        // A loaded level clip advances once per host PLAYER frame while the host is running
+        // (core/src/player.rs:2000 run_frame walks core/src/avm1/runtime.rs:512 clip_exec_list
+        // once per player frame whatever the level's own rate is), and an authored Stop halts
+        // those frames, so the level clocks freeze with the host: rabbitkiller halts at root
+        // frame 8 and reports `_level10` 4, `schild` 6 and `_level2`/`_level3` at their own
+        // frame-1 stops.
+        if (paused || executedFrames == 0)
+            continue;
         // The frame that loaded the level instantiated its clip mid-frame, so that frame
         // does not also run it; skip one host advance per load.
         if (it->advanceSkip > 0) {
             --it->advanceSkip;
             continue;
         }
-        it->session->advance(seconds);
+        it->session->advance(it->session->movie && it->session->movie->swf.fps > 0
+                                  ? double(executedFrames) / double(it->session->movie->swf.fps)
+                                  : seconds);
         if (it->levelObject) {
             const auto loadedFrames = it->session->movie
                                           ? double(it->session->movie->timeline.frames.size())

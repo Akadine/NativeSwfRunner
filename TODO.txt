@@ -82,7 +82,25 @@ the resolved `sourcePath`, mirroring the reference instantiating the level clip 
 fixture logs one load only and `avm1.clip._level2.currentFrame` progresses 0,2,3,1,2 instead
 of sticking at 0, sweep 49 fixtures x 2 engines 0 failures, runtime 2,135, CTest 4/4, and the
 duel (`duel-op15.probe.txt`) keeps `_level2.currentFrame` 1 on both sides with
-`_level10.currentFrame` 42 and `compare before` still shared-diff 19. An fps-ratio advance
+`_level10.currentFrame` 42 and `compare before` still shared-diff 19.
+Level clock halt (2026-12-07, landed): `src/session_playhead.cpp` now counts the host frames a
+`Session::advance` call actually executed before an authored Stop breaks the frame loop
+(`executedFrames`) and advances each loaded level session by that count on the level's own clock
+instead of wall-clock seconds, so one player frame equals one level frame
+(`core/src/player.rs:2000 run_frame` -> `core/src/avm1/runtime.rs:512 clip_exec_list`) and a
+stopped host ticks no level clocks. Verified: `avm1.clip._level10.currentFrame` 42 -> 2 against
+the reference's 4 (`duel-op17.probe.txt`, was 42/`duel-op15` and 88 with the unbounded fps form),
+`_level2`/`_level3 currentFrame` stay 1 on both sides, sweep 49 fixtures x 2 engines 0 failures,
+runtime 2,135, CTest 4/4. The residual 2 vs 4 is the level's instantiation frame (NSR resolves
+`wind_snd.swf` on the first host frame, the reference only after its chunked preload,
+`core/src/display_object/movie_clip.rs:479 preload` under `core/src/limits.rs:21 ExecutionLimit`).
+Still open and NOT attempted: the placed-clip halt rule - NSR keeps `_root.schild` at 35 with
+`playing` 0 while the root sits at 8 and the reference answers 6 with `playing` 1, because
+`src/session_playhead.cpp:669-672` deliberately lets placed clips keep advancing under a stopped
+root ("the reference's clip_exec_list runs every placed clip's run_frame_avm1 regardless of the
+stage's stop flag"); the Leo56 keepers (`cf27` and friends) rely on that behaviour, so flipping it
+needs a passing reference-side repro first, which rabbitkiller's `schild` structure
+(DefineSprite id 108 at root depth 2, placed on root frame 1, `swf` offset `0x1b074`) must become. An fps-ratio advance
 (advancing one level frame per host frame) was tried and made `_level10` 42 -> 88 against the
 reference's 4, so it was reverted; what still separates the level clock and the
 `_level2/_level3 width/height` fold is the reference's frame-stop, evidenced by
