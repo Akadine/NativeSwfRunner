@@ -1630,11 +1630,22 @@ QJsonObject Session::debugScalarState() const {
             continue;
         const auto levelState = it->session->debugScalarState();
         const auto sourcePrefix = QStringLiteral("avm1.clip._root.");
-        const auto targetPrefix = QStringLiteral("avm1.clip._level") + QString::number(it.key()) + QLatin1Char('.');
+        const auto levelNumber = QString::number(it.key());
+        const auto targetPrefix = QStringLiteral("avm1.clip._level") + levelNumber + QLatin1Char('.');
         for (auto sit = levelState.constBegin(); sit != levelState.constEnd(); ++sit) {
             if (!sit.key().startsWith(sourcePrefix))
                 continue;
-            result.insert(targetPrefix + sit.key().mid(sourcePrefix.size()), sit.value());
+            const auto suffix = sit.key().mid(sourcePrefix.size());
+            // The level clip is not a stage child NSR placed: the reference ATTACHES it at
+            // its level ID (`../RuffleTrace/core/src/avm1/activation.rs:2884 define_movie_level`
+            // calls `attach_display_list` with the level ID as the stage depth), so its `depth`
+            // scalar answers the level ID while NSR's own session root stays at 0
+            // (rabbitkiller's `_level2`/`_level3`/`_level10` answered 0 against 2/3/10).
+            if (suffix == QStringLiteral("depth")) {
+                result.insert(targetPrefix + suffix, double(it.key()));
+                continue;
+            }
+            result.insert(targetPrefix + suffix, sit.value());
         }
     }
 
