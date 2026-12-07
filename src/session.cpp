@@ -3870,8 +3870,17 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             // must not keep reporting itself as playing.
             if (rootObject == avm1Root && movie->timeline.frames.size() <= 1)
                 rootObject->set("playing", false);
-            rootObject->set("currentFrame", double(frame % movie->timeline.frames.size() +
-                                                         (levelSession ? 0 : 1)));
+            // A loaded level clip reports the 1-based frame it is showing, but stays at frame 0
+            // until its first player frame runs (movie_clip.rs:1356 determine_next_frame starts
+            // at 0), so `frame` 0 answers 0 and later wraps the 1-based frame within the level's
+            // frame count (the reference's `_level2` sequence was 0,1,2,3,1,2,3 for a 3-frame
+            // level).
+            rootObject->set("currentFrame",
+                          levelSession
+                              ? (frame == 0
+                                     ? 0.
+                                     : double((frame - 1) % movie->timeline.frames.size() + 1))
+                              : double(frame % movie->timeline.frames.size() + 1));
         }
     }
     if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))

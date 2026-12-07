@@ -97,6 +97,18 @@ runtime 2,135, CTest 4/4. The residual 2 vs 4 is the level's instantiation frame
 
 
 
+
+Level clock experiment (2026-12-07, kept + numbers): the keeper shows the reference walking
+`_level2.currentFrame` 0,1,2,3,1,2,3 (one player frame per sweep tick at 0.034 s) while NSR answers
+0,0,1,2 (one behind, the load-frame skip) and the reference keeps `_root.currentFrame` 1 throughout,
+so the reported playhead must be the 1-based frame the level clip is showing (landed:
+`frame == 0 ? 0 : (frame - 1) % frames + 1` for `levelSession`) - the remaining one-frame lag is the
+load-frame skip, not the report form. Dropping the halt gate on level clocks (advancing them even
+when the host stopped) REGRESSED the duel (`_level10.currentFrame` 1 -> 87 against 4 and
+`[compare mid]` 85 -> 152), so the halt gate stays; with it the duel is
+`duel-op20.probe.txt first_div=15`, `[compare before] shared-diff=15` (from 19),
+`[compare mid] shared-diff=53` (from 85), suite 49 fixtures x 2 engines 0 failures, runtime 2,135,
+CTest 4/4.
 Level surface gate (2026-12-07, LANDED): the debug mapping of loaded levels in
 `Session::debugScalarState` (`src/session.cpp:1650` loop) now drops child-instance suffixes and
 answers `width`/`height` 0 while `Avm1LoadedLevel::navigated` is false, because a level clip the

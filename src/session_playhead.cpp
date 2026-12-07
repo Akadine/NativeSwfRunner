@@ -791,12 +791,11 @@ void Session::advance(double seconds) {
         if (!it->session)
             continue;
         it->session->speed = speed;
-        // A loaded level clip advances once per host PLAYER frame while the host is running
-        // (core/src/player.rs:2000 run_frame walks core/src/avm1/runtime.rs:512 clip_exec_list
-        // once per player frame whatever the level's own rate is), and an authored Stop halts
-        // those frames, so the level clocks freeze with the host: rabbitkiller halts at root
-        // frame 8 and reports `_level10` 4, `schild` 6 and `_level2`/`_level3` at their own
-        // frame-1 stops.
+        // A loaded level clip advances once per host PLAYER frame while the host runs; when an
+        // authored Stop halts the host's frame loop the level clocks stay put as well (rabbitkiller
+        // halts at root frame 8 and its `_level2`/`_level3` sit at their own frame-1 stops, which
+        // is what the duel's `_level10` 4 vs NSR 87 and `_root.schild` 6 vs 35 showed once the
+        // gate was dropped, so the halt gate stays).
         if (paused || executedFrames == 0)
             continue;
         // The frame that loaded the level instantiated its clip mid-frame, so that frame
@@ -806,7 +805,10 @@ void Session::advance(double seconds) {
             continue;
         }
         it->session->advance(it->session->movie && it->session->movie->swf.fps > 0
-                                  ? double(executedFrames) / double(it->session->movie->swf.fps)
+                                  // Exact frame counts lose the session's fractional accumulator
+                                  // (0.0333 s per call truncates to 0 frames every other call), so
+                                  // nudge by a sub-frame epsilon to land whole player frames.
+                                  ? double(executedFrames) / double(it->session->movie->swf.fps) + 0.0001
                                   : seconds);
         if (it->levelObject) {
             const auto loadedFrames = it->session->movie
