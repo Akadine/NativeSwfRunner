@@ -567,3 +567,11 @@ Notes
   Side effect noted: the new keys also appear as `advisory ...childCount=0` lines in the rabbitkiller
   duel diff (`duel-oq1.probe.txt`); the fixture gate is unaffected (`fixture_tests: 51 fixtures x 2
   engines, 1 failures`, still only `avm1.clip._level3.width` 40 against 290).
+  Fold attempt measured and dropped: walking the level's playhead over the crossed frames before the
+  goto (`tick = step; avm1Clock = step; refreshBoundTimeline(step, false)`) left the fixture at
+  `avm1.clip._level3.childCount` 1 and `avm1.clip._level3.width` 40 (`duel-c30.probe.txt`, `duel-c31.probe.txt`),
+  while the bind trace shows the placement itself is authored and bound (`session.bind owner=0 frame=5 depth=3 id=2 decision=keep`),
+  so the level's placement pass never marks it live at the intermediate frame. The place to change
+  is refreshBoundTimeline's placement pass (`src/session.cpp:2802` `visitPlacements` scans only
+  `timeline.frames[frameIndex(timeline, localTick, owner == 0)]`, with the persistence in the
+  `parentCache->activeChildren` unplace loop around `src/session.cpp:2760-2790`).
