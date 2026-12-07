@@ -95,6 +95,17 @@ runtime 2,135, CTest 4/4. The residual 2 vs 4 is the level's instantiation frame
 `wind_snd.swf` on the first host frame, the reference only after its chunked preload,
 `core/src/display_object/movie_clip.rs:479 preload` under `core/src/limits.rs:21 ExecutionLimit`).
 
+
+Attempt that did NOT change the gate (2026-12-07, recorded so it is not retried): adding
+`Session::levelSession` and stamping a level root's `currentFrame` as the frames it ran plus
+`__timelineLastSessionTick = frame - 1` (`src/session.cpp:3830`/`:3851`, flag set in
+`loadAvm1Level`) built clean and left every gate value unchanged - NSR still answers
+`_level2.currentFrame` 0 at both stages and still carries `avm1.clip._level2.@1.*`, so the
+level root's placement list is NOT chosen from the root's own `__timelineLastSessionTick` stamp
+but from the `frame` argument of `refreshBoundTimeline` (`src/session.cpp:2280` ->
+`:2519 timeline->frames[frameIndex(*timeline, localTick, ownerId == 0)]`), which the session
+computes from its own `avm1Clock`; the lag has to be applied there (or the level session must
+run its timeline one player frame later), not on the stamp.
 Gate for the level bounds fold (2026-12-07, verified on `level-empty-first-frame-demo.swf`): the
 reference has NO `avm1.clip._level2.@1.width`/`height` instance keys at either sweep stage
 (`no` checks pass on the reference) and answers `_level2.currentFrame` 0 then 1, while NSR has

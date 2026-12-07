@@ -214,6 +214,10 @@ class Session {
                              int keyCode = -1, AvmObjectPtr target = {});
 
   private:
+    // Set on a session created by a local level load: its reported playhead counts the
+    // player frames it ran (0 before its first frame) and its placement list lags that frame by
+    // one, because the loading frame's clip execution list snapshot had not reached the clip.
+    bool levelSession = false;
     struct Avm1LoadedLevel {
         std::shared_ptr<Session> session;
         AvmObjectPtr levelObject;

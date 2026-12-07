@@ -1286,6 +1286,12 @@ bool Session::loadAvm1Level(int level, const QString &url) {
     if (!loaded->movie)
         return false;
 
+    // A loaded level session reports its playhead as the number of player frames it ran
+    // (0 until its first frame runs, `core/src/display_object/movie_clip.rs:1356 determine_next_frame`
+    // starting at 0) and places content one frame behind that reported frame, because the frame
+    // that instantiated it did not run its display list (`core/src/avm1/runtime.rs:512` iterated a
+    // snapshot the instantiation did not join).
+    loaded->levelSession = true;
     Avm1LoadedLevel levelState;
     levelState.session = std::move(loaded);
     if (!appendLoadedMovieSounds(*movie, *levelState.session->movie,
@@ -3831,7 +3837,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         // display refresh. Preserve the seek's clock origin across that stale
         // refresh so the first real tick advances exactly once.
         if (!hasLastTick || frame >= lastTick)
-            rootObject->set("__timelineLastSessionTick", double(frame));
+            rootObject->set("__timelineLastSessionTick",
+                            double(levelSession ? (frame > 0 ? frame - 1 : 0) : frame));
         rootTick = uint64_t(current - 1.);
     } else if (!movie->timeline.frames.empty()) {
         if (rootObject == avm1Root && !avmTruthy(rootObject->get("playing"))) {
@@ -3848,7 +3855,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             // must not keep reporting itself as playing.
             if (rootObject == avm1Root && movie->timeline.frames.size() <= 1)
                 rootObject->set("playing", false);
-            rootObject->set("currentFrame", double(frame % movie->timeline.frames.size() + 1));
+            rootObject->set("currentFrame", double(frame % movie->timeline.frames.size() +
+                                                         (levelSession ? 0 : 1)));
         }
     }
     if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
