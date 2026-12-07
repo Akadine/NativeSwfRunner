@@ -691,7 +691,7 @@ Shape Movie::parseShape(Reader &r, int version) {
     // A StateNewStyles record later in the edge stream extends the style table
     // renderers paint with, but the authored table the reference keeps in
     // `ShapeStyles.fill_styles` (`../RuffleTrace/swf/src/read.rs:1555 read_shape_styles`
-    // reads one header set and `:1519 read_define_shape` returns that vector untouched)
+    // reads one header set and `:1484 read_define_shape` returns that vector at `:1509`)
     // is only what the header declared, so remember its size before the record loop grows
     // `fills` and the debug surface counts mid-shape style sets as extra fills
     // (rabbitkiller's `Schädel` clip shapes answer nsr=11 against the reference's 4).
