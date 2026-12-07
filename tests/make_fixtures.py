@@ -4765,6 +4765,24 @@ level_stack_request_root = (
 (out/'level-stack-request-demo.swf').write_bytes(
     swf(movie(level_stack_request_root, frames=2)))
 
+# A loaded level clip answers the debug `width`/`height` pair from its OWN attached display
+# list at its current frame: rabbitkiller's `level2.swf` places nothing on its root frame 1
+# (its first DefineShape comes after the fourth ShowFrame) and its playhead stays parked
+# there, so the reference answers `_level2.width`/`height` 0 while NSR folded a later frame.
+empty_first_level2 = swf(movie(tag(32, square(40, 80, 240)) +
+                    tag(1) +
+                    tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) +
+                    tag(1) +
+                    tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) +
+                    tag(1), frames=3), version=4)
+(out/'stack-empty-lvl2-demo.swf').write_bytes(empty_first_level2)
+empty_level_stack_actions = (avm1_long_action(0x83, b'stack-empty-lvl2-demo.swf\0_level2\0') +
+                             avm1_long_action(0x83, b'stack-level3-demo.swf\0_level3\0'))
+empty_level_stack_root = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
+                          tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) +
+                          doAction(empty_level_stack_actions) + tag(1))
+(out/'level-empty-first-frame-demo.swf').write_bytes(
+    swf(movie(empty_level_stack_root, frames=2)))
 # A MovieClip press starts an unconstrained drag using an empty target path
 # (the executing clip), and release ends it. Moving after release must leave
 # the display object at its final dragged position.
