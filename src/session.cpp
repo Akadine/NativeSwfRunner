@@ -1666,6 +1666,21 @@ QJsonObject Session::debugScalarState() const {
             // the `_levelN` spelling at `object/stage_object.rs:182 parse_level_id`), so its `depth`
             // scalar answers the level ID while NSR's own session root stays at 0
             // (rabbitkiller's `_level2`/`_level3`/`_level10` answered 0 against 2/3/10).
+            // A loaded level clip the host never sought keeps an UNATTACHED display list, so the
+            // debug walk answers no children and its bounds pair is 0: loader.rs:1791
+            // instantiates the level clip while core/src/avm1/runtime.rs:512 clip_exec_list has
+            // not reached it (the rule already recorded at src/session.h:222), and the worker
+            // reads node.bounds(BoundsMode::Script) at core/examples/avm1_debug_worker.rs:326,
+            // published at :347 width and :348 height -- rabbitkiller's unnavigated `_level2`/
+            // `_level3` answer 0 while NSR folded a later frame.
+            if (!it->navigated) {
+                if (suffix.contains(QLatin1Char('.')))
+                    continue;
+                if (suffix == QStringLiteral("width") || suffix == QStringLiteral("height")) {
+                    result.insert(targetPrefix + suffix, 0.);
+                    continue;
+                }
+            }
             if (suffix == QStringLiteral("depth")) {
                 result.insert(targetPrefix + suffix, double(it.key()));
                 continue;

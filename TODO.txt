@@ -96,6 +96,27 @@ runtime 2,135, CTest 4/4. The residual 2 vs 4 is the level's instantiation frame
 `core/src/display_object/movie_clip.rs:479 preload` under `core/src/limits.rs:21 ExecutionLimit`).
 
 
+
+Level surface gate (2026-12-07, LANDED): the debug mapping of loaded levels in
+`Session::debugScalarState` (`src/session.cpp:1650` loop) now drops child-instance suffixes and
+answers `width`/`height` 0 while `Avm1LoadedLevel::navigated` is false, because a level clip the
+host never sought has an unattached display list (`core/src/avm1/loader.rs:1791` instantiates it
+while `core/src/avm1/runtime.rs:512` clip_exec_list has not reached it - the rule already noted at
+`src/session.h:222`), so `node.bounds(BoundsMode::Script)`
+(`core/examples/avm1_debug_worker.rs:326`, published at `:347 width`/`:348 height`) answers 0 and
+the walk has no children; rabbitkiller's `_level2`/`_level3` answer 0 there. Also a level session
+now reports `currentFrame` as the player frames it ran (0 before its first frame,
+`movie_clip.rs:1356 determine_next_frame` starts at 0) via `Session::levelSession`. Verified:
+keeper `level-empty-first-frame-demo.swf` passes `no avm1.clip._level2.@1.width/height` on BOTH
+engines at both stages (NSR used to carry the instance), sweep 49 fixtures x 2 engines 0 failures,
+runtime 2,135 assertions 0 failures, CTest 4/4, and the duel drops `[compare before] verdict=DIFF
+shared-diff` from 19 to **15** (`duel-op18.probe.txt`: the four `_level2`/`_level3` width/height
+lines are gone, observer-surface 1718 -> 428 because NSR stopped publishing the unnavigated
+levels' child keys, matching the reference); `_level10.currentFrame` 2 -> 1 against 4 and
+`[compare mid] ... shared-diff=85` unchanged. Still open on that fixture: the level clock
+(`_level2.currentFrame` stage 1 answers 0 against 1, drift also visible as 0/1/3 on the
+reference across stages) and the reference's `movieAboutInfo`/`movieCopyrightInfo` answering
+undefined while NSR publishes rabbitkiller's authored text.
 Attempt that did NOT change the gate (2026-12-07, recorded so it is not retried): adding
 `Session::levelSession` and stamping a level root's `currentFrame` as the frames it ran plus
 `__timelineLastSessionTick = frame - 1` (`src/session.cpp:3830`/`:3851`, flag set in
