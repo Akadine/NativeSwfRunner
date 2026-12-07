@@ -1,4 +1,22 @@
-NativeSwfRunner roadmap
+  Still open (playfield NOT fixed): the level that draws the panels is NOT `_level10` - the NSR
+  log `debug-tmp/duel-audit/rabbitkiller/nsr-opN1.worker.log` line 44/64/80 answers
+  `loaded local level 2 URL=level2.swf … playable=1`, `loaded local level 3 URL=maske.swf
+  sounds=16 streams=36`, `loaded local level 10 URL=wind_snd.swf`, and the SWF header walk
+  gives `level2.swf` five frames, `maske.swf` 105 frames and `wind_snd.swf` 108 frames, so the
+  `total=108` clock I have been chasing is the WIND SOUND level. The panel clocks diverge later in
+  the route (`duel-opC1.probe.txt` mid dump: `nsr.lvl2cf=4 lvl3cf=9` against `ruffle 5.0 / 5.0`,
+  and `nsr.lvl3cf=10` in `duel-opH1.probe.txt`), and `maske.swf` frame 3's DoAction payload
+  `81 02 00 00 00 06 00` (debug-tmp/PythonTools/SWFWalker/swf_tag_walker.py, swfOffset=0x0000004c)
+  is AVM1 `ActionGotoFrame` (0x81, `docs/avm1-action-catalog.json`) jumping its playhead to frame
+  6, so the next rung is honouring an authored `gotoAndPlay` INSIDE a loaded level's own timeline
+  (the reference answers 5, NSR 9/10 because it replays the jumped frames).
+  Codex round 1 (`debug-tmp/level-credit.round1.out`) confirmed the host-frame rule with
+  citations (`../RuffleTrace/core/src/player.rs:559` tick loop, `:651` is_playing reports the
+  PLAYER's run state, `../RuffleTrace/core/src/avm1/globals/movie_clip.rs` Stop calls the
+  targeted clip's `stop()`, `../RuffleTrace/core/src/avm1/runtime.rs:510` clip_exec_list walk,
+  `../RuffleTrace/core/src/player.rs:512-535` caps catch-up at five frames per tick call) and it
+  declared `BLOCKED: the probe's four-call count lacks a trace file citation`, so the four-call
+  attribution stays a measured observation, not a documented one.NativeSwfRunner roadmap
 ======================
 
 Project rules
