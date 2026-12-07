@@ -100,6 +100,22 @@ runtime 2,135, CTest 4/4. The residual 2 vs 4 is the level's instantiation frame
 
 
 
+
+Typed tag-8 constant pool attempt (2026-12-07, REVERTED): parsing tag 8 with the SWF type marker
+(0 = 8-byte double, other markers = string) at the three pool readers -
+`lowerAvm1ConstantPool` (`src/movie_avm1_lower.cpp:116`), the inline 0x88 reader
+(`src/session_avm1_actions.cpp:2688`) and the nested reader (`src/avm2.cpp:7383`) plus widening
+the pool to `std::vector<AvmValue>` (`src/avm1_vm_ops.h:428`, `src/session.h:209`,
+`src/session_avm1_actions.cpp:117`/`:204`) - built clean but BROKE the runtime suite:
+`runtime-tests` fell to 681 assertions and `AVM1 DefineFunction/CallFunction/Return did not
+preserve parameter and return values` (`tests/runtime_tests.cpp:2151`, fixture
+`avm1-function-return-demo.swf`), because function bodies capture the pool and the typed reading
+changes which entries stay text (the pool payload of that fixture starts with a 0x00 byte that the
+typed reader treats as a double). Reverted with `git checkout -q HEAD --` over the six files; sweep
+back to 49 fixtures x 2 engines 0 failures, runtime 2,135 assertions 0 failures, CTest 4/4. The next
+attempt must keep text-vs-number decisions per entry without changing which bytes are strings, for
+example marking numeric entries only when the whole pool decodes marker-consistently AND at least
+one double is present, and re-checking the DefineFunction fixture.
 Root level-number variable typing (2026-12-07, diagnosed, NOT fixed): the duel reports
 `avm1.root.level2`/`level3` as nsr=`1` (JSON string `"1"`) against the reference's number `1.0`, and
 `probe_runner.py:362` falls back to `left == right` for mixed types, so the pair is a permanent
