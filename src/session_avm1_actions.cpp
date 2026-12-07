@@ -411,6 +411,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         }
         const bool reuseBoundFrames =
             timelineGotoBindEquivalent(movie->timeline, tick, *destination);
+        const auto gotoFromTick = tick;
         tick = *destination;
         avm1Clock = tick;
         fractional = 0;

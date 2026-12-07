@@ -867,6 +867,17 @@ void Session::advance(double seconds) {
             continue;
         }
         it->session->advanceFrames(credit);
+        // A crediting advance leaves the level's own `currentFrame` debug key at whatever
+        // `Session::refreshBoundTimeline` last stamped, and its explicit-navigation branch
+        // (`src/session.cpp:3859-3871`, keyed on `__timelineExplicitFrame`, which a goto sets at
+        // `src/session_playhead.cpp:891`) restamps only while the stored tick is behind - so once
+        // the level ran its own `ActionGotoFrame` (0x81, `docs/avm1-action-catalog.json:1281`) the
+        // key kept answering 4 three host frames in while the clip's tick had reached the goto
+        // target, the reference's `avm1.clip._level3.currentFrame` 7 (`duel-c10.probe.txt`).
+        if (it->levelObject && !it->session->paused)
+            it->levelObject->set("currentFrame",
+                                double(std::min<uint64_t>(it->session->tick + 1,
+                                                      levelFrames > 0 ? levelFrames : 1)));
         if (it->levelObject) {
             const auto loadedFrames = it->session->movie
                                           ? double(it->session->movie->timeline.frames.size())
