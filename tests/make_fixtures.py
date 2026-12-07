@@ -2749,6 +2749,35 @@ latin1_named_tags = (tag(9, bytes([0, 0, 0])) +
                      tag(1) + tag(1))
 (out/'avm1-latin1-name-decode-swf4-demo.swf').write_bytes(
     swf(movie(latin1_named_tags, frames=2), version=4))
+
+# Mid-shape style tables: a StateNewStyles record in the edge stream extends the
+# style table renderers paint with, while the reference keeps only the header-declared
+# fills in `ShapeStyles.fill_styles` (`../RuffleTrace/swf/src/read.rs:1666 read_shape_record`
+# does `fill_count += new_fills` on the parsing-local table and `:1519 read_define_shape`
+# returns the header vector), so rabbitkiller's `Schädel` clip shape answers fillCount 4
+# there against NSR's painted-table 11. `dumpshape` on this file prints fill[0] red only,
+# with `rec=0 ... new_styles=true`, and the green square paints through the appended style.
+def shape_new_styles_mid_stream(shape_id=131):
+    head = Bits()
+    head.put(1, 4); head.put(0, 4)    # NumFillBits=1, NumLineBits=0
+    head.put(0, 1); head.put(16, 5)   # StateFlags=NewStyles
+    head.put(0, 2)                    # the reader aligns to the next byte for the styles
+    body = Bits()
+    body.put(1, 4); body.put(0, 4)    # the new style stream's NumFillBits/NumLineBits
+    n = 11
+    body.put(0, 1); body.put(5, 5)    # MoveTo + FillStyle1
+    body.put(n, 5); body.put(0, n); body.put(0, n)
+    body.put(1, 1)                    # FillStyle1 = the appended style, index 1
+    for dx, dy in ((800, 0), (0, 800), (-800, 0), (0, -800)):
+        w = max(abs(dx).bit_length() + 1, abs(dy).bit_length() + 1)
+        body.put(1, 1); body.put(1, 1); body.put(w - 2, 4); body.put(1, 1)  # straight edge
+        body.put(dx, w); body.put(dy, w)
+    body.put(0, 1); body.put(0, 5)    # EndShapeRecord
+    return (u16(shape_id) + rect(0, 800, 0, 800) +
+            bytes([1, 0, 240, 40, 40, 255, 0]) + head.data() +
+            bytes([1, 0, 40, 240, 40, 255, 0]) + body.data())
+(out/'shape-new-styles-table-demo.swf').write_bytes(
+    swf(movie(tag(32, shape_new_styles_mid_stream()) + tag(1), frames=1), version=4))
 # GetTime has no encoded payload and exposes monotonic elapsed player time.
 avm1_get_time_actions = avm1_long_action(0x96, b'\0elapsed\0') + bytes([0x34, 0x1d, 0])
 (out/'avm1-get-time-demo.swf').write_bytes(

@@ -89,6 +89,18 @@ constructed.
   `SWFInputStream.readString` reads to NUL. The prior generated fixtures used
   the wrong encoding and are corrected; the BTTD tag bytes independently
   exposed the defect (`Scene 1`).
+- Mid-shape style tables stay out of the authored table: a `StateNewStyles` record
+  (`docs/swf-spec-19.txt:3483 StateNewStyles | UB[1] | New styles flag`) extends the style
+  table the *renderer* paints with, while the parsed `ShapeStyles.fill_styles` keeps only
+  what the header declared: `../RuffleTrace/swf/src/read.rs:1484 read_define_shape` returns
+  the `:1509 Ok(Shape {...styles...})` header vector from `:1555 read_shape_styles`, and
+  `:1726 read_shape_record` keeps mid-stream styles in the record itself (`:1801 Some(new_styles)`).
+  The corpus validator folds them only for index checks (`tests/swf_builder.py:1765 fill_count += new_fills`).
+  NSR keeps the painted table in `fills` and now copies only the header-declared prefix into
+  `Shape::fillStyles` (`src/movie_shape.cpp` `authoredFillCount`), so `avm1.shape.<id>.fillCount`
+  answers the authored count (rabbitkiller's `Schädel` clip shape 4, not 11) and
+  `shape-new-styles-table-demo.swf` pins it: the reference's `dumpshape` prints `fill[0]` red
+  with `rec=0 ... new_styles=true` while the green square paints through the appended style.
 - SWF text carries the encoding the header's version declares, not UTF-8 everywhere.
   The reference tag reader keeps raw `SwfStr` bytes (`swf/src/extensions.rs:92 read_str`)
   and every consumer decodes with `SwfStr::encoding_for_version`

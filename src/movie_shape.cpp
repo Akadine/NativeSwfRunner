@@ -688,6 +688,14 @@ Shape Movie::parseShape(Reader &r, int version) {
         stroked.resize(lines.size());
     };
     styles();
+    // A StateNewStyles record later in the edge stream extends the style table
+    // renderers paint with, but the authored table the reference keeps in
+    // `ShapeStyles.fill_styles` (`../RuffleTrace/swf/src/read.rs:1555 read_shape_styles`
+    // reads one header set and `:1519 read_define_shape` returns that vector untouched)
+    // is only what the header declared, so remember its size before the record loop grows
+    // `fills` and the debug surface counts mid-shape style sets as extra fills
+    // (rabbitkiller's `Schädel` clip shapes answer nsr=11 against the reference's 4).
+    const size_t authoredFillCount = fills.size() - 1;
     size_t fillLayerStart = 0;
     size_t lineLayerStart = 0;
     const auto flushPaintLayer = [&]() {
@@ -804,7 +812,7 @@ Shape Movie::parseShape(Reader &r, int version) {
     // `fills[0]` is NSR's style-index-0 sentinel; authored styles start at 1. The debug
     // surface mirrors the reference's `ShapeStyles::fill_styles`, which starts at the
     // first authored style, so keep the parsed table beside the tessellated layers.
-    for (size_t i = 1; i < fills.size(); ++i)
+    for (size_t i = 1; i <= authoredFillCount; ++i)
         shape.fillStyles.push_back(fills[i]);
     return shape;
 }
