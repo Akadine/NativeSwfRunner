@@ -11,13 +11,23 @@
   reference's own answers avm1.clip._level3.currentFrame 7 and avm1.clip._level3.width 290 three host
   frames in. Sweep now reports 51 fixtures x 2 engines, 2 failures, both on this gate: NSR answers
   currentFrame 4 and width 40, so AVM1 ActionGotoFrame (0x81) is not honored inside a loaded level.
-  Next rung, already established from the reference in debug-tmp/level-goto.round3.out with citations:
-  implement 0x81 for level sessions - the encoded frame number is zero-based plus one
-  (../RuffleTrace core/src/avm1/activation.rs:1480-1490) and it is goto-and-STOP
-  (../RuffleTrace core/src/avm1/globals/movie_clip.rs:1097-1133 StopOrPlay::Stop); a forward goto
-  steps through and aggregates the intermediate frames' placement deltas before applying the landing
-  frame (../RuffleTrace core/src/display_object/movie_clip.rs:1644-1717 and :1795-1844), which is why
-  the reference answers avm1.clip._level3.width 290 (the frame 1 and frame 5 squares) at frame 7.
+    Next rung (diagnosed to the code, rule already cited in debug-tmp/level-goto.round3.out): an AVM1
+  `ActionGotoFrame` (0x81) authored inside a LOADED LEVEL's timeline does not retarget that level
+  session's playhead. The action reaches `src/session_avm1_actions.cpp:359` rootNavigation, which is
+  the level session's own (the log line in debug-tmp/duel-audit/level-stop/nsr-c7.worker.log reads
+  `root navigation to frame 7 stopped`, so the operand plus one landing and the goto-and-Stop of
+  `../RuffleTrace core/src/avm1/activation.rs:1480-1490` and
+  `../RuffleTrace core/src/avm1/globals/movie_clip.rs:1097-1133` are both right), but the level's
+  debug clock keeps answering 1,1,4 (`duel-c7.probe.txt`, `avm1.clip._level3.currentFrame`) instead of
+  the reference's 7, and its folded extent keeps answering `avm1.clip._level3.width` 40 against 290,
+  because `../RuffleTrace core/src/display_object/movie_clip.rs:1644-1717` and
+  `core/src/display_object/movie_clip.rs:1795-1844` aggregate the placement deltas of every
+  intermediate frame the forward goto steps over (the level's frame-5 square), while NSR binds only
+  the destination frame. Fix both in the level crediting path, then re-run the rabbitkiller duel
+  (`duel-opP1.probe.txt` still `nsr.lvl10cf=2` vs `ruffle 4.0`) and re-shoot g1 (shot still 234,547 px).
+  Gate state: `fixture_tests: 51 fixtures x 2 engines, 2 failures`, both on
+  `level-empty-first-frame-demo.swf` (`avm1.clip._level3.currentFrame` got 4 expected 7 and
+  `avm1.clip._level3.width` got 40 expected 290), i.e. the gate is open and pins the reference.
   Then re-run debug-tmp/duel-audit/rabbitkiller/lvl10-shape.probe.txt (still nsr.lvl10cf=2 against
   ruffle 4.0) and the g1 shot (still 234,547 px of 428,000).
   Harness note: debug-tmp/json/worker.json gets deleted between sessions; without it every ruffle leg
