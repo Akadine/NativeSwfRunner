@@ -1761,7 +1761,13 @@ QJsonObject Session::debugScalarState() const {
         static const QStringList displayFields = {
             QStringLiteral("alpha"), QStringLiteral("characterId"),
             QStringLiteral("visible"), QStringLiteral("x"), QStringLiteral("y"),
-            QStringLiteral("scaleX"), QStringLiteral("scaleY"), QStringLiteral("rotation")};
+            QStringLiteral("scaleX"), QStringLiteral("scaleY"), QStringLiteral("rotation"),
+            QStringLiteral("childCount")};
+        for (int childIndex = 0; childIndex < 16; ++childIndex) {
+            const auto atField = QStringLiteral("childAt%1").arg(childIndex);
+            if (state.contains(atField))
+                result.insert(prefix + atField, state.value(atField));
+        }
         for (const auto &field : displayFields) {
             if (!state.contains(field))
                 continue;
@@ -1917,6 +1923,29 @@ QJsonObject Session::debugScalarState() const {
         if (movie) {
             result.insert(rootPrefix + QStringLiteral("framesLoaded"), double(movie->timeline.frames.size()));
             result.insert(rootPrefix + QStringLiteral("totalFrames"), double(movie->swf.frames));
+        }
+        // The placement surface: `childCount` counts the children ON the display list (a
+        // placement parsed but never bound keeps `__timelinePlaced` false), and `childAt0`...
+        // `childAt15` give each one's character id in render order. That tells a probe whether
+        // a loaded level's forward `ActionGotoFrame` (0x81, `docs/avm1-action-catalog.json:1281`)
+        // folded the stepped-over frames' placements - the `avm1.clip._level3.width` 40 against
+        // the reference's 290 at the goto target 7 of `level-empty-first-frame-demo.swf` - or
+        // whether the placement is present while only the bounds stamp lags. Written into the
+        // flat session surface, not as object properties: tests/runtime_tests.cpp pins the
+        // ActionEnumerate pair over an object's enumerable AVM1 keys.
+        if (avm1Root) {
+            int placedChildren = 0;
+            for (size_t i = 0; i < avm1Root->childCount(); ++i) {
+                const auto child = avm1Root->childAt(i);
+                if (!child || (child->contains(QStringLiteral("__timelineOwner")) &&
+                                !avmTruthy(child->get(QStringLiteral("__timelinePlaced")))))
+                    continue;
+                if (placedChildren < 16)
+                    result.insert(rootPrefix + QStringLiteral("childAt%1").arg(placedChildren),
+                                  avmNumber(child->get(QStringLiteral("characterId"))));
+                ++placedChildren;
+            }
+            result.insert(rootPrefix + QStringLiteral("childCount"), double(placedChildren));
         }
         // The root IS a movie clip: the reference answers its playhead pair there.
         if (rootState.contains(QStringLiteral("currentFrame")))
@@ -4031,6 +4060,32 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         walk(rootObject, DisplayMatrix{}, stage, 0);
         rootObject->set("width", stage.set ? double(stage.maxX - stage.minX) / 20. : 0.);
         rootObject->set("height", stage.set ? double(stage.maxY - stage.minY) / 20. : 0.);
+        // Placement surface for the debug probes: `childCount` counts the children actually ON
+        // the display list (a placement parsed but never bound stays parented with `__timelinePlaced`
+        // false), and `childAt0`...`childAt15` carry each one's character id in render order. That
+        // separates a level whose forward `ActionGotoFrame` (0x81, `docs/avm1-action-catalog.json:1281`)
+        // never folded the stepped-over frames' placements in (`../RuffleTrace core/src/display_object/movie_clip.rs:1659-1764
+        // accumulates the crossed frames' commands and applies them once) from one whose placement
+        // is present but whose bounds stamp lags - the `avm1.clip._level3.width` 40 against the
+        // reference's 290 in `level-empty-first-frame-demo.swf`. The stage root and the host root
+        // are skipped: tests/runtime_tests.cpp pins ActionEnumerate over an object's enumerable keys.
+        const auto stampChildSurface = [](AvmObjectPtr object) {
+            if (!object)
+                return;
+            int placed = 0;
+            for (size_t i = 0; i < object->childCount(); ++i) {
+                const auto child = object->childAt(i);
+                if (!child || (child->contains(QStringLiteral("__timelineOwner")) &&
+                                !avmTruthy(child->get(QStringLiteral("__timelinePlaced")))))
+                    continue;
+                if (placed < 16)
+                    object->set(QStringLiteral("childAt%1").arg(placed),
+                                double(std::clamp(avmNumber(child->get(QStringLiteral("characterId"))),
+                                                0., 65535.)));
+                ++placed;
+            }
+            object->set(QStringLiteral("childCount"), double(placed));
+        };
         // The AVM `_width`/`_height` getters answer local_bounds — the node's OWN
         // matrix composed into the live child chain — while the debug surface's
         // per-node pair answers bounds() with an identity chain (the reference
@@ -4067,10 +4122,20 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                                                  double(debugAcc.maxX - debugAcc.minX) / 20. : 0.);
                     child->set("__timelineDebugBoundsHeight", debugAcc.set ?
                                                                   double(debugAcc.maxY - debugAcc.minY) / 20. : 0.);
+                    stampChildSurface(child);
                     stampInstanceBounds(child, global, depth + 1);
                 }
             };
         stampInstanceBounds(rootObject, DisplayMatrix{}, 0);
+        // The level session's own root IS the loaded level's clip, and its scalars are what the
+        // host publishes under `avm1.clip._levelN`, so the count answers here; the stage root is
+        // skipped because tests/runtime_tests.cpp pins ActionEnumerate over the root's enumerable
+        // AVM1 keys.
+        // The root object's own enumerable key set is pinned by tests/runtime_tests.cpp, so the
+        // level clips below are stamped from the host's level map instead.
+        for (auto it = avm1LoadedLevels.cbegin(); it != avm1LoadedLevels.cend(); ++it)
+            if (it->levelObject)
+                stampChildSurface(it->levelObject);
         if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
             Logger::global().scoped("session.timeline").debug(
                 "root bounds twips=" + std::to_string(stage.minX) + "," +
