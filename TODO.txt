@@ -106,6 +106,26 @@ runtime 2,135, CTest 4/4. The residual 2 vs 4 is the level's instantiation frame
 
 
 
+
+Loaded-level crediting explained (2026-12-07, DECISIVE, log-only then reverted): a per-host-call
+log before the loaded-level loop prints the host's own state (`host hostClock=… executed=… paused=…
+reason=… levels=…`). `debug-tmp/duel-audit/rabbitkiller/nsr-op52.worker.log` shows the map is EMPTY
+on the first host calls (`hostClock=1 executed=1 paused=0 reason=1 levels=0`, same at 4) and only
+has the three levels from `hostClock=5` (`levels=3`), while the authored halt flips the host to
+`paused=1 reason=2` from `hostClock=7` onward (`levels=3`, `executed=1` for hostClock 7..20+).
+So NSR credits the wind_snd level on exactly TWO host frames (5 and 6) before the loop's
+`if (paused || executedFrames == 0) continue;` gate (`src/session_playhead.cpp:799`) freezes it,
+which is exactly `avm1.clip._level10.currentFrame` 2. The reference's 4.0 needs eight credited host
+frames (`8 * 12/25 = 3.84`, then the level clip's own stop parks it at 4), so the reference both
+registers the startup-loaded level earlier than host frame 5 AND keeps the stage level clip on the
+player clock while the root clip is halted by an authored Stop. Reverted with
+`git checkout -q HEAD -- src/session_playhead.cpp` and the route's `[env]` line restored;
+baseline re-verified (`duel-op53.probe.txt` line 40/45 `nsr.lvl10cf=2` vs `ruffle.lvl10cf=4.0`,
+sweep 49 fixtures x 2 engines 0 failures after restoring `debug-tmp/json/worker.json` as `{}`,
+runtime 2,135, CTest 4/4). Proposal awaiting your buy-in: credit startup-loaded levels from the first
+executed host frame (registration timing at `src/session.cpp:1296 loadAvm1Level`/`avm1LoadedLevels`)
+and advance loaded level sessions on the player clock even while the HOST is halted by an authored
+Stop, keeping each level session's own pause (`Session::advance` early return) as the freeze rule.
 Loaded-level clock models, second round (2026-12-07, REVERTED, still not closer): the call-site log
 with `NSR_TRACE_LOADED_LEVELS` shows the arguments are not the problem - the host hands
 `hostSeconds=0.040000 gameSeconds=0.040000 hostExecuted=1 computed=0.040000/0.083333` per call
