@@ -11,25 +11,31 @@
   reference's own answers avm1.clip._level3.currentFrame 7 and avm1.clip._level3.width 290 three host
   frames in. Sweep now reports 51 fixtures x 2 engines, 2 failures, both on this gate: NSR answers
   currentFrame 4 and width 40, so AVM1 ActionGotoFrame (0x81) is not honored inside a loaded level.
-    Next rung (diagnosed to the code, rule already cited in debug-tmp/level-goto.round3.out): an AVM1
-  `ActionGotoFrame` (0x81) authored inside a LOADED LEVEL's timeline does not retarget that level
-  session's playhead. The action reaches `src/session_avm1_actions.cpp:359` rootNavigation, which is
-  the level session's own (the log line in debug-tmp/duel-audit/level-stop/nsr-c7.worker.log reads
-  `root navigation to frame 7 stopped`, so the operand plus one landing and the goto-and-Stop of
-  `../RuffleTrace core/src/avm1/activation.rs:1480-1490` and
-  `../RuffleTrace core/src/avm1/globals/movie_clip.rs:1097-1133` are both right), but the level's
-  debug clock keeps answering 1,1,4 (`duel-c7.probe.txt`, `avm1.clip._level3.currentFrame`) instead of
-  the reference's 7, and its folded extent keeps answering `avm1.clip._level3.width` 40 against 290,
-  because `../RuffleTrace core/src/display_object/movie_clip.rs:1644-1717` and
-  `core/src/display_object/movie_clip.rs:1795-1844` aggregate the placement deltas of every
-  intermediate frame the forward goto steps over (the level's frame-5 square), while NSR binds only
-  the destination frame. Fix both in the level crediting path, then re-run the rabbitkiller duel
-  (`duel-opP1.probe.txt` still `nsr.lvl10cf=2` vs `ruffle 4.0`) and re-shoot g1 (shot still 234,547 px).
+      Null result recorded: seeding the level's credit from the command's frame count plus
+  `advanceFrames(credit, false)` with a new `creditedHostFrames` marker in `struct Avm1LoadedLevel`
+  changed NOTHING - the gate answers the same `avm1.clip._level3.currentFrame` 0, 1, 1, 4, 7 for
+  five one-host-frame commands (`debug-tmp/duel-audit/level-stop/duel-c10.probe.txt`) against the
+  reference's 0, 1, 2, 7, 1, so the divergence is NOT the credit count; the credit is accepted while
+  the level's REPORTED clock and folded extent stay behind. That edit was reverted, and the rebuilt
+  baseline is `fixture_tests: 51 fixtures x 2 engines, 2 failures` (both on this gate),
+  `[runtime-tests done] 2145 assertions passed`, `100% tests passed, 0 tests failed out of 4`.
+  Next rung: find which code writes a loaded level's `currentFrame` debug key and why a crediting
+  advance leaves it stale - the level's debug object IS the level session's own root
+  (`src/session.cpp:1303 levelState.levelObject = levelState.session->avm1Root`), and the keys are
+  stamped inside `Session::refreshBoundTimeline` (`src/session.cpp:2324`) and `Session::gotoLabel`
+  (`src/session_playhead.cpp:891`), so the guard that swallows the level's second host frame (1 after
+  one host frame, still 1 after two, then 4 after three) lives in that stamping path or in the level
+  session's own frame loop. The reference's schedule to reproduce is: a level clip instantiated
+  mid-frame runs on the host frames after that, one of its OWN frames per host frame, and a goto
+  steps over (and folds the placements of) every frame between playhead and destination
+  (`../RuffleTrace core/src/display_object/movie_clip.rs:1644-1717`, `:1795-1844`; goto-and-Stop per
+  `../RuffleTrace core/src/avm1/globals/movie_clip.rs:1097-1133`), which gives 1, 2, 7 and
+  `avm1.clip._level3.width` 290. Codex research for this is queued in debug-tmp/level-clock.roundN.out.
+  Then re-run debug-tmp/duel-audit/rabbitkiller/lvl10-shape.probe.txt (still nsr.lvl10cf=2 against
+  ruffle 4.0) and the g1 shot (still 234,547 px of 428,000).
   Gate state: `fixture_tests: 51 fixtures x 2 engines, 2 failures`, both on
   `level-empty-first-frame-demo.swf` (`avm1.clip._level3.currentFrame` got 4 expected 7 and
   `avm1.clip._level3.width` got 40 expected 290), i.e. the gate is open and pins the reference.
-  Then re-run debug-tmp/duel-audit/rabbitkiller/lvl10-shape.probe.txt (still nsr.lvl10cf=2 against
-  ruffle 4.0) and the g1 shot (still 234,547 px of 428,000).
   Harness note: debug-tmp/json/worker.json gets deleted between sessions; without it every ruffle leg
   CRASHES [Errno 2] ... worker.json and the sweep falsely reports 51+ failures. Recreate it with the
   swf and png keys pointing at tests/fixtures/avm1-stop-sounds-demo.swf.  log `debug-tmp/duel-audit/rabbitkiller/nsr-opN1.worker.log` line 44/64/80 answers
