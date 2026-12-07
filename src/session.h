@@ -129,6 +129,13 @@ class Session {
                        bool transparentBackground = false,
                        unsigned levelDepth = 0) const;
     void advance(double seconds);
+    /** Advance whole player frames without the seconds accumulator.
+     *
+     * Loaded-level crediting must credit a frame COUNT: converting frames back to seconds and
+     * re-multiplying by the level's own frame rate drifts when the level's rate differs from
+     * the host's (rabbitkiller's `_level10` answered 88/108 inside its 108-frame range against
+     * the reference's 4). Presets the accumulator and lets the shared frame loop consume it. */
+    void advanceFrames(uint64_t frames);
     bool gotoLabel(const QString &label, bool play = false);
     void enqueueInput(InputEvent event) {
         if (!inputRecordPath.isEmpty())
@@ -235,6 +242,12 @@ class Session {
         // loading frame does not run the level too: consume one host advance before its clock
         // starts. rabbitkiller's `_level2`/`_level3` then sit at frame 1, as the reference reports.
         int advanceSkip = 0;
+        // Host player-frame sequence this level clip was last credited at. The reference runs
+        // a level clip once per player frame the HOST actually processed
+        // (`../RuffleTrace/core/src/player.rs:559 tick` loop, `:579 frames_advanced_total` and
+        // `../RuffleTrace/core/src/avm1/runtime.rs:510` clip_exec_list walk), never per nominal
+        // elapsed frame, so a level may only advance the host frames still uncredited.
+        uint64_t lastHostSequence = 0;
     };
     struct TimelineParentCache {
         std::weak_ptr<AvmObject> parent;

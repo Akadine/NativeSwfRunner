@@ -4792,13 +4792,38 @@ empty_level_stack_actions = (avm1_long_action(0x83, b'stack-empty-lvl2-demo.swf\
                              avm1_long_action(0x83, b'stack-level3-demo.swf\0_level3\0'))
 empty_level_stack_root = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
                           tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) +
-                          doAction(empty_level_stack_actions) + tag(1))
+                          doAction(empty_level_stack_actions) + tag(1) + tag(1) + tag(1) + tag(1))
+# The host loops FIVE frames against a three-frame level, so a level clip that wrapped instead
+# of parking at its authored last frame would answer 1/2/3 again on the later stages while the
+# reference stays at 3 (`docs/swf-spec-19.txt:1157-1163` `Play frame: ... stays on the last
+# frame`; rabbitkiller's `_level2`/`_level3` answered 87/88 against 1/1 because NSR wrapped
+# them, drawing end-game panel rows over the playfield).
 (out/'level-empty-first-frame-demo.swf').write_bytes(
-    swf(movie(empty_level_stack_root, frames=2)))
+    swf(movie(empty_level_stack_root, frames=5), version=4))
+# A loaded level is a movie clip in the host's clip_exec_list, and a movie clip's playhead
+# STOPS at its authored last frame rather than wrapping like the stage's looping player
+# (`docs/swf-spec-19.txt:1157-1163` `Play frame: ... stays on the last frame`; the reference
+# stops the clip's playhead there, `../RuffleTrace/core/src/display_object/movie_clip.rs:1385
+# `NextFrame::Same` calling stop). rabbitkiller proves the cost of wrapping: its `_level2`/
+# `_level3` answered 87/88 against the reference's 1/1, so end-game panel rows drew over the
+# playfield. This gate loads a two-frame level into a looping host: the parked level keeps
+# answering frame 2 with frame 2's content, while a wrapping level cycles back to frame 1.
+last_frame_level = swf(movie(tag(32, square(240, 40, 40)) +
+                    tag(1) +
+                    tag(26, bytes([6]) + u16(1) + u16(1) + matrix(1000, 1000)) +
+                    tag(1), frames=2), version=4)
+(out/'level-last-frame-stop-level.swf').write_bytes(last_frame_level)
+last_frame_stop_root = (tag(9, bytes([10, 10, 30])) +
+                        tag(32, square(40, 200, 40)) +
+                        doAction(avm1_long_action(0x83,
+                                                 b'level-last-frame-stop-level.swf\x00_level2\x00')) +
+                        tag(1) + tag(1) + tag(1))
+(out/'level-last-frame-stop-demo.swf').write_bytes(
+    swf(movie(last_frame_stop_root, frames=3), version=4))
 # Gate for the placed-clip clock under an authored root Stop: rabbitkiller's halted root answers
 # `avm1.clip._root.schild.currentFrame` 6 with `playing` 1 and folds the placed clip's later
 # frames into `_root.width`/`height`, while NSR parks the placed clip at the halt.
-root_sprite_stop_sprite = swf_builder.addDefineSprite(108, 3,
+root_sprite_stop_sprite = swf_builder.addDefineSprite(108, 2,
     swf_builder.addPlaceObject2(depth=1, character_id=1, transform=matrix(0, 0)) +
     swf_builder.addShowFrame() +
     swf_builder.addPlaceObject2(depth=1, character_id=2, transform=matrix(0, 0)) +
@@ -4806,9 +4831,9 @@ root_sprite_stop_sprite = swf_builder.addDefineSprite(108, 3,
 root_sprite_stop_tags = (tag(32, square(red=240, shape_id=1)) + tag(32, square(blue=235, shape_id=2)) +
                          root_sprite_stop_sprite +
                          swf_builder.addPlaceObject2(depth=2, character_id=108, name=b'schild') +
-                         tag(1) + tag(1) + swf_builder.addDoAction(bytes([0x37])) + tag(1))
+                         tag(1) + tag(1) + swf_builder.addDoAction(bytes([0x37, 0, 0])) + tag(1))
 (out/'root-sprite-stop-halt-demo.swf').write_bytes(
-    swf(movie(root_sprite_stop_tags, frames=5), version=4))
+    swf(movie(root_sprite_stop_tags, frames=3), version=4))
 # A MovieClip press starts an unconstrained drag using an empty target path
 # (the executing clip), and release ends it. Moving after release must leave
 # the display object at its final dragged position.

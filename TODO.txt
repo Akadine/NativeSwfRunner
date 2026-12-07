@@ -42,7 +42,7 @@ Verified foundation
 Next Step
 -------------------
 
-Fix NSR using rabbitkiller.swf with the dual probe and an rng seed (`opcode-route1.txt` at debug-tmp/duel-audit/rabbitkiller, tag `op9`+; the route now pins NSR with `NSR_AVM1_RNG_SEED=1`, the reference worker has no seed knob so its `[compare mid` leg still drifts by tens of keys). first_div stays 15. The shared scalar diffs at `compare before` are down to 19 in three classes: (a) loaded-level playheads `_level10.currentFrame` nsr=43 vs reference=4 plus `_root.schild`/`_root.schild#2` `currentFrame` 35 vs 6 with `playing` 0 vs 1, following the reference's per-clip execution list (`../RuffleTrace/core/src/avm1/runtime.rs:512-547` `clip_exec_list` link/unlink); (b) the placed-clip playhead class, now pinned structurally: rabbitkiller places `schild` (DefineSprite id 108, 12,032-byte body) at root depth 2 on root frame 1 and parks the root at frame 8 with an authored Stop (`activation.rs:2131 action_stop` -> `display_object/movie_clip.rs:3415 stop()` = `set_playing(false)` for the TARGET clip only), yet the reference answers `_root.schild.currentFrame=6, playing=1` where NSR answers 35 and `playing=0`, so the reference freezes placed timeline clips when the ROOT stops advancing while NSR advances them on their own clock; the smallest probe that reproduces this (a root Stop next to a placed sprite, `stop-parks-placed-clip-demo.swf`) still agrees on both engines (root and `body#1` frozen at 1), so the discriminator is rabbitkiller's re-placement/preload interaction, not a bare Stop, and flipping NSR's documented rule at `src/session_playhead.cpp:675` ("a stopped root freezes only its own playhead") is gated on a passing reference-side repro because the Leo56 keepers (cf27 etc.) rely on placed clips advancing while the root is stopped; (b) bounds folds `_level2`/`_level3` `width/height` (nsr 50.2/83.85 and 888.55/660.6 vs reference 0) and `_root.width/height` (800/1006.15 vs 1039.45/1360.05), where the reference answers `node.bounds(BoundsMode::Script)` of a level clip whose display list is not built yet and folds the loaded levels' content into the stage bounds, while NSR keeps loaded levels in separate sessions rather than as stage children;
+Fix NSR using rabbitkiller.swf with the dual probe and the rng seed 123456 (`opcode-route1.txt` at debug-tmp/duel-audit/rabbitkiller, tag `op9`+; the route now pins NSR with `NSR_AVM1_RNG_SEED=1`, the reference worker has no seed knob so its `[compare mid` leg still drifts by tens of keys). first_div stays 15. The shared scalar diffs at `compare before` are down to 19 in three classes: (a) loaded-level playheads `_level10.currentFrame` nsr=43 vs reference=4 plus `_root.schild`/`_root.schild#2` `currentFrame` 35 vs 6 with `playing` 0 vs 1, following the reference's per-clip execution list (`../RuffleTrace/core/src/avm1/runtime.rs:512-547` `clip_exec_list` link/unlink); (b) the placed-clip playhead class, now pinned structurally: rabbitkiller places `schild` (DefineSprite id 108, 12,032-byte body) at root depth 2 on root frame 1 and parks the root at frame 8 with an authored Stop (`activation.rs:2131 action_stop` -> `display_object/movie_clip.rs:3415 stop()` = `set_playing(false)` for the TARGET clip only), yet the reference answers `_root.schild.currentFrame=6, playing=1` where NSR answers 35 and `playing=0`, so the reference freezes placed timeline clips when the ROOT stops advancing while NSR advances them on their own clock; the smallest probe that reproduces this (a root Stop next to a placed sprite, `stop-parks-placed-clip-demo.swf`) still agrees on both engines (root and `body#1` frozen at 1), so the discriminator is rabbitkiller's re-placement/preload interaction, not a bare Stop, and flipping NSR's documented rule at `src/session_playhead.cpp:675` ("a stopped root freezes only its own playhead") is gated on a passing reference-side repro because the Leo56 keepers (cf27 etc.) rely on placed clips advancing while the root is stopped; (b) bounds folds `_level2`/`_level3` `width/height` (nsr 50.2/83.85 and 888.55/660.6 vs reference 0) and `_root.width/height` (800/1006.15 vs 1039.45/1360.05), where the reference answers `node.bounds(BoundsMode::Script)` of a level clip whose display list is not built yet and folds the loaded levels' content into the stage bounds, while NSR keeps loaded levels in separate sessions rather than as stage children;
 while NSR keeps loaded levels in separate sessions rather than as stage children, and note that the
 reference's level-10 playhead value itself is a preload artifact: `movie_clip.rs:1356 determine_next_frame`
 caps a clip's playhead at its preload frontier and `player.rs:2000`/`2014` run
@@ -94,24 +94,6 @@ the reference's 4 (`duel-op17.probe.txt`, was 42/`duel-op15` and 88 with the unb
 runtime 2,135, CTest 4/4. The residual 2 vs 4 is the level's instantiation frame (NSR resolves
 `wind_snd.swf` on the first host frame, the reference only after its chunked preload,
 `core/src/display_object/movie_clip.rs:479 preload` under `core/src/limits.rs:21 ExecutionLimit`).
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 Landed: publish-time Number() for AVM1 root script variables (2026-12-07, `src/session.cpp:1640 Session::debugScalarState` + fixture `avm1-root-string-store-sw4-demo.swf`): rabbitkiller pushes variable names and TEXT values with type-0 CSTRINGs (`lowerpush ver=4 payload=00-31-00 ops=str="1"`, `debug-tmp/duel-audit/rabbitkiller/nsr-op73.worker.log` line 30) and stores them with `0x1d` Set, and NSR stores the text faithfully; the reference publishes AVM1 Number() of the stored value. Proven by the fixture (SWF4, rabbitkiller framing, two stores): `[ruffle] avm1.root.answer got 42.0` and `[ruffle] avm1.root.movieInfo got 0.0` for the text "42" and "studio adhoc", pinned in `tests/fixtures/avm1-root-string-store-sw4-demo.assertions.json` (42.0, 0.0, currentFrame 1.0). The coercion only applies to root names present in `avm1Globals` (script stores), so `_name`/`_url`/`_listeners` publish unchanged, and a non-finite `avmNumber` publishes 0.0. Verified: `fixture_tests: 50 fixtures x 2 engines, 0 failures`, `runtime-tests done 2139 assertions passed`, `100% tests passed, 0 tests failed out of 4`, duel `duel-op74.probe.txt` line 46/:133 shared-diff 15 to **11** before / 81 mid, with `avm1.root.level2`, `avm1.root.level3`, `avm1.root.movieAboutInfo` and `avm1.root.movieCopyrightInfo` gone from the key list.
 Remaining classes (11 keys): `_root.schild`/`#2` playhead and `playing` under the authored halt (6 keys, gate at `src/session_playhead.cpp:669-672`), `_root.width`/`height` (2 keys, 800/1006.15 vs 1039.45/1360.05), `_level10.currentFrame` 2 vs 4.0 (registration/crediting, see the entries above).
@@ -462,3 +444,16 @@ Notes
 - Container `QT_QPA_PLATFORM=offscreen` for build/test/run. The `audio-backend` test needs host audio; rerun it on the host when the sandbox denies PulseAudio rather than reporting a pass.
 - Store debug logs, screenshots, scans and other diagnostics under `debug-tmp/` and clear them when no longer needed, preserving `.gitkeep`.
 - Keep the live-gate rule: probe screenshots are not live evidence; AE diffs need `-fuzz` on same-state frames.
+
+- Rabbitkiller playfield, level clocks (landed): loaded level clips park at their authored
+  last frame instead of wrapping (`src/session_playhead.cpp`, before crediting the level
+  sessions). Seed-123456 route: `duel-opC1.probe.txt` answers `nsr.lvl2cf=1`/`nsr.lvl3cf=1`
+  against `ruffle.lvl2cf=1.0`/`ruffle.lvl3cf=1.0` (87/88 before the clamp), and `lvl10cf`
+  88 -> 2 against the reference's 4. Crediting levels during an authored root Stop was tried
+  (`opB1`) and regressed `_level10` to 88, so the halt gate stays closed. Green checks:
+  `fixture_tests: 51 fixtures x 2 engines, 0 failures`, `runtime-tests` 2139 assertions,
+  `ctest` 100% (4/4); the g1 shot is still 234,547 px from `ruffle-opC1-g1.frame.png`.
+  Next rung: honour the Stop authored inside the LOADED LEVEL's own timeline - `lvl10-shape.probe.txt`
+  (`duel-opE5.probe.txt`) shows NSR `totalFrames=108 framesLoaded=108 playing=1 currentFrame=2`
+  against the reference's 4 with the same shape, and `_level10` cycling into its 108-frame
+  range is what draws the end-game panel rows over the playfield.

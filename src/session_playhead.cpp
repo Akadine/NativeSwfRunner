@@ -100,6 +100,12 @@ void Session::drainReplayQueue() {
         input.push_back(std::move(event));
     }
 }
+/** Credit whole player frames: preset the accumulator and let the shared loop below consume it. */
+void Session::advanceFrames(uint64_t frames) {
+    fractional = double(frames);
+    advance(0.);
+}
+
 void Session::advance(double seconds) {
     if (!movie)
         return;
@@ -802,14 +808,38 @@ void Session::advance(double seconds) {
         // does not also run it; skip one host advance per load.
         if (it->advanceSkip > 0) {
             --it->advanceSkip;
+            it->lastHostSequence = simulationFrameSequence;
             continue;
         }
-        it->session->advance(it->session->movie && it->session->movie->swf.fps > 0
-                                  // Exact frame counts lose the session's fractional accumulator
-                                  // (0.0333 s per call truncates to 0 frames every other call), so
-                                  // nudge by a sub-frame epsilon to land whole player frames.
-                                  ? double(executedFrames) / double(it->session->movie->swf.fps) + 0.0001
-                                  : seconds);
+        // A loaded level parks at its authored last frame like any movie clip. The extended
+        // stack gate (`level-empty-first-frame-demo.swf`, five looping host frames against a
+        // three-frame level) pins the reference at `avm1.clip._level2.currentFrame` 3 after
+        // twenty host frames AND after forty-four, while a cycling level answered 2 - so the
+        // playhead stops at its last frame (`docs/swf-spec-19.txt:1157-1163` `Play frame: ...
+        // stays on the last frame`, `../RuffleTrace/core/src/display_object/movie_clip.rs:1385
+        // NextFrame::Same` calling stop), which is what keeps rabbitkiller's `_level2`/`_level3`
+        // off the end-game panel rows its 87/88 clocks were drawing.
+        // Credit only the host player frames this clip has not already run, as WHOLE frames.
+        const auto credit = it->lastHostSequence < simulationFrameSequence
+                                ? std::min<uint64_t>(executedFrames,
+                                                    simulationFrameSequence - it->lastHostSequence)
+                                : 0;
+        it->lastHostSequence = simulationFrameSequence;
+        if (credit == 0)
+            continue;
+        const auto levelFrames = it->session->movie
+                                    ? it->session->movie->timeline.frames.size()
+                                    : size_t(0);
+        if (levelFrames > 0 && it->session->tick + 1 >= levelFrames) {
+            it->session->paused = true;
+            it->session->pauseReason = PauseReason::Game;
+            if (it->levelObject) {
+                it->levelObject->set("playing", false);
+                it->levelObject->set("currentFrame", double(levelFrames));
+            }
+            continue;
+        }
+        it->session->advanceFrames(credit);
         if (it->levelObject) {
             const auto loadedFrames = it->session->movie
                                           ? double(it->session->movie->timeline.frames.size())

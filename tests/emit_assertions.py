@@ -8,6 +8,52 @@ root = pathlib.Path('/home/Spidey1980/GithubProjects/NativeSwfRunner')
 fixtures = root / 'tests/fixtures'
 
 EXPECT = {
+    # Placed-clip clock under a one-frame-per-tick host: rabbitkiller's halted root answers
+    # `avm1.clip._root.schild.currentFrame` with its own timeline continuing, and this gate
+    # pins the small SWF analogue. Values are the reference worker's own answers on the
+    # well-formed fixture (make_fixtures.py emits `addDefineSprite(108, 2, ...)` with two
+    # ShowFrames, three root frames and a three-byte WaitForFrame record 0x37 0 0; a 1-byte
+    # payload is malformed and NSR flags it `unsupported`, freezing the playhead at load).
+    'root-sprite-stop-halt-demo.swf': [
+        (1, [
+            ('=', 'avm1.clip._root.currentFrame', 2),
+            ('=', 'avm1.clip._root.schild#2.currentFrame', 2),
+            ('bool', 'avm1.clip._root.schild#2.playing', True),
+            ('=', 'avm1.clip._root.schild#2.width', 40),
+            ('=', 'avm1.clip._root.width', 40),
+        ]),
+        (1, [
+            ('=', 'avm1.clip._root.currentFrame', 3),
+            ('=', 'avm1.clip._root.schild#2.currentFrame', 1),
+            ('bool', 'avm1.clip._root.schild#2.playing', True),
+            ('=', 'avm1.clip._root.schild#2.width', 40),
+            ('=', 'avm1.clip._root.width', 40),
+        ]),
+    ],
+    # Loaded-level cycle: a level clip loaded by `getURL(file, "_level2")` is a clip in the host's
+    # clip_exec_list and CYCLES with the looping host (`../RuffleTrace/core/src/avm1/runtime.rs:510
+    # walks the list per processed player frame), so it answers its own last frame once the host
+    # has only run that many frames and wraps afterwards - the values below are the reference
+    # worker's own answers on the extended host (five host frames against a three-frame level).
+    'level-empty-first-frame-demo.swf': [
+        (3, [
+            ('=', 'avm1.clip._root.currentFrame', 4),
+            ('=', 'avm1.clip._level2.currentFrame', 3),
+            ('=', 'avm1.clip._level2.width', 40),
+        ]),
+        (20, [
+            ('=', 'avm1.clip._root.currentFrame', 4),
+            ('=', 'avm1.clip._level2.currentFrame', 3),
+            ('=', 'avm1.clip._level2.width', 40),
+        ]),
+        # A cycling level would answer 1 at this stage; the reference stays parked at 3, so the
+        # stage keeps the park rule exercised rather than merely untested.
+        (24, [
+            ('=', 'avm1.clip._root.currentFrame', 4),
+            ('=', 'avm1.clip._level2.currentFrame', 3),
+            ('=', 'avm1.clip._level2.width', 40),
+        ]),
+    ],
     'avm1-gradient-fill-color-transform-swf4-demo.swf': [
         (0, [
             ('=', 'avm1.shape.1.fillCount', 1),
