@@ -545,3 +545,25 @@ Notes
   `NSR_LOG_LEVEL=debug` and read the `session.playhead`/`avm1.clip` records for the level's
   per-call `executedFrames` and `lastHostSequence`, since the halt path at
   `src/session_playhead.cpp:662` already counts frames while the root's Stop is active.
+
+## Child placement surface readout at the goto target (shared keys, both engines)
+  Added `childCount` (children ON the display list) and `childAt0`...`childAt15` (each one's
+  character id in render order) to the flat debug scalar surface on both sides: our session
+  surface under `avm1.clip._root.`/`avm1.clip._levelN.` (`a3b9f66`, written as scalars, NOT
+  properties - stamping them on the root broke the pinned ActionEnumerate rule at 717 assertions)
+  and the reference's debug worker `../RuffleTrace/core/examples/avm1_debug_worker.rs` `emit_clips`
+  (rebuilt with `cargo build -p ruffle_core --example avm1_debug_worker`). Polling the same keys on
+  both engines at the goto target 7 of `level-empty-first-frame-demo.swf` (`duel-c29.probe.txt`):
+    ruffle: width 290.0  childCount 2.0  childAt0 1.0  childAt1 2.0
+    nsr   : width 40     childCount 1    childAt0 1
+  So the level's frame-5 square (character id 2) is genuinely absent from our display list: the
+  forward `ActionGotoFrame` (0x81, `docs/avm1-action-catalog.json:1281`) fold is the missing rule,
+  per `../RuffleTrace core/src/display_object/movie_clip.rs:1659-1764` (run_goto accumulates the
+  crossed frames' PlaceObject/RemoveObject commands in `goto_commands`) and `:1795-1844` (applies
+  them once to the existing children). Separate `Session::refreshBoundTimeline(step, false)` binds
+  for the intermediate frames were tried both before and after the playhead jump and measured NO
+  change, so the fold must happen inside ONE refresh that carries the placement state across the
+  crossed frames - the next place to change is refreshBoundTimeline's frame-tag application.
+  Side effect noted: the new keys also appear as `advisory ...childCount=0` lines in the rabbitkiller
+  duel diff (`duel-oq1.probe.txt`); the fixture gate is unaffected (`fixture_tests: 51 fixtures x 2
+  engines, 1 failures`, still only `avm1.clip._level3.width` 40 against 290).
