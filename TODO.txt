@@ -108,6 +108,25 @@ runtime 2,135, CTest 4/4. The residual 2 vs 4 is the level's instantiation frame
 
 
 
+
+Publish-time root coercion (2026-12-07, REVERTED, improves the duel but is NOT the reference rule):
+rabbitkiller's AVM1 really stores text (`/tmp/opencode/find_names.py` over `/tmp/opencode/rabbitkiller.swf`
+offset 0x2afbd shows \x96 type-0 "level2" then \x96 type-0 "1" then \x1c \x0e \x12 \x9d, and 0x2c/0xb6
+push the credits strings before \x1d SetVar). Publishing root-scope values whose names are in
+`avm1Globals` through AVM1 Number() semantics (`src/session.cpp:1640 Session::debugScalarState`,
+`avmNumber(*text)` with a non-finite-to-0 fallback) took the four type keys off the duel:
+`duel-op63.probe.txt` line 46/:135 → shared-diff 15→11 before, 83 mid, with
+`avm1.root.level2/level3` and `movieAboutInfo/movieCopyrightInfo` gone from the key list.
+It is not the reference's rule: a hand-built fixture (`avm1-root-string-store-sw5-demo.swf`, a
+`_level0:level2 = "1"`-style store of the text "42" and the text "studio adhoc") answers
+`avm1.root.answer` **0.0 on the reference**, so the reference publishes a bare string root variable as
+0.0 rather than Number("42") = 42, and NSR published those keys as missing there; with the change the
+sweep went red (`fixture_tests: 50 fixtures x 2 engines, 3 failures`). The reference's `1.0` for
+`_level0:level2` therefore comes from the STORE/ARITHMETIC path (the `\x1c \x0e \x12 \x9d` ops after
+the push), not from publish coercion. Reverted with `git checkout -q HEAD -- src/session.cpp
+tests/make_fixtures.py` and the fixture/assertions deleted; baseline re-verified (49 fixtures x 2
+engines 0 failures, `runtime-tests done 2137 assertions passed`, `100% tests passed, 0 tests failed
+out of 4`, `duel-op65.probe.txt` shared-diff 15 before / 96 mid).
 Loaded-level clock model experiments (2026-12-07, all reverted, corpus green at baseline): with the
 `if (paused || executedFrames == 0) continue;` halt gate dropped at `src/session_playhead.cpp:799`,
 three candidate crediting models were measured against rabbitkiller (`avm1.clip._level10.currentFrame`
