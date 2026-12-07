@@ -4783,6 +4783,20 @@ empty_level_stack_root = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 
                           doAction(empty_level_stack_actions) + tag(1))
 (out/'level-empty-first-frame-demo.swf').write_bytes(
     swf(movie(empty_level_stack_root, frames=2)))
+# Gate for the placed-clip clock under an authored root Stop: rabbitkiller's halted root answers
+# `avm1.clip._root.schild.currentFrame` 6 with `playing` 1 and folds the placed clip's later
+# frames into `_root.width`/`height`, while NSR parks the placed clip at the halt.
+root_sprite_stop_sprite = swf_builder.addDefineSprite(108, 3,
+    swf_builder.addPlaceObject2(depth=1, character_id=1, transform=matrix(0, 0)) +
+    swf_builder.addShowFrame() +
+    swf_builder.addPlaceObject2(depth=1, character_id=2, transform=matrix(0, 0)) +
+    swf_builder.addShowFrame() + swf_builder.addEnd())
+root_sprite_stop_tags = (tag(32, square(red=240, shape_id=1)) + tag(32, square(blue=235, shape_id=2)) +
+                         root_sprite_stop_sprite +
+                         swf_builder.addPlaceObject2(depth=2, character_id=108, name=b'schild') +
+                         tag(1) + tag(1) + swf_builder.addDoAction(bytes([0x37])) + tag(1))
+(out/'root-sprite-stop-halt-demo.swf').write_bytes(
+    swf(movie(root_sprite_stop_tags, frames=5), version=4))
 # A MovieClip press starts an unconstrained drag using an empty target path
 # (the executing clip), and release ends it. Moving after release must leave
 # the display object at its final dragged position.

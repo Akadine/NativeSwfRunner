@@ -101,6 +101,25 @@ runtime 2,135, CTest 4/4. The residual 2 vs 4 is the level's instantiation frame
 
 
 
+
+Placed-clip stop gate (2026-12-07, GATE BUILT, decision pending): `root-sprite-stop-halt-demo.swf`
+built by `tests/make_fixtures.py:4937` - a root whose frame-2 `Stop()` (`swf_builder.addDoAction(0x37)`)
+sits next to a placed 3-frame `DefineSprite` (character 108, instance name `schild` via
+`swf_builder.addPlaceObject2(depth=2, character_id=108, name=b'schild')`). The keeper's
+`root-sprite-stop-halt-demo.assertions.json` pins, on BOTH engines at the dump right after the
+halt and 3 player frames later, the reference-passing set
+`avm1.clip._root.schild.currentFrame` 1 then 2, `playing` 1, `schild`/`_root` bounds 40 -
+verified: the reference passes all twelve pins and NSR fails exactly one,
+`root-sprite-stop-halt-demo.swf [nsr] avm1.clip._root.schild.currentFrame: ... got 1 expected 2`
+(NSR parks the placed clip with the root). RabbitKiller wants the OPPOSITE parking: its halted
+root at frame 8 leaves `_root.schild`/`#2` at 6 with `playing` true and folds their later
+frames into `_root.width`/`height` (`duel-op23.probe.txt` lines 47-57). The corpus already
+pins the current rule with `stop-parks-placed-clip-demo.swf` and
+`avm1-stopped-root-child-clock-demo.swf` (`tests/fixtures` + their assertions), so adopting the
+reference behaviour is a shared-rule flip that re-pins those two keepers. The generated keeper is
+kept OUT of `tests/fixtures` while the decision is open (`cp debug-tmp/gates/...` reproduces it);
+with it removed the sweep is green again (49 fixtures x 2 engines 0 failures, runtime 2,135,
+CTest 4/4).
 Typed tag-8 constant pool attempt (2026-12-07, REVERTED): parsing tag 8 with the SWF type marker
 (0 = 8-byte double, other markers = string) at the three pool readers -
 `lowerAvm1ConstantPool` (`src/movie_avm1_lower.cpp:116`), the inline 0x88 reader
