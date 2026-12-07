@@ -445,20 +445,29 @@ Notes
 - Store debug logs, screenshots, scans and other diagnostics under `debug-tmp/` and clear them when no longer needed, preserving `.gitkeep`.
 - Keep the live-gate rule: probe screenshots are not live evidence; AE diffs need `-fuzz` on same-state frames.
 
-- Rabbitkiller playfield, loaded-level clocks (landed, committed `Credit loaded level clocks by host player frames`):
-  a loaded level parks at its authored last frame (`src/session_playhead.cpp` before crediting
-  the level sessions) and credits WHOLE host player frames it has not already run
-  (`Session::advanceFrames(credit)` with a per-level `lastHostSequence` in the `Avm1LoadedLevel`
-  struct, `src/session.h`), instead of translating elapsed seconds through the level's own fps.
-  Gate: `tests/make_fixtures.py` extends the existing `level-empty-first-frame-demo.swf` host to
-  FIVE looping frames against the three-frame `stack-empty-lvl2-demo.swf` level, and
-  `tests/emit_assertions.py` pins the reference's own answers - `avm1.clip._level2.currentFrame`
-  3 at 3/20/24 host frames with `avm1.clip._level2.width` 40 and `_root.currentFrame` 4, a stage
-  where a cycling level answered 1/2 (NSR without the park rule failed there, `3 failures`).
+- Rabbitkiller playfield, loaded-level clocks (two rules landed, committed `be9b28c`, `d1734e5`,
+  `03b00c0 Park loaded level clocks at their authored Stop`):
+  (1) a loaded level credits WHOLE host player frames it has not already run
+  (`Session::advanceFrames(credit)` plus a per-level `lastHostSequence` in `Avm1LoadedLevel`),
+  replacing the elapsed-seconds -> level-fps translation that answered 88/108 inside the level's
+  own 108-frame range; (2) the level clock parks at an AVM1 `Stop` (0x07) inside the LEVEL's own
+  timeline (`docs/avm1-action-catalog.json:1313` `Stop`) and its display list is rebuilt AT the
+  parked frame, so a later frame's placements stop folding into it.
+  Gate (extended an existing fixture, per AGENTS/CLAUDE): `stack-empty-lvl2-demo.swf` gained a
+  DoAction Stop on its frame 2 (four declared frames) and `level-empty-first-frame-demo.swf`'s
+  host loops five frames; `tests/emit_assertions.py` pins the reference's own answers
+  `avm1.clip._level2.currentFrame` 2, `avm1.clip._level2.playing` false and
+  `avm1.clip._level2.width` 0 at 3/20/24 host frames (NSR answered 1/40 before the rule, which
+  is what reported `3 failures`).
   Checks: `fixture_tests: 51 fixtures x 2 engines, 0 failures`, `runtime-tests` 2143 assertions,
-  `ctest` 100% (4/4). Note `debug-tmp/json/worker.json` gets deleted between sessions: without it
-  the ruffle leg CRASHES `[Errno 2] ... worker.json` and the sweep reports 51 false failures.
-  Still open on rabbitkiller: `duel-opL1.probe.txt` answers `nsr.lvl10cf=2` (total/loaded 108,
-  playing 1) against `ruffle.lvl10cf=4.0`, so the panel level's CREDIT COUNT is short by two host
-  frames (not its stop rule), and `nsr-opC1-g1.frame` is still 234,547 px from
-  `ruffle-opC1-g1.frame.png` - the playfield mix is not resolved yet.
+  `ctest` 100% (4/4). Harness note: `debug-tmp/json/worker.json` gets deleted between sessions;
+  without it the ruffle leg CRASHES `[Errno 2] ... worker.json` and the sweep falsely reports 51
+  failures.
+  Still open (playfield NOT fixed): `duel-opN1.probe.txt` answers `nsr.lvl10cf=2` with
+  `total=108 loaded=108 playing=1` against `ruffle.lvl10cf=4.0` (108.0/108.0/1.0), and
+  `nsr-opC1-g1.frame` is still 234,547 px of 428,000 from `ruffle-opC1-g1.frame.png` (no new shot
+  taken because the panel clock is unchanged). Next rung: find why the panel level only credits
+  two host frames - re-run `debug-tmp/duel-audit/rabbitkiller/lvl10-shape.probe.txt` with
+  `NSR_LOG_LEVEL=debug` and read the `session.playhead`/`avm1.clip` records for the level's
+  per-call `executedFrames` and `lastHostSequence`, since the halt path at
+  `src/session_playhead.cpp:662` already counts frames while the root's Stop is active.
