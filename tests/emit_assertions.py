@@ -38,20 +38,23 @@ EXPECT = {
     'level-empty-first-frame-demo.swf': [
         (3, [
             ('=', 'avm1.clip._root.currentFrame', 4),
-            ('=', 'avm1.clip._level2.currentFrame', 3),
-            ('=', 'avm1.clip._level2.width', 40),
+            ('=', 'avm1.clip._level2.currentFrame', 2),
+            ('bool', 'avm1.clip._level2.playing', False),
+            ('=', 'avm1.clip._level2.width', 0),
         ]),
         (20, [
             ('=', 'avm1.clip._root.currentFrame', 4),
-            ('=', 'avm1.clip._level2.currentFrame', 3),
-            ('=', 'avm1.clip._level2.width', 40),
+            ('=', 'avm1.clip._level2.currentFrame', 2),
+            ('bool', 'avm1.clip._level2.playing', False),
+            ('=', 'avm1.clip._level2.width', 0),
         ]),
         # A cycling level would answer 1 at this stage; the reference stays parked at 3, so the
         # stage keeps the park rule exercised rather than merely untested.
         (24, [
             ('=', 'avm1.clip._root.currentFrame', 4),
-            ('=', 'avm1.clip._level2.currentFrame', 3),
-            ('=', 'avm1.clip._level2.width', 40),
+            ('=', 'avm1.clip._level2.currentFrame', 2),
+            ('bool', 'avm1.clip._level2.playing', False),
+            ('=', 'avm1.clip._level2.width', 0),
         ]),
     ],
     'avm1-gradient-fill-color-transform-swf4-demo.swf': [

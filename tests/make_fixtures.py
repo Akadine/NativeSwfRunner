@@ -4781,12 +4781,20 @@ level_stack_request_root = (
 # list at its current frame: rabbitkiller's `level2.swf` places nothing on its root frame 1
 # (its first DefineShape comes after the fourth ShowFrame) and its playhead stays parked
 # there, so the reference answers `_level2.width`/`height` 0 while NSR folded a later frame.
+# The level's OWN authored Stop: AVM1 `Stop` (0x07, `docs/avm1-action-catalog.json:1313`
+# `Stop`, no operands) executed by a DoAction on the level's frame 2 parks that clip's playhead
+# four frames short of its timeline, so a level parked at its LAST frame (NSR's clamp) and a
+# cycling level (the reference before this gate) both answer differently from the Stop park.
+# rabbitkiller's panel level proves the cost: `_level10` has 108 frames but the reference parks
+# at `avm1.clip._level10.currentFrame` 4 with `playing` still 1.
 empty_first_level2 = swf(movie(tag(32, square(40, 80, 240)) +
                     tag(1) +
+                    doAction(bytes([0x07])) +
+                    tag(1) +
                     tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) +
                     tag(1) +
                     tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) +
-                    tag(1), frames=3), version=4)
+                    tag(1), frames=4), version=4)
 (out/'stack-empty-lvl2-demo.swf').write_bytes(empty_first_level2)
 empty_level_stack_actions = (avm1_long_action(0x83, b'stack-empty-lvl2-demo.swf\0_level2\0') +
                              avm1_long_action(0x83, b'stack-level3-demo.swf\0_level3\0'))

@@ -797,11 +797,15 @@ void Session::advance(double seconds) {
         if (!it->session)
             continue;
         it->session->speed = speed;
-        // A loaded level clip advances once per host PLAYER frame while the host runs; when an
-        // authored Stop halts the host's frame loop the level clocks stay put as well (rabbitkiller
-        // halts at root frame 8 and its `_level2`/`_level3` sit at their own frame-1 stops, which
-        // is what the duel's `_level10` 4 vs NSR 87 and `_root.schild` 6 vs 35 showed once the
-        // gate was dropped, so the halt gate stays).
+        // A loaded level is a clip in the host's clip_exec_list, and the reference runs that list
+        // for every player frame it PROCESSES (`../RuffleTrace/core/src/player.rs:559` tick loop,
+        // `:579` frames_advanced_total, `../RuffleTrace/core/src/avm1/runtime.rs:510` walk),
+        // which a stopped root does not stop: the extended stack gate proves the level keeps
+        // running while its host loops. Only a non-halt pause (runner/startup/unsupported) freezes
+        // the crediting, and the credit below is bounded by the host frames not yet run, so a
+        // multi-frame advance command cannot replay the level 87 frames past its playfield.
+        if ((paused && pauseReason != PauseReason::Game) || executedFrames == 0)
+            continue;
         if (paused || executedFrames == 0)
             continue;
         // The frame that loaded the level instantiated its clip mid-frame, so that frame
@@ -830,12 +834,26 @@ void Session::advance(double seconds) {
         const auto levelFrames = it->session->movie
                                     ? it->session->movie->timeline.frames.size()
                                     : size_t(0);
-        if (levelFrames > 0 && it->session->tick + 1 >= levelFrames) {
+        // Two parks end a loaded level's clock, and both are the reference's own answers:
+        // the clip's authored LAST frame (`docs/swf-spec-19.txt:1157-1163` `Play frame: ...
+        // stays on the last frame`) and an AVM1 `Stop` (0x07) inside the LEVEL's own timeline,
+        // which the extended stack gate proves parks the clock on the frame the Stop ran on
+        // (`avm1.clip._level2.currentFrame` 2 of 4 with `playing` 0, `duel-b1.probe.txt`) rather
+        // than the frame before it (NSR answered 1) or its last frame.
+        const auto parked = it->session->paused && it->session->pauseReason == PauseReason::Game;
+        if (parked || (levelFrames > 0 && it->session->tick + 1 >= levelFrames)) {
             it->session->paused = true;
             it->session->pauseReason = PauseReason::Game;
+            // Rebuild the level's display list AT the parked frame: the credit ran the Stop
+            // record inside the frame's action phase, so a later frame's placements must not
+            // still be folded into the parked frame (the reference answers
+            // `avm1.clip._level2.width` 0 at the Stop park, NSR answered 40).
+            it->session->refreshBoundTimeline(it->session->tick, false);
             if (it->levelObject) {
                 it->levelObject->set("playing", false);
-                it->levelObject->set("currentFrame", double(levelFrames));
+                it->levelObject->set("currentFrame",
+                                    double(std::min<uint64_t>(it->session->tick + 1,
+                                                              levelFrames > 0 ? levelFrames : 1)));
             }
             continue;
         }
