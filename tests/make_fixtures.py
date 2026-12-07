@@ -1268,6 +1268,18 @@ def avm1_string_coercion_actions(version):
 for version in (4, 5, 7):
     (out/f'avm1-string-coercion-swf{version}-demo.swf').write_bytes(
         swf(movie(doAction(avm1_string_coercion_actions(version)) + tag(1)), version=version))
+# rabbitkiller (SWF4) pushes the variable name and the TEXT value as type-0 CSTRINGs and stores
+# them with the 0x1d Set action (lowerpush ver=4 payload=00-31-00 ops=str="1" at
+# debug-tmp/duel-audit/rabbitkiller/nsr-op73.worker.log line 30, stored as write=_level0/:level2
+# value=1 in nsr-op71.worker.log line 60). Repeat the same spelling for a bare root name so the
+# reference's published type decides whether the coercion belongs at publish time.
+root_string_store_actions = (
+    avm1_long_action(0x96, b'\x00answer\x00') +
+    avm1_long_action(0x96, b'\x0042\x00') + bytes([0x1d]) +
+    avm1_long_action(0x96, b'\x00movieInfo\x00') +
+    avm1_long_action(0x96, b'\x00studio adhoc\x00') + bytes([0x1d]))
+(out/'avm1-root-string-store-sw4-demo.swf').write_bytes(
+    swf(movie(doAction(root_string_store_actions) + tag(1)), version=4))
 
 avm1_delete2_actions = (
     avm1_push_string('deleteTarget') + avm1_push_s32(9) + bytes([0x1d]) +

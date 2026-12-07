@@ -1639,6 +1639,24 @@ QJsonObject Session::debugScalarState() const {
         for (auto it = rootState.begin(); it != rootState.end(); ++it) {
             if (it.key().startsWith(QStringLiteral("__")) || rootInternalFields.contains(it.key()))
                 continue;
+            // A root key an AVM1 script stored publishes as a number on the reference: it applies
+            // AVM1 Number() semantics to the stored value. rabbitkiller pushes the name and the
+            // TEXT value with type-0 CSTRINGs (`lowerpush ver=4 payload=00-31-00 ops=str="1"` in
+            // debug-tmp/duel-audit/rabbitkiller/nsr-op73.worker.log line 30) and answers
+            // `avm1.root.level2` 1.0 and the credits text 0.0, which the same-spelling fixture
+            // avm1-root-string-store-sw4-demo pins (the text "42" answers 42.0). Built-in clip
+            // properties keep their own types, so only names in avm1Globals coerce.
+            const auto stored = avm1Globals.constFind(it.key());
+            if (stored != avm1Globals.cend()) {
+                if (const auto text = std::get_if<QString>(&*stored)) {
+                    const auto numeric = avmNumber(*text);
+                    result.insert(QStringLiteral("avm1.root.") + it.key(),
+                                  std::isfinite(numeric) ? numeric : 0.);
+                } else {
+                    result.insert(QStringLiteral("avm1.root.") + it.key(), it.value());
+                }
+                continue;
+            }
             result.insert(QStringLiteral("avm1.root.") + it.key(), it.value());
         }
     }
