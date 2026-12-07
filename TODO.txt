@@ -109,6 +109,28 @@ runtime 2,135, CTest 4/4. The residual 2 vs 4 is the level's instantiation frame
 
 
 
+
+Store-site trace for the four type keys (2026-12-07, log-only then reverted): the value-op trace
+added to the comparison dispatch block (`src/session_avm1_actions.cpp:2190`,
+`NSR_TRACE_VALUE_OPS`) printed ZERO lines in the rabbitkiller window, so `Equals` (0x0e) and
+`Not` (0x12) never ran there and the numeric-`Equals` theory is wrong. The store trace uses the
+existing `NSR_TRACE_VAR=<comma-separated names>` filter (`src/session_avm1_actions.cpp:243-245`)
+and prints kind-less `value=`, but the site is now pinned: `debug-tmp/duel-audit/rabbitkiller/nsr-op68.worker.log`
+line 60 `[avm1.var] offset=32 write=_level0/:level2 value=1 in=_root` (right before line 62
+`loaded local level 2 URL=level2.swf`), with `offset=349 write=level2 value=0 in=_root` earlier and
+`offset=11 read=level2 value=1 in=_root` after, and the same `offset=32` store repeated inside the
+`_level2` level session (lines 107/113/159). The reference answers `avm1.root.level2` 1.0 where
+NSR answers the text "1", and the hand-built bare-name fixture
+(`avm1-root-string-store-sw5-demo`, reverted) proved the reference publishes a bare string root
+variable as 0.0, so the coercion belongs to the path-qualified `_level0/:name` store branch
+(`legacyPathVariable` at `src/session_avm1_actions.cpp:856-860`), not to publish and not to `Equals`.
+A second fixture attempt encoding the SWF4 `_level0/:pinned = "42"` store
+(`avm1-root-path-store-sw4-demo.swf`) stored on NEITHER engine (both report the key missing), so the
+SWF4 `0x96` Push payload framing in `tests/make_fixtures.py` needs the count field rabbitkiller
+actually uses before the rule can be pinned; that fixture was deleted and the generator reverted
+(`git checkout -q HEAD -- src/session_avm1_actions.cpp tests/make_fixtures.py`), baseline re-verified
+(49 fixtures x 2 engines 0 failures, `runtime-tests done 2137 assertions passed`, CTest 4/4,
+`duel-op69.probe.txt` shared-diff 15 before / 91 mid).
 Publish-time root coercion (2026-12-07, REVERTED, improves the duel but is NOT the reference rule):
 rabbitkiller's AVM1 really stores text (`/tmp/opencode/find_names.py` over `/tmp/opencode/rabbitkiller.swf`
 offset 0x2afbd shows \x96 type-0 "level2" then \x96 type-0 "1" then \x1c \x0e \x12 \x9d, and 0x2c/0xb6
