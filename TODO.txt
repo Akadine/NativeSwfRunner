@@ -105,6 +105,26 @@ runtime 2,135, CTest 4/4. The residual 2 vs 4 is the level's instantiation frame
 
 
 
+
+Loaded-level clock models, second round (2026-12-07, REVERTED, still not closer): the call-site log
+with `NSR_TRACE_LOADED_LEVELS` shows the arguments are not the problem - the host hands
+`hostSeconds=0.040000 gameSeconds=0.040000 hostExecuted=1 computed=0.040000/0.083333` per call
+(`duel-audit/rabbitkiller/nsr-op43.worker.log`), so the seconds reaching the level session are real.
+An `after` log (`duel-audit/rabbitkiller/nsr-op47.worker.log`) shows the 12 fps session
+accumulating with a working carry (`after fps=12.000000 clock=0 fractional=0.480000 paused=0`,
+then `fractional=0.960000`, then `clock=1 fractional=0.440000`), but only THREE host calls credit the
+level before the loop stops seeing it (`if (paused || executedFrames == 0) continue;`,
+`src/session_playhead.cpp:799`) - the halt at root frame 8 stops the loop, and the level only ever
+saw 3 of those 8 host frames, so an elapsed-time call reached clock 1 and a host-frame-ratio call
+(`targetFrames = credited * levelFps / hostFps` with a new `Avm1LoadedLevel::hostFramesCredited`,
+`src/session.h:237`, duels op44/op46/op48) also answered `avm1.clip._level10.currentFrame` 0 in
+`nsr-op44/-op47/-op48-state.before.json`. The reference answers 4.0 for eight host frames at 12/25
+(`8 * 12/25 = 3.84`), which means the reference credits the level on every pre-halt host frame while
+NSR's loaded-level loop only sees three - the crediting loop, not the unit conversion, is the gap.
+All attempts reverted with `git checkout -q HEAD -- src/session.h src/session_playhead.cpp` and the
+route's `[env]` line restored; baseline re-verified (`duel-op49.probe.txt` line 40/45
+`nsr.lvl10cf=2` vs `ruffle.lvl10cf=4.0`, sweep 49 fixtures x 2 engines 0 failures after restoring
+`debug-tmp/json/worker.json` as `{}`, runtime 2,135, CTest 4/4).
 Loaded-level clock diagnostic (2026-12-07, log-only, reverted): a per-call log in the loaded-level
 advance loop (`src/session_playhead.cpp:807-815`, gated on `NSR_TRACE_LOADED_LEVELS`, added to the
 route's `[env]` nsr line because `probe_runner.py:399` builds the worker env from `route["env"]`)
