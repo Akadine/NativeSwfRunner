@@ -32,7 +32,15 @@
   the placement deltas of the frames it steps over - `../RuffleTrace core/src/display_object/movie_clip.rs:1644-1717`
   and `core/src/display_object/movie_clip.rs:1795-1844` aggregate them before applying the landing frame,
   which is why the reference answers `avm1.clip._level3.width` 290 (the level's frame 1 AND frame 5 squares).
-  Suspect harness rule worth re-pinning: the `tick` command's frame budget. Clamping the batch inside
+  Pinned now, and it shows the off-by-one is on the HOST clock, not a frame budget (`i-pong2`:
+  `debug-tmp/duel-audit/i-pong2/duel-b1.probe.txt` with SIX one-frame `tick` commands answers
+  `avm1.clip._root.currentFrame` 8 in NSR against the reference's 7.0 with `playing` 1 on both sides
+  (no Stop involved), so NSR is one PROCESSED frame ahead there while it is one behind on rabbitkiller's
+  levels - the batch budget is transparent at six frames, so no clamp is needed at that size and the
+  `Speed control does not affect timeline` rule in tests/runtime_tests.cpp is not the culprit.
+  Next rung: pin the host's clock rule - what `avm1.clip._root.currentFrame` means after N processed
+  player frames (the reference answers 7 for six one-frame commands, NSR 8) - then re-check the level
+  clocks against it; that ordering is what feeds the mask level's end-game rows over the playfield. Clamping the batch inside
   `Session::advance` broke the pinned `Speed control does not affect timeline` rule (runtime-tests bailed at
   577 assertions), while clamping it in the probe worker changed nothing measurable, so the reference's
   processed-frame budget per `tick = N dt=D` command is not established. The user reports i-pong2 runs
