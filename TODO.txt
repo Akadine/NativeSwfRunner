@@ -107,6 +107,27 @@ runtime 2,135, CTest 4/4. The residual 2 vs 4 is the level's instantiation frame
 
 
 
+
+Loaded-level clock model experiments (2026-12-07, all reverted, corpus green at baseline): with the
+`if (paused || executedFrames == 0) continue;` halt gate dropped at `src/session_playhead.cpp:799`,
+three candidate crediting models were measured against rabbitkiller (`avm1.clip._level10.currentFrame`
+reference 4.0, root halted at frame 8, `wind_snd.swf` 12 fps against the host's 25 fps) and the
+corpus (`level-empty-first-frame-demo.swf` pins the 25 fps level clip at 0,1,2,3 across ticks):
+`executedFrames / levelFps` (the shipped model) answers 2 and passes the sweep; `executedFrames /
+hostFps * speed` elapsed time answers 42 (credits the halted calls) and passes the sweep; the same
+amount with a `hostHaltedOnEntry` skip (`paused && pauseReason == PauseReason::Game` captured at
+`src/session_playhead.cpp:644`) answers 1 and passes the sweep; and the root-frame ratio
+`ceil(root currentFrame * levelFps / hostFps)` answers 4 exactly but fails four assertions
+(`level-empty-first-frame-demo.swf [nsr] avm1.clip._level2.currentFrame got 1 expected 2/3` plus the
+two `@1.width` presence checks, because a looping two-frame movie never lets the root frame count
+reach 3). The remaining structural difference is registration: NSR has the level in
+`avm1LoadedLevels` only from host frame 5 (log `duel-audit/rabbitkiller/nsr-op52.worker.log`), so it
+can credit at most frames 5-8, while the reference clocks the stage level from the movie start.
+Pre-seeding the level session's clock at load time would fix the count but runs the level's early
+scripts twice for the 25 fps levels whose own frame-1 Stop parks `_level2`/`_level3` at 1 in both
+engines. Reverted with `git checkout -q HEAD -- src/session_playhead.cpp src/session.h` plus the
+route's `[env]` line; baseline re-verified (`duel-op60.probe.txt` line 40/45 `nsr.lvl10cf=2` vs
+`ruffle.lvl10cf=4.0`, sweep 49 fixtures x 2 engines 0 failures, runtime 2,135, CTest 4/4).
 Loaded-level crediting explained (2026-12-07, DECISIVE, log-only then reverted): a per-host-call
 log before the loaded-level loop prints the host's own state (`host hostClock=… executed=… paused=…
 reason=… levels=…`). `debug-tmp/duel-audit/rabbitkiller/nsr-op52.worker.log` shows the map is EMPTY
