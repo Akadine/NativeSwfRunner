@@ -225,6 +225,12 @@ class Session {
         // action script seeks that level. Mirror that gate: composite only after the
         // host timeline navigated into the level at least once.
         bool navigated = false;
+        // The clip a level load instantiates joins the clip execution list mid-frame
+        // (`core/src/avm1/loader.rs:1791` -> `core/src/display_object/movie_clip.rs:2767 post_instantiation`),
+        // and `core/src/avm1/runtime.rs:512` already iterated a snapshot without it, so the
+        // loading frame does not run the level too: consume one host advance before its clock
+        // starts. rabbitkiller's `_level2`/`_level3` then sit at frame 1, as the reference reports.
+        int advanceSkip = 0;
     };
     struct TimelineParentCache {
         std::weak_ptr<AvmObject> parent;

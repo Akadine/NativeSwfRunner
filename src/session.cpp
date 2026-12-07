@@ -1291,8 +1291,13 @@ bool Session::loadAvm1Level(int level, const QString &url) {
     levelState.levelObject->set("_name", levelName);
     levelState.levelObject->set("url", sourcePath);
     levelState.levelObject->set("_url", sourcePath);
-    levelState.levelObject->set("currentFrame", 1.);
-    levelState.levelObject->set("_currentframe", 1.);
+    // A freshly loaded level clip sits at frame 0 until its first player frame runs it
+    // (`core/src/display_object/movie_clip.rs:1356 determine_next_frame` starts from 0 and the
+    // loading frame's clip_exec_list snapshot already passed it), so the debug surface answers
+    // 0 here rather than 1; the loading host frame must not advance it either.
+    levelState.levelObject->set("currentFrame", 0.);
+    levelState.levelObject->set("_currentframe", 0.);
+    levelState.advanceSkip = 1;
     levelState.levelObject->set("totalFrames", frames);
     levelState.levelObject->set("_totalframes", frames);
     levelState.levelObject->set("framesLoaded", frames);

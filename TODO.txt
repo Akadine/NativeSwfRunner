@@ -49,22 +49,29 @@ caps a clip's playhead at its preload frontier and `player.rs:2000`/`2014` run
 `run_frame` with `ExecutionLimit::with_max_ops_and_time(10000, frame_time)` (`core/src/limits.rs:21`),
 a wall-time budget, so `_level10.currentFrame` 4 vs 43 tracks the reference's decode speed rather than a
 durable rule (`wind_snd.swf` is a 108-frame 12fps sound level NSR advances on its own clock); (c) `avm1.root.movieAboutInfo`/`movieCopyrightInfo` answer rabbitkiller's authored text on NSR but are undefined (0) on the reference, and `avm1.root.level2`/`level3` answer 1 on both yet still register as shared diffs.
-Gate repro for the level bounds half of that class (built 2026-12-07, recorded rather than
-committed as a keeper because NSR HANGS on it): host = the known `level-stack-root-demo.swf`
-loader with the level file swapped for a 3-frame level whose FIRST frame is clear of content
-(`swf(movie(tag(1) + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1) +
-tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1), frames=3), version=4)`
-loaded by `avm1_long_action(0x83, b'NAME.swf\0_level2\0')`). The reference answers
-`avm1.clip._level2.width`/`height` 0 and `_level2.currentFrame` 0
+Gate for the level load frame and the level bounds half (built 2026-12-07, now the keeper
+`level-empty-first-frame-demo.swf`: the `level-stack-root-demo.swf` host loader with
+`stack-empty-lvl2-demo.swf`, a 3-frame level that defines a square but places nothing until
+its second frame, `swf(movie(tag(32, square(40, 80, 240)) + tag(1) + tag(26, bytes([6]) +
+u16(1) + u16(1) + matrix(2000, 2000)) + tag(1) + tag(26, bytes([6]) + u16(1) + u16(1) +
+matrix(2000, 2000)) + tag(1), frames=3), version=4)`): at the warm-up stage the reference
+answers `avm1.clip._level2.currentFrame` 0 (the clip a level load instantiates joins
+`core/src/avm1/runtime.rs:512 clip_exec_list` mid-frame via
+`core/src/display_object/movie_clip.rs:2767 post_instantiation`, so the loading frame does not
+run it, and `movie_clip.rs:1356 determine_next_frame` starts at 0) while the pre-fix NSR
+answered 2; the landed rule (`src/session.h` `advanceSkip`, `src/session.cpp:1293` level init
+frame 0, `src/session_playhead.cpp:790` skip) makes NSR answer 0 and the sweep stays green.
+Still open on that fixture: at one tick the reference answers `_level2.currentFrame` 1 while
+NSR answers 0 (NSR's level session never advances its clock in this host even though rabbitkiller's
+levels do), and NSR's `_level2.width`/`height` answer 40 against the reference's 0 because the
+level clip's debug bounds fold ignores the parking frame's empty display list
 (`core/examples/avm1_debug_worker.rs:326 node.bounds(BoundsMode::Script)`, `:347 width`,
-`:348 height`, which fold the attached display list), while NSR does not answer at all:
-`native-swf-runner --worker` stays blocked past 120 s without emitting its warmed frame, so the
-sweep reports `CRASH: worker exited before its warmed frame`. rabbitkiller's own `level2.swf`
-has the same shape (root frame 1 is only SetBackgroundColor tag 9, PathsArePostscript tag 24,
-SoundStreamHead2 tag 45 and DoAction tag 12, first DefineShape after the fourth ShowFrame), so
-the reference's 0 is its frame-1 display list while NSR folded a later frame and answered
-50.2/83.85; the hang sits in NSR's loaded-level advance loop (`src/session_playhead.cpp:790
-it->session->advance(seconds)`) waiting on a frame that never arrives.
+`:348 height`); rabbitkiller's own `level2.swf` has the same shape (root frame 1 is only
+SetBackgroundColor tag 9, PathsArePostscript tag 24, SoundStreamHead2 tag 45 and DoAction tag 12,
+first DefineShape after the fourth ShowFrame), so its `_level2.width`/`height` 0 vs NSR 50.2/83.85
+is that same fold. The duel shows the landed rule moved `_level10.currentFrame` 43 -> 42
+(one frame closer to the reference's 4) and left `_level2`/`_level3` `currentFrame` at 1 on both
+sides (`duel-op13.probe.txt`), with `compare before` still shared-diff 19.
 
 Other open work
 ---------------

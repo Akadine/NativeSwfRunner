@@ -787,6 +787,12 @@ void Session::advance(double seconds) {
         if (!it->session)
             continue;
         it->session->speed = speed;
+        // The frame that loaded the level instantiated its clip mid-frame, so that frame
+        // does not also run it; skip one host advance per load.
+        if (it->advanceSkip > 0) {
+            --it->advanceSkip;
+            continue;
+        }
         it->session->advance(seconds);
         if (it->levelObject) {
             const auto loadedFrames = it->session->movie
