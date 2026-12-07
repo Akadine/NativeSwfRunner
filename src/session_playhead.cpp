@@ -840,14 +840,17 @@ void Session::advance(double seconds) {
         const auto levelFrames = it->session->movie
                                     ? it->session->movie->timeline.frames.size()
                                     : size_t(0);
-        // Two parks end a loaded level's clock, and both are the reference's own answers:
-        // the clip's authored LAST frame (`docs/swf-spec-19.txt:1157-1163` `Play frame: ...
-        // stays on the last frame`) and an AVM1 `Stop` (0x07) inside the LEVEL's own timeline,
-        // which the extended stack gate proves parks the clock on the frame the Stop ran on
-        // (`avm1.clip._level2.currentFrame` 2 of 4 with `playing` 0, `duel-b1.probe.txt`) rather
-        // than the frame before it (NSR answered 1) or its last frame.
-        const auto parked = it->session->paused && it->session->pauseReason == PauseReason::Game;
-        if (parked || (levelFrames > 0 && it->session->tick + 1 >= levelFrames)) {
+        // A loaded level stops only where its own timeline says so: an AVM1 `Stop` (0x07)
+        // (`docs/avm1-action-catalog.json:1313`) clears the clip's playing flag (`../RuffleTrace
+        // core/src/display_object/movie_clip.rs:3375-3416` stop sets playing false) and parks the
+        // clock on that frame - the extended stack gate proves frame 2 of 4 with `playing` 0,
+        // `duel-b1.probe.txt`. Without such a Stop the clip WRAPS at its last loaded frame
+        // (`../RuffleTrace core/src/display_object/movie_clip.rs:1355-1373` runs an implicit
+        // `run_goto(1, true)` for a playing clip at its last frame with an End tag), so the
+        // reference answers `avm1.clip._level3.currentFrame` 7 then 2 as the host keeps looping;
+        // parking every level at its last frame was what froze the mask level at 7 while the
+        // playfield rows scrolled.
+        if (it->session->paused) {
             it->session->paused = true;
             it->session->pauseReason = PauseReason::Game;
             // Rebuild the level's display list AT the parked frame: the credit ran the Stop

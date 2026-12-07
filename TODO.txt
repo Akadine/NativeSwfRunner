@@ -1,14 +1,28 @@
-  Playfield NOT fixed. New gate landed (fixtures + pins, one sweep failure left): `level-goto-lvl3-demo.swf
-  ` (a seven-frame v4 level with AVM1 `ActionGotoFrame` 0x81 authored on its frame 3,
-  `doAction(avm1_long_action(0x81, u16(6)) + bytes([0x06, 0]))` in tests/make_fixtures.py, loaded as
-  `_level3` by `level-empty-first-frame-demo.swf`'s eight-frame host) plus the Stop-parked `_level2`
-  level, with `tests/emit_assertions.py` pinning the reference's own answers - stage 3 ticks
-  `avm1.clip._level2.currentFrame` 2 / `playing` false / `width` 0, `avm1.clip._level3.currentFrame`
-  1 and `avm1.clip._level3.width` 40; stage 24 ticks the same level clocks with `_root.currentFrame`
-  6. NSR fails exactly one check there: `avm1.clip._level3.width` answers 0 against the reference's
-  40, so the loaded level's OWN display list does not fold its first frame's placement, which is
-  the panel-mix family (the mask level `maske.swf` draws end-game rows because its folded extent is wrong).
-  log `debug-tmp/duel-audit/rabbitkiller/nsr-opN1.worker.log` line 44/64/80 answers
+  Playfield NOT fixed. Loaded-level clock rules landed and pinned (commits be9b28c, d1734e5, 03b00c0,
+  958e705 and the new one): whole un-run host-frame credit (Session::advanceFrames plus a per-level
+  lastHostSequence), park at the level's own AVM1 Stop with the display list rebuilt at the parked
+  frame, and WRAP rather than park at the last frame while the clip still plays - that wrap is what
+  ../RuffleTrace core/src/display_object/movie_clip.rs:1355-1373 shows (an implicit run_goto(1, true)
+  for a playing clip at its last frame with an End tag) and movie_clip.rs:3375-3416 shows Stop setting
+  playing false, so the park-every-level clamp is gone and the mask level scrolls again.
+  Gate (extends an existing fixture): level-goto-lvl3-demo.swf (v4, seven frames, frame 3 carries
+  doAction(avm1_long_action(0x81, u16(6)) + bytes([0x06, 0])), frame 5 places the second shape) loaded
+  as _level3 by level-empty-first-frame-demo.swf's eight-frame host; tests/emit_assertions.py pins the
+  reference's own answers avm1.clip._level3.currentFrame 7 and avm1.clip._level3.width 290 three host
+  frames in. Sweep now reports 51 fixtures x 2 engines, 2 failures, both on this gate: NSR answers
+  currentFrame 4 and width 40, so AVM1 ActionGotoFrame (0x81) is not honored inside a loaded level.
+  Next rung, already established from the reference in debug-tmp/level-goto.round3.out with citations:
+  implement 0x81 for level sessions - the encoded frame number is zero-based plus one
+  (../RuffleTrace core/src/avm1/activation.rs:1480-1490) and it is goto-and-STOP
+  (../RuffleTrace core/src/avm1/globals/movie_clip.rs:1097-1133 StopOrPlay::Stop); a forward goto
+  steps through and aggregates the intermediate frames' placement deltas before applying the landing
+  frame (../RuffleTrace core/src/display_object/movie_clip.rs:1644-1717 and :1795-1844), which is why
+  the reference answers avm1.clip._level3.width 290 (the frame 1 and frame 5 squares) at frame 7.
+  Then re-run debug-tmp/duel-audit/rabbitkiller/lvl10-shape.probe.txt (still nsr.lvl10cf=2 against
+  ruffle 4.0) and the g1 shot (still 234,547 px of 428,000).
+  Harness note: debug-tmp/json/worker.json gets deleted between sessions; without it every ruffle leg
+  CRASHES [Errno 2] ... worker.json and the sweep falsely reports 51+ failures. Recreate it with the
+  swf and png keys pointing at tests/fixtures/avm1-stop-sounds-demo.swf.  log `debug-tmp/duel-audit/rabbitkiller/nsr-opN1.worker.log` line 44/64/80 answers
   `loaded local level 2 URL=level2.swf … playable=1`, `loaded local level 3 URL=maske.swf
   sounds=16 streams=36`, `loaded local level 10 URL=wind_snd.swf`, and the SWF header walk
   gives `level2.swf` five frames, `maske.swf` 105 frames and `wind_snd.swf` 108 frames, so the

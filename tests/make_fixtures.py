@@ -4814,7 +4814,7 @@ empty_first_level2 = swf(movie(tag(32, square(40, 80, 240)) +
                     tag(1), frames=4), version=4)
 (out/'stack-empty-lvl2-demo.swf').write_bytes(empty_first_level2)
 empty_level_stack_actions = (avm1_long_action(0x83, b'stack-empty-lvl2-demo.swf\0_level2\0') +
-                             avm1_long_action(0x83, b'stack-level3-demo.swf\0_level3\0'))
+                             avm1_long_action(0x83, b'level-goto-lvl3-demo.swf\0_level3\0'))
 empty_level_stack_root = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
                           tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) +
                           doAction(empty_level_stack_actions) + tag(1) + tag(1) + tag(1) + tag(1) + tag(1) + tag(1) + tag(1))
