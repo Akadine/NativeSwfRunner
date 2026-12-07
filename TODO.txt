@@ -98,6 +98,20 @@ runtime 2,135, CTest 4/4. The residual 2 vs 4 is the level's instantiation frame
 
 
 
+
+Loaded-level run rule (2026-12-07, LANDED): the loading frame no longer swallows the level clip's
+first run (`levelState.advanceSkip = 0` in `Session::loadAvm1Level`, `src/session.cpp:1310`), and
+the debug mapping attaches a loaded level's children (and its real `width`/`height`) only once the
+level clip reports a frame >= 2 - the frame that instantiated it did not run its display list
+(`core/src/avm1/loader.rs:1791` while `core/src/avm1/runtime.rs:512` had not reached it). Verified
+on the keeper with reference-passing pins `_level2.currentFrame` 0,1,2,3 plus `no
+avm1.clip._level2.@1.width` at stages 0-1 and `has` it at stages 2-3: NSR now answers the same
+sequence and both instances (previously NSR was one player frame behind at 0,0,1,2 and hid the
+instance forever); sweep 49 fixtures x 2 engines 0 failures, runtime 2,135, CTest 4/4. Duel
+`duel-op21.probe.txt`: `first_div=15`, `[compare before] shared-diff=15` (not below 15 yet),
+`_level10.currentFrame` 2 vs 4.0 (the rest of that gap is the level's preload/instantiation frame),
+`[compare mid] shared-diff=90` (op20 had 53 with the older attach rule, so the mid leg regressed
+while the before leg stayed).
 Level clock experiment (2026-12-07, kept + numbers): the keeper shows the reference walking
 `_level2.currentFrame` 0,1,2,3,1,2,3 (one player frame per sweep tick at 0.034 s) while NSR answers
 0,0,1,2 (one behind, the load-frame skip) and the reference keeps `_root.currentFrame` 1 throughout,
