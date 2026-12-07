@@ -104,6 +104,23 @@ runtime 2,135, CTest 4/4. The residual 2 vs 4 is the level's instantiation frame
 
 
 
+
+Loaded-level clock diagnostic (2026-12-07, log-only, reverted): a per-call log in the loaded-level
+advance loop (`src/session_playhead.cpp:807-815`, gated on `NSR_TRACE_LOADED_LEVELS`, added to the
+route's `[env]` nsr line because `probe_runner.py:399` builds the worker env from `route["env"]`)
+prints the level session's own fps, speed, clock and fractional before the advance call.
+`duel-audit/rabbitkiller/nsr-op42.worker.log` shows the wind_snd level (the 12 fps session) at
+`fps=12.000000 speed=1.000000 hostExecuted=1 clock=0 fractional=0.000000 paused=0 reason=1 playable=1`,
+then `clock=1 fractional=0.001200`, then `clock=2 fractional=0.002400` - the session is NOT paused,
+and its clock matches the duel's `nsr.lvl10cf=2`, but the fractional grows by exactly
+`0.0001 * 12 = 0.0012` per call, i.e. only the epsilon reaches it: the `executedFrames` term of
+`double(executedFrames) / double(it->session->movie->swf.fps)` contributes 0 even though the log
+prints `hostExecuted=1`, and the 25 fps level sessions (`fps=25.000000`) stay at clock 0. So the
+level sessions receive effectively zero elapsed time from this loop and the reference's 4 comes from
+a real 12/25 elapsed-time clock. Reverted with `git checkout -q HEAD -- src/session_playhead.cpp`
+plus the route env line; baseline restored (`duel-op40` style `nsr.lvl10cf=2`, sweep 49 x 2 0 failures
+after restoring `debug-tmp/json/worker.json`, runtime 2,135, CTest 4/4). Next step is to print the
+`seconds` argument at the call site to see why the `executedFrames` term contributes 0.
 Loaded-level clock attempt (2026-12-07, REVERTED, not closer): the loaded-level advance loop
 (`src/session_playhead.cpp:803-813`) clocks each loaded level session with
 `double(executedFrames) / double(it->session->movie->swf.fps) + 0.0001`. Two variants were tried
