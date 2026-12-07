@@ -202,11 +202,11 @@ class Session {
     // Execute the portable subset of AVM1 records used by frame, clip, and
     // button actions. Event binding supplies the record group at dispatch time.
     bool executeActionRecords(const QVector<ActionRecord> &records,
-                              std::vector<QString> inheritedConstantPool = {},
+                              std::vector<AvmValue> inheritedConstantPool = {},
                               AvmObjectPtr target = {},
                               std::vector<AvmValue> *sharedStack = nullptr,
                               std::vector<AvmValue> *sharedRegisters = nullptr,
-                              std::vector<QString> *sharedConstantPool = nullptr,
+                              std::vector<AvmValue> *sharedConstantPool = nullptr,
                               unsigned callDepth = 0);
     void drainDeferredFrameScripts();
     bool dispatchClipActions(uint32_t mask, int keyCode = -1);

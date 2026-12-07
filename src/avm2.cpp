@@ -9,6 +9,7 @@
 
 #include <QJsonArray>
 #include <QDateTime>
+#include <cstring>
 #include <QJsonDocument>
 #include <QJsonValue>
 #include <QCryptographicHash>
@@ -7067,7 +7068,7 @@ bool Avm2Interpreter::executeNestedFrameScripts(size_t index, uint64_t frame) co
         qsizetype pc = 0;
         std::vector<AvmValue> stack;
         std::vector<AvmValue> registers(256);
-        std::vector<QString> constantPool;
+        std::vector<AvmValue> constantPool;
         QString targetPath;
         const auto pop = [&]() -> AvmValue {
             if (stack.empty())
@@ -7160,7 +7161,7 @@ bool Avm2Interpreter::executeNestedFrameScripts(size_t index, uint64_t frame) co
                             -> std::optional<AvmValue> {
                             if (size_t(constantIndex) >= constantPool.size())
                                 return std::nullopt;
-                            return AvmValue(constantPool[constantIndex]);
+                            return constantPool[constantIndex];
                         },
                         [&branch, &record](const VmInstruction &) {
                             branch(record);
@@ -7380,18 +7381,54 @@ bool Avm2Interpreter::executeNestedFrameScripts(size_t index, uint64_t frame) co
                     const auto count = uint16_t(uint8_t(record.payload[0])) |
                                        (uint16_t(uint8_t(record.payload[1])) << 8);
                     qsizetype position = 2;
-                    std::vector<QString> nextPool;
+                    std::vector<AvmValue> nextPool;
                     nextPool.reserve(count);
-                    for (uint16_t item = 0; item < count; ++item) {
-                        const auto end = record.payload.indexOf('\0', position);
-                        if (end < 0)
-                            throw std::runtime_error("nested AVM1 constant pool string");
-                        nextPool.push_back(QString::fromUtf8(
-                            record.payload.constData() + position, end - position));
+                    const auto isMarker = [](uint8_t marker) {
+                        return marker == 0 || marker == 2 || marker == 5 || marker == 6 || marker == 8 || marker == 9;
+                    };
+                    bool typed = true;
+                    bool sawDouble = false;
+                    for (uint16_t item = 0; item < count && typed; ++item) {
+                        if (position >= record.payload.size() || !isMarker(uint8_t(record.payload[position]))) {
+                            typed = false;
+                            break;
+                        }
+                        if (uint8_t(record.payload[position]) == 0) {
+                            if (position + 9 > record.payload.size()) {
+                                typed = false;
+                                break;
+                            }
+                            double value = 0.;
+                            std::memcpy(&value, record.payload.constData() + position + 1, sizeof(double));
+                            nextPool.push_back(AvmValue(value));
+                            sawDouble = true;
+                            position += 9;
+                            continue;
+                        }
+                        const auto end = record.payload.indexOf('\0', position + 1);
+                        if (end < 0) {
+                            typed = false;
+                            break;
+                        }
+                        nextPool.push_back(AvmValue(QString::fromUtf8(
+                            record.payload.constData() + position + 1, end - position - 1)));
                         position = end + 1;
                     }
-                    if (position != record.payload.size())
-                        throw std::runtime_error("nested AVM1 constant pool payload");
+                    if (!(typed && sawDouble && position == record.payload.size())) {
+                        // Legacy marker-less pool: every constant is a NUL-terminated string.
+                        nextPool.clear();
+                        position = 2;
+                        for (uint16_t item = 0; item < count; ++item) {
+                            const auto end = record.payload.indexOf('\0', position);
+                            if (end < 0)
+                                throw std::runtime_error("nested AVM1 constant pool string");
+                            nextPool.push_back(AvmValue(QString::fromUtf8(
+                                record.payload.constData() + position, end - position)));
+                            position = end + 1;
+                        }
+                        if (position != record.payload.size())
+                            throw std::runtime_error("nested AVM1 constant pool payload");
+                    }
                     constantPool = std::move(nextPool);
                     break;
                 }

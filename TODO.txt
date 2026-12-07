@@ -120,6 +120,26 @@ reference behaviour is a shared-rule flip that re-pins those two keepers. The ge
 kept OUT of `tests/fixtures` while the decision is open (`cp debug-tmp/gates/...` reproduces it);
 with it removed the sweep is green again (49 fixtures x 2 engines 0 failures, runtime 2,135,
 CTest 4/4).
+
+Narrowed tag-8 pool gate (2026-12-07, LANDED as the improvement over the reverted attempt): the
+three pool readers keep the two readings explicit - the typed reading (type marker per constant:
+0 = 8-byte double, the Push value-type codes 2/5/6/8/9 = NUL-terminated text) is accepted only
+when EVERY entry carries a known marker, the markers consume the payload exactly and at least one
+double is present; otherwise the legacy marker-less reading (STRING[Count], the shape the bundled
+table documents at docs/swf-spec-19.txt:2532 and what every corpus fixture emits, eg
+`tests/make_fixtures.py:1565 avm1_long_action(0x88, u16(1) + b'value\0')`) is used. Sites:
+`lowerAvm1ConstantPool` (`src/movie_avm1_lower.cpp:116`), the inline 0x88 reader
+(`src/session_avm1_actions.cpp:2688`) and the nested reader (`src/avm2.cpp:7383`), with the pool
+widened to `std::vector<AvmValue>` (`src/avm1_vm_ops.h:428`, `src/session.h:209`,
+`src/session_avm1_actions.cpp:113`/`:117`/`:204`) and the pool probes in
+`tests/runtime_tests.cpp:8877` reading text through `std::get_if<QString>`. Verified green:
+sweep 49 fixtures x 2 engines 0 failures, `runtime-tests done 2135 assertions passed` with the
+DefineFunction/CallFunction/Return parameter assertions (`tests/runtime_tests.cpp:2151`) still
+passing, CTest 4/4. Duel: `[compare mid]` 94 (op23) -> 87 (op24). RabbitKiller's
+`avm1.root.level2`/`level3` pair is NOT closed by this gate (`nsr-op24-state.before.json` still
+`"1"` string against the reference's `1.0`), so the store for those names keeps a text value that
+`NSR_TRACE_VAR` never logs (`src/session_avm1_actions.cpp:1754`/`:1782` only cover traced SetVar
+paths); tracing SetMember/DefineLocal stores is the next step for that pair.
 Typed tag-8 constant pool attempt (2026-12-07, REVERTED): parsing tag 8 with the SWF type marker
 (0 = 8-byte double, other markers = string) at the three pool readers -
 `lowerAvm1ConstantPool` (`src/movie_avm1_lower.cpp:116`), the inline 0x88 reader

@@ -8874,7 +8874,7 @@ int main(int argc, char **argv) {
                 nsr::Movie::decodeActionRecords(constantPushStream, 5);
             nsr::Session constantPushProbe;
             std::vector<nsr::AvmValue> pushedConstantValues;
-            std::vector<QString> decodedConstantPool;
+            std::vector<nsr::AvmValue> decodedConstantPool;
             check(constantPushRecords.size() == 3 &&
                       constantPushRecords[0].opcode == 0x88 &&
                       constantPushRecords[1].opcode == 0x96 &&
@@ -8886,8 +8886,9 @@ int main(int argc, char **argv) {
                           &pushedConstantValues, nullptr, &decodedConstantPool) &&
                       decodedConstantPool.size() == 257 &&
                       std::all_of(decodedConstantPool.cbegin(), decodedConstantPool.cend(),
-                                  [](const QString &value) {
-                                      return value == QStringLiteral("poolValue");
+                                  [](const nsr::AvmValue &value) {
+                                      const auto text = std::get_if<QString>(&value);
+                                      return text && *text == QStringLiteral("poolValue");
                                   }) &&
                       pushedConstantValues.size() == 2 &&
                       std::all_of(pushedConstantValues.cbegin(), pushedConstantValues.cend(),
@@ -8903,7 +8904,11 @@ int main(int argc, char **argv) {
                       constantPushProbe.executeActionRecords(
                           {replacementPoolRecords.front()}, {}, {}, nullptr, nullptr,
                           &decodedConstantPool) &&
-                      decodedConstantPool == std::vector<QString>{QStringLiteral("new")},
+                      decodedConstantPool.size() == 1 &&
+                      [&decodedConstantPool] {
+                          const auto text = std::get_if<QString>(&decodedConstantPool.front());
+                          return text && *text == QStringLiteral("new");
+                      }(),
                   "ActionConstantPool did not replace the previous decoded string pool");
             s.open(dir + "/avm1-constant-pool-boundary-demo.swf");
             const auto poolBoundaryRecords = nsr::Movie::decodeActionRecords(

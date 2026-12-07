@@ -426,7 +426,7 @@ inline bool executeRandomNumberOperation(const VmInstruction &instruction,
 
 /** Replace an AVM1 constant pool with strings decoded by the action front end. */
 inline bool executeConstantPoolOperation(const VmInstruction &instruction,
-                                         std::vector<QString> &constantPool) {
+                                         std::vector<AvmValue> &constantPool) {
     if (instruction.source != VmSource::Avm1 ||
         instruction.opcode != VmOpcode::LoadConstantPool)
         return false;
@@ -437,12 +437,14 @@ inline bool executeConstantPoolOperation(const VmInstruction &instruction,
             constantPool.clear();
             return false;
         }
-        const auto value = std::get_if<QString>(&operand.literal);
-        if (!value) {
+        if (const auto text = std::get_if<QString>(&operand.literal))
+            constantPool.push_back(AvmValue(*text));
+        else if (const auto number = std::get_if<double>(&operand.literal))
+            constantPool.push_back(AvmValue(*number));
+        else {
             constantPool.clear();
             return false;
         }
-        constantPool.push_back(*value);
     }
     return true;
 }

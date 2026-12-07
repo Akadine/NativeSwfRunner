@@ -14,6 +14,7 @@
 #include "avm1_vm_ops.h"
 #include "logger.h"
 #include <QDir>
+#include <cstring>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -110,11 +111,11 @@ void Session::drainDeferredFrameScripts() {
 }
 
 bool Session::executeActionRecords(const QVector<ActionRecord> &records,
-                                  std::vector<QString> inheritedConstantPool,
+                                  std::vector<AvmValue> inheritedConstantPool,
                                   AvmObjectPtr target,
                                   std::vector<AvmValue> *sharedStack,
                                   std::vector<AvmValue> *sharedRegisters,
-                                  std::vector<QString> *sharedConstantPool,
+                                  std::vector<AvmValue> *sharedConstantPool,
                                   unsigned callDepth) {
     if (avm1ActionExecutionDepth == 0)
         ++avm1ActionSequenceId;
@@ -201,7 +202,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
     auto &stack = sharedStack ? *sharedStack : ownedStack;
     std::vector<AvmValue> ownedRegisters(256);
     auto &registers = sharedRegisters ? *sharedRegisters : ownedRegisters;
-    std::vector<QString> ownedConstantPool = std::move(inheritedConstantPool);
+    std::vector<AvmValue> ownedConstantPool = std::move(inheritedConstantPool);
     auto &constantPool = sharedConstantPool ? *sharedConstantPool : ownedConstantPool;
     const bool traceAvm1 = qEnvironmentVariableIsSet("NSR_TRACE_AVM1");
     const bool traceOpcodes = qEnvironmentVariableIsSet("NSR_TRACE_AVM1_OPCODES") || avm1TraceOpcodesRuntime;
@@ -2685,17 +2686,54 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             const auto count = uint16_t(uint8_t(payload[0])) |
                                (uint16_t(uint8_t(payload[1])) << 8);
             qsizetype pos = 2;
-            std::vector<QString> nextPool;
+            std::vector<AvmValue> nextPool;
             nextPool.reserve(count);
-            for (uint16_t item = 0; item < count; ++item) {
-                const auto end = payload.indexOf('\0', pos);
-                if (end < 0)
-                    return false;
-                nextPool.push_back(decodeSwfText(payload.constData() + pos, end - pos, record.swfVersion));
+            const auto isMarker = [](uint8_t marker) {
+                return marker == 0 || marker == 2 || marker == 5 || marker == 6 || marker == 8 || marker == 9;
+            };
+            bool typed = true;
+            bool sawDouble = false;
+            for (uint16_t item = 0; item < count && typed; ++item) {
+                if (pos >= payload.size() || !isMarker(uint8_t(payload[pos]))) {
+                    typed = false;
+                    break;
+                }
+                if (uint8_t(payload[pos]) == 0) {
+                    if (pos + 9 > payload.size()) {
+                        typed = false;
+                        break;
+                    }
+                    double value = 0.;
+                    std::memcpy(&value, payload.constData() + pos + 1, sizeof(double));
+                    nextPool.push_back(AvmValue(value));
+                    sawDouble = true;
+                    pos += 9;
+                    continue;
+                }
+                const auto end = payload.indexOf('\0', pos + 1);
+                if (end < 0) {
+                    typed = false;
+                    break;
+                }
+                nextPool.push_back(AvmValue(decodeSwfText(payload.constData() + pos + 1,
+                                                              end - pos - 1, record.swfVersion)));
                 pos = end + 1;
             }
-            if (pos != payload.size())
-                return false;
+            if (!(typed && sawDouble && pos == payload.size())) {
+                // Legacy marker-less pool: every constant is a NUL-terminated string.
+                nextPool.clear();
+                pos = 2;
+                for (uint16_t item = 0; item < count; ++item) {
+                    const auto end = payload.indexOf('\0', pos);
+                    if (end < 0)
+                        return false;
+                    nextPool.push_back(AvmValue(decodeSwfText(payload.constData() + pos,
+                                                                  end - pos, record.swfVersion)));
+                    pos = end + 1;
+                }
+                if (pos != payload.size())
+                    return false;
+            }
             constantPool = std::move(nextPool);
             break;
         }

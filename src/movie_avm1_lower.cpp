@@ -13,6 +13,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFontMetricsF>
+#include <cstring>
 #include <QImageReader>
 #include <QFont>
 #include <QPainterPathStroker>
@@ -123,6 +124,60 @@ static bool lowerAvm1ConstantPool(ActionRecord &record) {
         return false;
     qsizetype position = 2;
     std::vector<VmOperand> operands;
+    operands.reserve(count);
+    // Tag-8 pools from SWF v4+ producers prefix every constant with a type marker: 0 is the
+    // 8-byte double, the Push value-type codes (docs/swf-spec-19.txt:1932-1937) are NUL-terminated
+    // text. Producers that predate the marker, whose shape the bundled table documents at
+    // docs/swf-spec-19.txt:2532 and which every corpus fixture emits, are only read as text, so
+    // the typed reading requires marker bytes at every entry plus at least one double.
+    const auto isPoolMarker = [](uint8_t marker) {
+        return marker == 0 || marker == 2 || marker == 5 || marker == 6 || marker == 8 || marker == 9;
+    };
+    bool typed = true;
+    bool sawDouble = false;
+    for (uint16_t item = 0; item < count && typed; ++item) {
+        if (position >= payload.size()) {
+            typed = false;
+            break;
+        }
+        const auto marker = uint8_t(payload[position]);
+        if (!isPoolMarker(marker)) {
+            typed = false;
+            break;
+        }
+        if (marker == 0) {
+            if (position + 9 > payload.size()) {
+                typed = false;
+                break;
+            }
+            double value = 0.;
+            std::memcpy(&value, payload.constData() + position + 1, sizeof(double));
+            VmOperand operand;
+            operand.literal = value;
+            operands.push_back(std::move(operand));
+            sawDouble = true;
+            position += 9;
+            continue;
+        }
+        const auto end = payload.indexOf('\0', position + 1);
+        if (end < 0) {
+            typed = false;
+            break;
+        }
+        VmOperand operand;
+        operand.literal = decodeSwfText(payload.constData() + position + 1,
+                                        end - position - 1, record.swfVersion);
+        operands.push_back(std::move(operand));
+        position = end + 1;
+    }
+    if (typed && sawDouble && position == payload.size()) {
+        record.vmInstruction.opcode = VmOpcode::LoadConstantPool;
+        record.vmInstruction.operands = std::move(operands);
+        return true;
+    }
+    // Legacy marker-less pool: every constant is a NUL-terminated string.
+    position = 2;
+    operands.clear();
     operands.reserve(count);
     for (uint16_t item = 0; item < count; ++item) {
         const auto end = payload.indexOf('\0', position);
