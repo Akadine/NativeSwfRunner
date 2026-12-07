@@ -94,6 +94,22 @@ the reference's 4 (`duel-op17.probe.txt`, was 42/`duel-op15` and 88 with the unb
 runtime 2,135, CTest 4/4. The residual 2 vs 4 is the level's instantiation frame (NSR resolves
 `wind_snd.swf` on the first host frame, the reference only after its chunked preload,
 `core/src/display_object/movie_clip.rs:479 preload` under `core/src/limits.rs:21 ExecutionLimit`).
+
+Gate for the level bounds fold (2026-12-07, verified on `level-empty-first-frame-demo.swf`): the
+reference has NO `avm1.clip._level2.@1.width`/`height` instance keys at either sweep stage
+(`no` checks pass on the reference) and answers `_level2.currentFrame` 0 then 1, while NSR has
+the instance placed at BOTH stages and answers 0 then 0. So NSR composites a loaded level's
+later-frame display list while its debug playhead reads 0: the level clip a load instantiates must
+keep an EMPTY attached display list until its own first player frame runs it
+(`core/src/avm1/loader.rs:1791` instantiates without applying tags, the exec-list snapshot at
+`core/src/avm1/runtime.rs:512` has not reached it, and `movie_clip.rs:1356 determine_next_frame`
+starts at 0), which is also why its `node.bounds(BoundsMode::Script)` pair
+(`core/examples/avm1_debug_worker.rs:326`, published at `:347 width`/`:348 height`) answers 0
+there. Implementing it means giving the level session a pre-roll state (its own clock and
+placement list must agree with the reported frame 0, which `__timelineExplicitFrame` currently
+freezes while `refreshBoundTimeline` folds a later list at `src/session.cpp:3973
+walk(rootObject, DisplayMatrix{}, stage, 0)`); the level's `@1` instance must appear only once
+its playhead reaches frame 2.
 Still open and NOT attempted: the placed-clip halt rule - NSR keeps `_root.schild` at 35 with
 `playing` 0 while the root sits at 8 and the reference answers 6 with `playing` 1, because
 `src/session_playhead.cpp:669-672` deliberately lets placed clips keep advancing under a stopped
