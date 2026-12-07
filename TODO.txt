@@ -49,6 +49,22 @@ caps a clip's playhead at its preload frontier and `player.rs:2000`/`2014` run
 `run_frame` with `ExecutionLimit::with_max_ops_and_time(10000, frame_time)` (`core/src/limits.rs:21`),
 a wall-time budget, so `_level10.currentFrame` 4 vs 43 tracks the reference's decode speed rather than a
 durable rule (`wind_snd.swf` is a 108-frame 12fps sound level NSR advances on its own clock); (c) `avm1.root.movieAboutInfo`/`movieCopyrightInfo` answer rabbitkiller's authored text on NSR but are undefined (0) on the reference, and `avm1.root.level2`/`level3` answer 1 on both yet still register as shared diffs.
+Gate repro for the level bounds half of that class (built 2026-12-07, recorded rather than
+committed as a keeper because NSR HANGS on it): host = the known `level-stack-root-demo.swf`
+loader with the level file swapped for a 3-frame level whose FIRST frame is clear of content
+(`swf(movie(tag(1) + tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1) +
+tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1), frames=3), version=4)`
+loaded by `avm1_long_action(0x83, b'NAME.swf\0_level2\0')`). The reference answers
+`avm1.clip._level2.width`/`height` 0 and `_level2.currentFrame` 0
+(`core/examples/avm1_debug_worker.rs:326 node.bounds(BoundsMode::Script)`, `:347 width`,
+`:348 height`, which fold the attached display list), while NSR does not answer at all:
+`native-swf-runner --worker` stays blocked past 120 s without emitting its warmed frame, so the
+sweep reports `CRASH: worker exited before its warmed frame`. rabbitkiller's own `level2.swf`
+has the same shape (root frame 1 is only SetBackgroundColor tag 9, PathsArePostscript tag 24,
+SoundStreamHead2 tag 45 and DoAction tag 12, first DefineShape after the fourth ShowFrame), so
+the reference's 0 is its frame-1 display list while NSR folded a later frame and answered
+50.2/83.85; the hang sits in NSR's loaded-level advance loop (`src/session_playhead.cpp:790
+it->session->advance(seconds)`) waiting on a frame that never arrives.
 
 Other open work
 ---------------
