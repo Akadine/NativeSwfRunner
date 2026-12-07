@@ -111,6 +111,22 @@ runtime 2,135, CTest 4/4. The residual 2 vs 4 is the level's instantiation frame
 
 
 
+
+Push-bytes trace and why the proposed scoping fix does not apply (2026-12-07, log-only then reverted):
+a hex log of the `0x96` push case in `executeAvm1Action` (`src/session_avm1_actions.cpp:2583`, gated
+on `NSR_TRACE_PUSH_BYTES`, printed `push offset=… ver=… payload=…`) produced ZERO push lines in the
+rabbitkiller window while the store trace printed five (`debug-tmp/duel-audit/rabbitkiller/nsr-op71.worker.log`
+line 24 `offset=349 write=level2 value=0 in=_root`, line 60 `offset=32 write=_level0/:level2 value=1
+in=_root`, lines 104/110/156 `offset=32 write=_level0/:level2 value=1 in=_level2`). So the text value
+NSR stores does not come from the `case 0x96` push handler at all (the level sessions' stores are ALREADY
+scoped `in=_level2`, which is why the suggested `legacyPathVariable` scoping change at
+`src/session_avm1_actions.cpp:856-860` would not remove the host's own `offset=32 in=_root` text store
+and would not move the four keys). The value reaches the store through the `avm1vm` VM path
+(`src/avm1vm.cpp`/`src/avm1vm_value_ops.cpp`), which is the next site to instrument for the value's
+TYPE (NSR stores text, the reference answers 1.0). Reverted with `git checkout -q HEAD --
+src/session_avm1_actions.cpp` and the route's `[env]` line restored; baseline re-verified (49 fixtures x
+2 engines 0 failures, `runtime-tests done 2137 assertions passed`, CTest 4/4,
+`duel-op72.probe.txt` shared-diff 15 before / 101 mid).
 Reference-side type rule for the four keys (2026-12-07, fixture measured then deleted): rabbitkiller's
 SWF4 DoAction framing is `0x96` + ActionLength u16 + values (each a type byte then a CSTRING), so
 `96 08 00 00 'level2' 00` is ONE 8-byte push and `96 03 00 00 '0' 00` another, followed by `0x1d`
