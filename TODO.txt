@@ -19,19 +19,28 @@
   the level's REPORTED clock and folded extent stay behind. That edit was reverted, and the rebuilt
   baseline is `fixture_tests: 51 fixtures x 2 engines, 2 failures` (both on this gate),
   `[runtime-tests done] 2145 assertions passed`, `100% tests passed, 0 tests failed out of 4`.
-  Next rung: find which code writes a loaded level's `currentFrame` debug key and why a crediting
-  advance leaves it stale - the level's debug object IS the level session's own root
-  (`src/session.cpp:1303 levelState.levelObject = levelState.session->avm1Root`), and the keys are
-  stamped inside `Session::refreshBoundTimeline` (`src/session.cpp:2324`) and `Session::gotoLabel`
-  (`src/session_playhead.cpp:891`), so the guard that swallows the level's second host frame (1 after
-  one host frame, still 1 after two, then 4 after three) lives in that stamping path or in the level
-  session's own frame loop. The reference's schedule to reproduce is: a level clip instantiated
-  mid-frame runs on the host frames after that, one of its OWN frames per host frame, and a goto
-  steps over (and folds the placements of) every frame between playhead and destination
-  (`../RuffleTrace core/src/display_object/movie_clip.rs:1644-1717`, `:1795-1844`; goto-and-Stop per
-  `../RuffleTrace core/src/avm1/globals/movie_clip.rs:1097-1133`), which gives 1, 2, 7 and
-  `avm1.clip._level3.width` 290. Codex research for this is queued in debug-tmp/level-clock.roundN.out.
-  Then re-run debug-tmp/duel-audit/rabbitkiller/lvl10-shape.probe.txt (still nsr.lvl10cf=2 against
+  Landed (`6b20219 Stamp a playing loaded level clock after its credit`): after a loaded level's crediting
+  advance, re-stamp its own `currentFrame` from the session tick, because `Session::refreshBoundTimeline`
+  leaves the explicit-navigation branch (`src/session.cpp:3859-3871`, keyed on `__timelineExplicitFrame`
+  which a goto sets at `src/session_playhead.cpp:891`) stale. Sweep is down to `51 fixtures x 2 engines,
+  1 failures` - the clock pin `avm1.clip._level3.currentFrame` 7 now passes and only
+  `avm1.clip._level3.width` 40 against the reference's 290 remains (the forward goto's placement fold);
+  the rabbitkiller duel moved `avm1.clip._level10.currentFrame` 2 to 3 against the reference's 4.0
+  (`duel-opY1.probe.txt`). The intermediate-frame bind inside rootNavigation was tried and measured NO
+  change, so it was dropped (dry rule).
+  Next rung: make the level's forward `ActionGotoFrame` (0x81, `docs/avm1-action-catalog.json:1281`) fold
+  the placement deltas of the frames it steps over - `../RuffleTrace core/src/display_object/movie_clip.rs:1644-1717`
+  and `core/src/display_object/movie_clip.rs:1795-1844` aggregate them before applying the landing frame,
+  which is why the reference answers `avm1.clip._level3.width` 290 (the level's frame 1 AND frame 5 squares).
+  Suspect harness rule worth re-pinning: the `tick` command's frame budget. Clamping the batch inside
+  `Session::advance` broke the pinned `Speed control does not affect timeline` rule (runtime-tests bailed at
+  577 assertions), while clamping it in the probe worker changed nothing measurable, so the reference's
+  processed-frame budget per `tick = N dt=D` command is not established. The user reports i-pong2 runs
+  ahead then waits for its clock to catch up, so the pinned-speed assumption may itself be wrong: pin it
+  from i-pong2's duel (`debug-tmp/duel-audit/i-pong2/`) before touching the budget again.
+  Harness note kept: recreate `debug-tmp/json/worker.json` (`swf` plus `png` keys pointing at
+  `tests/fixtures/avm1-stop-sounds-demo.swf`) or every ruffle leg CRASHES with [Errno 2] and the sweep
+  falsely reports 51+ failures.
   ruffle 4.0) and the g1 shot (still 234,547 px of 428,000).
   Gate state: `fixture_tests: 51 fixtures x 2 engines, 2 failures`, both on
   `level-empty-first-frame-demo.swf` (`avm1.clip._level3.currentFrame` got 4 expected 7 and
