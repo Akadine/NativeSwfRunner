@@ -1256,11 +1256,23 @@ bool Session::loadAvm1Level(int level, const QString &url) {
         return false;
     }
 
-    unloadAvm1Level(level);
     const auto candidates = AssetResolver::plan(url, assetRoot);
     if (candidates.isEmpty() || candidates.front().remote)
         return false;
     const auto sourcePath = candidates.front().location;
+
+    // Repeated navigation into a level that is already loaded from the same file must not
+    // rebuild it: the reference instantiates the level clip only when the target is absent
+    // (`core/src/avm1/loader.rs:1791` -> `core/src/display_object/movie_clip.rs:2767 post_instantiation`
+    // joins the clip execution list once), so its playhead advances monotonically across host
+    // frames; unloading and re-opening per frame restarts that clock at 0 (the fixture's
+    // `_level2.currentFrame` stayed 0 while the reference answered 1 after one host frame).
+    if (auto existing = avm1LoadedLevels.find(level); existing != avm1LoadedLevels.end()) {
+        if (existing->session && existing->session->movie && existing->session->movie->path == sourcePath)
+            return true;
+    }
+
+    unloadAvm1Level(level);
     auto loaded = std::make_shared<Session>();
     loaded->speed = speed;
     loaded->avm1ParentSession = this;

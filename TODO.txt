@@ -72,6 +72,23 @@ first DefineShape after the fourth ShowFrame), so its `_level2.width`/`height` 0
 is that same fold. The duel shows the landed rule moved `_level10.currentFrame` 43 -> 42
 (one frame closer to the reference's 4) and left `_level2`/`_level3` `currentFrame` at 1 on both
 sides (`duel-op13.probe.txt`), with `compare before` still shared-diff 19.
+Loaded-level reload (2026-12-07): NSR re-ran the host frame's `getURL` clip action every
+host frame and unloaded + re-opened the level session each time (`debug-tmp/err*.txt` shows
+`unloaded local level 2` then `loaded local level 2` 11-15 times for one 6-tick run), which
+reset the level clock and its `advanceSkip`; `Session::loadAvm1Level` (`src/session.cpp`)
+now returns early when the same level number already holds a session whose movie path equals
+the resolved `sourcePath`, mirroring the reference instantiating the level clip once
+(`core/src/avm1/loader.rs:1791` -> `movie_clip.rs:2767 post_instantiation`). Verified: the
+fixture logs one load only and `avm1.clip._level2.currentFrame` progresses 0,2,3,1,2 instead
+of sticking at 0, sweep 49 fixtures x 2 engines 0 failures, runtime 2,135, CTest 4/4, and the
+duel (`duel-op15.probe.txt`) keeps `_level2.currentFrame` 1 on both sides with
+`_level10.currentFrame` 42 and `compare before` still shared-diff 19. An fps-ratio advance
+(advancing one level frame per host frame) was tried and made `_level10` 42 -> 88 against the
+reference's 4, so it was reverted; what still separates the level clock and the
+`_level2/_level3 width/height` fold is the reference's frame-stop, evidenced by
+`debug-tmp/duel-audit/rabbitkiller/ruffle-op15-d1.trace.log` ending with the levels' own
+frame-1 scripts (offset 33 `opcode=0x00 target=_level3/_level2`) and no root frames after
+the root's Stop.
 
 Other open work
 ---------------
