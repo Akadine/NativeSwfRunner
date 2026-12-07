@@ -103,6 +103,23 @@ runtime 2,135, CTest 4/4. The residual 2 vs 4 is the level's instantiation frame
 
 
 
+
+Loaded-level clock attempt (2026-12-07, REVERTED, not closer): the loaded-level advance loop
+(`src/session_playhead.cpp:803-813`) clocks each loaded level session with
+`double(executedFrames) / double(it->session->movie->swf.fps) + 0.0001`. Two variants were tried
+against rabbitkiller's `_level10` (reference `avm1.clip._level10.currentFrame` 4.0, NSR 2):
+dividing by the HOST rate (`movie->swf.fps`) and passing the host's elapsed `gameSeconds` both made
+NSR report 0 instead of 2 (`duel-op38.probe.txt`/`duel-op39.probe.txt` lines 40/45), so the level
+session is not advancing at all after the change - the level session's own pause state
+(`Session::advance` early-returns on `paused && pauseReason != PauseReason::Game`,
+`src/session_playhead.cpp:118-122`) is the next thing to check. Measured rates from a log-only
+`hostFps=`/`levelFps=` addition to the `avm1.level` load line
+(`duel-audit/rabbitkiller/nsr-op37.worker.log` line 57/:78/:95): host 25 fps, `level2.swf`/`maske.swf`
+25 fps, `wind_snd.swf` (level 10) 12 fps, so the reference's 4 is the 12/25 ratio of the host's
+8 pre-halt frames (`8 * 12/25 = 3.84`), which the 1:1 host-frame copy overshoots and the current
+seconds conversion under-runs. The attempt was reverted with `git checkout -q HEAD --` over
+`src/session_playhead.cpp` and `src/session.cpp` (baseline restored: `duel-op40.probe.txt`
+`nsr.lvl10cf=2`, sweep 49 fixtures x 2 engines 0 failures, runtime 2,135, CTest 4/4).
 Level-name and authored-info stores (2026-12-07, LOCATED with a throwaway store trace): adding a
 `NSR_TRACE_VAR` log inside `storeAvm1Variable` (`src/session_avm1_actions.cpp:842`, which the VM
 opcode trace at `:1750`/`:1778` does not cover) in `duel-audit/rabbitkiller/nsr-op27.worker.log`
