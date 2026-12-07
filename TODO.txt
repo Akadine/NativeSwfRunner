@@ -99,6 +99,16 @@ runtime 2,135, CTest 4/4. The residual 2 vs 4 is the level's instantiation frame
 
 
 
+
+Root level-number variable typing (2026-12-07, diagnosed, NOT fixed): the duel reports
+`avm1.root.level2`/`level3` as nsr=`1` (JSON string `"1"`) against the reference's number `1.0`, and
+`probe_runner.py:362` falls back to `left == right` for mixed types, so the pair is a permanent
+diff. NSR writes those names only as numbers (`NSR_TRACE_VAR=level2,level3` in the `[env]` block of
+`debug-tmp/duel-audit/rabbitkiller/opcode-route1.txt` logs `offset=349 write=level2 value=0 in=_root`
+and `offset=367 write=level3 value=0 in=_root`, which are `SetVar` paths in
+`src/session_avm1_actions.cpp:1754`/`:1782`), so the later string `"1"` comes from a store path that
+`NSR_TRACE_VAR` does not cover (DefineLocal/SetMember scopes) - the next fix is to trace those
+stores and keep the stored AVM1 value's type instead of stringifying.
 Loaded-level run rule (2026-12-07, LANDED): the loading frame no longer swallows the level clip's
 first run (`levelState.advanceSkip = 0` in `Session::loadAvm1Level`, `src/session.cpp:1310`), and
 the debug mapping attaches a loaded level's children (and its real `width`/`height`) only once the
