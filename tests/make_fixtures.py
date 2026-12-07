@@ -5534,6 +5534,24 @@ morph_bounds_tags = (tag(46, morph_bounds_demo) + morph_bounds_sprite +
 (out / 'avm1-morph-shape-script-bounds-swf4-demo.swf').write_bytes(
     swf(movie(morph_bounds_tags), version=4))
 
+# Every movie clip answers the load pair the reference's debug worker inserts for clips only
+# (`core/examples/avm1_debug_worker.rs:361 ("framesLoaded", clip.frames_loaded())`,
+# `:362 ("totalFrames", clip.header_frames())`): rabbitkiller's root answers 16/16, its
+# `Hilfe#54` sprite 32/32 and `tafel#1` 10/10, while NSR answered neither key anywhere
+# (`nsr-op9-state.before.json` has 0 framesLoaded keys against the reference's 32). A placed
+# DefineSprite is a movie clip, so it answers its declared frame count for both; a shape
+# placement does not.
+frames_pair_sprite = swf_builder.addDefineSprite(113, 2,
+    swf_builder.addPlaceObject2(depth=1, character_id=1, transform=matrix(0, 0)) +
+    swf_builder.addShowFrame() +
+    swf_builder.addPlaceObject2(depth=1, character_id=2, transform=matrix(0, 0)) +
+    swf_builder.addShowFrame() + swf_builder.addEnd())
+frames_pair_tags = (tag(32, square(red=240, shape_id=1)) + tag(32, square(blue=235, shape_id=2)) +
+                    frames_pair_sprite +
+                    swf_builder.addPlaceObject2(depth=1, character_id=113, name=b'body') +
+                    tag(1))
+(out / 'sprite-frames-loaded-pair-demo.swf').write_bytes(
+    swf(movie(frames_pair_tags, frames=3), version=4))
 NEGATIVE_FIXTURES=frozenset({
     'asset-placeholder-demo','interactive-placeholder-demo','exportassets-demo',
     'text-placeholder-demo','oversize','unsupported-tag-matrix','opaque-tag-demo',

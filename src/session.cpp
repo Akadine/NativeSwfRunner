@@ -1649,6 +1649,14 @@ QJsonObject Session::debugScalarState() const {
             }
             result.insert(targetPrefix + suffix, sit.value());
         }
+        // Same load pair for a loaded level clip (the reference walks the level clip as a
+        // stage child: `core/examples/avm1_debug_worker.rs:361 framesLoaded`, `:362 totalFrames`).
+        if (it->session->movie) {
+            result.insert(targetPrefix + QStringLiteral("framesLoaded"),
+                          double(it->session->movie->timeline.frames.size()));
+            result.insert(targetPrefix + QStringLiteral("totalFrames"),
+                          double(it->session->movie->swf.frames));
+        }
     }
 
     QStringList instanceKeys = avm1TimelineInstances.keys();
@@ -1802,6 +1810,14 @@ QJsonObject Session::debugScalarState() const {
                                   ? QJsonValue(playing.toBool() ? 1. : 0.)
                                   : playing);
             }
+            // A placed DefineSprite IS a movie clip, so the reference answers its load pair
+            // for it as well (`core/examples/avm1_debug_worker.rs:361 ("framesLoaded", clip.frames_loaded())`
+            // and `:362 ("totalFrames", clip.header_frames())`): rabbitkiller's `Hilfe#54`
+            // answers 32/32 and `tafel#1` 10/10. A sprite NSR placed is fully parsed at
+            // define time, so its loaded frame count is its declared count.
+            const auto spriteFrames = double(movie->sprites.value(uint16_t(std::clamp(characterId, 0., 65535.))).frames.size());
+            result.insert(prefix + QStringLiteral("framesLoaded"), spriteFrames);
+            result.insert(prefix + QStringLiteral("totalFrames"), spriteFrames);
         }
     };
     // The reference's debug walk starts AT the root display object, so the root answers the
@@ -1834,6 +1850,13 @@ QJsonObject Session::debugScalarState() const {
                                   QStringLiteral("width"), QStringLiteral("height")})
             result.insert(rootPrefix + field,
                           rootState.contains(field) ? rootState.value(field) : QJsonValue(0.));
+        // The root is a movie clip too, so the reference answers its load pair there
+        // (`core/examples/avm1_debug_worker.rs:361 framesLoaded`, `:362 totalFrames`):
+        // rabbitkiller's root answers 16/16 while NSR omitted both keys.
+        if (movie) {
+            result.insert(rootPrefix + QStringLiteral("framesLoaded"), double(movie->timeline.frames.size()));
+            result.insert(rootPrefix + QStringLiteral("totalFrames"), double(movie->swf.frames));
+        }
         // The root IS a movie clip: the reference answers its playhead pair there.
         if (rootState.contains(QStringLiteral("currentFrame")))
             result.insert(rootPrefix + QStringLiteral("currentFrame"),
