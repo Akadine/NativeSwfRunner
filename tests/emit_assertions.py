@@ -41,17 +41,19 @@ EXPECT = {
             ('=', 'avm1.clip._level2.currentFrame', 2),
             ('bool', 'avm1.clip._level2.playing', False),
             ('=', 'avm1.clip._level2.width', 0),
+            ('=', 'avm1.clip._level3.currentFrame', 1),
+            ('=', 'avm1.clip._level3.width', 40),
         ]),
         (20, [
-            ('=', 'avm1.clip._root.currentFrame', 4),
+            ('=', 'avm1.clip._root.currentFrame', 3),
             ('=', 'avm1.clip._level2.currentFrame', 2),
             ('bool', 'avm1.clip._level2.playing', False),
             ('=', 'avm1.clip._level2.width', 0),
         ]),
-        # A cycling level would answer 1 at this stage; the reference stays parked at 3, so the
-        # stage keeps the park rule exercised rather than merely untested.
+        # The Stop-parked level stays put at its authored Stop frame while the host keeps looping,
+        # so this stage keeps the park rule exercised rather than merely untested.
         (24, [
-            ('=', 'avm1.clip._root.currentFrame', 4),
+            ('=', 'avm1.clip._root.currentFrame', 6),
             ('=', 'avm1.clip._level2.currentFrame', 2),
             ('bool', 'avm1.clip._level2.playing', False),
             ('=', 'avm1.clip._level2.width', 0),

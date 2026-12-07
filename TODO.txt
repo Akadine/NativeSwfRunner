@@ -1,4 +1,13 @@
-  Still open (playfield NOT fixed): the level that draws the panels is NOT `_level10` - the NSR
+  Playfield NOT fixed. New gate landed (fixtures + pins, one sweep failure left): `level-goto-lvl3-demo.swf
+  ` (a seven-frame v4 level with AVM1 `ActionGotoFrame` 0x81 authored on its frame 3,
+  `doAction(avm1_long_action(0x81, u16(6)) + bytes([0x06, 0]))` in tests/make_fixtures.py, loaded as
+  `_level3` by `level-empty-first-frame-demo.swf`'s eight-frame host) plus the Stop-parked `_level2`
+  level, with `tests/emit_assertions.py` pinning the reference's own answers - stage 3 ticks
+  `avm1.clip._level2.currentFrame` 2 / `playing` false / `width` 0, `avm1.clip._level3.currentFrame`
+  1 and `avm1.clip._level3.width` 40; stage 24 ticks the same level clocks with `_root.currentFrame`
+  6. NSR fails exactly one check there: `avm1.clip._level3.width` answers 0 against the reference's
+  40, so the loaded level's OWN display list does not fold its first frame's placement, which is
+  the panel-mix family (the mask level `maske.swf` draws end-game rows because its folded extent is wrong).
   log `debug-tmp/duel-audit/rabbitkiller/nsr-opN1.worker.log` line 44/64/80 answers
   `loaded local level 2 URL=level2.swf … playable=1`, `loaded local level 3 URL=maske.swf
   sounds=16 streams=36`, `loaded local level 10 URL=wind_snd.swf`, and the SWF header walk

@@ -4757,7 +4757,24 @@ def level_stack_movie(red, green, blue):
     return movie(tag(32, square(red, green, blue)) +
                  tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))
 (out/'stack-level2-demo.swf').write_bytes(swf(level_stack_movie(40, 80, 240)))
+# The level's OWN authored `gotoAndPlay`: AVM1 `ActionGotoFrame` (0x81,
+# `docs/avm1-action-catalog.json:1281` `ActionGotoFrame`) executed by a DoAction on this level's
+# frame 3 moves that clip's playhead, so a level that just ticks would fold frame 5's placement
+# at a different time than the jumped one. rabbitkiller's mask level is the same construct:
+# `maske.swf`'s frame-3 DoAction payload `81 02 00 00 00 06 00` (debug-tmp/PythonTools/SWFWalker
+# swf_tag_walker.py, swfOffset=0x0000004c) answers `avm1.clip._level3.currentFrame` 5 in the
+# reference against NSR's 9/10, which drew the end-game panel rows over the playfield. This level
+# is separate from `stack-level3-demo.swf`, whose one-frame shape `level-stack-root-demo.swf` pins
+# in ascending level order in tests/runtime_tests.cpp.
 (out/'stack-level3-demo.swf').write_bytes(swf(level_stack_movie(40, 220, 80)))
+(out/'level-goto-lvl3-demo.swf').write_bytes(swf(movie(
+    tag(32, square(40, 80, 240)) +
+    tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1) +
+    tag(32, square(red=40, green=220, blue=80, shape_id=2)) + tag(1) +
+    doAction(avm1_long_action(0x81, u16(6)) + bytes([0x06, 0])) + tag(1) +
+    tag(1) +
+    tag(26, bytes([6]) + u16(3) + u16(2) + matrix(7000, 2000)) + tag(1) +
+    tag(1) + tag(1), frames=7), version=4))
 level_stack_actions = (avm1_long_action(0x83, b'stack-level2-demo.swf\0_level2\0') +
                        avm1_long_action(0x83, b'stack-level3-demo.swf\0_level3\0'))
 level_stack_root = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
@@ -4800,14 +4817,14 @@ empty_level_stack_actions = (avm1_long_action(0x83, b'stack-empty-lvl2-demo.swf\
                              avm1_long_action(0x83, b'stack-level3-demo.swf\0_level3\0'))
 empty_level_stack_root = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
                           tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) +
-                          doAction(empty_level_stack_actions) + tag(1) + tag(1) + tag(1) + tag(1))
+                          doAction(empty_level_stack_actions) + tag(1) + tag(1) + tag(1) + tag(1) + tag(1) + tag(1) + tag(1))
 # The host loops FIVE frames against a three-frame level, so a level clip that wrapped instead
 # of parking at its authored last frame would answer 1/2/3 again on the later stages while the
 # reference stays at 3 (`docs/swf-spec-19.txt:1157-1163` `Play frame: ... stays on the last
 # frame`; rabbitkiller's `_level2`/`_level3` answered 87/88 against 1/1 because NSR wrapped
 # them, drawing end-game panel rows over the playfield).
 (out/'level-empty-first-frame-demo.swf').write_bytes(
-    swf(movie(empty_level_stack_root, frames=5), version=4))
+    swf(movie(empty_level_stack_root, frames=8), version=4))
 # A loaded level is a movie clip in the host's clip_exec_list, and a movie clip's playhead
 # STOPS at its authored last frame rather than wrapping like the stage's looping player
 # (`docs/swf-spec-19.txt:1157-1163` `Play frame: ... stays on the last frame`; the reference

@@ -810,9 +810,15 @@ void Session::advance(double seconds) {
             continue;
         // The frame that loaded the level instantiated its clip mid-frame, so that frame
         // does not also run it; skip one host advance per load.
+        // The frame that loaded the level instantiated its clip mid-frame and the walk had
+        // already taken its list snapshot, so that frame does not run the level; seeding the
+        // level's last-processed sequence at creation is exactly that exclusion (`../RuffleTrace
+        // core/src/avm1/runtime.rs:510` walk plus `../RuffleTrace/core/src/avm1/loader.rs:1791`
+        // instantiation), and the rest of the command's host frames DO run it - skipping a whole
+        // command instead left `avm1.clip._level3.width` 40 against the reference's 290 one host
+        // frame behind (`duel-c4.probe.txt`).
         if (it->advanceSkip > 0) {
             --it->advanceSkip;
-            it->lastHostSequence = simulationFrameSequence;
             continue;
         }
         // A loaded level parks at its authored last frame like any movie clip. The extended
