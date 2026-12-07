@@ -11,6 +11,43 @@ inline void fail(const QString &s) {
     throw std::runtime_error(s.toStdString());
 }
 
+/**
+ * Decode one run of SWF text using the encoding the file's version declares.
+ * SWF 6+ declares UTF-8; earlier files declare a locale-dependent encoding and
+ * the reference names Windows-1252 as its default, both for asset names
+ * (../RuffleTrace/core/src/display_object/movie_clip.rs:1539) and for AVM1
+ * script literals (../RuffleTrace/core/src/avm1/activation.rs:3039), so rabbitkiller's
+ * `Sch\xE4del` placement is `Schädel` on the reference rather than the bytes
+ * that begin a UTF-8 pair. Windows-1252 agrees with Latin-1 over 0xA0-0xFF
+ * but names punctuation, not the C1 controls, across 0x80-0x9F, so that
+ * range carries its own table. Version 0 means the reader carries no header
+ * version and keeps the modern decoding.
+ */
+inline QString decodeSwfText(const char *bytes, qsizetype length, int version) {
+    if (version == 0 || version >= 6)
+        return QString::fromUtf8(bytes, int(length));
+    static const uint16_t windows[32] = {
+        0x20ac, 0xfffd, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021,
+        0x02c6, 0x2030, 0x0160, 0x2039, 0x0152, 0xfffd, 0x017d, 0xfffd,
+        0xfffd, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014,
+        0x02dc, 0x2122, 0x0161, 0x203a, 0x0153, 0xfffd, 0x017e, 0x0178
+    };
+    QString out;
+    out.reserve(int(length));
+    for (qsizetype index = 0; index < length; ++index) {
+        const auto value = uint8_t(bytes[index]);
+        if (value >= 0x80 && value <= 0x9f)
+            out.append(QChar(windows[value - 0x80]));
+        else
+            out.append(QChar(value));
+    }
+    return out;
+}
+
+inline QString decodeSwfText(const QByteArray &bytes, int version) {
+    return decodeSwfText(bytes.constData(), bytes.size(), version);
+}
+
 /** Decode one bounded variable integer while retaining a slice-relative cursor. */
 inline uint32_t readVarint(const QByteArray &data, qsizetype base, qsizetype &pos,
                            unsigned width = 30) {
@@ -34,6 +71,8 @@ struct Reader {
     qsizetype pos = 0;
     qsizetype base = 0;
     unsigned bit = 0;
+    /** The file's SWF version, which selects the text encoding; 0 keeps UTF-8. */
+    int version = 0;
     /** Create a reader at a backing-array offset while keeping pos slice-relative. */
     explicit Reader(QByteArray d, qsizetype baseOffset = 0)
         : data(std::move(d)), base(baseOffset) {
@@ -83,13 +122,13 @@ struct Reader {
     }
     QString string() {
         auto n = var();
-        return QString::fromUtf8(take(n));
+        return decodeSwfText(take(n), version);
     }
     QString cstring() {
         auto end = data.indexOf('\0', base + pos);
         if (end < 0)
             fail("Unterminated string");
-        auto s = QString::fromUtf8(take(end - base - pos));
+        auto s = decodeSwfText(take(end - base - pos), version);
         u8();
         return s;
     }

@@ -44,8 +44,8 @@ static bool lowerAvm1Push(ActionRecord &record) {
             const auto end = payload.indexOf('\0', position);
             if (end < position)
                 return false;
-            operand.literal = QString::fromUtf8(payload.constData() + position,
-                                                 end - position);
+            operand.literal = decodeSwfText(payload.constData() + position,
+                                            end - position, record.swfVersion);
             position = end + 1;
             break;
         }
@@ -129,8 +129,8 @@ static bool lowerAvm1ConstantPool(ActionRecord &record) {
         if (end < position)
             return false;
         VmOperand operand;
-        operand.literal = QString::fromUtf8(payload.constData() + position,
-                                             end - position);
+        operand.literal = decodeSwfText(payload.constData() + position,
+                                        end - position, record.swfVersion);
         operands.push_back(std::move(operand));
         position = end + 1;
     }
@@ -161,7 +161,7 @@ static bool lowerAvm1Navigation(ActionRecord &record) {
         if (stringEnd < 0 || stringEnd != record.payload.size() - 1)
             return false;
         VmOperand operand;
-        operand.literal = QString::fromUtf8(record.payload.constData(), stringEnd);
+        operand.literal = decodeSwfText(record.payload.constData(), stringEnd, record.swfVersion);
         record.vmInstruction.operands.push_back(std::move(operand));
         break;
     }

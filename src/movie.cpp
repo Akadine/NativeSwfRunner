@@ -568,6 +568,9 @@ std::unique_ptr<Movie> Movie::loadBytes(const QByteArray &bytes, QString virtual
         std::span(reinterpret_cast<const uint8_t *>(bytes.constData()), size_t(bytes.size())));
     auto &swf = movie->swf;
     Reader r(QByteArray(reinterpret_cast<const char *>(swf.body.data()), swf.body.size()));
+    // The tag walk names every placement and script literal in the encoding the
+    // header declares, so sub-readers inherit the version rather than re-deriving it.
+    r.version = int(swf.version);
     r.rect();
     r.u16();
     r.u16();

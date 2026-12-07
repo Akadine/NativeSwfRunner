@@ -143,6 +143,12 @@ EXPECT = {
              ('no', 'avm1.clip._root.instance1#2.characterId', None),
              ('no', 'avm1.clip._root.box#1.instance2#1.characterId', None)]),
     ],
+    'avm1-latin1-name-decode-swf4-demo.swf': [
+        (1, [('=', 'avm1.clip._root.Sch\xe4del.currentFrame', 1),
+             ('=', 'avm1.clip._root.Sch\xe4del#1.characterId', 98),
+             ('=', 'avm1.root.v\xe4lue', 42),
+             ('no', 'avm1.clip._root.Sch\ufffdel.currentFrame', None)]),
+    ],
     'avm1-authored-order-instance-naming-demo.swf': [
         (1, [('=', 'avm1.clip._root.instance1#4.characterId', 95),
              ('=', 'avm1.clip._root.instance1#4.depth', 4),

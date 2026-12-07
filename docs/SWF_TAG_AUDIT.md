@@ -89,6 +89,20 @@ constructed.
   `SWFInputStream.readString` reads to NUL. The prior generated fixtures used
   the wrong encoding and are corrected; the BTTD tag bytes independently
   exposed the defect (`Scene 1`).
+- SWF text carries the encoding the header's version declares, not UTF-8 everywhere.
+  The reference tag reader keeps raw `SwfStr` bytes (`swf/src/extensions.rs:92 read_str`)
+  and every consumer decodes with `SwfStr::encoding_for_version`
+  (`swf/src/string.rs:145`: UTF-8 from SWF 6 up, WINDOWS_1252 below), including placement
+  names (`core/src/display_object/movie_clip.rs:1539`), font names (`:3918`) and AVM1
+  script literals (`core/src/avm1/activation.rs:3039`, whose SetVariable name `swf/src/avm1/read.rs:2433`
+  reads at decode time). So RabbitKiller's `Sch\xE4del` placement names `Schädel` under its
+  SWF 4 header, and the 0x80-0x9F range matters: Windows-1252 names punctuation there,
+  not the Latin-1 C1 controls. NSR's `Reader::string`/`cstring` now decode through
+  `decodeSwfText` (`src/reader.h`), which the tag walk and the AVM1 literal lowering carry
+  the file version into; `avm1-latin1-name-decode-swf4-demo.swf` pins the placement name and
+  a Latin-1 script literal used as a variable name on both engines, and `label-edge-demo.swf`
+  now authors its SWF 3 label as the one byte (`0xFC`) the version declares rather than a
+  UTF-8 pair it cannot carry.
 - ImportAssets cross-check: Adobe SWF v19 assigns tag 57 to ImportAssets and
   tag 71 to ImportAssets2. Ruffle's `TagCode` and separate
   `read_import_assets` / `read_import_assets_2` readers agree; its ImportAssets2

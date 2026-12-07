@@ -500,6 +500,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
         if (length > qsizetype(r.remaining()))
             break;
         Reader t(r.take(length));
+        t.version = r.version;
         if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_TAGS"))
             Logger::global().scoped("movie.tags").debug(
                 "level=" + std::to_string(recursion) + " code=" + std::to_string(code) +
@@ -1622,7 +1623,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
         if (code == 13 || code == 62) {
             const auto id = t.u16();
             const auto nameLength = t.u8();
-            const auto name = QString::fromUtf8(t.take(nameLength));
+            const auto name = decodeSwfText(t.take(nameLength), t.version);
             const auto flags = t.u8();
             if (code == 62)
                 t.u8(); // DefineFontInfo2 language code precedes the code table.
@@ -1954,7 +1955,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             fontItalic.insert(id, flags & 0x02);
             t.u8(); // language code
             const auto nameLength = t.u8();
-            const auto name = QString::fromUtf8(t.take(nameLength));
+            const auto name = decodeSwfText(t.take(nameLength), t.version);
             const auto glyphCount = t.u16();
             if (glyphCount > 10000) {
                 warning(QString("Font %1 has unreasonable glyph count").arg(id));

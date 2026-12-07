@@ -2727,6 +2727,28 @@ named_parent_tags = (tag(9, bytes([0, 0, 0])) +
                      tag(1) + tag(1))
 (out/'avm1-named-parent-subtree-instance-order-swf4-demo.swf').write_bytes(
     swf(movie(named_parent_tags, frames=2), version=4))
+# rabbitkiller's clips carry the encoding the file declares, not UTF-8: its `Sch\xE4del`
+# placement names a subtree through one 0xE4 byte, and the reference decodes that name with
+# the encoding its header version declares (../RuffleTrace core/src/display_object/movie_clip.rs
+# :1539 takes `SwfStr::encoding_for_version(self.swf_version())`, which swf/src/string.rs:145
+# answers WINDOWS_1252 below SWF 6), the same rule it applies to AVM1 script literals
+# (../RuffleTrace swf/src/avm1/read.rs:2433 decodes a SetVariable's name at decode time,
+# core/src/avm1/activation.rs:3039 the Push literal). NSR read both as UTF-8, so the placement
+# answered `Sch\uFFFDdel` and every key under that subtree missed. The pin: the named placement
+# and the Latin-1 variable name answer decoded keys on BOTH engines, and the replacement
+# character names nothing.
+latin1_named_sprite = tag(39, u16(98) + u16(1) + tag(1) + tag(0))
+latin1_named_actions = (avm1_long_action(0x96, b'\0v\xe4lue\0') +
+                        avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 42)) +
+                        bytes([0x1d, 0]))
+latin1_named_tags = (tag(9, bytes([0, 0, 0])) +
+                     tag(32, square(blue=235, shape_id=1)) +
+                     latin1_named_sprite +
+                     swf_builder.addPlaceObject2(1, 98, x=2000, y=0, name=b'Sch\xe4del') +
+                     doAction(latin1_named_actions) +
+                     tag(1) + tag(1))
+(out/'avm1-latin1-name-decode-swf4-demo.swf').write_bytes(
+    swf(movie(latin1_named_tags, frames=2), version=4))
 # GetTime has no encoded payload and exposes monotonic elapsed player time.
 avm1_get_time_actions = avm1_long_action(0x96, b'\0elapsed\0') + bytes([0x34, 0x1d, 0])
 (out/'avm1-get-time-demo.swf').write_bytes(
@@ -4568,9 +4590,13 @@ avm1_case_label = tag(43, b'Start\0') + tag(1)
     swf(movie(avm1_case_label)))
 bad_label = tag(9, bytes([24, 34, 52])) + tag(43, b'unterminated') + tag(1)
 (out/'bad-frame-label-demo.swf').write_bytes(swf(movie(bad_label)))
-label_edges = (tag(43, 'same\0'.encode()) + tag(1) +
-               tag(43, 'ümlaut\0'.encode()) + tag(1) +
-               tag(43, 'same\0'.encode()) + tag(1))
+# The label's non-ASCII name is authored the way the file's version declares it: SWF 3
+# carries one byte per character in its locale encoding, which the reference decodes as
+# Windows-1252 (../RuffleTrace swf/src/string.rs:145 `encoding_for_version`), so 0xFC is
+# `ümlaut` rather than a two-byte UTF-8 pair the file's version cannot carry.
+label_edges = (tag(43, b'same\0') + tag(1) +
+               tag(43, b'\xfcmlaut\0') + tag(1) +
+               tag(43, b'same\0') + tag(1))
 (out/'label-edge-demo.swf').write_bytes(swf(movie(label_edges, 3)))
 sprite_labels = (tag(39, u16(50) + u16(2) + tag(43, b'child-start\0') + tag(1) +
                      tag(43, b'child-end\0' + bytes([1])) + tag(1) + tag(0)))

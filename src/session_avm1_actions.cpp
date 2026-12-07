@@ -2292,12 +2292,12 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         }
         case 0x9b: { // defineFunction
             qsizetype cursor = 0;
-            const auto readString = [&payload, &cursor]() {
+            const auto readString = [&payload, &cursor, swfVersion = record.swfVersion]() {
                 const auto end = payload.indexOf('\0', cursor);
                 if (end < 0)
                     throw std::runtime_error("Malformed AVM1 function string");
-                const auto result = QString::fromUtf8(payload.constData() + cursor,
-                                                      end - cursor);
+                const auto result = decodeSwfText(payload.constData() + cursor,
+                                                  end - cursor, swfVersion);
                 cursor = end + 1;
                 return result;
             };
@@ -2390,12 +2390,12 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         }
         case 0x8e: { // defineFunction2: parameter and supported preload registers
             qsizetype cursor = 0;
-            const auto readString = [&payload, &cursor]() {
+            const auto readString = [&payload, &cursor, swfVersion = record.swfVersion]() {
                 const auto end = payload.indexOf('\0', cursor);
                 if (end < 0)
                     throw std::runtime_error("Malformed AVM1 Function2 string");
-                const auto result = QString::fromUtf8(payload.constData() + cursor,
-                                                      end - cursor);
+                const auto result = decodeSwfText(payload.constData() + cursor,
+                                                  end - cursor, swfVersion);
                 cursor = end + 1;
                 return result;
             };
@@ -2591,7 +2591,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                 if (type == 0) {
                     const auto end = payload.indexOf('\0', pos);
                     if (end < 0) return false;
-                    stack.push_back(QString::fromUtf8(payload.constData() + pos, end - pos));
+                    stack.push_back(decodeSwfText(payload.constData() + pos, end - pos, record.swfVersion));
                     pos = end + 1;
                 } else if (type == 2) {
                     stack.push_back(nullptr);
@@ -2691,7 +2691,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                 const auto end = payload.indexOf('\0', pos);
                 if (end < 0)
                     return false;
-                nextPool.push_back(QString::fromUtf8(payload.constData() + pos, end - pos));
+                nextPool.push_back(decodeSwfText(payload.constData() + pos, end - pos, record.swfVersion));
                 pos = end + 1;
             }
             if (pos != payload.size())
@@ -2712,9 +2712,9 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             const auto targetEnd = urlEnd >= 0 ? payload.indexOf('\0', urlEnd + 1) : -1;
             if (urlEnd < 0 || targetEnd != payload.size() - 1)
                 return false;
-            const auto url = QString::fromUtf8(payload.constData(), urlEnd);
-            const auto target = QString::fromUtf8(payload.constData() + urlEnd + 1,
-                                                   targetEnd - urlEnd - 1);
+            const auto url = decodeSwfText(payload.constData(), urlEnd, record.swfVersion);
+            const auto target = decodeSwfText(payload.constData() + urlEnd + 1,
+                                              targetEnd - urlEnd - 1, record.swfVersion);
             static const QRegularExpression levelPattern(
                 QStringLiteral("^_level([0-9]+)$"),
                 QRegularExpression::CaseInsensitiveOption);
@@ -2792,10 +2792,11 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             const auto end = payload.indexOf('\0');
             if (end < 0 || end != payload.size() - 1)
                 return false;
-            setAvm1Target(QString::fromUtf8(payload.constData(), end));
+            const auto targetPath = decodeSwfText(payload.constData(), end, record.swfVersion);
+            setAvm1Target(targetPath);
             if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
                 Logger::global().scoped("avm1.target").debug(
-                    "SetTarget " + QString::fromUtf8(payload.constData(), end).toStdString() +
+                    "SetTarget " + targetPath.toStdString() +
                     " resolved=" + avm1TargetPath.toStdString() + " character=" +
                     std::to_string(avm1ExecutionTarget
                                        ? uint16_t(std::clamp(
@@ -2808,7 +2809,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             const auto labelEnd = payload.indexOf('\0');
             if (labelEnd < 0 || labelEnd != payload.size() - 1)
                 return false;
-            const auto label = QString::fromUtf8(payload.constData(), labelEnd);
+            const auto label = decodeSwfText(payload.constData(), labelEnd, record.swfVersion);
             if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TARGET_CONTEXT"))
                 Logger::global().scoped("avm1.target").debug(
                     "GotoLabel context root=" + std::to_string(avm1CurrentActionIsRoot) +
