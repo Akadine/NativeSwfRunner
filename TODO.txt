@@ -109,6 +109,14 @@ prose detail for every rule lives in `docs/AVM1_AVM2.md`, `docs/SWF_TAG_AUDIT.md
   3 / 23 / 47 at 3 / 23 / 47 host ticks. NSR pre-fix answered 5 / 32 / 64 and 2 / 2 / 2 (`fixture_tests: 51 fixtures x 2 engines,
   6 failures`); with the in-flight credit rule it answers 4 / 24 / 48 and 2 (`debug-tmp/sweep-current.txt`, 5 failures) -
   the reference leg is green, so the counter is the fixture gate for this rung and only the loaded-level clock is open.
+- Loaded levels authored to replay from their stop frame (2026-12-08): `Session::loadAvm1Level` no longer refuses to re-open a
+  same-path `_levelN` once that level is playing or has advanced past frame 2, and the re-open CARRIES the level session's
+  `avm1FrameEntries` so the counter reads the level's life rather than a fresh instance; an authored `Play` (0x81) on a
+  `_levelN` target (`src/session_avm1_actions.cpp:1542`) now clears the owner's game pause so the parked level re-enters its
+  frame block on that host frame. `level-empty-first-frame-demo.swf` answers `avm1.clip._level2.frameEntries` 2 / 8 / 14 and
+  `avm1.clip._level3.frameEntries` 3 / 23 / 47 on both engines (`fixture_tests: 51 fixtures x 2 engines, 0 failures`),
+  `runtime-tests` 2146 assertions, `ctest -E audio` 3/3, and the seed-pinned duel moved first_div 15 -> 25 with
+  `[framecmp g1] ... changed=38,435 changed_pct=9.0` (`debug-tmp/gate-final.out`).
 - Title state: Leo56 100% with opcode parity on its recorded route; I-Pong, SnakeMania pause, MRS endgame, RabbitHunter and
   BeTheSlayer improved/pinned as recorded; RabbitKiller playfield now paints (see Next Step for the open animation rung).
 - Loaded level frame-1 action blocks (2026-12-07): ActionPush (0x96) validated as its catalog typed-value sequence
@@ -122,7 +130,8 @@ prose detail for every rule lives in `docs/AVM1_AVM2.md`, `docs/SWF_TAG_AUDIT.md
   and a completed action block emits its `End` (0x00) record, so the seed-pinned duel matches the reference through the
   `_level3`/`_level2` frame-1 blocks and their `Play`/`Stop` pair (first opcode difference moved 15 -> 25, `raw_nsr` 85 vs 93);
   sweep green, `runtime-tests` 2146 assertions (the new `_level3` `x` 77 pin), `ctest -E audio` 3/3, g1 shot still 205,405 px of 428,000.
-96 0x1d 0x00`,
+- Loaded level action scheduling at the SECOND entry (2026-12-07): the streams now agree through (`0x3c 0x96 0x3c 0x96
+  0x1d 0x00`,
   then the `0x81 0x06 0x00` Play/Stop pair), then at index 25 (raw `avm1.step` line 38 of
   `debug-tmp/duel-audit/rabbitkiller/nsr-opGate-t1.trace.log`) NSR re-enters `_level3` with `offset=0 opcode=0x8a` a SECOND
     time in the same host frame. The frame-entry counter now names the same gap on the sweep: NSR enters _level3 about
@@ -131,7 +140,403 @@ prose detail for every rule lives in `docs/AVM1_AVM2.md`, `docs/SWF_TAG_AUDIT.md
   keeps visiting a parked level and re-runs its frame script when an authored Play (0x81) restarts it. The first credit
   rule (session_playhead.cpp lastHostSequence seeding, src/session_avm1_actions.cpp drain guard) moved the counts to
   4 / 24 / 48 and 2 without a green sweep, so it is a partial step, not a landed rung.
-  rule to find: a loaded level's frame-1 block enters its host frame exactly once, the level's WaitForFrame/Stop pair ends
+
+Next Step
+-------------------
+  Land the NEXT first opcode difference on the seed-pinned rabbitkiller route, now at trace index 25 with the gate green
+  (`aa5b993`, `fixture_tests: 51 fixtures x 2 engines, 0 failures`, `runtime-tests` 2146 assertions, `ctest -E audio` 3/3,
+  `[tracecmp t1] raw_nsr=1469 raw_ruffle=93 norm_nsr=1099 norm_ruffle=68 first_div=25`, `[framecmp g1] changed=38,435 changed_pct=9.0`).
+  Read `debug-tmp/duel-audit/rabbitkiller/nsr-opGate-t1.trace.log` and `ruffle-opGate-t1.trace.log` around raw lines 38-46 to
+  name what the reference does at index 25 that NSR does not, then extend the existing keeper `level-empty-first-frame-demo.swf`
+  so the sweep can see that class before touching the engine, and re-measure with `python3 debug-tmp/PythonTools/gate_level_scripts.py --past 25`
+  (it prints GATE PASS only with zero sweep failures AND `first_div` past 25). `compare before` shared-diff 25 and `compare mid`
+  shared-diff 121 must fall, and a fresh g1 shot with `debug-tmp/framecmp.py` must stay at or below 38,435 px of 428,000.
+  Revert on any sweep or CTest regression.
+
+Other open work
+---------------
+Fix NSR using rabbitkiller.swf with the dual probe and the rng seed 123456 (`opcode-route1.txt` at debug-tmp/duel-audit/rabbitkiller, tag `op9`+; the route now pins NSR with `NSR_AVM1_RNG_SEED=1`, the reference worker has no seed knob so its `[compare mid` leg still drifts by tens of keys). first_div stays 15. The shared scalar diffs at `compare before` are down to 19 in three classes: (a) loaded-level playheads `_level10.currentFrame` nsr=43 vs reference=4 plus `_root.schild`/`_root.schild#2` `currentFrame` 35 vs 6 with `playing` 0 vs 1, following the reference's per-clip execution list (`../RuffleTrace/core/src/avm1/runtime.rs:512-547` `clip_exec_list` link/unlink); (b) the placed-clip playhead class, now pinned structurally: rabbitkiller places `schild` (DefineSprite id 108, 12,032-byte body) at root depth 2 on root frame 1 and parks the root at frame 8 with an authored Stop (`activation.rs:2131 action_stop` -> `display_object/movie_clip.rs:3415 stop()` = `set_playing(false)` for the TARGET clip only), yet the reference answers `_root.schild.currentFrame=6, playing=1` where NSR answers 35 and `playing=0`, so the reference freezes placed timeline clips when the ROOT stops advancing while NSR advances them on their own clock; the smallest probe that reproduces this (a root Stop next to a placed sprite, `stop-parks-placed-clip-demo.swf`) still agrees on both engines (root and `body#1` frozen at 1), so the discriminator is rabbitkiller's re-placement/preload interaction, not a bare Stop, and flipping NSR's documented rule at `src/session_playhead.cpp:675` ("a stopped root freezes only its own playhead") is gated on a passing reference-side repro because the Leo56 keepers (cf27 etc.) rely on placed clips advancing while the root is stopped; (b) bounds folds `_level2`/`_level3` `width/height` (nsr 50.2/83.85 and 888.55/660.6 vs reference 0) and `_root.width/height` (800/1006.15 vs 1039.45/1360.05), where the reference answers `node.bounds(BoundsMode::Script)` of a level clip whose display list is not built yet and folds the loaded levels' content into the stage bounds, while NSR keeps loaded levels in separate sessions rather than as stage children;
+while NSR keeps loaded levels in separate sessions rather than as stage children, and note that the
+reference's level-10 playhead value itself is a preload artifact: `movie_clip.rs:1356 determine_next_frame`
+caps a clip's playhead at its preload frontier and `player.rs:2000`/`2014` run
+`run_frame` with `ExecutionLimit::with_max_ops_and_time(10000, frame_time)` (`core/src/limits.rs:21`),
+a wall-time budget, so `_level10.currentFrame` 4 vs 43 tracks the reference's decode speed rather than a
+durable rule (`wind_snd.swf` is a 108-frame 12fps sound level NSR advances on its own clock); (c) `avm1.root.movieAboutInfo`/`movieCopyrightInfo` answer rabbitkiller's authored text on NSR but are undefined (0) on the reference, and `avm1.root.level2`/`level3` answer 1 on both yet still register as shared diffs.
+Gate for the level load frame and the level bounds half (built 2026-12-07, now the keeper
+`level-empty-first-frame-demo.swf`: the `level-stack-root-demo.swf` host loader with
+`stack-empty-lvl2-demo.swf`, a 3-frame level that defines a square but places nothing until
+its second frame, `swf(movie(tag(32, square(40, 80, 240)) + tag(1) + tag(26, bytes([6]) +
+u16(1) + u16(1) + matrix(2000, 2000)) + tag(1) + tag(26, bytes([6]) + u16(1) + u16(1) +
+matrix(2000, 2000)) + tag(1), frames=3), version=4)`): at the warm-up stage the reference
+answers `avm1.clip._level2.currentFrame` 0 (the clip a level load instantiates joins
+`core/src/avm1/runtime.rs:512 clip_exec_list` mid-frame via
+`core/src/display_object/movie_clip.rs:2767 post_instantiation`, so the loading frame does not
+run it, and `movie_clip.rs:1356 determine_next_frame` starts at 0) while the pre-fix NSR
+answered 2; the landed rule (`src/session.h` `advanceSkip`, `src/session.cpp:1293` level init
+frame 0, `src/session_playhead.cpp:790` skip) makes NSR answer 0 and the sweep stays green.
+Still open on that fixture: at one tick the reference answers `_level2.currentFrame` 1 while
+NSR answers 0 (NSR's level session never advances its clock in this host even though rabbitkiller's
+levels do), and NSR's `_level2.width`/`height` answer 40 against the reference's 0 because the
+level clip's debug bounds fold ignores the parking frame's empty display list
+(`core/examples/avm1_debug_worker.rs:326 node.bounds(BoundsMode::Script)`, `:347 width`,
+`:348 height`); rabbitkiller's own `level2.swf` has the same shape (root frame 1 is only
+SetBackgroundColor tag 9, PathsArePostscript tag 24, SoundStreamHead2 tag 45 and DoAction tag 12,
+first DefineShape after the fourth ShowFrame), so its `_level2.width`/`height` 0 vs NSR 50.2/83.85
+is that same fold. The duel shows the landed rule moved `_level10.currentFrame` 43 -> 42
+(one frame closer to the reference's 4) and left `_level2`/`_level3` `currentFrame` at 1 on both
+sides (`duel-op13.probe.txt`), with `compare before` still shared-diff 19.
+Loaded-level reload (2026-12-07): NSR re-ran the host frame's `getURL` clip action every
+host frame and unloaded + re-opened the level session each time (`debug-tmp/err*.txt` shows
+`unloaded local level 2` then `loaded local level 2` 11-15 times for one 6-tick run), which
+reset the level clock and its `advanceSkip`; `Session::loadAvm1Level` (`src/session.cpp`)
+now returns early when the same level number already holds a session whose movie path equals
+the resolved `sourcePath`, mirroring the reference instantiating the level clip once
+(`core/src/avm1/loader.rs:1791` -> `movie_clip.rs:2767 post_instantiation`). Verified: the
+fixture logs one load only and `avm1.clip._level2.currentFrame` progresses 0,2,3,1,2 instead
+of sticking at 0, sweep 49 fixtures x 2 engines 0 failures, runtime 2,135, CTest 4/4, and the
+duel (`duel-op15.probe.txt`) keeps `_level2.currentFrame` 1 on both sides with
+`_level10.currentFrame` 42 and `compare before` still shared-diff 19.
+Level clock halt (2026-12-07, landed): `src/session_playhead.cpp` now counts the host frames a
+`Session::advance` call actually executed before an authored Stop breaks the frame loop
+(`executedFrames`) and advances each loaded level session by that count on the level's own clock
+instead of wall-clock seconds, so one player frame equals one level frame
+(`core/src/player.rs:2000 run_frame` -> `core/src/avm1/runtime.rs:512 clip_exec_list`) and a
+stopped host ticks no level clocks. Verified: `avm1.clip._level10.currentFrame` 42 -> 2 against
+the reference's 4 (`duel-op17.probe.txt`, was 42/`duel-op15` and 88 with the unbounded fps form),
+`_level2`/`_level3 currentFrame` stay 1 on both sides, sweep 49 fixtures x 2 engines 0 failures,
+runtime 2,135, CTest 4/4. The residual 2 vs 4 is the level's instantiation frame (NSR resolves
+`wind_snd.swf` on the first host frame, the reference only after its chunked preload,
+`core/src/display_object/movie_clip.rs:479 preload` under `core/src/limits.rs:21 ExecutionLimit`).
+
+Landed: publish-time Number() for AVM1 root script variables (2026-12-07, `src/session.cpp:1640 Session::debugScalarState` + fixture `avm1-root-string-store-sw4-demo.swf`): rabbitkiller pushes variable names and TEXT values with type-0 CSTRINGs (`lowerpush ver=4 payload=00-31-00 ops=str="1"`, `debug-tmp/duel-audit/rabbitkiller/nsr-op73.worker.log` line 30) and stores them with `0x1d` Set, and NSR stores the text faithfully; the reference publishes AVM1 Number() of the stored value. Proven by the fixture (SWF4, rabbitkiller framing, two stores): `[ruffle] avm1.root.answer got 42.0` and `[ruffle] avm1.root.movieInfo got 0.0` for the text "42" and "studio adhoc", pinned in `tests/fixtures/avm1-root-string-store-sw4-demo.assertions.json` (42.0, 0.0, currentFrame 1.0). The coercion only applies to root names present in `avm1Globals` (script stores), so `_name`/`_url`/`_listeners` publish unchanged, and a non-finite `avmNumber` publishes 0.0. Verified: `fixture_tests: 50 fixtures x 2 engines, 0 failures`, `runtime-tests done 2139 assertions passed`, `100% tests passed, 0 tests failed out of 4`, duel `duel-op74.probe.txt` line 46/:133 shared-diff 15 to **11** before / 81 mid, with `avm1.root.level2`, `avm1.root.level3`, `avm1.root.movieAboutInfo` and `avm1.root.movieCopyrightInfo` gone from the key list.
+Remaining classes (11 keys): `_root.schild`/`#2` playhead and `playing` under the authored halt (6 keys, gate at `src/session_playhead.cpp:669-672`), `_root.width`/`height` (2 keys, 800/1006.15 vs 1039.45/1360.05), `_level10.currentFrame` 2 vs 4.0 (registration/crediting, see the entries above).
+Push-bytes trace and why the proposed scoping fix does not apply (2026-12-07, log-only then reverted):
+a hex log of the `0x96` push case in `executeAvm1Action` (`src/session_avm1_actions.cpp:2583`, gated
+on `NSR_TRACE_PUSH_BYTES`, printed `push offset=… ver=… payload=…`) produced ZERO push lines in the
+rabbitkiller window while the store trace printed five (`debug-tmp/duel-audit/rabbitkiller/nsr-op71.worker.log`
+line 24 `offset=349 write=level2 value=0 in=_root`, line 60 `offset=32 write=_level0/:level2 value=1
+in=_root`, lines 104/110/156 `offset=32 write=_level0/:level2 value=1 in=_level2`). So the text value
+NSR stores does not come from the `case 0x96` push handler at all (the level sessions' stores are ALREADY
+scoped `in=_level2`, which is why the suggested `legacyPathVariable` scoping change at
+`src/session_avm1_actions.cpp:856-860` would not remove the host's own `offset=32 in=_root` text store
+and would not move the four keys). The value reaches the store through the `avm1vm` VM path
+(`src/avm1vm.cpp`/`src/avm1vm_value_ops.cpp`), which is the next site to instrument for the value's
+TYPE (NSR stores text, the reference answers 1.0). Reverted with `git checkout -q HEAD --
+src/session_avm1_actions.cpp` and the route's `[env]` line restored; baseline re-verified (49 fixtures x
+2 engines 0 failures, `runtime-tests done 2137 assertions passed`, CTest 4/4,
+`duel-op72.probe.txt` shared-diff 15 before / 101 mid).
+Reference-side type rule for the four keys (2026-12-07, fixture measured then deleted): rabbitkiller's
+SWF4 DoAction framing is `0x96` + ActionLength u16 + values (each a type byte then a CSTRING), so
+`96 08 00 00 'level2' 00` is ONE 8-byte push and `96 03 00 00 '0' 00` another, followed by `0x1d`
+Set. Rebuilt with that framing (`avm1-root-path-store-sw4-demo.swf`, 73 bytes, generated by a
+`tests/make_fixtures.py` block and `make_fixtures.py` reverted afterwards), the sweep printed the
+reference's own types: `avm1-root-path-store-sw4-demo.swf [ruffle] avm1.root.pinned got 0.0` for the
+text `"42"` stored through `_level0/:pinned`, `[ruffle] avm1.root.areName missing` for the bare-name
+store, and `[ruffle] avm1.clip._root.currentFrame got 1.0`; NSR answered both keys missing
+(`[nsr] avm1.root.pinned missing`, `[nsr] avm1.root.areName missing`). So the reference publishes a
+path-qualified TEXT store as 0.0, which means its `avm1.root.level2` 1.0 on rabbitkiller cannot come
+from coercing the text `"1"`: the reference's value at the dump must be a number that rabbitkiller's
+own later script assigned, while NSR's last writer for that name is the `offset=32` path store of the
+text `"1"` (`debug-tmp/duel-audit/rabbitkiller/nsr-op68.worker.log` line 60 plus the repeats at
+107/113/159 inside the `_level2` session, which NSR mirrors onto the root scope). Reverted/deleted
+(`git checkout -q HEAD -- tests/make_fixtures.py src/session_avm1_actions.cpp`), baseline re-verified
+(49 fixtures x 2 engines 0 failures, `runtime-tests done 2137 assertions passed`, CTest 4/4,
+`duel-op70.probe.txt` shared-diff 15 before / 97 mid).
+Store-site trace for the four type keys (2026-12-07, log-only then reverted): the value-op trace
+added to the comparison dispatch block (`src/session_avm1_actions.cpp:2190`,
+`NSR_TRACE_VALUE_OPS`) printed ZERO lines in the rabbitkiller window, so `Equals` (0x0e) and
+`Not` (0x12) never ran there and the numeric-`Equals` theory is wrong. The store trace uses the
+existing `NSR_TRACE_VAR=<comma-separated names>` filter (`src/session_avm1_actions.cpp:243-245`)
+and prints kind-less `value=`, but the site is now pinned: `debug-tmp/duel-audit/rabbitkiller/nsr-op68.worker.log`
+line 60 `[avm1.var] offset=32 write=_level0/:level2 value=1 in=_root` (right before line 62
+`loaded local level 2 URL=level2.swf`), with `offset=349 write=level2 value=0 in=_root` earlier and
+`offset=11 read=level2 value=1 in=_root` after, and the same `offset=32` store repeated inside the
+`_level2` level session (lines 107/113/159). The reference answers `avm1.root.level2` 1.0 where
+NSR answers the text "1", and the hand-built bare-name fixture
+(`avm1-root-string-store-sw5-demo`, reverted) proved the reference publishes a bare string root
+variable as 0.0, so the coercion belongs to the path-qualified `_level0/:name` store branch
+(`legacyPathVariable` at `src/session_avm1_actions.cpp:856-860`), not to publish and not to `Equals`.
+A second fixture attempt encoding the SWF4 `_level0/:pinned = "42"` store
+(`avm1-root-path-store-sw4-demo.swf`) stored on NEITHER engine (both report the key missing), so the
+SWF4 `0x96` Push payload framing in `tests/make_fixtures.py` needs the count field rabbitkiller
+actually uses before the rule can be pinned; that fixture was deleted and the generator reverted
+(`git checkout -q HEAD -- src/session_avm1_actions.cpp tests/make_fixtures.py`), baseline re-verified
+(49 fixtures x 2 engines 0 failures, `runtime-tests done 2137 assertions passed`, CTest 4/4,
+`duel-op69.probe.txt` shared-diff 15 before / 91 mid).
+Publish-time root coercion (2026-12-07, REVERTED, improves the duel but is NOT the reference rule):
+rabbitkiller's AVM1 really stores text (`/tmp/opencode/find_names.py` over `/tmp/opencode/rabbitkiller.swf`
+offset 0x2afbd shows \x96 type-0 "level2" then \x96 type-0 "1" then \x1c \x0e \x12 \x9d, and 0x2c/0xb6
+push the credits strings before \x1d SetVar). Publishing root-scope values whose names are in
+`avm1Globals` through AVM1 Number() semantics (`src/session.cpp:1640 Session::debugScalarState`,
+`avmNumber(*text)` with a non-finite-to-0 fallback) took the four type keys off the duel:
+`duel-op63.probe.txt` line 46/:135 → shared-diff 15→11 before, 83 mid, with
+`avm1.root.level2/level3` and `movieAboutInfo/movieCopyrightInfo` gone from the key list.
+It is not the reference's rule: a hand-built fixture (`avm1-root-string-store-sw5-demo.swf`, a
+`_level0:level2 = "1"`-style store of the text "42" and the text "studio adhoc") answers
+`avm1.root.answer` **0.0 on the reference**, so the reference publishes a bare string root variable as
+0.0 rather than Number("42") = 42, and NSR published those keys as missing there; with the change the
+sweep went red (`fixture_tests: 50 fixtures x 2 engines, 3 failures`). The reference's `1.0` for
+`_level0:level2` therefore comes from the STORE/ARITHMETIC path (the `\x1c \x0e \x12 \x9d` ops after
+the push), not from publish coercion. Reverted with `git checkout -q HEAD -- src/session.cpp
+tests/make_fixtures.py` and the fixture/assertions deleted; baseline re-verified (49 fixtures x 2
+engines 0 failures, `runtime-tests done 2137 assertions passed`, `100% tests passed, 0 tests failed
+out of 4`, `duel-op65.probe.txt` shared-diff 15 before / 96 mid).
+Loaded-level clock model experiments (2026-12-07, all reverted, corpus green at baseline): with the
+`if (paused || executedFrames == 0) continue;` halt gate dropped at `src/session_playhead.cpp:799`,
+three candidate crediting models were measured against rabbitkiller (`avm1.clip._level10.currentFrame`
+reference 4.0, root halted at frame 8, `wind_snd.swf` 12 fps against the host's 25 fps) and the
+corpus (`level-empty-first-frame-demo.swf` pins the 25 fps level clip at 0,1,2,3 across ticks):
+`executedFrames / levelFps` (the shipped model) answers 2 and passes the sweep; `executedFrames /
+hostFps * speed` elapsed time answers 42 (credits the halted calls) and passes the sweep; the same
+amount with a `hostHaltedOnEntry` skip (`paused && pauseReason == PauseReason::Game` captured at
+`src/session_playhead.cpp:644`) answers 1 and passes the sweep; and the root-frame ratio
+`ceil(root currentFrame * levelFps / hostFps)` answers 4 exactly but fails four assertions
+(`level-empty-first-frame-demo.swf [nsr] avm1.clip._level2.currentFrame got 1 expected 2/3` plus the
+two `@1.width` presence checks, because a looping two-frame movie never lets the root frame count
+reach 3). The remaining structural difference is registration: NSR has the level in
+`avm1LoadedLevels` only from host frame 5 (log `duel-audit/rabbitkiller/nsr-op52.worker.log`), so it
+can credit at most frames 5-8, while the reference clocks the stage level from the movie start.
+Pre-seeding the level session's clock at load time would fix the count but runs the level's early
+scripts twice for the 25 fps levels whose own frame-1 Stop parks `_level2`/`_level3` at 1 in both
+engines. Reverted with `git checkout -q HEAD -- src/session_playhead.cpp src/session.h` plus the
+route's `[env]` line; baseline re-verified (`duel-op60.probe.txt` line 40/45 `nsr.lvl10cf=2` vs
+`ruffle.lvl10cf=4.0`, sweep 49 fixtures x 2 engines 0 failures, runtime 2,135, CTest 4/4).
+Loaded-level crediting explained (2026-12-07, DECISIVE, log-only then reverted): a per-host-call
+log before the loaded-level loop prints the host's own state (`host hostClock=… executed=… paused=…
+reason=… levels=…`). `debug-tmp/duel-audit/rabbitkiller/nsr-op52.worker.log` shows the map is EMPTY
+on the first host calls (`hostClock=1 executed=1 paused=0 reason=1 levels=0`, same at 4) and only
+has the three levels from `hostClock=5` (`levels=3`), while the authored halt flips the host to
+`paused=1 reason=2` from `hostClock=7` onward (`levels=3`, `executed=1` for hostClock 7..20+).
+So NSR credits the wind_snd level on exactly TWO host frames (5 and 6) before the loop's
+`if (paused || executedFrames == 0) continue;` gate (`src/session_playhead.cpp:799`) freezes it,
+which is exactly `avm1.clip._level10.currentFrame` 2. The reference's 4.0 needs eight credited host
+frames (`8 * 12/25 = 3.84`, then the level clip's own stop parks it at 4), so the reference both
+registers the startup-loaded level earlier than host frame 5 AND keeps the stage level clip on the
+player clock while the root clip is halted by an authored Stop. Reverted with
+`git checkout -q HEAD -- src/session_playhead.cpp` and the route's `[env]` line restored;
+baseline re-verified (`duel-op53.probe.txt` line 40/45 `nsr.lvl10cf=2` vs `ruffle.lvl10cf=4.0`,
+sweep 49 fixtures x 2 engines 0 failures after restoring `debug-tmp/json/worker.json` as `{}`,
+runtime 2,135, CTest 4/4). Proposal awaiting your buy-in: credit startup-loaded levels from the first
+executed host frame (registration timing at `src/session.cpp:1296 loadAvm1Level`/`avm1LoadedLevels`)
+and advance loaded level sessions on the player clock even while the HOST is halted by an authored
+Stop, keeping each level session's own pause (`Session::advance` early return) as the freeze rule.
+Loaded-level clock models, second round (2026-12-07, REVERTED, still not closer): the call-site log
+with `NSR_TRACE_LOADED_LEVELS` shows the arguments are not the problem - the host hands
+`hostSeconds=0.040000 gameSeconds=0.040000 hostExecuted=1 computed=0.040000/0.083333` per call
+(`duel-audit/rabbitkiller/nsr-op43.worker.log`), so the seconds reaching the level session are real.
+An `after` log (`duel-audit/rabbitkiller/nsr-op47.worker.log`) shows the 12 fps session
+accumulating with a working carry (`after fps=12.000000 clock=0 fractional=0.480000 paused=0`,
+then `fractional=0.960000`, then `clock=1 fractional=0.440000`), but only THREE host calls credit the
+level before the loop stops seeing it (`if (paused || executedFrames == 0) continue;`,
+`src/session_playhead.cpp:799`) - the halt at root frame 8 stops the loop, and the level only ever
+saw 3 of those 8 host frames, so an elapsed-time call reached clock 1 and a host-frame-ratio call
+(`targetFrames = credited * levelFps / hostFps` with a new `Avm1LoadedLevel::hostFramesCredited`,
+`src/session.h:237`, duels op44/op46/op48) also answered `avm1.clip._level10.currentFrame` 0 in
+`nsr-op44/-op47/-op48-state.before.json`. The reference answers 4.0 for eight host frames at 12/25
+(`8 * 12/25 = 3.84`), which means the reference credits the level on every pre-halt host frame while
+NSR's loaded-level loop only sees three - the crediting loop, not the unit conversion, is the gap.
+All attempts reverted with `git checkout -q HEAD -- src/session.h src/session_playhead.cpp` and the
+route's `[env]` line restored; baseline re-verified (`duel-op49.probe.txt` line 40/45
+`nsr.lvl10cf=2` vs `ruffle.lvl10cf=4.0`, sweep 49 fixtures x 2 engines 0 failures after restoring
+`debug-tmp/json/worker.json` as `{}`, runtime 2,135, CTest 4/4).
+Loaded-level clock diagnostic (2026-12-07, log-only, reverted): a per-call log in the loaded-level
+advance loop (`src/session_playhead.cpp:807-815`, gated on `NSR_TRACE_LOADED_LEVELS`, added to the
+route's `[env]` nsr line because `probe_runner.py:399` builds the worker env from `route["env"]`)
+prints the level session's own fps, speed, clock and fractional before the advance call.
+`duel-audit/rabbitkiller/nsr-op42.worker.log` shows the wind_snd level (the 12 fps session) at
+`fps=12.000000 speed=1.000000 hostExecuted=1 clock=0 fractional=0.000000 paused=0 reason=1 playable=1`,
+then `clock=1 fractional=0.001200`, then `clock=2 fractional=0.002400` - the session is NOT paused,
+and its clock matches the duel's `nsr.lvl10cf=2`, but the fractional grows by exactly
+`0.0001 * 12 = 0.0012` per call, i.e. only the epsilon reaches it: the `executedFrames` term of
+`double(executedFrames) / double(it->session->movie->swf.fps)` contributes 0 even though the log
+prints `hostExecuted=1`, and the 25 fps level sessions (`fps=25.000000`) stay at clock 0. So the
+level sessions receive effectively zero elapsed time from this loop and the reference's 4 comes from
+a real 12/25 elapsed-time clock. Reverted with `git checkout -q HEAD -- src/session_playhead.cpp`
+plus the route env line; baseline restored (`duel-op40` style `nsr.lvl10cf=2`, sweep 49 x 2 0 failures
+after restoring `debug-tmp/json/worker.json`, runtime 2,135, CTest 4/4). Next step is to print the
+`seconds` argument at the call site to see why the `executedFrames` term contributes 0.
+Loaded-level clock attempt (2026-12-07, REVERTED, not closer): the loaded-level advance loop
+(`src/session_playhead.cpp:803-813`) clocks each loaded level session with
+`double(executedFrames) / double(it->session->movie->swf.fps) + 0.0001`. Two variants were tried
+against rabbitkiller's `_level10` (reference `avm1.clip._level10.currentFrame` 4.0, NSR 2):
+dividing by the HOST rate (`movie->swf.fps`) and passing the host's elapsed `gameSeconds` both made
+NSR report 0 instead of 2 (`duel-op38.probe.txt`/`duel-op39.probe.txt` lines 40/45), so the level
+session is not advancing at all after the change - the level session's own pause state
+(`Session::advance` early-returns on `paused && pauseReason != PauseReason::Game`,
+`src/session_playhead.cpp:118-122`) is the next thing to check. Measured rates from a log-only
+`hostFps=`/`levelFps=` addition to the `avm1.level` load line
+(`duel-audit/rabbitkiller/nsr-op37.worker.log` line 57/:78/:95): host 25 fps, `level2.swf`/`maske.swf`
+25 fps, `wind_snd.swf` (level 10) 12 fps, so the reference's 4 is the 12/25 ratio of the host's
+8 pre-halt frames (`8 * 12/25 = 3.84`), which the 1:1 host-frame copy overshoots and the current
+seconds conversion under-runs. The attempt was reverted with `git checkout -q HEAD --` over
+`src/session_playhead.cpp` and `src/session.cpp` (baseline restored: `duel-op40.probe.txt`
+`nsr.lvl10cf=2`, sweep 49 fixtures x 2 engines 0 failures, runtime 2,135, CTest 4/4).
+Level-name and authored-info stores (2026-12-07, LOCATED with a throwaway store trace): adding a
+`NSR_TRACE_VAR` log inside `storeAvm1Variable` (`src/session_avm1_actions.cpp:842`, which the VM
+opcode trace at `:1750`/`:1778` does not cover) in `duel-audit/rabbitkiller/nsr-op27.worker.log`
+shows every store that ends up in the root property map. The string values are:
+`offset=137 write=movieAboutInfo type=4 value=Magnus Hengge: ... target=_root`,
+`offset=190 write=movieCopyrightInfo type=4 value=(c) 2000 by studio adhoc target=_root` (rabbitkiller
+authors them as text) and the `level2`/`level3` pair arriving through the path-qualified store
+`offset=32 write=_level0/:level2 type=4 value=1 target=_root` (`legacyRootVariable`
+`src/session_avm1_actions.cpp:833-840` maps `_level0/<name>` onto the root property, so the root
+key is written by the `_level0`-qualified store, NOT the `write=level2 value=0` SetVar sites at
+`:349`/`:367`); `type=4` is the QString alternative of the `AvmValue` variant, i.e. NSR pushes the
+pool constant as text while the reference pushes the same index as a number. The typed tag-8 gate
+(`cce4c16`) did not change those stores, so rabbitkiller's pool for that script is not read by
+`lowerAvm1ConstantPool`/`session_avm1_actions.cpp:2706`/`avm2.cpp:7378` (no
+`NSR_TRACE_AVM1_POOLS` lines with it set). The next step is to find which reader feeds that script's
+pool. The trace itself was reverted with `git checkout -q HEAD --` over the three instrumented files.
+Harness trap: the sweep's reference side reads `debug-tmp/json/worker.json` (`tests/fixture_tests.py:78`)
+and `probe_runner.py:397` deletes it when a run starts with no previous copy, so `fixture_tests`
+reports 49 CRASH lines until the config is restored; `{}` is a valid config because
+`core/examples/avm1_debug_worker.rs:442` defaults everything else and the sweep sets `swf` itself.
+Placed-clip stop gate (2026-12-07, GATE BUILT, decision pending): `root-sprite-stop-halt-demo.swf`
+built by `tests/make_fixtures.py:4937` - a root whose frame-2 `Stop()` (`swf_builder.addDoAction(0x37)`)
+sits next to a placed 3-frame `DefineSprite` (character 108, instance name `schild` via
+`swf_builder.addPlaceObject2(depth=2, character_id=108, name=b'schild')`). The keeper's
+`root-sprite-stop-halt-demo.assertions.json` pins, on BOTH engines at the dump right after the
+halt and 3 player frames later, the reference-passing set
+`avm1.clip._root.schild.currentFrame` 1 then 2, `playing` 1, `schild`/`_root` bounds 40 -
+verified: the reference passes all twelve pins and NSR fails exactly one,
+`root-sprite-stop-halt-demo.swf [nsr] avm1.clip._root.schild.currentFrame: ... got 1 expected 2`
+(NSR parks the placed clip with the root). RabbitKiller wants the OPPOSITE parking: its halted
+root at frame 8 leaves `_root.schild`/`#2` at 6 with `playing` true and folds their later
+frames into `_root.width`/`height` (`duel-op23.probe.txt` lines 47-57). The corpus already
+pins the current rule with `stop-parks-placed-clip-demo.swf` and
+`avm1-stopped-root-child-clock-demo.swf` (`tests/fixtures` + their assertions), so adopting the
+reference behaviour is a shared-rule flip that re-pins those two keepers. The generated keeper is
+kept OUT of `tests/fixtures` while the decision is open (`cp debug-tmp/gates/...` reproduces it);
+with it removed the sweep is green again (49 fixtures x 2 engines 0 failures, runtime 2,135,
+CTest 4/4).
+
+Narrowed tag-8 pool gate (2026-12-07, LANDED as the improvement over the reverted attempt): the
+three pool readers keep the two readings explicit - the typed reading (type marker per constant:
+0 = 8-byte double, the Push value-type codes 2/5/6/8/9 = NUL-terminated text) is accepted only
+when EVERY entry carries a known marker, the markers consume the payload exactly and at least one
+double is present; otherwise the legacy marker-less reading (STRING[Count], the shape the bundled
+table documents at docs/swf-spec-19.txt:2532 and what every corpus fixture emits, eg
+`tests/make_fixtures.py:1565 avm1_long_action(0x88, u16(1) + b'value\0')`) is used. Sites:
+`lowerAvm1ConstantPool` (`src/movie_avm1_lower.cpp:116`), the inline 0x88 reader
+(`src/session_avm1_actions.cpp:2688`) and the nested reader (`src/avm2.cpp:7383`), with the pool
+widened to `std::vector<AvmValue>` (`src/avm1_vm_ops.h:428`, `src/session.h:209`,
+`src/session_avm1_actions.cpp:113`/`:117`/`:204`) and the pool probes in
+`tests/runtime_tests.cpp:8877` reading text through `std::get_if<QString>`. Verified green:
+sweep 49 fixtures x 2 engines 0 failures, `runtime-tests done 2135 assertions passed` with the
+DefineFunction/CallFunction/Return parameter assertions (`tests/runtime_tests.cpp:2151`) still
+passing, CTest 4/4. Duel: `[compare mid]` 94 (op23) -> 87 (op24). RabbitKiller's
+`avm1.root.level2`/`level3` pair is NOT closed by this gate (`nsr-op24-state.before.json` still
+`"1"` string against the reference's `1.0`), so the store for those names keeps a text value that
+`NSR_TRACE_VAR` never logs (`src/session_avm1_actions.cpp:1754`/`:1782` only cover traced SetVar
+paths); tracing SetMember/DefineLocal stores is the next step for that pair.
+Typed tag-8 constant pool attempt (2026-12-07, REVERTED): parsing tag 8 with the SWF type marker
+(0 = 8-byte double, other markers = string) at the three pool readers -
+`lowerAvm1ConstantPool` (`src/movie_avm1_lower.cpp:116`), the inline 0x88 reader
+(`src/session_avm1_actions.cpp:2688`) and the nested reader (`src/avm2.cpp:7383`) plus widening
+the pool to `std::vector<AvmValue>` (`src/avm1_vm_ops.h:428`, `src/session.h:209`,
+`src/session_avm1_actions.cpp:117`/`:204`) - built clean but BROKE the runtime suite:
+`runtime-tests` fell to 681 assertions and `AVM1 DefineFunction/CallFunction/Return did not
+preserve parameter and return values` (`tests/runtime_tests.cpp:2151`, fixture
+`avm1-function-return-demo.swf`), because function bodies capture the pool and the typed reading
+changes which entries stay text (the pool payload of that fixture starts with a 0x00 byte that the
+typed reader treats as a double). Reverted with `git checkout -q HEAD --` over the six files; sweep
+back to 49 fixtures x 2 engines 0 failures, runtime 2,135 assertions 0 failures, CTest 4/4. The next
+attempt must keep text-vs-number decisions per entry without changing which bytes are strings, for
+example marking numeric entries only when the whole pool decodes marker-consistently AND at least
+one double is present, and re-checking the DefineFunction fixture.
+Root level-number variable typing (2026-12-07, diagnosed, NOT fixed): the duel reports
+`avm1.root.level2`/`level3` as nsr=`1` (JSON string `"1"`) against the reference's number `1.0`, and
+`probe_runner.py:362` falls back to `left == right` for mixed types, so the pair is a permanent
+diff. NSR writes those names only as numbers (`NSR_TRACE_VAR=level2,level3` in the `[env]` block of
+`debug-tmp/duel-audit/rabbitkiller/opcode-route1.txt` logs `offset=349 write=level2 value=0 in=_root`
+and `offset=367 write=level3 value=0 in=_root`, which are `SetVar` paths in
+`src/session_avm1_actions.cpp:1754`/`:1782`), so the later string `"1"` comes from a store path that
+`NSR_TRACE_VAR` does not cover (DefineLocal/SetMember scopes) - the next fix is to trace those
+stores and keep the stored AVM1 value's type instead of stringifying.
+Loaded-level run rule (2026-12-07, LANDED): the loading frame no longer swallows the level clip's
+first run (`levelState.advanceSkip = 0` in `Session::loadAvm1Level`, `src/session.cpp:1310`), and
+the debug mapping attaches a loaded level's children (and its real `width`/`height`) only once the
+level clip reports a frame >= 2 - the frame that instantiated it did not run its display list
+(`core/src/avm1/loader.rs:1791` while `core/src/avm1/runtime.rs:512` had not reached it). Verified
+on the keeper with reference-passing pins `_level2.currentFrame` 0,1,2,3 plus `no
+avm1.clip._level2.@1.width` at stages 0-1 and `has` it at stages 2-3: NSR now answers the same
+sequence and both instances (previously NSR was one player frame behind at 0,0,1,2 and hid the
+instance forever); sweep 49 fixtures x 2 engines 0 failures, runtime 2,135, CTest 4/4. Duel
+`duel-op21.probe.txt`: `first_div=15`, `[compare before] shared-diff=15` (not below 15 yet),
+`_level10.currentFrame` 2 vs 4.0 (the rest of that gap is the level's preload/instantiation frame),
+`[compare mid] shared-diff=90` (op20 had 53 with the older attach rule, so the mid leg regressed
+while the before leg stayed).
+Level clock experiment (2026-12-07, kept + numbers): the keeper shows the reference walking
+`_level2.currentFrame` 0,1,2,3,1,2,3 (one player frame per sweep tick at 0.034 s) while NSR answers
+0,0,1,2 (one behind, the load-frame skip) and the reference keeps `_root.currentFrame` 1 throughout,
+so the reported playhead must be the 1-based frame the level clip is showing (landed:
+`frame == 0 ? 0 : (frame - 1) % frames + 1` for `levelSession`) - the remaining one-frame lag is the
+load-frame skip, not the report form. Dropping the halt gate on level clocks (advancing them even
+when the host stopped) REGRESSED the duel (`_level10.currentFrame` 1 -> 87 against 4 and
+`[compare mid]` 85 -> 152), so the halt gate stays; with it the duel is
+`duel-op20.probe.txt first_div=15`, `[compare before] shared-diff=15` (from 19),
+`[compare mid] shared-diff=53` (from 85), suite 49 fixtures x 2 engines 0 failures, runtime 2,135,
+CTest 4/4.
+Level surface gate (2026-12-07, LANDED): the debug mapping of loaded levels in
+`Session::debugScalarState` (`src/session.cpp:1650` loop) now drops child-instance suffixes and
+answers `width`/`height` 0 while `Avm1LoadedLevel::navigated` is false, because a level clip the
+host never sought has an unattached display list (`core/src/avm1/loader.rs:1791` instantiates it
+while `core/src/avm1/runtime.rs:512` clip_exec_list has not reached it - the rule already noted at
+`src/session.h:222`), so `node.bounds(BoundsMode::Script)`
+(`core/examples/avm1_debug_worker.rs:326`, published at `:347 width`/`:348 height`) answers 0 and
+the walk has no children; rabbitkiller's `_level2`/`_level3` answer 0 there. Also a level session
+now reports `currentFrame` as the player frames it ran (0 before its first frame,
+`movie_clip.rs:1356 determine_next_frame` starts at 0) via `Session::levelSession`. Verified:
+keeper `level-empty-first-frame-demo.swf` passes `no avm1.clip._level2.@1.width/height` on BOTH
+engines at both stages (NSR used to carry the instance), sweep 49 fixtures x 2 engines 0 failures,
+runtime 2,135 assertions 0 failures, CTest 4/4, and the duel drops `[compare before] verdict=DIFF
+shared-diff` from 19 to **15** (`duel-op18.probe.txt`: the four `_level2`/`_level3` width/height
+lines are gone, observer-surface 1718 -> 428 because NSR stopped publishing the unnavigated
+levels' child keys, matching the reference); `_level10.currentFrame` 2 -> 1 against 4 and
+`[compare mid] ... shared-diff=85` unchanged. Still open on that fixture: the level clock
+(`_level2.currentFrame` stage 1 answers 0 against 1, drift also visible as 0/1/3 on the
+reference across stages) and the reference's `movieAboutInfo`/`movieCopyrightInfo` answering
+undefined while NSR publishes rabbitkiller's authored text.
+Attempt that did NOT change the gate (2026-12-07, recorded so it is not retried): adding
+`Session::levelSession` and stamping a level root's `currentFrame` as the frames it ran plus
+`__timelineLastSessionTick = frame - 1` (`src/session.cpp:3830`/`:3851`, flag set in
+`loadAvm1Level`) built clean and left every gate value unchanged - NSR still answers
+`_level2.currentFrame` 0 at both stages and still carries `avm1.clip._level2.@1.*`, so the
+level root's placement list is NOT chosen from the root's own `__timelineLastSessionTick` stamp
+but from the `frame` argument of `refreshBoundTimeline` (`src/session.cpp:2280` ->
+`:2519 timeline->frames[frameIndex(*timeline, localTick, ownerId == 0)]`), which the session
+computes from its own `avm1Clock`; the lag has to be applied there (or the level session must
+run its timeline one player frame later), not on the stamp.
+Gate for the level bounds fold (2026-12-07, verified on `level-empty-first-frame-demo.swf`): the
+reference has NO `avm1.clip._level2.@1.width`/`height` instance keys at either sweep stage
+(`no` checks pass on the reference) and answers `_level2.currentFrame` 0 then 1, while NSR has
+the instance placed at BOTH stages and answers 0 then 0. So NSR composites a loaded level's
+later-frame display list while its debug playhead reads 0: the level clip a load instantiates must
+keep an EMPTY attached display list until its own first player frame runs it
+(`core/src/avm1/loader.rs:1791` instantiates without applying tags, the exec-list snapshot at
+`core/src/avm1/runtime.rs:512` has not reached it, and `movie_clip.rs:1356 determine_next_frame`
+starts at 0), which is also why its `node.bounds(BoundsMode::Script)` pair
+(`core/examples/avm1_debug_worker.rs:326`, published at `:347 width`/`:348 height`) answers 0
+there. Implementing it means giving the level session a pre-roll state (its own clock and
+placement list must agree with the reported frame 0, which `__timelineExplicitFrame` currently
+freezes while `refreshBoundTimeline` folds a later list at `src/session.cpp:3973
+walk(rootObject, DisplayMatrix{}, stage, 0)`); the level's `@1` instance must appear only once
+its playhead reaches frame 2.
+Still open and NOT attempted: the placed-clip halt rule - NSR keeps `_root.schild` at 35 with
+`playing` 0 while the root sits at 8 and the reference answers 6 with `playing` 1, because
+`src/session_playhead.cpp:669-672` deliberately lets placed clips keep advancing under a stopped
+root ("the reference's clip_exec_list runs every placed clip's run_frame_avm1 regardless of the
+stage's stop flag"); the Leo56 keepers (`cf27` and friends) rely on that behaviour, so flipping it
+needs a passing reference-side repro first, which rabbitkiller's `schild` structure
+(DefineSprite id 108 at root depth 2, placed on root frame 1, `swf` offset `0x1b074`) must become. An fps-ratio advance
+(advancing one level frame per host frame) was tried and made `_level10` 42 -> 88 against the
+reference's 4, so it was reverted; what still separates the level clock and the
+`_level2/_level3 width/height` fold is the reference's frame-stop, evidenced by
+`debug-tmp/duel-audit/rabbitkiller/ruffle-op15-d1.trace.log` ending with the levels' own
+frame-1 scripts (offset 33 `opcode=0x00 target=_level3/_level2`) and no root frames after
+the root's Stop.
+
+, the level's WaitForFrame/Stop pair ends
   that entry, and the level's own playhead only advances on later host frames - so no second DoAction entry, and the level's
   display list stays empty at the instantiation frame. Fixture-first: extend the existing keeper `level-goto-lvl3-demo.swf`
   (already reference-verified for `avm1.clip._level3.currentFrame` 7 / `width` 290 / `x` 77) so a SECOND entry is observable:

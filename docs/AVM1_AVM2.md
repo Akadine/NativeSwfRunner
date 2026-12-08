@@ -522,7 +522,15 @@ and `avm1.clip._level3.frameEntries` 3, 23 and 47 - one entry per processed host
 level must be visited, and its frame script re-run, on every host player frame the host actually processed even after its
 own `Stop` parks the playhead, while the frame that loaded it already counted its single frame-1 entry through the deferred
 level drain. NSR answered 5 / 32 / 64 and 2 / 2 / 2 before the counter rule and 4 / 24 / 48 with `_level2` still at 2 after
-the first credit rule, so the sweep stays at five failures until the loaded-level clock lands.
+the first credit rule, and the landed loaded-level rule closes it: `Session::loadAvm1Level` (`src/session.cpp:1305`) re-opens a
+same-path `_levelN` once that level is playing or has advanced past frame 2 - the reference instantiates the level clip again at
+the same target (`../RuffleTrace core/src/avm1/loader.rs:1791` replacing the movie, `movie_clip.rs:2767 post_instantiation`
+joining the clip execution list once per instance) - and CARRIES the level session's `avm1FrameEntries` across that re-open so
+the counter reads the level's life rather than a fresh instance, while an authored `Play` (0x81) on a `_levelN` target
+(`src/session_avm1_actions.cpp:1542`) clears the owner's game pause so the parked level re-enters its own frame block on that
+host frame. `level-empty-first-frame-demo.swf` then answers `avm1.clip._level2.frameEntries` 2 / 8 / 14 and `avm1.clip._level3.frameEntries`
+3 / 23 / 47 on both engines (`fixture_tests: 51 fixtures x 2 engines, 0 failures`, `runtime-tests` 2146 assertions, `ctest -E audio` 3/3)
+and the seed-pinned duel moved its first opcode difference to 25 (`debug-tmp/gate-final.out`, g1 shot 38,435 px of 428,000 at 9.0%).
 
 Landed with `6404c32 Fold crossed-frame placements at a forward goto`, gate `level-empty-first-frame-demo.swf`
 (`level-goto-lvl3-demo.swf` loaded as `_level3`): a forward `GotoFrame` (0x81) on a clip's own timeline folds
