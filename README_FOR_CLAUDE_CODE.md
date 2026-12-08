@@ -298,7 +298,6 @@ Verified behavior of that command:
   `tokens used` count. Redirect both to files under `debug-tmp/`, never to the system temp folder,
 - Codex is really fast. If the request is unusually large you may want background the process so it does not take the single agent thread.
 - Codex should be ALWAYS doing something in the background for you; if Codex is not running you are not micromanaging resources effectively.
-- This codebase is large. it can take you 7-10 tool calls to find the loction of code, while it only takes 2 calls (3 if you background it) with codex.
 - Put the request in a file and pass it as the single argument `"$(cat <file>)"`. Composing the request inline with `printf` and parentheses fails in bash (`syntax error near unexpected token '('`, exit 127) and silently launches nothing.
 - One request does a whole-file job.
 - Make sure to give it NON-COMPETING work.
