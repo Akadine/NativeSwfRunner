@@ -101,6 +101,14 @@ prose detail for every rule lives in `docs/AVM1_AVM2.md`, `docs/SWF_TAG_AUDIT.md
   loaded-level clock rules (frame-0 init, whole un-run credit, park at the level's Stop, wrap at last frame), the shared
   child placement surface (`childCount`/`childAtN` on both engines) and the forward `ActionGotoFrame` placement fold
   (`6404c32`, gate `level-empty-first-frame-demo.swf` answering `avm1.clip._level3.width` 290 / `childCount` 2).
+- Frame-entry counter on both scalar debug surfaces (2026-12-08): the reference counts per entered frame-action block
+  (`../RuffleTrace/core/src/display_object/movie_clip.rs:468` inside `if self.playing()` in `run_frame_avm1`, accessor
+  :973, published by `emit_clips` in `core/examples/avm1_debug_worker.rs:363`) and NSR counts `Session::runFrameScript`
+  entries (`src/session.h` `avm1FrameEntries`) as `avm1.clip._root.frameEntries` plus the per-level `avm1.clip._levelN.frameEntries`.
+  Pinned from the reference on the extended stack gate: `avm1.clip._level2.frameEntries` 2 / 8 / 14 and `avm1.clip._level3.frameEntries`
+  3 / 23 / 47 at 3 / 23 / 47 host ticks. NSR pre-fix answered 5 / 32 / 64 and 2 / 2 / 2 (`fixture_tests: 51 fixtures x 2 engines,
+  6 failures`); with the in-flight credit rule it answers 4 / 24 / 48 and 2 (`debug-tmp/sweep-current.txt`, 5 failures) -
+  the reference leg is green, so the counter is the fixture gate for this rung and only the loaded-level clock is open.
 - Title state: Leo56 100% with opcode parity on its recorded route; I-Pong, SnakeMania pause, MRS endgame, RabbitHunter and
   BeTheSlayer improved/pinned as recorded; RabbitKiller playfield now paints (see Next Step for the open animation rung).
 - Loaded level frame-1 action blocks (2026-12-07): ActionPush (0x96) validated as its catalog typed-value sequence
@@ -114,20 +122,7 @@ prose detail for every rule lives in `docs/AVM1_AVM2.md`, `docs/SWF_TAG_AUDIT.md
   and a completed action block emits its `End` (0x00) record, so the seed-pinned duel matches the reference through the
   `_level3`/`_level2` frame-1 blocks and their `Play`/`Stop` pair (first opcode difference moved 15 -> 25, `raw_nsr` 85 vs 93);
   sweep green, `runtime-tests` 2146 assertions (the new `_level3` `x` 77 pin), `ctest -E audio` 3/3, g1 shot still 205,405 px of 428,000.
-- Frame-entry counter on both scalar debug surfaces (2026-12-08): the reference counts per entered frame-action block
-  (../RuffleTrace/core/src/display_object/movie_clip.rs:468 inside if self.playing() in run_frame_avm1, accessor :973,
-  published by emit_clips in core/examples/avm1_debug_worker.rs:363) and NSR counts Session::runFrameScript entries
-  (src/session.h avm1FrameEntries) as avm1.clip._root.frameEntries plus the per-level avm1.clip._levelN.frameEntries.
-  Pinned from the reference on the extended stack gate: avm1.clip._level2.frameEntries 2 / 8 / 14 and avm1.clip._level3.frameEntries
-  3 / 23 / 47 at 3 / 23 / 47 host ticks. Pre-fix NSR answered _level3 5 / 32 / 64 and _level2 2 / 2 / 2
-  (sweep fixture_tests: 51 fixtures x 2 engines, 6 failures, all six on these keys); after the first credit rule NSR
-  answers _level3 4 / 24 / 48 and _level2 2 (sweep 5 failures, debug-tmp/gate-baseline.out).
-
-Next Step
--------------------
-  Kill the SECOND entry of a loaded level's frame-1 block in the same host frame - the new FIRST opcode difference on the
-  seed-pinned rabbitkiller route (report `debug-tmp/duel-audit/rabbitkiller/duel-opGate.probe.txt`, 2026-12-07): the
-  streams now agree through normalized index 24 (both run `_level3` then `_level2` frame-1 blocks, `0x8a 0x96 0x96 0x1d 0x00`,
+96 0x1d 0x00`,
   then the `0x81 0x06 0x00` Play/Stop pair), then at index 25 (raw `avm1.step` line 38 of
   `debug-tmp/duel-audit/rabbitkiller/nsr-opGate-t1.trace.log`) NSR re-enters `_level3` with `offset=0 opcode=0x8a` a SECOND
     time in the same host frame. The frame-entry counter now names the same gap on the sweep: NSR enters _level3 about

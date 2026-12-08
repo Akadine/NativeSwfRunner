@@ -290,7 +290,7 @@ class Session {
                               bool advanceChildren = true,
                               bool queueFrameScripts = false,
                               uint64_t foldFromFrame = UINT64_MAX);
-    bool runFrameScript(uint64_t frame);
+    bool runFrameScript(uint64_t frame, bool playerFrameEntry = true);
     bool dispatchAvm1TimelineClipActions(uint32_t mask, int keyCode = -1);
     uint64_t avm1ElapsedMilliseconds() const;
     /// Next AVM1 random draw in AVM reference form: a non-negative 31-bit value.

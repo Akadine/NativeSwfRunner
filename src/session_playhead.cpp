@@ -627,7 +627,7 @@ void Session::advance(double seconds) {
                 break;
             }
             ++avm1NavigationDepth;
-            const bool entered = runFrameScript(frame);
+            const bool entered = runFrameScript(frame, false);
             --avm1NavigationDepth;
             if (!entered) {
                 paused = true;
@@ -806,8 +806,6 @@ void Session::advance(double seconds) {
         // multi-frame advance command cannot replay the level 87 frames past its playfield.
         if ((paused && pauseReason != PauseReason::Game) || executedFrames == 0)
             continue;
-        if (paused || executedFrames == 0)
-            continue;
         // The frame that loaded the level instantiated its clip mid-frame, so that frame
         // does not also run it; skip one host advance per load.
         // The frame that loaded the level instantiated its clip mid-frame and the walk had
@@ -864,8 +862,10 @@ void Session::advance(double seconds) {
                                     double(std::min<uint64_t>(it->session->tick + 1,
                                                               levelFrames > 0 ? levelFrames : 1)));
             }
-            continue;
         }
+        // A stopped root still receives each host player-frame visit. The
+        // paused Game path processes that visit without entering its frame
+        // block; an authored Play resumes it before a later visit.
         it->session->advanceFrames(credit);
         // A crediting advance leaves the level's own `currentFrame` debug key at whatever
         // `Session::refreshBoundTimeline` last stamped, and its explicit-navigation branch

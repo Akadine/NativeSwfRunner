@@ -61,7 +61,7 @@ void Session::drainDeferredFrameScripts() {
         }
         if (entry.kind == DeferredFrameScript::Kind::Root) {
             ++avm1NavigationDepth;
-            const bool entered = runFrameScript(entry.rootFrame);
+            const bool entered = runFrameScript(entry.rootFrame, false);
             --avm1NavigationDepth;
             if (!entered) {
                 paused = true;
@@ -487,7 +487,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             pauseReason = PauseReason::Unsupported;
         } else {
             ++avm1NavigationDepth;
-            const bool entered = runFrameScript(tick);
+            const bool entered = runFrameScript(tick, false);
             --avm1NavigationDepth;
             if (!entered) {
                 paused = true;
@@ -586,7 +586,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                 loaded.pauseReason = PauseReason::Unsupported;
                 return false;
             }
-            const bool entered = loaded.runFrameScript(loaded.tick);
+            const bool entered = loaded.runFrameScript(loaded.tick, false);
             --loaded.avm1NavigationDepth;
             if (!entered) {
                 loaded.paused = true;

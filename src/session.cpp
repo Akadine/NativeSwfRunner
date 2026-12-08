@@ -907,7 +907,7 @@ void Session::open(const QString &path, bool compileNative) {
     if (allowed && !dispatchClipActions(0x40000u) && !movie->warnings.contains("Unsupported construct ClipAction"))
         movie->warnings << "Unsupported construct ClipAction";
     if (allowed && !avm1ParentSession) {
-        if (!runFrameScript(0)) {
+        if (!runFrameScript(0, false)) {
             if (!movie->warnings.contains("Unsupported frame-script action"))
                 movie->warnings << "Unsupported frame-script action";
             playable = false;
@@ -1305,8 +1305,10 @@ bool Session::loadAvm1Level(int level, const QString &url) {
     }
     levelState.levelObject = levelState.session->avm1Root;
     // The deferred frame-1 action below is this host frame's one level entry.
-    // Do not credit the level again from the host's post-frame credit walk.
-    levelState.lastHostSequence = simulationFrameSequence;
+    // The loading host frame is already in progress when this level is created.
+    // Its queued frame-1 script is the level's sole entry for that frame, so the
+    // post-frame credit walk must begin with the next processed host frame.
+    levelState.lastHostSequence = simulationFrameSequence + 1;
     const auto levelName = QStringLiteral("_level%1").arg(level);
     const auto frames = double(levelState.session->movie->timeline.frames.size());
     levelState.levelObject->set("__timelineOwner", true);
@@ -4345,12 +4347,12 @@ void Session::queueButtonSounds(uint16_t buttonId, int transition) {
     if (cue.soundId && movie->sounds.contains(cue.soundId))
         timelineSoundEvents.push_back(timelineSoundEvent(cue));
 }
-bool Session::runFrameScript(uint64_t frame) {
+bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry) {
     if (!movie)
         return true;
     // The reference counts this in core/src/display_object/movie_clip.rs run_frame_avm1
     // (avm1_frame_entries inside if self.playing()); the count is observation only here.
-    if (!paused || pauseReason != PauseReason::Game)
+    if (playerFrameEntry && (!paused || pauseReason != PauseReason::Game))
         ++avm1FrameEntries;
     const auto scripts = movie->timeline.frames.empty()
                              ? QVector<QByteArray>{}
