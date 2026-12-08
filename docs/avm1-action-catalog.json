@@ -1946,7 +1946,8 @@
             "encoding": "u16le"
           }
         ]
-      }
+      },
+      "behavior": "a forward seek folds the placement deltas of every crossed frame into the placement state the landing frame keeps, so a PlaceObject authored on a skipped frame stays on the display list until an authored RemoveObject addresses its depth; pinned by level-empty-first-frame-demo.swf answering avm1.clip._level3.width 290 and avm1.clip._level3.childCount 2"
     },
     {
       "code": "0x82",
