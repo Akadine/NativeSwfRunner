@@ -793,7 +793,12 @@ void Session::advance(double seconds) {
                 "AVM1 opcode costs " + costs.join(',').toStdString());
         }
     }
-    for (auto it = avm1LoadedLevels.begin(); it != avm1LoadedLevels.end(); ++it) {
+    auto loadedLevelIds = avm1LoadedLevels.keys();
+    std::sort(loadedLevelIds.begin(), loadedLevelIds.end(), std::greater<int>());
+    for (const auto levelId : loadedLevelIds) {
+        auto it = avm1LoadedLevels.find(levelId);
+        if (it == avm1LoadedLevels.end())
+            continue;
         if (!it->session)
             continue;
         it->session->speed = speed;
@@ -828,10 +833,13 @@ void Session::advance(double seconds) {
         // NextFrame::Same` calling stop), which is what keeps rabbitkiller's `_level2`/`_level3`
         // off the end-game panel rows its 87/88 clocks were drawing.
         // Credit only the host player frames this clip has not already run, as WHOLE frames.
-        const auto credit = it->lastHostSequence < simulationFrameSequence
-                                ? std::min<uint64_t>(executedFrames,
-                                                    simulationFrameSequence - it->lastHostSequence)
-                                : 0;
+        auto credit = it->lastHostSequence < simulationFrameSequence
+                          ? std::min<uint64_t>(executedFrames,
+                                               simulationFrameSequence - it->lastHostSequence)
+                          : 0;
+        if (credit > 0 &&
+            it->lastNavigationEntryHostSequence == simulationFrameSequence)
+            --credit;
         it->lastHostSequence = simulationFrameSequence;
         if (credit == 0)
             continue;

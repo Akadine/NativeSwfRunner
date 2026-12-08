@@ -250,6 +250,7 @@ class Session {
         // `../RuffleTrace/core/src/avm1/runtime.rs:510` clip_exec_list walk), never per nominal
         // elapsed frame, so a level may only advance the host frames still uncredited.
         uint64_t lastHostSequence = 0;
+        uint64_t lastNavigationEntryHostSequence = 0;
     };
     struct TimelineParentCache {
         std::weak_ptr<AvmObject> parent;

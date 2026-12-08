@@ -50,9 +50,12 @@ void Session::drainDeferredFrameScripts() {
     while (!avm1DeferredFrameScripts.isEmpty()) {
         const auto entry = avm1DeferredFrameScripts.takeFirst();
         if (entry.kind == DeferredFrameScript::Kind::Level) {
-            const auto loaded = avm1LoadedLevels.find(entry.levelId);
+            auto loaded = avm1LoadedLevels.find(entry.levelId);
             if (loaded == avm1LoadedLevels.end() || !loaded->session)
                 continue;
+            // The queued frame script is the level's entry for this host frame.
+            // Keep this separate from lastHostSequence, which tracks frame credit.
+            loaded->lastNavigationEntryHostSequence = simulationFrameSequence;
             if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
                 Logger::global().scoped("avm1.queue").debug(
                     "drain source=level level=" + std::to_string(entry.levelId));
@@ -204,6 +207,20 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             return nullptr;
         };
         return find(host);
+    };
+    const auto currentAvm1Target = [this, &findAvm1LevelSession]() {
+        static const QRegularExpression levelPath(
+            QStringLiteral("^_level([0-9]+)$"),
+            QRegularExpression::CaseInsensitiveOption);
+        const auto match = levelPath.match(avm1TargetPath);
+        if (match.hasMatch()) {
+            bool ok = false;
+            const auto levelId = match.captured(1).toInt(&ok);
+            auto *level = ok ? findAvm1LevelSession(levelId) : nullptr;
+            if (level && level->avm1Root)
+                return level->avm1Root;
+        }
+        return avm1ExecutionTarget;
     };
     qsizetype index = 0;
     uint8_t currentOpcode = 0;
@@ -422,6 +439,18 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         const bool reuseBoundFrames =
             timelineGotoBindEquivalent(movie->timeline, tick, *destination);
         const auto gotoFromTick = tick;
+        bool levelAlreadyEnteredThisHostFrame = false;
+        if (levelSession && avm1ParentSession) {
+            auto *host = avm1ParentSession;
+            for (const auto &level : host->avm1LoadedLevels) {
+                if (level.session.get() != this)
+                    continue;
+                levelAlreadyEnteredThisHostFrame =
+                    level.lastHostSequence >= host->simulationFrameSequence ||
+                    level.lastNavigationEntryHostSequence == host->simulationFrameSequence;
+                break;
+            }
+        }
         tick = *destination;
         avm1Clock = tick;
         fractional = 0;
@@ -432,7 +461,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             avm1Root->set("__timelineLastSessionTick", double(tick));
         }
         bool rootEntryQueued = false;
-        if (avm1ActionExecutionDepth > 0) {
+        if (avm1ActionExecutionDepth > 0 && !levelAlreadyEnteredThisHostFrame) {
             // Keep the last-root-goto-wins rule, but only remove the ROOT family:
             // a child entry queued earlier in this same sequence stays ahead of it.
             for (auto it = avm1DeferredFrameScripts.begin();
@@ -478,7 +507,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         Logger::global().scoped("session.timeline").debug(
             "root navigation to frame " + std::to_string(tick + 1) +
             (play ? " playing" : " stopped"));
-        if (rootEntryQueued) {
+        if (rootEntryQueued || levelAlreadyEnteredThisHostFrame) {
             // Drained when the surrounding action sequence ends, after its Play.
         } else if (avm1NavigationDepth >= 16) {
             Logger::global().scoped("session.timeline").debug(
@@ -586,7 +615,21 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                 loaded.pauseReason = PauseReason::Unsupported;
                 return false;
             }
-            const bool entered = loaded.runFrameScript(loaded.tick, false);
+            auto *host = loaded.avm1ParentSession;
+            bool alreadyEnteredThisHostFrame = false;
+            if (host) {
+                auto levelState = host->avm1LoadedLevels.find(levelId);
+                alreadyEnteredThisHostFrame =
+                    levelState != host->avm1LoadedLevels.end() &&
+                    (levelState->lastHostSequence >= host->simulationFrameSequence ||
+                     levelState->lastNavigationEntryHostSequence ==
+                         host->simulationFrameSequence);
+            }
+            // A level is visited through the host's clip execution list after the
+            // host frame's action records finish. Seeking it here updates its
+            // playhead, but must not synchronously re-enter its frame block.
+            const bool entered = alreadyEnteredThisHostFrame || host ||
+                                 loaded.runFrameScript(loaded.tick, false);
             --loaded.avm1NavigationDepth;
             if (!entered) {
                 loaded.paused = true;
@@ -1404,8 +1447,8 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                                     Logger::global().scoped("avm1.timeline").debug(
                                         "ignored unresolved root GotoFrame target " +
                                         std::to_string(frame));
-                            } else if (avm1ExecutionTarget) {
-                                childNavigation(avm1ExecutionTarget, double(frame + 1), false);
+                            } else if (const auto selectedTarget = currentAvm1Target()) {
+                                childNavigation(selectedTarget, double(frame + 1), false);
                             }
                             return true;
                         }
@@ -1538,10 +1581,10 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                                 resumeFromAuthoredStop();
                                 if (avm1Root)
                                     avm1Root->set("playing", true);
-                            } else if (avm1ExecutionTarget) {
-                                avm1ExecutionTarget->set("playing", true);
-                                if (auto *owner = findAvm1TargetSession(avm1ExecutionTarget);
-                                    owner && owner != this && owner->avm1Root == avm1ExecutionTarget) {
+                            } else if (const auto selectedTarget = currentAvm1Target()) {
+                                selectedTarget->set("playing", true);
+                                if (auto *owner = findAvm1TargetSession(selectedTarget);
+                                    owner && owner != this && owner->avm1Root == selectedTarget) {
                                     owner->resumeFromAuthoredStop();
                                     owner->paused = false;
                                     owner->pauseReason = PauseReason::Runner;
@@ -1554,10 +1597,10 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                                 pauseReason = PauseReason::Game;
                                 if (avm1Root)
                                     avm1Root->set("playing", false);
-                            } else if (avm1ExecutionTarget) {
-                                avm1ExecutionTarget->set("playing", false);
-                                if (auto *owner = findAvm1TargetSession(avm1ExecutionTarget);
-                                    owner && owner != this && owner->avm1Root == avm1ExecutionTarget) {
+                            } else if (const auto selectedTarget = currentAvm1Target()) {
+                                selectedTarget->set("playing", false);
+                                if (auto *owner = findAvm1TargetSession(selectedTarget);
+                                    owner && owner != this && owner->avm1Root == selectedTarget) {
                                     owner->paused = true;
                                     owner->pauseReason = PauseReason::Game;
                                 }
@@ -1941,10 +1984,10 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                 resumeFromAuthoredStop();
                 if (avm1Root)
                     avm1Root->set("playing", true);
-            } else if (avm1ExecutionTarget) {
-                avm1ExecutionTarget->set("playing", true);
-                if (auto *owner = findAvm1TargetSession(avm1ExecutionTarget);
-                    owner && owner != this && owner->avm1Root == avm1ExecutionTarget)
+            } else if (const auto selectedTarget = currentAvm1Target()) {
+                selectedTarget->set("playing", true);
+                if (auto *owner = findAvm1TargetSession(selectedTarget);
+                    owner && owner != this && owner->avm1Root == selectedTarget)
                     owner->resumeFromAuthoredStop();
             }
             break; // play
@@ -1954,10 +1997,10 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                 pauseReason = PauseReason::Game;
                 if (avm1Root)
                     avm1Root->set("playing", false);
-            } else if (avm1ExecutionTarget) {
-                avm1ExecutionTarget->set("playing", false);
-                if (auto *owner = findAvm1TargetSession(avm1ExecutionTarget);
-                    owner && owner != this && owner->avm1Root == avm1ExecutionTarget) {
+            } else if (const auto selectedTarget = currentAvm1Target()) {
+                selectedTarget->set("playing", false);
+                if (auto *owner = findAvm1TargetSession(selectedTarget);
+                    owner && owner != this && owner->avm1Root == selectedTarget) {
                     owner->paused = true;
                     owner->pauseReason = PauseReason::Game;
                 }
