@@ -2,6 +2,29 @@
 
 **Original review** `73e1126` on 2026-11-17. The entries below preserve that audit's findings and subsequent dated investigations; they are not all claims about current behavior. Current status for findings resolved since the original review is recorded in the dated update below. The loaded-level visibility regression and one-frame navigation glitch remain separate investigations.
 
+## 2026-12-07: loaded AVM1 level frame-1 action blocks
+
+`ActionPush` (0x96) is a repeated typed-value sequence, not a fixed operand record: each entry starts with a
+`U8` type byte and consumes exactly the variant its `docs/avm1-action-catalog.json` entry lists (`0` CSTRING,
+`1` FLOAT32LE, `2`/`3` empty, `4` U8 register, `5` U8 boolean, `6` SWF_DOUBLE, `7` UI32LE, `8`/`9` constant
+indices), bounded by the outer `ACTIONRECORDHEADER` length. `validateAvm1Operands` in `src/avm1_schema.cpp`
+had no branch for that kind-less shape, so every `0x96` inside a loaded level's `DoAction` reported
+`action 150 violates its resolved operand shape` (`src/session_avm1_actions.cpp:1208`) and the block stopped
+before the level could do anything. With the `repeatUntil` branch landed, `Session::loadAvm1Level` runs the
+level's own frame-1 script and the gate keeper `level-goto-lvl3-demo.swf` (loaded as `_level3` by
+`level-empty-first-frame-demo.swf`) answers `avm1.clip._level3.currentFrame` 7, `avm1.clip._level3.width` 290
+and `avm1.clip._level3.x` 77 three host frames in on BOTH engines, with the pinned empty-display-list rule
+intact (`avm1.clip._level2.width` 0). Pinned by the sweep and by a new `runtime_tests.cpp` check on the same
+fixture. Validation: `fixture_tests: 51 fixtures x 2 engines, 0 failures`, `runtime-tests` 2146 assertions,
+`ctest -E audio` 3/3 (`audio-backend` denied in this container, rerun on the host).
+
+Open half: the block runs while LOADING the level, so the seed-pinned rabbitkiller duel's first opcode
+difference is still trace index 15 (`duel-opGate.probe.txt`: `nsr offset=0 opcode=0x07 target=_root` against
+`ruf offset=0 opcode=0x8a target=_level3`, `0x8a` = ActionWaitForFrame). The reference joins the loaded level
+to the mid-frame clip execution list (`../RuffleTrace/core/src/avm1/runtime.rs:510`, `post_instantiation`) so
+the level's frame-1 `DoAction` runs AFTER the host's records for that same host frame; until NSR matches that
+order the playfield shot stays at 205,328 px of 428,000 (48%) on the pinned g1 leg.
+
 ## 2026-12-05: morph decoding and rendering status
 
 Two high-priority findings from the original review are resolved in the current tree. The shape and morph readers consume curve deltas in field order before constructing points, so their results no longer depend on C++ argument evaluation order. Morph EndEdges now preserve the StartEdges fill orientation for unstyled contours, and matching quadratic control points are interpolated directly and tessellated after the placement transform. Morph hairlines also follow the reference's one-shape-pixel floor; transparent zero-width line colors use the interpolated fill color in the fill draw. These changes are pinned by `morph-curved-gradient-demo.swf` and `morph-color-transform-swf3-demo.swf`, including SnakeMania's verbatim morph payload. Remaining pixel differences on that path are rasterizer edge/tie behavior and a few scorebar scanlines, not the former coordinate, winding, or missing-hairline defects. See [AVM1 and AVM2 audit](AVM1_AVM2.md) and [SWF tag audit](SWF_TAG_AUDIT.md) for implementation evidence and limits.
