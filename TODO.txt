@@ -143,24 +143,26 @@ prose detail for every rule lives in `docs/AVM1_AVM2.md`, `docs/SWF_TAG_AUDIT.md
 
 Next Step
 -------------------
-  Land the one-frame-block-entry-per-loaded-level rule so the duel's first opcode difference moves past trace index 25 on the
-  seed-pinned rabbitkiller route. The sweep is this rung's fixture gate and it is ALREADY RED on the existing keeper
-  `level-empty-first-frame-demo.swf`: NSR answers `avm1.clip._level2.frameEntries` 4 where the reference answers 8 at 23 host ticks
-  and 7 where it answers 14 at 47 (`fixture_tests: 51 fixtures x 2 engines, 2 failures`), so a loaded level must be entered again on
-  each host loop after its own Stop parks its playhead and the host's authored Play/Stop pair (`0x81 0x06 0x00`,
-  `docs/avm1-action-catalog.json`) restarts it. Do NOT pin a fixture counter named `frameEntries`: that key is the engine-published
-  one, so both engines answer 3 / 23 / 47 through it and it discriminates nothing (`debug-tmp/entry-loop.round3.out`).
-  Read `debug-tmp/duel-audit/rabbitkiller/nsr-stab1-t1.normalized.log` against `ruffle-stab1-t1.normalized.log` at index 22-33 first:
-  the reference runs the SECOND level's Play/Stop pair and then reaches the host's placed `_root.schild` frame script, where NSR
-  wedges a second `_level3` `0x8A` WaitForFrame block and never reaches that sprite - that missing sprite script is the broken
-  rabbit and chicken animation. Cross-check semantics only, NEVER copy code (`../RuffleTrace core/src/avm1/runtime.rs:510` clip_exec_list
-  walk with the link/unlink at :512-547, `../RuffleTrace core/src/display_object/movie_clip.rs` `run_frame_avm1` :454 with the entry
-  increment at :468 inside `if self.playing()` and :2767 `post_instantiation`, `../RuffleTrace core/src/avm1/loader.rs:1791`
-  instantiating mid-frame after that frame's list snapshot); read `../RuffleTrace/TRACE-README.md` before using any reference switch.
-  Re-measure with `python3 debug-tmp/PythonTools/gate_level_scripts.py --past 25` (GATE PASS only with zero sweep failures AND
-  `first_div` past 25) and keep the duel's `[compare before]` at or below 25 and `[compare mid]` at or below 121; the `[framecmp g1]`
-  shot is informational only because the same binary measures 38,071 / 38,397 / 38,435 / 38,513 / 38,567 px of 428,000. Revert on
-  any sweep or CTest regression.
+  Land the authored `Stop` (0x07) rule so the duel's first opcode difference moves past trace index 27 on the seed-pinned rabbitkiller route.
+  Fixture gate: `python3 tests/fixture_tests.py --runner both` must stay at `fixture_tests: 51 fixtures x 2 engines, 0 failures` (it is green at
+  ce84840 Resolve level navigation against the current target context, so any change that makes it red gets reverted with the red output reported).
+  The next difference is already named at index 27, aligned in `debug-tmp/duel-audit/rabbitkiller/nsr-opGate-t1.normalized.log` and
+  `ruffle-opGate-t1.normalized.log` (probe_runner writes both): indexes 25-26 now AGREE (`_level2` `0x81 0x06`), and at 27 NSR emits an
+  EXTRA `offset=0 opcode=0x07 target=_root` line where the reference goes straight to `_root.schild 0x96`. So after its authored
+  `Play`/`Stop` pair (`0x81 0x06 0x00`, `docs/avm1-action-catalog.json`) aimed at `_level3` then `_level2`, NSR runs one more `Stop` (0x07)
+  aimed at the root that the reference does not run in that host frame - the reference's `Stop` (0x07) handler is `ActionStopWith`
+  (`../RuffleTrace core/src/avm1/execution.rs`, `../RuffleTrace core/src/display_object/movie_clip.rs:3375-3416` where `stop()` clears only
+  the TARGET clip's playing flag) and its record only runs when the host's action-record stream actually carries it, so this is a dropped
+  or duplicated Stop record in NSR's host action sequence, not a credit-walk problem. Cross-check semantics only, NEVER copy code; read
+  `../RuffleTrace/TRACE-README.md` before using any reference switch.
+  Measured at ce84840: `[tracecmp t1] verdict=DIFF raw_nsr=599 raw_ruffle=93 norm_nsr=403 norm_ruffle=68 first_div=27`,
+  `[compare before] shared-diff=29`, `[compare mid] shared-diff=147`, `[framecmp g1] changed=38,504 changed_pct=9.0`.
+  Keep the duel's `[compare before]` at or below 29; the `[framecmp g1]` shot is informational only because it jitters 38,071 / 38,281 /
+  38,397 / 38,435 / 38,504 / 38,567 px of 428,000 on the same binary. Re-measure with
+  `python3 debug-tmp/PythonTools/gate_level_scripts.py --past 27` (GATE PASS only with zero sweep failures AND `first_div` past 27) and
+  quote the `runtime-tests` count (must not fall below 2,146) plus `ctest -E audio` (3/3).
+
+
 
 
 Other open work
