@@ -1,5 +1,3 @@
-## Verified foundation (summarized change history)
-  ## ?
   Playfield NOT fixed. Loaded-level clock rules landed and pinned (commits be9b28c, d1734e5, 03b00c0,
   958e705 and the new one): whole un-run host-frame credit (Session::advanceFrames plus a per-level
   lastHostSequence), park at the level's own AVM1 Stop with the display list rebuilt at the parked
@@ -77,47 +75,53 @@
   attribution stays a measured observation, not a documented one.NativeSwfRunner roadmap
 ======================
 
-## Project rules
+Project rules
 -------------
-- Follow `CLAUDE.md`. Work in SWF file-version order; AVM1/AVM2 are runtime families, not title-order buckets.
+- Follow `AGENTS.md`. Work in SWF file-version order; AVM1/AVM2 are runtime families, not title-order buckets.
 - Ruffle compatibility is the minimum behavior target. Cross-check Adobe, Ruffle, Lightspark, JPEXS, and local files; document conflicts rather than guessing.
 - Parser/runtime changes need positive, malformed/truncated, and following-record coverage where applicable. Keep all reads bounded and preserve diagnostics.
 - Do not infer playability from parsing, rendering, or playhead movement alone. Keep user SWFs and generated diagnostics out of version control; use ignored `debug-tmp/`.
 - Keep this file as the current roadmap and concise verified state, not a chronological change log. Detailed opcode/tag evidence belongs in `docs/AVM1_AVM2.md`, `docs/SWF_TAG_AUDIT.md`, and `docs/IMPLEMENTATION_AUDIT.md`.
 
-## Verified foundation
+Verified foundation
 -------------------
-- Parser, fallback renderer, display/input/buttons/text, AVM1/AVM2 runtimes, audio, offline services, worker protocol, save states, and artifact handling have broad fixture coverage. FLAC/MIDI are deferred.
-- Fixture corpus: `make_fixtures.py` generates 466 fixtures (416 `.swf` on disk, all gitignored); the sweep and the runtime asserts prove the same shapes on both engines. Header-version counts v1 29 / v2 2 / v3 174 / v4 44 / v5 72 / v6 21 / v7 18 / v8 29 / v9 19 / v10 4 / v13 1.
-- `tests/swf_builder.py` (with the `tests/logger.py` port of `src/logger.cpp`) is imported by `make_fixtures.py`: every generated file is cross-checked with `validateSWF` and diagnostics route to `debug-tmp/fixture-validation.log` (intentional `bad-*` fixtures raise by design; the user's `SnakeMania.swf` validates clean at 85,212 bytes SWF 4). The builder also caught the `morph-interpolate-demo` PlaceObject2 ratio bytes shipped without the HasRatio flag bit, now fixed to 0x16.
-- Sweep plumbing is version-ordered with `--maxVersion` and `--assert`; the harness negotiates png-binary frames (deadlock fixed) and re-resolves the reference worker's movie through `debug-tmp/leo56/worker.json`. Latest recorded sweep: 38 fixtures x 2 engines, 0 failures on each side. Stages are still ticks-plus-checks only, so no mouse/key fixture is swept: those pins live in `runtime_tests.cpp`, and the next rung gives the stage schema input steps so the drag fixtures can assert on both engines.
-- Shape-style tables (rabbitkiller rung, 2026-12-06): the parsed `Shape::fillStyles` keeps only the header-declared fill styles, not the ones a mid-stream `StateNewStyles` record appends for painting (`authoredFillCount` in `src/movie_shape.cpp`), so rabbitkiller's 13 shared `avm1.shape.N.fillCount` diffs close: `shape-new-styles-table-demo.swf` pins a 1-fill header table plus a green style appended by `rec=0 new_styles=true`, the reference's `dumpshape` prints only `fill[0]` red, and the sweep reports `fillCount` 1 on both engines with `fill1` absent. Verified: runtime 2,127 assertions 0 failures, CTest 4/4, sweep 46 fixtures x 2 engines 0 failures, and the rabbitkiller duel's shared scalar diffs at `compare before` dropped 36 -> 22 (`duel-op7.probe.txt` reports zero `fillCount` diffs).
-- Loaded level depth naming (rabbitkiller rung, 2026-12-06): the reference keeps a loaded level as a stage child AT its level ID (`../RuffleTrace/core/src/avm1/activation.rs:2975 level.set_depth(level_id)`, `activation.rs:2978 replace_at_depth(..., level_id)` in `get_or_create_level`, looked up through `activation.rs:2993 child_by_depth(level_id)` and the `_levelN` spelling at `core/src/avm1/object/stage_object.rs:182 parse_level_id(&name[6..])`), and its debug surface answers `("depth", node.depth())` (`core/examples/avm1_debug_worker.rs:352`), so the level mapping now overrides the mapped `depth` with the level ID instead of NSR's own session root 0: rabbitkiller's `_level2`/`_level3`/`_level10` answer 2/3/10 on both engines. Verified: runtime 2,127 assertions 0 failures, CTest 4/4, sweep 46 fixtures x 2 engines 0 failures, and the duel's shared scalar diffs at `compare before` dropped 22 -> 19 with no `_levelN.depth` line left (`duel-op8.probe.txt`/`duel-op9.probe.txt`).
-- Clip load pair (rabbitkiller rung, 2026-12-06): the debug surface answers `framesLoaded`/`totalFrames` for MOVIE CLIPS only (`core/examples/avm1_debug_worker.rs:361 ("framesLoaded", clip.frames_loaded())`, `:362 ("totalFrames", clip.header_frames())` inside the `as_movie_clip` branch), so the root pair, every placed `DefineSprite` pair and every loaded-level pair are now published (`src/session.cpp` instance publisher, root block and level mapping); rabbitkiller's root answers 16/16, its `Hilfe#54` sprite 32/32 and `tafel#1` 10/10 on both engines, a shape placement answers neither (`sprite-frames-loaded-pair-demo.swf` pins 3/1 for the root and 2/2 for `body#1`, with the inner shape's `totalFrames` absent). Verified: runtime 2,129 assertions 0 failures, CTest 4/4, sweep 47 fixtures x 2 engines 0 failures, and the duel's shared observer surface rose 1674 -> 1718 keys with only two pair keys left advisory (`duel-op10.probe.txt`).
-- Container CTest is 4/4 green (`runtime`, `audio-backend`, `worker-protocol`, `swf-format`) and the runtime suite passes 2,088 assertions (2026-12-03). Morph streams (DefineMorphShape/2) now honor their EndShapeRecord terminator (`terminated` out-param on `parseMorphEdges`, replacing the byte-padding `remaining()` guard that forced the recovery detour on clean streams) and subdivide morph curves span-adaptively (≈2 chords per screen pixel, `qBound(8, span/10, 128)`) instead of a fixed 8 chords; the verbatim SnakeMania id=28 payload in `morph-color-transform-swf3-demo` decodes its four curve edges cleanly and the `morph-curved-gradient-demo` assert was rewritten sampling-invariant (first chord direction toward the control side, not an exact point) so it pins operand order/orientation rather than chord count.
-- Format/tag canon: the disposition ledger matches all 70 Ruffle standard tag codes exactly once; only ImportAssets (57) and EnableDebugger (58) carry upper version bounds; the action chapter states no version availability, so tag windows are the diffable canon and the SWF 1/3 action model closes as MATCH on Adobe's eleven instructions. DecodeTags rule mirrors the reference (unparseable tag content is logged and skipped, only an over-length tag stops the walk, no End tag required, FWS length advisory, zlib keeps partial inflate, LZMA strict, over-deep sprites drop). DefineBinaryData fixed six-byte prefix, bounded tail, following-tag recovery and truncated-prefix rejection have fixture coverage. Corpus scan baseline: 4,589 SWFs, 3,132 parse yes, 129 parse no, 30 startup crashes, 1,298 timeouts at five seconds.
-- Display/bounds: the stage bounds walk composes raw 16.16 placement matrices with integer-Twips translations and `>>16` floors per product (reference `bounds_with_transform`); `characterBounds` and the debug x/y pair snap to the integer-Twips grid; live child bounds fold the current display list over a stopped container; button bounds are visual-state-masked and rebind immediately through `advance(0.)`; the debug `scaleX/scaleY/rotation` triple is the node's OWN placement decomposition while x/y stay global; script transform writes reach the bounds chain; a one-frame clip stops on the tick it appears.
-- Timeline/placement: the monotonic Player-frame child clock (`__timelineLastFrameSequence` vs `simulationFrameSequence`) is gated on `advanceChildren`, so bind-only navigation refreshes do not spend it; a fresh placement visit resets the playhead (frame 1, playing); a child's frame-script entry waits for its placement's playhead (`__timelinePlayheadStarted`); ancestor-seek destination entries queue at the end of the seeking action-record sequence and share one FIFO (`DeferredFrameScript`) drained in goto call order; regular frame entries drain once after bind in descending `__avm1ClipExecutionSequence`, with a placing clip's fresh child and grandchild inheriting the parent's already-collected queue slot. Seek/Stop machinery is opcode-clean along the recorded Leo56 route.
-- Input/drag/buttons: StartDrag/EndDrag carry grab offset and drag clamps; a drag script-property write re-syncs the display matrix cache (`syncDisplayMatrixCache`), and unconstrained circular drag plus constrained-clamp fixtures pin both. Canonical DefineButton2 mixed conditions and same-frame button navigation with atomic destination-frame entry scripts landed; the nav pass installs placements scriptless behind a 16-level guard so non-destination room managers cannot fire. A press that drags past constrained bounds and releases outside the placement now stops the drag through `ClipEventReleaseOutside 0x1000` rather than `ClipEventRelease 0x800` (`Session::pressedClipActionTargets` replays the press's ClipAction sets with that mask), pinned by `avm1-drag-press-release-outside-swf6-demo.swf` (press clamps x to 200, outside release bumps `v6ReleaseOutsideCount` with `v6ReleaseCount` absent, instance frozen at 200). The paired inside leg landed the same day: the press also records the hovered instance key (`Session::pressedClipActionKey`) and `Movie::clipActionsAtPoint` re-hit-tests the bound placement matrices, so a release still over a DRAGGED placement answers `ClipEventRelease 0x800` there and its EndDrag runs; pinned by `avm1-drag-press-release-swf6-demo.swf` (SWF 6 mask `0xc00`, unconstrained drag: dragging to 200,110 moves the instance to 190,100, releasing there and moving to 400,400 leaves it at 190,100). The sweep now carries input steps (`tests/fixture_tests.py` stage `inputs` before the stage's frame advance, `tests/emit_assertions.py` `stagePayload`) so both drag fixtures and the numpad fixture are asserted on BOTH engines: 40 fixtures x 2 engines, 0 failures. A `keyPress` handler fires once per PRESS in the reference DESKTOP frontend (`desktop/src/app.rs:283-297` emits `TextInput` only on Press; `ButtonKeyCode::from_input_event` never maps `KeyUp`), while the reference PROBE WORKER additionally pairs a release `TextInput` with printable tokens — a frontend protocol choice, so NSR budgets the firing per event through `InputEvent::hasTextInput` (`src/session.h`) with gate `event.pressed || (flash.codepoint != 0 && event.hasTextInput)`: the worker defaults the carrier to true (probe protocol, accepting `textinput:false` for GUI-shaped releases) and the Qt front sends the carrier as `pressed`. `avm1-keypress-toggle-gui-release-swf4-demo.swf` (SWF 4, the verbatim SnakeMania pause condition `0x4000`, `_root.toggleCount` through `clip_bump`) pins 4 after two probe cycles and 6 after two GUI-shaped cycles — 8 was the pre-fix GUI double-fire that made SnakeMania's pause stay engaged only while SPACE was held; the `sp5` SnakeMania duel answers the same pause state on both engines (paused residual 3.8% ≈ body residual 4.0%) and `avm1-key-numpad-demo.swf` still pins the release leg itself.
-- Input decoding: `src/input.h`/`src/input.cpp` decode one host-key vocabulary (Qt `QKey`-style payloads, bare legacy codes, and portable tokens such as `key:BACKSPACE` and the numpad aliases `key:num1`..`num9`) and gate `Key.isDown`/`Key.isToggled`/`Key.isFainted` through `InputState`. One shared table answers both Flash code spaces per token (`buttonCode` for a `keyPress` condition, `legacyCode` for `Key.isDown`), so the numpad aliases carry the navigation codes they draw (num1 End 35, num7 Home 36, num9 PgUp 33, num3 PgDn 34, num2 Down 40, num8 Up 38, num4 Left 37, num6 Right 39; num5 has no code, no numpad-vs-top-row location is modelled) and a bare digit still decodes as the typed character. Editable-text fixtures pin the legacy-codec path (`key:BACKSPACE` decodes to legacy code 8). Ruffle's editable-text worker path asks `TextField::focus(keyCode, isShiftDown, isTabIndex)` — that spelling stays the reference's and is only reachable through the portable tokens; numeric payload `key:8` means a typed `8` on BOTH engines (`probe_key_descriptor` orders single characters first), so test steps must not use raw numeric codes for control keys.
-- Text/fonts: `Movie::buildTextCommands` paints complete `DefineFont` outlines by default (validated Ruffle-first with `embedded-font-default-outline-demo.swf`); the `nam` field initializes from authored `InitialText`; static text self-bounds use the authored `TextBounds` RECT; AVM1 legacy ToString coercion makes SWF 4/5 `undefined` stringify as `""`.
-- Clip Actions/CLIPEVENTFLAGS: width, gating, inside-out chain propagation and SWF 6+ dispatch masks; the Adobe load trio (ClipEventLoad 0x01 / Initialize 0x200 / Construct 0x40000). Four clip-event items remain open (hover gating, ReleaseOutside, per-placement initialize/construct, header DoAction order).
-- AVM2/VM: the shared VM refactor and SetTarget2 pin are pinned (`avm1-nested-set-target-play-demo.swf` answers the child's playhead: playing 0 at SWF 6, 1 at SWF 7); `Declocal` stays operandless; branch-domain canon closes ActionJump/ActionIf past the block end as End (reference implicit return) and before the start as a graceful whole-movie refusal.
-- Audio/timing: the mixer prefers float32 output and sums voices in floating point with a callback-wise peak limiter only for int16 fallback; raw rgba8888 frame transport and equivalent-frame bind reuse removed encode/decode and display-list rebuild costs. Playback samples wall time at a fixed 16 ms cadence, scales by speed, advances all due frames, then renders the latest state; Idle/Running/Paused are separate states, auto-pause on focus loss persists as `runner/autoPauseOnFocusLoss`, and speed offers 0.5x-8x. Clean separate timing runs show NSR ~7.8 ms/tick against the instrumented reference worker's ~25-36 ms/tick, with NSR per-opcode costs 0.04-0.60x.
-- File split: every movie unit and the session runtime sit under the 2,500-line ceiling; `src/session_avm1_actions.cpp`'s whole `executeActionRecords` host is the agreed exception; `src/avm2.cpp` (7,530) remains to split.
-- Title state (user reports plus duel evidence): SWF1 both titles working; no SWF2 title in the corpus; SWF3 five titles playable with 17.swf Skip behavior still under correction; Leo56 runs 100% with opcode parity on the recorded route, the generator-room holo fold is the open visual rung; I-Pong countdown freeze and smoothness confirmed live (start click `(328,276)` inside the authored character-72 hitbox, route scores), BeTheSlayer audio layering improved, MRS endgame duels match on both engines, RabbitHunter has no transform or opcode diffs, SnakeMania reaches root frame 4/menu frame 31 and enters root frame 24 at click `(81,119)` with the generic embedded-font default-outline fix.
-- Archive scan: 87 archives, 0 unclassified. Compatibility limits (AVM2 operand widths, stateless Buttons, save-state MP3 cursor, high-impact unsupported built-ins) stay in `docs/AVM1_AVM2.md`.
+One-line capability ledger; the per-rung change log lives in `git log` (each rung commits a record), and the
+prose detail for every rule lives in `docs/AVM1_AVM2.md`, `docs/SWF_TAG_AUDIT.md`, `docs/IMPLEMENTATION_AUDIT.md`,
+`docs/avm1-action-catalog.json` and `tests/runtime_tests.cpp` pins.
+- Parser/renderer/display/text/audio/worker protocol/save states/artifacts carry broad fixture coverage; FLAC/MIDI deferred.
+- Fixture corpus generated by `tests/make_fixtures.py` through `tests/swf_builder.py` (cross-checked with `validateSWF`);
+  sweep `tests/fixture_tests.py --runner both` is the shared-behavior gate, latest `51 fixtures x 2 engines, 0 failures`.
+- Runtime asserts: `runtime-tests` 2,145 assertions 0 failures; `ctest` 4/4 on this container except `audio-backend`,
+  which needs host audio (PulseAudio denied in the sandbox; rerun on the host).
+- Canon closes: 70 Ruffle standard tag codes matched once; SWF 1/3 action model MATCH on Adobe's eleven instructions;
+  DecodeTags recovery rule mirrored; corpus scan 4,589 SWFs / 3,132 parse / 129 no / 30 startup crashes / 1,298 timeouts.
+- Display, bounds, placement, seek/Stop, clip-entry-order, instance-handle naming, CLIBEVENTFLAGS gating, drag/keypress
+  input, text encodings (SWF-version codepage), morph/color-transform composition, clone semantics and timing are pinned.
+- RabbitKiller rungs landed: shape-style tables, loaded-level depth naming, clip load pair, instance naming, text encodings,
+  loaded-level clock rules (frame-0 init, whole un-run credit, park at the level's Stop, wrap at last frame), the shared
+  child placement surface (`childCount`/`childAtN` on both engines) and the forward `ActionGotoFrame` placement fold
+  (`6404c32`, gate `level-empty-first-frame-demo.swf` answering `avm1.clip._level3.width` 290 / `childCount` 2).
+- Title state: Leo56 100% with opcode parity on its recorded route; I-Pong, SnakeMania pause, MRS endgame, RabbitHunter and
+  BeTheSlayer improved/pinned as recorded; RabbitKiller playfield now paints (see Next Step for the open animation rung).
 
-- Display/text buttons: DefineButton2 records retain their CXFORMWITHALPHA pair beside the matrix (multipliers first as signed fixed-8.8, then the signed additions, swf/read.rs:679-701), and the draw pass composes the per-record pair onto the inherited one with the standard Flash concatenation (mul = parent·record, add = parentAdd·recordMul + recordAdd) exactly as the reference instantiates state children with the record transform (avm1_button.rs:167/186). `button-sound-demo.swf` was rebuilt on the proven button-sound skeleton: one solid-black chip character recolored per state (gray idle mul 0.6015625 add 82, blue hover, red DOWN|HIT) plus a DefineText label, placed by a root-level playfield PlaceObject2 at matrix(2000,1000) so the same placement-origin behavior is pinned; Ruffle paints the gray chip at (100,50)..(140,90) with a (20,40,60) glyph, and NSR now answers pixel-for-pixel except 31 px of glyph edge anti-aliasing (the font2 size-scaling item, open). Hover pins moved to viewport (240,140) because the test session's resolution is 1300x1100 and the playhead fits pointer coords to stage. The SnakeMania duel menu shot's NSR gray chip pixels went 454 → 6,270 against the reference's 9,117.
-
-- Clone/tint semantics: `cloneSprite`/`duplicateMovieClip` duplicates carry the source's placement matrix and color transform only, never `_visible` (reference `movie_clip.rs` `clone_sprite` copies `set_matrix` + `set_color_transform` at :1008/:1009), so SnakeMania's hidden named body template still duplicates visibly and keeps its per-player tint. Pinned by `avm1-clone-offscreen-body-swf4-demo.swf` (SWF 4 minimum: hidden `body` parked offscreen with the red add (153,0,0), DoAction order `_visible=0` before two chained `cloneSprite` calls, `_x`/`_y` reposition to 100/200 px; the reference answers bodyVisible=0 body1Visible=1 body1x=110 body2x=210 and paints exactly two 40x40 red squares at (110,155) and (210,155); NSR duel changed=0). The runtime render collector now carries each placement's `__timelineColorMul*`/`__timelineColorAdd*` pair into `RuntimeRenderItem.colorMul/colorAdd` and the runtime draw loop composes them instead of identity. Morph fills and morph strokes compose the same placement CT over the interpolated colors (reference `draw_with_color_transform`): hand-styled synthetic morph edges rasterize to `tris=0` in the reference, so ground truth came from the game's exact DefineMorphShape id=28 payload embedded in `morph-color-transform-swf3-demo.swf` (SWF 3 minimum, unstyled placement plus a red-add placement; reference paints both, black at (94,246) and red (153,0,0) at (244,246); NSR matches except 56 px of edge anti-aliasing). SnakeMania f25 body rows now read (153,0,0) along the whole body against the reference, leaving only contour edge AA in the duel.
-
-- Instance naming (rabbitkiller rungs, 2026-12-06): the root clip answers `_root` as its `__timelineTargetPath` (set at session open, mirrors the `_levelN` naming for loaded level roots), so the `[avm1.step]` trace no longer prints `target=undefined` for root actions and the duel opcode stream starts aligned. The refresh pre-pass now takes `instanceN` handles depth-first over the frame's PlaceObject TAGS, and a NAMED placement is a naming stop but NOT a recursion stop: the reference instantiates the child and runs ITS first frame (its placements included) while adding it (instantiate_child at the placement, movie_clip.rs:1566), so rabbitkiller's named `schild`/`Hilfe` spend `instance2`..`instance7` for their subtrees BEFORE the root tags behind them take `instance8`/`instance9`; the sweep recurses on the CHILD's own clock (`currentFrame-1` for an unstarted playhead, the same mapping the placement site uses) so named Hilfe's depth-20 button answers `instance7` not `instance9`. Pinned by `avm1-named-parent-subtree-instance-order-swf4-demo.swf` (SWF 4: named `box` at depth 1 places the unnamed sprite 96 inside its timeline, which answers `instance1#1` BEFORE the root's unnamed depth-2 sprite answers `instance2#2`; the old sibling sweep answered `instance1#2` and left `instance2#1` inside the box). Verified: runtime 2,123 assertions 0 failures, sweep 44 fixtures x 2 engines 0 failures, and the rabbitkiller duel `tracecmp d1` first_div moved 0 -> 7 -> 8 (streams agree through `_root.schild.instance2` and the root tags answer `instance8` on both engines).
-- Text encodings (rabbitkiller rung, 2026-12-06): SWF text carries the encoding the header's version declares, not UTF-8 everywhere, so `Reader::string`/`cstring` and the AVM1 literal lowering now decode through `decodeSwfText` (`src/reader.h`): UTF-8 from SWF 6 up, Windows-1252 below (the 0x80-0x9F range names punctuation, not the Latin-1 C1 controls), which is the reference's rule for placement names, font names and script literals alike (see `docs/SWF_TAG_AUDIT.md`). rabbitkiller's `Sch<E4>del` placement answers `_root.Schädel` on both engines instead of `_root.Sch<FFFD>del`, `label-edge-demo.swf` was re-authored to ship the single 0xFC byte its SWF 3 header declares, and `avm1-latin1-name-decode-swf4-demo.swf` pins the decoded placement key plus a Latin-1 script literal used as a variable name on both engines. Verified: runtime 2,125 assertions 0 failures, CTest 4/4, sweep 45 fixtures x 2 engines 0 failures, and the rabbitkiller duel `tracecmp d1` first_div moved 8 -> 15 (the `Schädel` step and `_root.instance8` now agree).
-
-## Next Step
+Next Step
 -------------------
+  Make a loaded AVM1 level run its own frame-1 SCRIPT at the host frame that instantiated it, while its display list stays
+  empty (the pinned `avm1.clip._level2.width` 0 rule). That is what drives all level animation, and the pinned rabbitkiller
+  route proves it is missing: the first opcode difference is trace index 15 (`debug-tmp/duel-audit/rabbitkiller/duel-opF1.probe.txt`,
+  route `opcode-route6.txt` = the seed-pinned `opcode-route4.txt` plus `RUFFLE_TRACE_AVM1=1` and a `tracecmp = t1` step),
+  where NSR emits `offset=0 opcode=0x07 stack=0 target=_root` while the reference emits `offset=0 opcode=0x8a stack=0 target=_level3`
+  then `offset=0 opcode=0x8a target=_level2` (`0x8a` = ActionWaitForFrame, `docs/swf-spec-19.txt:1836`): the reference runs each
+  loaded level's frame-1 action block (its WaitForFrame/Stop) before the host continues, NSR never runs level scripts at all,
+  so nothing animates (`avm1.clip._level10.currentFrame` 3 vs 4.0, `_root.schild.currentFrame` 35 vs 6.0 with `playing` 0 vs 1.0).
+  Fixture-first: extend the existing keeper `level-goto-lvl3-demo.swf` so the level's frame 1 carries a DoAction with an
+  observable answer (`SetVariable` plus a `SetProperty` move on its placed child), pin the reference's answers with
+  `tests/emit_assertions.py`, confirm NSR misses them, then fix the engine. Re-measure after: sweep `0 failures`, `runtime-tests`,
+  `ctest` (4/4 minus the `audio-backend` sandbox denial), the duel `opcode-route6.txt --runner both` opcode comparison, and a
+  fresh g1 shot with `debug-tmp/framecmp.py` (205,359 px of 428,000 after the fold landed, down from 234,547 px).
 
+Other open work
+---------------
 Fix NSR using rabbitkiller.swf with the dual probe and the rng seed 123456 (`opcode-route1.txt` at debug-tmp/duel-audit/rabbitkiller, tag `op9`+; the route now pins NSR with `NSR_AVM1_RNG_SEED=1`, the reference worker has no seed knob so its `[compare mid` leg still drifts by tens of keys). first_div stays 15. The shared scalar diffs at `compare before` are down to 19 in three classes: (a) loaded-level playheads `_level10.currentFrame` nsr=43 vs reference=4 plus `_root.schild`/`_root.schild#2` `currentFrame` 35 vs 6 with `playing` 0 vs 1, following the reference's per-clip execution list (`../RuffleTrace/core/src/avm1/runtime.rs:512-547` `clip_exec_list` link/unlink); (b) the placed-clip playhead class, now pinned structurally: rabbitkiller places `schild` (DefineSprite id 108, 12,032-byte body) at root depth 2 on root frame 1 and parks the root at frame 8 with an authored Stop (`activation.rs:2131 action_stop` -> `display_object/movie_clip.rs:3415 stop()` = `set_playing(false)` for the TARGET clip only), yet the reference answers `_root.schild.currentFrame=6, playing=1` where NSR answers 35 and `playing=0`, so the reference freezes placed timeline clips when the ROOT stops advancing while NSR advances them on their own clock; the smallest probe that reproduces this (a root Stop next to a placed sprite, `stop-parks-placed-clip-demo.swf`) still agrees on both engines (root and `body#1` frozen at 1), so the discriminator is rabbitkiller's re-placement/preload interaction, not a bare Stop, and flipping NSR's documented rule at `src/session_playhead.cpp:675` ("a stopped root freezes only its own playhead") is gated on a passing reference-side repro because the Leo56 keepers (cf27 etc.) rely on placed clips advancing while the root is stopped; (b) bounds folds `_level2`/`_level3` `width/height` (nsr 50.2/83.85 and 888.55/660.6 vs reference 0) and `_root.width/height` (800/1006.15 vs 1039.45/1360.05), where the reference answers `node.bounds(BoundsMode::Script)` of a level clip whose display list is not built yet and folds the loaded levels' content into the stage bounds, while NSR keeps loaded levels in separate sessions rather than as stage children;
 while NSR keeps loaded levels in separate sessions rather than as stage children, and note that the
 reference's level-10 playhead value itself is a preload artifact: `movie_clip.rs:1356 determine_next_frame`
@@ -499,114 +503,3 @@ reference's 4, so it was reverted; what still separates the level clock and the
 frame-1 scripts (offset 33 `opcode=0x00 target=_level3/_level2`) and no root frames after
 the root's Stop.
 
-## Other open work
----------------
-- AVM1: end-of-movie playhead semantics stay open: the reference stops the ROOT at its last frame (`_root.playing` false past the end, 522 sweep hits) while NSR keeps playing and loops a clip past its last frame. The 522 hits are root keys only; freezing a PLACED clip at its last frame regressed the entry-defer fixture's loop re-entry, so placed clips loop in the reference too.
-- AVM1: `DefineFunction2` suppression flags and root `_parent`/`_global` preload remain bounded unsupported; broader dynamic display-list lifecycle and input semantics need semantic checks; finish the SWF 7 AS2 additions in `docs/AVM1_AVM2.md`.
-- AVM2: opcode semantics and producer-specific operand widths remain incomplete; verify `NEED_ACTIVATION` without gating ordinary calls/timeline execution.
-- AVM1 MovieClip navigation/placement lifetime/rendering, nested sprite stream scheduling, the save-state MP3 sample cursor, high-impact unsupported built-ins/tags, and malformed stateless Buttons remain open.
-- Bubble Tanks reaches document initialization; its Play Game/menu transition and gameplay are unverified. Preserve authored root stops and offline services.
-- Avoid LLVM native compilation; keep renderer selection independent from SWF semantics.
-- Leo56 state residue at the end of the recorded route: zero-bounds button pairs, the depth-71 `instance17` vs `instance16` numbering shift (a playhead-PHASE symptom, not a naming-rule gap), and NSR emitting keys for freshly placed children the reference has not added yet. The button-child bounds leg needs live visual state threaded into the bounds walk.
-
-## Notes
------
-- The local instrumented Ruffle checkout is `../RuffleTrace` (sibling of this repository); read its `TRACE-README.md` first. Build it with toolchain-1.97.
-- Both players seed their AVM1 generator from the clock on first use, so a duel route that reaches gameplay must pin the seed to compare scores or spawns: `NSR_AVM1_RNG_SEED` on the native worker and `RUFFLE_AVM1_RNG_SEED` on the reference (both read at `../RuffleTrace/core/src/avm_rng.rs:83 get_seed`), so a route's `[env]` section carries the same value for both engines. NSR's draw follows the same avmplus recurrence (`avm_rng.rs:48 generate_random_number`), so a pinned seed makes the streams comparable rather than merely both deterministic.
-- Reference key vocabulary: `probe_key_descriptor`/`qt_host_key_descriptor` order single characters FIRST, then `key:<numeric-or-token>`, and `probe_key_descriptor` answers legacyCode = numeric payload when the name is not known. Qt host payloads are 1-based (legacy code + 1).
-- Container builds go into gitignored `build-container/`; the stub `-L<repo>/debug-tmp/cmake-stubs/lib` supplies the `libLLVM.so` symlink. Native AVM1 compilation stays disabled even though LLVM headers are needed to build `src/native.cpp`.
-- `runtime-tests` needs an ABSOLUTE fixtures path: `QT_QPA_PLATFORM=offscreen ./build-container/runtime-tests "$(pwd)/tests/fixtures"`.
-- `tests/runtime_tests.cpp` `check()` throws on the first failure, so the suite aborts at the first red pin and prints a single failure; the reported assertion count is a floor, not the corpus size.
-- Container `QT_QPA_PLATFORM=offscreen` for build/test/run. The `audio-backend` test needs host audio; rerun it on the host when the sandbox denies PulseAudio rather than reporting a pass.
-- Store debug logs, screenshots, scans and other diagnostics under `debug-tmp/` and clear them when no longer needed, preserving `.gitkeep`.
-- Keep the live-gate rule: probe screenshots are not live evidence; AE diffs need `-fuzz` on same-state frames.
-
-- Rabbitkiller playfield, loaded-level clocks (two rules landed, committed `be9b28c`, `d1734e5`,
-  `03b00c0 Park loaded level clocks at their authored Stop`):
-  (1) a loaded level credits WHOLE host player frames it has not already run
-  (`Session::advanceFrames(credit)` plus a per-level `lastHostSequence` in `Avm1LoadedLevel`),
-  replacing the elapsed-seconds -> level-fps translation that answered 88/108 inside the level's
-  own 108-frame range; (2) the level clock parks at an AVM1 `Stop` (0x07) inside the LEVEL's own
-  timeline (`docs/avm1-action-catalog.json:1313` `Stop`) and its display list is rebuilt AT the
-  parked frame, so a later frame's placements stop folding into it.
-  Gate (extended an existing fixture, per AGENTS/CLAUDE): `stack-empty-lvl2-demo.swf` gained a
-  DoAction Stop on its frame 2 (four declared frames) and `level-empty-first-frame-demo.swf`'s
-  host loops five frames; `tests/emit_assertions.py` pins the reference's own answers
-  `avm1.clip._level2.currentFrame` 2, `avm1.clip._level2.playing` false and
-  `avm1.clip._level2.width` 0 at 3/20/24 host frames (NSR answered 1/40 before the rule, which
-  is what reported `3 failures`).
-  Checks: `fixture_tests: 51 fixtures x 2 engines, 0 failures`, `runtime-tests` 2143 assertions,
-  `ctest` 100% (4/4). Harness note: `debug-tmp/json/worker.json` gets deleted between sessions;
-  without it the ruffle leg CRASHES `[Errno 2] ... worker.json` and the sweep falsely reports 51
-  failures.
-  Still open (playfield NOT fixed): `duel-opN1.probe.txt` answers `nsr.lvl10cf=2` with
-  `total=108 loaded=108 playing=1` against `ruffle.lvl10cf=4.0` (108.0/108.0/1.0), and
-  `nsr-opC1-g1.frame` is still 234,547 px of 428,000 from `ruffle-opC1-g1.frame.png` (no new shot
-  taken because the panel clock is unchanged). Next rung: find why the panel level only credits
-  two host frames - re-run `debug-tmp/duel-audit/rabbitkiller/lvl10-shape.probe.txt` with
-  `NSR_LOG_LEVEL=debug` and read the `session.playhead`/`avm1.clip` records for the level's
-  per-call `executedFrames` and `lastHostSequence`, since the halt path at
-  `src/session_playhead.cpp:662` already counts frames while the root's Stop is active.
-
-## Child placement surface readout at the goto target (shared keys, both engines)
-  Added `childCount` (children ON the display list) and `childAt0`...`childAt15` (each one's
-  character id in render order) to the flat debug scalar surface on both sides: our session
-  surface under `avm1.clip._root.`/`avm1.clip._levelN.` (`a3b9f66`, written as scalars, NOT
-  properties - stamping them on the root broke the pinned ActionEnumerate rule at 717 assertions)
-  and the reference's debug worker `../RuffleTrace/core/examples/avm1_debug_worker.rs` `emit_clips`
-  (rebuilt with `cargo build -p ruffle_core --example avm1_debug_worker`). Polling the same keys on
-  both engines at the goto target 7 of `level-empty-first-frame-demo.swf` (`duel-c29.probe.txt`):
-    ruffle: width 290.0  childCount 2.0  childAt0 1.0  childAt1 2.0
-    nsr   : width 40     childCount 1    childAt0 1
-  So the level's frame-5 square (character id 2) is genuinely absent from our display list: the
-  forward `ActionGotoFrame` (0x81, `docs/avm1-action-catalog.json:1281`) fold is the missing rule,
-  per `../RuffleTrace core/src/display_object/movie_clip.rs:1659-1764` (run_goto accumulates the
-  crossed frames' PlaceObject/RemoveObject commands in `goto_commands`) and `:1795-1844` (applies
-  them once to the existing children). Separate `Session::refreshBoundTimeline(step, false)` binds
-  for the intermediate frames were tried both before and after the playhead jump and measured NO
-  change, so the fold must happen inside ONE refresh that carries the placement state across the
-  crossed frames - the next place to change is refreshBoundTimeline's frame-tag application.
-  Side effect noted: the new keys also appear as `advisory ...childCount=0` lines in the rabbitkiller
-  duel diff (`duel-oq1.probe.txt`); the fixture gate is unaffected (`fixture_tests: 51 fixtures x 2
-  engines, 1 failures`, still only `avm1.clip._level3.width` 40 against 290).
-  Fold attempt measured and dropped: walking the level's playhead over the crossed frames before the
-  goto (`tick = step; avm1Clock = step; refreshBoundTimeline(step, false)`) left the fixture at
-  `avm1.clip._level3.childCount` 1 and `avm1.clip._level3.width` 40 (`duel-c30.probe.txt`, `duel-c31.probe.txt`),
-  while the bind trace shows the placement itself is authored and bound (`session.bind owner=0 frame=5 depth=3 id=2 decision=keep`),
-  so the level's placement pass never marks it live at the intermediate frame. The place to change
-  is refreshBoundTimeline's placement pass (`src/session.cpp:2802` `visitPlacements` scans only
-  `timeline.frames[frameIndex(timeline, localTick, owner == 0)]`, with the persistence in the
-  `parentCache->activeChildren` unplace loop around `src/session.cpp:2760-2790`).
-  Fold attempt inside refreshBoundTimeline measured without effect and reverted (src/ back at HEAD):
-  `foldFrameRange` feeding the crossed-frame span into `activePlacementDepths` and `visitPlacements`
-  (latest frame first for a wanted instance key) does reach the level's goto refresh - the trace
-  `NSR_TRACE_TIMELINE_FOLD=1` shows `fold visit owner=0 parentOwner=0 frames=3,4,5,6 key=root/3:2:0:`
-  and `scan index=2 want-depth=1 depths=1/id1` for the level's own root (`nsr-c38.worker.log`) - but
-  the level's frame-5 square never reaches the placement site: the child walk that would place it
-  (`src/session.cpp:~2770-2800`, `if (!cachedChildren && !avmTruthy(child->get("__timelineDynamicClone")) &&
-  !avmTruthy(child->get("__timelinePlaced"))) continue;`) skips a not-yet-placed child, and the naming
-  sweep's own filter (`instanceName.isEmpty() && !movie->sprites.contains(id) &&
-  !movie->buttonRecords.contains(id)`, `src/session.cpp:2850-2880`) excludes a root-timeline SHAPE,
-  which is exactly what `level-empty-first-frame-demo.swf` places on frame 5. Next rung: let a
-  shape/text placement whose owner is the refresh's own timeline (root, `owner == 0`) join that
-  sweep, so the fold's crossed-frame placement record can bind it, then re-measure `avm1.clip._level3.width`
-  290 / `avm1.clip._level3.childCount` 2, the sweep to 0 failures, then `lvl10cf` 3 -> 4.0 and
-  `lvl2cf` 4 -> 5.0 in `debug-tmp/duel-audit/rabbitkiller/lvl10-shape.probe.txt --runner both`, then
-  a g1 re-shoot on the pinned route (must fall well below `nsr-opC1-g1.frame` 234,547 px of 428,000).
-
-## Next Step (one rung)
-  Make a loaded AVM1 level run its own frame-1 SCRIPT at the host frame that instantiated it, while its display
-  list stays empty (the pinned `avm1.clip._level2.width` 0 rule). This is what drives all level animation and
-  dynamic content, and the pinned rabbitkiller route proves it is missing: the first opcode difference is at
-  trace index 15 (`debug-tmp/duel-audit/rabbitkiller/duel-opF1.probe.txt`, `opcode-route6.txt` with a `tracecmp = t1`
-  step and `RUFFLE_TRACE_AVM1=1`), where NSR emits `offset=0 opcode=0x07 stack=0 target=_root` (a host `Stop`) while
-  the reference emits `offset=0 opcode=0x8a stack=0 target=_level3` (`0x8a` = ActionWaitForFrame per
-  `docs/swf-spec-19.txt:1836`), then `offset=0 opcode=0x8a target=_level2` - the reference runs each loaded level's
-  frame-1 action block (its `WaitForFrame`/`Stop`) before the host continues, NSR never runs those level scripts,
-  so `avm1.clip._level10.currentFrame` stays 3 against 4.0 and the animation levels answer no motion at all
-  (`avm1.clip._root.schild.currentFrame` 35 vs 6.0 and `playing` 0 vs 1.0). Fixture-first: extend
-  `level-goto-lvl3-demo.swf` so the level's frame 1 carries a `DoAction` with an observable side effect (a
-  `SetVariable` plus a `SetProperty` move on a placed child), pin the reference's answers with
-  `tests/emit_assertions.py`, confirm NSR misses them, then fix the engine and re-run the sweep, the duel
-  (`debug-tmp/duel-audit/rabbitkiller/opcode-route6.txt --runner both`) and a fresh g1 shot (`framecmp.py`, was
-  234,547 px of 428,000 before this rung, 205,359 px after the fold landed).
