@@ -284,7 +284,6 @@ codex --no-daemon exec --skip-git-repo-check \
 ```bash
 debug-tmp/PythonTools/CodexMiniHarness/codexloop.py --prompt prompt_file.txt --sentinel "STRING TO EMIT WHEN TASK COMPLETE" --verify "file_to_verify_completion.py --OR-- python3 command to verify completion (either must exit 0 for completion)" --rounds 3 --out debug-tmp/<folder-to-output-to> > debug-tmp/file_name.out 2> debug-tmp/codex-loop.err & echo started $!
 ```
-read debug-tmp/CodexMiniHarness/codexloop.md for more info.
 read debug-tmp/PythonTools/CodexMiniHarness/codexloop.md for more info. The loop takes three markers:
 the completion --sentinel (its own whole line, and --verify must exit 0 too), --blocked (default
 BLOCKED:, stops the loop with exit 2), and --more-work (default NEEDS MORE WORK, the middle state:
