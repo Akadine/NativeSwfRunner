@@ -1333,7 +1333,13 @@ bool Session::loadAvm1Level(int level, const QString &url) {
         std::to_string(levelState.soundIds.size()) + " streams=" +
         std::to_string(levelState.streamIds.size()) +
         " playable=" + std::to_string(levelState.session->playable ? 1 : 0));
-    avm1LoadedLevels.insert(level, std::move(levelState));
+    auto inserted = avm1LoadedLevels.insert(level, std::move(levelState));
+    if (inserted->session && !inserted->session->runFrameScript(0)) {
+        inserted->session->paused = true;
+        inserted->session->pauseReason = PauseReason::Unsupported;
+        Logger::global().scoped("avm1.level").debug(
+            "frame-1 action block stopped while loading level " + std::to_string(level));
+    }
     return true;
 }
 

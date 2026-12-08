@@ -26,7 +26,7 @@ import pathlib
 import subprocess
 import sys
 
-ROOT = pathlib.Path('/home/Spidey1980/GithubProjects/NativeSwfRunner')
+ROOT = pathlib.Path(__file__).resolve().parents[1]
 REFERENCE_WORKER = ROOT.parent / 'RuffleTrace/target/debug/examples/avm1_debug_worker'
 NSR_WORKER = ROOT / 'build-container/native-swf-runner'
 FIXTURE_DIR = ROOT / 'tests/fixtures'

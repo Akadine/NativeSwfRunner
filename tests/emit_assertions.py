@@ -43,6 +43,7 @@ EXPECT = {
             ('=', 'avm1.clip._level2.width', 0),
             ('=', 'avm1.clip._level3.currentFrame', 7),
             ('=', 'avm1.clip._level3.width', 290),
+            ('=', 'avm1.clip._level3.x', 77),
         ]),
         (20, [
             ('=', 'avm1.clip._root.currentFrame', 3),

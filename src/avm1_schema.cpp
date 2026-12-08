@@ -1,4 +1,5 @@
 #include "avm1_schema.h"
+#include "logger.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -209,7 +210,21 @@ bool validateAvm1Operands(const QJsonObject &shape, const QByteArray &payload,
     };
     std::function<bool(const QJsonObject &)> consumeField;
     consumeField = [&](const QJsonObject &field) {
-        const auto declaredEncoding = field.value(QStringLiteral("encoding")).toString();
+        auto declaredEncoding = field.value(QStringLiteral("encoding")).toString();
+        if (declaredEncoding.isEmpty())
+            declaredEncoding = field.value(QStringLiteral("type")).toString();
+        if (declaredEncoding == QStringLiteral("CSTRING"))
+            declaredEncoding = QStringLiteral("cstring");
+        else if (declaredEncoding == QStringLiteral("FLOAT32LE"))
+            declaredEncoding = QStringLiteral("float32le");
+        else if (declaredEncoding == QStringLiteral("SWF_DOUBLE"))
+            declaredEncoding = QStringLiteral("swf-double");
+        else if (declaredEncoding == QStringLiteral("U8"))
+            declaredEncoding = QStringLiteral("u8");
+        else if (declaredEncoding == QStringLiteral("U16LE"))
+            declaredEncoding = QStringLiteral("u16le");
+        else if (declaredEncoding == QStringLiteral("U32LE"))
+            declaredEncoding = QStringLiteral("u32le");
         if (declaredEncoding != QStringLiteral("conditional") &&
             field.contains(QStringLiteral("when")) &&
             !conditionMatches(field.value(QStringLiteral("when")).toString()))
@@ -287,6 +302,29 @@ bool validateAvm1Operands(const QJsonObject &shape, const QByteArray &payload,
     };
 
     const auto kind = shape.value(QStringLiteral("kind")).toString();
+    if (shape.value(QStringLiteral("repeatUntil")).toString() ==
+            QStringLiteral("ActionLength")) {
+        const auto entry = shape.value(QStringLiteral("entry")).toObject();
+        const auto typeField = entry.value(QStringLiteral("typeField")).toObject();
+        if (typeField.value(QStringLiteral("type")).toString() != QStringLiteral("U8"))
+            return false;
+        const auto variants = entry.value(QStringLiteral("variants")).toObject();
+        qsizetype entries = 0;
+        while (position < payload.size()) {
+            if (++entries > payload.size())
+                return false;
+            const auto type = uint8_t(payload[position++]);
+            const auto variantValue = variants.value(QString::number(type));
+            if (!variantValue.isArray()) {
+                Logger::global().scoped("avm1.schema").debug(
+                    "ActionPush has unknown type byte " + std::to_string(type));
+                return false;
+            }
+            if (!consumeFields(variantValue.toArray()))
+                return false;
+        }
+        return position == payload.size();
+    }
     if (kind == QStringLiteral("fixed") || kind == QStringLiteral("conditional"))
         return consumeFields(shape.value(QStringLiteral("fields")).toArray()) &&
                position == payload.size();

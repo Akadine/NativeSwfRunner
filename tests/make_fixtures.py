@@ -4769,7 +4769,15 @@ def level_stack_movie(red, green, blue):
 (out/'stack-level3-demo.swf').write_bytes(swf(level_stack_movie(40, 220, 80)))
 (out/'level-goto-lvl3-demo.swf').write_bytes(swf(movie(
     tag(32, square(40, 80, 240)) +
-    tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1) +
+    tag(26, bytes([0x26]) + u16(1) + u16(1) + matrix(2000, 2000) + b'child\0') +
+    # Its frame-1 entry is run inline when the host loads this level. The root
+    # _x write makes that execution observable on the debug surface; the later placement remains on the level's
+    # own playhead, so the instantiation frame still has an empty display list.
+    doAction(avm1_long_action(0x96, b'\0\0') +
+             avm1_long_action(0x96, b'\0' + b'0\0') +
+             avm1_long_action(0x96, b'\0' + b'77\0') + bytes([0x23]) +
+             avm1_long_action(0x8a, u16(1) + bytes([0]))) +
+    tag(1) +
     tag(32, square(red=40, green=220, blue=80, shape_id=2)) + tag(1) +
     doAction(avm1_long_action(0x81, u16(6)) + bytes([0x06, 0])) + tag(1) +
     tag(1) +

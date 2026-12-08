@@ -103,22 +103,31 @@ prose detail for every rule lives in `docs/AVM1_AVM2.md`, `docs/SWF_TAG_AUDIT.md
   (`6404c32`, gate `level-empty-first-frame-demo.swf` answering `avm1.clip._level3.width` 290 / `childCount` 2).
 - Title state: Leo56 100% with opcode parity on its recorded route; I-Pong, SnakeMania pause, MRS endgame, RabbitHunter and
   BeTheSlayer improved/pinned as recorded; RabbitKiller playfield now paints (see Next Step for the open animation rung).
+- Loaded level frame-1 action blocks (2026-12-07): ActionPush (0x96) validated as its catalog typed-value sequence
+  (`repeatUntil`/`entry`/`variants` in `validateAvm1Operands`, `src/avm1_schema.cpp`) and `Session::loadAvm1Level` runs
+  the level's frame-1 script, so `level-goto-lvl3-demo.swf` answers `currentFrame` 7 / `width` 290 / `x` 77 on both;
+  the opcode stream still enters that block at load rather than at the instantiation frame (first_div 15), and the
+  duel's placed-clip playhead class (`_root.schild` 35 vs 6 with `playing` 0 vs 1) plus the g1 shot at 205,465 px stay open.
 
 Next Step
 -------------------
-  Make a loaded AVM1 level run its own frame-1 SCRIPT at the host frame that instantiated it, while its display list stays
-  empty (the pinned `avm1.clip._level2.width` 0 rule). That is what drives all level animation, and the pinned rabbitkiller
-  route proves it is missing: the first opcode difference is trace index 15 (`debug-tmp/duel-audit/rabbitkiller/duel-opF1.probe.txt`,
-  route `opcode-route6.txt` = the seed-pinned `opcode-route4.txt` plus `RUFFLE_TRACE_AVM1=1` and a `tracecmp = t1` step),
-  where NSR emits `offset=0 opcode=0x07 stack=0 target=_root` while the reference emits `offset=0 opcode=0x8a stack=0 target=_level3`
-  then `offset=0 opcode=0x8a target=_level2` (`0x8a` = ActionWaitForFrame, `docs/swf-spec-19.txt:1836`): the reference runs each
-  loaded level's frame-1 action block (its WaitForFrame/Stop) before the host continues, NSR never runs level scripts at all,
-  so nothing animates (`avm1.clip._level10.currentFrame` 3 vs 4.0, `_root.schild.currentFrame` 35 vs 6.0 with `playing` 0 vs 1.0).
-  Fixture-first: extend the existing keeper `level-goto-lvl3-demo.swf` so the level's frame 1 carries a DoAction with an
-  observable answer (`SetVariable` plus a `SetProperty` move on its placed child), pin the reference's answers with
-  `tests/emit_assertions.py`, confirm NSR misses them, then fix the engine. Re-measure after: sweep `0 failures`, `runtime-tests`,
-  `ctest` (4/4 minus the `audio-backend` sandbox denial), the duel `opcode-route6.txt --runner both` opcode comparison, and a
-  fresh g1 shot with `debug-tmp/framecmp.py` (205,359 px of 428,000 after the fold landed, down from 234,547 px).
+  Continue from the FIRST opcode difference on the seed-pinned rabbitkiller route (`debug-tmp/duel-audit/rabbitkiller/opcode-route6.txt
+  with `--keep-going`, report `duel-opG2.probe.txt`, 2026-12-07): trace index 15 is still` >>`
+     nsr  offset=0  opcode=0x07 stack=0 target=_root       (host Stop)
+     ruf  offset=0  opcode=0x8a stack=0 target=_level3     (0x8A = ActionWaitForFrame, docs/swf-spec-19.txt:1836)
+  NSR now runs a loaded level's frame-1 block at all (the sweep answers `avm1.clip._level3.x` 77 and `currentFrame` 7
+  through `Session::loadAvm1Level` calling `runFrameScript(0)`), but it runs it while LOADING the level, so its own trace
+  never emits that block at the host frame the reference enters it at: `raw_nsr` moved 31 -> 36 while the reference still
+  enters `_level3` then `_level2` frame-1 blocks (their WaitForFrame/Stop) inside the tick-90 window, before the host's
+  remaining records. Rung: make the level's frame-1 action block run AT the instantiation frame in the reference's
+  order - after the host records that loaded the level and inside the same frame's opcode stream - not at load, so the
+  trace, and with it the level clocks, line up. Fixture-first: extend the existing keeper `level-goto-lvl3-demo.swf`
+  (already reference-verified for `currentFrame` 7 / `width` 290 / `x` 77) with a `tracecmp`-observable WaitForFrame
+  skip-count so the reference's own opcode stream pins the position, confirm NSR misses it, then fix the engine.
+  Re-measure after: sweep `fixture_tests: 51 fixtures x 2 engines, 0 failures`, `runtime-tests` (2145 assertions),
+  `ctest` 3/3 with the `audio-backend` sandbox denial, the duel with `--keep-going` (`raw_nsr`/`raw_ruffle`, `first_div`
+  15 must move), `compare before` shared-diff 25 and `compare mid` shared-diff 123 must fall, and a fresh g1 shot
+  with `debug-tmp/framecmp.py` must drop well below 205,465 px of 428,000 (48%) before the playfield reads correctly.
 
 Other open work
 ---------------

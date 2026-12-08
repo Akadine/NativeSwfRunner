@@ -2570,6 +2570,7 @@
       "name": "Push",
       "status": "implemented",
       "payload": "repeated (U8 type, type-specific value) through ActionLength: 0 CSTRING; 1 FLOAT32; 2/3 no bytes; 4 U8 register; 5 U8 boolean; 6 SWF_DOUBLE; 7 UI32 integer; 8 U8 constant index; 9 U16 constant index.",
+      "behavior": "a repeated typed-value sequence, not a fixed operand record: read one U8 type byte at a time, consume exactly that variant's fields, stop at the outer ActionLength, log one diagnostic for an unknown type byte and stop the action block, and bound the entry count by the payload size (validateAvm1Operands repeatUntil branch in src/avm1_schema.cpp)",
       "payloadSchema": {
         "repeatUntil": "ActionLength",
         "entry": {
