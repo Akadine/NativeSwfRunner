@@ -64,6 +64,8 @@ class Session {
     std::unique_ptr<NativeCompiler> compiler;
     CompileResult compilation;
     uint64_t tick = 0;
+    /** Entries of this session's own AVM1 frame-action block, for the debug surface. */
+    uint64_t avm1FrameEntries = 0;
     uint64_t renderRevision = 0;
     /** Monotonic count of simulation frame-clock iterations for worker pacing. */
     uint64_t simulationFrameSequence = 0;

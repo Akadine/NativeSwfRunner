@@ -131,8 +131,9 @@ Next Step
   reference's answers with `tests/emit_assertions.py`, confirm NSR misses them, then fix the engine. Re-measure with the new
   gate `python3 debug-tmp/PythonTools/gate_level_scripts.py` (build, fixtures, assertions, sweep, runtime-tests, `ctest -E audio`,
   and the seed-pinned duel opcode comparison; it prints GATE PASS only when the sweep reads `fixture_tests: 51 fixtures x 2
-  engines, 0 failures` AND `first_div` moved past 15) and quote its exact output: `first_div` must move past 25, `compare before`
-  shared-diff 25 and `compare mid` shared-diff 121 must fall, and a fresh g1 shot with `debug-tmp/framecmp.py` must drop well
+  engines, 0 failures` AND `first_div` moved past 15) and quote its exact output: `first_div` must move past 25, `compare before` shared-diff 25
+  After first_div is no longer 25, move onto the next first_div.
+  `compare mid` shared-diff 121 must fall, and a fresh g1 shot with `debug-tmp/framecmp.py` must drop well
   below 205,405 px of 428,000 (48%) before the playfield reads correctly. Revert on any sweep or CTest regression.
 
 Other open work

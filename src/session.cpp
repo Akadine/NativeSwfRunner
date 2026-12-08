@@ -1304,6 +1304,9 @@ bool Session::loadAvm1Level(int level, const QString &url) {
         return false;
     }
     levelState.levelObject = levelState.session->avm1Root;
+    // The deferred frame-1 action below is this host frame's one level entry.
+    // Do not credit the level again from the host's post-frame credit walk.
+    levelState.lastHostSequence = simulationFrameSequence;
     const auto levelName = QStringLiteral("_level%1").arg(level);
     const auto frames = double(levelState.session->movie->timeline.frames.size());
     levelState.levelObject->set("__timelineOwner", true);
@@ -1626,6 +1629,8 @@ QByteArray Session::debugStateDigest() const {
 /** Return bounded scalar values from AVM1 globals, the root, and named clips. */
 QJsonObject Session::debugScalarState() const {
     QJsonObject result;
+    result.insert(QStringLiteral("avm1.clip._root.frameEntries"),
+                  static_cast<double>(avm1FrameEntries));
     const auto rootState = avm1Root ? avm1Root->debugScalarState(256) : QJsonObject{};
     for (auto it = avm1Globals.begin(); it != avm1Globals.end(); ++it) {
         // `ACTIVATED` is this engine's compatibility flag, and a root variable is mirrored
@@ -4343,6 +4348,10 @@ void Session::queueButtonSounds(uint16_t buttonId, int transition) {
 bool Session::runFrameScript(uint64_t frame) {
     if (!movie)
         return true;
+    // The reference counts this in core/src/display_object/movie_clip.rs run_frame_avm1
+    // (avm1_frame_entries inside if self.playing()); the count is observation only here.
+    if (!paused || pauseReason != PauseReason::Game)
+        ++avm1FrameEntries;
     const auto scripts = movie->timeline.frames.empty()
                              ? QVector<QByteArray>{}
                              : movie->timeline.frameScripts.value(
