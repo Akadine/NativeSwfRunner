@@ -1261,15 +1261,15 @@ bool Session::loadAvm1Level(int level, const QString &url) {
         return false;
     const auto sourcePath = candidates.front().location;
 
-    // Repeated navigation into a level that is already loaded from the same file must not
-    // rebuild it: the reference instantiates the level clip only when the target is absent
-    // (`core/src/avm1/loader.rs:1791` -> `core/src/display_object/movie_clip.rs:2767 post_instantiation`
-    // joins the clip execution list once), so its playhead advances monotonically across host
-    // frames; unloading and re-opening per frame restarts that clock at 0 (the fixture's
-    // `_level2.currentFrame` stayed 0 while the reference answered 1 after one host frame).
+    uint64_t carriedFrameEntries = 0;
     if (auto existing = avm1LoadedLevels.find(level); existing != avm1LoadedLevels.end()) {
-        if (existing->session && existing->session->movie && existing->session->movie->path == sourcePath)
+        if (existing->session && existing->session->movie &&
+            existing->session->movie->path == sourcePath && existing->levelObject &&
+            (avmNumber(existing->levelObject->get("playing")) != 0. ||
+             avmNumber(existing->levelObject->get("currentFrame")) > 2.))
             return true;
+        if (existing->session)
+            carriedFrameEntries = existing->session->avm1FrameEntries;
     }
 
     unloadAvm1Level(level);
@@ -1288,6 +1288,7 @@ bool Session::loadAvm1Level(int level, const QString &url) {
     }
     if (!loaded->movie)
         return false;
+    loaded->avm1FrameEntries = carriedFrameEntries;
 
     // A loaded level session reports its playhead as the number of player frames it ran
     // (0 until its first frame runs, `core/src/display_object/movie_clip.rs:1356 determine_next_frame`

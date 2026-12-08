@@ -1541,8 +1541,11 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                             } else if (avm1ExecutionTarget) {
                                 avm1ExecutionTarget->set("playing", true);
                                 if (auto *owner = findAvm1TargetSession(avm1ExecutionTarget);
-                                    owner && owner != this && owner->avm1Root == avm1ExecutionTarget)
+                                    owner && owner != this && owner->avm1Root == avm1ExecutionTarget) {
                                     owner->resumeFromAuthoredStop();
+                                    owner->paused = false;
+                                    owner->pauseReason = PauseReason::Runner;
+                                }
                             }
                             return true;
                         case 0x07:
