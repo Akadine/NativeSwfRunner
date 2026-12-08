@@ -326,11 +326,13 @@ class Session {
         enum class Kind
         {
             Root,
-            Clip
+            Clip,
+            Level
         };
         Kind kind = Kind::Root;
         uint64_t order = 0;
         uint64_t rootFrame = 0;
+        int levelId = 0;
         Session *targetSession = nullptr;
         AvmObjectPtr target;
         uint32_t frameIndex = 0;

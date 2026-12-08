@@ -4770,9 +4770,9 @@ def level_stack_movie(red, green, blue):
 (out/'level-goto-lvl3-demo.swf').write_bytes(swf(movie(
     tag(32, square(40, 80, 240)) +
     tag(26, bytes([0x26]) + u16(1) + u16(1) + matrix(2000, 2000) + b'child\0') +
-    # Its frame-1 entry is run inline when the host loads this level. The root
-    # _x write makes that execution observable on the debug surface; the later placement remains on the level's
-    # own playhead, so the instantiation frame still has an empty display list.
+    # The host writes _level3._x=0 after loading this level. Its frame-1 block
+    # writes _x=77, so the final value proves the level block ran later in the
+    # same host action sequence rather than synchronously inside the load tag.
     doAction(avm1_long_action(0x96, b'\0\0') +
              avm1_long_action(0x96, b'\0' + b'0\0') +
              avm1_long_action(0x96, b'\0' + b'77\0') + bytes([0x23]) +
@@ -4822,7 +4822,11 @@ empty_first_level2 = swf(movie(tag(32, square(40, 80, 240)) +
                     tag(1), frames=4), version=4)
 (out/'stack-empty-lvl2-demo.swf').write_bytes(empty_first_level2)
 empty_level_stack_actions = (avm1_long_action(0x83, b'stack-empty-lvl2-demo.swf\0_level2\0') +
-                             avm1_long_action(0x83, b'level-goto-lvl3-demo.swf\0_level3\0'))
+                             avm1_long_action(0x83, b'level-goto-lvl3-demo.swf\0_level3\0') +
+                             avm1_long_action(0x8b, b'_level3\0') +
+                             avm1_long_action(0x96, b'\0_x\0') +
+                             avm1_long_action(0x96, b'\0' + b'0\0') +
+                             bytes([0x1d]) + avm1_long_action(0x8b, b'\0'))
 empty_level_stack_root = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
                           tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) +
                           doAction(empty_level_stack_actions) + tag(1) + tag(1) + tag(1) + tag(1) + tag(1) + tag(1) + tag(1))

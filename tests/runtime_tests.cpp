@@ -3316,6 +3316,15 @@ int main(int argc, char **argv) {
         const auto requestedLevelStackImage = s.renderFrame({650, 550});
         check(requestedLevelStackImage.pixelColor(110, 110) == QColor(40, 220, 80),
               "Requested AVM1 levels did not stack above _level0 in ascending level order");
+        s.open(dir + "/level-empty-first-frame-demo.swf");
+        s.resume();
+        for (int levelScriptTick = 0; levelScriptTick < 3; ++levelScriptTick)
+            s.advance(1. / 30.);
+        const auto levelScriptState = s.debugScalarState();
+        check(levelScriptState.value("avm1.clip._level3.currentFrame").toDouble(-1.) == 7. &&
+              levelScriptState.value("avm1.clip._level3.x").toDouble(-1.) == 77. &&
+              levelScriptState.value("avm1.clip._level2.width").toDouble(-1.) == 0.,
+              "A loaded AVM1 level did not run its own frame-1 action block at the instantiation frame");
         s.open(dir + "/avm1-drag-start-end-demo.swf");
         s.resume();
         check(!s.movie->clipActionsAtPoint(0, QPointF(110, 110), s.resolution).isEmpty(),

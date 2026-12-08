@@ -906,7 +906,7 @@ void Session::open(const QString &path, bool compileNative) {
         movie->warnings << "Unsupported initialize ClipAction";
     if (allowed && !dispatchClipActions(0x40000u) && !movie->warnings.contains("Unsupported construct ClipAction"))
         movie->warnings << "Unsupported construct ClipAction";
-    if (allowed) {
+    if (allowed && !avm1ParentSession) {
         if (!runFrameScript(0)) {
             if (!movie->warnings.contains("Unsupported frame-script action"))
                 movie->warnings << "Unsupported frame-script action";
@@ -1334,12 +1334,15 @@ bool Session::loadAvm1Level(int level, const QString &url) {
         std::to_string(levelState.streamIds.size()) +
         " playable=" + std::to_string(levelState.session->playable ? 1 : 0));
     auto inserted = avm1LoadedLevels.insert(level, std::move(levelState));
-    if (inserted->session && !inserted->session->runFrameScript(0)) {
-        inserted->session->paused = true;
-        inserted->session->pauseReason = PauseReason::Unsupported;
-        Logger::global().scoped("avm1.level").debug(
-            "frame-1 action block stopped while loading level " + std::to_string(level));
-    }
+    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+        Logger::global().scoped("avm1.queue").debug(
+            "push order=" + std::to_string(avm1DeferredFrameScriptOrder + 1) +
+            " source=level frame=1 level=" + std::to_string(level));
+    DeferredFrameScript deferred;
+    deferred.kind = DeferredFrameScript::Kind::Level;
+    deferred.order = ++avm1DeferredFrameScriptOrder;
+    deferred.levelId = level;
+    avm1DeferredFrameScripts.push_back(deferred);
     return true;
 }
 
@@ -3965,29 +3968,31 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             std::to_string(movie->swf.frames) + " rootTick=" + std::to_string(rootTick) +
             " playing=" + (avmTruthy(rootObject->get("playing")) ? "1" : "0"));
     refresh(rootObject, QTransform(), rootTick, frame, 0, false, true, true);
-    if (collectRegularFrameEntries && !regularFrameEntries.isEmpty()) {
-        std::stable_sort(regularFrameEntries.begin(), regularFrameEntries.end(),
-                         [](const RegularFrameEntry &a, const RegularFrameEntry &b) {
-                             if (a.sequence != b.sequence)
-                                 return a.sequence > b.sequence;
-                             if (a.childEntry != b.childEntry)
-                                 return !a.childEntry;
-                             return a.order < b.order;
-                         });
-        for (const auto &entry : regularFrameEntries) {
-            DeferredFrameScript deferred;
-            deferred.kind = DeferredFrameScript::Kind::Clip;
-            deferred.order = ++avm1DeferredFrameScriptOrder;
-            deferred.targetSession = this;
-            deferred.target = entry.clip;
-            deferred.frameIndex = entry.frameIndex;
-            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
-                Logger::global().scoped("avm1.queue").debug(
-                    "push order=" + std::to_string(deferred.order) +
-                    " source=regular key=" +
-                    avmString(entry.clip->get("__timelineInstanceKey")).toStdString() +
-                    " frame=" + std::to_string(entry.frameIndex + 1));
-            avm1DeferredFrameScripts.push_back(deferred);
+    if (collectRegularFrameEntries) {
+        if (!regularFrameEntries.isEmpty()) {
+            std::stable_sort(regularFrameEntries.begin(), regularFrameEntries.end(),
+                             [](const RegularFrameEntry &a, const RegularFrameEntry &b) {
+                                 if (a.sequence != b.sequence)
+                                     return a.sequence > b.sequence;
+                                 if (a.childEntry != b.childEntry)
+                                     return !a.childEntry;
+                                 return a.order < b.order;
+                             });
+            for (const auto &entry : regularFrameEntries) {
+                DeferredFrameScript deferred;
+                deferred.kind = DeferredFrameScript::Kind::Clip;
+                deferred.order = ++avm1DeferredFrameScriptOrder;
+                deferred.targetSession = this;
+                deferred.target = entry.clip;
+                deferred.frameIndex = entry.frameIndex;
+                if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+                    Logger::global().scoped("avm1.queue").debug(
+                        "push order=" + std::to_string(deferred.order) +
+                        " source=regular key=" +
+                        avmString(entry.clip->get("__timelineInstanceKey")).toStdString() +
+                        " frame=" + std::to_string(entry.frameIndex + 1));
+                avm1DeferredFrameScripts.push_back(deferred);
+            }
         }
         drainDeferredFrameScripts();
     }

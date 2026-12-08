@@ -49,6 +49,16 @@ void Session::drainDeferredFrameScripts() {
     // child entries from one display-list rebuild, so do not truncate the FIFO.
     while (!avm1DeferredFrameScripts.isEmpty()) {
         const auto entry = avm1DeferredFrameScripts.takeFirst();
+        if (entry.kind == DeferredFrameScript::Kind::Level) {
+            const auto loaded = avm1LoadedLevels.find(entry.levelId);
+            if (loaded == avm1LoadedLevels.end() || !loaded->session)
+                continue;
+            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+                Logger::global().scoped("avm1.queue").debug(
+                    "drain source=level level=" + std::to_string(entry.levelId));
+            loaded->session->runFrameScript(0);
+            continue;
+        }
         if (entry.kind == DeferredFrameScript::Kind::Root) {
             ++avm1NavigationDepth;
             const bool entered = runFrameScript(entry.rootFrame);
