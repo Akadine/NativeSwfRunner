@@ -289,6 +289,7 @@ the completion --sentinel (its own whole line, and --verify must exit 0 too), --
 BLOCKED:, stops the loop with exit 2), and --more-work (default NEEDS MORE WORK, the middle state:
 real progress but the goal clause not met yet, which keeps the loop running and grants one extra
 round per request up to --extra-rounds beyond --rounds). Put the marker contract you want into the prompt itself, and pass the same phrases to the loop.
+For an engine rung (fixture first, then the engine, then the full sweep) budget more rounds up front: --rounds 4 --extra-rounds 5 is enough for the fixture-plus-engine rungs recorded so far, while --rounds 1-2 only ever reaches the fixture step and stops at NEEDS MORE WORK.
 
 Verified behavior of that command:
 
