@@ -1275,6 +1275,9 @@ bool Session::loadAvm1Level(int level, const QString &url) {
     unloadAvm1Level(level);
     auto loaded = std::make_shared<Session>();
     loaded->speed = speed;
+    // Opcode tracing is a worker-wide stream. A level has its own Session for
+    // timeline state, but its frame actions still belong in the host's trace.
+    loaded->avm1TraceOpcodesRuntime = avm1TraceOpcodesRuntime;
     loaded->avm1ParentSession = this;
     try {
         loaded->open(sourcePath, false);
@@ -1342,7 +1345,9 @@ bool Session::loadAvm1Level(int level, const QString &url) {
     deferred.kind = DeferredFrameScript::Kind::Level;
     deferred.order = ++avm1DeferredFrameScriptOrder;
     deferred.levelId = level;
-    avm1DeferredFrameScripts.push_back(deferred);
+    // AVM1 clip execution is newest-first: loading several levels in one host
+    // action block enters the last instantiated level first.
+    avm1DeferredFrameScripts.push_front(deferred);
     return true;
 }
 

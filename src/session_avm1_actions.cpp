@@ -3276,6 +3276,20 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         }
         ++index;
     }
+    if (traceOpcodes) {
+        const auto endOffset = records.isEmpty()
+                                   ? 0u
+                                   : records.back().offset +
+                                         uint32_t(records.back().opcode >= 0x80
+                                                      ? 3 + records.back().payload.size()
+                                                      : 1);
+        Logger::global().scoped("avm1.step").debug(
+            "offset=" + std::to_string(endOffset) + " opcode=0x0 stack=" +
+            std::to_string(stack.size()) + " functionDepth=" +
+            std::to_string(avm1FunctionReturns.size()) + " target=" +
+            avm1TargetPath.toStdString() + " root=" +
+            std::to_string(avm1CurrentActionIsRoot));
+    }
     return true;
 }
 } // namespace nsr

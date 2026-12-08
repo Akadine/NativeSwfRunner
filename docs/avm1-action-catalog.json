@@ -2128,6 +2128,7 @@
       "name": "WaitForFrame",
       "swfVersion": 3,
       "status": "implemented",
+      "behavior": "when a host frame instantiates a loaded level, that level's frame-1 action block, whose movie-control entry is usually this WaitForFrame, runs in the SAME host frame after the records that performed the load, newest instantiated level first, and inside the host's opcode stream rather than at load time (DeferredFrameScript::Kind::Level FIFO in src/session.h, src/session.cpp and src/session_avm1_actions.cpp)",
       "payload": [
         "U16LE frame",
         "U8 skipCount"

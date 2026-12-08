@@ -108,26 +108,32 @@ prose detail for every rule lives in `docs/AVM1_AVM2.md`, `docs/SWF_TAG_AUDIT.md
   the level's frame-1 script, so `level-goto-lvl3-demo.swf` answers `currentFrame` 7 / `width` 290 / `x` 77 on both;
   the opcode stream still enters that block at load rather than at the instantiation frame (first_div 15), and the
   duel's placed-clip playhead class (`_root.schild` 35 vs 6 with `playing` 0 vs 1) plus the g1 shot at 205,465 px stay open.
+- Loaded-level frame-1 blocks enter the host frame (2026-12-07): the level's own frame-1 `DoAction` is queued as a `DeferredFrameScript::Kind::Level`
+  entry at the FRONT (newest instantiated level first) drained in the host's action-record sequence instead of running while
+  loading, the level `Session` inherits the host's opcode trace so its records carry `_levelN` targets in the shared stream,
+  and a completed action block emits its `End` (0x00) record, so the seed-pinned duel matches the reference through the
+  `_level3`/`_level2` frame-1 blocks and their `Play`/`Stop` pair (first opcode difference moved 15 -> 25, `raw_nsr` 85 vs 93);
+  sweep green, `runtime-tests` 2146 assertions (the new `_level3` `x` 77 pin), `ctest -E audio` 3/3, g1 shot still 205,405 px of 428,000.
 
 Next Step
 -------------------
-  Continue from the FIRST opcode difference on the seed-pinned rabbitkiller route (`debug-tmp/duel-audit/rabbitkiller/opcode-route6.txt
-  with `--keep-going`, report `duel-opG2.probe.txt`, 2026-12-07): trace index 15 is still` >>`
-     nsr  offset=0  opcode=0x07 stack=0 target=_root       (host Stop)
-     ruf  offset=0  opcode=0x8a stack=0 target=_level3     (0x8A = ActionWaitForFrame, docs/swf-spec-19.txt:1836)
-  NSR now runs a loaded level's frame-1 block at all (the sweep answers `avm1.clip._level3.x` 77 and `currentFrame` 7
-  through `Session::loadAvm1Level` calling `runFrameScript(0)`), but it runs it while LOADING the level, so its own trace
-  never emits that block at the host frame the reference enters it at: `raw_nsr` moved 31 -> 36 while the reference still
-  enters `_level3` then `_level2` frame-1 blocks (their WaitForFrame/Stop) inside the tick-90 window, before the host's
-  remaining records. Rung: make the level's frame-1 action block run AT the instantiation frame in the reference's
-  order - after the host records that loaded the level and inside the same frame's opcode stream - not at load, so the
-  trace, and with it the level clocks, line up. Fixture-first: extend the existing keeper `level-goto-lvl3-demo.swf`
-  (already reference-verified for `currentFrame` 7 / `width` 290 / `x` 77) with a `tracecmp`-observable WaitForFrame
-  skip-count so the reference's own opcode stream pins the position, confirm NSR misses it, then fix the engine.
-  Re-measure after: sweep `fixture_tests: 51 fixtures x 2 engines, 0 failures`, `runtime-tests` (2145 assertions),
-  `ctest` 3/3 with the `audio-backend` sandbox denial, the duel with `--keep-going` (`raw_nsr`/`raw_ruffle`, `first_div`
-  15 must move), `compare before` shared-diff 25 and `compare mid` shared-diff 123 must fall, and a fresh g1 shot
-  with `debug-tmp/framecmp.py` must drop well below 205,465 px of 428,000 (48%) before the playfield reads correctly.
+  Kill the SECOND entry of a loaded level's frame-1 block in the same host frame - the new FIRST opcode difference on the
+  seed-pinned rabbitkiller route (report `debug-tmp/duel-audit/rabbitkiller/duel-opGate.probe.txt`, 2026-12-07): the
+  streams now agree through normalized index 24 (both run `_level3` then `_level2` frame-1 blocks, `0x8a 0x96 0x96 0x1d 0x00`,
+  then the `0x81 0x06 0x00` Play/Stop pair), then at index 25 (raw `avm1.step` line 38 of
+  `debug-tmp/duel-audit/rabbitkiller/nsr-opGate-t1.trace.log`) NSR re-enters `_level3` with `offset=0 opcode=0x8a` a SECOND
+  time in the same host frame, while the reference moves on to the host's own `_root.schild` frame script (raw line 41). The
+  rule to find: a loaded level's frame-1 block enters its host frame exactly once, the level's WaitForFrame/Stop pair ends
+  that entry, and the level's own playhead only advances on later host frames - so no second DoAction entry, and the level's
+  display list stays empty at the instantiation frame. Fixture-first: extend the existing keeper `level-goto-lvl3-demo.swf`
+  (already reference-verified for `avm1.clip._level3.currentFrame` 7 / `width` 290 / `x` 77) so a SECOND entry is observable:
+  make its frame-1 WaitForFrame skip count answer differently on a second entry (`SetVariable` counter plus a skip), pin the
+  reference's answers with `tests/emit_assertions.py`, confirm NSR misses them, then fix the engine. Re-measure with the new
+  gate `python3 debug-tmp/PythonTools/gate_level_scripts.py` (build, fixtures, assertions, sweep, runtime-tests, `ctest -E audio`,
+  and the seed-pinned duel opcode comparison; it prints GATE PASS only when the sweep reads `fixture_tests: 51 fixtures x 2
+  engines, 0 failures` AND `first_div` moved past 15) and quote its exact output: `first_div` must move past 25, `compare before`
+  shared-diff 25 and `compare mid` shared-diff 121 must fall, and a fresh g1 shot with `debug-tmp/framecmp.py` must drop well
+  below 205,405 px of 428,000 (48%) before the playfield reads correctly. Revert on any sweep or CTest regression.
 
 Other open work
 ---------------
