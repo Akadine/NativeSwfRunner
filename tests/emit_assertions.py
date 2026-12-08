@@ -35,6 +35,15 @@ EXPECT = {
     # walks the list per processed player frame), so it answers its own last frame once the host
     # has only run that many frames and wraps afterwards - the values below are the reference
     # worker's own answers on the extended host (five host frames against a three-frame level).
+    # Stop-order probe: the host frame places a sprite, plays the loaded levels and ends with a
+    # trailing Stop aimed at the root. The reference runs the placed sprite's frame-1 script at its
+    # authored position BEFORE that later Stop, so the counter it bumps still answers.
+    'stop-after-placed-child-demo.swf': [
+        (3, [
+            ('=', 'avm1.clip._root.currentFrame', 1),
+            ('=', 'avm1.clip._level3.frameEntries', 2),
+        ]),
+    ],
     'level-empty-first-frame-demo.swf': [
         (3, [
             ('=', 'avm1.clip._root.currentFrame', 4),

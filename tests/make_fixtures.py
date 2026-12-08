@@ -4837,6 +4837,30 @@ empty_level_stack_root = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 
 # them, drawing end-game panel rows over the playfield).
 (out/'level-empty-first-frame-demo.swf').write_bytes(
     swf(movie(empty_level_stack_root, frames=8), version=4))
+# rabbitkiller's host frame both PLACES a sprite and ends its action stream with the authored
+# Play/Stop pairs plus a trailing Stop aimed at the root. The reference runs the placed sprite's
+# frame-1 script at its authored position, BEFORE that later Stop, so the sprite's own counter
+# still answers; NSR runs the trailing Stop ahead of the placed clip's script, so the placed
+# clip's frame actions never land in that host frame (the duel's missing `_root.schild` script at
+# trace index 27, which is what froze the rabbits and chickens). Single host frame on purpose:
+# a stopped host never loops, so this fixture cannot be folded into level-empty-first-frame-demo
+# and its multi-frame pins.
+stop_child_bump = clip_bump('schildHit')
+stop_child_sprite = (u16(90) + u16(2) +
+                     doAction(stop_child_bump) + tag(1) +
+                     tag(32, square(red=40, green=220, blue=80, shape_id=2)) + tag(1) + tag(0))
+stop_host_actions = (avm1_long_action(0x83, b'stack-level3-demo.swf\0_level3\0') +
+                     avm1_long_action(0x8b, b'_level3\0') + avm1_long_action(0x81, u16(0)) +
+                     bytes([0x06, 0]) +
+                     avm1_long_action(0x8b, b'_level2\0') + avm1_long_action(0x81, u16(0)) +
+                     bytes([0x06, 0]) +
+                     bytes([0x07, 0]))
+stop_host_root = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
+                  tag(39, stop_child_sprite) +
+                  tag(26, bytes([0x26]) + u16(1) + u16(90) + matrix(2000, 2000) + b'schild\0') +
+                  doAction(stop_host_actions) + tag(1) + tag(1) + tag(1))
+(out/'stop-after-placed-child-demo.swf').write_bytes(
+    swf(movie(stop_host_root, frames=3), version=4))
 # A loaded level is a movie clip in the host's clip_exec_list, and a movie clip's playhead
 # STOPS at its authored last frame rather than wrapping like the stage's looping player
 # (`docs/swf-spec-19.txt:1157-1163` `Play frame: ... stays on the last frame`; the reference
