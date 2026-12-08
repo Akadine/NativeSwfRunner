@@ -143,15 +143,25 @@ prose detail for every rule lives in `docs/AVM1_AVM2.md`, `docs/SWF_TAG_AUDIT.md
 
 Next Step
 -------------------
-  Land the NEXT first opcode difference on the seed-pinned rabbitkiller route, now at trace index 25 with the gate green
-  (`aa5b993`, `fixture_tests: 51 fixtures x 2 engines, 0 failures`, `runtime-tests` 2146 assertions, `ctest -E audio` 3/3,
-  `[tracecmp t1] raw_nsr=1469 raw_ruffle=93 norm_nsr=1099 norm_ruffle=68 first_div=25`, `[framecmp g1] changed=38,435 changed_pct=9.0`).
-  Read `debug-tmp/duel-audit/rabbitkiller/nsr-opGate-t1.trace.log` and `ruffle-opGate-t1.trace.log` around raw lines 38-46 to
-  name what the reference does at index 25 that NSR does not, then extend the existing keeper `level-empty-first-frame-demo.swf`
-  so the sweep can see that class before touching the engine, and re-measure with `python3 debug-tmp/PythonTools/gate_level_scripts.py --past 25`
-  (it prints GATE PASS only with zero sweep failures AND `first_div` past 25). `compare before` shared-diff 25 and `compare mid`
-  shared-diff 121 must fall, and a fresh g1 shot with `debug-tmp/framecmp.py` must stay at or below 38,435 px of 428,000.
-  Revert on any sweep or CTest regression.
+  Land the one-frame-block-entry-per-loaded-level rule so the duel's first opcode difference moves past trace index 25 on the
+  seed-pinned rabbitkiller route. The sweep is this rung's fixture gate and it is ALREADY RED on the existing keeper
+  `level-empty-first-frame-demo.swf`: NSR answers `avm1.clip._level2.frameEntries` 4 where the reference answers 8 at 23 host ticks
+  and 7 where it answers 14 at 47 (`fixture_tests: 51 fixtures x 2 engines, 2 failures`), so a loaded level must be entered again on
+  each host loop after its own Stop parks its playhead and the host's authored Play/Stop pair (`0x81 0x06 0x00`,
+  `docs/avm1-action-catalog.json`) restarts it. Do NOT pin a fixture counter named `frameEntries`: that key is the engine-published
+  one, so both engines answer 3 / 23 / 47 through it and it discriminates nothing (`debug-tmp/entry-loop.round3.out`).
+  Read `debug-tmp/duel-audit/rabbitkiller/nsr-stab1-t1.normalized.log` against `ruffle-stab1-t1.normalized.log` at index 22-33 first:
+  the reference runs the SECOND level's Play/Stop pair and then reaches the host's placed `_root.schild` frame script, where NSR
+  wedges a second `_level3` `0x8A` WaitForFrame block and never reaches that sprite - that missing sprite script is the broken
+  rabbit and chicken animation. Cross-check semantics only, NEVER copy code (`../RuffleTrace core/src/avm1/runtime.rs:510` clip_exec_list
+  walk with the link/unlink at :512-547, `../RuffleTrace core/src/display_object/movie_clip.rs` `run_frame_avm1` :454 with the entry
+  increment at :468 inside `if self.playing()` and :2767 `post_instantiation`, `../RuffleTrace core/src/avm1/loader.rs:1791`
+  instantiating mid-frame after that frame's list snapshot); read `../RuffleTrace/TRACE-README.md` before using any reference switch.
+  Re-measure with `python3 debug-tmp/PythonTools/gate_level_scripts.py --past 25` (GATE PASS only with zero sweep failures AND
+  `first_div` past 25) and keep the duel's `[compare before]` at or below 25 and `[compare mid]` at or below 121; the `[framecmp g1]`
+  shot is informational only because the same binary measures 38,071 / 38,397 / 38,435 / 38,513 / 38,567 px of 428,000. Revert on
+  any sweep or CTest regression.
+
 
 Other open work
 ---------------
@@ -931,4 +941,3 @@ reference's 4, so it was reverted; what still separates the level clock and the
 `debug-tmp/duel-audit/rabbitkiller/ruffle-op15-d1.trace.log` ending with the levels' own
 frame-1 scripts (offset 33 `opcode=0x00 target=_level3/_level2`) and no root frames after
 the root's Stop.
-
