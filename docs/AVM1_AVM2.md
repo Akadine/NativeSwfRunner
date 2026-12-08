@@ -501,6 +501,22 @@ the existing keeper `level-goto-lvl3-demo.swf` (SWF 4, loaded as `_level3` by `l
 frame 1 now writes root `_x` with `SetProperty` (0x23) after its `Push` sequence plus a `WaitForFrame` (0x8A); the
 reference answers `avm1.clip._level3.currentFrame` 7, `avm1.clip._level3.width` 290 and `avm1.clip._level3.x` 77 three
 host frames in while its display list at the instantiation frame stays empty (`avm1.clip._level2.width` 0 stays pinned),
+The frame-entry counter on both debug surfaces counts per entered frame-action block: the reference counts
+`avm1_frame_entries` per entered block in `../RuffleTrace/core/src/display_object/movie_clip.rs:468` (inside
+`if self.playing()` in `run_frame_avm1`, published by `emit_clips` in `../RuffleTrace/core/examples/avm1_debug_worker.rs:363`)
+and NSR counts `Session::runFrameScript` entries published as `avm1.clip._root.frameEntries` and the per-level
+`avm1.clip._levelN.frameEntries`. Pinned on the extended stack gate the reference answers `avm1.clip._level2.frameEntries` 2
+at three host ticks, 8 at twenty-three and 14 at forty-seven, and `avm1.clip._level3.frameEntries` 3, 23 and 47 - one entry
+per processed host frame once the level plays - while NSR at HEAD answered 2, 24 and 48 for `_level3` and 2 for `_level2`,
+so the counter names the same loaded-level clock gap the duel shows at trace index 25.
+That paragraph's counts predate the frame-entry counter now on both debug surfaces: the reference counts
+`avm1_frame_entries` per entered frame-action block in `../RuffleTrace/core/src/display_object/movie_clip.rs:468`
+(inside `if self.playing()` in `run_frame_avm1`, accessor at :973, published by `emit_clips` in
+`../RuffleTrace/core/examples/avm1_debug_worker.rs:363`), and NSR counts `avm1FrameEntries` per `Session::runFrameScript`
+call published as `avm1.clip._root.frameEntries` and the per-level `avm1.clip._levelN.frameEntries`. Pinned on the
+extended stack gate the reference answers 2 / 8 / 14 for `_level2` and 3 / 23 / 47 for `_level3` at three, twenty-three
+and forty-seven host ticks - one entry per processed host frame while the clip plays - while NSR answered 5 / 32 / 64 and
+2 / 2 / 2, so the counter names the same loaded-level clock gap the duel shows at trace index 25.
 The frame-entry counter on both debug surfaces counts per entered frame-action block: the reference counts it in
 `../RuffleTrace/core/src/display_object/movie_clip.rs:468` inside `if self.playing()` in `run_frame_avm1` and publishes
 `avm1.clip.<path>.frameEntries` from `emit_clips`, while NSR increments `Session::runFrameScript`'s `avm1FrameEntries`

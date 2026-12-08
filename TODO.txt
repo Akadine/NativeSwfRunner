@@ -114,6 +114,14 @@ prose detail for every rule lives in `docs/AVM1_AVM2.md`, `docs/SWF_TAG_AUDIT.md
   and a completed action block emits its `End` (0x00) record, so the seed-pinned duel matches the reference through the
   `_level3`/`_level2` frame-1 blocks and their `Play`/`Stop` pair (first opcode difference moved 15 -> 25, `raw_nsr` 85 vs 93);
   sweep green, `runtime-tests` 2146 assertions (the new `_level3` `x` 77 pin), `ctest -E audio` 3/3, g1 shot still 205,405 px of 428,000.
+- Frame-entry counter on both scalar debug surfaces (2026-12-08): the reference counts per entered frame-action block
+  (../RuffleTrace/core/src/display_object/movie_clip.rs:468 inside if self.playing() in run_frame_avm1, accessor :973,
+  published by emit_clips in core/examples/avm1_debug_worker.rs:363) and NSR counts Session::runFrameScript entries
+  (src/session.h avm1FrameEntries) as avm1.clip._root.frameEntries plus the per-level avm1.clip._levelN.frameEntries.
+  Pinned from the reference on the extended stack gate: avm1.clip._level2.frameEntries 2 / 8 / 14 and avm1.clip._level3.frameEntries
+  3 / 23 / 47 at 3 / 23 / 47 host ticks. Pre-fix NSR answered _level3 5 / 32 / 64 and _level2 2 / 2 / 2
+  (sweep fixture_tests: 51 fixtures x 2 engines, 6 failures, all six on these keys); after the first credit rule NSR
+  answers _level3 4 / 24 / 48 and _level2 2 (sweep 5 failures, debug-tmp/gate-baseline.out).
 
 Next Step
 -------------------
@@ -122,7 +130,12 @@ Next Step
   streams now agree through normalized index 24 (both run `_level3` then `_level2` frame-1 blocks, `0x8a 0x96 0x96 0x1d 0x00`,
   then the `0x81 0x06 0x00` Play/Stop pair), then at index 25 (raw `avm1.step` line 38 of
   `debug-tmp/duel-audit/rabbitkiller/nsr-opGate-t1.trace.log`) NSR re-enters `_level3` with `offset=0 opcode=0x8a` a SECOND
-  time in the same host frame, while the reference moves on to the host's own `_root.schild` frame script (raw line 41). The
+    time in the same host frame. The frame-entry counter now names the same gap on the sweep: NSR enters _level3 about
+  1.35 times per processed host frame (48 entries over 47 ticks) and stops crediting _level2 once it parks (2 of the
+  reference's 14), so the rule to land is one frame-1 entry per instantiation host frame plus a loaded-level clock that
+  keeps visiting a parked level and re-runs its frame script when an authored Play (0x81) restarts it. The first credit
+  rule (session_playhead.cpp lastHostSequence seeding, src/session_avm1_actions.cpp drain guard) moved the counts to
+  4 / 24 / 48 and 2 without a green sweep, so it is a partial step, not a landed rung.
   rule to find: a loaded level's frame-1 block enters its host frame exactly once, the level's WaitForFrame/Stop pair ends
   that entry, and the level's own playhead only advances on later host frames - so no second DoAction entry, and the level's
   display list stays empty at the instantiation frame. Fixture-first: extend the existing keeper `level-goto-lvl3-demo.swf`
