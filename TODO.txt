@@ -575,3 +575,19 @@ Notes
   is refreshBoundTimeline's placement pass (`src/session.cpp:2802` `visitPlacements` scans only
   `timeline.frames[frameIndex(timeline, localTick, owner == 0)]`, with the persistence in the
   `parentCache->activeChildren` unplace loop around `src/session.cpp:2760-2790`).
+  Fold attempt inside refreshBoundTimeline measured without effect and reverted (src/ back at HEAD):
+  `foldFrameRange` feeding the crossed-frame span into `activePlacementDepths` and `visitPlacements`
+  (latest frame first for a wanted instance key) does reach the level's goto refresh - the trace
+  `NSR_TRACE_TIMELINE_FOLD=1` shows `fold visit owner=0 parentOwner=0 frames=3,4,5,6 key=root/3:2:0:`
+  and `scan index=2 want-depth=1 depths=1/id1` for the level's own root (`nsr-c38.worker.log`) - but
+  the level's frame-5 square never reaches the placement site: the child walk that would place it
+  (`src/session.cpp:~2770-2800`, `if (!cachedChildren && !avmTruthy(child->get("__timelineDynamicClone")) &&
+  !avmTruthy(child->get("__timelinePlaced"))) continue;`) skips a not-yet-placed child, and the naming
+  sweep's own filter (`instanceName.isEmpty() && !movie->sprites.contains(id) &&
+  !movie->buttonRecords.contains(id)`, `src/session.cpp:2850-2880`) excludes a root-timeline SHAPE,
+  which is exactly what `level-empty-first-frame-demo.swf` places on frame 5. Next rung: let a
+  shape/text placement whose owner is the refresh's own timeline (root, `owner == 0`) join that
+  sweep, so the fold's crossed-frame placement record can bind it, then re-measure `avm1.clip._level3.width`
+  290 / `avm1.clip._level3.childCount` 2, the sweep to 0 failures, then `lvl10cf` 3 -> 4.0 and
+  `lvl2cf` 4 -> 5.0 in `debug-tmp/duel-audit/rabbitkiller/lvl10-shape.probe.txt --runner both`, then
+  a g1 re-shoot on the pinned route (must fall well below `nsr-opC1-g1.frame` 234,547 px of 428,000).
