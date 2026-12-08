@@ -2247,6 +2247,7 @@ static void unplaceRemovedTimelineSubtree(const AvmObjectPtr &node, bool traced,
                                         : name;
                          }());
     node->set(QStringLiteral("__timelineRemovedByTag"), true);
+    node->set(QStringLiteral("__timelineGotoFoldedPlacement"), false);
     unplaceTimelineSubtree(node);
 }
 
@@ -2352,9 +2353,17 @@ bool Session::timelineGotoBindEquivalent(const Timeline &timeline, uint64_t from
 
 void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                    const AvmObjectPtr &onlySubtree, bool advanceChildren,
-                                   bool queueFrameScripts) {
+                                   bool queueFrameScripts, uint64_t foldFromFrame) {
     if (!movie)
         return;
+    const auto foldTimelineOwner = onlySubtree ? onlySubtree : avm1Root;
+    const auto keepGotoFoldedPlacement = [](const AvmObjectPtr &child,
+                                            const Timeline *timeline,
+                                            size_t frameIndex,
+                                            const QString &instanceKey) {
+        return child && avmTruthy(child->get(QStringLiteral("__timelineGotoFoldedPlacement"))) &&
+               !timelineDepthRemovedOnFrame(timeline, frameIndex, instanceKey);
+    };
     // A frame script drained later in this refresh can rewrite the transform
     // properties of a placement the walk already passed (SnakeMania moves its
     // eggs and head every frame inside the `game` container), so the override
@@ -2755,13 +2764,14 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                                avmString(child->get("__timelineInstanceName")),
                                                uint16_t(std::clamp(
                                                    avmNumber(child->get("characterId")), 0., 65535.)));
-                    if (timelineDepthRemovedOnFrame(parentTimeline, parentFrameIndex,
-                                                    avmString(child->get("__timelineInstanceKey"))))
+                    const auto childKey = avmString(child->get("__timelineInstanceKey"));
+                    if (timelineDepthRemovedOnFrame(parentTimeline, parentFrameIndex, childKey))
                         unplaceRemovedTimelineSubtree(
                             child, displayTraced, displayRecords, parentPath, parentOwner,
                             parentFrameIndex,
                             avmString(child->get("__timelineInstanceKey")));
-                    else
+                    else if (!keepGotoFoldedPlacement(child, parentTimeline,
+                                                      parentFrameIndex, childKey))
                         unplaceTimelineNode(child);
                     child->set("__timelineLastSoundFrame", -1.);
                 }
@@ -2982,7 +2992,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         unplaceRemovedTimelineSubtree(
                             child, displayTraced, displayRecords, parentPath, parentOwner,
                             parentFrameIndex, wantedKey);
-                    else
+                    else if (!keepGotoFoldedPlacement(child, parentTimeline,
+                                                      parentFrameIndex, wantedKey))
                         unplaceTimelineNode(child);
                     child->set("__timelineLastSoundFrame", -1.);
                 }
@@ -3115,6 +3126,11 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                    double(++avm1ClipExecutionSequence));
                     child->set("__timelinePlaced", true);
                     child->set("__timelinePlacementBirth", double(placement.birth));
+                    child->set(QStringLiteral("__timelineGotoFoldedPlacement"),
+                               foldFromFrame != UINT64_MAX &&
+                                   parent == foldTimelineOwner &&
+                                   foldFromFrame < placement.birth &&
+                                   placement.birth < parentFrameIndex);
                     // Binding a DefineEditText variable happens at instantiation in
                     // the reference player: seed an absent variable from the
                     // definition's InitialText before any frame script can read it.
@@ -3460,7 +3476,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         unplaceRemovedTimelineSubtree(
                             child, displayTraced, displayRecords, parentPath, parentOwner,
                             parentFrameIndex, wantedKey);
-                    else
+                    else if (!keepGotoFoldedPlacement(child, parentTimeline,
+                                                      parentFrameIndex, wantedKey))
                         unplaceTimelineNode(child);
                     child->set("__timelineLastSoundFrame", -1.);
                     continue;

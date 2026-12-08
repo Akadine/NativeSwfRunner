@@ -286,7 +286,8 @@ class Session {
     void refreshBoundTimeline(uint64_t frame, bool executeFrameScripts = true,
                               const AvmObjectPtr &onlySubtree = {},
                               bool advanceChildren = true,
-                              bool queueFrameScripts = false);
+                              bool queueFrameScripts = false,
+                              uint64_t foldFromFrame = UINT64_MAX);
     bool runFrameScript(uint64_t frame);
     bool dispatchAvm1TimelineClipActions(uint32_t mask, int keyCode = -1);
     uint64_t avm1ElapsedMilliseconds() const;

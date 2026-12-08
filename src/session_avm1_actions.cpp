@@ -455,7 +455,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                 Logger::global().scoped("session.timeline").debug(
                     "root bind skipped to frame " + std::to_string(tick + 1));
         } else {
-            refreshBoundTimeline(tick, true, {}, false, true);
+            refreshBoundTimeline(tick, true, {}, false, true, gotoFromTick);
         }
         if (metrics.enabled) {
             metrics.rootNavigationRefreshNanoseconds +=
@@ -635,6 +635,8 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         const auto sourceFrame = uint64_t(std::clamp(
             avmNumber(target->get("currentFrame")) - 1., 0.,
             double(sprite->frames.size() - 1)));
+        const auto foldFromFrame = avmNumber(target->get("currentFrame")) <= 0.
+                                       ? uint64_t(1) : sourceFrame;
         const bool reuseBoundFrames = targetSession->timelineGotoBindEquivalent(
             *sprite, sourceFrame, *destination);
         target->set("currentFrame", double(*destination + 1));
@@ -745,7 +747,8 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                     "child bind skipped id=" + std::to_string(characterId) +
                     " to frame " + std::to_string(*destination + 1));
         } else {
-            targetSession->refreshBoundTimeline(targetSession->avm1Clock, false, target);
+            targetSession->refreshBoundTimeline(targetSession->avm1Clock, false, target,
+                                                true, false, foldFromFrame);
         }
         targetSession->avm1GotoBindEntryQueue = previousGotoBindQueue;
         if (destinationEntryOrder) {
