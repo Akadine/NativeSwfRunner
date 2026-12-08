@@ -288,7 +288,7 @@ read debug-tmp/PythonTools/CodexMiniHarness/codexloop.md for more info. The loop
 the completion --sentinel (its own whole line, and --verify must exit 0 too), --blocked (default
 BLOCKED:, stops the loop with exit 2), and --more-work (default NEEDS MORE WORK, the middle state:
 real progress but the goal clause not met yet, which keeps the loop running and grants one extra
-round per request up to --extra-rounds beyond --rounds). Put the marker contract you want into the
+round per request up to --extra-rounds beyond --rounds). Put the marker contract you want into the prompt itself, and pass the same phrases to the loop.
 
 Verified behavior of that command:
 
