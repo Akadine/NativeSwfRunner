@@ -1592,6 +1592,13 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                             }
                             return true;
                         case 0x07:
+                            // The reference resolves a Stop against `target_clip()` (`../RuffleTrace core/src/avm1/
+                            // activation.rs:2131-2142`), which is the CURRENT TARGET and defaults to the clip whose
+                            // action stream is running (`execution.rs` carries the clip's own default target), NOT
+                            // the stage. rabbitkiller proves the cost of defaulting to the stage: NSR recorded `off
+                            // set=0 opcode=0x07 target=_root` at trace index 27 where the reference has `_root.schil
+                            // d 0x96` and its own Stop lands on `_level3.timer`, freezing the level animations (it
+                            // answers `avm1.clip._level2.frameEntries` 4-8 where NSR drew 88).
                             if (avm1CurrentActionIsRoot) {
                                 paused = true;
                                 pauseReason = PauseReason::Game;
