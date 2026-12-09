@@ -846,11 +846,27 @@ void Session::advance(double seconds) {
         // NextFrame::Same` calling stop), which is what keeps rabbitkiller's `_level2`/`_level3`
         // off the end-game panel rows its 87/88 clocks were drawing.
         // Credit only the host player frames this clip has not already run, as WHOLE frames.
-        auto credit = it->lastHostSequence < simulationFrameSequence
-                          ? std::min<uint64_t>(executedFrames,
-                                               simulationFrameSequence - it->lastHostSequence)
-                          : 0;
-
+        const auto levelFramesLoaded = it->session->movie
+                                      ? it->session->movie->timeline.frames.size()
+                                      : size_t(0);
+        // A level parked by its OWN Stop AT its last loaded frame takes no further player-frame
+        // credit: `../RuffleTrace core/src/display_object/movie_clip.rs:1385-1394` turns NextFra
+        // me::Same into stop(), and `:454-472 run_frame_avm1` counts and runs a frame only while t
+        // he clip plays. host-walk-order-level-stop-demo.swf proves it - the reference holds `_le
+        // vel3.frameEntries` at 1 after the Stop and again after a re-`getURL` replacement creates
+        // a fresh clip entered on the NEXT host frame (`ruffle-pf-state.p1..p4.json`: 1, 1, 1, 2),
+        // while NSR credited 2; rabbitkiller's clocks read 88-90 against 4-8 the same way. A Stop
+        // MID-timeline is different and must keep crediting: `level-empty-first-frame-demo.swf` pi
+        // ns `avm1.clip._level2.currentFrame` 2 of 4 with its Stop at frame 2 of 4, which the bro
+        // ader "any Game-paused level" rule broke (three checks, 6 sweep failures).
+        auto credit = (it->session->paused &&
+            it->session->pauseReason == PauseReason::Game &&
+            levelFramesLoaded > 0 && it->session->tick + 1 >= levelFramesLoaded)
+                          ? uint64_t(0)
+                          : (it->lastHostSequence < simulationFrameSequence
+                                  ? std::min<uint64_t>(executedFrames,
+                                                       simulationFrameSequence - it->lastHostSequence)
+                                  : 0);
         if (credit > 0 &&
             it->lastNavigationEntryHostSequence == simulationFrameSequence)
             --credit;
