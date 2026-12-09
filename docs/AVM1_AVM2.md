@@ -795,6 +795,27 @@ in `post_instantiation`, and while `movie_clip.rs:2765` and `avm1_button.rs:275`
   split the two Stop shapes with a fixture - one whose `target_clip()` resolves to nothing against one aimed at the
   root clip itself (`avm1-stop-ends-frame-action-demo` already pins that) - then answer `frames_advanced_total` for
   each shape in the credit walk, holding `python3 tests/fixture_tests.py --runner both` at 52 fixtures x 2 engines
+  Measured 2026-12-09 on the rebuilt-at-HEAD tree (sweep 52 fixtures x 2 engines, 1 failure; duel `first_div=27`,
+  `raw_nsr=599`, `before` 29, `mid` 150, `g1` 38,394 px of 428,000 = 9.0 %): the reference answers 4.0 for each of
+  `avm1.clip._level10.currentFrame`, `avm1.clip._level10.frameEntries`, `avm1.clip._level2.frameEntries` and
+  `avm1.clip._level3.frameEntries` at that dump while NSR answers 88 for all four, and `avm1.clip._root.frameEntries
+  is 5 in NSR against 6 in the reference. SWFWalker reads rabbitkiller's `level2.swf` as SWF v4, 800x535, fps 25,
+  declaredFrames 5 - a 5-frame level - so the reference's 4 is a level near its last frame, and 88 is NSR's
+  unbounded credit rather than a header or a target-path artefact.
+  Four credit-walk variants were TRIED AND REJECTED with numbers: a host-pause credit gate (`if (paused ||
+  executedFrames == 0)`) froze the levels to 2 against the reference's 4 and pushed `[framecmp g1]` to 48.0 %;
+  bounding the level's total entries at the host root's entry count minus one gave 6 sweep failures (`level-empty-
+  first-frame-demo` `_level3.frameEntries` 2 against 3, 22 against 23, 46 against 47, so that level's clock is NOT
+  bounded by the host root's entries at all); capping one advance command at 5 player frames like
+  `player.rs:525-536`/`:570-579` left the sweep at its one red but answered `raw_nsr=59` and `g1` 48.0 %; and
+  moving the load-frame exclusion from the seed (`lastHostSequence = sim + 1`) to `advanceSkip = 1` changed
+  nothing (sweep and duel identical, as the two forms are equivalent).
+  Reference behaviour read directly (not copied): `../RuffleTrace/core/src/avm1/activation.rs:1284-1312` `action_get_url`
+  with a non-empty URL and an `_levelN` target always calls `get_or_create_level` plus `load_movie_into_clip`;
+  `../RuffleTrace/core/src/loader.rs:1794` `replace_with_movie` on a completed load resets the container, sets
+  `tag_stream_pos` 0, `flags` PLAYING and `current_frame` 0 (`movie_clip.rs:391-404`); and `movie_clip.rs:454-472`
+  `run_frame_avm1` dispatches Load/EnterFrame for EVERY listed clip every player frame but only bumps
+  `avm1_frame_entries` and runs timeline tags `if self.playing()` - NSR mirrors that guard at `src/session.cpp:4357`.
   with only `stop-after-placed-child-demo.swf` red before the change and 0 after, and keeping the duel's `[framecmp
   g1]` near 9 % because the level-credit bound trials that ran the levels short pushed it to 48-66 %.
   — `currentFrame-1` for an unstarted playhead, the same mapping the first-placement site uses — not the parent refresh's tick: rabbitkiller's named `Hilfe` places its depth-20 button on ITS frame 1, and feeding the root tick landed the walk on Hilfe's frame 2 and left the button `instance9` behind the root tags instead of `instance7` inside them. Pinned by `avm1-named-parent-subtree-instance-order-swf4-demo.swf` (named `box` at depth 1, unnamed sprite 96 inside its timeline answers `instance1#1`, the root's unnamed depth-2 sprite answers `instance2#2`; the root-sibling-first walk answered `instance1#2` and left `instance2#1` in the box). Measured on the rabbitkiller duel, the opcode stream's first divergence moved from index 0 (root target naming) to 7 (subtree order) to 8, where the streams now agree through `_root.schild.instance2` and both engines answer the root tags as `instance8`.

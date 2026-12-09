@@ -162,6 +162,14 @@ Next Step
   `:525-536`, `frames_advanced_total += 1` at `:579`) and its `clip_exec_list` walk
   (`../RuffleTrace/core/src/avm1/runtime.rs:510`) still credits loaded levels - that is why `level-empty-first-frame
   -demo` answers `avm1.clip._level2.frameEntries` 8 then 14 while the parked clip stays at `currentFrame` 2, `playing` 0.
+  Next concrete action: drive `stop-after-placed-child-demo.swf` with MULTI-FRAME commands (`tick = 1 dt=0.8`,
+  which asks NSR for 20 frames and the reference for one per `tick()` call) through `tests/emit_assertions.py`,
+  and pin what the reference answers for `stage_frame`, `stage_stop_playing`, `avm1.clip._root.frameEntries` and
+  `avm1.clip._level3.frameEntries`. That settles whether the level credit follows processed player frames or
+  the stopped root clip's entries, which is the open choice; run the probe with `--game` pointed at
+  `tests/fixtures/stop-after-placed-child-demo.swf` (the fixtures live there, not under debug-tmp, and a wrong
+  path makes the ruffle worker fail with `worker produced no ready line`). Then fix the credit walk in
+  `src/session_playhead.cpp` and re-run `python3 tests/fixture_tests.py --runner both` plus the duel probe.
   Extend `avm1-child-stop-demo.swf` or `avm1-stop-ends-frame-action-demo.swf` rather than adding a gate; read the
   reference's answers with `tests/emit_assertions.py`, confirm NSR reproduces the divergence, then fix
   `src/session_avm1_actions.cpp` and the credit walk in `src/session_playhead.cpp`.
