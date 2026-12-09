@@ -706,12 +706,25 @@ void Session::advance(double seconds) {
             if (runtime)
                 runtime->advanceNestedTimelines(tick);
         queueFrameSounds(tick);
-        if (!runFrameScript(tick)) {
-            Logger::global().scoped("session.playhead").debug(
-                "stopped by root frame script at tick " + std::to_string(tick));
-            paused = true;
-            pauseReason = PauseReason::Unsupported;
-            break;
+        // A Stop (0x07) aimed at the stage's own root clip clears only that clip's playing
+        // flag, and a clip's timeline tags and entry counter run only while it plays (`../RuffleTrace
+        // core/src/avm1/execution.rs` ActionStopWith, `movie_clip.rs:3375-3416 stop()` on the TARGET
+        // clip, and `movie_clip.rs:454-472 run_frame_avm1` guarding `avm1_frame_entries` and `run_frame
+        // _internal` with `if self.playing()`), so a parked root must not re-enter that frame's DoAction
+        // on later visits: measured in debug-tmp/stop-order-audit/nsr-trace.worker.log, re-entering it
+        // unloaded and reloaded `_level3` three times across three host frames where the reference loads
+        // it once. An authored Play (0x06) or GotoAndPlay (0x81) clears the flag again (`resumeFromAutho
+        // redStop` plus `avm1Root->set("playing", true)` in `case 0x06`), so a restarted host runs here;
+        // placed clips and the loaded-level credit walk below are unaffected either way.
+        const auto rootPlaying = avm1Root ? avmNumber(avm1Root->get("playing")) : 1.;
+        if (rootPlaying != 0.) {
+            if (!runFrameScript(tick)) {
+                Logger::global().scoped("session.playhead").debug(
+                    "stopped by root frame script at tick " + std::to_string(tick));
+                paused = true;
+                pauseReason = PauseReason::Unsupported;
+                break;
+            }
         }
         // enterFrame handlers and frame scripts may change transforms or
         // variables used by display objects. Bind those values for this frame.
@@ -837,6 +850,7 @@ void Session::advance(double seconds) {
                           ? std::min<uint64_t>(executedFrames,
                                                simulationFrameSequence - it->lastHostSequence)
                           : 0;
+
         if (credit > 0 &&
             it->lastNavigationEntryHostSequence == simulationFrameSequence)
             --credit;

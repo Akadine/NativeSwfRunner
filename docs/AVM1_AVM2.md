@@ -838,6 +838,21 @@ in `post_instantiation`, and while `movie_clip.rs:2765` and `avm1_button.rs:275`
   pinned 2 and `level-empty-first-frame-demo` to 4/24/48 against 3/23/47, `fixture_tests: 52 fixtures x 2 engines,
   4 failures` (HEAD already excludes that frame once, at the `lastNavigationEntryHostSequence` decrement in the
   credit walk, `src/session_playhead.cpp:840-842`).
+  LANDED 2026-12-09 (`src/session_playhead.cpp`, the advance loop's root entry): a Stop (0x07) aimed at the stage's
+  own root clip parks that clip's playhead, so later visits in the same elapsed time must NOT re-run the root's
+  frame DoAction. `../RuffleTrace/core/src/display_object/movie_clip.rs:454-472 run_frame_avm1` dispatches the clip's
+  Load/EnterFrame event for every listed clip but bumps `avm1_frame_entries` and calls `run_frame_internal` only
+  `if self.playing()`, and `stop()` clears only the TARGET clip's flag (`movie_clip.rs:3375-3416`), so a parked
+  root re-entering its frame was NSR re-running the host `getURL`: the worker log for the sweep fixture showed
+  THREE `loaded local level 3` lines and two `unloaded local level 3` across three host frames (`debug-tmp/stop-
+  order-audit/nsr-trace.worker.log`) where the reference loads once. Guarding the root entry on the root clip's
+  `playing` flag took the sweep from `fixture_tests: 52 fixtures x 2 engines, 1 failures` to `0 failures` with
+  `ctest -E audio` still `100% tests passed, 0 tests failed out of 3`, and `stop-after-placed-child-demo`'s `avm1.
+  clip._level3.frameEntries` now answers 2 against the pinned 2. rabbitkiller still answers 88 against 4 there,
+  because its root clip is the one the Stop does NOT reach: the probe's `avm1.clip._root.playing` is 1 in NSR
+  against 0 in the reference, so the Stop at trace index 27 takes neither NSR branch (`avm1CurrentActionIsRoot`
+  false with no resolvable `currentAvm1Target()`, i.e. the reference's `Stop: Invalid target` path) and the root
+  clip is re-instantiated per wrap rather than parked - that re-instantiation is what still needs removing.
   Narrowed the same fixture with a shared-key duel (`debug-tmp/stop-order-probe.txt`, six poll keys plus the placed
   sprite's own state, `probe_runner.py --game tests/fixtures/stop-after-placed-child-demo.swf --runner both --tag
   o3`, `debug-tmp/stop-order-audit/duel-o3.probe.txt`): the dump has `shared-diff=3` only - `avm1.clip._level3.frame

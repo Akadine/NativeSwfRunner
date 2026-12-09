@@ -143,6 +143,167 @@ prose detail for every rule lives in `docs/AVM1_AVM2.md`, `docs/SWF_TAG_AUDIT.md
 
 Next Step
 -------------------
+
+  RabbitKiller animation is still open (duel `--tag parked2`: `first_div=27`, `[compare before] shared-diff=29`,
+  `[framecmp g1] changed=38,504` = 9.0 %, `[compare mid] shared-diff=147`, and `avm1.clip._level2/3/10.frameEntries`
+  nsr=88 against ruffle=4.0). The sweep gate is now fully green (`52 fixtures x 2 engines, 0 failures`), so the
+  next rung is the Stop target itself: NSR's `avm1.clip._root.playing` answers 1 where the reference answers 0,
+  so rabbitkiller's `Stop` (0x07) at trace index 27 takes NEITHER branch in `src/session_avm1_actions.cpp:1594-1608
+  (`avm1CurrentActionIsRoot` false and `currentAvm1Target()` null - the reference's `Stop: Invalid target` path at
+  `../RuffleTrace/core/src/avm1/activation.rs:2131-2142`, which warns and returns `FrameControl::Continue`).
+  Instrument that handler (`NSR_TRACE_AVM1_TARGET_CONTEXT` style debug line printing `root=`, `target=` and the
+  branch taken) on the seed-pinned route, read `debug-tmp/duel-audit/rabbitkiller/nsr-*.worker.log`, then make a
+  Stop whose target resolves to nothing leave the STAGE clip's `playing` flag alone and keep the host's DoAction
+  parked only by reaching its last frame (`resumeFromAuthoredStop` plus `case 0x06`/`case 0x81` still resume it).
+  Do not re-add the rejected rules: the 5-frame-per-command cap broke `Speed control does not affect timeline`, the
+  host-pause credit freeze gave 20 sweep failures, the level-entry cap 6, the deferred-drain credit exclusion 4,
+  and `NSR_LEVEL_DEFER_FRAME1=1` 8 with `stop-after-placed-child-demo` at 1 against 2.
+
+  Playfield NOT fixed. Loaded-level clock rules landed and pinned (commits be9b28c, d1734e5, 03b00c0,
+  958e705 and the new one): whole un-run host-frame credit (Session::advanceFrames plus a per-level
+  lastHostSequence), park at the level's own AVM1 Stop with the display list rebuilt at the parked
+  frame, and WRAP rather than park at the last frame while the clip still plays - that wrap is what
+  ../RuffleTrace core/src/display_object/movie_clip.rs:1355-1373 shows (an implicit run_goto(1, true)
+  for a playing clip at its last frame with an End tag) and movie_clip.rs:3375-3416 shows Stop setting
+  playing false, so the park-every-level clamp is gone and the mask level scrolls again.
+  Gate (extends an existing fixture): level-goto-lvl3-demo.swf (v4, seven frames, frame 3 carries
+  doAction(avm1_long_action(0x81, u16(6)) + bytes([0x06, 0])), frame 5 places the second shape) loaded
+  as _level3 by level-empty-first-frame-demo.swf's eight-frame host; tests/emit_assertions.py pins the
+  reference's own answers avm1.clip._level3.currentFrame 7 and avm1.clip._level3.width 290 three host
+  frames in. Sweep now reports 51 fixtures x 2 engines, 2 failures, both on this gate: NSR answers
+  currentFrame 4 and width 40, so AVM1 ActionGotoFrame (0x81) is not honored inside a loaded level.
+      Null result recorded: seeding the level's credit from the command's frame count plus
+  `advanceFrames(credit, false)` with a new `creditedHostFrames` marker in `struct Avm1LoadedLevel`
+  changed NOTHING - the gate answers the same `avm1.clip._level3.currentFrame` 0, 1, 1, 4, 7 for
+  five one-host-frame commands (`debug-tmp/duel-audit/level-stop/duel-c10.probe.txt`) against the
+  reference's 0, 1, 2, 7, 1, so the divergence is NOT the credit count; the credit is accepted while
+  the level's REPORTED clock and folded extent stay behind. That edit was reverted, and the rebuilt
+  baseline is `fixture_tests: 51 fixtures x 2 engines, 2 failures` (both on this gate),
+  `[runtime-tests done] 2145 assertions passed`, `100% tests passed, 0 tests failed out of 4`.
+  Landed (`6b20219 Stamp a playing loaded level clock after its credit`): after a loaded level's crediting
+  advance, re-stamp its own `currentFrame` from the session tick, because `Session::refreshBoundTimeline`
+  leaves the explicit-navigation branch (`src/session.cpp:3859-3871`, keyed on `__timelineExplicitFrame`
+  which a goto sets at `src/session_playhead.cpp:891`) stale. Sweep is down to `51 fixtures x 2 engines,
+  1 failures` - the clock pin `avm1.clip._level3.currentFrame` 7 now passes and only
+  `avm1.clip._level3.width` 40 against the reference's 290 remains (the forward goto's placement fold);
+  the rabbitkiller duel moved `avm1.clip._level10.currentFrame` 2 to 3 against the reference's 4.0
+  (`duel-opY1.probe.txt`). The intermediate-frame bind inside rootNavigation was tried and measured NO
+  change, so it was dropped (dry rule).
+  Next rung: make the level's forward `ActionGotoFrame` (0x81, `docs/avm1-action-catalog.json:1281`) fold
+  the placement deltas of the frames it steps over - `../RuffleTrace core/src/display_object/movie_clip.rs:1644-1717`
+  and `core/src/display_object/movie_clip.rs:1795-1844` aggregate them before applying the landing frame,
+  which is why the reference answers `avm1.clip._level3.width` 290 (the level's frame 1 AND frame 5 squares).
+  Pinned now, and it shows the off-by-one is on the HOST clock, not a frame budget (`i-pong2`:
+  `debug-tmp/duel-audit/i-pong2/duel-b1.probe.txt` with SIX one-frame `tick` commands answers
+  `avm1.clip._root.currentFrame` 8 in NSR against the reference's 7.0 with `playing` 1 on both sides
+  (no Stop involved), so NSR is one PROCESSED frame ahead there while it is one behind on rabbitkiller's
+  levels - the batch budget is transparent at six frames, so no clamp is needed at that size and the
+  `Speed control does not affect timeline` rule in tests/runtime_tests.cpp is not the culprit.
+  Next rung: pin the host's clock rule - what `avm1.clip._root.currentFrame` means after N processed
+  player frames (the reference answers 7 for six one-frame commands, NSR 8) - then re-check the level
+  clocks against it; that ordering is what feeds the mask level's end-game rows over the playfield. Clamping the batch inside
+  `Session::advance` broke the pinned `Speed control does not affect timeline` rule (runtime-tests bailed at
+  577 assertions), while clamping it in the probe worker changed nothing measurable, so the reference's
+  processed-frame budget per `tick = N dt=D` command is not established. The user reports i-pong2 runs
+  ahead then waits for its clock to catch up, so the pinned-speed assumption may itself be wrong: pin it
+  from i-pong2's duel (`debug-tmp/duel-audit/i-pong2/`) before touching the budget again.
+  Harness note kept: recreate `debug-tmp/json/worker.json` (`swf` plus `png` keys pointing at
+  `tests/fixtures/avm1-stop-sounds-demo.swf`) or every ruffle leg CRASHES with [Errno 2] and the sweep
+  falsely reports 51+ failures.
+  ruffle 4.0) and the g1 shot (still 234,547 px of 428,000).
+  Gate state: `fixture_tests: 51 fixtures x 2 engines, 2 failures`, both on
+  `level-empty-first-frame-demo.swf` (`avm1.clip._level3.currentFrame` got 4 expected 7 and
+  `avm1.clip._level3.width` got 40 expected 290), i.e. the gate is open and pins the reference.
+  Harness note: debug-tmp/json/worker.json gets deleted between sessions; without it every ruffle leg
+  CRASHES [Errno 2] ... worker.json and the sweep falsely reports 51+ failures. Recreate it with the
+  swf and png keys pointing at tests/fixtures/avm1-stop-sounds-demo.swf.  log `debug-tmp/duel-audit/rabbitkiller/nsr-opN1.worker.log` line 44/64/80 answers
+  `loaded local level 2 URL=level2.swf … playable=1`, `loaded local level 3 URL=maske.swf
+  sounds=16 streams=36`, `loaded local level 10 URL=wind_snd.swf`, and the SWF header walk
+  gives `level2.swf` five frames, `maske.swf` 105 frames and `wind_snd.swf` 108 frames, so the
+  `total=108` clock I have been chasing is the WIND SOUND level. The panel clocks diverge later in
+  the route (`duel-opC1.probe.txt` mid dump: `nsr.lvl2cf=4 lvl3cf=9` against `ruffle 5.0 / 5.0`,
+  and `nsr.lvl3cf=10` in `duel-opH1.probe.txt`), and `maske.swf` frame 3's DoAction payload
+  `81 02 00 00 00 06 00` (debug-tmp/PythonTools/SWFWalker/swf_tag_walker.py, swfOffset=0x0000004c)
+  is AVM1 `ActionGotoFrame` (0x81, `docs/avm1-action-catalog.json`) jumping its playhead to frame
+  6, so the next rung is honouring an authored `gotoAndPlay` INSIDE a loaded level's own timeline
+  (the reference answers 5, NSR 9/10 because it replays the jumped frames).
+  Codex round 1 (`debug-tmp/level-credit.round1.out`) confirmed the host-frame rule with
+  citations (`../RuffleTrace/core/src/player.rs:559` tick loop, `:651` is_playing reports the
+  PLAYER's run state, `../RuffleTrace/core/src/avm1/globals/movie_clip.rs` Stop calls the
+  targeted clip's `stop()`, `../RuffleTrace/core/src/avm1/runtime.rs:510` clip_exec_list walk,
+  `../RuffleTrace/core/src/player.rs:512-535` caps catch-up at five frames per tick call) and it
+  declared `BLOCKED: the probe's four-call count lacks a trace file citation`, so the four-call
+  attribution stays a measured observation, not a documented one.NativeSwfRunner roadmap
+======================
+
+Project rules
+-------------
+- Follow `AGENTS.md`. Work in SWF file-version order; AVM1/AVM2 are runtime families, not title-order buckets.
+- Ruffle compatibility is the minimum behavior target. Cross-check Adobe, Ruffle, Lightspark, JPEXS, and local files; document conflicts rather than guessing.
+- Parser/runtime changes need positive, malformed/truncated, and following-record coverage where applicable. Keep all reads bounded and preserve diagnostics.
+- Do not infer playability from parsing, rendering, or playhead movement alone. Keep user SWFs and generated diagnostics out of version control; use ignored `debug-tmp/`.
+- Keep this file as the current roadmap and concise verified state, not a chronological change log. Detailed opcode/tag evidence belongs in `docs/AVM1_AVM2.md`, `docs/SWF_TAG_AUDIT.md`, and `docs/IMPLEMENTATION_AUDIT.md`.
+
+Verified foundation
+-------------------
+One-line capability ledger; the per-rung change log lives in `git log` (each rung commits a record), and the
+prose detail for every rule lives in `docs/AVM1_AVM2.md`, `docs/SWF_TAG_AUDIT.md`, `docs/IMPLEMENTATION_AUDIT.md`,
+`docs/avm1-action-catalog.json` and `tests/runtime_tests.cpp` pins.
+- Parser/renderer/display/text/audio/worker protocol/save states/artifacts carry broad fixture coverage; FLAC/MIDI deferred.
+- Fixture corpus generated by `tests/make_fixtures.py` through `tests/swf_builder.py` (cross-checked with `validateSWF`);
+  sweep `tests/fixture_tests.py --runner both` is the shared-behavior gate, latest `51 fixtures x 2 engines, 0 failures`.
+- Runtime asserts: `runtime-tests` 2,145 assertions 0 failures; `ctest` 4/4 on this container except `audio-backend`,
+  which needs host audio (PulseAudio denied in the sandbox; rerun on the host).
+- Canon closes: 70 Ruffle standard tag codes matched once; SWF 1/3 action model MATCH on Adobe's eleven instructions;
+  DecodeTags recovery rule mirrored; corpus scan 4,589 SWFs / 3,132 parse / 129 no / 30 startup crashes / 1,298 timeouts.
+- Display, bounds, placement, seek/Stop, clip-entry-order, instance-handle naming, CLIBEVENTFLAGS gating, drag/keypress
+  input, text encodings (SWF-version codepage), morph/color-transform composition, clone semantics and timing are pinned.
+- RabbitKiller rungs landed: shape-style tables, loaded-level depth naming, clip load pair, instance naming, text encodings,
+  loaded-level clock rules (frame-0 init, whole un-run credit, park at the level's Stop, wrap at last frame), the shared
+  child placement surface (`childCount`/`childAtN` on both engines) and the forward `ActionGotoFrame` placement fold
+  (`6404c32`, gate `level-empty-first-frame-demo.swf` answering `avm1.clip._level3.width` 290 / `childCount` 2).
+- Frame-entry counter on both scalar debug surfaces (2026-12-08): the reference counts per entered frame-action block
+  (`../RuffleTrace/core/src/display_object/movie_clip.rs:468` inside `if self.playing()` in `run_frame_avm1`, accessor
+  :973, published by `emit_clips` in `core/examples/avm1_debug_worker.rs:363`) and NSR counts `Session::runFrameScript`
+  entries (`src/session.h` `avm1FrameEntries`) as `avm1.clip._root.frameEntries` plus the per-level `avm1.clip._levelN.frameEntries`.
+  Pinned from the reference on the extended stack gate: `avm1.clip._level2.frameEntries` 2 / 8 / 14 and `avm1.clip._level3.frameEntries`
+  3 / 23 / 47 at 3 / 23 / 47 host ticks. NSR pre-fix answered 5 / 32 / 64 and 2 / 2 / 2 (`fixture_tests: 51 fixtures x 2 engines,
+  6 failures`); with the in-flight credit rule it answers 4 / 24 / 48 and 2 (`debug-tmp/sweep-current.txt`, 5 failures) -
+  the reference leg is green, so the counter is the fixture gate for this rung and only the loaded-level clock is open.
+- Loaded levels authored to replay from their stop frame (2026-12-08): `Session::loadAvm1Level` no longer refuses to re-open a
+  same-path `_levelN` once that level is playing or has advanced past frame 2, and the re-open CARRIES the level session's
+  `avm1FrameEntries` so the counter reads the level's life rather than a fresh instance; an authored `Play` (0x81) on a
+  `_levelN` target (`src/session_avm1_actions.cpp:1542`) now clears the owner's game pause so the parked level re-enters its
+  frame block on that host frame. `level-empty-first-frame-demo.swf` answers `avm1.clip._level2.frameEntries` 2 / 8 / 14 and
+  `avm1.clip._level3.frameEntries` 3 / 23 / 47 on both engines (`fixture_tests: 51 fixtures x 2 engines, 0 failures`),
+  `runtime-tests` 2146 assertions, `ctest -E audio` 3/3, and the seed-pinned duel moved first_div 15 -> 25 with
+  `[framecmp g1] ... changed=38,435 changed_pct=9.0` (`debug-tmp/gate-final.out`).
+- Title state: Leo56 100% with opcode parity on its recorded route; I-Pong, SnakeMania pause, MRS endgame, RabbitHunter and
+  BeTheSlayer improved/pinned as recorded; RabbitKiller playfield now paints (see Next Step for the open animation rung).
+- Loaded level frame-1 action blocks (2026-12-07): ActionPush (0x96) validated as its catalog typed-value sequence
+  (`repeatUntil`/`entry`/`variants` in `validateAvm1Operands`, `src/avm1_schema.cpp`) and `Session::loadAvm1Level` runs
+  the level's frame-1 script, so `level-goto-lvl3-demo.swf` answers `currentFrame` 7 / `width` 290 / `x` 77 on both;
+  the opcode stream still enters that block at load rather than at the instantiation frame (first_div 15), and the
+  duel's placed-clip playhead class (`_root.schild` 35 vs 6 with `playing` 0 vs 1) plus the g1 shot at 205,465 px stay open.
+- Loaded-level frame-1 blocks enter the host frame (2026-12-07): the level's own frame-1 `DoAction` is queued as a `DeferredFrameScript::Kind::Level`
+  entry at the FRONT (newest instantiated level first) drained in the host's action-record sequence instead of running while
+  loading, the level `Session` inherits the host's opcode trace so its records carry `_levelN` targets in the shared stream,
+  and a completed action block emits its `End` (0x00) record, so the seed-pinned duel matches the reference through the
+  `_level3`/`_level2` frame-1 blocks and their `Play`/`Stop` pair (first opcode difference moved 15 -> 25, `raw_nsr` 85 vs 93);
+  sweep green, `runtime-tests` 2146 assertions (the new `_level3` `x` 77 pin), `ctest -E audio` 3/3, g1 shot still 205,405 px of 428,000.
+- Loaded level action scheduling at the SECOND entry (2026-12-07): the streams now agree through (`0x3c 0x96 0x3c 0x96
+  0x1d 0x00`,
+  then the `0x81 0x06 0x00` Play/Stop pair), then at index 25 (raw `avm1.step` line 38 of
+  `debug-tmp/duel-audit/rabbitkiller/nsr-opGate-t1.trace.log`) NSR re-enters `_level3` with `offset=0 opcode=0x8a` a SECOND
+    time in the same host frame. The frame-entry counter now names the same gap on the sweep: NSR enters _level3 about
+  1.35 times per processed host frame (48 entries over 47 ticks) and stops crediting _level2 once it parks (2 of the
+  reference's 14), so the rule to land is one frame-1 entry per instantiation host frame plus a loaded-level clock that
+  keeps visiting a parked level and re-runs its frame script when an authored Play (0x81) restarts it. The first credit
+  rule (session_playhead.cpp lastHostSequence seeding, src/session_avm1_actions.cpp drain guard) moved the counts to
+  4 / 24 / 48 and 2 without a green sweep, so it is a partial step, not a landed rung.
+
+Next Step
+-------------------
   Land the two authored `Stop` (0x07) shapes so the duel's first opcode difference moves past trace index 27 and the only
   sweep red (`stop-after-placed-child-demo.swf`, `avm1.clip._level3.frameEntries` 3 against the pinned 2) goes green.
   Fixture gate at e968628: `python3 tests/fixture_tests.py --runner both` sits at 52 fixtures x 2 engines with exactly that
