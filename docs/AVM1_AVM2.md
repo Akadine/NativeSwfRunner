@@ -831,6 +831,13 @@ in `post_instantiation`, and while `movie_clip.rs:2765` and `avm1_button.rs:275`
   20 failures` (`avm1-fresh-playhead-entry-order-demo` `_root.a.currentFrame` 1 against 3, `avm1-existing
   -parent-fresh-nested-entry-order-demo` `_root.x` 0 against 123) and `[framecmp g1] changed_pct=99.2`.
   NSR's per-command elapsed-to-frames conversion is therefore pinned canon, and the sweep fixture's own
+  Also TRIED AND REJECTED (2026-12-09): recording the processed host sequence on the level's CREDIT counter at
+  the deferred drain, `src/session_avm1_actions.cpp:58` (`loaded->lastHostSequence = simulationFrameSequence`
+  next to the existing `lastNavigationEntryHostSequence`), which the earlier clock-rule notes proposed as the
+  one-entry-per-host-frame rule. It doubled the exclusion: `stop-after-placed-child-demo` went to 4 against the
+  pinned 2 and `level-empty-first-frame-demo` to 4/24/48 against 3/23/47, `fixture_tests: 52 fixtures x 2 engines,
+  4 failures` (HEAD already excludes that frame once, at the `lastNavigationEntryHostSequence` decrement in the
+  credit walk, `src/session_playhead.cpp:840-842`).
   single-frame schedule is the one that matches rabbitkiller's duel (`tick = 90 dt=0.04`), where the level
   gap is 88 against 4 with `avm1.clip._root.frameEntries` 5 against 6.
   with only `stop-after-placed-child-demo.swf` red before the change and 0 after, and keeping the duel's `[framecmp
