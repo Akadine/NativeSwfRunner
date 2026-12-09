@@ -4895,6 +4895,24 @@ stopped_stage_root = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40))
                       doAction(avm1_long_action(0x81, u16(1))) + tag(1))
 (out/'stopped-stage-level-freeze-demo.swf').write_bytes(
     swf(movie(stopped_stage_root, frames=3), version=4))
+# The loaded level runs at the END of the host frame's walk, not when the host navigates it: the engine
+# appends the clip to the execution list behind the clips already walked (`../RuffleTrace core/src/avm1/
+# runtime.rs:510-524` walks the clip execution list in list order, `loader.rs:1791-1794` appends and
+# `replace_with_movie` after the current list snapshot), so the level's own trailing Stop (here on its
+# child `timer`, the shape rabbitkiller shows as `offset=98 opcode=0x07 target=_level3.timer`) must
+# land AFTER the host frame's remaining tags - NSR ran it during the navigation, which froze every
+# level animation (`avm1.clip._level2.frameEntries` 88 against the reference's 4). Frame 1 places the
+# level, frame 2 navigates it and carries another host tag after the navigation.
+host_navigates_level = (avm1_long_action(0x83, b'stack-level3-demo.swf\0_level3\0') +
+                        bytes([0x06, 0]))
+host_navigates_once = (avm1_long_action(0x8b, b'_level3\0') + avm1_long_action(0x81, u16(0)) +
+                       bytes([0x06, 0]))
+walk_order_root = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
+                   doAction(host_navigates_level) + tag(1) +
+                   doAction(host_navigates_once + bytes([0x06, 0])) + tag(1) +
+                   tag(32, square(60, 30, 30)) + tag(1))
+(out/'host-walk-order-level-stop-demo.swf').write_bytes(
+    swf(movie(walk_order_root, frames=3), version=4))
 # A loaded level is a movie clip in the host's clip_exec_list, and a movie clip's playhead
 # STOPS at its authored last frame rather than wrapping like the stage's looping player
 # (`docs/swf-spec-19.txt:1157-1163` `Play frame: ... stays on the last frame`; the reference
