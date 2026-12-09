@@ -1265,3 +1265,16 @@ the root's Stop.
   t while a Stop mid-timeline does not - the sweep then discriminates and `level-empty-first-frame-demo` acts 
   as the guard. Expected after the fix: both keepers green, `54 fixtures x 2 engines, 0 failures`, ctest 3/3, 
   `first_div` past 27 with rabbitkiller's `_level2/3/10.frameEntries` near the reference's 4-8.
+  Rejected (measured, reverted by `git revert`): the credit-walk rule `paused && Game && tick + 1 >= frames`
+  -> credit 0 (`src/session_playhead.cpp:849-869`) kept the sweep at `53 fixtures x 2 engines, 3 failures` an
+  d improved the duel probe (`[compare mid]` 150 to 74, `[framecmp g1]` 9.0 to 8.7 %) but REGRESSED rabbit
+  killer's own clocks: `avm1.clip._level2.currentFrame` 1 against the reference's 5 (`duel-parklast.probe.
+  txt`), i.e. it parked a level the reference never parks. Cause: rabbitkiller's Stop acts on a CHILD of th
+  e level (`offset=98 opcode=0x07 target=_level3.timer`, ruffle worker log line 1726) so the LEVEL session m
+  ust never go Game-paused; NSR's `case 0x07` pauses the level session at `src/session_avm1_actions.cpp:454
+  -461`/`1594-1615`, and the engine's Stop only clears the activation's CURRENT target clip, initialised to t
+  he pool's base (`../RuffleTrace core/src/avm1/activation.rs:312-336`, `:2131-2141 action_stop`, `:3091-31
+  01 target_clip`). Next action: in `case 0x07`, when a SetTarget put a timeline CHILD on the target inside a
+  level's action stream, clear that child's `playing` and park its own clock (the timeline-clip path at `:41
+  1-429`) instead of pausing the level session; expect rabbitkiller's `_level2/3/10.frameEntries` near 4-8 w
+  ith `_level2.currentFrame` 5, the sweep still `3 failures` (keeper-only), ctest 3/3 and `first_div` past 27
