@@ -167,6 +167,21 @@ Next Step
   ORM=offscreen ctest --test-dir build-container -E audio` (currently `100% tests passed, 0 tests failed out of 3`), a
   nd `probe_runner.py --file debug-tmp/duel-audit/rabbitkiller/opcode-route6.txt --runner both --tag order` expecting
   `first_div` past 27, `avm1.clip._level2/3/10.frameEntries` near the reference's 4-8 and `[framecmp g1]` at or below 9.0 %.
+  Inert too, reverted: routing the ROOT's newly placed children through the queued-entry path (`queueNewChildren`
+  without `parent != rootObject`, `src/session.cpp:3880`, with `NSR_ROOT_INLINE_CHILDREN` restoring the old order)
+  - both orders give `52 fixtures x 2 engines, 0 failures` and rabbitkiller's trace stays byte-identical (`first_di
+  v=27`, `raw_nsr=604`, index 27 still `offset=0 opcode=0x07 target=_root`, `[compare mid]` 150, `g1` 9.0 %), so t
+  he root refresh never takes that branch there (`avm1ActionExecutionDepth` is non-zero or `collectRegularFrameEn
+  tries` is set for that visit). Read the Codex report `debug-tmp/codex-stop-order.out`: the engine instantiates a
+  placed child and runs its frame-1 tags at the placing tag (`../RuffleTrace core/src/avm1/display_object/movie_
+  clip.rs:1574-1580`), a Stop resolves against `target_clip()` initialised to the pool's `base_clip` (`activatio
+  n.rs:395-406`, `:3094`), and `runtime.rs:510-524` walks the clip execution list in list order - so the refor
+  ged hypothesis for the extra `0x07 target=_root` is that NSR runs a navigated/reloaded LEVEL clip's frame IMME
+  DIATELY, where the engine APPENDS that clip to the list and runs it at the END of the host frame (its Stop the
+  n lands at `offset=98 target=_level3.timer`, ruffle worker log line 1726). Next action: make the queued Level
+  entry (`src/session_avm1_actions.cpp` drain, `Kind::Level`) hold the level's frame until the host frame's walk
+  has finished - drain it after the regular entries, not inside the navigation - then re-verify the sweep (0 fail
+  ures), ctest (3/3) and the duel probe expecting `first_div` past 27.
   Also inert, reverted: deferring a trailing host-pool Stop behind the queued frame entries (`bool stopAction` in
   `DeferredFrameScript` plus a drain branch, `src/session_avm1_actions.cpp`) - rabbitkiller's numbers were byte-i
   dentical (`raw_nsr=604`, levels 88 against 4, `[compare mid]` 99) because at index 27 the queue holds only `push
