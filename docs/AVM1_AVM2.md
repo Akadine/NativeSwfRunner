@@ -816,6 +816,23 @@ in `post_instantiation`, and while `movie_clip.rs:2765` and `avm1_button.rs:275`
   `tag_stream_pos` 0, `flags` PLAYING and `current_frame` 0 (`movie_clip.rs:391-404`); and `movie_clip.rs:454-472`
   `run_frame_avm1` dispatches Load/EnterFrame for EVERY listed clip every player frame but only bumps
   `avm1_frame_entries` and runs timeline tags `if self.playing()` - NSR mirrors that guard at `src/session.cpp:4357`.
+  Multi-frame probe (2026-12-09, `debug-tmp/multiframe-probe.txt` = six `tick = 1 dt=0.8` commands against
+  `tests/fixtures/stop-after-placed-child-demo.swf`, `probe_runner.py --runner both --tag capdrop`): the reference
+  answers `avm1.clip._root.frameEntries` 18-23 and `avm1.clip._level3.frameEntries` 12-14 with `avm1.clip._root
+  .currentFrame` 2-3 and `avm1.clip._level3.playing` 1, while NSR answers 144 and 129 - NSR spends every
+  elapsed 0.8 s as 20 root clip entries where the reference's `player.rs:525-536` cap plus the accumulator
+  clamp at `:580-582` does not. Two rules were TRIED AND REJECTED on that finding: capping one command at
+  5 frames and dropping the remainder (`if (frames > 5) { fractional = 0.; frames = 5; }`) moved the probe to
+  NSR 30 against the reference's 18 and left the sweep at its one red, but broke the pinned runtime_tests
+  assertion `Speed control does not affect timeline` (`ctest -E audio` went to `1 tests failed out of 1`,
+  `100% tests passed` after the revert); and freezing player frames while the session is Game-paused (the
+  advance guard `if (paused)` instead of `if (paused && pauseReason != PauseReason::Game)`) answered
+  rabbitkiller's levels 3 against the reference's 4 but gave `fixture_tests: 52 fixtures x 2 engines,
+  20 failures` (`avm1-fresh-playhead-entry-order-demo` `_root.a.currentFrame` 1 against 3, `avm1-existing
+  -parent-fresh-nested-entry-order-demo` `_root.x` 0 against 123) and `[framecmp g1] changed_pct=99.2`.
+  NSR's per-command elapsed-to-frames conversion is therefore pinned canon, and the sweep fixture's own
+  single-frame schedule is the one that matches rabbitkiller's duel (`tick = 90 dt=0.04`), where the level
+  gap is 88 against 4 with `avm1.clip._root.frameEntries` 5 against 6.
   with only `stop-after-placed-child-demo.swf` red before the change and 0 after, and keeping the duel's `[framecmp
   g1]` near 9 % because the level-credit bound trials that ran the levels short pushed it to 48-66 %.
   — `currentFrame-1` for an unstarted playhead, the same mapping the first-placement site uses — not the parent refresh's tick: rabbitkiller's named `Hilfe` places its depth-20 button on ITS frame 1, and feeding the root tick landed the walk on Hilfe's frame 2 and left the button `instance9` behind the root tags instead of `instance7` inside them. Pinned by `avm1-named-parent-subtree-instance-order-swf4-demo.swf` (named `box` at depth 1, unnamed sprite 96 inside its timeline answers `instance1#1`, the root's unnamed depth-2 sprite answers `instance2#2`; the root-sibling-first walk answered `instance1#2` and left `instance2#1` in the box). Measured on the rabbitkiller duel, the opcode stream's first divergence moved from index 0 (root target naming) to 7 (subtree order) to 8, where the streams now agree through `_root.schild.instance2` and both engines answer the root tags as `instance8`.
