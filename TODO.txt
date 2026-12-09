@@ -1232,3 +1232,21 @@ the root's Stop.
   ps it (the guard at src/session_avm1_actions.cpp:454-461 already reads that field); expect _level3.frameEntry
   ies 1, _level3.playing 1, _root.frameEntries 4, the sweep back to 0 failures, ctest 3/3, and first_div past 27
   on the duel probe.
+
+  New reference evidence on the keeper (debug-tmp/walk-order-audit/ruffle-pf-state.p{1,2,3,4}.json, one host
+  frame per command, tick = 1 dt=0.04): after command 1 the reference answers _root.frameEntries 2, _le
+  vel3.frameEntries 1, _level3.playing 0, _level3.currentFrame 1; after 2 the level is UNCHANGED (1 / 0 /
+  1), so its own Stop parks it and later host frames add no entry; after 3 (re-getURL plus SetTarget/GotoFra
+  me/Play) _level3.frameEntries is STILL 1 but playing 1 and currentFrame 0, so the replacement created a
+  FRESH clip that was NOT entered that frame; after 4 it is 2 with playing 0. That is rabbitkiller's _le
+  vel2.frameEntries 4-8 (a counter restarting on every replacement) against NSR's 88-90.
+  NSR's own walk log (nsr-wk.worker.log) reads credit=0 navSeq=3 simSeq=3 then credit=1 navSeq=3 simSeq=4
+  and credit=1 navSeq=3 simSeq=5: the parked level keeps taking player-frame credit. Zeroing credit for a
+  Game-paused level REGRESSED level-empty-first-frame-demo (_level2.currentFrame 1 against 2, 6 sweep fai
+  lures) and is reverted, so the rule must instead be: a re-getURL of the same _levelN REPLACES the clip (f
+  resh entry counter, frame 0, playing true) and is entered only on the NEXT host frame walk, and a level s
+  topped by its own Stop gets no further credit until an authored Play replaces it. Fix in Session::loadAvm1L
+  evel (src/session.cpp:1264-1357, replacement already unloads at 1275) so the fresh level state's lastHo
+  stSequence, lastNavigationEntryHostSequence and avm1FrameEntries start at the current host sequence, and
+  make the credit walk skip a level replaced in the SAME host sequence. Expect the keeper green, 53 fixture
+  s x 2 engines 0 failures, ctest 3/3, and first_div past 27 with rabbitkiller's clocks near 4-8.
