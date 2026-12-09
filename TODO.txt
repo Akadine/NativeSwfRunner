@@ -1278,3 +1278,21 @@ the root's Stop.
   level's action stream, clear that child's `playing` and park its own clock (the timeline-clip path at `:41
   1-429`) instead of pausing the level session; expect rabbitkiller's `_level2/3/10.frameEntries` near 4-8 w
   ith `_level2.currentFrame` 5, the sweep still `3 failures` (keeper-only), ctest 3/3 and `first_div` past 27
+  Decisive evidence for the next fix (no code change yet): NSR's own opcode trace prints the Stop as `offset=0
+  opcode=0x07 target=_root` (`debug-tmp/duel-audit/rabbitkiller/nsr-*.worker.log`), and the `case 0x07` comme
+  nt in `src/session_avm1_actions.cpp:1594-1615` shows the handler already resolves a Stop against `currentA
+  vm1Target()` in its non-root branch. So `offset=0 target=_root` means the LEVEL's own frame actions ran insi
+  de the HOST's activation (its current target is the stage), i.e. the navigated level's destination DoAction
+  was executed inline in the host's stream (the `childNavigation` / `selfNavigationInline` path at `src/sessi
+  on_avm1_actions.cpp:728-800`), where its Stop then hits the root branch and stops the stage - that is why e
+  very level clock reads 88-90 and `[framecmp g1]` is 38,432 of 428,000 pixels. The engine instead enters a
+  navigated level in the LEVEL's activation, whose `target_clip` defaults to the level's base clip (`activati
+  on.rs:312-336`, `:2131-2142 action_stop`, `:3091-3101 target_clip`), so its Stop lands on `_level3.timer` a
+  t `offset=98`. Next action: in the goto/Play destination handling, when the resolved target is a loaded lev
+  el's root clip, run that frame's scripts through the LEVEL session (`targetSession->runFrameScript(*destina
+  tion)` or the queued `Kind::Clip` entry with `targetSession` set, which already exists at `:772-786`) rathe
+  r than inline in the host, and keep the load's queued Level entry suppressed for that navigated frame. Expe
+  cted: rabbitkiller's `_level2/3/10.frameEntries` near the reference's 4-8 with `_level2.currentFrame` 5, `f
+  irst_div` past 27, the sweep unchanged at `53 fixtures x 2 engines, 3 failures` (keeper-only) and ctest 3/3.
+  Also dropped: the non-discriminating `host-walk-park-level-stop-demo` pair (both engines re-replaced the le
+  vel every frame, `_level3.frameEntries` 107/90), removed from `tests/make_fixtures.py`.
