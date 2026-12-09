@@ -4878,6 +4878,23 @@ menu_host_root = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
                   doAction(menu_level_actions + bytes([0x07, 0])) + tag(1))
 (out/'menu-loop-level-reload-demo.swf').write_bytes(
     swf(movie(menu_host_root, frames=3), version=4))
+# A stage stopped by a root-aimed Stop (0x07) accumulates no player frames, so a loaded level
+# stops being credited and its clock freezes until an authored GotoAndPlay (0x81) restarts the
+# stage (`../RuffleTrace core/src/player.rs:559-565` returns before `frame_accumulator += time
+#` when `is_playing()` is false; `../RuffleTrace core/src/avm1/execution.rs` action_goto_and_pla
+# y calls `play()` on the target clip, and `movie_clip.rs:3375-3416 stop()` cleared only the STAG
+# E clip here). rabbitkiller is this shape: its menu root walks to its last frame, its `getURL`e
+# d levels answer 4-8 there, and only the click's goto restarts them (its `_level10` later reach
+# es 88). Frame 2 carries the root Stop and frame 3 the restart goto, so the schedule below can
+# show the freeze and the resumption in one run.
+stopped_stage_actions = (avm1_long_action(0x83, b'stack-level3-demo.swf\0_level3\0') +
+                         avm1_long_action(0x8b, b'_level3\0') + bytes([0x06, 0]))
+stopped_stage_root = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
+                      doAction(stopped_stage_actions) + tag(1) +
+                      doAction(bytes([0x07, 0])) + tag(1) +
+                      doAction(avm1_long_action(0x81, u16(1))) + tag(1))
+(out/'stopped-stage-level-freeze-demo.swf').write_bytes(
+    swf(movie(stopped_stage_root, frames=3), version=4))
 # A loaded level is a movie clip in the host's clip_exec_list, and a movie clip's playhead
 # STOPS at its authored last frame rather than wrapping like the stage's looping player
 # (`docs/swf-spec-19.txt:1157-1163` `Play frame: ... stays on the last frame`; the reference
