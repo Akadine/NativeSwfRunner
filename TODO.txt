@@ -1216,3 +1216,19 @@ the root's Stop.
   eue push 1345-1356): `stack-level3-demo.swf` ends its frame-1 tags with a goto-and-stop whose PauseReason::Game
   belongs to the LEVEL session only; then expect the keeper's 7 checks green, `fixture_tests: 53 fixtures x 2 eng
   ines, 0 failures`, ctest 3/3 and `first_div` past 27 on the duel probe.
+
+  Keeper host-walk-order-level-stop-demo.swf is now a valid gate: NSR runs it (loaded local level 3 ... play
+  able=1, opcode=0x83) and is red on NSR only, in 3 checks: _root.frameEntries 3 against 4, _level3.frameEntries
+  2 against 1, _level3.playing 0 against 1 (fixture_tests: 53 fixtures x 2 engines, 3 failures).
+  Queue trace (debug-tmp/walk-order-audit/nsr-dd.worker.log with NSR_TRACE_AVM1_ENTRY_QUEUE=1): each host frame
+  logs push source=level frame=1 level=3 then drain source=level level=3, plus push source=regular key=root/1
+  :90:6:schild frame=1 for the placed sprite, and NEVER source=clip-goto - the level navigation claims neither
+  the child-nav queue nor the inline entry, so the level's two entries are the drain plus the post-frame cred
+  it walk. Inert and reverted: stamping __avm1NavEntrySequence at the child-nav site using the loading host's
+  simulationFrameSequence reached through avm1ParentSession (the pattern at src/session_avm1_actions.cpp:184-198)
+  never logged drain source=level ... skipped-navigated=1.
+  Next action: log the credit-walk decision for level 3 on this keeper (src/session_playhead.cpp:836-905) and
+  set lastNavigationEntryHostSequence BEFORE running the drain's Level entry so the same host frame's walk ski
+  ps it (the guard at src/session_avm1_actions.cpp:454-461 already reads that field); expect _level3.frameEntry
+  ies 1, _level3.playing 1, _root.frameEntries 4, the sweep back to 0 failures, ctest 3/3, and first_div past 27
+  on the duel probe.
