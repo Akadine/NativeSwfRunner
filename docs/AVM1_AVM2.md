@@ -853,6 +853,21 @@ in `post_instantiation`, and while `movie_clip.rs:2765` and `avm1_button.rs:275`
   against 0 in the reference, so the Stop at trace index 27 takes neither NSR branch (`avm1CurrentActionIsRoot`
   false with no resolvable `currentAvm1Target()`, i.e. the reference's `Stop: Invalid target` path) and the root
   clip is re-instantiated per wrap rather than parked - that re-instantiation is what still needs removing.
+  LANDED 2026-12-09 (`src/session_playhead.cpp`, the advance loop's root entry): a parked stage root clip must not
+  re-run its frame's DoAction on later visits. `case 0x07` already clears only that clip's flag (`session_avm1_
+  actions.cpp:1594-1599`), and `../RuffleTrace/core/src/display_object/movie_clip.rs:454-472 run_frame_avm1` calls
+  `run_frame_internal` and bumps `avm1_frame_entries` only `if self.playing()`, so re-entering the frame re-ran the
+  host `getURL`: the sweep fixture's worker log showed 3 `loaded local level 3` and 2 `unloaded local level 3`
+  across 3 host frames where the reference loads once. Guarding that entry took `python3 tests/fixture_tests.py
+  --runner both` from `52 fixtures x 2 engines, 1 failures` to `0 failures` (`stop-after-placed-child-demo`'s
+  `avm1.clip._level3.frameEntries` now answers 2 against the pinned 2) with `ctest -E audio` still 3/3, and on
+  rabbitkiller the same dump's `[compare mid]` went 147 to 99 shared differences while `first_div` stays 27.
+  TRIED AND REJECTED next to it: skipping the Stop for a level the same host frame loaded (`loadedAtHostSequence`
+  in `case 0x07`, matching the reference's `activation.rs:1298 get_or_create_level` + `load_movie_into_clip` +
+  `navigator.spawn_future` and `loader.rs:1794 replace_with_movie`, which leaves the clip at `current_frame` 0 and
+  the PLAYING flag at `movie_clip.rs:391-404`). No answer moved at all (`avm1.clip._level3.playing` still 0 against
+  1, `avm1.clip._level3.frameEntries` still 4 against 9), because NSR's stopped state there comes from the last-
+  frame park at `src/session_playhead.cpp:882` `it->levelObject->set("playing", false)`, not the Stop handler.
   Narrowed the same fixture with a shared-key duel (`debug-tmp/stop-order-probe.txt`, six poll keys plus the placed
   sprite's own state, `probe_runner.py --game tests/fixtures/stop-after-placed-child-demo.swf --runner both --tag
   o3`, `debug-tmp/stop-order-audit/duel-o3.probe.txt`): the dump has `shared-diff=3` only - `avm1.clip._level3.frame

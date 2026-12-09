@@ -144,7 +144,18 @@ prose detail for every rule lives in `docs/AVM1_AVM2.md`, `docs/SWF_TAG_AUDIT.md
 Next Step
 -------------------
 
-  RabbitKiller animation is still open (duel `--tag parked2`: `first_div=27`, `[compare before] shared-diff=29`,
+  RabbitKiller animation is still open (duel `--tag land`: `first_div=27`, `raw_nsr=604`, `[compare before] shared-diff=30`,
+  `[framecmp g1] changed=38,525` = 9.0 %, `[compare mid] shared-diff=99` (improved from 147), and `avm1.clip._level2/3/10
+  .frameEntries` nsr=88 against ruffle=4.0). The sweep gate is now fully green (`52 fixtures x 2 engines, 0 failures`,
+  and `tests/fixture_tests.py` creates `debug-tmp/json/worker.json` when it is missing instead of crashing every fix-
+  ture). Next rung: the new gate `menu-loop-level-reload-demo.swf` (rabbitkiller's menu loop - three host frames each
+  carrying `getURL(stack-level3-demo.swf,_level3)` + `SetTarget _level3` + `GotoFrame 0` + `Play`, the last ending with
+  the root-aimed `Stop` 0x07, run as eight `tick = 1 dt=0.04` commands, `debug-tmp/menu-loop-audit/duel-m8.probe.txt`)
+  where the reference answers `avm1.clip._level3.frameEntries` 9, `avm1.clip._level3.currentFrame` 0, `avm1.clip._level3
+  .playing` 1 and `avm1.clip._level3.childCount` 0 with `avm1.clip._root.frameEntries` 10, while NSR answers 4 / 1 / 0 /
+  1 and 9. Fix the level's park and credit path at `src/session_playhead.cpp:871-882` so re-instantiating a level rese
+  ts its clock and playing flag (`replace_with_movie` fresh clip at `current_frame` 0), pin that fixture through `tests
+  /emit_assertions.py`, and re-run `python3 tests/fixture_tests.py --runner both` expecting 0 failures.: `first_div=27`, `[compare before] shared-diff=29`,
   `[framecmp g1] changed=38,504` = 9.0 %, `[compare mid] shared-diff=147`, and `avm1.clip._level2/3/10.frameEntries`
   nsr=88 against ruffle=4.0). The sweep gate is now fully green (`52 fixtures x 2 engines, 0 failures`), so the
   next rung is the Stop target itself: NSR's `avm1.clip._root.playing` answers 1 where the reference answers 0,

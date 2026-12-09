@@ -76,7 +76,13 @@ def run_engine(kind, fixture, stages):
         env = dict(os.environ, QT_QPA_PLATFORM='offscreen', NSR_DISABLE_ANTIALIASING='1')
     else:
         worker_json = ROOT / 'debug-tmp/json/worker.json'
-        config = json.loads(worker_json.read_text())
+        # The probe harness owns this config file, so it can be missing on a clean tree; a
+        # missing file must not fail every fixture, only the keys the worker needs.
+        try:
+            config = json.loads(worker_json.read_text())
+        except (FileNotFoundError, json.JSONDecodeError):
+            config = {}
+        config['swf'] = str(game.relative_to(ROOT))
         config['swf'] = str(game.relative_to(ROOT))
         worker_json.write_text(json.dumps(config))
         argv = [str(REFERENCE_WORKER), str(ROOT), str((ROOT / "debug-tmp/json/worker.json").resolve())]

@@ -4861,6 +4861,23 @@ stop_host_root = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
                   doAction(stop_host_actions) + tag(1) + tag(1) + tag(1))
 (out/'stop-after-placed-child-demo.swf').write_bytes(
     swf(movie(stop_host_root, frames=3), version=4))
+# RabbitKiller's menu loop: EVERY host frame's action block re-`getURL`s the same level and then navigates it
+# (`SetTarget _level3` 0x8b, `GotoFrame 0` 0x81, `Play` 0x06), and the host walks several frames before its stream
+# ends with the root-aimed `Stop` (0x07 0). The reference replaces the level clip on each load (`../RuffleTrace
+# core/src/avm1/activation.rs:1298 get_or_create_level plus load_movie_into_clip`, `loader.rs:1794 replace_with_
+# movie`, which resets `current_frame` to 0 and sets the PLAYING flag at `movie_clip.rs:391-404`) yet its entry
+# counter only bumps while the clip plays (`movie_clip.rs:454-472`), so the level's clock stays near its own
+# timeline length while the host's root stops; NSR drew 88 against the reference's 4 on the game. Values below
+# come from the reference worker on this fixture.
+menu_level_actions = (avm1_long_action(0x83, b'stack-level3-demo.swf\0_level3\0') +
+                      avm1_long_action(0x8b, b'_level3\0') + avm1_long_action(0x81, u16(0)) +
+                      bytes([0x06, 0]))
+menu_host_root = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
+                  doAction(menu_level_actions) + tag(1) +
+                  doAction(menu_level_actions) + tag(1) +
+                  doAction(menu_level_actions + bytes([0x07, 0])) + tag(1))
+(out/'menu-loop-level-reload-demo.swf').write_bytes(
+    swf(movie(menu_host_root, frames=3), version=4))
 # A loaded level is a movie clip in the host's clip_exec_list, and a movie clip's playhead
 # STOPS at its authored last frame rather than wrapping like the stage's looping player
 # (`docs/swf-spec-19.txt:1157-1163` `Play frame: ... stays on the last frame`; the reference
