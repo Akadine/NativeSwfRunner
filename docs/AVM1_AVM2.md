@@ -874,6 +874,16 @@ in `post_instantiation`, and while `movie_clip.rs:2765` and `avm1_button.rs:275`
   1 - runtime (Failed)` both times, `100% tests passed` after both reverts). So the cap cannot land before that
   pin is re-derived against the reference worker; the sweep stayed at `52 fixtures x 2 engines, 0 failures` throu-
   ghout because its commands ask for one frame each, which no cap touches.
+  Index 27 of rabbitkiller's seed-pinned duel is now the actionable difference: NSR records `offset=0 opcode=0x07
+  target=_root` while the reference records `offset=0 opcode=0x96 target=_root.schild` and its own Stop for that
+  stream lands inside the level, at `_level3.timer` (`debug-tmp/duel-audit/rabbitkiller/ruffle-park3.worker.log:17
+  26` `offset=98 opcode=0x07 target=_level3.timer`); the reference's `_root` action stream ends in a `Play` (0x06)
+  at offset 26 with NO root Stop at all. So NSR ran the host frame's trailing Stop before the placed sprite's fra
+  me-1 script, which is the same ordering the fixture generator documents (`tests/make_fixtures.py`: 'the refere
+  nce runs the placed sprite's frame-1 script at its authored position, BEFORE that later Stop'). The next chang
+  e is that ordering in `Session::runFrameScript`'s tag scan (`src/session.cpp:3636-3691`, 'DoAction finishes (inc
+  luding its Play) before those entries run' must flip for a Stop-terminated pool: a Stop at the end of the host
+  pool parks the host playhead before the pool's placed clips get their frame entries).
   TRIED AND REJECTED next to it: skipping the Stop for a level the same host frame loaded (`loadedAtHostSequence`
   in `case 0x07`, matching the reference's `activation.rs:1298 get_or_create_level` + `load_movie_into_clip` +
   `navigator.spawn_future` and `loader.rs:1794 replace_with_movie`, which leaves the clip at `current_frame` 0 and

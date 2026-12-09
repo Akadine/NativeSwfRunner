@@ -155,7 +155,24 @@ Next Step
   the reference's answer, then land `if (frames > 5) frames = 5;` in `src/session_playhead.cpp` (measured: the sweep
   fixture's six `tick = 1 dt=0.8` commands move NSR from 144/129 to 30/21 against the reference's 18-23/12-14, and the
   sweep stays `52 fixtures x 2 engines, 0 failures` because its commands ask one frame each).
-  RabbitKiller animation is still open (duel `--tag land`: `first_div=27`, `raw_nsr=604`, `[compare before] shared-diff=30`,
+  Next concrete action (evidence): rabbitkiller's duel first divergence stays at index 27, where NSR records `offset=0
+  opcode=0x07 target=_root` and the reference records `offset=0 opcode=0x96 target=_root.schild`, its own Stop for that
+  stream landing at `_level3.timer` (`debug-tmp/duel-audit/rabbitkiller/ruffle-park3.worker.log:1726`) and its `_root`
+  stream ending in `Play` (0x06) at offset 26 with no root Stop. NSR therefore ran the host frame's trailing Stop BERO
+  RE the placed sprite's frame-1 script. Change that ordering in `src/session.cpp`'s frame tag scan (`3636-3691` 'DoAc
+  tion finishes ... before those entries run' and `3858-3898` 'the parent's DoAction then instantiates this frame's c
+  hildren, whose frame-1 scripts run inline after that DoAction'): a Stop at the end of a host action pool must park
+  the host before those placed entries run, matching `tests/make_fixtures.py`'s stop-after-placed-child rule. Verify
+  with `python3 tests/fixture_tests.py --runner both` (currently `52 fixtures x 2 engines, 0 failures`), `QT_QPA_PLATF
+  ORM=offscreen ctest --test-dir build-container -E audio` (currently `100% tests passed, 0 tests failed out of 3`), a
+  nd `probe_runner.py --file debug-tmp/duel-audit/rabbitkiller/opcode-route6.txt --runner both --tag order` expecting
+  `first_div` past 27, `avm1.clip._level2/3/10.frameEntries` near the reference's 4-8 and `[framecmp g1]` at or below 9.0 %.
+  Rejected, do not retry as-is: the root-Stop freeze flag `avm1StageStoppedByAction` (levels 3 against 4 at the before
+  dump but `_root.currentFrame` 8 against 14 and `_level10.frameEntries` 3 against 83 mid, `[framecmp g1] changed_pct
+  =99.7`, 19 sweep failures, ctest `1 - runtime (Failed)`); the inferred stage park (`playing == 0 && clock + 1 >= fra
+  mes`: 34 failures, `g1` 99.3 %); level clip reuse on re-getURL (10 failures); drain-only edits (inert); the 5-frame
+  budget (failed the pinned `Speed control does not affect timeline` assertion with the backlog dropped AND carried);
+  the async Stop skip (inert). RabbitKiller animation is still open (duel `--tag land`: `first_div=27`, `raw_nsr=604`, `[compare before] shared-diff=30`,
   `[framecmp g1] changed=38,525` = 9.0 %, `[compare mid] shared-diff=99` (improved from 147), and `avm1.clip._level2/3/10
   .frameEntries` nsr=88 against ruffle=4.0). The sweep gate is now fully green (`52 fixtures x 2 engines, 0 failures`,
   and `tests/fixture_tests.py` creates `debug-tmp/json/worker.json` when it is missing instead of crashing every fix-
