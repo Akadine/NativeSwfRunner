@@ -838,6 +838,17 @@ in `post_instantiation`, and while `movie_clip.rs:2765` and `avm1_button.rs:275`
   pinned 2 and `level-empty-first-frame-demo` to 4/24/48 against 3/23/47, `fixture_tests: 52 fixtures x 2 engines,
   4 failures` (HEAD already excludes that frame once, at the `lastNavigationEntryHostSequence` decrement in the
   credit walk, `src/session_playhead.cpp:840-842`).
+  Narrowed the same fixture with a shared-key duel (`debug-tmp/stop-order-probe.txt`, six poll keys plus the placed
+  sprite's own state, `probe_runner.py --game tests/fixtures/stop-after-placed-child-demo.swf --runner both --tag
+  o3`, `debug-tmp/stop-order-audit/duel-o3.probe.txt`): the dump has `shared-diff=3` only - `avm1.clip._level3.frame
+  Entries` nsr=3 ruffle=2.0, `avm1.clip._root.frameEntries` nsr=3 ruffle=4.0, and `avm1.clip._level3.childCount`
+  nsr=1 ruffle=0.0 - while `avm1.clip._root.currentFrame`, `avm1.clip._root.playing`, the loaded level's `current
+  Frame`/`playing`, and every `avm1.clip._root.schild` key (`currentFrame`, `frameEntries`, `playing`, `width`) all
+  agree. So the Stop ordering and the placed sprite's script are already right; what is left is the frame-entry
+  counting (the reference entered the root clip 4 times across 3 one-frame commands while the load frame still
+  credited the level a third time) and the level's frame-0 content: the host's DoAction carries `SetTarget _level3
+  ` (0x8b), `GotoFrame 0` (0x81) and `Play` (0x06), and the reference leaves that level at `currentFrame` 0 with an
+  EMPTY display list (childCount 0) where NSR's landed frame-0 clamp answers frame 1 with the frame's content.
   single-frame schedule is the one that matches rabbitkiller's duel (`tick = 90 dt=0.04`), where the level
   gap is 88 against 4 with `avm1.clip._root.frameEntries` 5 against 6.
   with only `stop-after-placed-child-demo.swf` red before the change and 0 after, and keeping the duel's `[framecmp

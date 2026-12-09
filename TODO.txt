@@ -965,3 +965,17 @@ reference's 4, so it was reverted; what still separates the level clock and the
 `debug-tmp/duel-audit/rabbitkiller/ruffle-op15-d1.trace.log` ending with the levels' own
 frame-1 scripts (offset 33 `opcode=0x00 target=_level3/_level2`) and no root frames after
 the root's Stop.
+
+  Next concrete action, narrowed by a shared-key duel on the same fixture (`debug-tmp/stop-order-probe.txt` with six
+  `tick = 1 dt=0.04` commands, `probe_runner.py --runner both --tag o3`, report `debug-tmp/stop-order-audit/duel-o3.probe
+  txt`): that dump is down to `shared-diff=3` - `avm1.clip._level3.frameEntries` nsr=3 against ruffle=2.0, `avm1.clip._root
+  .frameEntries` nsr=3 against ruffle=4.0, and `avm1.clip._level3.childCount` nsr=1 against ruffle=0.0, while `avm1.clip._roo
+  t.currentFrame`, `avm1.clip._root.playing`, the level's `currentFrame`/`playing` and all four `avm1.clip._root.schild` key
+  s agree - so the Stop order and the placed sprite's frame-1 script are already right and only the level's authored goto a
+  nd the two entry counters remain. The host DoAction is `getURL(stack-level3-demo.swf,_level3)` (0x83), `SetTarget _leve
+  l3` (0x8b), `GotoFrame 0` (0x81), `Play` (0x06), `SetTarget _level2` (0x8b), `GotoFrame 0`, `Play`, then a bare `Stop` (0x0
+  7): the reference leaves that level at frame 0 with an EMPTY display list (childCount 0) while NSR's landed frame-0 clamp
+  answers frame 1 with its content, so check `src/session_avm1_actions.cpp` `case 0x81` against `../RuffleTrace/core/src/a
+  vm1/execution.rs` goto handling (semantics only, never copy), then the two counters in the credit walk at `src/session_pl
+  ayhead.cpp`. Re-run `python3 tests/fixture_tests.py --runner both` expecting that fixture's single red to go green with no
+  new red, and the duel probe with `--tag head` expecting `first_div` past 27 with `[framecmp g1]` still near 9 %.
