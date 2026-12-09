@@ -144,6 +144,17 @@ prose detail for every rule lives in `docs/AVM1_AVM2.md`, `docs/SWF_TAG_AUDIT.md
 Next Step
 -------------------
 
+  Frame-budget rung now first (the user's i-pong2 finding: running at full speed and showing every frame is the hack,
+  and it causes clock-catch-up lag): NSR converts elapsed seconds to frames and runs all of them, the reference budgets
+  each call at 1..5 frames (`../RuffleTrace/core/src/player.rs:525-536 max_frames_per_tick`, `:570-579` the frame loop,
+  `frames_advanced_total += 1`). Blocking detail: `tests/runtime_tests.cpp:3441` pins that model directly (`s.speed = 2;
+  s.advance(.2); check(s.tick == 12, "Speed control does not affect timeline")`), and a 5-frame cap failed it with the
+  backlog dropped AND with it carried (ctest `1 - runtime (Failed)`, `100% tests passed` after both reverts). Next actio-
+  n: add a fixture + `probe_runner.py --steps 'advance = 0.2 speed=2'` (or the route's speed form) run against the RE-
+  FERENE worker to read its `stage_frame`/`frames_advanced_total` for speed-controlled time, replace that C++ pin with
+  the reference's answer, then land `if (frames > 5) frames = 5;` in `src/session_playhead.cpp` (measured: the sweep
+  fixture's six `tick = 1 dt=0.8` commands move NSR from 144/129 to 30/21 against the reference's 18-23/12-14, and the
+  sweep stays `52 fixtures x 2 engines, 0 failures` because its commands ask one frame each).
   RabbitKiller animation is still open (duel `--tag land`: `first_div=27`, `raw_nsr=604`, `[compare before] shared-diff=30`,
   `[framecmp g1] changed=38,525` = 9.0 %, `[compare mid] shared-diff=99` (improved from 147), and `avm1.clip._level2/3/10
   .frameEntries` nsr=88 against ruffle=4.0). The sweep gate is now fully green (`52 fixtures x 2 engines, 0 failures`,

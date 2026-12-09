@@ -862,6 +862,18 @@ in `post_instantiation`, and while `movie_clip.rs:2765` and `avm1_button.rs:275`
   --runner both` from `52 fixtures x 2 engines, 1 failures` to `0 failures` (`stop-after-placed-child-demo`'s
   `avm1.clip._level3.frameEntries` now answers 2 against the pinned 2) with `ctest -E audio` still 3/3, and on
   rabbitkiller the same dump's `[compare mid]` went 147 to 99 shared differences while `first_div` stays 27.
+  The elapsed-time-to-frames model in `src/session_playhead.cpp` (`fractional += gameSeconds * fps`, run every
+  elapsed frame) is the sim-running-full-speed hack: the reference budgets one call. `../RuffleTrace/core/src/pla
+  yer.rs:525-536 max_frames_per_tick()` clamps to 1..5 with `MAX_FRAMES_PER_TICK = 5` and `:570-579` runs
+  `while frame < max_frames_per_tick && frame_accumulator >= frame_duration`. Measured on stop-after-placed-child-
+  demo.swf over six `tick = 1 dt=0.8` commands, the reference answers `avm1.clip._root.frameEntries` 18-23 and
+  `avm1.clip._level3.frameEntries` 12-14 against NSR's 144 and 129; capping one command at 5 frames moved NSR to
+  30 and 21 but FAILED the pinned assertion `Speed control does not affect timeline` (`tests/runtime_tests.cpp:3441
+  `: `s.speed = 2; s.advance(.2); check(s.tick == 12)`), which is a pin of the elapsed-frames model itself - first
+  with the backlog dropped, then again with the backlog carried (`ctest -E audio` -> `The following tests FAILED:
+  1 - runtime (Failed)` both times, `100% tests passed` after both reverts). So the cap cannot land before that
+  pin is re-derived against the reference worker; the sweep stayed at `52 fixtures x 2 engines, 0 failures` throu-
+  ghout because its commands ask for one frame each, which no cap touches.
   TRIED AND REJECTED next to it: skipping the Stop for a level the same host frame loaded (`loadedAtHostSequence`
   in `case 0x07`, matching the reference's `activation.rs:1298 get_or_create_level` + `load_movie_into_clip` +
   `navigator.spawn_future` and `loader.rs:1794 replace_with_movie`, which leaves the clip at `current_frame` 0 and
