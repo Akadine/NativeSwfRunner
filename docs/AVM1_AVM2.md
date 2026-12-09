@@ -884,6 +884,11 @@ in `post_instantiation`, and while `movie_clip.rs:2765` and `avm1_button.rs:275`
   e is that ordering in `Session::runFrameScript`'s tag scan (`src/session.cpp:3636-3691`, 'DoAction finishes (inc
   luding its Play) before those entries run' must flip for a Stop-terminated pool: a Stop at the end of the host
   pool parks the host playhead before the pool's placed clips get their frame entries).
+  New keeper (RED until fixed): `host-walk-order-level-stop-demo.swf` shows why a loaded level's own stop must not
+  reach the host - NSR's first command already logs `advance frozen paused=1 reason=unsupported clock=0`, so `_roo
+  t.frameEntries` reads 0 against the reference's 7 and `_level3.currentFrame/frameEntries/playing/childCount` are
+  MISSING against 0/4/1/0; pinning the reference's values under the sweep replay (`tests/fixtures/host-walk-order
+  -level-stop-demo.assertions.json`) makes that a regression keeper rather than a rabbitkiller-only symptom.
   TRIED AND REJECTED next to it: skipping the Stop for a level the same host frame loaded (`loadedAtHostSequence`
   in `case 0x07`, matching the reference's `activation.rs:1298 get_or_create_level` + `load_movie_into_clip` +
   `navigator.spawn_future` and `loader.rs:1794 replace_with_movie`, which leaves the clip at `current_frame` 0 and
