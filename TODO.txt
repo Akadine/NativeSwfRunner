@@ -167,6 +167,13 @@ Next Step
   ORM=offscreen ctest --test-dir build-container -E audio` (currently `100% tests passed, 0 tests failed out of 3`), a
   nd `probe_runner.py --file debug-tmp/duel-audit/rabbitkiller/opcode-route6.txt --runner both --tag order` expecting
   `first_div` past 27, `avm1.clip._level2/3/10.frameEntries` near the reference's 4-8 and `[framecmp g1]` at or below 9.0 %.
+  Also inert, reverted: deferring a trailing host-pool Stop behind the queued frame entries (`bool stopAction` in
+  `DeferredFrameScript` plus a drain branch, `src/session_avm1_actions.cpp`) - rabbitkiller's numbers were byte-i
+  dentical (`raw_nsr=604`, levels 88 against 4, `[compare mid]` 99) because at index 27 the queue holds only `push
+  order=1 source=root-goto frame=5` (`debug-tmp/duel-audit/rabbitkiller/nsr-q.worker.log:41`); the `source=place-
+  ment` entries that would have ordered the Stop appear far later (line 1518). The placed sprite whose frame-1 scrip
+  t the reference runs first is bound by `avm1.entry bind`, not queued there, so the ordering hook has to sit in the
+  entry-bind path (`src/session.cpp:3636-3691`) rather than the queue emptiness test.
   Rejected, do not retry as-is: the root-Stop freeze flag `avm1StageStoppedByAction` (levels 3 against 4 at the before
   dump but `_root.currentFrame` 8 against 14 and `_level10.frameEntries` 3 against 83 mid, `[framecmp g1] changed_pct
   =99.7`, 19 sweep failures, ctest `1 - runtime (Failed)`); the inferred stage park (`playing == 0 && clock + 1 >= fra
