@@ -1250,3 +1250,18 @@ the root's Stop.
   stSequence, lastNavigationEntryHostSequence and avm1FrameEntries start at the current host sequence, and
   make the credit walk skip a level replaced in the SAME host sequence. Expect the keeper green, 53 fixture
   s x 2 engines 0 failures, ctest 3/3, and first_div past 27 with rabbitkiller's clocks near 4-8.
+  Rejected variant (measured, reverted): dropping the same-level carry-over in Session::loadAvm1Level (src/ses
+  sion.cpp:1264-1291, no `carriedFrameEntries`) is the wrong direction - it fixed the keeper's `_level3.frameEn
+  tries` (1) but regressed the pinned `level-empty-first-frame-demo` (`avm1.clip._level2.frameEntries` 2 against
+  the reference's 8 and 14, two checks) and `stop-after-placed-child-demo` (`_level3.frameEntries` 1 against 2)
+  to `53 fixtures x 2 engines, 5 failures`. Those two pins prove the reference PRESERVES a same-level re-load'
+  s counter (`replace_with_movie` swaps the Movie inside the existing DisplayObject, so `avm1_frame_entries` be
+  longs to the clip and keeps growing), so rabbitkiller's 4-8 are not a counter reset: its parked levels simply
+  are NOT re-entered, while NSR enters them every host frame (88-90). The next action is therefore to pin the d
+  istinction with a SECOND keeper first, not to change code: make `walk-order-stop-level.swf` a multi-frame le
+  vel (frames=4) whose frame-4 tags carry the Stop (the `NextFrame::Same` park case) and keep the existing one-
+  frame level as the authored-Stop-at-frame-1 case, pin both from the reference, and only then change the park 
+  rule in the credit walk (`src/session_playhead.cpp:836-911`) so a park at the LAST loaded frame stops credi
+  t while a Stop mid-timeline does not - the sweep then discriminates and `level-empty-first-frame-demo` acts 
+  as the guard. Expected after the fix: both keepers green, `54 fixtures x 2 engines, 0 failures`, ctest 3/3, 
+  `first_div` past 27 with rabbitkiller's `_level2/3/10.frameEntries` near the reference's 4-8.
