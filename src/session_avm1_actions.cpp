@@ -49,6 +49,11 @@ void Session::drainDeferredFrameScripts() {
     // child entries from one display-list rebuild, so do not truncate the FIFO.
     while (!avm1DeferredFrameScripts.isEmpty()) {
         const auto entry = avm1DeferredFrameScripts.takeFirst();
+        if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE") && entry.kind == DeferredFrameScript::Kind::Clip)
+            Logger::global().scoped("avm1.queue").debug(
+                "drain order=" + std::to_string(entry.order) +
+                " frame=" + std::to_string(entry.frameIndex + 1) +
+                " key=" + avmString(entry.target->get("__timelineInstanceKey")).toStdString());
         if (entry.kind == DeferredFrameScript::Kind::Level) {
             auto loaded = avm1LoadedLevels.find(entry.levelId);
             if (loaded == avm1LoadedLevels.end() || !loaded->session)
