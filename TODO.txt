@@ -1,3 +1,13 @@
+NEXT STEP (actionable)
+  Implement the pool-suspension rule scoped to level navigation in Session::executeActionRecords
+  (src/session_avm1_actions.cpp, the increment site near line 1952): when the queued head entry is a
+  DeferredFrameScript::Kind::Level, drain it before the next host record runs, so NSR's `offset=0
+  opcode=0x07 target=_root` moves after the `_root.schild` stream (`0x96@0 .. 0x9d@25`). Then re-run
+  `python3 tests/fixture_tests.py --runner both`, `QT_QPA_PLATFORM=offscreen build-container/runtim
+  e-tests tests/fixtures` (expect 2166 assertions passed) plus `ctest --test-dir build-container -E
+  audio` (3/3) and the rabbitkiller duel probe expecting first_div past 27 and level clocks near 4-8.
+
+VERIFIED FOUNDATION (summarized change history)
   Playfield NOT fixed. Loaded-level clock rules landed and pinned (commits be9b28c, d1734e5, 03b00c0,
   958e705 and the new one): whole un-run host-frame credit (Session::advanceFrames plus a per-level
   lastHostSequence), park at the level's own AVM1 Stop with the display list rebuilt at the parked
