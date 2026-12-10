@@ -1771,3 +1771,19 @@ the root's Stop.
   ssion's tick indexes; pin it on `host-extra-stop-after-nav-demo` (`_level3.frameEntries` 2->3, `_level3.playi
   ng` 0->1, `_root.schild.currentFrame` 1->2) and require the sweep to move with 2166 assertions, ctest 3/3 an
   d `first_div` past 27, reverting on any regression.
+  Thirteenth attempt removed the load-frame level script (`drainDeferredFrameScripts` Kind::Level `runFrameScript(0)
+  ` at src/session_avm1_actions.cpp:74). Regressed hard: ctest -E audio 1 failed, runtime-tests 552 assertions vs
+  2166, sweep 14 failures with `host-*` level clocks at 0 and `level-empty-first-frame-demo` clocks off by one, d
+  uel `first_div=15 raw_nsr=51` (debug-tmp/ct-nl.txt, rt-nl.txt, sweep-nl.txt, duel-rk-nl.txt) - reverted. The sa
+  me duel diff corrects the model: the reference emits the `_level3`/`_level2` frame-1 group TWICE, once at lines
+  16-23 (the load frame, so the load-frame run must stay) and again at 40-48, while NSR emits only one group and 
+  * * * its is the frame-2 block (`81 02 00 00 00 06 00`, `debug-tmp/maske-walk.txt` tag #00005). So the missing 
+  records come from the NAVIGATION: `SetTarget _level3` + `GotoFrame 0` + `Play` must run the level session's DE
+  STINATION frame (index 0) through the goto path - which per the Codex round 1 report (`placed-clip-clock.round
+  1.out` rules 3 and 4, `movie_clip.rs:898-950` goto_frame_now applies play()/stop() then run_goto, and the coun
+  ter is NOT incremented by the goto itself) does not add an entry credit. Next rung: make the level navigation r
+  un frame index 0 (the goto's destination) instead of the session's current tick, with no entry credit for that 
+  visit; isolate on `host-extra-stop-after-nav-demo` (`_level3.frameEntries` 2->3 from the LOAD credit plus two 
+  regular visits, `_level3.playing` 0->1 by the trailing `Play`) and `host-regeturl-level-demo`, keep `level-em
+  pty-first-frame-demo` and `stop-after-placed-child-demo` green, and gate on sweep <=5, 2166 assertions, ctest
+  3/3 and `first_div` past 27 with raw_nsr moving towards 65.
