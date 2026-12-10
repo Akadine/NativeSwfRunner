@@ -1600,3 +1600,9 @@ the root's Stop.
   ent entry drain at the refresh tail (src/session.cpp:4020) instead of deferring to the goto bind; verify the sweep
   stays at 6 failures, runtime-tests 2166, ctest 3/3 and the duel shows the `_root.schild` stream before the frame-
   7 Stop with `avm1.clip._level2.frameEntries` near 4-8.
+  Next action (from measured scalars): NSR drops a clip-masked placement inside DefineSprite 108 (`_root.schild`): `a
+  vm1.clip._root.schild.childCount` 6 vs 7, `childAt5` 58 vs 57, nested `instance2.instance3.childCount` 0 vs 1 at h
+  ost frame 5; the placement is sprite tag #7 payload `46 31 00 39 00 00 33 00` (char 57 at depth 0x31, flags 0x46 =
+  HasClipMask+HasMatrix+Rationals, clipDepth value 0). Gate `clipDepthFlag` on a nonzero clipDepth value in the read
+  er (src/swf_tag_reader.cpp:607-613, src/swf_demote.cpp:224-233) after checking `tests/fixtures/host-clip-depth-fla
+  g-demo.swf` tag bytes, then re-measure sweep/runtime-tests/ctest/duel; revert if any gate regresses.

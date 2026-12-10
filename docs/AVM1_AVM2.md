@@ -1366,3 +1366,24 @@ inert because that entry’s `hasPlacementBirth`/`placementOwner` fields and the
 ` guard did not match at the refresh tail (`src/session.cpp:4020`). Next action: print the queue state at tha
 il (env `NSR_TRACE_AVM1_ENTRY_QUEUE`) and make the fresh-placement entry drain there, then re-measure the duel
 expecting no `_root` Stop before the `_root.schild` stream and level clocks near the reference’s 4-8.
+
+### rabbitkiller’s missing child is a clip-masked placement inside the sprite timeline
+
+Scalar comparison at host frame 5 (`debug-tmp/duel-audit/rabbitkiller/duel-cp.probe.txt`) shows the clocks of the
+sprite itself agree (`avm1.clip._root.schild.playing` 1/1, `currentFrame` 1/1) but its display list does not:
+`avm1.clip._root.schild.childCount` answers 6 where the reference answers 7, `childAt5` answers 58 where the refe
+rence answers 57, and the nested `avm1.clip._root.schild.instance2.instance3.childCount` answers 0 where the refe
+rence answers 1. `avm1.clip._root.schild.frameEntries` is missing from NSR's surface while the reference answers
+1. The instance key in the queue log is `root/2:108:6:schild`, so the clip is DefineSprite 108, whose frame 0 pl
+acements (`debug-tmp/duel-audit/rabbitkiller/tags-walk.txt`) are depth/char pairs `01/38`, `02/39`, `03/48`, `0c/49
+`, `0d/56`, `31/57`, `32/58`: char 57 sits at depth 0x31 = tag #7 with payload `46 31 00 39 00 00 33 00`, flags 0x
+46 = HasClipMask + HasMatrix + Rationals. So NSR drops the clip-flagged placement from the display list while t
+he reference counts it. The rule in this checkout treats the flag bit alone (`docs/SWF_TAG_AUDIT.md` cites `sr
+c/swf_tag_reader.cpp:607-613` and `src/swf_demote.cpp:224-233`, pinned by `tests/host-clip-depth-flag-demo` and `
+d209078` in `tests/avm1_vm.cpp`), so the discriminator to verify next is the clipDepth VALUE: this tag carries a c
+lipDepth of 0 after the matrix, i.e. it masks nothing, which is consistent with the reference keeping the place
+ment while `host-clip-depth-flag-demo` keeps an excluded placement only because its value is nonzero. Verify by
+reading both fixtures' tag bytes and gating `clipDepthFlag` on `clipDepth != 0` in the reader, then re-measure t
+he sweep (`6 failures` at this baseline), `runtime-tests tests/fixtures` (`2166 assertions passed`), `ctest -E au
+dio` (3/3) and the duel (expect `_root.schild.childCount` 7, `childAt5` 57, the `_root.schild` stream before the 
+authored frame-7 Stop at root tag #245, and `first_div` past 27).
