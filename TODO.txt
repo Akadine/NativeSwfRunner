@@ -1802,3 +1802,12 @@ the root's Stop.
   5 with 0 CRASH, runtime-tests 2166 assertions, ctest -E audio 3/3, and the rabbitkiller duel must pass first_div 
   27 with raw_nsr moving from 61 towards 65 (debug-tmp/duel-audit/rabbitkiller/nsr-r7-t1.normalized.log vs ruffle-
   r7-t1.normalized.log). Revert on any regression.
+  Fourteenth attempt made a navigated level credit its entry and re-run its destination frame (`if (navigatedThisVisit && !paused) runFrame
+  Script(tick, credit>0)` else advanceFrames, src/session_playhead.cpp:917). Inert: ctest -E audio 100% (3/3), runtime-tests 2166 assertio
+  ns, sweep 5 failures with the identical set, duel `first_div=27 raw_nsr=61 norm_nsr=44` and a byte-identical stream diff - NSR still run
+  s `81/06` for `_level3`/`_level2` at normalized lines 41-44 where the reference runs the `8a/96/96/1d` group at 40-48 (debug-tmp/duel-a
+  udit/rabbitkiller/nsr-pin-t1.normalized.log vs ruffle-pin-t1.normalized.log). Reverted: the branch either never fires (the host's navig
+  ation is recorded on a different simulationFrameSequence than the credit visit) or reproduces the same block. Next, stop guessing: replay 
+  the rabbitkiller duel with the level-navigation trace on the nsr side (probe [env] NSR_TRACE_TIMELINE=1) and read the `level navigation
+  _level3 from=.. to=.. play=..` lines plus the level session's tick per host visit in debug-tmp/duel-audit/rabbitkiller/nsr-*.worker.log,
+  then decide the one edit that keeps the level's tick at the navigation destination.
