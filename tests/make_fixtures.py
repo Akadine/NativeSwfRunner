@@ -4929,6 +4929,32 @@ reget_host_root = (tag(9, bytes([17, 41, 63])) + tag(32, square(250, 30, 30)) +
                   doAction(walk_host_actions) + doAction(walk_host_actions) + tag(1))
 (out/'host-regeturl-level-demo.swf').write_bytes(
     swf(movie(reget_host_root, frames=5), version=4))
+# Gate for NSR's EXTRA Stop at trace index 27: the host's DoAction block navigates a loaded level (`getU
+# RL ... _level3` + `SetTarget _level3` + `GotoFrame 0` + `Play`) and then keeps acting IN THE SAME bloc
+# k, `SetTarget _root.schild` + `GotoFrame 2` + `Play`. The reference runs that continuation (its opcode
+# stream there is a call on `_root.schild`, `duel-levpath.probe.txt` index 27 onward) while NSR inserts 
+# an extra `offset=0 opcode=0x07 target=_root` and stops the stage, which is what holds `first_div` at 
+# 27 and drives every level clock to 88-90. The pins come from the reference's own sweep replay, so a g
+# reen sweep means the stage keeps playing and its named child reaches `avm1.clip._root.schild.currentF
+# rame` 2 while NSR leaves it at 1.
+nav_continues_sprite = tag(39, u16(91) + u16(3) +
+                           swf_builder.addPlaceObject2(1, 92) + tag(1) +
+                           swf_builder.addPlaceObject2(1, 92) + tag(1) +
+                           swf_builder.addPlaceObject2(1, 92) + tag(1) + tag(0))
+nav_level_root = (tag(9, bytes([19, 29, 39])) + tag(32, square(red=190, shape_id=93)) + tag(1))
+(out/'level-nav-continues.swf').write_bytes(
+    swf(movie(nav_level_root, frames=2), version=4))
+nav_host_actions = (avm1_long_action(0x83, b'level-nav-continues.swf\x00_level3\x00') +
+                    avm1_long_action(0x8b, b'_level3\x00') + avm1_long_action(0x81, u16(0)) +
+                    bytes([0x06, 0]) +
+                    avm1_long_action(0x8b, b'_root.schild\x00') + avm1_long_action(0x81, u16(2)) +
+                    bytes([0x06, 0]))
+nav_host_root = (tag(9, bytes([15, 39, 57])) + tag(32, square(red=150, shape_id=92)) +
+                 nav_continues_sprite +
+                 swf_builder.addPlaceObject2(1, 91, x=2000, y=0, name="schild") +
+                 doAction(nav_host_actions) + tag(1) + tag(1) + tag(1))
+(out/'host-extra-stop-after-nav-demo.swf').write_bytes(
+    swf(movie(nav_host_root, frames=4), version=4))
 # A loaded level is a movie clip in the host's clip_exec_list, and a movie clip's playhead
 # STOPS at its authored last frame rather than wrapping like the stage's looping player
 # (`docs/swf-spec-19.txt:1157-1163` `Play frame: ... stays on the last frame`; the reference
