@@ -1513,3 +1513,14 @@ the root's Stop.
   ssion::executeActionRecords when a child activation is queued, so the child's stream completes before the host'
   s next record; that is what should move NSR's `offset=0 opcode=0x07 target=_root` after the `0x96..0x9d` run
   on _root.schild and take first_div past 27.
+  Reverted (inert): the Kind::Level pool drain at the record increment in Session::executeActionRecords; the s
+  weep stayed `44 fixtures x 2 engines, 8 failures` and the duel stayed first_div=27. New finding from the re
+  cord level (SWFWalker listing `debug-tmp/rabbit-walk.txt`): the title's Stop records are their own DoAction
+  tags (`07 00`, root tags #245 and #263, sprite tags in 27/29/34/35/48/56/140/204/206/208/220), the host go
+  to blocks are `81 02 ...` short-form GotoFrame plus `06 00` Play (root tags #44/#46/#49), and `vm_instructio
+  n.h:378-381` lowers `0x04`-`0x07` to `VmOpcode::TimelineOperation`, so a game title's Stop runs at
+  `src/session_avm1_actions.cpp:2017`, not the records-level `:1610` the fixtures use. Next action: apply the
+  authored-Stop halt at `:2017` (the host's own Stop halts the host advance, `../RuffleTrace core/src displa
+  y_object/movie_clip.rs:3375-3416` sets `playing` false) and stop `src/session.cpp:875` from rewriting a
+  host `PauseReason::Game` to `Runner` when the pause came from that Stop; then re-measure the sweep, runtim
+  e-tests, ctest and the duel (expect the level clocks near 4-8 and first_div past 27).

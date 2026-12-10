@@ -1196,3 +1196,17 @@ l. To move first_div the pool must be suspended when a child activation is queue
 nishes before the host's next record runs (the reference has `opcode=0x96 target=_root.schild` through `0x9
 d` before `opcode=0x07 target=_root`, `debug-tmp/duel-audit/rabbitkiller/ruffle-unpinned-t1.normalized.log` 
 lines 11-19 against `nsr-unpinned-t1.normalized.log` lines 11-19).
+
+### The live Stop branch on a game title is not the one the fixtures exercise
+
+rabbitkiller's Stop records are their own single-record DoAction tags: `debug-tmp/rabbit-walk.txt` (SWFWalker
+listing of the title) shows root `tag #00245 ... code=12 name=DoAction length=2 payload 07 00` and `tag #0026
+3`, plus sprite-level ones (`sprite:35 tag #00425`, `sprite:48 tag #00001`, `sprite:56 tag #00001`, ...), whil
+e the level-hopping host blocks are `81 02 00 04 00 | 06 00` (root `tag #00044`, length 13), `81 02 00 02 00 |
+ 06 00` (root `tag #00046`, length 7) and `06 00` (root `tag #00049`) - a GotoFrame short form, a Play, and a
+separate Stop tag, on consecutive frames. `src/vm_instruction.h:378-381` lowers raw `0x04`, `0x05`, `0x06` an
+d `0x07` all to `VmOpcode::TimelineOperation`, so a compiled program's Stop is handled by the inner switch at
+`src/session_avm1_actions.cpp:2017 case 0x07`, while the records-level handler at `:1610` is what the fixture
+movies exercise. That is why the deferred-Stop edit at `:1610` left the rabbitkiller duel byte-identical; the
+halt rules belong at `:2017`, and `src/session.cpp:875` is where a `PauseReason::Game` gets rewritten to `Run
+ner`/`Unsupported` once the tick budget is exhausted, which is the sticky-halt question for the host.
