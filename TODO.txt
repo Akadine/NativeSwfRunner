@@ -1339,3 +1339,16 @@ the root's Stop.
   docs/AVM1_AVM2.md now carries the loaded-level entry-counter rule, the re-`getURL` gate pins, the level-
   activation Stop scoping, and the three rejected variants (credit skip, nav playerFrameEntry=false, S
   top-target narrowing).
+  New decisive evidence (no code change): NSR's own opcode trace now reads `offset=26 opcode=0x96 stack=2 ta
+  rget=_root root=1` then `offset=0 opcode=0x96 stack=0 target=_root.timer root=0` (`debug-tmp/duel-audit/rab
+  bitkiller/nsr-final.worker.log`), while the reference's Stop at that point targets `_level3.timer`. So the
+  level's placed tree is bound under the STAGE (`_root.timer`) in NSR instead of under the loaded level, an
+  d the level's own actions then resolve their default target to the stage. Next action: when a `getURL` lo
+  ad replaces `_levelN`, re-bind the replaced tree's instance paths under `_levelN` (the level's own `avm1R
+  oot` is the base clip for that file's pools, `../RuffleTrace core/src/avm1/activation.rs:305-336` and doc
+  s/swf-spec-19.txt's `_root`/level semantics at :1797-1805), i.e. the level session's instance naming pat
+  h must start at `_levelN` not `_root` (instance-name binding in `src/session.cpp`, the `_id`/`__name` pa
+  th in `src/session_avm1_actions.cpp` `SetVariable`/`PlaceObject2` naming near :700-1160). Expected: NSR
+  records `opcode=0x96 target=_level3.timer` before its Stop, `first_div` moves past 27, rabbitkiller's le
+  vel clocks move toward 4-8, the sweep stays at `54 fixtures x 2 engines, 4 failures` (the two gates only),
+  ctest -E audio 3/3.
