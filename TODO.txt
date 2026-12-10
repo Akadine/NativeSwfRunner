@@ -1296,3 +1296,16 @@ the root's Stop.
   irst_div` past 27, the sweep unchanged at `53 fixtures x 2 engines, 3 failures` (keeper-only) and ctest 3/3.
   Also dropped: the non-discriminating `host-walk-park-level-stop-demo` pair (both engines re-replaced the le
   vel every frame, `_level3.frameEntries` 107/90), removed from `tests/make_fixtures.py`.
+  Reference ground truth (rabbitkiller, `debug-tmp/duel-audit/rabbitkiller/ruffle-rl-state.c3..c12.json` from
+  the new `rl-clocks.txt` route, one `tick = 1 dt=0.04` command per dump): `_level2.frameEntries` 0,1,2,3,4 the
+  n FROZEN at 4 for commands 7-12, with `_level2.currentFrame` 1 throughout (authored `GotoFrame 0` + `Play` r
+  e-arms the clock, the level's own Stop ends its entries). So a level stopped by its own authored Stop takes 
+  no further player-frame credit AND its entry counter must stop growing. Rejected (measured, reverted): the 
+  credit-walk rule `(paused && Game) ? 0 : (...)` at `src/session_playhead.cpp:856-861` blew rabbitkiller's 
+  frame compare (`[framecmp g1] changed=282,290` of 428,000 = 66.0 % against 9.0 %) and `level-empty-first-f
+  rame-demo`'s clock (1 against 2, sweep 6 failures) - skipping credit also skipped the level's display-list 
+  rebuild, so the parked levels drew nothing. Next action: keep the credit (and the rebuild) but stop the EN
+  TRY COUNTER from growing for a Game-paused level, i.e. advance the level's tick without incrementing `avm1F
+  rameEntries` (`Session::advanceFrames` in `src/session_playhead.cpp:891`, counter in `src/session.cpp:runF
+  rameScript`), and keep the clock restamp; expect rabbitkiller `_level2/3/10.frameEntries` at 4-8, `_level2.
+  currentFrame` 1, `[framecmp g1]` at or below 9.0 %, sweep back to `3 failures` (keeper-only), ctest 3/3.
