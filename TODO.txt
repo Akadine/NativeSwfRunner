@@ -1417,3 +1417,26 @@ the root's Stop.
   drains at the END of the sequence (`:142-146`), so check whether a resolved level seek is meant to en
   d the current record sequence there (`RuffleTrace core/src/avm1/activation.rs:1496 Ok(FrameControl::C
   ontinue` says it must not) rather than letting the pool continue to `0x06`.
+  Measured and reverted: letting a Game-paused loaded level accrue its visit (`src/session.cpp:4367`, a `le
+  velStream` test on `__timelineTargetPath`) left the sweep at `55 fixtures x 2 engines, 7 failures` with the 
+  gate unchanged, so that guard is not what is missing. The exact per-command diff for `host-extra-stop-aft
+  er-nav-demo.swf` is now pinned from the two dumps (`debug-tmp/extra-stop-audit/ruffle-e4-state.c1..c4.json`
+   for the reference, `debug-tmp/extra-nav-audit3/nsr-n3-state.c1..c4.json` for NSR): `avm1.clip._level3.pl
+  aying` 1,0,1,1 vs 1,0,1,0 (they agree at c1..c3, only the last pass differs); `avm1.clip._level3.currentFra
+  me` 1,1,0,1 vs 0,1,0,1; `avm1.clip._level3.frameEntries` 1,2,2,3 vs 1,1,2,2; `avm1.clip._root.frameEntries`
+   2,3,4,5 vs 1,2,3,4; `avm1.clip._root.currentFrame` 2,3,1,2 in both; `avm1.clip._root.schild#1.currentFram
+  e` 2,3,1,2 in both. The opcode trace also needs correcting in the record: NSR runs `0x83`, `0x8b`, `0x81 ta
+  rget=_level3`, `0x6` Play per host pass and then STOPS at the `0x07` Stop (`grep -c 'opcode=0x7 '` is 0 in 
+  `debug-tmp/extra-nav-audit3/nsr-n3.worker.log` while `opcode=0x6 ` is 2) - my earlier grep for `opcode=0x0
+  6` was a false negative because the logger prints `QString::number(opcode,16)` without a leading zero (`sr
+  c/session_avm1_actions.cpp:1230`). So the one real divergence left is that NSR's `case 0x07` (`src/sessio
+  n_avm1_actions.cpp:1604-1625`, which pauses the owner and clears `selectedTarget->playing`) ends the host's
+  record sequence, where `RuffleTrace core/src/avm1/activation.rs:2131-2142 action_stop` returns `FrameCont
+  rol::Continue` and this checkout's `FrameControl` has only Continue and Return (`activation.rs:48-52`, ac
+  tion loop `activation.rs:513-523`): after the Stop the reference still runs `SetTarget _root.schild`, goto 
+  and Play, which is where `avm1.clip._level3.frameEntries` gains its c2 and c4 entries and `_root.frameEn
+  tries` reaches 5. Next action: let the Stop record CONTINUE the record sequence in NSR (make the playhea
+  d's `VmExecutionResult` for 0x07 behave like the loop's `Executed`/`ControlFlow` cases at `src/sessio
+  n_avm1_actions.cpp:1944-1962` while keeping the pause and the `playing` clear), then re-run the sweep expec
+  ting `host-extra-stop-after-nav-demo.swf` green, `55 fixtures x 2 engines, 4 failures`, ctest -E audio 3/3,
+  and the rabbitkiller duel probe.
