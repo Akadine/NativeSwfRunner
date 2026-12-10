@@ -1144,3 +1144,20 @@ remove-entry-demo`, `avm1-equivalent-frame-goto-demo`, ...), so the authored-num
 iform across goto sites and the fix belongs in the per-site conversion (or in `timelineGotoBindEquivalen
 t`, `src/session_avm1_actions.cpp:699`) rather than in this call. `src/session_avm1_actions.cpp` is bac
 k at HEAD, build 0 errors, sweep 8 failures, ctest 3/3.
+
+### Pin provenance for the child-goto fixtures (not reference-pinned)
+
+The twelve fixtures whose child clocks the goto change moved (`avm1-seek-fresh-placement-entry-lose-de
+mo`, `avm1-set-target-child-goto-frame-demo`, `avm1-set-target-place-order-demo`, `avm1-seek-replacem
+ent-after-remove-entry-demo`, `avm1-equivalent-frame-goto-demo`, ...) are pinned in `tests/emit_asser
+tions.py:134-170` with keys like `avm1.clip._root.seek.currentFrame` 3, and that table's header says t
+he values were extracted from `runtime_tests.cpp` batch-1 pins, not measured. They are not reference p
+ins, and the reference cannot even answer those keys: the fixture places the child with `tag(26, 0x26 
++ u16(1) + u16(96) + matrix(0,0) + b'seek\0')` (`make_fixtures.py:2068-2074`, character id 96), yet the
+ reference worker's dump for the same movie (`debug-tmp/child-conv/ruffle-set-target-child-goto-frame-
+d-state.c1.json`) contains exactly one `currentFrame` key (`avm1.clip._root.currentFrame`) and rows `@1
+`, `@2` with `characterId` 1 and 2 (`grep -o '"avm1[.]clip[.][^"]*characterId"'`), with no `characterId
+ 96` row and no `seek` row. So the child clocks for these fixtures must be compared through the `[avm1
+.step]` opcode trace (the channel `probe_runner.py` already diffs) or by a debug key the reference exp
+oses, not through the harness alias. `grep -c 'seek.currentFrame' tests/runtime_tests.cpp` is also 0, s
+o the key is not in the C++ pins either.
