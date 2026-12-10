@@ -1397,3 +1397,23 @@ the root's Stop.
   i-frame clip at its last frame (`NextFrame::First` then `run_goto(context, 1, true)`), only `NextFrame::Sa
   me` stops it - that is what keeps `avm1.clip._level3.playing` 1 and `_level3.frameEntries` 3 in `host-exp
   ra-stop-after-nav-demo.swf` (reference per-command values are the pins in `tests/emit_assertions.py`).
+  Fixture made well-formed and pinned bytes verified (`72b6f58`): the host header now declares 3 frames and t
+  he level declares 1 frame, matching their tag streams (no `[WARN] ... frame count ... header declares` fro
+  m either SWF), and the reference's answers are unchanged (`debug-tmp/extra-stop-audit/ruffle-e4-state.c4.js
+  on`: `_root.currentFrame` 2, `_root.frameEntries` 5, `_root.playing` 1, `_root.schild.currentFrame` 2, `_ro
+  ot.schild.playing` 1, `_level3.currentFrame` 1, `_level3.frameEntries` 3, `_level3.playing` 1), so the pi
+  ns already in `tests/emit_assertions.py` are right. The DoAction bytes (`debug-tmp hexdump`, 213-byte fi
+  le) decode to `83 20 00 "level-nav-continues.swf\0" "_level3\0"`, `8b 08 00 "_level3\0"`, `81 02 00 00 00`, 
+  `06 00` Play, `07 00` Stop, `8b 0d 00 "_root.schild\0"`, `81 02 00 02 00`, `06 00` Play, then three `40 00`
+  list terminators, while NSR's trace runs only the first three per host pass (`0x83`, `0x8b`, `0x81 ta
+  rget=_level3 root=0`; `grep -c 'opcode=0x07'` and `0x06` are 0 in `debug-tmp/extra-nav-audit3/nsr-n3.wor
+  ker.log`), and NSR answers `_level3.playing` 1,0,1,0 / `_level3.frameEntries` 1,1,2,2 / `_root.frameEn
+  tries` 1,2,3,4 against the reference's 1 / 3 / 5. Gates: sweep `55 fixtures x 2 engines, 7 failures`, ct
+  est -E audio 3/3, build 0 errors. Next action: follow where those later records stop executing - the rec
+  ord lowering of 0x81 into `VmOpcode::NavigationOperation` (`src/vm_instruction.h`, the only pop-and-appl
+  y helpers there are `:1119 executeVmNavigationOperand` for 0x20/0x9f and `:1132 executeVmOfflineRequest`
+  for 0x9a) and the `case VmOpcode::NavigationOperation` switch in `src/session_avm1_actions.cpp:1435-1
+  600`: the level branch queues a deferred frame script (`:485 avm1DeferredFrameScripts.push_back`) and 
+  drains at the END of the sequence (`:142-146`), so check whether a resolved level seek is meant to en
+  d the current record sequence there (`RuffleTrace core/src/avm1/activation.rs:1496 Ok(FrameControl::C
+  ontinue` says it must not) rather than letting the pool continue to `0x06`.
