@@ -1487,3 +1487,13 @@ the root's Stop.
   sed`, and the gate's alias row moved the wrong way (`avm1.clip._root.schild.currentFrame` 3 vs the expecte
   d 2), so it was reverted. Note `runtime-tests` with no arguments exits 2 and prints `0 assertions passed`; 
   that is the normal no-argument exit, not a failure.
+  Next action (finding, not yet implemented): the rabbitkiller divergence at first_div=27 is an ordering swap, 
+  not a decode. `debug-tmp/duel-audit/rabbitkiller/nsr-unpinned-t1.normalized.log` puts `offset=0 opcode=0x07 t
+  arget=_root` immediately before the child stream `0x96@0 0x34@8 0x96@9 0x1c@21 0x0b@22 0x0f@23 0x12@24 0x9d@
+  25`, while `ruffle-unpinned-t1.normalized.log` puts the same eight records first and the Stop after them, sa
+  me target and stack depth. `RuffleTrace core/src/avm1/activation.rs:2131-2142 action_stop` stops `self.target
+  _clip()` and returns `FrameControl::Continue`, so the pool is never truncated; the queued child activation has
+  to finish before the following record runs. Implement `case 0x07` as a pending flag applied after the qua
+  eued entries drain, then re-run the sweep (expect the three host-* gates closer) and `probe_runner.py --file de
+  bug-tmp/duel-audit/rabbitkiller/opcode-route6.txt --runner both --keep-going --game 'SWF GAMES/RabbitKiller/rab
+  bitkiller.swf' --dir debug-tmp/duel-audit/rabbitkiller --tag <tag>` expecting first_div past 27.

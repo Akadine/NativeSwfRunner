@@ -1167,3 +1167,17 @@ d-state.c1.json`) contains exactly one `currentFrame` key (`avm1.clip._root.curr
 .step]` opcode trace (the channel `probe_runner.py` already diffs) or by a debug key the reference exp
 oses, not through the harness alias. `grep -c 'seek.currentFrame' tests/runtime_tests.cpp` is also 0, s
 o the key is not in the C++ pins either.
+
+### The divergence at rabbitkiller index 27 is a record ORDER, not a decode
+
+The two normalized traces (`debug-tmp/duel-audit/rabbitkiller/nsr-unpinned-t1.normalized.log` 403 lines
+and `ruffle-unpinned-t1.normalized.log` 68 lines, compared from line 18) agree on every event but pla
+ce one differently: NSR emits `offset=0 opcode=0x07 target=_root` first and then the child's stream (`0
+x96 @0`, `0x34 @8`, `0x96 @9`, `0x1c @21`, `0x0b @22`, `0x0f @23`, `0x12 @24`, `0x9d @25`), while the r
+eference emits that same child stream first and the Stop after it. The Stop's target is `_root` in both
+(`stack=0`), so this is not the Stop-target rule (`RuffleTrace core/src/avm1/activation.rs:2131-2142 ac
+tion_stop` calls `clip.stop(self.context)` on `self.target_clip()` and returns `FrameControl::Continue`
+at `:2141`, so the record never truncates the pool); it is that the queued child activation must run to
+completion before the record after it is executed. The next change is therefore to defer the Stop: keep 
+a per-session pending flag set by `case 0x07`, and apply it when the queued child/level entries finish r
+ather than at the record itself.
