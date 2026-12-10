@@ -632,6 +632,36 @@ This is an observed wire-format nuance where the brief Adobe field description
 does not fully specify ordering within the 64-bit field; keep this exception
 local to AVM1 `DOUBLE`, not all SWF or ABC 64-bit values.
 
+### Loaded-level entry accounting and Stop scoping (RabbitKiller shape)
+
+A loaded level accrues an AVM1 frame entry only while its clip plays (`Session::runFrameScript` counts
+inside the `playing` test, mirroring `run_frame_avm1` at `../RuffleTrace/core/src/display_object/movie_
+clip.rs:453-472`; the counter is owned by the clip's data at `:207-212`, `:236-250`). A host that re-`get
+URL`s the same level file and re-navigates it with `SetTarget _levelN` + `GotoFrame 0` + `Play` every fr
+ame does not re-enter or re-credit that level: `host-regeturl-level-demo.swf` (five host frames, the acti
+on trio on each; generator in `tests/make_fixtures.py`, pinned in `tests/fixtures/host-regeturl-level-de
+mo.assertions.json` from the reference's own sweep replay, never from NSR) answers `_root.currentFrame` 1,
+ `_root.frameEntries` 2, `_root.playing` 0, `_level3.currentFrame` 1, `_level3.frameEntries` 1, `_level3.p
+laying` 0, `_level3.childCount` 0. RabbitKiller shows the same shape as `avm1.clip._level2/3/10.frameEnt
+ries` 4-8 while its clock is re-armed each host frame.
+
+An untargeted `Stop` (0x07) in a level's own action stream stops that level, not the stage: the action a
+ctivation's `target_clip` starts at the pool's base clip (`../RuffleTrace core/src/avm1/activation.rs:305-
+336`) and `action_stop` stops that clip (`:2131-2142`, read by `target_clip`/`target_clip_or_root` at `:30
+91-3101`); a `SetTarget _levelN` moves that default to the level's clip (`docs/swf-spec-19.txt:1761-1766`).
+Accordingly a `GotoFrame`/`Play` whose current target names a loaded level runs the destination frame in t
+hat level's activation (`Session::isLoadedLevelTargetPath`), so its Stop lands on `_level3.timer` (referen
+ce `offset=98`) rather than stopping the stage (`offset=0 target=_root`, NSR's trace at `first_div=27`).
+
+Rejected variants (measured, reverted): skipping a Game-paused level's player-frame CREDIT (`src/sessio
+n_playhead.cpp:856-861`) wrecked the render - rabbitkiller's `[framecmp g1] changed=282,290` of 428,000 p
+ixels (66.0 %) against 9.0 % - and also froze `level-empty-first-frame-demo`'s clock at 1 against 2; runn
+ing the level navigation entry with `playerFrameEntry=false` (`src/session_avm1_actions.cpp:62`) matched r
+abbitkiller's early counters (0,2,4) but broke nine pinned fixtures whose navigation IS an entry (`host-w
+alk-order-level-stop-demo` 0 against 1, `stop-after-placed-child-demo` 0 against 2, `level-empty-first-f
+rame-demo` 1/4/7 against 2/8/14 and 2/22/46 against 3/23/47, sweep 10 failures); narrowing `case 0x07` so
+a level entered during the current host sequence owns an untargeted Stop (`src/session_avm1_actions.cpp:1
+604-1626`) was inert (the per-command counters unchanged at 1,3,5,6,8,10 against 0,2,4,4,4,4).
 ## AVM2 and ABC bytecode
 
 AVM2 is the ActionScript 3 virtual machine. `DoABC` / `DoABCDefine` tags carry ABC data. In each method body, bytecode is a sequence of one-byte opcodes and opcode-specific operands. ABC variable-length integers are little-endian base-128 groups: each byte contributes seven low bits; its high bit says another byte follows. Standard `u30` uses one to five bytes and may not set bits above bit 30. `s32` is signed variable-length; branch offsets are different: they are fixed-width, little-endian signed `s24` values.

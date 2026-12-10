@@ -1336,3 +1336,6 @@ the root's Stop.
   edited for the host frames it already ran, `src/session.cpp:4351-4363` guard plus the parked-root credit p
   ath in `src/session_playhead.cpp`), then re-check that this gate's `_root.frameEntries` reaches 2 and the
   keeper stays at its 3 checks while rabbitkiller's level clocks move toward 4-8.
+  docs/AVM1_AVM2.md now carries the loaded-level entry-counter rule, the re-`getURL` gate pins, the level-
+  activation Stop scoping, and the three rejected variants (credit skip, nav playerFrameEntry=false, S
+  top-target narrowing).
