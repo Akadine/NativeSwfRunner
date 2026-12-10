@@ -1382,3 +1382,18 @@ the root's Stop.
   tFrame` to 1 every command and keeps the stage's counter at 5 after four), and clear the alternating `_l
   evel3.playing` (the flag is written from the level session's paused state in the credit walk, not by any 
   0x07 in this fixture's stream, `grep -n 'playing", false' src/*.cpp` gives only :1616 and :1618).
+  Pin provenance checked against the reference and the change reverted: passing play=true to the navigations in
+  `case 0x81` (VM helper near :1455-1460 and the decoder switch near :2744) moved the sweep to `55 fixtures x 2
+  engines, 10 failures`, and the three new failures are `avm1-child-goto-frame-demo` (`avm1.clip._root.insta
+  nce1#1.playing` truthiness got 1 want False), `avm1-equivalent-frame-goto-demo` (`avm1.clip._root.p.playi
+  ng` got 1 want False) and `avm1-seek-fresh-placement-next-frame-entry-lose-demo` (`avm1.clip._root.m.c.pla
+  ying` got 1 want False). Those want-False values are the REFERENCE's own answers, re-probed directly: `de
+  bug-tmp/pin-check/ruffle-*-state.c1.json` all read `0.0` for the pinned key, and the fixtures emit `avm1_
+  long_action(0x81, ...)` (`tests/make_fixtures.py:2039`, `:3688`, `:3693`, `:3697`). So 0x81 is the long imm
+  ediate variant of ActionGotoFrame, NOT a play flag (`docs/swf-spec-19.txt:1784-1791` keeps playback on the
+  separate `Play` 0x06 record), NSR's play=false is right, and the fix is out of the tree: sweep back to `55
+  fixtures x 2 engines, 7 failures`, ctest -E audio 3/3, build 0 errors. Next action stays the last-frame r
+  ule for loaded levels: `RuffleTrace/core/src/display_object/movie_clip.rs:1377-1406` wraps a playing mult
+  i-frame clip at its last frame (`NextFrame::First` then `run_goto(context, 1, true)`), only `NextFrame::Sa
+  me` stops it - that is what keeps `avm1.clip._level3.playing` 1 and `_level3.frameEntries` 3 in `host-exp
+  ra-stop-after-nav-demo.swf` (reference per-command values are the pins in `tests/emit_assertions.py`).
