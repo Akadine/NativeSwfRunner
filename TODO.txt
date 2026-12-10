@@ -1322,3 +1322,17 @@ the root's Stop.
   make the level's own Stop (or the `replace_with_movie` reset, `../RuffleTrace core/src/loader.rs:1784-1
   795` + `movie_clip.rs:364-404`) clear the LEVEL clip's `playing` on that target path. Only after the c
   ounter and the flag match should the duel probe be expected to move `first_div` past 27.
+  New gate pinned from the reference only (`host-regeturl-level-demo.swf`, generator in tests/make_fixtures.py,
+  committed at d374e04; the assertions JSON is a local artefact like every other tests/fixtures/*.assertion
+  s.json, which .gitignore line 19 keeps out of git): the host re-`getURL`s the same level and re-navigates
+  it on all five of its frames, and the reference's sweep replay answers `_root.currentFrame` 1, `_root.fra
+  meEntries` 2, `_root.playing` 0, `_level3.currentFrame` 1, `_level3.frameEntries` 1, `_level3.playing` 0,
+  `_level3.childCount` 0 - the level is entered ONCE and the repeated re-`getURL` + `GotoFrame 0` + `Play` n
+  ever re-enters or credits it, which is rabbitkiller's 4-8 shape. Sweep now reads `54 fixtures x 2 engines,
+  4 failures` (the keeper's 3 plus this gate's single check), ctest -E audio 3/3, build 0 errors. NSR matche
+  s every level check on this gate and misses only `_root.frameEntries` 0 against 2, so the stage itself und
+  er-counts once the stage goes Game-paused in the same frame the level is loaded and navigated. Next actio
+  n: count the stage's own first visit before the level's Stop can pause it (the stage's entries must be cr
+  edited for the host frames it already ran, `src/session.cpp:4351-4363` guard plus the parked-root credit p
+  ath in `src/session_playhead.cpp`), then re-check that this gate's `_root.frameEntries` reaches 2 and the
+  keeper stays at its 3 checks while rabbitkiller's level clocks move toward 4-8.
