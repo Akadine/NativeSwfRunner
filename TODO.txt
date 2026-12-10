@@ -1367,3 +1367,18 @@ the root's Stop.
   el branches near :1454-1600), and the stage's missing entry is the host frame whose credit was swallowed b
   y that same navigation; expect `_level3.playing` 1, `_level3.frameEntries` 3, `_root.frameEntries` 5 and o
   nly the keeper's 3 checks left red, then re-run the rabbitkiller duel probe.
+  Measured and reverted: requiring an authored Game Stop before the loaded-level park branch (`src/sessio
+  n_playhead.cpp:873`, `7a84859`) left the sweep unchanged at `55 fixtures x 2 engines, 7 failures` and the g
+  ate unchanged, so the park branch is not what clears the level's flag. The fixture's own per-command dumps
+  (`debug-tmp/extra-nav-audit/nsr-n-state.c1..c4.json`, route `debug-tmp/extra-navroute.txt`) are decisive: N
+  SR answers `_level3.playing` 1,0,1,0 (alternating), `_level3.currentFrame` 0,1,0,1, `_level3.frameEnt
+  ries` 1,1,2,2, `_root.frameEntries` 1,2,3,4 and `avm1.clip._root.schild.currentFrame` 2,3,1,2, where the 
+  reference holds `_level3.playing` 1, `_level3.currentFrame` 1, `_level3.frameEntries` 3, `_root.fram
+  eEntries` 5, `_root.schild.currentFrame` 2. NSR's opcode stream for the host block stops after `0x83`, 
+  `0x8b`, `0x81 target=_level3 root=0` - its `Play` (0x06) and the block's second `SetTarget _root.schild` + 
+  `GotoFrame 2` + `Play` never appear - so navigating the level ends the host's action block in NSR. Next ac
+  tion: in the `case 0x81`/`case 0x06` level branches (`src/session_avm1_actions.cpp:1454-1500`) return fro
+  m the navigation without consuming the rest of the current pool (the reference re-arms `_level3.curren
+  tFrame` to 1 every command and keeps the stage's counter at 5 after four), and clear the alternating `_l
+  evel3.playing` (the flag is written from the level session's paused state in the credit walk, not by any 
+  0x07 in this fixture's stream, `grep -n 'playing", false' src/*.cpp` gives only :1616 and :1618).

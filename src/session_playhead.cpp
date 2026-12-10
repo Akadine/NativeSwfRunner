@@ -870,16 +870,7 @@ void Session::advance(double seconds) {
         // reference answers `avm1.clip._level3.currentFrame` 7 then 2 as the host keeps looping;
         // parking every level at its last frame was what froze the mask level at 7 while the
         // playfield rows scrolled.
-        // A level parks only where its OWN stream stopped: an authored `Stop` (0x07) sets the Game re
-        //   at `case 0x07` (`src/session_avm1_actions.cpp:1604-1626`), while `Session::advanceFrames`
-        // uses `PauseReason::Unsupported` for a frame entry it could not run (`src/session.cpp:910-914`).
-        // `../RuffleTrace core/src/display_object/movie_clip.rs:1377-1406` wraps a playing multi-frame
-        // clip back to frame one at its last frame (`NextFrame::First` then `run_goto(context, 1, true)`)
-        // and only `NextFrame::Same` stops it, so an ordinary pause must not stamp `playing` false:
-        // `host-extra-stop-after-nav-demo.swf` keeps `_level3.playing` 1 and `_level3.currentFrame` 1
-        // through four host frames that each re-navigate the same 2-frame level (`tests/emit_assertions
-        // .py:386-395`), where the runner-level park answered 0 and left the level one entry short.
-        if (it->session->paused && it->session->pauseReason == PauseReason::Game) {
+        if (it->session->paused) {
             it->session->paused = true;
             it->session->pauseReason = PauseReason::Game;
             // Rebuild the level's display list AT the parked frame: the credit ran the Stop
