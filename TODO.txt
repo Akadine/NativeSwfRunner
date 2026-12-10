@@ -1309,3 +1309,16 @@ the root's Stop.
   rameEntries` (`Session::advanceFrames` in `src/session_playhead.cpp:891`, counter in `src/session.cpp:runF
   rameScript`), and keep the clock restamp; expect rabbitkiller `_level2/3/10.frameEntries` at 4-8, `_level2.
   currentFrame` 1, `[framecmp g1]` at or below 9.0 %, sweep back to `3 failures` (keeper-only), ctest 3/3.
+  Measured and reverted (inert): narrowing `case 0x07` so a level entered during the current host sequence owns
+  an untargeted Stop (`src/session_avm1_actions.cpp:1604-1626`, pausing that level's session and clearing its
+  `playing`) changed nothing - the per-command counters (`nsr-lvlstop-state.c3/c5/c7/c8/c10/c12.json`) are un
+  changed at 1,3,5,6,8,10 against the reference's 0,2,4,4,4,4. Landed and verified this round: `3cd559a` coun
+  ts an AVM1 frame entry only while the clip plays (`src/session.cpp:4351-4363`, the `avm1Root->get("playi
+  ng")` guard) - sweep unchanged at `53 fixtures x 2 engines, 3 failures`, ctest 3/3, but the counter still 
+  grows because NSR never clears the LEVEL clip's `playing` flag for rabbitkiller's levels.
+  Next action: read the per-command `avm1.clip._level2.playing` and `avm1.clip._level2.currentFrame` pair on 
+  both engines from the SAME dumps (`debug-tmp/duel-audit/rabbitkiller/{nsr,ruffle}-lvlstop-state.c*.js
+  on` - no new run needed) and pin WHERE NSR's level clock and playing flag differ from the reference; then 
+  make the level's own Stop (or the `replace_with_movie` reset, `../RuffleTrace core/src/loader.rs:1784-1
+  795` + `movie_clip.rs:364-404`) clear the LEVEL clip's `playing` on that target path. Only after the c
+  ounter and the flag match should the duel probe be expected to move `first_div` past 27.
