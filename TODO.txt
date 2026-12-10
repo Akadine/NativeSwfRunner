@@ -1741,3 +1741,18 @@ the root's Stop.
   -extra-stop-after-nav-demo` (`_level3.frameEntries` 2 -> 3 with `_level3.playing` 0 -> 1) and `host-walk-orde
   r-level-stop-demo` (`_level3.frameEntries` 2 -> 1 with `_level3.playing` 0), and rabbitkiller's `raw_nsr=55`
   ` must move towards 65 while the sweep stays at or below 6 failures, 2166 assertions and ctest 3/3.
+  Eleventh attempt (in setAvm1Target, `src/session_avm1_actions.cpp:1046`: a path starting `_root[/.:]` resolved a
+  gainst the ROOT session's `avm1Root` reached through `avm1ParentSession`, instead of the level's own root) wa
+  s a clear regression: ctest -E audio 1 failed (exit 8), `runtime-tests tests/fixtures` 880 assertions vs 216
+  6, sweep 9 failures with new `avm1-relative-parent-target-demo`, `avm1-seek-back-reentry-demo` and `avm1-sibl
+  ing-target-before-refresh-demo` breaks (debug-tmp/sweep-rs.txt). It also contradicts the pinned Codex report 
+  debug-tmp/placed-clip-clock.round1.out rule 5 (SetTarget resolves from the BASE clip's AVM1 root, i.e. the s
+  ession that ran the action, never the stage), so the stage-root fallback was reverted rather than refined.
+  State now: the level Stop mis-targeting (`0x07 target=_level3` while the fixture wants `_level3.playing` 1) 
+  is the last unresolved blocker of rabbitkiller's first_div=27, and the report leaves the two rules it need
+  s BLOCKED: the exact target after same-host-frame placement, and which path owns the frame counter when nav
+  igation meets the per-frame walk. Next: get those two rules from the reference itself (run the fixture SWF 
+  under the installed Ruffle binary `debug-tmp/ruffle-milestonetest`/`ruffle-mt*.shim.py` with the debug sur
+  face, and read the AVM1 `SetTarget`/`stop()` scoping there) rather than guessing; then land one change tha
+  t moves `host-extra-stop-after-nav-demo`'s `_level3.playing` 0 -> 1 and `_level3.frameEntries` 2 -> 3, keepi
+  ng `_root.schild.currentFrame` 1 -> 2, and gate on sweep <=6, 2166 assertions, ctest 3/3, `first_div` past 27.
