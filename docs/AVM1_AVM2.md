@@ -1387,3 +1387,23 @@ reading both fixtures' tag bytes and gating `clipDepthFlag` on `clipDepth != 0` 
 he sweep (`6 failures` at this baseline), `runtime-tests tests/fixtures` (`2166 assertions passed`), `ctest -E au
 dio` (3/3) and the duel (expect `_root.schild.childCount` 7, `childAt5` 57, the `_root.schild` stream before the 
 authored frame-7 Stop at root tag #245, and `first_div` past 27).
+
+### Clip-depth placements: the two concerns are separate, rabbitkiller separates them
+
+Validated with the repository's own builders: `validateSWF` on `SWF GAMES/RabbitKiller/rabbitkiller.swf` returns
+True, and decoding the two 0x40-flagged placements through `tests/swf_builder.py`'s reader (`_PayloadReader(26, p
+ayload)` plus `_read_matrix_field`) gives depth 49 char 57 with `ClipDepth = 51` and depth 18 char 83 with `ClipD
+epth = 47` (both nonzero, so both are real clip definitions; the bit-packed matrix is why a hand decode of those
+bytes looked short). The pinning fixture is `tests/fixtures/avm1-clipdepth-not-a-child-demo.swf`, authored at `
+tests/make_fixtures.py:2676` as `tag(26, bytes([70]) + u16(1) + u16(1) + matrix(0, 0) + u16(2))`, so it too has a
+nonzero clipDepth, and what it pins is the NAMING half: the unnamed sprite behind the clip definition answers `i
+nstance1` as the owner's only child, i.e. the clip definition consumes no `instanceN` number. rabbitkiller measu
+res the other half against us: `avm1.clip._root.schild.childCount` is 7 in the reference and 6 in NSR, and `chi
+ldAt5` is 57 there and 58 here, so the reference DOES keep the clip-defining placement in the container's child 
+list while NSR drops it at `src/session.cpp:745` (`skip-clip-depth`) and `src/session.cpp:763` (`continue`). Ne
+xt action: separate the two concerns - keep clip-flagged placements in the display-list child list (childCount/c
+hildAt and clipping ranges) while still giving them no `instanceN` handle, no debug scalars and no add-order nu
+mber - then re-measure the sweep (baseline `44 fixtures x 2 engines, 6 failures`), `runtime-tests tests/fixtures`
+(`2166 assertions passed`, the clip pins in `tests/runtime_tests.cpp`), `ctest -E audio` (3/3) and the duel (exp
+ecting `childCount` 7, `childAt5` 57, and the `_root.schild` stream ahead of the authored frame-7 Stop at root t
+ag #245); revert if a clip fixture regresses.

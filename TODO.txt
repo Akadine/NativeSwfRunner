@@ -1606,3 +1606,12 @@ the root's Stop.
   HasClipMask+HasMatrix+Rationals, clipDepth value 0). Gate `clipDepthFlag` on a nonzero clipDepth value in the read
   er (src/swf_tag_reader.cpp:607-613, src/swf_demote.cpp:224-233) after checking `tests/fixtures/host-clip-depth-fla
   g-demo.swf` tag bytes, then re-measure sweep/runtime-tests/ctest/duel; revert if any gate regresses.
+  Next action: split the clip-placement rule. Measured: `validateSWF` accepts rabbitkiller; its 0x40-flagged roo
+  t placements decode (builder reader) to depth 49 char 57 ClipDepth 51 and depth 18 char 83 ClipDepth 47; the r
+  eference keeps the depth-49 placement in the container's child list (`avm1.clip._root.schild.childCount` 7 vs 
+  NSR 6, `childAt5` 57 vs 58), while `avm1-clipdepth-not-a-child-demo` (authored with ClipDepth 2 at tests/make_
+  fixtures.py:2676) pins only that the clip definition consumes no `instanceN` number. So keep clip-flagged plac
+  ements in the display-list child list and clipping ranges but without handle/scalars/add-order number (src/ses
+  sion.cpp:745 `skip-clip-depth`, :763 `continue`); re-measure sweep (`6 failures`), runtime-tests (`2166 assert
+  ions passed`), ctest -E audio (3/3), duel (childCount 7 / childAt5 57 / `_root.schild` before the frame-7 Sto
+  p) and revert if any clip fixture regresses.
