@@ -1811,3 +1811,18 @@ the root's Stop.
   the rabbitkiller duel with the level-navigation trace on the nsr side (probe [env] NSR_TRACE_TIMELINE=1) and read the `level navigation
   _level3 from=.. to=.. play=..` lines plus the level session's tick per host visit in debug-tmp/duel-audit/rabbitkiller/nsr-*.worker.log,
   then decide the one edit that keeps the level's tick at the navigation destination.
+  Evidence batch (no engine change): the two prior attempts (Stop precedence at case 0x07, the navigated-level credit rule) measured
+  byte-identical to baseline, and a debug-only diagnostic at the entry of `childNavigation` printed ZERO lines in the duel log (`debug-
+  tmp/duel-audit/rabbitkiller/nsr-dz.worker.log`, grep count 0) - so NSR never navigates the level at all and its `offset=0 opcode=0x81
+  stack=0 target=_level3` / `offset=5 opcode=0x06` records are the LEVEL SESSION running `maske.swf` frame-2's block (`81 02 00 00 00
+  06 00`, `debug-tmp/maske-walk.txt` tag #00005). `creditLoadedLevelEntry` (src/session.cpp:4368-4379) only moves the counter, and the
+  deferred Level drain runs `runFrameScript(0)` once, so the extra advance comes from the credit loop's `advanceFrames(credit)` stepping
+  the level's tick to 1. The missing reset is in the level's OWN stream: `maske.swf` frame-1 DoAction (tag #00003, `debug-tmp/maske-wal
+  k.txt`) is `8a GetUrl "level0/:level3" … Push 1 … Less`, i.e. the level re-loads ITSELF from its own frame-1 block every frame, and
+  per `loader.rs:1784` + `movie_clip.rs:391-403` that load reuses the clip but resets `current_frame` and the tag stream to 0 and sets
+  PLAYING - which is exactly why the reference re-emits the frame-1 group and never reaches frame 2. Next rung: make a level session's
+  own `0x8a` GetURL into its own level go through that same reload-and-reset (0-based playhead back to 0, tag position cleared, playin
+  g set, entries carried at src/session.cpp:1282-1301) instead of falling through to a self-advance; isolate on `host-extra-stop-after-
+  nav-demo` (`_level3.frameEntries` 2->3, `_level3.playing` 0->1) with `level-empty-first-frame-demo` and `stop-after-placed-child-demo
+  ` green, gate sweep <=5 with 0 CRASH, 2166 assertions, ctest -E audio 3/3 and `first_div` past 27 (raw_nsr 61 -> 65), revert on any
+  regression. The diagnostic log was reverted; the tree is clean at HEAD.
