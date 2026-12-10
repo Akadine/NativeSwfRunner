@@ -1127,3 +1127,20 @@ ard is never reached. The reference counts that visit inside the player's own re
 ongs in the refresh path (`src/session_playhead.cpp:384 refreshBoundTimeline` -> the pushed `FrameScr
 iptEntry` -> the drain) rather than in the counter guard. `src/session.cpp` is back at HEAD; build 0 e
 rrors, sweep 8 failures, `ctest -E audio` 3/3.
+
+### Measured and reverted: the child goto's frame argument
+
+NSR already reaches the child navigation for the `SetTarget _root.schild` + `GotoFrame 2` + `Play` blo
+ck (`debug-tmp/child-nav/nsr-n1.worker.log` prints `sprite target=_root.schild id=91 from=1 to=3 play=0
+` for that fixture, and `NSR_TRACE_AVM1_NAVIGATION_PROFILE` is the hook at `src/session_avm1_actions.cp
+p:682-688`), and `childNavigation` converts the 1-based action number to a timeline index at `:663-668`
+(`destination = frame - 1`) then writes `currentFrame = *destination + 1` at `:701`. Dropping the call 
+site's `+ 1` (`case 0x81 :1466`) made THIS fixture's child match the reference (`debug-tmp/child-nav2/n
+sr-n2.worker.log` `from=1 to=2`, the reference's `avm1.clip._root.schild.currentFrame` 2) but regressed 
+twelve other fixtures' child gotos to `fixture_tests: 55 fixtures x 2 engines, 21 failures` and `ctest -
+E audio` to `67% tests passed, 1 tests failed out of 3` (`avm1-set-target-child-goto-frame-demo`, `avm1-
+set-target-place-order-demo`, `avm1-seek-fresh-placement-entry-lose-demo`, `avm1-seek-replacement-after-
+remove-entry-demo`, `avm1-equivalent-frame-goto-demo`, ...), so the authored-number convention is not un
+iform across goto sites and the fix belongs in the per-site conversion (or in `timelineGotoBindEquivalen
+t`, `src/session_avm1_actions.cpp:699`) rather than in this call. `src/session_avm1_actions.cpp` is bac
+k at HEAD, build 0 errors, sweep 8 failures, ctest 3/3.
