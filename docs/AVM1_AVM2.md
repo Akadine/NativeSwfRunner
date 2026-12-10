@@ -1025,3 +1025,37 @@ Button2 target changes, so a clip entered with no button under it gets no ClipEv
 - AVM1 shape and text FILLS are binary pixel-center samples on the reference's software surface: `SwBackend::paintPrepared` tests only the point `(px + 0.5, py + 0.5)` per pixel, accepts edge equality under a top-left ownership rule, and never consults a subsample grid (../RuffleTrace/core/examples/swBackendRenderer.rs:456-458, :498-505, :508-515), while the stage quality's anti-aliasing flag is documented to have no effect on that surface (../RuffleTrace/render/src/quality.rs:6-10). So a fill's fractional edge contributes NOTHING: an edge at 19.53125 px keeps column 19 (center 19.5 inside) and drops column 20 with no blended pixel between. NSR's stage painter carried Qt's `Antialiasing` hint, whose area-coverage fill paints exactly that fractional remainder as a gray -- SnakeMania's title line read white x279..282 on the reference against white x280..281 plus (217,217,217)/(253,253,253) fringe columns on NSR. `Movie::render` (`src/movie_draw.cpp`) now carries a `Movie::antiAliasing`
   toggle — ON by default to follow the reference's quality-driven AA (`../RuffleTrace/render/src/quality.rs:22` default `High` and `:65` `sample_count()` 4), with `NSR_DISABLE_ANTIALIASING=1` (Options → Anti-aliasing in the app, `qputenv` in `tests/runtime_tests.cpp`, and the env line in `tests/fixture_tests.py` and the duel routes) selecting the binary center-sampled surface these pins and comparison runs reproduce. Proven by `avm1-define-text-glyph-ink-demo.swf`: two legacy DefineFont (tag 10) rectangle glyphs at font height 800 twips with a 1000 twips advance put the right edge at 19.53125 px and the bottom edge at 30.859375 px; the reference worker paints pure runs (scanlines white x0..19 and x50..69 on black, `debug-tmp/snakemania/scanruns.py`), the pre-fix NSR painted coverage grays (136,136,136 on the edge column, (220,220,220) on the bottom row) and failed 7 pixel pins in `tests/runtime_tests.cpp`; after the fix the fixture framecmp answers `changed=0` and the SnakeMania duel's
   `title_line` region crop collapses from changed=1194 (14%) to changed=31 (0.4%) on the sp18 route.
+
+## Loaded-level navigation: goto flags, pool continuation and fixture well-formedness
+
+Behaviour pinned by the navigation gates (reference-only values live in `tests/emit_assertions.py`): the
+`0x81` record is the long immediate form of `ActionGotoFrame` and carries NO play flag - `RuffleTrace core/s
+rc/avm1/activation.rs:1480-1493` builds `StopOrPlay::Stop` for it, while `:1499 action_goto_frame_2` is the v4
++ gotoAndPlay/gotoAndStop variant - so a level navigation STOPS the level and only the following `Play` record
+(`0x06`, `docs/swf-spec-19.txt:1813-1817`) resumes it; and `activation.rs:1496 Ok(FrameControl::Continue)` mea
+ns the navigation must NOT end the current action-record sequence, which is why the gate keeps `_level3.pla
+ying` 1 and `_root.frameEntries` 5 with its `Play`, `Stop`, second `SetTarget _root.schild` and `Play` still i
+nside the same DoAction block. The block's bytes are verified by hexdump of the 213-byte fixture: getURL `83
+ 20 00`, `SetTarget _level3` `8b 08 00`, goto `81 02 00 00 00`, play `06 00`, stop `07 00`, `SetTarget _root.s
+child` `8b 0d 00`, goto `81 02 00 02 00`, play `06 00`, then three `40 00` list terminators.
+
+Rejected variants, each measured and reverted. (a) Requiring an authored `Game` Stop before the loaded-level p
+ark branch (`src/session_playhead.cpp:873`, `7a84859`) left the sweep unchanged at `55 fixtures x 2 engines, 7
+failures` with the gate untouched, so that park is not what clears the level's flag; reverted. (b) Treating `0
+x81` as gotoAndPlay and passing play=true to the two navigation calls in `case 0x81` moved the sweep to `55 fi
+xtures x 2 engines, 10 failures`, with three new failures all `want False` on `playing`: `avm1-child-goto-fra
+me-demo` `avm1.clip._root.instance1#1.playing`, `avm1-equivalent-frame-goto-demo` `avm1.clip._root.p.playing`,
+`avm1-seek-fresh-placement-next-frame-entry-lose-demo` `avm1.clip._root.m.c.playing`. Those are genuinely the 
+reference's answers, re-probed as `0.0` in `debug-tmp/pin-check/ruffle-*-state.c1.json` for fixtures that emit
+`avm1_long_action(0x81, ...)` (`tests/make_fixtures.py:2039`, `:3688`, `:3693`, `:3697`); reverted. (c) Skippin
+g a loaded level's credit or its display-list rebuild was measured earlier as a render regression on the three
+loaded-level fixtures rather than a clock fix.
+
+Fixture well-formedness rule these gates rest on: a DoAction is only comparable when the fixture's header fram
+e count matches its tag stream, since NSR flags a mismatch (`[WARN] [movie] root frame count N decoded from th
+e tag stream, header declares M`) and then walks a different record sequence than the file contains. `host-e
+xtra-stop-after-nav-demo.swf` and `level-nav-continues.swf` declared 4 and 2 frames against tag streams of 3 a
+nd 1 until `72b6f58` corrected both, and the reference's answers were identical before and after that correcti
+on (`debug-tmp/extra-stop-audit/ruffle-e3-state.c4.json` and `ruffle-e4-state.c4.json` agree), so no pin depen
+ded on a malformed read. No real title in the archive declares more frames than its tag stream supplies, so a
+header mismatch is a fixture bug to fix in `tests/make_fixtures.py`, not an engine rule to copy.
