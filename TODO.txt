@@ -1646,3 +1646,13 @@ the root's Stop.
   tAvm1Target(), and when the path names a level with no clip target, do nothing to the stage (no `paused = tr
   ue`), then require the fixture green (sweep <= 6 with `host-extra-stop-after-nav-demo` passing) plus duel f
   irst_div past 27 before keeping it.
+  Fifth attempt (SetTarget 0x8b scoping in setAvm1Target: while the current target path matches `^_level[0-9]+` a
+  path starting with `_root` resolved to avm1BaseExecutionTarget) moved the fixture's trace divergence past index
+  6 (trace now matches through `15 ruf: <end>`) but broke its scalars (_root.currentFrame 3 vs 2, _level3.frameEnt
+  ries 5 vs 3, _level3.currentFrame 0 vs 1) and raised the sweep to 7 failures, so it was reverted. Measured facts
+  that now hold (debug-tmp/fixture-audit/duel-navstop.probe.txt and nsr-navstop.worker.log): BOTH engines emit th
+  e Stop identically (`offset=52 opcode=0x07 target=_level3`), so the Stop handlers are already correct and were n
+  ever the divergence; the only trace difference in `host-extra-stop-after-nav-demo` is the following Play's targe
+  t label (NSR `offset=74 opcode=0x06 target=_root.schild`, reference `target=_root`). Next: keep NSR's navigation
+  (GotoFrame 2 on the placed child) and align the trace record to the executing stream's clip instead, then make 
+  the placed child's own clock reach 2 by the per-host-frame clip step, not by navigating the stage.
