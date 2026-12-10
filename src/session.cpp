@@ -4351,9 +4351,14 @@ void Session::queueButtonSounds(uint16_t buttonId, int transition) {
 bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry) {
     if (!movie)
         return true;
-    // The reference counts this in core/src/display_object/movie_clip.rs run_frame_avm1
-    // (avm1_frame_entries inside if self.playing()); the count is observation only here.
-    if (playerFrameEntry && (!paused || pauseReason != PauseReason::Game))
+    // The reference counts this inside `if self.playing()` in `run_frame_avm1` (`../RuffleTrace
+    // core/src/display_object/movie_clip.rs:453-472`, the counter itself declared on the clip's o
+    // wned data at `:207-212` and `:236-250`), so a clip that is NOT playing accrues no entry even whe
+    // n the player still visits it and rebuilds its display list. That is what holds rabbitkiller's
+    // `avm1.clip._level2.frameEntries` at 4 while its clock keeps being re-armed by the host's
+    // `SetTarget _levelN` + `GotoFrame 0` + `Play`, where NSR drove the same counter to 88-90.
+    if (playerFrameEntry && (!paused || pauseReason != PauseReason::Game) &&
+        (!avm1Root || avmNumber(avm1Root->get("playing")) != 0.))
         ++avm1FrameEntries;
     const auto scripts = movie->timeline.frames.empty()
                              ? QVector<QByteArray>{}
