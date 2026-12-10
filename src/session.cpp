@@ -909,10 +909,10 @@ void Session::open(const QString &path, bool compileNative) {
     // A loaded level clip is its own clip in the host's clip_exec_list, whose first frame the
     // reference also runs through run_frame_avm1 under the same playing guard, so the load visit
     // credits an entry for loaded levels as well as the host movie.
-    if (allowed && avm1ParentSession)
-        creditLoadedLevelEntry();
-    if (allowed && !avm1ParentSession) {
-        if (!runFrameScript(0, true)) {
+    if (allowed) {
+        if (avm1ParentSession) {
+            creditLoadedLevelEntry();
+        } else if (!runFrameScript(0, true)) {
             if (!movie->warnings.contains("Unsupported frame-script action"))
                 movie->warnings << "Unsupported frame-script action";
             playable = false;
