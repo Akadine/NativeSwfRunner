@@ -1059,3 +1059,45 @@ nd 1 until `72b6f58` corrected both, and the reference's answers were identical 
 on (`debug-tmp/extra-stop-audit/ruffle-e3-state.c4.json` and `ruffle-e4-state.c4.json` agree), so no pin depen
 ded on a malformed read. No real title in the archive declares more frames than its tag stream supplies, so a
 header mismatch is a fixture bug to fix in `tests/make_fixtures.py`, not an engine rule to copy.
+
+## Action-record framing and the navigation-driven entry
+
+Two rules the loaded-level gates now pin, both measured against the reference dump:
+
+1. Short ACTIONRECORDs are ONE byte. `docs/swf-spec-19.txt` (ACTIONRECORD, around the `ActionGoto
+   Frame` section) says the ActionCode's high bit selects the U16 length and "many actions have no
+   data payload and only consist of a single byte value", and the DoAction table ends with `ActionE
+   ndFlag | UI8 = 0`. So `Play` is one byte `0x06` and `Stop` is one byte `0x07` (`docs/avm1-actio
+   n-catalog.json` `recordEnvelope`: short `when: opcode < 0x80`, `encodedSize: 1`, `payloadBytes:
+    0`); writing them as `bytes([0x06, 0])` puts an end flag INSIDE the block and truncates it. Ra
+   bbitkiller's own streams agree, read with `debug-tmp/PythonTools/SWFWalker/swf_tag_walker.py`:
+   `code=0x06 flags=0x0` 15 times and `code=0x07 flags=0x0` 12 times, while goto/SetTarget/GetURL a
+   re the long form (`0x81`, `0x8b`, `0x83`). The fixture builder now has `addPlay()` and `addStop(
+   )` in `tests/swf_builder.py` and `tests/make_fixtures.py` says to prefer these helpers, so a pa
+   rser was never asked to tolerate a malformed block (`src/movie_avm1_lower.cpp:240 if (!opcode) 
+   break;` is doing its job). Measured effect: the gate fixture's host block went from three recor
+   ds (`0x83`, `0x8b`, `0x81`, then `offset=52 opcode=0x0`) to the full nine in `debug-tmp/extra-n
+   av-audit4/nsr-n4.worker.log` (`0x83`, `0x8b`, `0x81 target=_level3`, `0x6`, `0x7`, `0x8b`, `0x8
+   1 target=_root.schild`, `0x6`, `0x0`).
+
+2. A navigation-driven run records its entry even if the clip's `playing` flag is cleared. `Ruffl
+   eTrace core/src/display_object/movie_clip.rs:1427 gotoAndPlay` and `:1413 gotoAndStop` call `ru
+   n_goto(context, frame + 1, ...)`, which runs the destination frame through `next_frame_avm1`, an
+   d the entry counter is inside the clip's own `next_frame_avm1`/`run_frame_avm1` where `movieCli
+   p.rs:1384 if self.is_playing()` gates the automatic walk. So the goto records the entry itself. 
+   In NSR this is `bool Session::avm1ForcedFrameEntry` (`src/session.h:378`), set only around the 
+   `Kind::Level` drain (`src/session_avm1_actions.cpp:52-63`) and read by the entry guard (`src/se
+   ssion.cpp:4367`). Measured on `host-extra-stop-after-nav-demo.swf`: `avm1.clip._level3.frameEnt
+   ries` moves 0 to 2 over four host commands (one per navigated pass) against the reference's 3 (`
+   debug-tmp/sweep-forcedentry.txt`), and `avm1.clip._level3.currentFrame` now matches at every co
+   mmand; the sweep stays `fixture_tests: 55 fixtures x 2 engines, 8 failures` and `ctest -E audio` 
+   is `100% tests passed, 0 tests failed out of 3`.
+
+Rejected variant: resolving `Stop (0x07)` against the clip whose action stream is running instead o
+f the `SetTarget` target (citing `RuffleTrace core/src/avm1/activation.rs:336-341 target_clip(): se
+lf.container.movie_clip()`) paused the stream owner on every Stop and drove the sweep to `fixture_t
+ests: 55 fixtures x 2 engines, 40 failures` with `ctest -E audio` at `67% tests passed, 1 tests fai
+led out of 3`; reverted. The reference's per-command values for the gate fixture stay `_level3.playi
+ng` 1,0,1,1, `_level3.frameEntries` 1,2,2,3, `_root.frameEntries` 2,3,4,5 and `_root.schild#1.curren
+tFrame` 2,3,1,2 (`debug-tmp/extra-stop-audit/ruffle-e4-state.c1..c4.json` and `ruffle-e5-state.c4.j
+son`), which is what the next entry/clock rule has to produce.
