@@ -1684,3 +1684,13 @@ the root's Stop.
   : keep the park rule but bound the walk (skip a placed clip whose playhead is parked for this Player-frame seque
   nce, or carry the reference's NextFrame::Same state instead of clearing `playing`), and re-check `worker-protoco
   l` (ctest -R worker-protocol) plus the sweep before keeping it.
+  Seventh attempt (same End-tag park rule plus a `__timelinePlayheadParked` guard at both placed-clip advance sit
+  es) still segfaulted: `worker-protocol` prints `Segmentation fault (core dumped)` and the sweep reports `CRASH: 
+  [Errno 32] Broken pipe` for `host-extra-stop-after-nav-demo`, `host-walk-order-level-stop-demo`, `level-empty-f
+  irst-frame-demo` and `stop-after-placed-child-demo` (the harness word is misleading: with output redirected to a
+  file the same four lines appear, `debug-tmp/sweep-park2.txt`, and ctest fails on the same build). Reverted and 
+  re-verified at HEAD: ctest -E audio 100% passed, runtime-tests 2166 assertions, sweep 6 failures. Next: do NOT 
+  touch the placed-instance refresh; apply the pinned end rule (`movie_clip.rs:1363-1381`, `1400-1381 loops only w
+  ith an End tag`) to the LOADED LEVEL playheads only, at `src/session_playhead.cpp:897` and `:914` where NSR alr
+  eady drives `levelObject->set("currentFrame", ...)`, and keep rabbitkiller's `_level2`/`_level3` clocks (measur
+  ed 88-90 against the reference's 4-8) as the acceptance signal together with the existing sweep and ctest gates.
