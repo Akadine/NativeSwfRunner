@@ -187,8 +187,23 @@ class Session {
      * that refresh origin to the parked tick; otherwise the resumed root ignores
      * every frame whose session clock is still behind the last stopped refresh.
      * Moving the playhead itself to `avm1Clock` would instead fast-forward its
-     * frame scripts and placed clips by the number of stopped frames.
      */
+    // True when the given action target is a loaded level's root clip, so a goto or Play belongs
+    // to that level's activation instead of this session's. Engine: `../RuffleTrace core/src/avm1
+    // /activation.rs:312-336` initialises `target_clip` to the pool's base clip and `:2131-2142
+    // action_stop` stops that clip, which is why a Stop inside a level lands on `_level3.timer`
+    // rather than on the stage (`avm1.clip._level2.frameEntries` 4-8 against NSR's 88-90).
+    bool isLoadedLevelTarget(const AvmObjectPtr &target) const
+    {
+        if (!target)
+            return false;
+        for (const auto &levelEntry : avm1LoadedLevels)
+            if (levelEntry.levelObject && levelEntry.levelObject == target)
+                return true;
+        return false;
+    }
+    // Rewind the root's explicit-frame refresh origin when an authored Play resumes a
+    // stopped root, so the resumed root does not ignore frames behind its session clock.
     void resumeFromAuthoredStop() {
         if (pauseReason == PauseReason::Game && avm1Clock > tick && avm1Root)
             avm1Root->set("__timelineLastSessionTick", double(tick));

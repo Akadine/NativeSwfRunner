@@ -1442,7 +1442,16 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                                 });
                         case 0x81: {
                             const auto frame = instruction.immediate;
-                            if (avm1CurrentActionIsRoot) {
+                            // A goto/Play acts on the pool's CURRENT target; if that target is a loaded
+                            // level's root clip, the destination frame belongs to the LEVEL's activation,
+                            // whose `target_clip` defaults to the level's base clip (`../RuffleTrace core/
+                            // src/avm1/activation.rs:312-336`, `:2131-2142 action_stop`, `:3091-3101 ta
+                            // rget_clip`): rabbitkiller's Stop inside a level then lands on `_level3.time
+                            // r` at offset 98 rather than stopping the stage at offset 0, which is why t
+                            // he reference holds `avm1.clip._level2.frameEntries` at 4-8 while NSR drove
+                            // it to 88-90 and left `[framecmp g1]` at 38,432 of 428,000 pixels.
+                            if (avm1CurrentActionIsRoot &&
+                                !isLoadedLevelTarget(currentAvm1Target())) {
                                 if (!rootNavigation(double(frame + 1), {}, false))
                                     Logger::global().scoped("avm1.timeline").debug(
                                         "ignored unresolved root GotoFrame target " +
@@ -1577,7 +1586,8 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                             }
                             return true;
                         case 0x06:
-                            if (avm1CurrentActionIsRoot) {
+                            if (avm1CurrentActionIsRoot &&
+                                !isLoadedLevelTarget(currentAvm1Target())) {
                                 resumeFromAuthoredStop();
                                 if (avm1Root)
                                     avm1Root->set("playing", true);
