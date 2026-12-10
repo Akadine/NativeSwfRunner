@@ -1787,3 +1787,18 @@ the root's Stop.
   regular visits, `_level3.playing` 0->1 by the trailing `Play`) and `host-regeturl-level-demo`, keep `level-em
   pty-first-frame-demo` and `stop-after-placed-child-demo` green, and gate on sweep <=5, 2166 assertions, ctest
   3/3 and `first_div` past 27 with raw_nsr moving towards 65.
+  Refined cause (no code change yet, evidence pinned): `case 0x06` Play at src/session_avm1_actions.cpp:1601 is already
+  flag-only, and `maske.swf` frame-2 DoAction payload `81 02 00 00 00 06 00` (debug-tmp/maske-walk.txt tag #00005) i
+  s that level's OWN `gotoAndPlay(2)` self-loop. So NSR's `_level3` record group is not a wrong block selection: NS
+  R advanced the level to frame 2 and ran the self-loop, where the reference kept the level pinned at frame 1 and r
+  e-ran frame 1's block (`8a …96 …96 …1d`, tag #00003) twice - once at the load frame and once from the host's per-
+  frame navigation. Next rung: while the host re-navigates a loaded level each frame (`SetTarget _levelN` + `GotoFr
+  ame 0` + `Play`), the level session must NOT step its own tick past the navigation destination: gate the credit l
+  oop's `advanceFrames` (src/session_playhead.cpp:905) on the level's `navigated`/`__timelineExplicitFrame` flag se
+  t at src/session_avm1_actions.cpp:598 and :612 so a navigated level credits its entry but re-runs the destination
+  frame instead of walking to 2,3,4. Gate: `host-extra-stop-after-nav-demo` `_level3.frameEntries` 2->3, `_level3.p
+  laying` 0->1, `_level3.currentFrame` stays 1, `_root.schild.currentFrame` 1->2; `level-empty-first-frame-demo` (c
+  lock 2, 4/8, 22/23, 46/47) and `stop-after-placed-child-demo` (`_level3.frameEntries` 2) must stay green, sweep <=
+  5 with 0 CRASH, runtime-tests 2166 assertions, ctest -E audio 3/3, and the rabbitkiller duel must pass first_div 
+  27 with raw_nsr moving from 61 towards 65 (debug-tmp/duel-audit/rabbitkiller/nsr-r7-t1.normalized.log vs ruffle-
+  r7-t1.normalized.log). Revert on any regression.
