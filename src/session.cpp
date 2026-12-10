@@ -4364,8 +4364,8 @@ bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry) {
     // n the player still visits it and rebuilds its display list. That is what holds rabbitkiller's
     // `avm1.clip._level2.frameEntries` at 4 while its clock keeps being re-armed by the host's
     // `SetTarget _levelN` + `GotoFrame 0` + `Play`, where NSR drove the same counter to 88-90.
-    if (playerFrameEntry && (!paused || pauseReason != PauseReason::Game) &&
-        (!avm1Root || avmNumber(avm1Root->get("playing")) != 0.))
+    if ((playerFrameEntry || avm1ForcedFrameEntry) && (avm1ForcedFrameEntry || !paused || pauseReason != PauseReason::Game) &&
+        (avm1ForcedFrameEntry || !avm1Root || avmNumber(avm1Root->get("playing")) != 0.))
         ++avm1FrameEntries;
     const auto scripts = movie->timeline.frames.empty()
                              ? QVector<QByteArray>{}

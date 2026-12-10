@@ -367,6 +367,15 @@ class Session {
     bool avm1DeferFrameScriptDrain = false;
     /** Queues this refresh's frame entry instead of running it inline. */
     bool avm1ForceQueueFrameEntry = false;
+    // A navigation-driven run counts its frame entry even when the SAME host block's Stop already
+    // cleared the clip's `playing` flag: `RuffleTrace core/src/display_object/movie_clip.rs:1427 go
+    // toAndPlay` and `:1413/:1431 gotoAndStop` both `run_goto(context, ...)` the destination frame,
+    // and the entry counter lives inside the `if self.playing()` method (next_frame_avm1), so the go
+    // to itself records the entry regardless of the flag. The three loaded-level gates measure this
+    // one host command after the block: `host-extra-stop-after-nav-demo` answers `avm1.clip._level3.
+    // frameEntries` 1 against NSR's 0 (`debug-tmp/lvl-audit`, `debug-tmp/extra-nav-audit4`), while
+    // `host-walk-order-level-stop-demo` answers 1 and `host-regeturl-level-demo` answers 1.
+    bool avm1ForcedFrameEntry = false;
     /** Queues first-frame entries of children whose playheads start during a goto bind. */
     bool avm1GotoBindEntryQueue = false;
     QVector<DeferredFrameScript> avm1DeferredFrameScripts;
