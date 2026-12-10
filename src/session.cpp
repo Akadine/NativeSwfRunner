@@ -907,7 +907,9 @@ void Session::open(const QString &path, bool compileNative) {
     if (allowed && !dispatchClipActions(0x40000u) && !movie->warnings.contains("Unsupported construct ClipAction"))
         movie->warnings << "Unsupported construct ClipAction";
     if (allowed && !avm1ParentSession) {
-        if (!runFrameScript(0, false)) {
+        // The reference credits the movie's first frame inside run_frame_avm1 under
+        // it under `if self.playing()` too, so the load visit counts like a player-frame visit.
+        if (!runFrameScript(0, true)) {
             if (!movie->warnings.contains("Unsupported frame-script action"))
                 movie->warnings << "Unsupported frame-script action";
             playable = false;
@@ -4364,6 +4366,16 @@ bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry) {
     // n the player still visits it and rebuilds its display list. That is what holds rabbitkiller's
     // `avm1.clip._level2.frameEntries` at 4 while its clock keeps being re-armed by the host's
     // `SetTarget _levelN` + `GotoFrame 0` + `Play`, where NSR drove the same counter to 88-90.
+    if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+        Logger::global().scoped("session.entry").debug(
+            "entry guard: playerFrameEntry=" + std::to_string(int(playerFrameEntry)) +
+            " forced=" + std::to_string(int(avm1ForcedFrameEntry)) +
+            " paused=" + std::to_string(int(paused)) +
+            " pauseReason=" + (paused
+                ? (pauseReason == PauseReason::Game ? std::string("Game") : std::string("Other"))
+                : std::string("none")) +
+            " playing=" + std::to_string(avm1Root ? avmNumber(avm1Root->get("playing")) : -1.) +
+            " entries=" + std::to_string(avm1FrameEntries));
     if ((playerFrameEntry || avm1ForcedFrameEntry) && (avm1ForcedFrameEntry || !paused || pauseReason != PauseReason::Game) &&
         (avm1ForcedFrameEntry || !avm1Root || avmNumber(avm1Root->get("playing")) != 0.))
         ++avm1FrameEntries;
