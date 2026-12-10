@@ -1455,3 +1455,21 @@ the root's Stop.
   n how `case VmOpcode::NavigationOperation` reports Play/Stop to that mapper (the sibling `case 0x20` Set
   Target uses `return executeVmNavigationOperand(...)` at `:1438` and keeps going, which is the shape to co
   py) rather than in the case bodies themselves.
+  Fixture encoding fixed and helpers added (a20075f plus the make_fixtures header note): AVM1 short ACTIONRE
+  CORDS are a single byte with NO length field (docs/swf-spec-19.txt ACTIONRECORD: the high bit selects the U1
+ 6 length; "many actions have no data payload and only consist of a single byte value") and a DoAction ends
+  with one ActionEndFlag UI8 = 0. Writing bytes([0x06, 0]) / bytes([0x07, 0]) added that end flag mid-block,
+  which made NSR stop the host block at offset=52 opcode=0x0. tests/swf_builder.py now has addPlay() (b 06) an
+  d addStop() (b 07) and nav_host_actions uses them, matching rabbitkiller's own forms measured with debug-t
+  mp/PythonTools/SWFWalker/swf_tag_walker.py (code=0x06 flags=0x0 x15, code=0x07 flags=0x0 x12, goto/SetTarge
+  t/GetURL in the long form). NSR now runs the whole block (debug-tmp/extra-nav-audit4/nsr-n4.worker.log: 0x83
+  , 0x8b, 0x81 target=_level3, 0x6, 0x7, 0x8b, 0x81 target=_root.schild, 0x6, 0x0), and the gate's remaining d
+  iffs are _root.frameEntries 1,2,3,4 vs 2,3,4,5, _level3.frameEntries 0 vs 3, _level3.playing 0 vs 1 and _roo
+  t.schild.currentFrame 1 vs 2, so the sweep moved to `fixture_tests: 55 fixtures x 2 engines, 8 failures` on t
+  he three gates. Measured and reverted: resolving the Stop against the stream's own clip (case 0x07 else-bra
+  nch using avm1Root, cited to activation.rs:336-341 target_clip) drove the sweep to 40 failures and ctest -E
+  audio to `67% tests passed, 1 tests failed out of 3`, so pausing the stream owner at every Stop is wrong; th
+  e file is back at HEAD, build 0 errors, sweep `55 fixtures x 2 engines, 8 failures`, ctest 3/3. Next action:
+  the Stop still stops the navigated LEVEL (its playing clears, matching the reference on the first host comma
+  nd) while the level accrues the entries the player takes for it (_level3.frameEntries 3, _level3.playing 1 a
+  t the last command) and the stage gains one entry per host command from the first command onward.

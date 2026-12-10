@@ -1,4 +1,13 @@
-"""Original, generated test movies; no third-party game assets."""
+"""Original, generated test movies; no third-party game assets.
+
+Prefer the encoders in tests/swf_builder.py (its helpers: addTag, addDoAction, addShowFrame,
+addEnd, addPlay, addStop, addPlaceObject2, ...) over hand-rolled byte literals in this file:
+the helpers encode the framing rules the players actually implement, e.g. AVM1 short ACTIONRE
+CORDS (opcode < 0x80) are a single byte with NO length field, so `Play` is addPlay() == b"\x06"
+and a trailing b"\x00" there is an ActionEndFlag that truncates the block. A fixture whose fr
+aming disagrees with docs/swf-spec-19.txt is a fixture bug to fix here, not an engine rule to
+copy (see also the header-frame-count rule: the ShowFrame count must match the header).
+"""
 from pathlib import Path
 import struct, zlib, lzma, math, json
 # tests/swf_builder.py carries the corpus-tested tag encoders and payload
