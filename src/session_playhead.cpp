@@ -855,7 +855,19 @@ void Session::advance(double seconds) {
         // every parked level (rabbitkiller dropped to `raw_nsr=59 norm_nsr=43` and its clocks read
                 // `nsr=2 ruffle=4.0` and `nsr=3 ruffle=8.0`).
         // The host session is the one with no parent; only its halt stops the crediting.
-        if (!avm1ParentSession && paused && pauseReason == PauseReason::Game) {
+        // A Stop aimed at the stage halts the stage's own playhead, not the loaded levels': the reference
+        // walks the whole clip execution list every host frame (runtime.rs:510-527) and each clip's incre
+        // ment is guarded by ITS OWN playing flag (movie_clip.rs:465-470), and an explicit navigation (t
+        // he host's `GetURL` + `GotoFrame` + `Play` on the level, recorded for this host visit) re-arms t
+        // hat clip - rabbitkiller's reference stream runs the levels' own `gotoAndPlay`/`play` block (`0x8
+        // a`, `0x96`, `0x3d`, `0x1d` for `_level3` and `_level2`) which NSR skipped, leaving raw 55 of 65.
+        const auto navigatedThisVisit =
+            it->lastNavigationEntryHostSequence == simulationFrameSequence;
+        if (navigatedThisVisit && it->levelObject)
+            it->levelObject->set("playing", true);
+        if (!avm1ParentSession && paused && pauseReason == PauseReason::Game &&
+            !navigatedThisVisit && it->levelObject &&
+            !avmTruthy(it->levelObject->get("playing"))) {
             it->lastHostSequence = simulationFrameSequence;
             continue;
         }
