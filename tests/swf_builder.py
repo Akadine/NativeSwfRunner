@@ -746,6 +746,20 @@ def addShowFrame():
 def addEnd():
     return addTag(0)
 
+def addPlay():
+    """AVM1 `Play` as one byte: the short ACTIONRECORD (ActionCode < 0x80) has NO length
+    field, per docs/swf-spec-19.txt ACTIONRECORD ("many actions ... only consist of a single
+    byte value"), and a DoAction block ends with one ActionEndFlag UI8 = 0 (added by the mo
+    vie framing), so a `Play` record must never be written as `bytes([0x06, 0])` - the t
+    railing 0 byte truncates the block. Same shape rabbitkiller emits (SWFWalker forms:
+    code=0x06 flags=0x0 x15)."""
+    return bytes([0x06])
+
+def addStop():
+    """AVM1 `Stop` as one byte; see addPlay for why there is no length field."""
+    return bytes([0x07])
+
+
 
 class _PayloadReader:
     """Bounds-checking reader for validation errors tied to a payload field."""
