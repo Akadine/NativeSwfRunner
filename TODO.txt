@@ -1615,3 +1615,10 @@ the root's Stop.
   sion.cpp:745 `skip-clip-depth`, :763 `continue`); re-measure sweep (`6 failures`), runtime-tests (`2166 assert
   ions passed`), ctest -E audio (3/3), duel (childCount 7 / childAt5 57 / `_root.schild` before the frame-7 Sto
   p) and revert if any clip fixture regresses.
+  Facts: `native-swf-runner --inspect <abs swf>` prints `114 shapes · 2 bitmaps · 15 sprites · 12 sounds`, `button
+  assets=7 action sets=7`; `debug-tmp/PythonTools/SWFWalker/swf_tag_walker.py <abs swf>` shows rabbitkiller's Define
+  Sprite tags are code 39 (15 of them), so NSR's `code == 39` handler at src/movie_tags.cpp:912 loses nothing. The t
+  hree containers still at `childCount` 0 vs 1 are therefore button assets, not sprites; the synthesised button-ti
+  meline bind measured no change and was reverted. Next action: get the button character-id map from the loader's o
+  wn `[swf.buttons]` path and match chars 48, 140, 115 against it (and re-check the bind walk's `depth > 8` and `bo
+  undInstances >= 4096` limits) before extending the recursion.

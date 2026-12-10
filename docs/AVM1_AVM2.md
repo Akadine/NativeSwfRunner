@@ -1407,3 +1407,20 @@ mber - then re-measure the sweep (baseline `44 fixtures x 2 engines, 6 failures`
 (`2166 assertions passed`, the clip pins in `tests/runtime_tests.cpp`), `ctest -E audio` (3/3) and the duel (exp
 ecting `childCount` 7, `childAt5` 57, and the `_root.schild` stream ahead of the authored frame-7 Stop at root t
 ag #245); revert if a clip fixture regresses.
+
+### rabbitkiller’s asset counts are right - the missing children are button-timeline children
+
+The loader’s own view (`build-container/native-swf-runner --inspect '<abs swf>'`, argv[1] == `--inspect` at `sr
+c/main.cpp:1365`) prints `SWF 4 · 800 × 535 · 25 FPS` and `114 shapes · 2 bitmaps · 15 sprites · 12 sounds` plus
+`[swf.buttons] button assets=7 action sets=7`, identical with `QT_QPA_PLATFORM=offscreen`. `debug-tmp/PythonToo
+ls/SWFWalker/swf_tag_walker.py` (usage in `debug-tmp/PythonTools/SWFWalker/SWFWalker.md`, the file path is its
+only argument) confirms rabbitkiller writes its sprites as `code= 39 name=DefineSprite` (`tag #00031`, `#00033`
+, `#00125 length=12032`, …), exactly 15 of them, so NSR's `if (code == 39)` branch at `src/movie_tags.cpp:912` is
+the right handler and nothing is dropped: the container keys that still answer `childCount` 0 where the reference
+answers 1 (`_root.Hilfe#54.tafel#1.instance6#8`, `_root.instance9#115`, `_root.schild#2.instance2#3.instance3#1`)
+must be among the 7 button assets, not sprites. The button-record bind I tried (synthesising a one-frame Timeli
+ne from `ButtonRecord{stateFlags, characterId, depth, matrix, colorMul, colorAdd}` at `src/movie_tags.cpp`'s bin
+d walk) measured no behaviour change, so either those ids are not keyed in `movie->buttonRecords` (`src/movie.h:
+536 QMap<uint16_t, QVector<ButtonRecord>> buttonRecords`) or the bind walk never reaches those placements. Next:
+print the button id map (the loader already logs `[swf.buttons]`) and match it against chars 48, 140, 115 before
+touching the recursion again.
