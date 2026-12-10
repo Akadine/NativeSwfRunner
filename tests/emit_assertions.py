@@ -365,13 +365,13 @@ EXPECT = {
             ('bool', 'avm1.root.dragStarted', False)]),
     ],
     # Gates for the loaded-level clock family, values from the reference worker's own answers on the
-    # fixtures make_fixtures.py emits (never from NSR). `host-regeturl-level-demo.swf` is the RabbitKil
-    ler shape: the host re-`getURL`s the same level file and re-navigates it on every one of its five
-    frames, and the reference enters the level once so `_level3.frameEntries` stays 1 while the stage s
-    tops at its own Stop. `host-extra-stop-after-nav-demo.swf` navigates the level and then keeps acti
-    ng in the SAME DoAction block, where the reference continues (NSR inserts an extra Stop, `duel-le
-    vpath.probe.txt` index 27) so the stage and its named child keep playing and the level stays playi
-    ng.
+    # fixtures make_fixtures.py emits (never from NSR). `host-regeturl-level-demo.swf` is the RabbitKi
+    # ller shape: the host re-`getURL`s the same level file and re-navigates it on every one of its five
+    # frames, and the reference enters the level once so `_level3.frameEntries` stays 1 while the stage
+    # stops at its own Stop. `host-extra-stop-after-nav-demo.swf` navigates the level and then keeps ac
+    # ting in the SAME DoAction block, where the reference continues (NSR inserts an extra Stop, `duel-
+    # levpath.probe.txt` index 27) so the stage and its named child keep playing and the level stays pl
+    # aying.
     'host-regeturl-level-demo.swf': [
         (5, [
             ('=', 'avm1.clip._root.currentFrame', 1),
