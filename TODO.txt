@@ -1440,3 +1440,18 @@ the root's Stop.
   n_avm1_actions.cpp:1944-1962` while keeping the pause and the `playing` clear), then re-run the sweep expec
   ting `host-extra-stop-after-nav-demo.swf` green, `55 fixtures x 2 engines, 4 failures`, ctest -E audio 3/3,
   and the rabbitkiller duel probe.
+  Measured and reverted: replacing `return true` with `break` after the Play case (`case 0x06`, `src/sessio
+  n_avm1_actions.cpp:1588-1603`) collapsed the sweep to `fixture_tests: 55 fixtures x 2 engines, 50 failures` 
+  and `ctest -E audio` to `67% tests passed, 1 tests failed out of 3` (new reds on `level-empty-first-frame-d
+  emo`, `stop-after-placed-child-demo`, `avm1-fresh-playhead-entry-order-demo`, `avm1-existing-parent-fresh-
+  nested-entry-order-demo` and the two older gates' counters), so `break` is not the continue-the-sequence me
+  chanism in this switch: it falls through to the outer switch's tail instead of resuming the record loop. T
+  he file is back at HEAD (`git checkout HEAD -- src/session_avm1_actions.cpp`), build 0 errors, sweep `55 fi
+  xtures x 2 engines, 7 failures`, ctest -E audio 3/3. Refined next step: the Play case's `return true` is th
+  e last statement of the NavigationOperation inner switch, and the enclosing construct for that switch is t
+  he per-record VM dispatch whose result the record loop maps at `src/session_avm1_actions.cpp:1294 exec
+  uteVmInstruction` and `:1944-1962 switch (vmResult)`; Play must map to a result the loop treats as `Exe
+  cuted` (`:1945-1947 ++index`), not to the value that ends `executeActionRecords`, so the change belongs i
+  n how `case VmOpcode::NavigationOperation` reports Play/Stop to that mapper (the sibling `case 0x20` Set
+  Target uses `return executeVmNavigationOperand(...)` at `:1438` and keeps going, which is the shape to co
+  py) rather than in the case bodies themselves.
