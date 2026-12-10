@@ -1570,3 +1570,16 @@ the root's Stop.
   aced child enters the FIFO at its placement tag, each DoAction block at its tag) and drain once after the s
   can. Re-measure the sweep, `runtime-tests tests/fixtures` (expect 2166 assertions, the frame-script/button/n
   ested-placement pins green), `ctest -E audio` (3/3) and the duel (first_div past 27, level clocks near 4-8).
+  Sites for that action: the tag walk is src/movie_tags.cpp (counter `authoredOrderCounter` at :479, `p.authored
+  Order = ++authoredOrderCounter` at :769); the DoAction tags are read in the same walk, so record each block w
+  ith `++authoredOrderCounter` into a new `Timeline` map next to `frameScripts` (src/movie.h:313-:320), have
+  `Movie::frameScriptsAt` (src/movie_draw.cpp:1145-1156, declared src/movie.h:644) return order-tagged blocks,
+  and in `Session::runFrameScript` (src/session.cpp:4385-4407) iterate the frame's items in that order: at a
+  fresh placement enqueue its frame-1 entry (compare `Placement::authoredOrder`, src/movie.h:263), at a DoAct
+  ion tag enqueue the block, then drain the FIFO once. Existing consumers of frameScriptsAt in the display p
+  aths must keep the current signature, so add the order-tagged accessor rather than change it. Gates at the
+  verified baseline for this source state: sweep `fixture_tests: 44 fixtures x 2 engines, 8 failures`, `runtim
+  e-tests tests/fixtures` `2166 assertions passed` plus the `PASS: ABC parsing, native execution, invalid byte
+  code, shapes, sprites, speed, pause, resolution, state restore/recompile, hash rejection, unsupported playb
+  ack` line, `ctest --test-dir ... -E audio` `100% tests passed, 0 tests failed out of 3`, duel `raw_nsr=55 r
+  aw_ruffle=97 norm_nsr=40 norm_ruffle=72 first_div=27`.
