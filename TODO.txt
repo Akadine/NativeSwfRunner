@@ -1724,3 +1724,20 @@ the root's Stop.
   with `playing` 0) and `host-extra-stop-after-nav-demo` (expects 3), then require rabbitkiller's duel to move fr
   om `raw_nsr=55 norm_nsr=40` towards `65/48` before landing it; keep the sweep at or below 6 failures, 2166 asse
   rtions and ctest 3/3 as the safety net.
+  Tenth attempt changed three things at once (no load-time credit for a level at src/session.cpp:919, the naviga
+  tion subtraction at src/session_playhead.cpp:866 made opt-in only, and a skip of the whole credit when `it- >
+  levelObject->get("playing")` was 0 at src/session_playhead.cpp:882). It regressed: sweep 11 failures with new
+  `_level2.currentFrame`/`_level3.currentFrame` failures (0 or 1 where 1 or 2 were expected), rabbitkiller bac
+  k to `raw_nsr=55 norm_nsr=40`, so it was reverted (debug-tmp/sweep-c5.txt, debug-tmp/duel-rk-c5.txt). Pinned
+  mechanism now: `avm1.clip._levelN.frameEntries` is the LEVEL SESSION's `avm1FrameEntries` re-prefixed by th
+  e debug surface at src/session.cpp:1714 (`levelState = it->session->debugScalarState()` -> `avm1.clip._root.*
+  ` becomes `avm1.clip._levelN.*`), and that counter is fed by `Session::creditLoadedLevelEntry()` (src/sessi
+  on.cpp:4368-4380, called once at load from src/session.cpp:919) plus the level session's own `advance()` pat
+  h; deleting the load call also deleted the level's frame-1 action block, which is what broke the `currentFra
+  me` keys. Next rung: keep the load-time block run, but move its ENTRY increment out of the load and into th
+  e credit loop's first visit (or have that visit consume the load credit instead of adding its own), and make
+  the `lastNavigationEntryHostSequence` subtraction at src/session_playhead.cpp:866 depend on whether the leve
+  l was already parked rather than on the navigation alone; the two fixtures that must move together are `host
+  -extra-stop-after-nav-demo` (`_level3.frameEntries` 2 -> 3 with `_level3.playing` 0 -> 1) and `host-walk-orde
+  r-level-stop-demo` (`_level3.frameEntries` 2 -> 1 with `_level3.playing` 0), and rabbitkiller's `raw_nsr=55`
+  ` must move towards 65 while the sweep stays at or below 6 failures, 2166 assertions and ctest 3/3.
