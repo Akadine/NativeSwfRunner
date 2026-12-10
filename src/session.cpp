@@ -755,12 +755,17 @@ void Session::open(const QString &path, bool compileNative) {
                     }
                     if (!placement.id)
                         continue;
-                    // A PlaceObject2 carrying the ClipDepth flag defines a clip region, it does
-                    // not join the display list: the reference keeps it in the clip chain, so it
-                    // never gets an `instanceN` handle, debug scalars or a render slot, and it
-                    // consumes no number from the add-order counter
-                    // (`avm1-clipdepth-not-a-child-demo.swf`).
-                    if (placement.clipDepthFlag)
+                    // A PlaceObject2 carrying the ClipDepth flag is a clip DEFINITION. Measured split:
+                    // at the HOST timeline the reference keeps it out of the container's children
+                    // (`tests/runtime_tests.cpp:7662-7679` pins `childCount() == 1` for `avm1-clipdepth
+                    // -not-a-child-demo.swf`, whose clip at depth 1 is followed by an unnamed sprite at
+                    // depth 2 answering `instance1`), but inside a sprite timeline the placement IS a
+                    // child: rabbitkiller's `_root.schild` (DefineSprite 108) answers `avm1.clip._root
+                    // .schild.childCount` 7 with `childAt5` 57 for its depth-49 char-57 tag payload `46
+                    // 31 00 39 00 00 33 00` (flags 0x46, ClipDepth 51 read through tests/swf_builder.py's
+                    // reader), where dropping it answered 6 with `childAt5` 58. Handles and add-order nu
+                    // mbers stay gated on sprites and buttons, so a shape clip definition consumes none.
+                    if (placement.clipDepthFlag && ownerId == 0)
                         continue;
                     const auto key = timelineInstanceKey(parentKey, placementIt.key(), placement);
                     if (visited.contains(key))
