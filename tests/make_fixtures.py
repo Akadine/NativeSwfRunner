@@ -4947,7 +4947,7 @@ nav_continues_sprite = tag(39, u16(91) + u16(3) +
                            swf_builder.addPlaceObject2(1, 92) + tag(1) + tag(0))
 nav_level_root = (tag(9, bytes([19, 29, 39])) + tag(32, square(red=190, shape_id=93)) + tag(1))
 (out/'level-nav-continues.swf').write_bytes(
-    swf(movie(nav_level_root, frames=2), version=4))
+    swf(movie(nav_level_root, frames=1), version=4))
 nav_host_actions = (avm1_long_action(0x83, b'level-nav-continues.swf\x00_level3\x00') +
                     avm1_long_action(0x8b, b'_level3\x00') + avm1_long_action(0x81, u16(0)) +
                     bytes([0x06, 0]) +
@@ -4960,7 +4960,7 @@ nav_host_root = (tag(9, bytes([15, 39, 57])) + tag(32, square(red=150, shape_id=
                  swf_builder.addPlaceObject2(1, 91, x=2000, y=0, name="schild") +
                  doAction(nav_host_actions) + tag(1) + tag(1) + tag(1))
 (out/'host-extra-stop-after-nav-demo.swf').write_bytes(
-    swf(movie(nav_host_root, frames=4), version=4))
+    swf(movie(nav_host_root, frames=3), version=4))
 # A loaded level is a movie clip in the host's clip_exec_list, and a movie clip's playhead
 # STOPS at its authored last frame rather than wrapping like the stage's looping player
 # (`docs/swf-spec-19.txt:1157-1163` `Play frame: ... stays on the last frame`; the reference
