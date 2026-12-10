@@ -1622,3 +1622,16 @@ the root's Stop.
   meline bind measured no change and was reverted. Next action: get the button character-id map from the loader's o
   wn `[swf.buttons]` path and match chars 48, 140, 115 against it (and re-check the bind walk's `depth > 8` and `bo
   undInstances >= 4096` limits) before extending the recursion.
+  Stop-retarget attempts measured and REVERTED (do not repeat without new evidence):
+   - Stopping the current target whenever it is not the stage (`selectedTarget && selectedTarget != avm1Root`) ->
+     sweep 17 failures, runtime-tests 552 assertions, ctest 1 failed.
+   - Stopping the current target only when it belongs to a loaded level's Session (`selectedTarget && findAvm1
+     TargetSession(selectedTarget)`) -> sweep 13 failures, runtime-tests 621 assertions, ctest 1 failed, first a
+     ssert `Following Stop action did not execute after StopSounds` (tests/runtime_tests.cpp).
+  Both were tried against `host-extra-stop-after-nav-demo.swf` (make_fixtures.py:4945-4972: getURL `level-nav-c
+  ontinues.swf` + SetTarget `_level3` + GotoFrame 0 + Play, then Stop, then SetTarget `_root.schild` + GotoFrame
+  2 + Play; pins `_root.schild.currentFrame` 2, `_level3.frameEntries` 3, `_level3.playing` 1), which is exactly
+  rabbitkiller's divergence at trace index 27. Next: leave the Stop handler's target resolution alone and instead
+  keep the block's remaining actions executing after a level Stop (the `Stop` -> `avm1StopRequested` path at sr
+  c/session_avm1_actions.cpp:2479-2487 and the drain that re-queues a placed level's script), first pinning in
+  ../RuffleTrace core/src/avm1/avm1.rs:704-708 `action_stop` whether the tag stream continues after the Stop.
