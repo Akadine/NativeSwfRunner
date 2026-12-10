@@ -1542,3 +1542,10 @@ the root's Stop.
   runs to completion (activation.rs:513-524). Adobe: docs/swf-spec-19.txt:1769-1784. Next action: give NSR an
   action-block queue for a frame's DoAction tags (collect during the tag scan, drain after it in queue order),
   instead of running each block inline, then re-measure sweep / runtime-tests / ctest / the duel.
+  Reverted (regressive): placementOnly drain (new defaulted parameter on Session::drainDeferredFrameScripts in
+  src/session.h:235, session_avm1_actions.cpp:38, called with true after each block in Session::runFrameScript
+  src/session.cpp:4399). Duel fell to first_div=3 (raw_nsr=55, norm_nsr=40 vs ruffle 97/72); runtime-tests fell
+  to 913 assertions failing the reference-true frame-script pin; ctest 1 of 3 failed; sweep unchanged at 8.
+  Next action: one Codex round on why the tag-scan child instantiates immediately while a frame-script goto's
+  child stays queued, then the narrowest rule that separates them; re-measure sweep / runtime-tests / ctest -E
+  audio / duel.

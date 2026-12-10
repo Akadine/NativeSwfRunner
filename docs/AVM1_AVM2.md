@@ -1262,3 +1262,16 @@ ed: the `Kind::Level` guard and the placement-born guard both left rabbitkiller 
 and the placement-born guard regressed `runtime-tests tests/fixtures` to `913 assertions passed` failing on
 `A frame-script goto ran a newly placed child's entry before the script's Play` with `ctest` reporting `1 test
 s failed out of 3`.
+
+### Placement-born drain at the frame scan (measured, reverted)
+
+Adding `drainDeferredFrameScripts(bool placementOnly)` and calling it with `true` after each DoAction block in
+`Session::runFrameScript` (`src/session.cpp:4399`) made rabbitkiller's host `Stop` run too early elsewhere:
+the duel fell to `first_div=3` (`raw_nsr=55 raw_ruffle=97 norm_nsr=40 norm_ruffle=72`) and the reference-tru
+e pin regressed again (`runtime-tests tests/fixtures` at `913 assertions passed` on `A frame-script goto ran
+a newly placed child's entry before the script's Play`, ctest `1 tests failed out of 3`). The trace diff tha
+t drove it (`debug-tmp/duel-audit/rabbitkiller/nsr-align10-t1.normalized.log` against `ruffle-align10-t1.nor
+malized.log`) is one line only: NSR has `offset=0 opcode=0x07 stack=0 target=_root` right after the `_level3
+` and `_level2` goto/Play pairs, the reference has it after the whole `_root.schild` stream (`0x96@0` to `0x1d
+@46`). The discriminator question for the next round is why that child's first frame is immediate in the tag
+scan yet stays queued when a frame-script goto binds it.
