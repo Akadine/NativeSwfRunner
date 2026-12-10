@@ -1705,3 +1705,22 @@ the root's Stop.
   (`playerFrameEntry`/`avm1ForcedFrameEntry`/`avm1Root playing`, already env-gated by NSR_TRACE_TIMELINE) on a ra
   bbitkiller route that reads `_level2.frameEntries` each tick, and find the tick where the reference stops cred
   iting while NSR keeps going; only then change code.
+  Ninth attempt relaxed the host-halt level-credit skip at src/session_playhead.cpp:858 (the guard became `... &&
+  it->levelObject && !avmTruthy(it->levelObject->get("playing"))`, i.e. a stopped host keeps crediting a level t
+  hat is still playing, per the Codex report debug-tmp/placed-clip-clock.round1.out rules 3 and 6 = `runtime.rs:5
+  10-527` walks the clip execution list without consulting the stage's playing flag and `movie_clip.rs:465-470` g
+  uards the credit by the CLIP's own playing). Gates held (ctest -E audio 100%, runtime-tests 2166 assertions, sw
+  eep 6 failures with 0 CRASH lines) and the duel moved closer: rabbitkiller trace `raw_nsr=55 -> 61` of the refer
+  ence's 65 (debug-tmp/duel-rk-credit.txt) and `_level2/3.frameEntries` 1 -> 2 (debug-tmp/duel-lc-credit.txt), but
+  NO fixture assertion moved (debug-tmp/sweep-credit.txt has the identical failure set, `_level3.frameEntries` st
+  ill got 2 expected 3, `_root.schild.currentFrame` still 1 vs 2), so the change was reverted per the ladder.
+  Pinned mechanism: rabbitkiller's host IS paused by an authored Stop, and NSR's `:858` guard then skipped EVERY
+  loaded level, so each level session credited only its single load-time visit; the reference credits per host v
+  isit of the clip execution list. The opposite fixture `host-walk-order-level-stop-demo` wants FEWER (entries 1,
+  `playing` 0), so the credit must be counted once per host visit in which the level is playing when the walk ea
+  ches it, and a visit produced by the host's own navigation DoAction must not add a second one. Next rung: attr
+  ibute the credit at the walk (per-visit, skipped when the level's `playing` is 0 at that visit and when the vi
+  sit was the navigating action), isolating on `host-walk-order-level-stop-demo` (expects `_level3.frameEntries` 1
+  with `playing` 0) and `host-extra-stop-after-nav-demo` (expects 3), then require rabbitkiller's duel to move fr
+  om `raw_nsr=55 norm_nsr=40` towards `65/48` before landing it; keep the sweep at or below 6 failures, 2166 asse
+  rtions and ctest 3/3 as the safety net.
