@@ -1326,3 +1326,23 @@ er), return ordered pairs from `frameScriptsAt`, and in the host-frame path scan
 fresh child and enqueue its frame-1 block at the placement tag, enqueue each `DoAction` block at its tag, the
 n drain the FIFO once after the scan. Verify the frame-script, button and nested-placement pins in `runtime_t
 ests.cpp:6905-6960` stay green and rabbitkiller's `first_div` moves past 27.
+
+### Born-on-frame drain (measured regressive, reverted) with the push facts
+
+Queue traces with `NSR_TRACE_AVM1_ENTRY_QUEUE=1` put the two cases side by side. rabbitkiller pushes, in one
+host command, `push order=1 source=root-goto frame=5`, `push order=2 source=runParentFrameScript key=root/2:
+108:6:schild frame=1 birth=4`, then the `Hilfe`/`instance8` children and the three `source=level` entries, a
+ll drained as level-first; the regular placement push for that child only appears later, `push order=11 sou
+rce=regular key=root/2:108:6:schild frame=4` (`debug-tmp/duel-audit/rabbitkiller/nsr-q1.worker.log`). The pi
+nned fixture pushes just `push order=1 source=root-goto frame=2` and `push order=2 source=runParentFrameScr
+ipt key=root/0:170:1:c frame=1 birth=1` (`debug-tmp/framegoto-audit/nsr-q1.worker.log`), with the host on frame
+ 2, so the pin's entry is born on an EARLIER frame and the reference keeps it queued, while rabbitkiller's c
+hild entry is born ON the scanned frame. A `drainDeferredFrameScripts(uint64_t bornOnFrame)` gate matching
+`hasPlacementBirth && placementBirth == bornOnFrame && placementOwner == avm1Root`, called as `drainDeferredF
+rameScripts(frame + 1)` after every block in `Session::runFrameScript` (`src/session.cpp:4401`), still regre
+ssed the pins (`runtime-tests tests/fixtures` at `913 assertions passed` failing `A frame-script goto ran a ne
+wly placed child's entry before the script's Play`, ctest `1 tests failed out of 3`) and left the duel at `fi
+rst_div=27` (`raw_nsr=55 raw_ruffle=97 norm_nsr=40 norm_ruffle=72`) with the Stop line before the `_root.schil
+d` stream, so it was reverted. Other fixtures have fresh children on their scanned frame, so any block-bound
+ary drain for those entries has to be narrowed further, most plausibly to the host root's own display-list c
+hildren whose entry came from a goto bind during a level seek.

@@ -1583,3 +1583,11 @@ the root's Stop.
   code, shapes, sprites, speed, pause, resolution, state restore/recompile, hash rejection, unsupported playb
   ack` line, `ctest --test-dir ... -E audio` `100% tests passed, 0 tests failed out of 3`, duel `raw_nsr=55 r
   aw_ruffle=97 norm_nsr=40 norm_ruffle=72 first_div=27`.
+  Reverted (regressive + duel inert): bornOnFrame drain (placementBirth == host frame+1 && placementOwner == root,
+  called after each block in Session::runFrameScript). runtime-tests 913 assertions (frame-script pin failed), ct
+  est 1 of 3 failed, duel first_div=27 unchanged. Push facts recorded: rabbitkiller child entry is `source=runPar
+  entFrameScript frame=1 birth=4` (born ON the scanned frame 4) while the pinned fixture's is `birth=1` with the
+  host on frame 2 (born before, stays queued). Next action: keep the block-boundary drain but restrict it to entr
+  ies whose placement owner is the host root AND whose seek came from a level-targeted goto in the same block (t
+  rack the goto's target clip on the entry at the push, `src/session.cpp:3756`), then re-measure the sweep, runti
+  me-tests, ctest -E audio and the duel (expect first_div past 27, level clocks near 4-8).
