@@ -4919,6 +4919,16 @@ walk_host_root = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
                   doAction(walk_host_actions) + tag(1) + tag(1) + tag(1))
 (out/'host-walk-order-level-stop-demo.swf').write_bytes(
     swf(movie(walk_host_root, frames=3), version=4))
+# RabbitKiller's shape as a gate: the host re-`getURL`s the SAME level file AND re-navigates it (`SetTarg
+# et _level3` + `GotoFrame 0` + `Play`) on EVERY frame, five frames deep. The reference answers `_level3.
+# frameEntries` that stops growing while `_level3.currentFrame` keeps being re-armed, whereas NSR's count
+# er follows the host frames (rabbitkiller itself reads 88-90 against 4-8, `duel-lvlstop.probe.txt`). Pi
+# ns for this fixture come from the reference's own sweep replay, never from NSR.
+reget_host_root = (tag(9, bytes([17, 41, 63])) + tag(32, square(250, 30, 30)) +
+                  doAction(walk_host_actions) + doAction(walk_host_actions) +
+                  doAction(walk_host_actions) + doAction(walk_host_actions) + tag(1))
+(out/'host-regeturl-level-demo.swf').write_bytes(
+    swf(movie(reget_host_root, frames=5), version=4))
 # A loaded level is a movie clip in the host's clip_exec_list, and a movie clip's playhead
 # STOPS at its authored last frame rather than wrapping like the stage's looping player
 # (`docs/swf-spec-19.txt:1157-1163` `Play frame: ... stays on the last frame`; the reference
