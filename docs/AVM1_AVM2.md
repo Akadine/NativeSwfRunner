@@ -1101,3 +1101,16 @@ led out of 3`; reverted. The reference's per-command values for the gate fixture
 ng` 1,0,1,1, `_level3.frameEntries` 1,2,2,3, `_root.frameEntries` 2,3,4,5 and `_root.schild#1.curren
 tFrame` 2,3,1,2 (`debug-tmp/extra-stop-audit/ruffle-e4-state.c1..c4.json` and `ruffle-e5-state.c4.j
 son`), which is what the next entry/clock rule has to produce.
+
+### Inert attempt (reverted): the root drain's forced entry
+
+Wrapping the `Kind::Root` drain (`src/session_avm1_actions.cpp:71 const bool entered = runFrameScript
+  (entry.rootFrame, false)`) with `avm1ForcedFrameEntry = true` changed nothing: the sweep stayed `fixt
+  ure_tests: 55 fixtures x 2 engines, 8 failures` with the same `_root.frameEntries` 4 vs 5, so no gate
+  fixture queues a root frame script. The drains that matter here are `Kind::Level` (`src/session_avm1_
+  actions.cpp:52-63`, already forced) and `Kind::Child` (`:80-118`), which runs the child's frame scrip
+  ts directly and records the entry through the `__lastAvm1FrameScript` and `__timelineEntryMarkerSeque
+  nce` markers at `:100-103` rather than through the `playerFrameEntry` guard, so the child's short cloc
+  k (`avm1.clip._root.schild.currentFrame` 1 vs 2) is a refresh/advance path, not that guard. The file
+  was restored with `git checkout HEAD -- src/session_avm1_actions.cpp` (the edit also moved `++avm1Nav
+  igationDepth` outside the run); build 0 errors, sweep 8 failures, `ctest -E audio` 3/3.
