@@ -1532,3 +1532,13 @@ the root's Stop.
   out of 3`. Not done: the duel still stops early, `raw_nsr=59 raw_ruffle=93 norm_nsr=43 norm_ruffle=68 firs
   t_div=27`, so the halt is too long - the reference hops to the next level after halting one. Next action: 
   make the halt per-stream (hold the halted stream's own clock only, keep the host hopping) and re-measure.
+  Reverted (regressive): draining placement-born deferred entries at the record increment in Session::executeAct
+  ionRecords; `runtime-tests tests/fixtures` fell to `913 assertions passed` failing on `A frame-script goto ran
+  a newly placed child's entry before the script's Play`, ctest `1 tests failed out of 3`, sweep unchanged.
+  Codex round 1 (`debug-tmp/stop-order-notes.md.round1.out`) gives the rule with citations: frame DoAction tags
+  APPEND their block to the player's action queue and the tag scan stops at ShowFrame (RuffleTrace context.rs:
+  506-562, movie_clip.rs:1413-1456 and 4309-4332); a placed child is instantiated immediately (movie_clip.rs:
+  1511-1529, 1574-1584); Player::run_actions drains with a while-let loop (player.rs:2160-2175) and each block
+  runs to completion (activation.rs:513-524). Adobe: docs/swf-spec-19.txt:1769-1784. Next action: give NSR an
+  action-block queue for a frame's DoAction tags (collect during the tag scan, drain after it in queue order),
+  instead of running each block inline, then re-measure sweep / runtime-tests / ctest / the duel.

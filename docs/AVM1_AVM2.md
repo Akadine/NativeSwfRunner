@@ -1242,3 +1242,23 @@ tests passed, 0 tests failed out of 3`. The duel is shorter than the reference (
 norm_nsr=43 norm_ruffle=68 first_div=27`): the halt is still too long, because the reference keeps hopping
 to the next level after halting one - so the next rung keeps the host hopping while the halted stream's own
 clock holds.
+
+### Frame action blocks are queued, not run inline (Codex research, round 1)
+
+`debug-tmp/stop-order-notes.md.round1.out` (Codex, prompted by `debug-tmp/codex-prompt-child-order.txt`) traced
+the reference ordering: `MovieClip::run_frame_internal` reads a clip's frame tags in order, and each `DoAction
+` tag APPENDS its block to the player's action queue rather than running it, stopping the scan at `ShowFrame
+` (`../RuffleTrace core/src/context.rs:506-562`, `core/src/display_object/movie_clip.rs:1413-1456` and `:4309
+-4332`); a child placed during that scan is instantiated immediately and its first frame runs before the sc
+an resumes (`movie_clip.rs:1511-1529 instantiate_child`, `:1574-1584`); `Player::run_actions` then drains the
+queue with a `while let` loop (`core/src/player.rs:2160-2175`), each block a separate stack frame that `Acti
+vation::run_actions` (`core/src/avm1/activation.rs:513-524`) runs to completion. So the host's later records
+run AFTER the child's activation, and the Stop's `_root` target does not decide the order. Adobe agrees the
+frame's `DoAction` records are performed when `ShowFrame` is reached regardless of tag position (`docs/swf-sp
+ec-19.txt:1769-1784`, blocks end with an action end flag; `docs/swf-spec-19.txt:1403-1405` ShowFrame). NSR ex
+ecutes a frame's DoAction blocks inline while reading its tags, so the fix is an action-block queue drained
+after the tag scan. Attempts at draining the deferred frame-script entries earlier were measured and revert
+ed: the `Kind::Level` guard and the placement-born guard both left rabbitkiller at `first_div=27` or shorter,
+and the placement-born guard regressed `runtime-tests tests/fixtures` to `913 assertions passed` failing on
+`A frame-script goto ran a newly placed child's entry before the script's Play` with `ctest` reporting `1 test
+s failed out of 3`.
