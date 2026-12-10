@@ -1141,6 +1141,12 @@ twelve other fixtures' child gotos to `fixture_tests: 55 fixtures x 2 engines, 2
 E audio` to `67% tests passed, 1 tests failed out of 3` (`avm1-set-target-child-goto-frame-demo`, `avm1-
 set-target-place-order-demo`, `avm1-seek-fresh-placement-entry-lose-demo`, `avm1-seek-replacement-after-
 remove-entry-demo`, `avm1-equivalent-frame-goto-demo`, ...), so the authored-number convention is not un
+iform. The `ctest -E audio` regression (`67% tests passed, 1 tests failed out of 3`) is not a crash: ru
+n the way CMake runs it (`CMakeLists.txt:30 add_test(NAME runtime COMMAND runtime-tests <fixtures dir>)`,
+QT_QPA_PLATFORM=offscreen), the failing batch check names its case, `Requested AVM1 levels did not stac
+k above _level0 in ascending level order`, at rc=1, while HEAD gives rc=0 with `2166 assertions passed`.
+Running `runtime-tests` with no arguments exits 2 and prints `0 assertions passed`, which is the normal
+no-argument exit, not a failure (see the memory note projects/NativeSwfRunner/runtime-tests-exit-codes).
 iform across goto sites and the fix belongs in the per-site conversion (or in `timelineGotoBindEquivalen
 t`, `src/session_avm1_actions.cpp:699`) rather than in this call. `src/session_avm1_actions.cpp` is bac
 k at HEAD, build 0 errors, sweep 8 failures, ctest 3/3.
