@@ -1210,3 +1210,18 @@ d `0x07` all to `VmOpcode::TimelineOperation`, so a compiled program's Stop is h
 movies exercise. That is why the deferred-Stop edit at `:1610` left the rabbitkiller duel byte-identical; the
 halt rules belong at `:2017`, and `src/session.cpp:875` is where a `PauseReason::Game` gets rewritten to `Run
 ner`/`Unsupported` once the tick budget is exhausted, which is the sticky-halt question for the host.
+
+### The host halt is a whole-advance halt
+
+`Session::updateLoadedLevelSession` (`src/session_playhead.cpp:856-860`) stops crediting the loaded levels
+while the session running the loop is paused with `PauseReason::Game` - that is, a Stop in the running
+stream's own AVM1 records halts the whole host advance, not just the parked stream. This is what rabbitkill
+er needed: before the change its level clocks climbed with the host budget (`avm1.clip._level2.frameEntries
+: nsr=88 ruffle=4.0` and `nsr=90 ruffle=8.0`); with the halt they read `nsr=2 ruffle=4.0`, `nsr=3 ruffle=8.
+0` and the host's own `avm1.clip._root.frameEntries` `nsr=5 ruffle=6.0` (`debug-tmp/duel-audit/rabbitkill
+er/duel-credithalt3.probe.txt`), and `debug-tmp/sweep-credithalt3.txt` still reports `fixture_tests: 44 fi
+xtures x 2 engines, 8 failures` with `runtime-tests tests/fixtures` at `2166 assertions passed` and `100%
+tests passed, 0 tests failed out of 3`. The duel is shorter than the reference (`raw_nsr=59 raw_ruffle=93
+norm_nsr=43 norm_ruffle=68 first_div=27`): the halt is still too long, because the reference keeps hopping
+to the next level after halting one - so the next rung keeps the host hopping while the halted stream's own
+clock holds.

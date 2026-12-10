@@ -1524,3 +1524,11 @@ the root's Stop.
   y_object/movie_clip.rs:3375-3416` sets `playing` false) and stop `src/session.cpp:875` from rewriting a
   host `PauseReason::Game` to `Runner` when the pause came from that Stop; then re-measure the sweep, runtim
   e-tests, ctest and the duel (expect the level clocks near 4-8 and first_div past 27).
+  Landed (commit pending below): the whole-advance halt in Session::updateLoadedLevelSession (src/session_playh
+  ead.cpp, guard before the credit: while the running stream is paused with PauseReason::Game, hold the credit
+  and keep lastHostSequence current). rabbitkiller's level clocks moved from nsr=88/90 against the reference's
+  4-8 to nsr=2 and nsr=3, and its `avm1.clip._root.frameEntries` now reads nsr=5 against ruffle=6.0; `fixtur
+  e_tests: 44 fixtures x 2 engines, 8 failures`, `2166 assertions passed`, `100% tests passed, 0 tests failed
+  out of 3`. Not done: the duel still stops early, `raw_nsr=59 raw_ruffle=93 norm_nsr=43 norm_ruffle=68 firs
+  t_div=27`, so the halt is too long - the reference hops to the next level after halting one. Next action: 
+  make the halt per-stream (hold the halted stream's own clock only, keep the host hopping) and re-measure.

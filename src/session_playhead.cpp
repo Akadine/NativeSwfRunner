@@ -845,6 +845,20 @@ void Session::advance(double seconds) {
         // stays on the last frame`, `../RuffleTrace/core/src/display_object/movie_clip.rs:1385
         // NextFrame::Same` calling stop), which is what keeps rabbitkiller's `_level2`/`_level3`
         // off the end-game panel rows its 87/88 clocks were drawing.
+        // A host halted by its own AVM1 Stop stops crediting every loaded level: the halt is of
+                //        // the whole host advance, not of the level's playhead (`../RuffleTrace core/src
+        // `../RuffleTrace core/src display_object/movie_clip.rs:3375-3416 sets playing false, and
+        // the `host-*` fixture pins expect the level clocks to hold).
+        // Without this the level clocks climbed with the host budget, which is how rabbitkiller drew
+        // `avm1.clip._level2.frameEntries` 88 against the reference's 4-8.
+        // The halt belongs to the HOST session, not the loaded level: testing this session froze
+        // every parked level (rabbitkiller dropped to `raw_nsr=59 norm_nsr=43` and its clocks read
+                // `nsr=2 ruffle=4.0` and `nsr=3 ruffle=8.0`).
+        // The host session is the one with no parent; only its halt stops the crediting.
+        if (!avm1ParentSession && paused && pauseReason == PauseReason::Game) {
+            it->lastHostSequence = simulationFrameSequence;
+            continue;
+        }
         // Credit only the host player frames this clip has not already run, as WHOLE frames.
         auto credit = it->lastHostSequence < simulationFrameSequence
                           ? std::min<uint64_t>(executedFrames,
