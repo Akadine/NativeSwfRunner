@@ -1313,6 +1313,13 @@ bool Session::loadAvm1Level(int level, const QString &url) {
     const auto levelName = QStringLiteral("_level%1").arg(level);
     const auto frames = double(levelState.session->movie->timeline.frames.size());
     levelState.levelObject->set("__timelineOwner", true);
+    // Inside a loaded level its own root IS `_root`: `docs/swf-spec-19.txt:1797-1805` makes `_root`
+    // name the loaded file's root, and the engine starts the level's action activation at that clip
+    // (`../RuffleTrace core/src/avm1/activation.rs:305-336`). So the level session's default target
+    // path is `_levelN` and a relative `SetTarget timer` inside the level reads `_level3.timer`, the
+    // reference's Stop target, rather than `_root.timer`, which is where NSR aimed the level's actio
+    // ns at the stage (`debug-tmp/duel-audit/rabbitkiller/nsr-final.worker.log`).
+    levelState.session->avm1TargetPath = levelName;
     levelState.levelObject->set("__timelineTargetPath", levelName);
     levelState.levelObject->set("name", levelName);
     levelState.levelObject->set("_name", levelName);
