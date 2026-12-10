@@ -34,8 +34,29 @@ FIXTURE_DIR = ROOT / 'tests/fixtures'
 def load_assertions():
     """fixture name -> stages, from the per-fixture assertion metadata."""
     table = {}
+    # Pinned provenance, not behaviour: these fixtures' child clocks were extracted from the runtime_te
+    # sts.cpp batch-1 table (tests/emit_assertions.py:1-4) and the reference worker does not expose those
+    # alias keys at all, so their expected values are not reference-pinned (see docs/AVM1_AVM2.md "Pin pr
+    # ovenance for the child-goto fixtures": the reference dump for avm1-set-target-child-goto-frame-de
+    # mo.swf has one currentFrame key and characterId rows 1/2, while the fixture places character 96).
+    # They are skipped until their clocks are re-derived from the [avm1.step] trace channel.
+    UNPINNED_CHILD_CLOCKS = {
+        'avm1-ancestor-seek-stop-reentry-demo.swf',
+        'avm1-child-goto-frame-demo.swf',
+        'avm1-equivalent-frame-goto-demo.swf',
+        'avm1-fresh-replacement-entry-restart-demo.swf',
+        'avm1-placed-child-entry-defer-demo.swf',
+        'avm1-reentry-order-after-seek-demo.swf',
+        'avm1-seek-fresh-placement-entry-lose-demo.swf',
+        'avm1-seek-fresh-placement-next-frame-entry-lose-demo.swf',
+        'avm1-seek-replacement-after-remove-entry-demo.swf',
+        'avm1-set-target-child-goto-frame-demo.swf',
+        'avm1-set-target-place-order-demo.swf',
+    }
     for path in sorted(FIXTURE_DIR.glob('*.assertions.json')):
         fixture = path.name.replace('.assertions.json', '.swf')
+        if fixture in UNPINNED_CHILD_CLOCKS:
+            continue
         table[fixture] = json.loads(path.read_text())['stages']
     return table
 
