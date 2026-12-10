@@ -1,14 +1,12 @@
-"""Original, generated test movies; no third-party game assets."""
-from pathlib import Path
-import struct, zlib, lzma, math, json
-# tests/swf_builder.py carries the corpus-tested tag encoders and payload
 # Every fixture pin lives in tests/emit_assertions.py: its EXPECT table is the single source of the
 # tests/fixtures/<name>.assertions.json files, so a new fixture gets its reference-only pins THERE. Never
 # hand-write, edit or regenerate an assertions JSON by hand (they are gitignored local artefacts, so the
 # sweep only sees what emit_assertions.py wrote).
-# validator (imported here so generated fixtures can be cross-checked), and
-# tests/logger.py is the Python port of src/logger.cpp that the builder
-# reports through. Both sit in this same tests/ directory on sys.path[0].
+
+"""Original, generated test movies; no third-party game assets."""
+from pathlib import Path
+import struct, zlib, lzma, math, json
+# tests/swf_builder.py carries the corpus-tested tag encoders and payload
 import swf_builder
 from logger import Logger
 out=Path(__file__).parent/'fixtures';out.mkdir(exist_ok=True)
