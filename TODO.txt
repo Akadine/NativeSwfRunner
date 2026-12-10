@@ -1826,3 +1826,18 @@ the root's Stop.
   nav-demo` (`_level3.frameEntries` 2->3, `_level3.playing` 0->1) with `level-empty-first-frame-demo` and `stop-after-placed-child-demo
   ` green, gate sweep <=5 with 0 CRASH, 2166 assertions, ctest -E audio 3/3 and `first_div` past 27 (raw_nsr 61 -> 65), revert on any
   regression. The diagnostic log was reverted; the tree is clean at HEAD.
+  Fixture work (step 3.1/3.2): `tests/make_fixtures.py` now builds `tests/fixtures/level-nav-continues.swf` with rabbitkiller's level shape -
+  root frame 1 DoAction is `maske.swf` tag #00003 verbatim (`8a 03 00 02 … Push _level0/:level3 … Push 1 … Less`, `debug-tmp/navlevel-walk.txt
+  tag #00002`) and root frame 2 DoAction is tag #00005 (`81 02 00 00 00 06 00`). Dueling `host-extra-stop-after-nav-demo` on that level (`de
+  bug-tmp/duel-audit/navlevel/`, tag nav) reproduces the game's gap sharply: the reference emits 12 level records (`0x8a/0x96/0x96/0x1d` twice
+  plus `0x81/0x06`) while NSR emits NONE - `first_div=0`, raw_nsr=14 vs raw_ruffle=43 (debug-tmp/duel-navlevel.txt). The sweep moved 5 -> 6,
+  the new one being the reference's own new pin `host-extra-stop-after-nav-demo [ruffle] _level3.frameEntries got 4.0 expected 3`, so emi
+  t_assertions.py must re-take that pin from the reference's new sweep replay.
+  Reverted experiment: adding `case 0x8a` (WaitForFrame) to the AVM1 switch at src/session_avm1_actions.cpp:1464 was inert (the duel is byt
+  e-identical) because the block never reaches that switch: the fixture log has no `unknown action 138` line either (`src/session_avm1_ac
+  tions.cpp:1257-1288` gates `Avm1RecordValidation::UnknownAction`), so the level session's frame-1 script is dropped at DECODE time in `a
+  vm1_schema.cpp`/`movie_decode.h` or the level session's `movie->timeline.frameScripts` is never populated. Next rung: make the level sessi
+  on's decoded frame-0 script survive validation (0x8A is listed implemented for SWF3 in `docs/AVM1_AVM2.md:77` and the catalog at `docs/a
+  vm1-action-catalog.json:2127`) so `Session::runFrameScript` (`src/session.cpp:4405 frameScripts.value(frame % size)`) runs it on the first
+  credit visit, then re-pin `host-extra-stop-after-nav-demo` from the reference and require first_div past 0 on that fixture and past 27 on
+  rabbitkiller with sweep <=5, 2166 assertions and ctest -E audio 3/3.

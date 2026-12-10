@@ -4954,7 +4954,22 @@ nav_continues_sprite = tag(39, u16(91) + u16(3) +
                            swf_builder.addPlaceObject2(1, 92) + tag(1) +
                            swf_builder.addPlaceObject2(1, 92) + tag(1) +
                            swf_builder.addPlaceObject2(1, 92) + tag(1) + tag(0))
-nav_level_root = (tag(9, bytes([19, 29, 39])) + tag(32, square(red=190, shape_id=93)) + tag(1))
+# rabbitkiller's `_level3` is `maske.swf`, whose root frame 1 DoAction (debug-tmp/maske-walk.txt tag
+# #00003) is the preloader `0x8A WaitForFrame(3)` then Push `_level0/:level3`, Push `1`, Less, and w
+# hose frame 2 DoAction (tag #00005) is `0x81 GotoFrame` + `0x06 Play`. The reference keeps that leve
+# l's clock at 1 and re-emits the frame-1 group once per host frame, never the frame-2 self loop, w
+# hile NSR has no AVM1 `case 0x8a` (src/session_avm1_actions.cpp:2917 handles 0x8b only) so execution
+# stops at the level's first action and the credit loop walks the level to frame 2 - the fixture's l
+# evel previously had no frame-1 block at all, so it could not express the shape.
+nav_level_preload = bytes([
+    0x8a, 0x03, 0x00, 0x02, 0x00, 0x03, 0x96, 0x11, 0x00, 0x00,
+    0x5f, 0x6c, 0x65, 0x76, 0x65, 0x6c, 0x30, 0x2f, 0x3a, 0x6c,
+    0x65, 0x76, 0x65, 0x6c, 0x33, 0x00, 0x96, 0x03, 0x00, 0x00,
+    0x31, 0x00, 0x1d, 0x00])
+nav_level_selfloop = bytes([0x81, 0x02, 0x00, 0x00, 0x00, 0x06, 0x00])
+nav_level_root = (tag(9, bytes([19, 29, 39])) + tag(32, square(red=190, shape_id=93)) +
+                  doAction(nav_level_preload) + tag(1) +
+                  doAction(nav_level_selfloop) + tag(1))
 (out/'level-nav-continues.swf').write_bytes(
     swf(movie(nav_level_root, frames=1), version=4))
 nav_host_actions = (avm1_long_action(0x83, b'level-nav-continues.swf\x00_level3\x00') +
