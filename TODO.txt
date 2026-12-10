@@ -1497,3 +1497,9 @@ the root's Stop.
   eued entries drain, then re-run the sweep (expect the three host-* gates closer) and `probe_runner.py --file de
   bug-tmp/duel-audit/rabbitkiller/opcode-route6.txt --runner both --keep-going --game 'SWF GAMES/RabbitKiller/rab
   bitkiller.swf' --dir debug-tmp/duel-audit/rabbitkiller --tag <tag>` expecting first_div past 27.
+  Inert and reverted: the deferred Stop flag (avm1PendingStop at src/session.h:384, applied in Session::runFrameS
+  cript). Deferring the pause changes only its effect, never the trace, so the probe stayed raw_nsr=604 first_div
+  =27 and the sweep stayed `44 fixtures x 2 engines, 8 failures`. Next action: suspend the host action pool in Se
+  ssion::executeActionRecords when a child activation is queued, so the child's stream completes before the host'
+  s next record; that is what should move NSR's `offset=0 opcode=0x07 target=_root` after the `0x96..0x9d` run
+  on _root.schild and take first_div past 27.

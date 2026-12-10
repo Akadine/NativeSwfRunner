@@ -1181,3 +1181,18 @@ at `:2141`, so the record never truncates the pool); it is that the queued child
 completion before the record after it is executed. The next change is therefore to defer the Stop: keep 
 a per-session pending flag set by `case 0x07`, and apply it when the queued child/level entries finish r
 ather than at the record itself.
+
+### Inert attempt (reverted): deferring the Stop's pause
+
+Turning the root branch of `case 0x07` into `avm1PendingStop` (`src/session.h:384`, applied at the end of
+`Session::runFrameScript` after the `drainDeferredFrameScripts()` call at `src/session.cpp:4404`) left ever
+ything unchanged: the sweep stayed `fixture_tests: 44 fixtures x 2 engines, 8 failures` with the same gate 
+values (`avm1.clip._root.schild.currentFrame` back to 1), `QT_QPA_PLATFORM=offscreen build-container/runti
+me-tests tests/fixtures` stayed `2166 assertions passed` with `PASS: ABC parsing, native execution, ...`, a
+nd the rabbitkiller duel probe was byte-identical: `[tracecmp t1] verdict=DIFF raw_nsr=604 raw_ruffle=93 n
+orm_nsr=408 norm_ruffle=68 first_div=27`, `avm1.clip._level2.frameEntries: nsr=88 ruffle=4.0`. Deferring th
+e pause cannot move the trace because the Stop RECORD still executes at that point in the host's action poo
+l. To move first_div the pool must be suspended when a child activation is queued, so the child's stream fi
+nishes before the host's next record runs (the reference has `opcode=0x96 target=_root.schild` through `0x9
+d` before `opcode=0x07 target=_root`, `debug-tmp/duel-audit/rabbitkiller/ruffle-unpinned-t1.normalized.log` 
+lines 11-19 against `nsr-unpinned-t1.normalized.log` lines 11-19).
