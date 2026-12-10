@@ -1555,3 +1555,10 @@ the root's Stop.
   (bind entries carry a childEntry flag; RuffleTrace movie_clip.rs:1511-1530 and 1574-1580 instantiate_child
   runs the first frame; Place vs Modify at :4516-4539), instead of queueing it; re-measure all gates and the
   duel (expect first_div past 27, level clocks near 4-8).
+  Reverted (regressive): freshChildFromBind drain after every block in Session::runFrameScript. Duel first_div
+  fell to 3; runtime-tests 913 assertions failing the reference-true frame-script pin; ctest 1 of 3 failed. Sw
+  eep unchanged at 8 failures. Next action (bigger restructure): for a host frame, walk the frame's tags in t
+  heir authored order and enqueue each DoAction block plus each freshly placed child's frame-1 block onto the
+  shared FIFO at that point, then drain the FIFO once after the scan (RuffleTrace movie_clip.rs:1384-1415 sc
+  an, :4310-4332 append, :1511-1536/:1574-1584 instantiate_child, player.rs:2160-2175 drain). Verify the frame
+  -script, button and nested-placement pins stay green and first_div moves past 27.

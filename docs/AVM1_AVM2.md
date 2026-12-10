@@ -1289,3 +1289,23 @@ t frame reaches NSR through the goto bind. Codex's rule says the reference does 
 display_object/movie_clip.rs:1511-1530` and `:1574-1580`), while `Modify` acts on the child already at that
 depth (`:4516-4539`). The next rule therefore runs a freshly placed child's frame inline at the bind, keyed b
 y the bind's own `childEntry` flag, instead of queueing it.
+
+### Per-block fresh-bind drain (measured regressive, reverted)
+
+Marking the goto-bind push with `DeferredFrameScript::freshChildFromBind` (`!existingClip ||` playhead start
+tick, `src/session.cpp:3752`) and draining only those after every DoAction block in `Session::runFrameScript
+` (`src/session.cpp:4402`) did put rabbitkiller's `_root.schild` frame-1 stream in front of the host's next
+block, but it broke the reference-true frame-script and button pins (`runtime-tests tests/fixtures` back to
+`913 assertions passed` on `A frame-script goto ran a newly placed child's entry before the script's Play`,
+ctest `1 tests failed out of 3`) and introduced an earlier divergence in the duel (`first_div=3` with the
+same `raw_nsr=55 raw_ruffle=97 norm_nsr=40 norm_ruffle=72`), so it was reverted.
+
+The shape the reference needs is tag-ordered: the host clip's frame is one scan that encounters placement ta
+gs and DoAction tags in the frame's own tag order, enqueueing each DoAction block when the scan reaches it an
+d enqueuing a freshly placed child's frame-1 block at the placement tag (`../RuffleTrace core/src/display_obj
+ect/movie_clip.rs:1384-1415` scan, `:4310-4332` do_action appends, `:1511-1536` and `:1574-1584` instantiat
+e_child, `core/src/player.rs:2160-2175` and `core/src/context.rs:538-554` FIFO drain); NSR runs the frame's
+DoAction blocks inline in `Session::runFrameScript` and queues child entries from the bind separately, so ne
+ither a mid-block drain nor a placement-flag drain reproduces that order. The next rung is the tag-ordered s
+can for host frames: keep the frame's tag list order, enqueue the blocks and fresh-child entries in that ord
+er, then drain once after the scan.
