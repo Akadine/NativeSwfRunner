@@ -1114,3 +1114,16 @@ Wrapping the `Kind::Root` drain (`src/session_avm1_actions.cpp:71 const bool ent
   k (`avm1.clip._root.schild.currentFrame` 1 vs 2) is a refresh/advance path, not that guard. The file
   was restored with `git checkout HEAD -- src/session_avm1_actions.cpp` (the edit also moved `++avm1Nav
   igationDepth` outside the run); build 0 errors, sweep 8 failures, `ctest -E audio` 3/3.
+
+### Inert attempt (reverted): the levelSession allowance in the entry guard
+
+Adding `levelSession` (the marker set at `src/session.cpp:1298 loaded->levelSession = true`) to the
+entry guard's paused and playing terms left the measurements unchanged: the sweep stayed `fixture_tests:
+ 55 fixtures x 2 engines, 8 failures` with `host-extra-stop-after-nav-demo.swf` `avm1.clip._level3.fra
+meEntries` 2 vs 3 (`debug-tmp/sweep-levelcredit.txt`). The reason is that the missing entry is not pro
+duced by the credit walk at all: for a one-frame level parked at its last frame `it->session->advanceF
+rames(credit)` (`src/session_playhead.cpp:891`) cannot advance, so no `runFrameScript` runs and the gu
+ard is never reached. The reference counts that visit inside the player's own refresh, so the fix bel
+ongs in the refresh path (`src/session_playhead.cpp:384 refreshBoundTimeline` -> the pushed `FrameScr
+iptEntry` -> the drain) rather than in the counter guard. `src/session.cpp` is back at HEAD; build 0 e
+rrors, sweep 8 failures, `ctest -E audio` 3/3.
