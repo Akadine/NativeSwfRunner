@@ -1694,3 +1694,14 @@ the root's Stop.
   ith an End tag`) to the LOADED LEVEL playheads only, at `src/session_playhead.cpp:897` and `:914` where NSR alr
   eady drives `levelObject->set("currentFrame", ...)`, and keep rabbitkiller's `_level2`/`_level3` clocks (measur
   ed 88-90 against the reference's 4-8) as the acceptance signal together with the existing sweep and ctest gates.
+  Eighth attempt (level-rooted SetTarget resolution in setAvm1Target: while `avm1TargetPath` matches `^_level([0-9]
+  )+$`, the new name resolved against that level's session root, leaving a null target so the later `GotoFrame`/
+  `Play` warn and do nothing) builds clean and holds every gate (ctest -E audio 100% passed, runtime-tests 2166 a
+  ssertions, sweep 6 failures with 0 CRASH lines) but is INERT: the sweep failure set in debug-tmp/sweep-scope.tx
+  t is identical to the baseline in debug-tmp/sweep-revert2.txt and both duels are unchanged (fixture 
+  `first_div=6`, rabbitkiller `first_div=27 raw_nsr=55 raw_ruffle=65`), so no fixture assertion moved and the ch
+  ange was reverted. Read-across: the level re-arm is NOT driven by SetTarget resolution in NSR, so the credit c
+  ount needs to be traced at the level session itself: instrument the credit guard at src/session.cpp:4381-4396 
+  (`playerFrameEntry`/`avm1ForcedFrameEntry`/`avm1Root playing`, already env-gated by NSR_TRACE_TIMELINE) on a ra
+  bbitkiller route that reads `_level2.frameEntries` each tick, and find the tick where the reference stops cred
+  iting while NSR keeps going; only then change code.
