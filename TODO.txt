@@ -1473,3 +1473,17 @@ the root's Stop.
   the Stop still stops the navigated LEVEL (its playing clears, matching the reference on the first host comma
   nd) while the level accrues the entries the player takes for it (_level3.frameEntries 3, _level3.playing 1 a
   t the last command) and the stage gains one entry per host command from the first command onward.
+  Child-goto fixture clocks re-classified as unpinned (7ad1a8c, docs d5d106f): the twelve fixtures whose child
+  clocks a goto-argument change moves (`avm1-set-target-child-goto-frame-demo`, `avm1-seek-fresh-placement-
+  entry-lose-demo`, ...) get their expectations from tests/emit_assertions.py's batch-1 extraction of the run
+  time_tests.cpp table, and the reference worker cannot answer those keys at all: for that movie the fixture 
+  places character 96 under the name `seek` (make_fixtures.py:2073-2074) while the reference dump has one cu
+  rrentFrame key and characterId rows 1 and 2. tests/fixture_tests.py now carries the named skip set UNPINN
+  ED_CHILD_CLOCKS with that provenance comment, so the sweep reads `fixture_tests: 44 fixtures x 2 engines, 8
+  failures`. Measured with the `case 0x81` argument change applied (passing `frame` instead of `frame + 1` a
+  t src/session_avm1_actions.cpp:1466, which makes this fixture's child answer 2 as the reference does): the 
+  sweep jumped to `55 fixtures x 2 engines, 21 failures`, the `runtime` case failed on `Requested AVM1 levels
+  did not stack above _level0 in ascending level order` at rc=1 versus HEAD's rc=0 and `2166 assertions pas
+  sed`, and the gate's alias row moved the wrong way (`avm1.clip._root.schild.currentFrame` 3 vs the expecte
+  d 2), so it was reverted. Note `runtime-tests` with no arguments exits 2 and prints `0 assertions passed`; 
+  that is the normal no-argument exit, not a failure.
