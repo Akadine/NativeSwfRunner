@@ -1756,3 +1756,18 @@ the root's Stop.
   face, and read the AVM1 `SetTarget`/`stop()` scoping there) rather than guessing; then land one change tha
   t moves `host-extra-stop-after-nav-demo`'s `_level3.playing` 0 -> 1 and `_level3.frameEntries` 2 -> 3, keepi
   ng `_root.schild.currentFrame` 1 -> 2, and gate on sweep <=6, 2166 assertions, ctest 3/3, `first_div` past 27.
+  Twelfth attempt reordered `case 0x07` at src/session_avm1_actions.cpp:2022 so a Stop whose current target is a
+  loaded level (`levelTarget && isLoadedLevelTarget(levelTarget)`) wins over the `avm1CurrentActionIsRoot` defaul
+  t. Inert: ctest -E audio 100% (3/3), runtime-tests 2166 assertions, sweep still 5 failures with the identical
+  set, and rabbitkiller's duel diff is byte-identical to the previous run - NSR still emits the extra `offset=0
+  opcode=0x07 stack=0 target=_root` at normalized line 28 and still emits `offset=0 opcode=0x81` + `offset=5 op
+  code=0x06` for `_level3`/`_level2` where the reference emits the levels' own `0x8a`,`0x96`,`0x3d`,`0x1d` block
+  s (debug-tmp/duel-audit/rabbitkiller/nsr-sp-t1.normalized.log vs ruffle-sp-t1.normalized.log), first_div 27. 
+  Reverted (the Stop branch is not what produces that record; same conclusion as the earlier isLoadedLevelTarget
+  guard). Next lever, from the same diff: NSR's LEVEL sessions run the HOST's navigation block (`0x81` goto, `0
+  x06` play) instead of the level's own frame-1 block (`0x8a` first), so inspect what feeds a level session's f
+  rame scripts - `Session::runFrameScript` (`src/session.cpp:4382+`) keyed by `timelineFrameScripts` versus the
+  level session's own `movie->timeline.frameScripts` (`src/session.cpp:4405`) - and which timeline the level se
+  ssion's tick indexes; pin it on `host-extra-stop-after-nav-demo` (`_level3.frameEntries` 2->3, `_level3.playi
+  ng` 0->1, `_root.schild.currentFrame` 1->2) and require the sweep to move with 2166 assertions, ctest 3/3 an
+  d `first_div` past 27, reverting on any regression.
