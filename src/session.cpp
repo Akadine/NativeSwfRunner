@@ -906,10 +906,9 @@ void Session::open(const QString &path, bool compileNative) {
         movie->warnings << "Unsupported initialize ClipAction";
     if (allowed && !dispatchClipActions(0x40000u) && !movie->warnings.contains("Unsupported construct ClipAction"))
         movie->warnings << "Unsupported construct ClipAction";
-    // A loaded level clip is a clip in the host's clip_exec_list (`avm1/runtime.rs:510` walks the list per
-    // processed player frame), so its own first frame also credits an entry under the same playing
-    // guard, which is what holds rabbitkiller’s avm1.clip._level3.frameEntries at 3.
-    if (allowed) {
+    if (allowed && !avm1ParentSession) {
+        // The reference credits the movie's first frame inside run_frame_avm1 under
+        // it under `if self.playing()` too, so the load visit counts like a player-frame visit.
         if (!runFrameScript(0, true)) {
             if (!movie->warnings.contains("Unsupported frame-script action"))
                 movie->warnings << "Unsupported frame-script action";
