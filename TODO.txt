@@ -1656,3 +1656,17 @@ the root's Stop.
   t label (NSR `offset=74 opcode=0x06 target=_root.schild`, reference `target=_root`). Next: keep NSR's navigation
   (GotoFrame 2 on the placed child) and align the trace record to the executing stream's clip instead, then make 
   the placed child's own clock reach 2 by the per-host-frame clip step, not by navigating the stage.
+  Pinned facts from this rung (reproducible): the Stop records already align in `host-extra-stop-after-nav-demo` (b
+  oth engines print `offset=52 opcode=0x07 target=_level3`, `debug-tmp/fixture-audit/duel-navstop.probe.txt`), so
+  the Stop handlers are NOT the divergence. NSR advances only the stage (`src/session_playhead.cpp:936 avm1Root- >
+  set("currentFrame", tick+1)`) and loaded levels (`:897`/`:914 levelObject->set("currentFrame", ...)`); a placed
+  sprite instance's `currentFrame` only moves through navigation, which is why `_root.schild.currentFrame` answer
+  s 1 where the reference answers 2. Two fixes tried and REVERTED: a SetTarget fallback to the base clip (sweep 7,
+  `_root.currentFrame` 3 vs 2) and an advance of placed clips inside `Session::dispatchAvm1TimelineClipActions` s
+  rc/session.cpp:4470-4527 (`if (advanced != current) child->set("currentFrame", advanced)`, sweep 15, runtime-te
+  sts 861, ctest 1 failed) - that dispatch runs more than once per host frame, so it double-advances. Next run: a
+  dvance placed clips ONCE per host frame in the playhead walk next to `refreshBoundTimeline(tick)` / `queueFram
+  eSounds(tick)` at `src/session_playhead.cpp:697-708` (and the stopped-root path at `:664-684`), guarded by the
+  instance's `playing` and stopped at `sprite->frames.size()` per `docs/swf-spec-19.txt:1157-1163`; accept only w
+  ith the sweep at or below 6 failures, `runtime-tests tests/fixtures` 2166 assertions passed, ctest -E audio 3/3
+  , `host-extra-stop-after-nav-demo` green and rabbitkiller's duel `first_div` past 27.
