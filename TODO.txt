@@ -1591,3 +1591,12 @@ the root's Stop.
   ies whose placement owner is the host root AND whose seek came from a level-targeted goto in the same block (t
   rack the goto's target clip on the entry at the push, `src/session.cpp:3756`), then re-measure the sweep, runti
   me-tests, ctest -E audio and the duel (expect first_div past 27, level clocks near 4-8).
+  Landed: load-frame credits (`Session::creditLoadedLevelEntry` in src/session_playhead.cpp + the `!avm1ParentSession`
+  guard in src/session.cpp:910) - sweep `44 fixtures x 2 engines, 6 failures`, `runtime-tests tests/fixtures` `2166 a
+  ssertions passed`, ctest 3/3; duel residual is one record (first_div=27, NSR `offset=0 opcode=0x07 target=_root`
+  before the `_root.schild` stream). Root cause pinned from the tag walk: the Stop is the authored root frame-7 `Do
+  Action` payload `07 00` (tag #245) and `_root.schild`'s frame-1 work belongs to root frames 4-5 (the `source=regu
+  lar ... birth=4` push), not the frame-8 `SetTarget /schild` block (tag #247). Next action: make that fresh-placem
+  ent entry drain at the refresh tail (src/session.cpp:4020) instead of deferring to the goto bind; verify the sweep
+  stays at 6 failures, runtime-tests 2166, ctest 3/3 and the duel shows the `_root.schild` stream before the frame-
+  7 Stop with `avm1.clip._level2.frameEntries` near 4-8.

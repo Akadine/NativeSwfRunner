@@ -909,7 +909,9 @@ void Session::open(const QString &path, bool compileNative) {
     // A loaded level clip is its own clip in the host's clip_exec_list, whose first frame the
     // reference also runs through run_frame_avm1 under the same playing guard, so the load visit
     // credits an entry for loaded levels as well as the host movie.
-    if (allowed) {
+    if (allowed && avm1ParentSession)
+        creditLoadedLevelEntry();
+    if (allowed && !avm1ParentSession) {
         if (!runFrameScript(0, true)) {
             if (!movie->warnings.contains("Unsupported frame-script action"))
                 movie->warnings << "Unsupported frame-script action";
@@ -4358,6 +4360,19 @@ void Session::queueButtonSounds(uint16_t buttonId, int transition) {
     if (cue.soundId && movie->sounds.contains(cue.soundId))
         timelineSoundEvents.push_back(timelineSoundEvent(cue));
 }
+void Session::creditLoadedLevelEntry() {
+    // A loaded level clip is its own clip in the host's clip_exec_list (`../RuffleTrace core/src/avm1/
+    // runtime.rs:510-527`), so the player's next frame runs it through `run_frame_avm1`, whose `if
+    // self.playing()` guard credits an entry before its tag pass (`core/src/display_object/movie_clip.rs
+    // :453-472`). The level's frame-1 actions run later from that list pass, so here only the counter
+    // moves: re-running the level's frame scripts at load duplicates its block in the trace.
+    if (paused && pauseReason == PauseReason::Game)
+        return;
+    if (avm1Root && avmNumber(avm1Root->get("playing")) == 0.)
+        return;
+    ++avm1FrameEntries;
+}
+
 bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry) {
     if (!movie)
         return true;

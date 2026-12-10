@@ -1346,3 +1346,23 @@ rst_div=27` (`raw_nsr=55 raw_ruffle=97 norm_nsr=40 norm_ruffle=72`) with the Sto
 d` stream, so it was reverted. Other fixtures have fresh children on their scanned frame, so any block-bound
 ary drain for those entries has to be narrowed further, most plausibly to the host root's own display-list c
 hildren whose entry came from a goto bind during a level seek.
+
+### The remaining rabbitkiller record at first_div=27 is a placement-frame issue, not a queue race
+
+With the load-frame credits landed, the duel diff is now one record: NSR emits `offset=0 opcode=0x07 stack=0`
+` target=_root` at line 28 of `debug-tmp/duel-audit/rabbitkiller/nsr-cr2-t1.normalized.log` one line before the
+`_root.schild` stream, while the reference starts that stream at line 28 and never emits that Stop there; fro
+m there on the two logs agree line by line (`lens 40 48`, single-record shift). Tag facts pin the frames: roo
+t `DoAction` tags sit on distinct frames (`#44` frame 2 payload `8a 03 00 04 00 02 81 02 00 04 00 06 00`, `#46
+` frame 3 payload `81 02 00 02 00 06 00`, `#48 RemoveObject2` + `#49 DoAction` payload `06 00` frame 4, `#242`
+ frame 5 loads the `_levelN.swf`s, `#245 DoAction` payload `07 00` frame 7, `#247 DoAction` payload `8b 08 00
+ 2f 73 63 68 69 6c 64 00` = `SetTarget /schild` frame 8), declared `frames=16 fps=25`. So the Stop is the aut
+hored frame-7 Stop and the reference had already drained `_root.schild`’s frame-1 work at its PLACEMENT (frame
+s 4-5, the `push order=11 source=regular key=root/2:108:6:schild frame=4 birth=4` queue line), whereas NSR ra
+n it after the frame-8 `SetTarget /schild` block. The fix therefore belongs at the fresh placement, not in a
+block-boundary drain: a child whose placement birth equals the host frame must have its frame-1 entry drained
+at that refresh, which is what the `source=regular` push exists for; the earlier `tagScanPlacement` drain was
+inert because that entry’s `hasPlacementBirth`/`placementOwner` fields and the `avm1DrainingDeferredFrameScripts
+` guard did not match at the refresh tail (`src/session.cpp:4020`). Next action: print the queue state at tha
+il (env `NSR_TRACE_AVM1_ENTRY_QUEUE`) and make the fresh-placement entry drain there, then re-measure the duel
+expecting no `_root` Stop before the `_root.schild` stream and level clocks near the reference’s 4-8.
