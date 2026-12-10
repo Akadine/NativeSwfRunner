@@ -25,7 +25,7 @@ tests/fixtures/*.assertions.json
 *.bin
 __pycache__/
 # Agent-local instructions, settings, CTest scratch, and reference document dumps stay local.
-/CLAUDE.md
+/AGENTS.md
 /.claude/
 /Testing/
 /docs/*.pdf
