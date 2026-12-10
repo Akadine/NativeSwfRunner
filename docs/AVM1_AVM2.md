@@ -1275,3 +1275,17 @@ malized.log`) is one line only: NSR has `offset=0 opcode=0x07 stack=0 target=_ro
 ` and `_level2` goto/Play pairs, the reference has it after the whole `_root.schild` stream (`0x96@0` to `0x1d
 @46`). The discriminator question for the next round is why that child's first frame is immediate in the tag
 scan yet stays queued when a frame-script goto binds it.
+
+### Tag-scan placement drain (measured inert, reverted)
+
+Marking entries with a new `DeferredFrameScript::tagScanPlacement` at the `source=regular` push site and draini
+ng only those after each DoAction block in `Session::runFrameScript` left every measurement identical: duel
+`raw_nsr=55 raw_ruffle=97 norm_nsr=40 norm_ruffle=72 first_div=27` (`nsr-tagscan-t1.normalized.log` still has
+the host `offset=0 opcode=0x07 target=_root` at line 28 before `_root.schild` at line 29), sweep `44 fixtures
+x 2 engines, 8 failures`, `runtime-tests tests/fixtures` `2166 assertions passed`, ctest `100% tests passed,
+0 tests failed out of 3`. So that entry is not queued by the regular placement path at all; the child's firs
+t frame reaches NSR through the goto bind. Codex's rule says the reference does not queue it either: a `Place
+` action calls `instantiate_child`, which runs the child's first frame right away (`../RuffleTrace core/src
+display_object/movie_clip.rs:1511-1530` and `:1574-1580`), while `Modify` acts on the child already at that
+depth (`:4516-4539`). The next rule therefore runs a freshly placed child's frame inline at the bind, keyed b
+y the bind's own `childEntry` flag, instead of queueing it.

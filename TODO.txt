@@ -1549,3 +1549,9 @@ the root's Stop.
   Next action: one Codex round on why the tag-scan child instantiates immediately while a frame-script goto's
   child stays queued, then the narrowest rule that separates them; re-measure sweep / runtime-tests / ctest -E
   audio / duel.
+  Reverted (inert): tagScanPlacement drain (flag at the source=regular push, drain placementOnly after each bloc
+  k in Session::runFrameScript). Duel identical (raw_nsr=55 norm_nsr=40 first_div=27), sweep 8 failures, 2166
+  assertions, ctest 3/3. Next action: at the goto-bind placement, run the freshly placed child's frame inline
+  (bind entries carry a childEntry flag; RuffleTrace movie_clip.rs:1511-1530 and 1574-1580 instantiate_child
+  runs the first frame; Place vs Modify at :4516-4539), instead of queueing it; re-measure all gates and the
+  duel (expect first_div past 27, level clocks near 4-8).
