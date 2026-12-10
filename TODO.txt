@@ -1635,3 +1635,14 @@ the root's Stop.
   keep the block's remaining actions executing after a level Stop (the `Stop` -> `avm1StopRequested` path at sr
   c/session_avm1_actions.cpp:2479-2487 and the drain that re-queues a placed level's script), first pinning in
   ../RuffleTrace core/src/avm1/avm1.rs:704-708 `action_stop` whether the tag stream continues after the Stop.
+  Third Stop attempt was INERT (fixture `host-extra-stop-after-nav-demo` pins unchanged, gates byte-identical:
+  2166 assertions, ctest 3/3, sweep 6): the branch `selectedTarget && selectedTarget != avm1Root` never fires,
+  because after `SetTarget _level3` NSR's `currentAvm1Target()` does not resolve a LOADED LEVEL's root (the d
+  uel trace still prints `offset=0 opcode=0x07 target=_root`). Reference for this rung: `action_stop` (..Ruffl
+  eTrace core/src/avm1/activation.rs:2131-2142) calls `self.target_clip()`, and the fixture authoring (tests/m
+  ake_fixtures.py:4945-4952) says the reference answers `_level3.playing` 1 with `frameEntries` 3, i.e. the St
+  op there resolves to NO clip (`Stop: Invalid target`) and the block continues. Next action: in the Stop case
+  resolve `avm1TargetPath` against the loaded-level table (avm1LoadedLevels / _levelSessions) instead of curren
+  tAvm1Target(), and when the path names a level with no clip target, do nothing to the stage (no `paused = tr
+  ue`), then require the fixture green (sweep <= 6 with `host-extra-stop-after-nav-demo` passing) plus duel f
+  irst_div past 27 before keeping it.
