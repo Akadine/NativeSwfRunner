@@ -1352,3 +1352,18 @@ the root's Stop.
   records `opcode=0x96 target=_level3.timer` before its Stop, `first_div` moves past 27, rabbitkiller's le
   vel clocks move toward 4-8, the sweep stays at `54 fixtures x 2 engines, 4 failures` (the two gates only),
   ctest -E audio 3/3.
+  New gate for the extra Stop, pinned from the reference (`host-extra-stop-after-nav-demo.swf` + its level f
+  ile `level-nav-continues.swf`, generator committed at e74ac00; the assertions JSON stays a local artefact,
+  matching .gitignore line 19 for tests/fixtures/*.assertions.json): the host navigates the level then keeps
+  acting in the SAME DoAction block (`SetTarget _root.schild` + `GotoFrame 2` + `Play`). The reference repl
+  y answers `_root.currentFrame` 2, `_root.frameEntries` 5, `_root.playing` 1, `_root.schild.currentFrame` 2,
+  `_root.schild.playing` 1, `_level3.currentFrame` 1, `_level3.frameEntries` 3, `_level3.playing` 1; NSR is r
+  ed on three of them (`_root.frameEntries` 4, `_level3.frameEntries` 2, `_level3.playing` 0) so its Stop is 
+  landing on the LEVEL while the stage under-enters by one. Sweep now reads `55 fixtures x 2 engines, 7 fai
+  lures` (three gates), ctest -E audio 3/3, build clean. Next action: stop the `Play`/`GotoFrame` navigatio
+  n path from pausing the level it enters (the level's own stream in this fixture carries NO Stop - the two
+  SWFs contain only 0x83/0x8b/0x81/0x06 - so NSR's pause of `_level3` comes from its navigation handling i
+  n `src/session_avm1_actions.cpp` (the `Kind::Level` drain near :52-63 and the `case 0x06`/`case 0x81` lev
+  el branches near :1454-1600), and the stage's missing entry is the host frame whose credit was swallowed b
+  y that same navigation; expect `_level3.playing` 1, `_level3.frameEntries` 3, `_root.frameEntries` 5 and o
+  nly the keeper's 3 checks left red, then re-run the rabbitkiller duel probe.
