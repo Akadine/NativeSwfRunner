@@ -1309,3 +1309,20 @@ DoAction blocks inline in `Session::runFrameScript` and queues child entries fro
 ither a mid-block drain nor a placement-flag drain reproduces that order. The next rung is the tag-ordered s
 can for host frames: keep the frame's tag list order, enqueue the blocks and fresh-child entries in that ord
 er, then drain once after the scan.
+
+### The decoder cannot express the tag order a host frame needs
+
+The rule from the Codex rounds needs the host clip's frame scanned in authored tag order: a placement tag in
+stantiates and scans its child, and a `DoAction` tag appends its block to the shared FIFO at that point (`..
+/RuffleTrace core/src/display_object/movie_clip.rs:1384-1415` scan, `:4310-4332` append, `:1511-1536`/`:1574
+-1584` instantiate plus `core/src/player.rs:2160-2175`, `core/src/context.rs:538-554` FIFO drain). NSR store
+s a frame as `using Frame = QMap<uint16_t, Placement>` (`src/movie.h:312`), depth-keyed, with `Placement::au
+thoredOrder` (`src/movie.h:258-259`) for the placement tags; a frame's `DoAction` blocks are `Timeline::frame
+Scripts`, a `QMap<frame index, QVector<QByteArray>>` read by `Movie::frameScriptsAt` (`src/movie.h:644`, `src
+/movie_draw.cpp:1145-1156`), which carries no tag order at all. So no runtime flag can reproduce the observ
+ed order, which is why each per-block drain attempt measured inert or regressive. The action is to give the
+decoded blocks their tag order next to `Placement::authoredOrder` (the tag builder already walks tags in ord
+er), return ordered pairs from `frameScriptsAt`, and in the host-frame path scan that order: instantiate a
+fresh child and enqueue its frame-1 block at the placement tag, enqueue each `DoAction` block at its tag, the
+n drain the FIFO once after the scan. Verify the frame-script, button and nested-placement pins in `runtime_t
+ests.cpp:6905-6960` stay green and rabbitkiller's `first_div` moves past 27.

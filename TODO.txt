@@ -1562,3 +1562,11 @@ the root's Stop.
   shared FIFO at that point, then drain the FIFO once after the scan (RuffleTrace movie_clip.rs:1384-1415 sc
   an, :4310-4332 append, :1511-1536/:1574-1584 instantiate_child, player.rs:2160-2175 drain). Verify the frame
   -script, button and nested-placement pins stay green and first_div moves past 27.
+  Blocked-then-unblocked finding: NSR cannot express the frame's tag order. Frame is `QMap<uint16_t, Placement>
+  ` (src/movie.h:312) with `Placement::authoredOrder` (src/movie.h:258), while DoAction blocks are untagged `Q
+  Vector<QByteArray>` in `Timeline::frameScripts` (src/movie.h:644, src/movie_draw.cpp:1145-1156). Next actio
+  n: in the tag builder, record each DoAction block with its authored tag order (the same counter as `authore
+  dOrder`); make `frameScriptsAt` return ordered pairs; in Session::runFrameScript scan that order (fresh-pl
+  aced child enters the FIFO at its placement tag, each DoAction block at its tag) and drain once after the s
+  can. Re-measure the sweep, `runtime-tests tests/fixtures` (expect 2166 assertions, the frame-script/button/n
+  ested-placement pins green), `ctest -E audio` (3/3) and the duel (first_div past 27, level clocks near 4-8).
