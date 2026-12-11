@@ -1627,7 +1627,35 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                             // set=0 opcode=0x07 target=_root` at trace index 27 where the reference has `_root.schil
                             // d 0x96` and its own Stop lands on `_level3.timer`, freezing the level animations (it
                             // answers `avm1.clip._level2.frameEntries` 4-8 where NSR drew 88).
-                            if (avm1CurrentActionIsRoot) {
+                            {
+                            // The Stop belongs to the RUNNING action stream, so it acts on that stream's
+                            // target clip (`../RuffleTrace core/src/avm1/activation.rs:2131-2142 action_s
+                            // top` resolves `target_clip()`, which defaults to the clip whose stream is
+                            // running, `execution.rs`), not on the stage. rabbitkiller's own Stop lands on
+                            // `_level3.timer` while NSR stopped the stage at trace index 27 (`offset=0 o
+                            // pcode=0x07 target=_root`), freezing the level animations.
+                            // `target_clip()` defaults to the clip whose action stream is running, so when
+                            // the RUNNING session is one of the host's loaded levels the Stop belongs to
+                            // that level, not the stage (`../RuffleTrace core/src/avm1/activation.rs:2131
+                            // -2142`, `execution.rs` carries the clip's own default target): rabbitkiller
+                            // records `offset=0 opcode=0x07 target=_root` at index 27 while the reference
+                            // stops inside the level, freezing its animations.
+                            auto *stopHost = this;
+                            while (stopHost->avm1ParentSession)
+                                stopHost = stopHost->avm1ParentSession;
+                            auto stopLevel = stopHost->avm1LoadedLevels.end();
+                            for (auto stopIt = stopHost->avm1LoadedLevels.begin();
+                                 stopIt != stopHost->avm1LoadedLevels.end(); ++stopIt)
+                                if (stopIt->session.get() == this)
+                                    stopLevel = stopIt;
+                            if (stopLevel != stopHost->avm1LoadedLevels.end()) {
+                                if (stopLevel->session->avm1Root)
+                                    stopLevel->session->avm1Root->set("playing", false);
+                                stopLevel->session->paused = true;
+                                stopLevel->session->pauseReason = PauseReason::Game;
+                                stopLevel->lastNavigationEntryHostSequence =
+                                    stopHost->simulationFrameSequence;
+                            } else if (avm1CurrentActionIsRoot) {
                                 paused = true;
                                 pauseReason = PauseReason::Game;
                                 if (avm1Root)
@@ -1639,6 +1667,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                                     owner->paused = true;
                                     owner->pauseReason = PauseReason::Game;
                                 }
+                            }
                             }
                             return true;
                         default:
@@ -2027,7 +2056,23 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             }
             break; // play
         case 0x07:
-            if (avm1CurrentActionIsRoot) {
+            {
+            auto *srcStopHost = this;
+            while (srcStopHost->avm1ParentSession)
+                srcStopHost = srcStopHost->avm1ParentSession;
+            auto srcStopLevel = srcStopHost->avm1LoadedLevels.end();
+            for (auto srcIt = srcStopHost->avm1LoadedLevels.begin();
+                 srcIt != srcStopHost->avm1LoadedLevels.end(); ++srcIt)
+                if (srcIt->session.get() == this)
+                    srcStopLevel = srcIt;
+            if (srcStopLevel != srcStopHost->avm1LoadedLevels.end()) {
+                if (srcStopLevel->session->avm1Root)
+                    srcStopLevel->session->avm1Root->set("playing", false);
+                srcStopLevel->session->paused = true;
+                srcStopLevel->session->pauseReason = PauseReason::Game;
+                srcStopLevel->lastNavigationEntryHostSequence =
+                    srcStopHost->simulationFrameSequence;
+            } else if (avm1CurrentActionIsRoot) {
                 paused = true;
                 pauseReason = PauseReason::Game;
                 if (avm1Root)
@@ -2039,6 +2084,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                     owner->paused = true;
                     owner->pauseReason = PauseReason::Game;
                 }
+            }
             }
             break; // stop
         case 0x24: { // cloneSprite (SWF4+)
