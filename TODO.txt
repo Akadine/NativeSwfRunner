@@ -2217,3 +2217,9 @@ the root's Stop.
   me) break` (src/session_playhead.cpp:743-748) leaves `raw_nsr=71 raw_ruffle=65 norm_nsr=52 norm_ruffle=48 first_div=39` (debug-tmp/duel-rk-brk.txt) and sweep `5 failures` 0 CRASH (debug-tmp/sweep-brk.txt) - t
   he `_level3 0x81`/`0x06` and `_level2 0x81`/`0x06` pairs at duel 39-42 are not from a later iteration of that visit's loop, so locate their emit site by logging the `session.playhead` scope around `dispatchA
   vm1TimelineClipActions(2u)` (src/session_playhead.cpp:739) and `refreshBoundTimeline(tick)` (:741) before changing more.
+  Marker run found the emit site: `MARK pre frame script tick=1` immediately precedes each `_level3 offset=0 opcode=0x81` (debug-tmp/duel-audit/rabbitkiller/nsr-mk2.worker.log lines 402-403 and 548-549), i.e. a
+  session whose own tick is 1 runs its frame script and emits the goto pair with `SetTarget _levelN` - the parked LEVEL sessions, not the host (host tick was 5-8). The drain's Level case runs `loaded->session-
+  >runFrameScript(0)` (src/session_avm1_actions.cpp:80) and the navigation path runs `loaded.runFrameScript(loaded.tick, false)` (src/session_avm1_actions.cpp:652): re-run frame 0 of a parked level, but the refe
+  rence's post-Stop records are the level's `getURL` (`_level3 offset=0 opcode=0x8a` at duel index 40) not its goto pair, so the level re-entry must run only the level's frame-0 GETURL record set, which means ga
+  ting `case 0x81` (`GotoAndPlay`) out of a level session's own re-run in `executeActionRecords` (the `avm1ParentSession` is set for level sessions) - that is the next lever, then re-measure first_div and the gait
+  es.
