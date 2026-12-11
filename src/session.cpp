@@ -4432,6 +4432,23 @@ bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry) {
         }
         avm1CurrentActionIsRoot = previousRootContext;
     }
+    // Debug-only: rabbitkiller's and our fixture level both run the frame script yet emit no action
+    // records (`debug-tmp/duel-audit/navlevel/nsr-tzf-t1.normalized.log` has zero `_level3` records vs
+    // 12 in `ruffle-tzf-t1.normalized.log`). Name the state that could suppress them at this call.
+    if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+        Logger::global().scoped("session.timeline").debug(
+            "level-script audit: scripts=" + std::to_string(int(scripts.size())) +
+            " complete=" + std::to_string(int(complete)) +
+            " paused=" + std::to_string(int(paused)) +
+            " pauseReason=" + (paused
+                                   ? (pauseReason == PauseReason::Game ? std::string("Game")
+                                                                      : std::string("other"))
+                                   : std::string("none")) +
+            " root=" + std::to_string(int(bool(avm1Root))) +
+            " playing=" + (avm1Root ? avmString(avm1Root->get("playing")).toStdString()
+                                     : std::string("n/a")) +
+            " path=" + (avm1Root ? avmString(avm1Root->get("__timelineTargetPath")).toStdString()
+                                  : std::string("n/a")));
     avm1DeferFrameScriptDrain = previousDefer;
     if (!previousDefer && !avm1DrainingDeferredFrameScripts)
         drainDeferredFrameScripts();
