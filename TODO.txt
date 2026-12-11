@@ -1998,3 +1998,16 @@ the root's Stop.
   e)` (executeFrameScripts false, advanceChildren true, queueFrameScripts true) before `const auto rootPlaying`, then drain. Acceptance unchanged: rabbitkil
   ler `first_div` past 27 with `raw_nsr` at or near the reference's 65 (NOT 153) and `opcode=0x8a` past 3 toward 5, sweep <=5 with `avm1-frame-script-queue
   -order-demo` and `avm1-existing-sibling-frame-script-order-demo` green, 2166 assertions, ctest -E audio 3/3.
+  Collect-only refresh attempts measured and reverted: (co) relaxing `collectRegularFrameEntries` to `(executeFrameScripts || queueFrameScripts)` (src/
+  session.cpp:2536) plus an early `refreshBoundTimeline(tick, false, {}, true, true)` + `drainDeferredFrameScripts()` before `const auto rootPlaying` (src/
+  session_playhead.cpp:724): `verdict=DIFF raw_nsr=156 raw_ruffle=65 norm_nsr=130 norm_ruffle=48 first_div=27`, `opcode=0x8a` 3 vs 5 (debug-tmp/duel-rk-co.
+  txt). (co2) the one-shot guard `avm1CollectOnlyRegularEntries` (new member src/session.h:311, set/cleared around the early call so only that bind collec
+  ts): IDENTICAL `raw_nsr=156 … first_div=27` (debug-tmp/duel-rk-co2.txt), sweep unchanged at 5 failures (debug-tmp/sweep-co2.txt) - the entries drained by 
+  the early bind are re-created by the normal post-action refresh, so the host blocks and child blocks both double-run and the Stop still precedes the chil
+  d block.
+  Next rung (untried combination): put the HOST's own frame entry into the same FIFO so the descending `__avm1ClipExecutionSequence` sort (src/session.cpp:
+  4001-4010) places the placed child before the host clip, instead of executing it directly at src/session_playhead.cpp:724 - i.e. replace the direct `if 
+  (rootPlaying != 0.) runFrameScript(tick)` with a queued RegularFrameEntry for `avm1Root` (frame `tick`, `childEntry` true) collected by the early one-sh
+  ol collect-only bind, keep the normal post-action refresh, and require `raw_nsr` at/near 65 (not 156), `first_div` past 27, `opcode=0x8a` past 3 toward 5,
+    sweep <=5 with `host-regeturl-level-demo`/`host-walk-order-level-stop-demo` `_level3.frameEntries` 1 and the two queue-order fixtures green, 2166 assert
+  ions, ctest -E audio 3/3.
