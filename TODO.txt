@@ -1947,3 +1947,22 @@ the root's Stop.
   ersal, and `avm1-action-catalog.json:3888` orders regular frame entries by descending clip execution sequence). Fix the host clip's tag/child interlea
   ving in the credit/dispatch path, keep `host-walk-order-level-stop-demo` at `_level3.frameEntries` 1 and the sweep at 5, then require `first_div` past 2
   7 with `opcode=0x8a` moving the rest of the way to 5.
+  Phase markers (session_playhead.cpp, gated on NSR_TRACE_TIMELINE: `phase: clip dispatch tick=`, `phase: root script tick= playing=`, `phase: level
+  credit walk executedFrames= tick=`) proved the emission order in `debug-tmp/duel-audit/rabbitkiller/nsr-pm.worker.log`: every host frame logs clip dispatc
+  h then root script, and the child's `_root.schild` block (`offset=0 0x96`, `8 0x34`, `9 0x96`, `21 0x1c`, `22 0x0b`, `23 0x0f`, `24 0x12`, `25 0x9d`, `
+  30 0x08`, `31 0x96`, `40 0x96`, `46 0x1d`) is emitted INSIDE the root-script phase AFTER the block's own Stop record - it is a deferred entry, pushed by `
+  avm1.queue push order=1 source=root-goto frame=5`, that `Session::drainDeferredFrameScripts` (src/session_avm1_actions.cpp:38, FIFO `takeFirst`) runs at
+  the END of the sequence. Aligning rabbitkiller therefore needs the queue to drain BEFORE the host block's own Stop, which `docs/avm1-action-catalog.json:
+  3888` states as DoAction entries staying on one player action queue until all sibling tags have run.
+  Measured and reverted: draining at the `case 0x06` push (`if (!avm1DeferredFrameScripts.isEmpty() && avm1NavigationDepth == 0) drainDeferredFrameScrip
+  ts();`, debug-tmp/build-drain2.txt) left the duel IDENTICAL (`verdict=DIFF raw_nsr=61 raw_ruffle=65 norm_nsr=44 norm_ruffle=48 first_div=27`, debug-tmp/
+  duel-rk-dq.txt; `opcode=0x8a` still 3 vs 5) while regressing the sweep to `44 fixtures x 2 engines, 6 failures` with `host-regeturl-level-demo.swf [nsr]
+  avm1.clip._level3.frameEntries: got 4 expected 1` (debug-tmp/sweep-dq.txt) - so the deferred queue is not where rabbitkiller's ordering lives, and thi
+  s rung is not that. The Stop's own record sits in the host's frame-2 block, and the reference's `_root.schild` block precedes it in the SAME host frame, s
+  o the host block must be split where the reference's clip_exec_list order puts the placed clip: the placed child's frame entry (created by this frame's P
+  laceObject2, higher clip execution sequence) runs before the host clip's own entry for that frame (`docs/avm1-action-catalog.json:3888` regular frame en
+  tries drain after bind in descending clip execution sequence). Implement the ordering inside `Session::dispatchAvm1TimelineClipActions` (src/session.cpp:
+  4487, currently pre-order: placement's own `dispatchClipActions` then recurse) - visit the placement's children's frame entries before the placement's own
+  `clipActions`, and re-measure: rabbitkiller's `_root.schild` block must move before `offset=0 opcode=0x07 target=_root` (normalized index 27 -> first_div p
+  ast 27) with `opcode=0x8a` still 3 -> toward 5, sweep <=5 with `host-walk-order-level-stop-demo` `_level3.frameEntries` 1 and `host-regeturl-level-demo` 
+  `_level3.frameEntries` 1, 2166 assertions, ctest -E audio 3/3.
