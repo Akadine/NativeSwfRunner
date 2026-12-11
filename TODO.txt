@@ -2187,3 +2187,7 @@ the root's Stop.
   t.schild` block so `first_div` returns to 27; pushed at the end of `Session::advance` (src/session_playhead.cpp:937) it over-fires - `0x8a` 7, `first_div=23`, sweep `17 failures` (debug-tmp/sweep-lq3.txt)
   - reverted. Best measured for first_div is 0781f55 at 39 (61 vs 65). Next rung: drain the Stop-branch Level entries AFTER this visit's clip re-entry - the ordering knob is `reentry.order` versus the `_roo
   t.schild` entry order in the same host queue, so log both orders (debug-tmp/duel-audit/rabbitkiller/queue.log) and compare before changing anything else.
+  Queue-order diagnostic (session.playhead scope, src/session_avm1_actions.cpp:47-55) showed the Stop-branch level entries at order=8,9,10 draining before the `_root.schild` clip entry at order=11 (debug-t
+  mp/duel-audit/rabbitkiller/nsr-qlg.worker.log); adding +1000 to their order still put the reload tag at duel index 27 (`raw_nsr=65` `0x8a` 5=5, `first_div=27`, debug-tmp/duel-rk-lq5.txt) while 0781f55 sits at
+  `first_div=39` with `0x8a` 3 - the child block the reference emits at 27 belongs to a later visit than the one this Stop queues. Keep 0781f55 for first_div; the remaining work is to make the credit walk r
+  e-enter `_level2`'s `0x81`/`0x06` (ruffle lines 38-39) and the third `getURL` pair (56/61) without requeueing on Stop.
