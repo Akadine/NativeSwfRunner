@@ -2284,3 +2284,12 @@ the root's Stop.
   <= 1` -> inert, raw_nsr=71 ... first_div=40 (debug-tmp/duel-rk-lvl2.txt). Both reverted; the tree keeps only the flush
   rung (69a4290): first_div=40 raw_nsr=71 raw_ruffle=65 (debug-tmp/duel-rk-afterlvl.txt), sweep `44 fixtures x 2 engines,
   5 failures` 0 CRASH (debug-tmp/sweep-afterlvl.txt), runtime-tests 2166 (debug-tmp/rt-afterlvl.txt).
+
+  Third association attempt (per-level frame-script counter, `avm1LevelFrameScriptRuns` in src/session.h beside
+  avm1LevelsReenterNext, gating scriptFrame = 0 on the level's first run in src/session.cpp:4398-4410): the `0x8a`
+  line does appear in debug-tmp/duel-audit/rabbitkiller/nsr-lvl3.worker.log, yet the t1 window is byte-identical to
+  the kept rung (`offset=0 opcode=0x81 stack=0 target=_level3` at index 40 vs the reference's `offset=0 opcode=0x8a`
+  then `offset=6 opcode=0x96`, debug-tmp/duel-audit/rabbitkiller/nsr-lvl3-t1.normalized.log:40 vs ruffle-lvl3-t1.normalized.log:40;
+  duel unchanged `raw_nsr=71 raw_ruffle=65 norm_nsr=52 norm_ruffle=48 first_div=40`, debug-tmp/duel-rk-lvl3.txt). The
+  reference runs the level's frame block 0 on the NAVIGATION visit, which the load-time counter cannot select, so
+  the association change is reverted; the tree keeps only the flush rung (first_div=40, debug-tmp/duel-rk-final3.txt).
