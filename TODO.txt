@@ -1921,3 +1921,13 @@ the root's Stop.
   p, `movie_clip.rs:453,:467`, one visit per host frame while the goto holds it at operand+1) - the over-fire on rabbitkiller (105 vs 65) and the under-
   credit on `level-empty-first-frame-demo` show the current gate is on the wrong axis; use the level's own per-visit visit counter rather than the playi
   ng flag.
+  Mark-at-SetTarget and the playing-flag-gated re-credit were both measured and both regressed the sweep to 7 (`level-empty-first-frame-demo [nsr] _level3.
+  frameEntries got 20 expected 23`, `got 41 expected 47`; debug-tmp/sweep-an4.txt, sweep-an5.txt) with the fixture stream unchanged in the last vari
+  ant (`opcode=0x8a` 1, `_level3` 9) - reverted. The real first_div=27 cause is already pinned in the source comment at src/session_avm1_actions.cpp:1
+  626: NSR records `offset=0 opcode=0x07 target=_root` where the reference has `_root.schild 0x96` and its own Stop on `_level3.timer`, which freezes th
+  e level animations (`avm1.clip._level2.frameEntries` 4-8 in the reference against NSR driving it to 88). The Stop arms are src/session_avm1_actions.c
+  pp:1622 (sourceOpcode switch) and :2029; per the reference the Stop resolves against target_clip(), the CURRENT target (RuffleTrace core/src/avm1/act
+  ivation.rs:2131-2142), defaulting to the clip whose action stream is running, not the stage. Next rung: make the Stop's level branch take the curren
+  t target clip (the trace's own `target=` field already prints `_level3` for the level's records, so the resolution exists but is not used by the Stop),
+    and prove on host-extra-stop-after-nav-demo (`_level3.frameEntries` 2->4, `_level3.playing` 0->1, `_root.schild.currentFrame` 1->2) with the other l
+  evel fixtures green, sweep <=5, 2166 assertions, ctest -E audio 3/3, and rabbitkiller `first_div` past 27.
