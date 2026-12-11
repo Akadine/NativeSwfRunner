@@ -2331,3 +2331,12 @@ the root's Stop.
   against the reference's `_level3` block 0 at 41-44 then `_level2` block 0 at 45-48 (ruffle-visitonce5-t1.normalized.log) - the clock triple is
   emitted by the paused branch's refreshBoundTimeline(it->session->tick, false) BEFORE advanceFrames, and the QHash iteration order is _level2 before
   _level3. Both attempts reverted (tree = 69a4290: first_div=40, sweep 44x2 5 failures 0 CRASH, ctest 3/3, debug-tmp/duel-rk-visit-revert.txt, debug-tmp/sweep-visit-revert.txt, debug-tmp/ct-visit-revert.txt).
+
+  Eleventh attempt (drive the rewound block INSIDE the paused refresh: `runFrameScript(0u, false)` after refreshBoundTimeline with the
+  nav/skip flags, plus the drain guard around advanceFrames) - the closest shape yet: the block-0 lines land in the reference's ORDER
+  (`_level3` 0x8a/0x96/0x26/0x32 at 45-48 then `_level2` at 49-52, debug-tmp/duel-audit/rabbitkiller/nsr-drive2-t1.normalized.log) against
+  the reference's 41-44 and 45-48 (ruffle-drive2-t1.normalized.log), leaving ONLY the four clock lines at 41-44 (`_level3 0x81`/`0x06` then
+  `_level2 0x81`/`0x06`) that the reference never emits; duel still raw_nsr=71 first_div=40 (debug-tmp/duel-rk-drive2.txt). Wrapping the
+  paused refresh with `avm1DrainingDeferredFrameScripts = true` did NOT remove them (still at 41-44, and the block-0 order regressed to _level2
+  first, debug-tmp/duel-audit/rabbitkiller/nsr-supp-t1.normalized.log:41-48), so the clock pair is not the deferred drain; duel unchanged
+  (debug-tmp/duel-rk-supp.txt). Both reverted: tree = 69a4290, first_div=40, sweep 44x2 5 failures 0 CRASH, runtime-tests 2166 (debug-tmp/duel-rk-supp-revert.txt, debug-tmp/sweep-supp-revert.txt, debug-tmp/rt-supp-revert.txt).
