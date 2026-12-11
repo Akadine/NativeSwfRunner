@@ -2165,3 +2165,10 @@ the root's Stop.
   ut a rule the reference has that NSR lacks at that one point - the host's Stop (0x07) record must be EMITTED after the already-drained child block, i.e. a 
   trace-emission order change inside the host's own `runFrameScript` (`src/session_playhead.cpp:3844-3870` and the trace logger at `src/session.cpp:160-167`),
   not another queueing reorder. Confirm that axis (trace emission order for the host clip's Stop vs an already-drained child) and I will implement it.
+  Stop-record trace buffering measured catastrophic and reverted: `avm1DeferStopTrace` + `QVector<QString> avm1DeferredTraceLines` (src/session.h:235-239), buffer
+  ed host-root Stop line at src/session_avm1_actions.cpp:1240-1253, `flushDeferredTraceLines()` after the outer `drainDeferredFrameScripts()` in the ActionExec
+  utionGuard at src/session_avm1_actions.cpp:160-166 and the flag set before the host entry at src/session_playhead.cpp:719-725 - build was clean (debug-tmp/bu
+  ild-stopbuffer.txt) but the run died: `fixture_tests: 44 fixtures x 2 engines, 44 failures` with `20` `CRASH: worker exited before its warmed frame` (debug-t
+  mp/sweep-sb.txt) and the duel aborted with no tracecmp line (debug-tmp/duel-rk-sb.txt). So trace-line buffering on the shared action path is unsafe as a targe
+  ted change; if emission order is the right axis it needs a per-clip trace sink, not a session-level buffer (the same worker drives host, level and fixture cl
+  ips concurrently in one process). ~28 attempts measured; engine code unchanged since 108921f.
