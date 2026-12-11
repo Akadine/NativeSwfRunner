@@ -434,6 +434,24 @@ EXPECT = {
             ('=', 'avm1.clip._level3.playing', 1),
         ]),
     ],
+    # RabbitKiller's menu loop: three host frames each carry `getURL(stack-level3-demo.swf,_level3)`,
+    # `SetTarget _level3`, `GotoFrame 0` and `Play`, and the last frame ends with a Stop aimed at the
+    # root (`tests/make_fixtures.py`, `debug-tmp/hostwalk.txt`). The reference re-instantiates the level
+    # every host frame, so its frame block enters 9 times over eight host ticks while the level parks at
+    # its own frame 0 with `playing` 1 and no children bound; the trailing host Stop resolves to the
+    # pool's base clip (`../RuffleTrace core/src/avm1/activation.rs:395-406 target_clip()`), not the level.
+    # NSR parks the level (`playing` 0), re-enters it only 4 times and leaves the previous frame's child
+    # bound, and answers `currentFrame` 1 (`debug-tmp/duel-audit/menu-loop/duel-m8.probe.txt`).
+    'menu-loop-level-reload-demo.swf': [
+        (8, [
+            ('=', 'avm1.clip._root.frameEntries', 10),
+            ('=', 'avm1.clip._root.currentFrame', 1),
+            ('=', 'avm1.clip._level3.frameEntries', 9),
+            ('=', 'avm1.clip._level3.currentFrame', 0),
+            ('=', 'avm1.clip._level3.playing', 1),
+            ('=', 'avm1.clip._level3.childCount', 0),
+        ]),
+    ],
 }
 
 # A stage is (ticks, checks) or ([inputs], ticks, checks), where each input is
