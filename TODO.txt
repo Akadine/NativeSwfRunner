@@ -1931,3 +1931,19 @@ the root's Stop.
   t target clip (the trace's own `target=` field already prints `_level3` for the level's records, so the resolution exists but is not used by the Stop),
     and prove on host-extra-stop-after-nav-demo (`_level3.frameEntries` 2->4, `_level3.playing` 0->1, `_root.schild.currentFrame` 1->2) with the other l
   evel fixtures green, sweep <=5, 2166 assertions, ctest -E audio 3/3, and rabbitkiller `first_div` past 27.
+  Landed: Stop arms (src/session_avm1_actions.cpp vm arm and the source arm) now resolve the Stop against the RUNNING action stream's clip - when the runn
+  ing session is one of the host's loaded levels (`stopIt->session.get() == this`), the level's root `playing` is cleared, the level session is paused with
+  `PauseReason::Game`, and its `lastNavigationEntryHostSequence` is marked for this host visit; otherwise the stage branch is unchanged. Per `target_clip
+  ()` (RuffleTrace core/src/avm1/activation.rs:2131-2142, `execution.rs` carries the clip's own default target). Measured: build clean (debug-tmp/build-
+  stopself3.txt), ctest -E audio `100% tests passed, 0 failed out of 3` (debug-tmp/ct-sf.txt), `runtime-tests 2166 assertions passed` (debug-tmp/rt-sf.tx
+  t), sweep `44 fixtures x 2 engines, 5 failures` with `0` CRASH (debug-tmp/sweep-sf.txt), and rabbitkiller's `opcode=0x8a` count moved 1 -> **3** agains
+  t the reference's 5 (debug-tmp/duel-audit/rabbitkiller/nsr-sf-t1.trace.log) - the level preloader blocks now run on more host visits.
+  Next rung is now pinned by the traces side by side (debug-tmp/duel-audit/rabbitkiller/nsr-sf-t1.normalized.log vs ruffle-sf-t1.normalized.log, lines 13
+  -25): the records are IDENTICAL, only the ORDER differs - NSR emits the host's `offset=0 opcode=0x07 target=_root` Stop at normalized index 13, right a
+  fter the level nav, while the reference emits that same Stop LAST (index 25), after the whole `_root.schild` block (`offset=0 0x96`, `8 0x34`, `9 0x96`,
+  `21 0x1c`, `22 0x0b`, `23 0x0f`, `24 0x12`, `25 0x9d`, `30 0x08`, `31 0x96`, `40 0x96`, `46 0x1d`). So the host clip must finish its remaining DoAction
+  tags AFTER the placed clips it just placed run in the same host frame (the reference's `run_frame_avm1` processes the host's tags, then the placed child
+  clips' `run_frame_internal`, then resumes - `../RuffleTrace core/src/avm1/runtime.rs:510-540` clips added during the traversal are visited in that trav
+  ersal, and `avm1-action-catalog.json:3888` orders regular frame entries by descending clip execution sequence). Fix the host clip's tag/child interlea
+  ving in the credit/dispatch path, keep `host-walk-order-level-stop-demo` at `_level3.frameEntries` 1 and the sweep at 5, then require `first_div` past 2
+  7 with `opcode=0x8a` moving the rest of the way to 5.
