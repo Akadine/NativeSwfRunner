@@ -2137,3 +2137,11 @@ the root's Stop.
   borted with no trace file (debug-tmp/duel-rk-cr2b.txt). Fix for the next attempt: scope the restriction to ONE drain call (save/restore the flag around the 
   single call and clear it before any nested run), or implement it as a separate drain function defined AFTER the file-local helpers in src/session_avm1_actio
   ns.cpp so it can reuse them without duplicating the body.
+  Restricted drain with parameter measured over-run and reverted: `drainDeferredFrameScripts(const QString &onlyChildPrefix = {})` (src/session.h:235, src/sess
+  ion_avm1_actions.cpp:38-64) plus `refreshBoundTimeline(tick); drainDeferredFrameScripts(QStringLiteral("schild"));` before the host entry (src/session_play
+  head.cpp:697-704) gave `raw_nsr=153 raw_ruffle=65 norm_nsr=128 norm_ruffle=48 first_div=40` - NSR now runs `_root.counter`,`_root.bonus`,`_root.Leine`,`_ro
+  ot.Eierwurf` Stop blocks the reference does not (debug-tmp/duel-rk-rr.txt) - while the sweep stayed SAFE at `44 x 2, 5 failures` 0 CRASH (debug-tmp/sweep-rr.
+  txt). The over-run is caused by the EARLY full collection (`refreshBoundTimeline(tick)`), which queues placements the reference does not enter on that visit;
+  the restricted drain itself is correct. Next rung: collect ONLY the Schild family - there is no target-queue API (grep 'queueTargetClipFrameEntry' src = no 
+  matches), so add a `const QStringList &onlyChildKeys = {}` filter to `refreshBoundTimeline`'s regular-entry collection (src/session_playhead.cpp:885,3700-
+  3730) and use it here, keeping the post-action full refresh unchanged.
