@@ -2130,3 +2130,10 @@ the root's Stop.
   mes total (`opcode=0x8a` 5) and only 3 of the 44 sweep fixtures (`host-regeturl-level-demo`, `host-walk-order-level-stop-demo`, `level-empty-first-frame-de
   mo`) reject an extra per-level entry while rabbitkiller needs exactly one. Choose which rule to implement (the reference's `clip_exec_list` per-visit re-ru
   n, gated on the host's own re-navigation) and I will land it; further blind variants on the shared refresh/credit paths keep regressing one gate or the other.
+  Child-side restricted drain measured catastrophic and reverted (ladder: 20 CRASH): the `avm1DrainMatchingChildOnly`/`avm1DrainMatchingChildPrefix` member
+  flag read inside `Session::drainDeferredFrameScripts()` (src/session_avm1_actions.cpp:38-58) rotated non-matching entries to the back and, because the fla
+  g is still set while nested level/clip runs call `drainDeferredFrameScripts()` themselves, those nested drains kept re-appending entries until the worker die
+  d: `fixture_tests: 44 fixtures x 2 engines, 44 failures` with 20 `CRASH: worker exited before its warmed frame` (debug-tmp/sweep-cr2b.txt), and the duel run a
+  borted with no trace file (debug-tmp/duel-rk-cr2b.txt). Fix for the next attempt: scope the restriction to ONE drain call (save/restore the flag around the 
+  single call and clear it before any nested run), or implement it as a separate drain function defined AFTER the file-local helpers in src/session_avm1_actio
+  ns.cpp so it can reuse them without duplicating the body.
