@@ -810,6 +810,31 @@ void Session::advance(double seconds) {
                 "AVM1 opcode costs " + costs.join(',').toStdString());
         }
     }
+    // Moved AHEAD of the loaded-level credit walk: the reference emits each level clip's rewound frame block
+    // BEFORE the clock block that the level's own crediting advance runs (`_level3` block 0 then `_level2` block
+    // 0 then the `_level3 0x81`/`0x06` and `_level2` pairs, debug-tmp/duel-audit/rabbitkiller/ruffle-skipadv-t1.normalized.log:20-27;
+    // the old position after the walk emitted the pairs first, debug-tmp/duel-audit/rabbitkiller/nsr-navtick-t1.normalized.log:41-44).
+    if (avm1LevelsReenterNext) {
+        avm1LevelsReenterNext = false;
+        QList<int> reenterLevelIds = avm1LoadedLevels.keys();
+        std::sort(reenterLevelIds.begin(), reenterLevelIds.end(), std::greater<int>());
+        for (const auto reenterLevelId : reenterLevelIds) {
+            auto levelIt = avm1LoadedLevels.find(reenterLevelId);
+            if (levelIt == avm1LoadedLevels.end())
+                continue;
+            if (!levelIt->session || !levelIt->session->avm1Root || levelIt->avm1ReloadReentryTaken)
+                continue;
+            levelIt->avm1ReloadReentryTaken = true;
+            DeferredFrameScript reentry;
+            reentry.kind = DeferredFrameScript::Kind::Level;
+            reentry.order = ++avm1DeferredFrameScriptOrder;
+            reentry.levelId = levelIt.key();
+            reentry.rootFrame = levelIt->session->tick;
+            avm1DeferredFrameScripts.push_back(reentry);
+        }
+        drainDeferredFrameScripts();
+    }
+
     auto loadedLevelIds = avm1LoadedLevels.keys();
     std::sort(loadedLevelIds.begin(), loadedLevelIds.end(), std::greater<int>());
     for (const auto levelId : loadedLevelIds) {
@@ -884,6 +909,7 @@ void Session::advance(double seconds) {
         if (credit > 0 &&
             it->lastNavigationEntryHostSequence == simulationFrameSequence)
             --credit;
+
         it->lastHostSequence = simulationFrameSequence;
         if (credit == 0)
             continue;
@@ -942,25 +968,6 @@ void Session::advance(double seconds) {
     // t's drain already logged, which is where the reference puts it (duel index 27-40).
     flushDeferredTraceLines();
     avm1DeferStopTrace = false;
-    // Re-enter each loaded level ONCE, at the end of the Stop visit and drained there: a stopped host neve
-    // r re-enters the action guard that drains the queue (the flag fired but no `kind=level` entry ever drai
-    // ned, debug-tmp/duel-audit/rabbitkiller/nsr-nq2.worker.log), and queueing mid-visit emits the reload ta
-    // g before the `_root.schild` block (`first_div=27`, debug-tmp/duel-rk-lq.txt).
-    if (avm1LevelsReenterNext) {
-        avm1LevelsReenterNext = false;
-        for (auto levelIt = avm1LoadedLevels.begin(); levelIt != avm1LoadedLevels.end(); ++levelIt) {
-            if (!levelIt->session || !levelIt->session->avm1Root || levelIt->avm1ReloadReentryTaken)
-                continue;
-            levelIt->avm1ReloadReentryTaken = true;
-            DeferredFrameScript reentry;
-            reentry.kind = DeferredFrameScript::Kind::Level;
-            reentry.order = ++avm1DeferredFrameScriptOrder;
-            reentry.levelId = levelIt.key();
-            reentry.rootFrame = levelIt->session->tick;
-            avm1DeferredFrameScripts.push_back(reentry);
-        }
-        drainDeferredFrameScripts();
-    }
 }
 bool Session::gotoLabel(const QString &label, bool play) {
     if (!movie)
