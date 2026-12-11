@@ -2302,3 +2302,14 @@ the root's Stop.
   so the flag never selected the level visit that emits indices 41+; duel unchanged (raw_nsr=71 raw_ruffle=65 norm_nsr=52
   norm_ruffle=48 first_div=40, debug-tmp/duel-rk-navb2.txt). Reverted: tree = flush rung 69a4290 only, verified first_div=40,
   sweep `44 fixtures x 2 engines, 5 failures` 0 CRASH, ctest 3/3 (debug-tmp/duel-rk-navrevert.txt, debug-tmp/sweep-navrevert.txt, debug-tmp/ct-navrevert.txt).
+
+  Fifth attempt (host-driven level block inside the host visit, right after flushDeferredTraceLines in src/session_playhead.cpp
+  plus a one-shot `avm1LevelHostDriven` suppression at the stopped-root runFrameScript call): the block DOES appear now -
+  `offset=0 opcode=0x8a stack=0 target=_level3` then `offset=6 opcode=0x96` at normalized indices 45-46 in
+  debug-tmp/duel-audit/rabbitkiller/nsr-drive-t1.normalized.log (they were absent in nsr-navrevert-t1.normalized.log) -
+  but it lands AFTER the clock pair, so the duel is unchanged (`raw_nsr=71 raw_ruffle=65 norm_nsr=52 norm_ruffle=48 first_div=40`,
+  debug-tmp/duel-rk-drive.txt): NSR index 41-42 is still `_level3 offset=0 opcode=0x81` / `offset=5 opcode=0x06`, which the
+  reference does not emit at all (index 41 is the `_level3 0x8a` getURL block). That pair is produced by the LOADED-LEVEL CLIP
+  pass inside refreshBoundTimeline(tick) (before the flush), so the next rung is to skip those level clips' own clock blocks there
+  and run the block-0 navigation block in their place; the attempt was reverted (tree = 69a4290, verified first_div=40, sweep
+  `44 fixtures x 2 engines, 5 failures` 0 CRASH, ctest 3/3: debug-tmp/duel-rk-drive-revert.txt, debug-tmp/sweep-drive-revert.txt, debug-tmp/ct-drive-revert.txt).
