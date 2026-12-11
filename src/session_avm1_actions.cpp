@@ -147,8 +147,13 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                                   std::vector<AvmValue> *sharedRegisters,
                                   std::vector<AvmValue> *sharedConstantPool,
                                   unsigned callDepth) {
-    if (avm1ActionExecutionDepth == 0)
+    if (avm1ActionExecutionDepth == 0) {
         ++avm1ActionSequenceId;
+        // Per action-block state: a level seek anywhere in this block (the `0x8b SetTarget` + `0x81 GotoFrame`
+        // + `0x06 Play` group) changes what a later `Stop` in the SAME block acts on, so the flag resets once
+        // per top-level block, not per record (`host-extra-stop-after-nav-demo`, tests/make_fixtures.py:4986).
+        avm1LevelNavigatedInBlock = false;
+    }
     ++avm1ActionExecutionDepth;
     struct ActionExecutionGuard {
         std::function<void()> finish;
@@ -597,6 +602,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             // loaded level at frame 0 until such a navigation).
             if (auto levelIt = avm1LoadedLevels.find(levelId); levelIt != avm1LoadedLevels.end())
                 levelIt->navigated = true;
+            avm1LevelNavigatedInBlock = true;
             if (qEnvironmentVariableIsSet("NSR_PROFILE_AVM1_OPCODE_COSTS"))
                 Logger::global().scoped("avm1.navigation.profile").debug(
                     "level target=" + targetPath.toStdString() +
@@ -1675,7 +1681,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                                 stopLevel->session->pauseReason = PauseReason::Game;
                                 stopLevel->lastNavigationEntryHostSequence =
                                     stopHost->simulationFrameSequence;
-                            } else if (avm1CurrentActionIsRoot) {
+                            } else if (avm1CurrentActionIsRoot && !avm1LevelNavigatedInBlock) {
                                 paused = true;
                                 pauseReason = PauseReason::Game;
                                 if (avm1Root)
