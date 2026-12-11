@@ -2064,3 +2064,14 @@ the root's Stop.
   t `avm1DeferredFrameScripts` before the refresh, then the refresh's regular-entry collection), also queue the loaded levels' entries for that visit by a
   ppending `Kind::Level` deferred entries for `avm1LoadedLevels` when `simulationFrameSequence` is a new host visit; re-measure `opcode=0x8a` past 3, `firs
   t_div` past 27, sweep <=5.
+  Root self-goto level re-entry measured inert and reverted: appending `Kind::Level` entries for `avm1LoadedLevels` after the root-goto push in `rootNaviga
+  tion` (src/session_avm1_actions.cpp:492-516, log `source=root-goto-level`) never fired (`grep -c 'root-goto-level' debug-tmp/duel-audit/rabbitkiller/nsr-
+  rn.worker.log = 0`) because the guard `levelIt->lastHostSequence >= simulationFrameSequence` is already true, AND because the probe only logs ONE root nav
+  (`grep -n 'source=root-goto' … = line 41, order=1`) - so the stage does NOT re-goto every host frame, and duel stays `raw_nsr=61 raw_ruffle=65 … first_div=
+  27`, `opcode=0x8a` 3 of 5, sweep `5 failures` (debug-tmp/duel-rk-rn.txt, sweep-rn.txt).
+  Remaining shape of the shortfall (evidence, not guess): the levels' preloader block is a WRAPPING loop (`opcode=0x8a WaitForFrame`, `0x96`, `0x3d`, `0x1d
+  ` = gotoAndPlay back to frame 1), so the reference's 5 occurrences are 5 level frame-entries driven by the credit walk, and the sweep's own failure line i
+  s exactly that: `host-extra-stop-after-nav-demo [nsr] avm1.clip._level3.frameEntries got 2 expected 4`. So the axis is the level credit COUNT in the cred
+  it walk (`credit = min(executedFrames, simulationFrameSequence - it->lastHostSequence)` plus `if (credit == 0) continue;`, src/session_playhead.cpp:860-88
+  3) bounded by host frames processed - the next change must raise the level's credited entries where the level WRAPS (its own goto returns to frame 1), not
+  add navigation entries; measured attempts on the credit decrement itself were inert (debug-tmp/duel-rk-cr2.txt).
