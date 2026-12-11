@@ -2275,3 +2275,12 @@ the root's Stop.
   duel rabbitkiller moved `first_div=39` -> `first_div=40` (raw_nsr=71 raw_ruffle=65 norm_nsr=52 norm_ruffle=48,
   debug-tmp/duel-rk-site2.txt) with no fixture movement: sweep still `44 fixtures x 2 engines, 5 failures` and 0 CRASH
   (debug-tmp/sweep-site2.txt), runtime-tests `2166 assertions passed` (debug-tmp/rt-site2.txt), ctest `3/3` (debug-tmp/ct-site2.txt).
+
+  Level frame-script association measured (maske.swf bytes, debug-tmp/maske-walk.txt: root frame 0 DoAction tag
+  #00003 starts `8a 03 00 02 00 03 96 11 ...` = getURL `_level0/:level3`; root frame 1 tag #00005 = `81 02 00 00 00 06 00`
+  = GotoFrame 0 + Play). Two attempts in Session::runFrameScript (src/session.cpp:4398-4404 script selection):
+  (a) `scriptFrame = avm1ParentSession && frame > 0 ? frame - 1 : frame` -> raw_nsr=147 raw_ruffle=65 norm_nsr=120
+  norm_ruffle=48 first_div=23 (debug-tmp/duel-rk-lvl.txt); (b) the same shift gated to `frame == 1 && avm1FrameEntries
+  <= 1` -> inert, raw_nsr=71 ... first_div=40 (debug-tmp/duel-rk-lvl2.txt). Both reverted; the tree keeps only the flush
+  rung (69a4290): first_div=40 raw_nsr=71 raw_ruffle=65 (debug-tmp/duel-rk-afterlvl.txt), sweep `44 fixtures x 2 engines,
+  5 failures` 0 CRASH (debug-tmp/sweep-afterlvl.txt), runtime-tests 2166 (debug-tmp/rt-afterlvl.txt).
