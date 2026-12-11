@@ -233,6 +233,9 @@ class Session {
                               std::vector<AvmValue> *sharedConstantPool = nullptr,
                               unsigned callDepth = 0);
     void drainDeferredFrameScripts();
+    void flushDeferredTraceLines();
+    QVector<QString> avm1DeferredTraceLines;
+    bool avm1DeferStopTrace = false;
     bool dispatchClipActions(uint32_t mask, int keyCode = -1);
     bool dispatchClipActions(const QVector<ClipActionSet> &sets, uint32_t mask,
                              int keyCode = -1, AvmObjectPtr target = {});

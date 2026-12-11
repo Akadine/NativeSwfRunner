@@ -716,6 +716,7 @@ void Session::advance(double seconds) {
         // it once. An authored Play (0x06) or GotoAndPlay (0x81) clears the flag again (`resumeFromAutho
         // redStop` plus `avm1Root->set("playing", true)` in `case 0x06`), so a restarted host runs here;
         // placed clips and the loaded-level credit walk below are unaffected either way.
+        avm1DeferStopTrace = true;
         const auto rootPlaying = avm1Root ? avmNumber(avm1Root->get("playing")) : 1.;
         if (rootPlaying != 0.) {
             if (!runFrameScript(tick)) {
@@ -934,6 +935,10 @@ void Session::advance(double seconds) {
             it->levelObject->set("_framesloaded", loadedFrames);
         }
     }
+    // One flush per advance(): the host's buffered Stop line is emitted after the child blocks this visi
+    // t's drain already logged, which is where the reference puts it (duel index 27-40).
+    flushDeferredTraceLines();
+    avm1DeferStopTrace = false;
 }
 bool Session::gotoLabel(const QString &label, bool play) {
     if (!movie)

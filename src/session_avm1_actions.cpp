@@ -35,6 +35,12 @@
 #include "session_helpers.h"
 
 namespace nsr {
+void Session::flushDeferredTraceLines() {
+    for (const auto &line : avm1DeferredTraceLines)
+        Logger::global().scoped("avm1.step").debug(line.toStdString());
+    avm1DeferredTraceLines.clear();
+}
+
 void Session::drainDeferredFrameScripts() {
     if (avm1DrainingDeferredFrameScripts)
         return;
@@ -154,6 +160,9 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             avm1DrainingDeferredFrameScripts)
             return;
         drainDeferredFrameScripts();
+        // The buffered host Stop belongs right after the child blocks this drain just emitted, before th
+        // e loaded-level credit walk logs the reloads (reference has `_root 0x07` at duel index 39).
+        flushDeferredTraceLines();
     }};
     struct ContextGuard {
         AvmObjectPtr &target;
@@ -1236,7 +1245,9 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             loweredInstruction = lowerAvm1Action(opcode, record.swfVersion, record.offset);
         const auto &instruction = loweredInstruction ? *loweredInstruction
                                                      : record.vmInstruction;
-        if (traceOpcodes)
+        const bool bufferedStop = avm1DeferStopTrace && avm1CurrentActionIsRoot && opcode == 0x07 &&
+            avm1TargetPath == QStringLiteral("_root");
+        if (traceOpcodes && !bufferedStop)
             Logger::global().scoped("avm1.step").debug(
                 "offset=" + std::to_string(currentOffset) + " opcode=0x" +
                 QString::number(opcode, 16).toStdString() + " stack=" +
@@ -1244,6 +1255,15 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                 std::to_string(avm1FunctionReturns.size()) + " target=" +
                 avm1TargetPath.toStdString() + " root=" +
                 std::to_string(avm1CurrentActionIsRoot));
+        if (bufferedStop) {
+            avm1DeferredTraceLines.append(QString::fromStdString(
+                "offset=" + std::to_string(currentOffset) + " opcode=0x" +
+                QString::number(opcode, 16).toStdString() + " stack=" +
+                std::to_string(stack.size()) + " functionDepth=" +
+                std::to_string(avm1FunctionReturns.size()) + " target=" +
+                avm1TargetPath.toStdString() + " root=" +
+                std::to_string(avm1CurrentActionIsRoot)));
+        }
         if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_LEVEL_PROPERTIES") &&
             avm1CurrentActionIsRoot && currentOffset < 600 && opcode == 0x96) {
             QStringList pushed;
