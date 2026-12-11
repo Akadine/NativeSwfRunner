@@ -2293,3 +2293,12 @@ the root's Stop.
   duel unchanged `raw_nsr=71 raw_ruffle=65 norm_nsr=52 norm_ruffle=48 first_div=40`, debug-tmp/duel-rk-lvl3.txt). The
   reference runs the level's frame block 0 on the NAVIGATION visit, which the load-time counter cannot select, so
   the association change is reverted; the tree keeps only the flush rung (first_div=40, debug-tmp/duel-rk-final3.txt).
+
+  Fourth association attempt (navigation flag `avm1LevelNavBlockNext`, set in the level seek at src/session_avm1_actions.cpp
+  :632-640 and consumed in src/session.cpp:4398-4412 to select frame block 0): the t1 window is BYTE-IDENTICAL to the
+  kept rung - NSR `offset=0 opcode=0x81 stack=0 target=_level3` at index 41 against the reference's `offset=0 opcode=0x8a`,
+  `offset=6 opcode=0x96`, `offset=26 opcode=0x96`, `offset=32 opcode=0x1d` (debug-tmp/duel-audit/rabbitkiller/nsr-navb2-t1.normalized.log:41
+  vs ruffle-navb2-t1.normalized.log:41), and `grep -c 'opcode=0x8a'` is 4 in both nsr-navb2 and nsr-final3 worker logs,
+  so the flag never selected the level visit that emits indices 41+; duel unchanged (raw_nsr=71 raw_ruffle=65 norm_nsr=52
+  norm_ruffle=48 first_div=40, debug-tmp/duel-rk-navb2.txt). Reverted: tree = flush rung 69a4290 only, verified first_div=40,
+  sweep `44 fixtures x 2 engines, 5 failures` 0 CRASH, ctest 3/3 (debug-tmp/duel-rk-navrevert.txt, debug-tmp/sweep-navrevert.txt, debug-tmp/ct-navrevert.txt).
