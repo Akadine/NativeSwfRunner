@@ -2313,3 +2313,12 @@ the root's Stop.
   pass inside refreshBoundTimeline(tick) (before the flush), so the next rung is to skip those level clips' own clock blocks there
   and run the block-0 navigation block in their place; the attempt was reverted (tree = 69a4290, verified first_div=40, sweep
   `44 fixtures x 2 engines, 5 failures` 0 CRASH, ctest 3/3: debug-tmp/duel-rk-drive-revert.txt, debug-tmp/sweep-drive-revert.txt, debug-tmp/ct-drive-revert.txt).
+
+  Codex stream-rewind rule applied at the credit walk (debug-tmp/codex-credit-walk.round1.out: tag block comes from tag_stream_pos,
+  a goto at/before the clock resets current_frame AND the stream to zero, ../RuffleTrace core/src/display_object/movie_clip.rs:1684-1693).
+  Two attempts in src/session_playhead.cpp after `if (credit == 0) continue;`: (g1) unconditional flag + queue clear -> the level's
+  block 0 ran every visit (`raw_nsr=151 raw_ruffle=65 norm_nsr=124 norm_ruffle=48 first_div=23`, debug-tmp/duel-rk-rewind.txt); (g2)
+  gated on `it->lastNavigationEntryHostSequence == simulationFrameSequence` -> it fired only for _level2 (its block-0 lines now at
+  indices 45-48: `offset=0 opcode=0x8a target=_level2` then 0x96/0x1d, debug-tmp/duel-audit/rabbitkiller/nsr-rewind2-t1.normalized.log:45-48),
+  _level3 never fired, and the clock pairs still lead at 41-44 (NSR unchanged `raw_nsr=71 ... first_div=40`, debug-tmp/duel-rk-rewind2.txt).
+  Reverted (tree = 69a4290): first_div=40 (`debug-tmp/duel-rk-rewind-revert.txt`), sweep `44 fixtures x 2 engines, 5 failures` 0 CRASH (debug-tmp/sweep-rewind-revert.txt).
