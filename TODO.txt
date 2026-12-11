@@ -2340,3 +2340,13 @@ the root's Stop.
   paused refresh with `avm1DrainingDeferredFrameScripts = true` did NOT remove them (still at 41-44, and the block-0 order regressed to _level2
   first, debug-tmp/duel-audit/rabbitkiller/nsr-supp-t1.normalized.log:41-48), so the clock pair is not the deferred drain; duel unchanged
   (debug-tmp/duel-rk-supp.txt). Both reverted: tree = 69a4290, first_div=40, sweep 44x2 5 failures 0 CRASH, runtime-tests 2166 (debug-tmp/duel-rk-supp-revert.txt, debug-tmp/sweep-supp-revert.txt, debug-tmp/rt-supp-revert.txt).
+
+  Diagnostic (scoped logs in src/session.cpp runFrameScript entry and the drain in src/session_avm1_actions.cpp, route debug-tmp/saq.txt
+  with NSR_TRACE_TIMELINE=1, log debug-tmp/duel-audit/rabbitkiller/nsr-diag1.worker.log) pins the clock pair's origin: the LEVEL sessions are
+  NOT paused on these visits (`frame-script run: frame=1 levelSession=1` at :694, :701, :772 - their clock block), and the block-0 lines come from
+  `avm1.drain entry kind=3/10` Level/Clip re-entries (:470-485, :1084-1099), so nav flags set in the credit walk's PAUSED branch never fired (nav=0).
+  Twelfth attempt (per-level `navTick` set at the level seek in src/session_avm1_actions.cpp:626-633, consumed at the credit walk into
+  `avm1LevelNavBlockNext` + `avm1LevelNavFrame`, selecting that block in src/session.cpp:4398-4412) still emitted the clock pair at 41-44 and put
+  _level2's block 0 at 45-48 and _level3's at 49+ (debug-tmp/duel-audit/rabbitkiller/nsr-navtick-t1.normalized.log) - the drain's own runFrameScript
+  call consumes the flag before the drain, so the pair survives; duel unchanged (raw_nsr=71 first_div=40, debug-tmp/duel-rk-navtick.txt). Reverted.
+  Verified tree: first_div=40, sweep 44x2 5 failures 0 CRASH, runtime-tests 2166 (debug-tmp/duel-rk-navtick-revert.txt, debug-tmp/sweep-navtick-revert.txt, debug-tmp/rt-navtick-revert.txt).
