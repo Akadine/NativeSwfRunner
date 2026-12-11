@@ -1876,3 +1876,12 @@ the root's Stop.
   an (debug-tmp/build-gotolevel3.txt) but measured the same 1-vs-5 and regressed the suite to 6 failures, the new one being `level-empty-first-
   frame-demo [nsr] avm1.clip._level3.width got 40 expected 290` (debug-tmp/sweep-gl.txt) - reverted. Kept in the tree: the WaitForFrame landing
   (3a5e314) and the level-script audit logger record (23e09c4).
+  Attempt (marked navigation at the host's records, reverted): a `markAvm1LevelNavigation` lambda parsing `^_level([0-9]+)$` off `avm1TargetPa
+  th` and writing `lastNavigationEntryHostSequence = host->simulationFrameSequence`, called from `case 0x8b`/`case 0x81`/`case 0x06`, plus th
+  e credit loop's re-run of `runFrameScript(0, …)`. Three credit variants were measured (`src/session_playhead.cpp:884-917`): (a) `runFrameScript
+  (0, true)` replacing `advanceFrames` and allowing zero-credit visits -> fixture `opcode=0x8a` 2 (from 1) and `_level3` records 14 (from 9) but
+  sweep 10; (b) same re-run with `credit == 0` restored -> fixture back to 1/9, sweep 7; (c) `runFrameScript(0, false)` before `advanceFrames(c
+  redit)` -> fixture 1/9 unchanged, sweep still 7. The two persistent new failures are `level-empty-first-frame-demo [nsr] _level3.frameEntries g
+  ot 20 expected 23` and `got 41 expected 47` (debug-tmp/sweep-m2.txt, sweep-m3.txt), i.e. the marking itself changes the level's clock there, s
+  o the marking must be narrower (only a navigation whose target is a loaded level AND the level was stopped, or gated on `playing` being re-arm
+  ed). Reverted both files; the tree is 23e09c4 (the audit log) + 3a5e314 (the WaitForFrame landing).
