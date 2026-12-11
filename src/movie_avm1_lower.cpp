@@ -210,6 +210,23 @@ static bool lowerAvm1Navigation(ActionRecord &record) {
             uint16_t(uint8_t(record.payload[0])) |
             (uint16_t(uint8_t(record.payload[1])) << 8);
         break;
+    case 0x8a: {
+        // ActionWaitForFrame is SWF3 (docs/AVM1_AVM2.md:77, docs/avm1-action-catalog.json:2127): a U16LE
+        // frame then the U8 skip flag. rabbitkiller's levels and our `level-nav-continues.swf` start their
+        // frame-1 block with it (`debug-tmp/maske-walk.txt` tag #00003, `debug-tmp/navlevel-walk.txt` tag
+        // #00002, both `8a 03 00 02 …`), and leaving it unlowered is what made the level session's frame
+        // script emit nothing at all while the reference emitted its whole group (`nsr-tzf-t1.normalized.log
+        //` vs `ruffle-tzf-t1.normalized.log` in debug-tmp/duel-audit/navlevel, first_div 0).
+        if (record.payload.size() != 3)
+            return false;
+        record.vmInstruction.immediate =
+            uint16_t(uint8_t(record.payload[0])) |
+            (uint16_t(uint8_t(record.payload[1])) << 8);
+        VmOperand waitFlag;
+        waitFlag.literal = double(uint8_t(record.payload[2]));
+        record.vmInstruction.operands.push_back(std::move(waitFlag));
+        break;
+    }
     case 0x8b:
     case 0x8c: {
         const auto stringEnd = record.payload.indexOf('\0');

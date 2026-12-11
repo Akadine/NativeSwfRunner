@@ -1451,6 +1451,13 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                                 [&](const VmInstruction &, AvmValue target) {
                                     setAvm1Target(target);
                                 });
+                        case 0x8a: { // waitForFrame: the block continues (the reference's stream shows it
+                            // reaching the same block's Push/Less in both the fixture and the game, and the
+                            // clock hold for an unsatisfied wait is the playhead's, not the block's).
+                            if (instruction.operands.size() < 1)
+                                return false;
+                            break;
+                        }
                         case 0x81: {
                             const auto frame = instruction.immediate;
                             // A goto/Play acts on the pool's CURRENT target; if that target is a loaded
