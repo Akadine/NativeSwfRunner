@@ -2270,3 +2270,8 @@ the root's Stop.
   and before the loaded-level session visits, not at playhead:741 or advance end (both measured: index 27 early, `raw_nsr=71`,
   debug-tmp/duel-rk-flush2.txt). Tree stays at 0cbf85b (raw_nsr=71 raw_ruffle=65 norm_nsr=52 norm_ruffle=48 first_div=39,
   debug-tmp/duel-rk-clean-final.txt; 44 fixtures x 2 engines 5 failures, debug-tmp/sweep-clean-final.txt).
+
+  Kept: flushDeferredTraceLines() moved to just after refreshBoundTimeline(tick) (src/session_playhead.cpp:742-745).
+  duel rabbitkiller moved `first_div=39` -> `first_div=40` (raw_nsr=71 raw_ruffle=65 norm_nsr=52 norm_ruffle=48,
+  debug-tmp/duel-rk-site2.txt) with no fixture movement: sweep still `44 fixtures x 2 engines, 5 failures` and 0 CRASH
+  (debug-tmp/sweep-site2.txt), runtime-tests `2166 assertions passed` (debug-tmp/rt-site2.txt), ctest `3/3` (debug-tmp/ct-site2.txt).
