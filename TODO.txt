@@ -1885,3 +1885,19 @@ the root's Stop.
   ot 20 expected 23` and `got 41 expected 47` (debug-tmp/sweep-m2.txt, sweep-m3.txt), i.e. the marking itself changes the level's clock there, s
   o the marking must be narrower (only a navigation whose target is a loaded level AND the level was stopped, or gated on `playing` being re-arm
   ed). Reverted both files; the tree is 23e09c4 (the audit log) + 3a5e314 (the WaitForFrame landing).
+  Codex research (debug-tmp/codex-loop-level-nav.round1.out, 8,755 chars, ends RESEARCH COMPLETE; run with --prompt/--sentinel from GitHubProject
+  s): pins the rules the divergence needs. SetTarget retargets the activation (RuffleTrace core/src/avm1/activation.rs:3091). Legacy GotoFrame 0x81
+  seeks the TARGETED clip to operand+1 and STOPS it (activation.rs:1480). Play 0x06 re-arms in place without moving the frame (activation.rs:1873).
+  WaitForFrame tests frames_loaded on the CURRENT target clip, so a level's wait reads the LEVEL preload (activation.rs:2376, movie_clip.rs:3379),
+  with the U16 frame then U8 skip defined by the Adobe spec (docs/swf-spec-19.txt:1832). Entries increment once per execution-list visit of a PLAYING
+  clip (movie_clip.rs:453, movie_clip.rs:467) and the traversal caches the next node so one visit happens per traversal (runtime.rs:510, runtime.rs:540).
+  That is exactly the reference shape: level visited and credited once per host frame, currentFrame held at 1, frameEntries 4, block chosen from the
+  clip's own frame plus tag stream position (movie_clip.rs:1411).
+  Attempt (reverted): Session::markAvm1LevelNavigation(reason) declared in src/session.h and defined in src/session_avm1_actions.cpp, called at the se
+  tAvm1Target choke point (src/session_avm1_actions.cpp:1099) and at the second switch's case 0x8b/0x81/0x06, plus in the credit loop
+  `if (navigatedThisVisit) runFrameScript(0, true); else advanceFrames(credit);` at src/session_playhead.cpp:917. The duel printed ZERO level navig
+  ation mark lines (debug-tmp/duel-audit/navlevel/nsr-mk4.worker.log; debug-tmp/curq-traced.txt does export NSR_TRACE_AVM1_ENTRY_QUEUE=1), duel-navle
+  vel-mk4.txt kept raw_nsr 14 with opcode=0x8a count 1 and nine _level3 records against the reference's 38, yet the sweep regressed to 7 with level-
+  empty-first-frame-demo nsr _level3.frameEntries got 20 expected 23 and got 41 expected 47 (debug-tmp/sweep-mk4.txt): replacing advanceFrames at the
+  PRE-EXISTING drain navigation caused that regression, so crediting must stay with advanceFrames and the destination-frame re-run must be additive,
+  while the real call site for the 0x8b records still has to be found (neither switched case printed its mark).
