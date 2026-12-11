@@ -2030,3 +2030,14 @@ the root's Stop.
   ce` test) so `_level3`/`_level2` emit their own `0x8a`,`0x96`,`0x3d`,`0x1d` block 5 times like the reference (debug-tmp/duel-audit/rabbitkiller/ruffle-ov
   erlay-t1.trace.log), which is what `opcode=0x8a` needs. I need the user to pick (1) or (2) - or both in which order - because each changes shared engine 
   behaviour and the ladder's revert rule has already burned 6 attempts.
+  Credit-axis attempt measured and reverted: dropping the load-frame exclusion `if (credit > 0 && it->lastNavigationEntryHostSequence == simulationFrameS
+  equence) --credit;` (src/session_playhead.cpp:880-883): the duel is IDENTICAL `verdict=DIFF raw_nsr=61 raw_ruffle=65 norm_nsr=44 norm_ruffle=48 first_div=2
+  7` and `opcode=0x8a` stays 3 vs 5, sweep unchanged at `44 fixtures x 2 engines, 5 failures` (debug-tmp/duel-rk-cr2.txt, sweep-cr2.txt) - inert, so the shor
+  tfall is not this decrement. Also measured: the flag this rung wanted to test (`avm1LoadedLevelAdvanceEntryThisSequence`) does not exist anywhere in `src`
+  ` (grep -rn 'avm1LoadedLevelAdvanceEntryThisSequence' src = no matches), so that form needs new state before it can be expressed.
+  Decision required (8 attempts measured, 6 inert / 2 regressive): rabbitkiller's shortfall sits in two independent axes and the next change needs new state,
+    not a guess. (A) Stop emission order in one host frame (the `_root.schild` block before the host `0x07`): needs a collect-only bind whose entries are not
+  re-collected by the post-action refresh (guard the collection at src/session.cpp:3692-3697 with the existing `__lastAvm1FrameScript` marker, or a per-tick
+  collected flag). (B) Level frame credit (why `_level3`/`_level2` emit 3 not 5): needs a per-visit navigation-entry marker on the LoadedLevel record (src/
+  session.h:319-327) plus src/session_playhead.cpp:880-883 and :997-1016. Pick A, B or both; I implemented neither without that choice because each alters 
+  shared engine behaviour and the ladder's revert rule has already consumed 8 attempts.
