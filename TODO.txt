@@ -2085,3 +2085,12 @@ the root's Stop.
   >= 16`, src/session_avm1_actions.cpp:560-566) - do not raise `credit` (the decrement and the credit bound were both measured inert, debug-tmp/duel-rk-cr2.
   txt). Acceptance unchanged: `opcode=0x8a` past 3 toward 5, `first_div` past 27 with `raw_nsr` near 65, sweep <=5 with `host-regeturl-level-demo` and `host-
   walk-order-level-stop-demo` `_level3.frameEntries` 1, 2166 assertions, ctest -E audio 3/3.
+  Level-loop self-navigation measured inert and reverted: adding `levelLoopSelfNavigation` (`levelAlreadyEnteredThisHostFrame && play && *destination == 
+  gotoFromTick`) to the dispatch in `rootNavigation` (src/session_avm1_actions.cpp:529-543) left everything identical - `verdict=DIFF raw_nsr=61 raw_ruffl
+  e=65 norm_nsr=44 norm_ruffle=48 first_div=27`, `opcode=0x8a` 3 of 5, sweep `44 fixtures x 2 engines, 5 failures` 0 CRASH (debug-tmp/duel-rk-ll.txt, sweep-
+  ll.txt) - so rabbitkiller's credited level advance never reaches that dispatch with a same-frame self-goto. Twelve ordering/credit/entry attempts have now 
+  been measured (9 inert, 3 regressive); every rabbitkiller duel is still `first_div=27` and the frame comparison is stuck at `changed=38,394 of 428,000`, so 
+  the only landed engine change is still `108921f`. STOP: the next move needs the user's choice of where the missing two level entries come from - the cred
+  it walk logs (`debug-tmp/duel-audit/rabbitkiller/nsr-cl3.worker.log:572-1075`, `credit=1 sequence=3/4/5` for levels 10/3/2 with `tick=0` throughout) vs th
+  e reference's trace (`_level3` preloader at lines 25 AND 56, `_level2` at 30 and 61) - it cannot be inferred from the queue alone, and the ladder's revert 
+  rule has consumed the attempts.
