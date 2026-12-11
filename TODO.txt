@@ -1901,3 +1901,11 @@ the root's Stop.
   empty-first-frame-demo nsr _level3.frameEntries got 20 expected 23 and got 41 expected 47 (debug-tmp/sweep-mk4.txt): replacing advanceFrames at the
   PRE-EXISTING drain navigation caused that regression, so crediting must stay with advanceFrames and the destination-frame re-run must be additive,
   while the real call site for the 0x8b records still has to be found (neither switched case printed its mark).
+  Debug probe (removed): a scoped `avm1.lower` record log at the action-record loop top (src/session_avm1_actions.cpp:1244) printing vm opcode, source
+  opcode, operands and immediate. Built clean (debug-tmp/build-vmlog2.txt) but printed ZERO lines for `host-extra-stop-after-nav-demo` (debug-tmp/due
+  l-audit/navlevel/nsr-v2.worker.log), while its `offset=0 opcode=0x8b target=_root` records still appear in the trace: the host's nav records are emit
+  ted by another interpreter than the loop at :1244, so the `case 0x8b` at src/session_avm1_actions.cpp:2961 (whose enclosing function is neither of the t
+  wo `Session::` definitions at :38 and :137 in the grep of that file) is the one to instrument. Next rung: find that function (search the file for the s
+  witch's enclosing definition, e.g. a static helper in the anonymous namespace) and add the level-navigation mark there; then make the credit loop's addi
+  tive destination-frame re-run `runFrameScript(0, false)` before `advanceFrames(credit)` so no fixture's credits change (the drain-only replacement of ad
+  vanceFrames caused the `level-empty-first-frame-demo` 20 vs 23 and 41 vs 47 regressions in debug-tmp/sweep-mk4.txt).
