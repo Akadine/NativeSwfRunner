@@ -2094,3 +2094,16 @@ the root's Stop.
   it walk logs (`debug-tmp/duel-audit/rabbitkiller/nsr-cl3.worker.log:572-1075`, `credit=1 sequence=3/4/5` for levels 10/3/2 with `tick=0` throughout) vs th
   e reference's trace (`_level3` preloader at lines 25 AND 56, `_level2` at 30 and 61) - it cannot be inferred from the queue alone, and the ladder's revert 
   rule has consumed the attempts.
+  Level re-arm measured regressive and reverted: re-arming a Game-parked level in the credit walk (`credit > 0 && paused && pauseReason == Game && playing ==
+  0` -> `paused = false; pauseReason = Runner; playing = true`, src/session_playhead.cpp:880-896) left the rabbitkiller duel UNCHANGED (`verdict=DIFF raw_nsr=6
+  1 raw_ruffle=65 norm_nsr=44 norm_ruffle=48 first_div=27`, `opcode=0x8a` 3 of 5, debug-tmp/duel-rk-re.txt) but regressed the sweep to `44 fixtures x 2 engin
+  es, 15 failures` via `level-empty-first-frame-demo.swf [nsr] avm1.clip._level2.playing: truthiness got 1 want False`, `_level2.currentFrame got 4 expected 2
+  `, `_level2.frameEntries got 47 expected 14` (debug-tmp/sweep-re.txt) - a parked level must STAY parked for `level-empty-first-frame-demo`, so a blanket re-
+  arm is wrong; rabbitkiller's extra level entries come from something else.
+  New pinned fact (debug-tmp/duel-audit/rabbitkiller/{nsr,ruffle}-*-t1.trace.log): both engines execute the same host visit counts (`target=_root` 39 vs 39, 
+  `target=_root.schild` 21 vs 21), so the two missing level entries are per-visit skips inside equal visit counts, not extra host frames. Fourteen engine at
+  tempts measured this session (10 inert, 4 regressive); the tree is back at the baseline (`108921f` code). The one mechanism that can be chosen only by the 
+  user: (i) the level's per-visit entry should be queued by the HOST's frame dispatch (the reference's `clip_exec_list` keeps the level clip and runs `run_fr
+  ame_avm1` per visit even after the level's own Stop, gated by the reference's `playing` staying true - i.e. rabbitkiller's level Stop does NOT clear playin
+  g in the reference) or (ii) the level's own `advance()` loop should re-enter its parked frame. Pick one and I will implement it; a blanket re-arm is ruled 
+  out by the measurement above.
