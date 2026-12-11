@@ -2259,3 +2259,14 @@ the root's Stop.
   indices 39-42 run from a visit the host flag cannot see. raw_nsr stayed 71 throughout (debug-tmp/duel-rk-hoststop.txt,
   debug-tmp/duel-rk-hs2.txt, debug-tmp/duel-rk-hs4.txt); the tree was reverted to 0cbf85b (debug-tmp/duel-rk-recover.txt:
   raw_nsr=71 raw_ruffle=65 norm_nsr=52 norm_ruffle=48 first_div=39, debug-tmp/sweep-recover.txt: 44 x 2 engines 5 failures).
+
+  New pinning data (debug-tmp/duel-audit/rabbitkiller/nsr-sa2.worker.log, route debug-tmp/saq.txt with NSR_TRACE_TIMELINE=1):
+  the replay pairs come from the LEVEL sessions' own frame-0 script visits - `script audit: parentSession=1 tick=0
+  playerFrameEntry=1 frames=105` followed by `level-script audit: ... root=1 playing=true path=_level3` (same shape for
+  _level2 frames=5 and _level10 frames=108). Those visits already run AFTER the host's tick=5 frame script in execution
+  order, so the trace mismatch at index 39 is only the ActionStop LINE being emitted at the visit end (the 0781f55 buffer)
+  while the reference emits it before the level clips' blocks. The next rung is therefore the flush SITE of that one
+  buffered Stop line: after the level clip block instantiations (`refreshBoundTimeline(tick)`, src/session_playhead.cpp:741)
+  and before the loaded-level session visits, not at playhead:741 or advance end (both measured: index 27 early, `raw_nsr=71`,
+  debug-tmp/duel-rk-flush2.txt). Tree stays at 0cbf85b (raw_nsr=71 raw_ruffle=65 norm_nsr=52 norm_ruffle=48 first_div=39,
+  debug-tmp/duel-rk-clean-final.txt; 44 fixtures x 2 engines 5 failures, debug-tmp/sweep-clean-final.txt).
