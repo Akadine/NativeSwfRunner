@@ -2182,3 +2182,8 @@ the root's Stop.
   nch (src/session_avm1_actions.cpp:2088, debug-tmp/duel-rk-rl3.txt) and into the host `else if (avm1CurrentActionIsRoot)` branch looping `avm1LoadedLevels` (debug-tmp/duel-rk-rl4.txt): both leave `0x8a` 3 vs 5 
   and `first_div=39`, sweep unchanged at `5 failures` 0 CRASH (debug-tmp/sweep-rl3.txt, debug-tmp/sweep-rl4.txt). So neither Stop branch is what gates the missing reload; locate the emit site of the 
   level's third `0x8a` first: grep the reference's three `0x8a` targets in debug-tmp/duel-audit/rabbitkiller/ruffle-b7-t1.trace.log against nsr-b7-t1.trace.log and diff which visit is absent.
+  Level-kind queue measured two ways on the landed emission fix: pushed inside the host `case 0x07` VM branch with `levelId = levelIt.key()` (src/session_avm1_actions.cpp:1688) gives the right counts
+  - `raw_nsr=65 raw_ruffle=65 norm_nsr=48 norm_ruffle=48`, `opcode=0x8a` 5=5 (debug-tmp/duel-rk-lq.txt) and sweep stays `5 failures` 0 CRASH (debug-tmp/sweep-lq.txt), but the reloads drain before the `_roo
+  t.schild` block so `first_div` returns to 27; pushed at the end of `Session::advance` (src/session_playhead.cpp:937) it over-fires - `0x8a` 7, `first_div=23`, sweep `17 failures` (debug-tmp/sweep-lq3.txt)
+  - reverted. Best measured for first_div is 0781f55 at 39 (61 vs 65). Next rung: drain the Stop-branch Level entries AFTER this visit's clip re-entry - the ordering knob is `reentry.order` versus the `_roo
+  t.schild` entry order in the same host queue, so log both orders (debug-tmp/duel-audit/rabbitkiller/queue.log) and compare before changing anything else.
