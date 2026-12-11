@@ -1983,3 +1983,18 @@ the root's Stop.
   cceptable model change (it affects every title with a DoAction after a PlaceObject2, so `avm1-frame-script-queue-order-demo` and `avm1-existing-sibling-
   frame-script-order-demo` must stay green), or should rabbitkiller's ordering come from a narrower mechanism - the reference source `../RuffleTrace core/s
   rc/avm1/runtime.rs:510-540` and `execution.rs` (clip_exec_list) is not available in this workspace to settle it, and I will not guess further.
+  Ordering attempts (a)/(b)/(b2)/(b3) measured against the acceptance gates and all reverted:
+  (a) `drainDeferredFrameScripts();` after the post-action `refreshBoundTimeline(tick)` (src/session_playhead.cpp:731): duel IDENTICAL `first_div=27`, `opcode
+  =0x8a` 3 vs 5 (debug-tmp/duel-rk-a1.txt, sweep-a1.txt `44 x 2 engines, 5 failures`) - inert.
+  (b) early full `refreshBoundTimeline(tick)` + drain before the root's entry, post-action refresh kept: `first_div` DID move to 40 but the duel OVER-RAN,
+  `verdict=DIFF raw_nsr=153 raw_ruffle=65 norm_nsr=128 norm_ruffle=48 first_div=40` (debug-tmp/duel-rk-b1.txt), sweep `5 failures` (sweep-b1.txt).
+  (b2) (b) with the post-action refresh removed: sweep `44 x 2 engines, 6 failures` with `avm1-action-call-demo.swf [nsr] avm1.clip._root.helper.rotation: g
+  ot 0 expected 33.0` (debug-tmp/sweep-b2.txt) - reverted; the post-action re-bind is load-bearing for transforms.
+  (b3) (b) with the post-action refresh changed to `refreshBoundTimeline(tick, true, {}, false)` (advanceChildren false, signature src/session.h:304-308):
+  sweep back to `5 failures` (debug-tmp/sweep-b3.txt) but the duel still `raw_nsr=153 ... first_div=40` (debug-tmp/duel-rk-b3.txt) - the early FULL refresh a
+  lso executes the root's own frame scripts, so the host block runs twice; `opcode=0x8a` stayed 3 vs 5.
+  Next rung (now the concrete one): add a COLLECT-ONLY refresh so the host's regular entries exist before the root's entry runs without executing anything -
+  relax `collectRegularFrameEntries` (src/session.cpp:2536) to accept `queueFrameScripts == true` and call `refreshBoundTimeline(tick, false, {}, true, tru
+  e)` (executeFrameScripts false, advanceChildren true, queueFrameScripts true) before `const auto rootPlaying`, then drain. Acceptance unchanged: rabbitkil
+  ler `first_div` past 27 with `raw_nsr` at or near the reference's 65 (NOT 153) and `opcode=0x8a` past 3 toward 5, sweep <=5 with `avm1-frame-script-queue
+  -order-demo` and `avm1-existing-sibling-frame-script-order-demo` green, 2166 assertions, ctest -E audio 3/3.
