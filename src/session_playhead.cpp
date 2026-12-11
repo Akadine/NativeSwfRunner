@@ -730,7 +730,10 @@ void Session::advance(double seconds) {
         // enterFrame handlers and frame scripts may change transforms or
         // variables used by display objects. Bind those values for this frame.
         refreshBoundTimeline(tick);
-        // A frame script can jump the playhead and stop it. `frames` was
+        // Diagnostic-only: flush a Stop buffered by this visit right after the level clip blocks
+        // exist, where the reference's ActionStop line lands (rabbitkiller `_root 0x07` at index 39,
+        // before the `_level3 0x8a` getURL lines; flush at advance end lands it at 43).
+        flushDeferredTraceLines();        // A frame script can jump the playhead and stop it. `frames` was
         // computed from the elapsed wall time before this loop, so consuming
         // another iteration here would advance past that stop even though
         // the movie is paused. Honor navigation immediately at the frame
