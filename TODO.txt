@@ -2052,3 +2052,15 @@ the root's Stop.
   stAvm1FrameScript` + `__timelineEntryMarkerSequence` (src/session_avm1_actions.cpp:77-92) - instrument the traced probe (`NSR_TRACE_AVM1_ENTRY_QUEUE`) to 
   list the `push source=level`/`drain source=level` lines per host sequence, then re-measure: `opcode=0x8a` past 3 toward 5 with `first_div` unchanged or la
   rger, sweep <=5 with `host-regeturl-level-demo` and `host-walk-order-level-stop-demo` `_level3.frameEntries` 1, 2166 assertions, ctest -E audio 3/3.
+  The self-navigation level entry was measured inert and reverted: pushing a `DeferredFrameScript::Kind::Level` entry in `childNavigation`'s self-nav branch
+  (src/session_avm1_actions.cpp:585-592, log `source=self-nav-level`) left the duel IDENTICAL `raw_nsr=61 raw_ruffle=65 norm_nsr=44 norm_ruffle=48 first_div=
+  27`, `opcode=0x8a` still 3 of 5, sweep `5 failures` (debug-tmp/duel-rk-sn.txt, sweep-sn.txt) - and the new log line never appeared (`grep -c 'self-nav-leve
+  l' debug-tmp/duel-audit/rabbitkiller/nsr-sn.worker.log = 0), so rabbitkiller takes no self-navigation into a level at all.
+  Root cause now pinned from the queue log (debug-tmp/duel-audit/rabbitkiller/nsr-sn.worker.log): the ONLY level entries NSR ever queues are the three load
+  entries (`push order=8 source=level frame=1 level=2/3/10` at src/session.cpp:1366, drained at log lines 280-288); every later host visit is `push order=1
+  source=root-goto frame=5` - the stage re-gotos ITS OWN frame 5 with `gotoAndPlay(5)` (`0x81`,`0x06` at `src/session_avm1_actions.cpp:1461-1480`), and the
+  reference re-runs the placed level clips on that root entry (each level's preloader block 5 times, `_level3` at trace lines 25 and 56) while NSR's root-na
+  vigation refresh does not re-enter clips already entered this host sequence. Next rung: in the root self-goto's destination refresh (rootNavigation push a
+  t `avm1DeferredFrameScripts` before the refresh, then the refresh's regular-entry collection), also queue the loaded levels' entries for that visit by a
+  ppending `Kind::Level` deferred entries for `avm1LoadedLevels` when `simulationFrameSequence` is a new host visit; re-measure `opcode=0x8a` past 3, `firs
+  t_div` past 27, sweep <=5.
