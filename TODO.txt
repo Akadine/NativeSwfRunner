@@ -2120,3 +2120,13 @@ the root's Stop.
   r rabbitkiller's levels: they are re-navigated by the host every visit (`0x81 gotoAndPlay`+`0x06 Play` on `_level3`/`_level2` in the host's frame-2 block at
   trace offsets 0/5/6) while the fixtures' parked levels are not - the flag to test is `it->navigated` set by a navigation issued DURING this host visit, no
   t merely ever (the `it->navigated` form was measured and dropped the count back to 3, debug-tmp/duel-rk-hv7.txt).
+  Ordering-only attempt measured over-run and reverted: collecting + draining this frame's regular entries BEFORE the host entry (`refreshBoundTimeline(tick);
+  drainDeferredFrameScripts();` at src/session_playhead.cpp:697-703) and demoting the post-action refresh to `refreshBoundTimeline(tick, true, {}, false)` ga
+  ve `raw_nsr=153 raw_ruffle=65 norm_nsr=128 norm_ruffle=48 first_div=40` (debug-tmp/duel-rk-oo.txt: NSR emits `_root.counter`,`_root.bonus`,`_root.Leine`,`_r
+  oot.Eierwurf` Stop blocks the reference does not) but the sweep stayed `5 failures` 0 CRASH (debug-tmp/sweep-oo.txt) - so ordering-only on that refresh is s
+  afer for fixtures yet over-runs rabbitkiller. Combined with the exact-count level entry (hv6/cb) the sweep went to 8. ~22 attempts measured this session.
+  DECISION NEEDED (user): the two pinned facts are (a) at duel index 27 the reference emits `_root.schild`'s SECOND block (`offset=0 0x96`,`offset=8 0x34`,`o
+  ffset=9 0x96`,`offset=21 0x1c`) BEFORE the host's `offset=0 opcode=0x07 target=_root`, NSR after; (b) the reference answers each level preloader block 5 ti
+  mes total (`opcode=0x8a` 5) and only 3 of the 44 sweep fixtures (`host-regeturl-level-demo`, `host-walk-order-level-stop-demo`, `level-empty-first-frame-de
+  mo`) reject an extra per-level entry while rabbitkiller needs exactly one. Choose which rule to implement (the reference's `clip_exec_list` per-visit re-ru
+  n, gated on the host's own re-navigation) and I will land it; further blind variants on the shared refresh/credit paths keep regressing one gate or the other.
