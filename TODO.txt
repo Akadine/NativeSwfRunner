@@ -2191,3 +2191,7 @@ the root's Stop.
   mp/duel-audit/rabbitkiller/nsr-qlg.worker.log); adding +1000 to their order still put the reload tag at duel index 27 (`raw_nsr=65` `0x8a` 5=5, `first_div=27`, debug-tmp/duel-rk-lq5.txt) while 0781f55 sits at
   `first_div=39` with `0x8a` 3 - the child block the reference emits at 27 belongs to a later visit than the one this Stop queues. Keep 0781f55 for first_div; the remaining work is to make the credit walk r
   e-enter `_level2`'s `0x81`/`0x06` (ruffle lines 38-39) and the third `getURL` pair (56/61) without requeueing on Stop.
+  Flag-aware credit measured inert: `creditLoadedLevelEntry` skipping both early returns when `avm1ForcedFrameEntry` is set (src/session.cpp:4374-4381) plus that flag set for every `avm1LoadedLevels` session
+  in the host `case 0x07` VM branch (src/session_avm1_actions.cpp:1683) leaves `0x8a` 3, `first_div=39` and the sweep unchanged (debug-tmp/duel-rk-cr.txt, debug-tmp/sweep-cr.txt): counting entries moves no t
+  race, so the missing `_level2 0x81`/`0x06` pair and third `getURL` pair need the level's frame script to RUN again, which only the deferred-entry queue can do - and that queue drains before the `_root.schil
+  d` block (debug-tmp/duel-audit/rabbitkiller/nsr-qlg.worker.log). Remaining lever: drain the level entry in the NEXT visit's queue, after that clip entry, not this visit's.
