@@ -2041,3 +2041,14 @@ the root's Stop.
   collected flag). (B) Level frame credit (why `_level3`/`_level2` emit 3 not 5): needs a per-visit navigation-entry marker on the LoadedLevel record (src/
   session.h:319-327) plus src/session_playhead.cpp:880-883 and :997-1016. Pick A, B or both; I implemented neither without that choice because each alters 
   shared engine behaviour and the ladder's revert rule has already consumed 8 attempts.
+  Axis-B marker measured inert for the count and reverted: marking `levelState->lastNavigationEntryHostSequence = host->simulationFrameSequence` in the
+  `childNavigation` level branch (src/session_avm1_actions.cpp:576-586) left the duel IDENTICAL `verdict=DIFF raw_nsr=61 raw_ruffle=65 norm_nsr=44 norm_ruf
+  fle=48 first_div=27`, `opcode=0x8a` still 3 of 5, sweep unchanged at `5 failures` (debug-tmp/duel-rk-nm.txt, sweep-nm.txt) - rabbitkiller's level re-visi
+  ts do not come through `childNavigation`.
+  New direct evidence (debug-tmp/duel-audit/rabbitkiller/{nsr,nm}-t1.trace.log): the reference emits each level's preloader block TWICE in the 6-tick probe
+    (`opcode=0x8a target=_level3` at lines 25 and 56, `_level2` at 30 and 61) while NSR emits each once (25 and 30) - exactly one missing re-navigation ent
+  ry per level, which is the 3-vs-5 count. Next rung: find why NSR drops the second level entry - the two guards that can suppress it are `alreadyEnteredT
+  hisHostFrame` (src/session_avm1_actions.cpp:636-641, keyed on `lastHostSequence`/`lastNavigationEntryHostSequence`) and the drain's dedup token pair `__la
+  stAvm1FrameScript` + `__timelineEntryMarkerSequence` (src/session_avm1_actions.cpp:77-92) - instrument the traced probe (`NSR_TRACE_AVM1_ENTRY_QUEUE`) to 
+  list the `push source=level`/`drain source=level` lines per host sequence, then re-measure: `opcode=0x8a` past 3 toward 5 with `first_div` unchanged or la
+  rger, sweep <=5 with `host-regeturl-level-demo` and `host-walk-order-level-stop-demo` `_level3.frameEntries` 1, 2166 assertions, ctest -E audio 3/3.
