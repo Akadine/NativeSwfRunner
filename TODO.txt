@@ -2322,3 +2322,12 @@ the root's Stop.
   indices 45-48: `offset=0 opcode=0x8a target=_level2` then 0x96/0x1d, debug-tmp/duel-audit/rabbitkiller/nsr-rewind2-t1.normalized.log:45-48),
   _level3 never fired, and the clock pairs still lead at 41-44 (NSR unchanged `raw_nsr=71 ... first_div=40`, debug-tmp/duel-rk-rewind2.txt).
   Reverted (tree = 69a4290): first_div=40 (`debug-tmp/duel-rk-rewind-revert.txt`), sweep `44 fixtures x 2 engines, 5 failures` 0 CRASH (debug-tmp/sweep-rewind-revert.txt).
+
+  Ninth and tenth attempts at the credit walk (rewind flags `avm1LevelNavBlockNext` + skip flag `avm1LevelVisitDone`, src/session_playhead.cpp
+  before the paused branch, consumed in src/session.cpp:4398-4414): ungated -> `raw_nsr=141 raw_ruffle=65 norm_nsr=116 norm_ruffle=48 first_div=23`
+  (debug-tmp/duel-rk-visitonce.txt); gated on `it->lastNavigationEntryHostSequence == simulationFrameSequence` -> duel unchanged (raw_nsr=71,
+  first_div=40, debug-tmp/duel-rk-visitonce5.txt) but the WINDOW shows the shape is still wrong: NSR `offset=0 opcode=0x81 target=_level3` x2 pairs
+  at 41-44, then `_level2` block 0 at 45-48 and `_level3` block 0 at 49-52 (debug-tmp/duel-audit/rabbitkiller/nsr-visitonce5-t1.normalized.log)
+  against the reference's `_level3` block 0 at 41-44 then `_level2` block 0 at 45-48 (ruffle-visitonce5-t1.normalized.log) - the clock triple is
+  emitted by the paused branch's refreshBoundTimeline(it->session->tick, false) BEFORE advanceFrames, and the QHash iteration order is _level2 before
+  _level3. Both attempts reverted (tree = 69a4290: first_div=40, sweep 44x2 5 failures 0 CRASH, ctest 3/3, debug-tmp/duel-rk-visit-revert.txt, debug-tmp/sweep-visit-revert.txt, debug-tmp/ct-visit-revert.txt).
