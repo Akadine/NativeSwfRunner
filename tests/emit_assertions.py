@@ -383,6 +383,23 @@ EXPECT = {
             ('=', 'avm1.clip._level3.childCount', 0),
         ]),
     ],
+    # `host-walk-order-level-stop-demo.swf` places a named child that carries its OWN Stop and then
+    # navigates a loaded level in the same host block. Reference answers below are the reference worker's
+    # own scalars on this fixture (probe_runner --file debug-tmp/walkorderq.txt --runner ruffle, three
+    # ticks, debug-tmp/duel-audit/walkorder/ruffle-ref-state.w1.json): the stage keeps playing (4 entries,
+    # its child `schild` reaches currentFrame 2) while the level enters exactly ONCE (frameEntries 1, clock
+    # still 0) - NSR entered it twice (debug-tmp/sweep-pins.txt).
+    'host-walk-order-level-stop-demo.swf': [
+        (3, [
+            ('=', 'avm1.clip._root.currentFrame', 1),
+            ('=', 'avm1.clip._root.frameEntries', 4),
+            ('=', 'avm1.clip._root.playing', 1),
+            ('=', 'avm1.clip._level3.currentFrame', 0),
+            ('=', 'avm1.clip._level3.frameEntries', 1),
+            ('=', 'avm1.clip._level3.playing', 1),
+            ('=', 'avm1.clip._level3.childCount', 0),
+        ]),
+    ],
     'host-extra-stop-after-nav-demo.swf': [
         (4, [
             ('=', 'avm1.clip._root.currentFrame', 2),
