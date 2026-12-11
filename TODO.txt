@@ -2011,3 +2011,22 @@ the root's Stop.
   ol collect-only bind, keep the normal post-action refresh, and require `raw_nsr` at/near 65 (not 156), `first_div` past 27, `opcode=0x8a` past 3 toward 5,
     sweep <=5 with `host-regeturl-level-demo`/`host-walk-order-level-stop-demo` `_level3.frameEntries` 1 and the two queue-order fixtures green, 2166 assert
   ions, ctest -E audio 3/3.
+  Two more FIFO-ordering attempts measured against the acceptance gates and reverted:
+  (fe) the host clip's own frame entry queued as `DeferredFrameScript::Kind::Root` (new members `avm1CollectOnlyRegularEntries`, `avm1RootFrameEntryQueued` 
+  in src/session.h:311-318; Root entry appended after the sorted placed entries at src/session.cpp:4017-4028; playhead skips `runFrameScript(tick)` via `h
+  ostEntryQueued` at src/session_playhead.cpp:724): duel `verdict=DIFF raw_nsr=156 raw_ruffle=65 norm_nsr=130 norm_ruffle=48 first_div=27` and the sweep re
+  gressed to `44 fixtures x 2 engines, 16 failures` - `host-extra-stop-after-nav-demo [nsr] avm1.clip._root.frameEntries: got 1 expected 5`, `host-regeturl-
+  level-demo [nsr] _level3.frameEntries got 4 expected 1`, `level-empty-first-frame-demo [nsr] _level3.frameEntries got 1 expected 47` (debug-tmp/sweep-fe.tx
+  t): the Root drain path runs `runFrameScript(entry.rootFrame, false)`, so the host's player-frame-entry accounting loses the direct call's `playerFrameEn
+  try` true marker - reverted.
+  (cf) same one-shot collect-only bind and drain, host block still executed directly (no Root entry): duel IDENTICAL `raw_nsr=156 … first_div=27`, `opcode=0x
+  8a` 3 vs 5, sweep back to `5 failures` (debug-tmp/duel-rk-cf.txt, sweep-cf.txt) - the collect-only drain runs the placed clips' entries, then the normal p
+  ost-action refresh re-collects and runs them again, so both axes stay wrong; reverted.
+  Stop here for a user decision (measured evidence, no more silent guessing): rabbitkiller's `opcode=0x8a` count (3 of 5) never moved in ANY attempt, so the
+  level-block count is a separate axis from the Stop ordering. Options the user must choose between: (1) make the early collect-only drain mark the clips it
+  ran so the post-action refresh cannot re-collect them (dedupe token `__lastAvm1FrameScript`, src/session.cpp:3692-3697 - the marker is set but the post-a
+  ction refresh still collects, so the guard has to move the collection inside the marker check); or (2) drop the early drain entirely and instead re-arm ea
+  ch loaded level's `playing` flag per host frame the reference re-runs it (src/session_playhead.cpp:897-913, the navigation `lastNavigationEntryHostSequen
+  ce` test) so `_level3`/`_level2` emit their own `0x8a`,`0x96`,`0x3d`,`0x1d` block 5 times like the reference (debug-tmp/duel-audit/rabbitkiller/ruffle-ov
+  erlay-t1.trace.log), which is what `opcode=0x8a` needs. I need the user to pick (1) or (2) - or both in which order - because each changes shared engine 
+  behaviour and the ladder's revert rule has already burned 6 attempts.
