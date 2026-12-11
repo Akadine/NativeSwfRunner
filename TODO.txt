@@ -2223,3 +2223,7 @@ the root's Stop.
   rence's post-Stop records are the level's `getURL` (`_level3 offset=0 opcode=0x8a` at duel index 40) not its goto pair, so the level re-entry must run only the level's frame-0 GETURL record set, which means ga
   ting `case 0x81` (`GotoAndPlay`) out of a level session's own re-run in `executeActionRecords` (the `avm1ParentSession` is set for level sessions) - that is the next lever, then re-measure first_div and the gait
   es.
+  Gating the parked level re-run (src/session_playhead.cpp:725-733, `parentStopped` from `avm1ParentSession->paused && pauseReason == Game`, applied as `rootPlaying != 0. && !parentStopped`) regressed the trace badly:
+  `raw_nsr=137 raw_ruffle=65 norm_nsr=112` with `first_div=39` (debug-tmp/duel-rk-gp.txt) - skipping the level session's frame script sends it down the not-playing path and emits `_root.counter 0x07`, `_root.bonu
+  s 0x07`, `_root.Leine 0x07`, `_root.Eierwurf 0x07`, `_root.schleuder 0x07` ... ; sweep still `5 failures` 0 CRASH (debug-tmp/sweep-gp.txt). Reverted. Next lever: keep the level frame script running but suppress onl
+  y its `case 0x81 GotoAndPlay` + the preceding `SetTarget` when the parent is stopped (the records at src/session_avm1_actions.cpp `case 0x06`/`case 0x81`), which is narrower than skipping the whole script.
