@@ -2178,3 +2178,7 @@ the root's Stop.
   LANDED fix(core) host stop trace buffering (1c65d2d): flag set before the host entry, host-root Stop buffered instead of inline at src/session_avm1_actions.cpp:1244,
   flush after the drain at :160 and at the end of Session::advance (src/session_playhead.cpp:937). Duel moved first_div 27 -> 39 (debug-tmp/duel-rk-b7.txt), sweep 5/0 CRASH,
   ctest 3/3, 2166 assertions. Records align through index 38; next gap at index 39 is the missing third level reload pair (opcode=0x8a 3 vs 5), same rule as before.
+  Level re-entry queued on Stop measured inert x3: `DeferredFrameScript{kind=Clip,targetSession=srcStopLevel->session.get(),target=its avm1Root,frameIndex=0}` pushed into the level-side `case 0x07` bra
+  nch (src/session_avm1_actions.cpp:2088, debug-tmp/duel-rk-rl3.txt) and into the host `else if (avm1CurrentActionIsRoot)` branch looping `avm1LoadedLevels` (debug-tmp/duel-rk-rl4.txt): both leave `0x8a` 3 vs 5 
+  and `first_div=39`, sweep unchanged at `5 failures` 0 CRASH (debug-tmp/sweep-rl3.txt, debug-tmp/sweep-rl4.txt). So neither Stop branch is what gates the missing reload; locate the emit site of the 
+  level's third `0x8a` first: grep the reference's three `0x8a` targets in debug-tmp/duel-audit/rabbitkiller/ruffle-b7-t1.trace.log against nsr-b7-t1.trace.log and diff which visit is absent.
