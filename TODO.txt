@@ -2251,3 +2251,11 @@ the root's Stop.
   raw_ruffle=65 norm_nsr=52 norm_ruffle=48 first_div=39 (debug-tmp/duel-rk-walk.txt, debug-tmp/duel-rk-noplay.txt)
   because rabbitkiller's parked level roots still read playing=1 (avm1.root.level2/level3 nsr=1) while sitting at
   tick=1. Picture comparisons now carry 5 percentage points of noise (user rule), so 6.8% vs 9.0% is not a regression.
+
+  The host-stop-visit suppression (avm1ParentSession plus avm1HostStoppedThisVisit, gated at src/session_playhead.cpp:734
+  and the stopped-root branch :630, flag set where runFrameScript returns false) NEVER FIRED on rabbitkiller:
+  `grep -c 'suppressed at tick' debug-tmp/duel-audit/rabbitkiller/nsr-hs4.worker.log` = 0 and the matching marker in
+  nsr-hs2.worker.log is 0, so the parked level sessions do not carry avm1ParentSession and their replay pairs at trace
+  indices 39-42 run from a visit the host flag cannot see. raw_nsr stayed 71 throughout (debug-tmp/duel-rk-hoststop.txt,
+  debug-tmp/duel-rk-hs2.txt, debug-tmp/duel-rk-hs4.txt); the tree was reverted to 0cbf85b (debug-tmp/duel-rk-recover.txt:
+  raw_nsr=71 raw_ruffle=65 norm_nsr=52 norm_ruffle=48 first_div=39, debug-tmp/sweep-recover.txt: 44 x 2 engines 5 failures).
