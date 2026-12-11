@@ -389,6 +389,25 @@ EXPECT = {
     # ticks, debug-tmp/duel-audit/walkorder/ruffle-ref-state.w1.json): the stage keeps playing (4 entries,
     # its child `schild` reaches currentFrame 2) while the level enters exactly ONCE (frameEntries 1, clock
     # still 0) - NSR entered it twice (debug-tmp/sweep-pins.txt).
+    # `avm1-get-time-frame-limiter-demo.swf` is the authored form of rabbitkiller's clock limiter:
+    # frame 1 stores `GetTime` (0x34) into `oldtime`, frame 2 pushes elapsed, re-reads `oldtime`,
+    # Subtract/`Less` against the 20 ms threshold and `If`-branches (0x9d) to the `SetTarget bunny`
+    # + `GotoFrame 2` + `Play` seek. The reference's wall-clock delta (`../RuffleTrace/core/src/avm1/
+    # activation.rs:1250-1263`) is under the threshold (1.076 s for 90 ticks, debug-tmp/duel-rk-sp1.txt),
+    # so it jumps and the seek runs: `_root.frameEntries` 5 with `_root.currentFrame` still 1 while the
+    # bunny stays at its own clock. NSR's per-frame cost is over the threshold (10.946 s for the same
+    # 90 ticks, debug-tmp/duel-rk-sp2.txt) so it falls through and the bunny advances normally instead
+    # (debug-tmp/duel-audit/limiter/duel-r5.probe.txt: nsr=2 ruffle=5.0).
+    'avm1-get-time-frame-limiter-demo.swf': [
+        (4, [
+            ('=', 'avm1.clip._root.currentFrame', 1),
+            ('=', 'avm1.clip._root.frameEntries', 5),
+            ('=', 'avm1.clip._root.bunny.currentFrame', 1),
+            ('=', 'avm1.clip._root.bunny.frameEntries', 5),
+            ('=', 'avm1.clip._root.bunny.playing', 1),
+            ('=', 'avm1.clip._root.bunny.childCount', 1),
+        ]),
+    ],
     'host-walk-order-level-stop-demo.swf': [
         (3, [
             ('=', 'avm1.clip._root.currentFrame', 1),
