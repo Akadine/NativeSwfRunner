@@ -2075,3 +2075,13 @@ the root's Stop.
   it walk (`credit = min(executedFrames, simulationFrameSequence - it->lastHostSequence)` plus `if (credit == 0) continue;`, src/session_playhead.cpp:860-88
   3) bounded by host frames processed - the next change must raise the level's credited entries where the level WRAPS (its own goto returns to frame 1), not
   add navigation entries; measured attempts on the credit decrement itself were inert (debug-tmp/duel-rk-cr2.txt).
+  Measured the level credit walk per host visit (scoped `session.playhead` line `credit level= credit= advanceSkip= paused= playing= tick= sequence= executed=
+  `, src/session_playhead.cpp:880-890, gated on NSR_TRACE_TIMELINE, debug-tmp/duel-audit/rabbitkiller/nsr-cl3.worker.log lines 572-1075): rabbitkiller's probe 
+  commands each execute ONE host frame (`executed=1`) and each level receives `credit=1` per host sequence (seq 3 credit 0, seq 4 and 5 credit 1, levels 10,
+  3 and 2) with `playing=1`, `paused=0`, `advanceSkip=0` - yet `_level3`/`_level2` keep `tick=0` the whole probe. So NSR's 3 level blocks ARE the 3 credited 
+  visits, and the reference's 5 come from the level re-entering its OWN frame 1 inside a credited advance (the frame-1 block ends in `0x81 gotoAndPlay(1)`,`
+  0x06 Play`, the level's preloader loop). Next rung: in the credited level advance (`it->session->advanceFrames(credit)`, src/session_playhead.cpp:923), let a 
+  level whose frame ends in a self-goto re-enter that frame within the SAME credit until the reference's bound (the existing guard is `avm1NavigationDepth 
+  >= 16`, src/session_avm1_actions.cpp:560-566) - do not raise `credit` (the decrement and the credit bound were both measured inert, debug-tmp/duel-rk-cr2.
+  txt). Acceptance unchanged: `opcode=0x8a` past 3 toward 5, `first_div` past 27 with `raw_nsr` near 65, sweep <=5 with `host-regeturl-level-demo` and `host-
+  walk-order-level-stop-demo` `_level3.frameEntries` 1, 2166 assertions, ctest -E audio 3/3.
