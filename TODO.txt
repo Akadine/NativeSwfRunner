@@ -1869,3 +1869,10 @@ the root's Stop.
   NavigationEntryHostSequence` there, and re-run the level's destination frame on that visit; prove on `host-extra-stop-after-nav-demo` (`_le
   vel3.frameEntries` 2->4, `_level3.playing` 0->1, `_root.schild.currentFrame` 1->2) with `level-empty-first-frame-demo`, `stop-after-placed-ch
   ild-demo` and `host-walk-order-level-stop-demo` green, sweep <=5, 2166 assertions, ctest 3/3, and rabbitkiller `first_div` past 27.
+  Stream-level check of the navigated-level branch (the totals were not enough): with it, `debug-tmp/duel-audit/navlevel/nsr-ns-t1.trace.log` s
+  tills 9 `target=_level3` records - identical to the pre-edit `nsr-fx-t1.trace.log` - and 1 `opcode=0x8a` where the reference (`ruffle-ns-t1.
+  trace.log`) has 5 (38 vs 9 `_level3` lines overall), so the branch never fired; the level's frame-1 block runs once in NSR and five times in
+  the reference. The follow-up attempt resolving `_levelN` from `avm1TargetPath` in `case 0x81` (src/session_avm1_actions.cpp:1471) built cle
+  an (debug-tmp/build-gotolevel3.txt) but measured the same 1-vs-5 and regressed the suite to 6 failures, the new one being `level-empty-first-
+  frame-demo [nsr] avm1.clip._level3.width got 40 expected 290` (debug-tmp/sweep-gl.txt) - reverted. Kept in the tree: the WaitForFrame landing
+  (3a5e314) and the level-script audit logger record (23e09c4).
