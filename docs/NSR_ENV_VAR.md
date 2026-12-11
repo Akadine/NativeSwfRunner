@@ -1,0 +1,86 @@
+# NSR environment switches
+
+Every `NSR_*` switch this engine reads. Trace switches are debug-output only: they never change engine
+behaviour, so a diagnostic run needs no fixture gate. Probe routes pass them per engine on the route's
+`[env]` line (`debug-tmp/PythonTools/probe_runner.py` sends `[env]` values to the worker unchanged), e.g.
+
+```
+[env]
+nsr = NSR_LOG_LEVEL=debug NSR_TRACE_VAR=oldtime NSR_TRACE_AVM1_OPCODES=1
+ruffle = RUFFLE_TRACE_AVM1=1
+```
+
+Shell runs set them the usual way: `NSR_TRACE_VAR=oldtime ./build-container/native-swf-runner --game ...`.
+`NSR_LOG_LEVEL` gates the logger itself (`debug` prints the scoped records below; without it the trace
+records are suppressed): `src/main.cpp:449`, `src/worker.cpp:78`.
+
+## AVM1 execution (`src/session_avm1_actions.cpp` unless noted)
+
+| Switch | Value | What it prints | Site |
+| --- | --- | --- | --- |
+| `NSR_TRACE_AVM1` | set | broad AVM1 execution records | `:1281` region |
+| `NSR_TRACE_AVM1_OPCODES` | set | the per-step stream `[avm1.step] offset= opcode= stack= functionDepth= target= root=` — the duel probe's opcode trace | `:3441` |
+| `NSR_TRACE_AVM1_ENTRY_QUEUE` | set | the deferred frame-script queue (`[avm1.queue]`/`[avm1.drain]` order, kind, level, clip key) | `:41-70` |
+| `NSR_TRACE_AVM1_TIMELINE_SCRIPTS` | set | which frame-script sets run and their script counts | drain/exec sites |
+| `NSR_TRACE_AVM1_TARGET_CONTEXT` | set | `SetTarget`/`GetTarget` resolution and the running stream's target path | `:2171` region |
+| `NSR_TRACE_VAR` | comma-separated **name needles** (e.g. `oldtime` or `oldtime,/:lq`) | `[avm1.var] offset=NN read|write=<name> value=<v> in=<target path>` for every variable load/store whose name contains a needle — the way to pin a value divergence such as the `ifBranchOrJump` at offset 26 of `tag #00015 scope=sprite:108` in `rabbitkiller.swf` | `:295-303` (`traceVarMatch`), logged at `:1886-1901` (`VmOpcode::LoadVariable`/`StoreVariable`) |
+| `NSR_TRACE_AVM1_COLLISION` | set | reads of the pinned collision globals (`target`, `ballx`, `pad…`, `treffer`…) | `:274-292` |
+| `NSR_TRACE_AVM1_LEVEL_PROPERTIES` | set | level-clip property reads and the `0x96` pushes (`[avm1.level.value] offset= pushed=`) | `:264-273`, `:1273-1281` |
+| `NSR_TRACE_AVM1_HITTEST` | set | hit-test decisions | button/hit sites |
+| `NSR_TRACE_AVM1_NAVIGATION_PROFILE` | set | `GotoFrame`/`Play` seek costs (`[avm1.navigation.profile] level target= from= to= play=`) | seek site |
+| `NSR_TRACE_TIMELINE_BIND_SKIP` | set | placements the display-list bind skipped | `:518`, `:824` |
+| `NSR_PROFILE_AVM1_OPCODE_COSTS` | set | opcode cost profile (timing only, never trace order) | `:1683` region |
+| `NSR_AVM1_RNG_SEED` | number | seeds NSR's AVM1 `random` to match the reference's seeded runs (duels set it on both sides) | `src/session.cpp:94-97` |
+
+## Timeline and display
+
+| Switch | Value | What it prints | Site |
+| --- | --- | --- | --- |
+| `NSR_TRACE_TIMELINE` | set | the playhead walk: frame entries, clip execution, refreshes | `src/session_playhead.cpp:127`, `src/session.cpp:972`, `src/movie_draw.cpp` |
+| `NSR_TRACE_TIMELINE_TAGS` / `_PLAYER` / `_GEN` / `_MRS` / `_TIMER` / `_LEO` / `_SUBTREE` / `_INSTANCE` / `_RABBIT` | set (narrow filters) | the same walk restricted to tag ids, the player frame, the timer clip (id 157), the `leo56`/`rabbitkiller` instance shapes, or one subtree | `src/session.cpp:2549-2671`, `:3597`, `:3604`, `src/movie.cpp:149` |
+| `NSR_TRACE_BINDINGS` | set | display-list binding and the instance name/matrix pairs | bind sites |
+| `NSR_TRACE_DISPLAY_MATCH`, `NSR_TRACE_DRAW`, `NSR_TRACE_BUTTON_RENDER`, `NSR_TRACE_BUTTON_SCAN`, `NSR_TRACE_SHAPE`, `NSR_TRACE_TEXT`, `NSR_TRACE_MORPH`, `NSR_TRACE_COLLECT` | set | renderer-side records (draw list, shapes/text/morphs, button hit scanning) | `src/movie_draw.cpp`, `src/movie_tags.cpp`, `src/movie_text.cpp` |
+| `NSR_DISABLE_ANTIALIASING` | set | behaviour switch (not a trace): forces anti-aliasing off for reproducible pixel diffs | `src/movie.cpp:565`, `src/movie_draw.cpp`, `src/session.cpp:132` |
+
+## Runner, worker and input
+
+| Switch | Value | What it prints / does | Site |
+| --- | --- | --- | --- |
+| `NSR_LOG_LEVEL` | `error`…`debug` | logger verbosity; every trace switch above needs `debug` | `src/main.cpp:449`, `src/worker.cpp:78` |
+| `NSR_DUMP_SWF` | path | writes the decoded SWF structure for inspection | `src/main.cpp:1312-1315` |
+| `NSR_SCREENSHOT` | path | writes one frame's PNG (the probe's `shot` step is the worker path; this is the CLI path) | `src/main.cpp:1860-1862` |
+| `NSR_DEBUG_LABEL` | text | tags a debug build/label string into records | `src/main.cpp:1752-1753` |
+| `NSR_SMOKE_TEST` | set | runs the built-in smoke path | `src/main.cpp` |
+| `NSR_RECORD_INPUT` / `NSR_REPLAY_INPUT` | path | records (`enqueueInput`) then re-fires a click/hover route at its recorded frames | `src/session.cpp:110-112`, documented in `src/session.h:154-155` |
+| `NSR_PROBE_BUTTON_GRID` | set | scans button states over a grid and reports each (`bid=`/`tries=` solving in the probe routes) | `src/main.cpp:1673-1676` |
+| `NSR_TRACE_INPUT` | set | input events, hover/press state and the `advance(0.)` button transitions | `src/main.cpp`, `src/session*` |
+| `NSR_TRACE_WORKER_TIMING` | set | worker per-step timing (the probe's `frames=`/`tick=`/`paused=` lines come from the worker protocol regardless) | `src/worker_client.cpp:190`, `:218` |
+| `NSR_PROFILE_FRAMES` | set | per-frame timing profile | `src/session_playhead.cpp:127`, `src/session.cpp:972` |
+| `NSR_TRACE_AUDIO`, `NSR_TRACE_OFFLINE`, `NSR_STARTUP_METHOD_CAP`, `NSR_AVM1_SCHEMA_DIR` | set/path | audio backend records, offline-navigation records, AVM2 startup cap, and the AVM1 schema directory override | `src/runtime_audio_mixer.cpp`, `src/avm2.cpp`, `src/avm1_schema.cpp:23` |
+
+## AVM2 / ABC (`src/avm2.cpp`)
+
+`NSR_TRACE_CALLS`, `NSR_TRACE_METHOD`, `NSR_TRACE_METHOD_ABC`, `NSR_TRACE_METHOD_CLASS`,
+`NSR_TRACE_CLASS_LINKAGE`, `NSR_TRACE_LINKAGE`, `NSR_TRACE_TRAITS`, `NSR_TRACE_SCOPEOBJECT`,
+`NSR_TRACE_PROPERTY`, `NSR_TRACE_RESULT_PROPERTY`, `NSR_TRACE_EVENT_DISPATCH`, `NSR_TRACE_PROVIDER`
+— one record family each for AVM2 dispatch, method entry, linkage/traits resolution and property access.
+
+## Reading a divergence off these records
+
+1. Run the route on the suspect side only (`--runner nsr`) with `NSR_LOG_LEVEL=debug` plus the opcode trace,
+   so `offset=`/`opcode=` lines line up with the `swf_tag_walker.py` payload offsets of the failing block.
+2. Add the needle trace that owns the operand: `NSR_TRACE_VAR=<name>` for a variable, `NSR_TRACE_AVM1_LEVEL_PROPERTIES`
+   for a clip property, `NSR_TRACE_TIMELINE_TIMER`/`_RABBIT` for the pinned instance shapes.
+3. Compare the printed value against the reference's decision — the reference's own opcode stream shows which
+   branch it took, so a taken-vs-fall-through pair names the value that differs.
+
+Worked example (the current rabbitkiller `first_div`): the block is `tag #00015 scope=sprite:108` DoAction (48 bytes)
+in `rabbitkiller.swf`, whose conditional at offset 26 the reference takes and NSR falls through. `NSR_TRACE_VAR=oldtime`
+prints `offset=13 write=oldtime value=1121 in=_root.schild` then `offset=21 read=oldtime value=1121 in=_root.schild`,
+and after the fall-through `offset=46 write=/:lq value=1 in=_root.schild` — the store the reference never reaches,
+which is the line pair at `debug-tmp/duel-audit/rabbitkiller/nsr-*.normalized.log` indices 35-38.
+
+## Clearing artifacts
+
+Trace output goes to the run's `debug-tmp/**.worker.log`; clear `debug-tmp/` contents when the artifacts are
+no longer needed, preserving `.gitkeep` (`AGENTS.md`, Repository Safety).
