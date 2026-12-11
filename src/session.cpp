@@ -1272,15 +1272,16 @@ bool Session::loadAvm1Level(int level, const QString &url) {
     const auto sourcePath = candidates.front().location;
 
     uint64_t carriedFrameEntries = 0;
-    if (auto existing = avm1LoadedLevels.find(level); existing != avm1LoadedLevels.end()) {
-        if (existing->session && existing->session->movie &&
-            existing->session->movie->path == sourcePath && existing->levelObject &&
-            (avmNumber(existing->levelObject->get("playing")) != 0. ||
-             avmNumber(existing->levelObject->get("currentFrame")) > 2.))
-            return true;
+    if (auto existing = avm1LoadedLevels.find(level); existing != avm1LoadedLevels.end())
         if (existing->session)
             carriedFrameEntries = existing->session->avm1FrameEntries;
-    }
+    // AVM1 `GetURL` into an occupied `_levelN` REPLACES that clip every time (`../RuffleTrace
+    // core/src/avm1/globals/movie_clip.rs get_url loads a new player and `movie_clip.rs` swaps the
+    // registered clip), so the level re-enters its frame block on the NEXT host frame even when
+    // its previous instance parked: rabbitkiller's menu loop answers `_level3.frameEntries` 9 over
+    // eight host ticks with `currentFrame` 0 and `playing` 1, while reusing a parked instance left
+    // 4 entries and a stuck clock (`menu-loop-level-reload-demo`, debug-tmp/sweep-pins.txt).
+    // The counter still reads the level's life, so a re-open carries the previous instance's entries.
 
     unloadAvm1Level(level);
     auto loaded = std::make_shared<Session>();

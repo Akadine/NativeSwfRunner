@@ -440,13 +440,13 @@ EXPECT = {
     # every host frame, so its frame block enters 9 times over eight host ticks while the level parks at
     # its own frame 0 with `playing` 1 and no children bound; the trailing host Stop resolves to the
     # pool's base clip (`../RuffleTrace core/src/avm1/activation.rs:395-406 target_clip()`), not the level.
-    # NSR parks the level (`playing` 0), re-enters it only 4 times and leaves the previous frame's child
-    # bound, and answers `currentFrame` 1 (`debug-tmp/duel-audit/menu-loop/duel-m8.probe.txt`).
+    # Re-derived under the sweep's own schedule (8 one-frame `tick = 1 dt=0.034` commands, like fixture_tests.py's
+    # stage ticks), debug-tmp/duel-audit/menu-loop/duel-sched.probe.txt: the reference answers `_root.frameEntries` 9
     'menu-loop-level-reload-demo.swf': [
         (8, [
-            ('=', 'avm1.clip._root.frameEntries', 10),
-            ('=', 'avm1.clip._root.currentFrame', 1),
-            ('=', 'avm1.clip._level3.frameEntries', 9),
+            ('=', 'avm1.clip._root.frameEntries', 9),
+            ('=', 'avm1.clip._root.currentFrame', 3),
+            ('=', 'avm1.clip._level3.frameEntries', 8),
             ('=', 'avm1.clip._level3.currentFrame', 0),
             ('=', 'avm1.clip._level3.playing', 1),
             ('=', 'avm1.clip._level3.childCount', 0),
