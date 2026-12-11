@@ -1841,3 +1841,15 @@ the root's Stop.
   vm1-action-catalog.json:2127`) so `Session::runFrameScript` (`src/session.cpp:4405 frameScripts.value(frame % size)`) runs it on the first
   credit visit, then re-pin `host-extra-stop-after-nav-demo` from the reference and require first_div past 0 on that fixture and past 27 on
   rabbitkiller with sweep <=5, 2166 assertions and ctest -E audio 3/3.
+  Fixture gate now correct (commit 06213f6): emit_assertions.py re-pinned `host-extra-stop-after-nav-demo` from the reference's new sweep repla
+  y (`_level3.frameEntries` 3 -> 4), so the sweep is back to 5 NSR-side failures with the fixture demanding the reference's values - `_level3.
+  frameEntries` got 2 expected 4, `_level3.playing` 0 vs 1, `_root.schild.currentFrame` 1 vs 2 (debug-tmp/sweep-nav3.txt); runtime-tests still
+  2166 assertions and ctest -E audio still 100% (3/3, debug-tmp/rt-nav2.txt, ct-nav2.txt); rabbitkiller duel unchanged at first_div 27 (deb
+  ug-tmp/duel-rk-nav2.txt). Traced fixture duel (probe debug-tmp/curq-traced.txt with NSR_TRACE_TIMELINE=1, log debug-tmp/duel-audit/navleve
+  l/nsr-tzf.worker.log) shows the level session DOES run its frame-1 script - `executing 1 AVM1 frame scripts at frame 1` at the load drain
+  (line 60) and again at 146 - yet emits ZERO action records, with no `unknown action 138` line anywhere: the level session's frame-script e
+  xecutor (the `dispatchClipActions` path behind Session::runFrameScript, not the validation switch at src/session_avm1_actions.cpp:1257-1
+  288) silently drops the block whose first action is AVM1 `0x8A WaitForFrame`. Next rung: teach that frame-script executor to run 0x8A Wa
+  itForFrame (SWF3, payload U16 frame + U8 skip; satisfied or skip flag continues the block, per docs/AVM1_AVM2.md:77 and docs/avm1-acti
+  on-catalog.json:2127) on the level session's own timeline, gated by the fixture: `_level3.frameEntries` 2 -> 4, `_level3.playing` 0 -> 1,
+  `_root.schild.currentFrame` 1 -> 2, then require first_div past 27 on rabbitkiller with sweep <=5, 2166 assertions and ctest 3/3.
