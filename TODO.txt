@@ -1909,3 +1909,15 @@ the root's Stop.
   witch's enclosing definition, e.g. a static helper in the anonymous namespace) and add the level-navigation mark there; then make the credit loop's addi
   tive destination-frame re-run `runFrameScript(0, false)` before `advanceFrames(credit)` so no fixture's credits change (the drain-only replacement of ad
   vanceFrames caused the `level-empty-first-frame-demo` 20 vs 23 and 41 vs 47 regressions in debug-tmp/sweep-mk4.txt).
+  Found the interpreter: the probe at the record loop (src/session_avm1_actions.cpp:1230, scoped `avm1.step` so trace.log captures it) prints, and de-
+  cideively `debug-tmp/duel-audit/navlevel/nsr-stp-t1.trace.log` shows the host's nav records lower to VM opcodes, not source opcodes - `lower probe:
+  source=0x8b vm=0x2c`, `source=0x81 vm=0x2c`, `source=0x6 vm=0x2b`, all with `hostLevels=1` - so the executing arm is the sourceOpcode switch inside
+  the vm-0x2c block (its `case 0x8b` at src/session_avm1_actions.cpp:1546). Marking there plus the additive credit-loop re-run `if (navigatedThisVisit
+  && !avmTruthy(it->levelObject->get("playing"))) runFrameScript(0, false);` before `advanceFrames(credit)` (src/session_playhead.cpp:917) built cle
+  an (debug-tmp/build-an4.txt) and moved the fixture stream: `_level3` records 9 -> 17 with the reference at 38, rabbitkiller `raw_nsr` 61 -> 105 agai
+  nst `raw_ruffle` 65 (debug-tmp/duel-rk-an2.txt) - so the shape is right but the re-run over-fires and still leaves `first_div=27`. The sweep regressed
+  to 7 with `level-empty-first-frame-demo [nsr] _level3.frameEntries got 20 expected 23` and `got 41 expected 47` (debug-tmp/sweep-an4.txt), so this i
+  s reverted. Next rung: gate the re-run so a navigated level replays only on the visits the reference counts (per execution-list visit of a PLAYING cli
+  p, `movie_clip.rs:453,:467`, one visit per host frame while the goto holds it at operand+1) - the over-fire on rabbitkiller (105 vs 65) and the under-
+  credit on `level-empty-first-frame-demo` show the current gate is on the wrong axis; use the level's own per-visit visit counter rather than the playi
+  ng flag.
