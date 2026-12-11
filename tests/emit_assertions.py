@@ -391,7 +391,10 @@ EXPECT = {
             ('=', 'avm1.clip._root.schild.currentFrame', 2),
             ('=', 'avm1.clip._root.schild.playing', 1),
             ('=', 'avm1.clip._level3.currentFrame', 1),
-            ('=', 'avm1.clip._level3.frameEntries', 3),
+            # The level now carries rabbitkiller's `maske.swf` frame-1 WaitForFrame block and frame-2
+            # self loop (`tests/make_fixtures.py`, verified against `debug-tmp/maske-walk.txt`), so the
+            # reference sweep enters it four times over these four host frames, not three.
+            ('=', 'avm1.clip._level3.frameEntries', 4),
             ('=', 'avm1.clip._level3.playing', 1),
         ]),
     ],
