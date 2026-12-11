@@ -939,6 +939,25 @@ void Session::advance(double seconds) {
     // t's drain already logged, which is where the reference puts it (duel index 27-40).
     flushDeferredTraceLines();
     avm1DeferStopTrace = false;
+    // Re-enter each loaded level ONCE, at the end of the Stop visit and drained there: a stopped host neve
+    // r re-enters the action guard that drains the queue (the flag fired but no `kind=level` entry ever drai
+    // ned, debug-tmp/duel-audit/rabbitkiller/nsr-nq2.worker.log), and queueing mid-visit emits the reload ta
+    // g before the `_root.schild` block (`first_div=27`, debug-tmp/duel-rk-lq.txt).
+    if (avm1LevelsReenterNext) {
+        avm1LevelsReenterNext = false;
+        for (auto levelIt = avm1LoadedLevels.begin(); levelIt != avm1LoadedLevels.end(); ++levelIt) {
+            if (!levelIt->session || !levelIt->session->avm1Root || levelIt->avm1ReloadReentryTaken)
+                continue;
+            levelIt->avm1ReloadReentryTaken = true;
+            DeferredFrameScript reentry;
+            reentry.kind = DeferredFrameScript::Kind::Level;
+            reentry.order = ++avm1DeferredFrameScriptOrder;
+            reentry.levelId = levelIt.key();
+            reentry.rootFrame = levelIt->session->tick;
+            avm1DeferredFrameScripts.push_back(reentry);
+        }
+        drainDeferredFrameScripts();
+    }
 }
 bool Session::gotoLabel(const QString &label, bool play) {
     if (!movie)

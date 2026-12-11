@@ -236,6 +236,7 @@ class Session {
     void flushDeferredTraceLines();
     QVector<QString> avm1DeferredTraceLines;
     bool avm1DeferStopTrace = false;
+    bool avm1LevelsReenterNext = false;
     bool dispatchClipActions(uint32_t mask, int keyCode = -1);
     bool dispatchClipActions(const QVector<ClipActionSet> &sets, uint32_t mask,
                              int keyCode = -1, AvmObjectPtr target = {});
@@ -256,6 +257,9 @@ class Session {
         // action script seeks that level. Mirror that gate: composite only after the
         // host timeline navigated into the level at least once.
         bool navigated = false;
+        // One forced re-entry per level: the reference re-runs a stopped level's entry once, not on every
+        // later Stop visit (queueing on each Stop over-fired, `raw_nsr=71` vs 65, debug-tmp/duel-rk-nq3.txt).
+        bool avm1ReloadReentryTaken = false;
         // The clip a level load instantiates joins the clip execution list mid-frame
         // (`core/src/avm1/loader.rs:1791` -> `core/src/display_object/movie_clip.rs:2767 post_instantiation`),
         // and `core/src/avm1/runtime.rs:512` already iterated a snapshot without it, so the

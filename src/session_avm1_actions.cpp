@@ -1680,6 +1680,8 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                                 pauseReason = PauseReason::Game;
                                 if (avm1Root)
                                     avm1Root->set("playing", false);
+                                // The reference keeps stopped levels in the host's clip_exec_list (`movie_clip.rs:1589-1632` re-runs, `run_goto:1744-1796`); the queue itself is at the end of the visit.
+                                avm1LevelsReenterNext = true;
                             } else if (const auto selectedTarget = currentAvm1Target()) {
                                 selectedTarget->set("playing", false);
                                 if (auto *owner = findAvm1TargetSession(selectedTarget);
