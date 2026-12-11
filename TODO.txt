@@ -1966,3 +1966,20 @@ the root's Stop.
   `clipActions`, and re-measure: rabbitkiller's `_root.schild` block must move before `offset=0 opcode=0x07 target=_root` (normalized index 27 -> first_div p
   ast 27) with `opcode=0x8a` still 3 -> toward 5, sweep <=5 with `host-walk-order-level-stop-demo` `_level3.frameEntries` 1 and `host-regeturl-level-demo` 
   `_level3.frameEntries` 1, 2166 assertions, ctest -E audio 3/3.
+  Three candidate sites for the ordering were measured and all three fail or regress, so the axis is pinned as NOT-these:
+  1) drain the deferred queue BEFORE the root's own scripts in the root-script phase (`drainDeferredFrameScripts();` before `const auto rootPlaying` in src/
+  session_playhead.cpp): duel IDENTICAL `verdict=DIFF raw_nsr=61 raw_ruffle=65 norm_nsr=44 norm_ruffle=48 first_div=27`, `opcode=0x8a` 3 vs 5 (debug-tmp/d
+  uel-rk-db.txt) - the queue is empty there, the child's entry is pushed during the host block itself.
+  2) drain at the `case 0x06` push in the vm switch: duel IDENTICAL but sweep `44 x 2, 6 failures` with `host-regeturl-level-demo.swf [nsr] avm1.clip._le
+  vel3.frameEntries: got 4 expected 1` (debug-tmp/sweep-dq.txt) - reverted.
+  3) post-order in `Session::dispatchAvm1TimelineClipActions` (src/session.cpp:4487, children before the placement's own `clipActions`): duel IDENTICAL, sw
+  eep unchanged at 5 (debug-tmp/duel-rk-po.txt, sweep-po.txt) - the placement's own `clipActions` are not the source of this child block.
+  The queue log pins the actual shape (debug-tmp/duel-audit/rabbitkiller/nsr-po.worker.log): `avm1.queue push order=11 source=regular key=root/2:108:6:sch
+  ild frame=4` immediately followed by `drain order=11 frame=4` and the child's 12 records (`offset=0 0x96`,`8 0x34`,`9 0x96`,`21 0x1c`,`22 0x0b`,`23 0x0f`,
+  `24 0x12`,`25 0x9d`,`30 0x08`,`31 0x96`,`40 0x96`,`46 0x1d`), while the host's `offset=0 opcode=0x07` + `offset=1 opcode=0x0` block emitted BEFORE that pu
+  sh+drain - so the child's REGULAR entry is created by the host block's own placement tag and drained at once, and the reference runs that placement's entr
+  y before the host block's Stop record, i.e. the host block must be split at the placement tag and the queued entry drained there (push-then-drain per ta
+  g), not at the block's end. Decision needed from the user before implementing: is splitting the host clip's action-record block at a placement tag an a
+  cceptable model change (it affects every title with a DoAction after a PlaceObject2, so `avm1-frame-script-queue-order-demo` and `avm1-existing-sibling-
+  frame-script-order-demo` must stay green), or should rabbitkiller's ordering come from a narrower mechanism - the reference source `../RuffleTrace core/s
+  rc/avm1/runtime.rs:510-540` and `execution.rs` (clip_exec_list) is not available in this workspace to settle it, and I will not guess further.
