@@ -1853,3 +1853,19 @@ the root's Stop.
   itForFrame (SWF3, payload U16 frame + U8 skip; satisfied or skip flag continues the block, per docs/AVM1_AVM2.md:77 and docs/avm1-acti
   on-catalog.json:2127) on the level session's own timeline, gated by the fixture: `_level3.frameEntries` 2 -> 4, `_level3.playing` 0 -> 1,
   `_root.schild.currentFrame` 1 -> 2, then require first_div past 27 on rabbitkiller with sweep <=5, 2166 assertions and ctest 3/3.
+  Landed: `fix(avm1): lower the WaitForFrame action and keep its block running` (3a5e314) - `lowerAvm1Navigation` now maps 0x8A (U16 frame + U8
+  skip) and the executor's `case 0x8a` validates and continues, so the level session's frame-1 block runs at all: the fixture's raw trace no
+  w has it (`debug-tmp/duel-audit/navlevel/nsr-fx-t1.trace.log` lines 10-13 `offset=0 opcode=0x8a … target=_level3`, `opcode=0x96`, `0x96`, `
+  0x1d`). Gates with it: ctest -E audio 100% (3/3), runtime-tests 2166 assertions, sweep still 5 NSR-side failures with 0 CRASH, rabbitkiller d
+  uel unchanged `raw_nsr=61 raw_ruffle=65 first_div=27` (debug-tmp/ct-wf.txt, rt-wf.txt, sweep-wf.txt, duel-rk-wf.txt). Fixture duel unchanged a
+  t `raw_nsr=14 raw_ruffle=43 first_div=0` (debug-tmp/duel-navlevel-fx.txt): the group is present but only ONCE, and the audit shows why the o
+  ther visits emit nothing - `level-script audit: scripts=0 … path=_level3` on three of five level visits (`nsr-fx-t1.worker.log`). Attempted g
+  ate `if (navigatedThisVisit) runFrameScript(0, credit>0) else advanceFrames(credit)` at src/session_playhead.cpp:886: inert (raw still 14), be
+  cause `navigatedThisVisit` is `it->lastNavigationEntryHostSequence == simulationFrameSequence` (src/session_playhead.cpp:865) and that fiel
+  d is only written by the deferred Level drain at load - the host's per-frame `SetTarget _levelN` + `GotoFrame 0` + `Play` never records a le
+  vel navigation, because `case 0x81` at src/session_avm1_actions.cpp:1468 resolves its target through `currentAvm1Target()`/`childNavigation`,
+    whose level branch printed ZERO `child navigation candidate` lines (debug-tmp/duel-audit/rabbitkiller/nsr-dz.worker.log). Next rung: make a
+  host `GotoFrame`/`Play` whose target is a loaded level resolve to that level session (the record already prints `target=_level3`), set `last
+  NavigationEntryHostSequence` there, and re-run the level's destination frame on that visit; prove on `host-extra-stop-after-nav-demo` (`_le
+  vel3.frameEntries` 2->4, `_level3.playing` 0->1, `_root.schild.currentFrame` 1->2) with `level-empty-first-frame-demo`, `stop-after-placed-ch
+  ild-demo` and `host-walk-order-level-stop-demo` green, sweep <=5, 2166 assertions, ctest 3/3, and rabbitkiller `first_div` past 27.
