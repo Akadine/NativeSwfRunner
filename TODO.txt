@@ -2228,3 +2228,26 @@ the root's Stop.
   s 0x07`, `_root.Leine 0x07`, `_root.Eierwurf 0x07`, `_root.schleuder 0x07` ... ; sweep still `5 failures` 0 CRASH (debug-tmp/sweep-gp.txt). Reverted. Next lever: keep the level frame script running but suppress onl
   y its `case 0x81 GotoAndPlay` + the preceding `SetTarget` when the parent is stopped (the records at src/session_avm1_actions.cpp `case 0x06`/`case 0x81`), which is narrower than skipping the whole script.
   Staged level loads (`QList<int> avm1StagedLevelLoads` in src/session.h:390-393, staging at the load site src/session.cpp:1374-1380 instead of the shared queue, queued and drained after `drainDeferredFrameScripts()` in refreshBoundTimeline src/session.cpp:4027-4041) measured inert on 0cbf85b: `raw_nsr=71 raw_ruffle=65 norm_nsr=52 norm_ruffle=48 first_div=39`, `0x8a` 5=5, sweep `5 failures` 0 CRASH (debug-tmp/duel-rk-st.txt, debug-tmp/sweep-st.txt) - rabbitkiller loads its levels in the frame that STARTS the visit, whose level entries are drained by the level sessions' own advance, not this queue, so the queue never carried them; the `_level3 0x81`/`0x06` pairs at duel 39-42 come from `MARK pre frame script tick=1` (level sessions parked at tick 1 re-running their frame script), which the landed per-level re-entry marker cannot suppress without turning those sessions into the not-playing path (debug-tmp/duel-rk-gp.txt: `raw_nsr=137`). Remaining lever is that path itself in Session::advance's stopped-root branch (src/session_playhead.cpp:656-684): a parked level must advance its clock without re-running its frame-1 script.
+
+  Codex rule for the Stop/level ordering (debug-tmp/codex-stop-order.round1.out): Stop (0x07) returns
+  CONTINUE, so later records in the same DoAction block still run (`../RuffleTrace core/src/avm1/activation.rs:513`);
+  the player frame walks the clip execution list once (`core/src/avm1/runtime.rs:510-524`), the stage's frame script
+  and queued DoAction records run BEFORE a loaded level clip's own frame script, and a clip runs its tag pass and
+  frame script only inside `if self.playing()` (`core/src/display_object/movie_clip.rs:453-472`). Two attempts at that
+  rule measured inert on 0cbf85b: gating the loaded-level seek (`src/session_avm1_actions.cpp:651-657`, where the
+  pointer truthiness of `host` already makes `entered` true for parented levels) and gating the stopped-root branch
+  on `playing` (`src/session_playhead.cpp:630`, both trees reverted) both left `raw_nsr=71 raw_ruffle=65 norm_nsr=52
+  norm_ruffle=48 first_div=39` (debug-tmp/duel-rk-walk.txt, debug-tmp/duel-rk-noplay.txt) because rabbitkiller's
+  parked level roots still read `playing=1` (`avm1.root.level2/level3 nsr=1`) while their clocks sit at tick=1.
+
+  Codex rule for the Stop/level ordering (debug-tmp/codex-stop-order.round1.out): Stop 0x07 returns CONTINUE,
+  so later records in the same DoAction block still run (../RuffleTrace core/src/avm1/activation.rs:513);
+  one player frame walks the clip execution list once (core/src/avm1/runtime.rs:510-524); the stage frame script
+  plus its queued DoAction records run BEFORE a loaded level clip's own frame script; a clip runs its tag pass
+  and frame script only inside if self.playing() (core/src/display_object/movie_clip.rs:453-472).
+  Two attempts at that rule measured inert on 0cbf85b and were reverted: gating the loaded-level seek
+  (src/session_avm1_actions.cpp:651-657, where host pointer truthiness already makes entered true for parented
+  levels) and gating the stopped-root branch on playing (src/session_playhead.cpp:630); both left raw_nsr=71
+  raw_ruffle=65 norm_nsr=52 norm_ruffle=48 first_div=39 (debug-tmp/duel-rk-walk.txt, debug-tmp/duel-rk-noplay.txt)
+  because rabbitkiller's parked level roots still read playing=1 (avm1.root.level2/level3 nsr=1) while sitting at
+  tick=1. Picture comparisons now carry 5 percentage points of noise (user rule), so 6.8% vs 9.0% is not a regression.
