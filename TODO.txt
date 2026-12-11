@@ -2145,3 +2145,12 @@ the root's Stop.
   the restricted drain itself is correct. Next rung: collect ONLY the Schild family - there is no target-queue API (grep 'queueTargetClipFrameEntry' src = no 
   matches), so add a `const QStringList &onlyChildKeys = {}` filter to `refreshBoundTimeline`'s regular-entry collection (src/session_playhead.cpp:885,3700-
   3730) and use it here, keeping the post-action full refresh unchanged.
+  Key-filtered early collection measured IDENTICAL to the unfiltered variant and reverted (duel regression, sweep safe): `refreshBoundTimeline(tick, true, {}, 
+  true, false, UINT64_MAX, QStringList{"schild"})` + `drainDeferredFrameScripts("schild")` before the host entry (src/session_playhead.cpp:697-704, new `onl
+  yRegularEntryKeys` param at src/session.h:304 and src/session.cpp:2393, push gate src/session.cpp:3750) gave the same `raw_nsr=153 raw_ruffle=65 norm_nsr=128
+  norm_ruffle=48 first_div=40` as debug-tmp/duel-rk-rr.txt - the extra `_root.counter`,`_root.bonus`,`_root.Leine`,`_root.Eierwurf` Stop blocks come from the RE
+  STRICTED DRAIN rotating non-matching entries to the back of the shared FIFO, which changes their later drain order; the collection filter is not the culprit.
+  So the only remaining shape is: push the Schild re-run as its OWN deferred entry (never reorder the existing queue) in the host's per-frame loop and leave the
+  normal drain untouched. There is no such API today (grep 'queueTargetClipFrameEntry' src, 'findTimelineClipInstance' src: no matches), so the next change must
+  add one: build the DeferredFrameScript from the host's `rootAvmChildren()` entry whose `__avm1InstanceName` is `schild` (rootAvmChildren() at src/session.h:2
+  11) with kind=Clip, frameIndex=tick, targetSession=this, then drain only that entry at the current site.
