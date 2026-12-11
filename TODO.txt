@@ -2107,3 +2107,16 @@ the root's Stop.
   ame_avm1` per visit even after the level's own Stop, gated by the reference's `playing` staying true - i.e. rabbitkiller's level Stop does NOT clear playin
   g in the reference) or (ii) the level's own `advance()` loop should re-enter its parked frame. Pick one and I will implement it; a blanket re-arm is ruled 
   out by the measurement above.
+  BEST STATE SO FAR, measured and reverted because it regressed the sweep (ladder): the once-per-level loop entry queued on the FIFO (new `levelLoopEntryIssued`
+  in src/session.h:268-269, credit walk src/session_playhead.cpp:923-939) plus the full `refreshBoundTimeline(tick)` + `drainDeferredFrameScripts()` moved BEF
+  ORE `dispatchAvm1TimelineClipActions` and the post-action refresh demoted to `refreshBoundTimeline(tick, true, {}, false)`: the duel counts are now EXACTLY t
+  he reference's, `raw_nsr=65 raw_ruffle=65`, `norm_nsr=48 norm_ruffle=48`, per-target `_level3`/`_level2` 13=13, `opcode=0x8a` 5=5 (debug-tmp/duel-rk-cb.txt, 
+  sweep-cb.txt) but `verdict=DIFF first_div=27` persists and 3 fixtures gained unwanted entries: `host-regeturl-level-demo [nsr] _level3.frameEntries got 2 ex
+  pected 1`, `host-walk-order-level-stop-demo [nsr] _level3.frameEntries got 3 expected 1`, `level-empty-first-frame-demo [nsr] _level2.frameEntries got 21 exp
+  ected 14` (sweep `44 x 2 engines, 8 failures`).
+  Pin for the next move (debug-tmp/duel-rk-cb.txt lines 39-45): at normalized index 27 the reference emits `_root.schild` `offset=0 0x96`,`offset=8 0x34`,`off
+  set=9 0x96`,`offset=21 0x1c` (its SECOND block, stack depths 1-3) BEFORE the host's `offset=0 opcode=0x07 target=_root`; NSR emits the level preloader bloc
+  k there instead. So the child's re-run entry must be queued AHEAD of the level entry in the same FIFO, and the three fixtures above need a discriminator fo
+  r rabbitkiller's levels: they are re-navigated by the host every visit (`0x81 gotoAndPlay`+`0x06 Play` on `_level3`/`_level2` in the host's frame-2 block at
+  trace offsets 0/5/6) while the fixtures' parked levels are not - the flag to test is `it->navigated` set by a navigation issued DURING this host visit, no
+  t merely ever (the `it->navigated` form was measured and dropped the count back to 3, debug-tmp/duel-rk-hv7.txt).
