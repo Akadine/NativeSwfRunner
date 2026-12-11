@@ -2154,3 +2154,14 @@ the root's Stop.
   normal drain untouched. There is no such API today (grep 'queueTargetClipFrameEntry' src, 'findTimelineClipInstance' src: no matches), so the next change must
   add one: build the DeferredFrameScript from the host's `rootAvmChildren()` entry whose `__avm1InstanceName` is `schild` (rootAvmChildren() at src/session.h:2
   11) with kind=Clip, frameIndex=tick, targetSession=this, then drain only that entry at the current site.
+  Dedicated child re-run entry measured inert and reverted: pushing the Schild family's own DeferredFrameScript from `avm1TimelineInstances` (leaf key starts 
+  with `schild`, skip when `__playing` is present and 0) + `drainDeferredFrameScripts("schild")` before the host entry (src/session_playhead.cpp:698-724, para
+  meter added at src/session.h:235 and src/session_avm1_actions.cpp:38) compiled clean (debug-tmp/build-schildentry5.txt, 0 errors) but the duel stayed `raw_n
+  sr=61 raw_ruffle=65 norm_nsr=44 norm_ruffle=48 first_div=27` (debug-tmp/duel-rk-se2.txt) and the sweep stayed `5 failures` 0 CRASH (debug-tmp/sweep-se2.txt).
+  The queue log shows the normal collection already queues that entry (`push order=4 source=runParentFrameScript key=root/2:108:6:schild frame=1 birth=4`, deb
+  ug-tmp/duel-audit/rabbitkiller/nsr-se2.worker.log) and drains it (`drain order=2 frame=3 key=root/2:108:6:schild`) BEFORE the host's `push order=3 source=roo
+  t-goto frame=5`, yet the trace still prints the host's `offset=0 opcode=0x07 target=_root` at duel index 27 where the reference prints Schild's second block.
+  DECISION/STOP: ~27 attempts measured across the credit walk, level-loop mechanisms and three drain/collection reorders; the gate pair is unsatisfiable witho
+  ut a rule the reference has that NSR lacks at that one point - the host's Stop (0x07) record must be EMITTED after the already-drained child block, i.e. a 
+  trace-emission order change inside the host's own `runFrameScript` (`src/session_playhead.cpp:3844-3870` and the trace logger at `src/session.cpp:160-167`),
+  not another queueing reorder. Confirm that axis (trace emission order for the host clip's Stop vs an already-drained child) and I will implement it.
