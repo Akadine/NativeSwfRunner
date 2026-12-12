@@ -1760,15 +1760,31 @@ QJsonObject Session::debugScalarState() const {
             // answers `_level2.width`/`_level3.width` 0 with both levels parked at frame 1
             // (core/examples/avm1_debug_worker.rs:326 node.bounds(BoundsMode::Script), :347/:348).
             const auto levelRoot = it->session->avm1Root;
-            const auto reportedFrame = levelRoot && levelRoot->contains(QStringLiteral("currentFrame"))
-                                            ? avmNumber(levelRoot->get(QStringLiteral("currentFrame")))
-                                            : 0.;
+            // The bounds PAIR follows the level's OWN playhead rather than the published debug
+            // clock: a resolved seek that leaves the playhead where it stands still bound that frame's
+            // placements (the level session's refresh logs `root bounds twips=12000,12000,800,800 set=1
+            // children=3` in debug-tmp/duel-audit/navtrace/nsr-t1.worker.log), and `host-regeturl
+            // level-playing-demo.swf` answers `avm1.clip._level3.width`/`height` 40 at that first host
+            // tick (debug-tmp/sweep-levelids4.txt). `menu-loop-level-reload-demo.swf` and
+            // `host-walk-order-level-stop-demo.swf` keep publishing `_level3.currentFrame` 0, so reading
+            // that published key here would zero the pair again - NSR's tick 0 IS the level's first frame.
+            const auto reportedFrame = double(it->session->tick + 1);
             if (reportedFrame < 2.) {
                 if (suffix.contains(QLatin1Char('.')))
                     continue;
+                // The bounds PAIR follows the level's own first run, not its second: once the level
+                // reported frame 1 its display list is bound (the level session's refresh logs
+                // `root bounds twips=12000,12000,800,800 set=1 children=3` in debug-tmp/duel-audit/navtrace/
+                // nsr-t1.worker.log) and the reference answers that frame's box - `host-regeturl
+                // level-playing-demo.swf` answers `avm1.clip._level3.width`/`height` 40 with `_level3
+                // .currentFrame` 1 at the first host tick (debug-tmp/sweep-levelids4.txt). Only the CHILD
+                // suffixes wait for the second frame, because the frame that instantiated a stage child
+                // did not run its display list (loader.rs:1791 with runtime.rs:512).
                 if (suffix == QStringLiteral("width") || suffix == QStringLiteral("height")) {
-                    result.insert(targetPrefix + suffix, 0.);
-                    continue;
+                    if (reportedFrame < 1.) {
+                        result.insert(targetPrefix + suffix, 0.);
+                        continue;
+                    }
                 }
             }
             if (suffix == QStringLiteral("depth")) {
