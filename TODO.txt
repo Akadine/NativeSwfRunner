@@ -2536,7 +2536,18 @@ the root's Stop.
   small scale - `python3 tests/fixture_tests.py --runner both` reads `[nsr] avm1.clip._level3.frameEntries got 4
   expected 1` and `[nsr] avm1.clip._level3.currentFrame got 0 expected 1` there, the same class as rabbitkiller's
   `_level2.frameEntries` 90 against 8 (its host re-`GetURL`s `_level2` every host frame and `level2.swf` carries
-  DoAction `07 00` on frame 3 next to a `stop` FrameLabel, debug-tmp/walk-lvl2.txt). Make THAT pin green (1 entry,
+  DoAction `07 00` on frame 3 next to a `stop` FrameLabel, debug-tmp/walk-lvl2.txt). Only the load site sets it: `DeferredFrameScript::fromLoad` (`src/session.h:404` struct,
+  set at `src/session.cpp:1372`, read in the drain at `src/session_avm1_actions.cpp:67-77`) so the per-host-frame
+  re-entry queued at `src/session_playhead.cpp:829` still re-emits the level's frame block for the trace but no
+  longer forces a frame entry or stamps a navigation. Verified NEUTRAL on the gates (`c1f2... fix(core): only a level
+  load forces its frame entry`: sweep `38 fixtures x 2 engines, 14 failures, 0 CRASH` with the red SET byte-identical
+  to the baseline (`cmp -s debug-tmp/reds-before.txt debug-tmp/reds-after.txt` prints IDENTICAL), `runtime-tests 2168
+  assertions passed`, `ctest 3/3`); the seeded duel moved from `raw_nsr=3419` to `raw_nsr=3453` (more opcodes, NSR now
+  re-enters the level's block without a forced entry) with `first_div=35` unchanged (debug-tmp/duel-rk-forceload.txt).
+  `host-regeturl-level-demo.swf` still reads `avm1.clip._level3.frameEntries` 4 against the pinned 1, so the remaining
+  over-count is inside `Session::advance`/`advanceFrames` of the LEVEL session itself (its `avm1FrameEntries` climbs
+  with `advanceFrames(credit)` at `src/session_playhead.cpp:933`), and the two park-guard formulations that skip the
+  credit were already measured to regress (see the entry above). Make THAT pin green (1 entry,
   currentFrame 1) without regressing the keeper, by counting a level's frame entries where the level session runs
   them, guarded by the level clip's own playing flag (`../RuffleTrace/core/src/display_object/movie_clip.rs:465-470`).
 then re-measure the seeded routes (`rabbitkiller-clickshot.probe` for the dumps
