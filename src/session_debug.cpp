@@ -78,6 +78,12 @@ QJsonObject Session::debugScalarState() const {
     QJsonObject result;
     result.insert(QStringLiteral("avm1.clip._root.frameEntries"),
                   static_cast<double>(avm1FrameEntries));
+    // The entry predicate the reference publishes under the same name, so a duel probe compares
+    // the gate that decides whether an entry accrues instead of inferring it from `playing` at
+    // dump time (rabbitkiller's mask level answers clipPlayingAtExecPass 0 with frameEntries 8
+    // against NSR's 90 once the two engines agree on the predicate).
+    result.insert(QStringLiteral("avm1.clip._root.clipPlayingAtExecPass"),
+                  avm1ClipPlayingAtExecPass ? 1. : 0.);
     const auto rootState = avm1Root ? avm1Root->debugScalarState(256) : QJsonObject{};
     for (auto it = avm1Globals.begin(); it != avm1Globals.end(); ++it) {
         // `ACTIVATED` is this engine's compatibility flag, and a root variable is mirrored
@@ -352,6 +358,20 @@ QJsonObject Session::debugScalarState() const {
             const auto entryValue = state.value(QStringLiteral("__avm1ClipFrameEntries"));
             result.insert(prefix + QStringLiteral("frameEntries"),
                           entryValue.type() == QJsonValue::Double ? entryValue.toDouble() : 0.);
+            // The entry predicate the reference reports as `clipPlayingAtExecPass` (RuffleTrace
+            // core/examples/avm1_debug_worker.rs:369, reading avm1_playing_at_exec_pass set at the
+            // clip's own turn in the clip_exec_list before that frame's actions run). NSR stamps the
+            // same predicate at the top of the host visit in src/session_playhead.cpp, before the
+            // visit's frame script can `Play` the level again, so a duel probe compares the gate that
+            // decides whether an entry accrues instead of inferring it from the final `playing`.
+            if (state.contains(QStringLiteral("__avm1ClipPlayingAtExecPass"))) {
+                const auto execPass = state.value(QStringLiteral("__avm1ClipPlayingAtExecPass"));
+                result.insert(prefix + QStringLiteral("clipPlayingAtExecPass"),
+                              execPass.type() == QJsonValue::Bool
+                                  ? QJsonValue(execPass.toBool() ? 1. : 0.)
+                                  : execPass);
+            }
+            if (state.contains(QStringLiteral("currentFrame")))
             if (state.contains(QStringLiteral("currentFrame")))
                 result.insert(prefix + QStringLiteral("currentFrame"),
                               state.value(QStringLiteral("currentFrame")));

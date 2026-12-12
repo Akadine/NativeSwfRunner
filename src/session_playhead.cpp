@@ -717,6 +717,20 @@ void Session::advance(double seconds) {
         // redStop` plus `avm1Root->set("playing", true)` in `case 0x06`), so a restarted host runs here;
         // placed clips and the loaded-level credit walk below are unaffected either way.
         avm1DeferStopTrace = true;
+        // Stamp every loaded level clip's `playing` at THIS visit's execution-list pass, which precedes
+        // the visit's frame script: the host's `Play` (0x06) in that script re-arms a stopped level for
+        // the NEXT pass, so reading the live key at credit time charges a stopped clip - rabbitkiller's
+        // mask level answers `avm1.clip._level2.frameEntries` 8 against NSR's 90 (`../RuffleTrace core/src/
+        // display_object/movie_clip.rs:454-470`, the increment sits inside `if self.playing()` at the
+        // clip's own turn, and `core/src/avm1/runtime.rs:501-527` walks that list before the frame's
+        // actions). RuffleTrace now publishes the same predicate as `clipPlayingAtExecPass`.
+        for (auto levelIt = avm1LoadedLevels.begin(); levelIt != avm1LoadedLevels.end(); ++levelIt) {
+            if (!levelIt->session)
+                continue;
+            const auto stampClip = levelIt->levelObject ? levelIt->levelObject : levelIt->session->avm1Root;
+            if (stampClip)
+                levelIt->session->avm1ClipPlayingAtExecPass = avmTruthy(stampClip->get("playing"));
+        }
         const auto rootPlaying = avm1Root ? avmNumber(avm1Root->get("playing")) : 1.;
         if (rootPlaying != 0.) {
             if (!runFrameScript(tick)) {

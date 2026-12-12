@@ -1352,6 +1352,16 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 if (!std::isfinite(clipFrameEntries) || clipFrameEntries < 0.)
                     child->set("__avm1ClipFrameEntries", 0.);
                 const bool explicitFrame = avmTruthy(child->get("__timelineExplicitFrame"));
+                // The clip's `playing` at ITS execution-list pass rather than the live key: the host
+                // `Play` (0x06) in this visit re-arms a level clip the reference had already passed
+                // while stopped, and charging it there is what made rabbitkiller's mask level answer
+                // `avm1.clip._level2.frameEntries` 90 against the reference's 8. A clip AVM1 never
+                // stopped or played carries no stamp at all (missing reads monostate), so it keeps its
+                // live flag as before.
+                const auto execPassValue = child->get("__avm1ClipPlayingAtExecPass");
+                const bool playingAtExecPass = std::holds_alternative<std::monostate>(execPassValue)
+                                                     ? avmTruthy(child->get("playing"))
+                                                     : avmTruthy(execPassValue);
                 auto current = std::clamp(avmNumber(child->get("currentFrame")), 1.,
                                           double(total));
                 // The placed-clip playhead follows the monotonic Player-frame sequence,
@@ -1381,7 +1391,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         if (total == 1)
                             child->set("playing", false);
                     }
-                } else if (advanceChildren && avmTruthy(child->get("playing")) &&
+                } else if (advanceChildren && playingAtExecPass &&
                            simulationFrameSequence > lastSequence) {
                     child->set("__avm1ClipFrameEntries",
                                avmNumber(child->get("__avm1ClipFrameEntries")) +

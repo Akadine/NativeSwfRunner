@@ -2741,6 +2741,23 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   (`activation.rs:1873-1884`). rabbitkiller's host re-navigates with GotoFrame to the SAME frame each visit, which is a no-op: the level's playhead does not
   move and no entry accrues. The matching NSR symptom in debug-tmp/duel-audit/diag5/nsr-d5.worker.log is `target=_level2 clock=0 tick=0` on every visit while
   entries still climb - our credits are not tied to a playhead move.
+  LANDED (this commit): `clipPlayingAtExecPass` diagnostic scalar on BOTH engines so the entry predicate is compared, not inferred. RuffleTrace
+  adds `avm1_playing_at_exec_pass: Cell<bool>` set at the clip's own `run_frame_avm1` pass and publishes it (`core/examples/avm1_debug_worker.rs`
+  `fields.insert(5, ...)`, built with `cargo build --offline -j 10 --package ruffle_core --example avm1_debug_worker`, debug-tmp/ruffle-execpass-build.txt
+  'Finished dev profile', target/debug/examples/avm1_debug_worker rebuilt). NSR mirrors it: Session member `avm1ClipPlayingAtExecPass` (src/session.h:69)
+  stamped in `Session::advance` before the visit's frame script (src/session_playhead.cpp:727-734) and published as `avm1.clip._root.clipPlayingAtExecPass`
+  in session_debug.cpp, which the `_levelN.` mapping copies for loaded levels. MEASURED ON THE DOCUMENTED ROUTE (debug-tmp/duel-rk-execpoll4.txt, tag execpoll4:
+  `l2g = avm1.clip._level2.clipPlayingAtExecPass`, `l3g = avm1.clip._level3.clipPlayingAtExecPass` added to rkshotdiag.probe): at `levels-ready` both answer 1
+  (nsr.l2g=1 ruffle.l2g=1.0), but at `after-start` the REFERENCE answers 0 (ruffle.l2g=0.0, ruffle.l3g=0.0) while NSR still answers 1 - that is the entry
+  predicate divergence behind 90 vs 8: at the post-click passes the reference had already stopped the mask level when its turn came up (its own Stop ran at that
+  pass), whereas NSR's clip reads playing=1 at the same point because rabbitkiller's host `Play` re-arms it and NSR never runs the level's own stop at the pass.
+  Verified neutral: build clean (debug-tmp/build-execpass7.txt), suite unchanged 13 failures 0 CRASH (debug-tmp/sweep-execpass3.txt, diff reds-aj.txt reds-ar.txt empty),
+  runtime-tests 2173 exit 0 (debug-tmp/rt-execpass3.txt); the scalar is diagnostic only, no entry rule changed.
+  NEXT RUNG: make the level's OWN pinned frame run at the pass before the host's nav - the credit walk must, for a loaded level whose `clipPlayingAtExecPass` is
+  false, run that frame's action block (which ends in the level's own Stop, `maske.swf` frame 1 `0x8a` + frame 2 `0x81`/`0x06` per debug-tmp/maske-walk.txt) and leave
+  the clip stopped so no entry accrues; prove on `host-regeturl-level-demo` (entries 1) and `host-extra-stop-after-nav-demo` (4) first with suite <=13 and runtime 2173,
+  then expect `l2g=0` and `avm1.clip._level2.frameEntries` 8 on the route with `first_div` past 48.
+  NEXT RUNG: tie the loaded level's entry credit
   NEXT RUNG: tie the loaded level's entry credit to a playhead MOVE for that visit (same-frame `GotoFrame` is a no-op), i.e. in the credit walk capture
   `tickBefore`, advance, and only keep the credit when `tick` actually moved; when the visit re-runs the pinned frame, credit nothing. Verify against the four
   fixture pins that must stay green (`host-regeturl-level-playing-demo` entries climb because its clock keeps walking, `host-regeturl-level-demo` 1, `menu-loop-level-reload-demo` 8,

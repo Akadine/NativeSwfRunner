@@ -65,6 +65,12 @@ class Session {
     CompileResult compilation;
     uint64_t tick = 0;
     /** Entries of this session's own AVM1 frame-action block, for the debug surface. */
+    // The clip's `playing` at ITS turn in the host's AVM1 execution list for this player
+    // frame, snapshotted before that visit's frame script can `Play` (0x06) it. Published as
+    // `avm1.clip._root.clipPlayingAtExecPass` (mapped to `avm1.clip._levelN.*` for loaded levels),
+    // matching RuffleTrace's diagnostic field set at the clip's own `run_frame_avm1` pass, which is
+    // the guard `avm1_frame_entries` accrues under (`movie_clip.rs:454-470`).
+    bool avm1ClipPlayingAtExecPass = true;
     uint64_t avm1FrameEntries = 0;
     uint64_t renderRevision = 0;
     /** Monotonic count of simulation frame-clock iterations for worker pacing. */
