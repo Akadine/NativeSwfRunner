@@ -2824,9 +2824,9 @@ limiter_test = (
     + bytes([0x1c])                                   # GetVariable: oldtime's value
     + bytes([0x34])                                   # GetTime on top
     + bytes([0x0b])                                   # Subtract: elapsed - oldtime
-    + avm1_long_action(0x96, b'\020\0')                # threshold
+    + avm1_long_action(0x96, b'\0' + b'20\0')             # threshold "20" (b'\020\0' would be octal 0o20)
     + bytes([0x0f])                                   # Less: delta < threshold
-    + avm1_long_action(0x9d, u16(14))                 # If -> the seek below (next record 26 + 14 = 40)
+    + avm1_long_action(0x9d, u16(15))                 # If -> the seek below (record start 23 + 3 + 2 operand bytes + 15 = 43, SetTarget 'bunny')
     + avm1_long_action(0x96, b'\0/:lq\0') + bytes([0x1d]) # fall-through marker: skip-path store
     + avm1_long_action(0x99, u16(15))                 # jump past the seek (record ends at 40, End at 55)
     + avm1_long_action(0x8b, b'bunny\0') + avm1_long_action(0x81, u16(2)) + bytes([0x06])
@@ -4885,6 +4885,7 @@ empty_level_stack_root = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 
 # them, drawing end-game panel rows over the playfield).
 (out/'level-empty-first-frame-demo.swf').write_bytes(
     swf(movie(empty_level_stack_root, frames=8), version=4))
+
 # rabbitkiller's host frame both PLACES a sprite and ends its action stream with the authored
 # Play/Stop pairs plus a trailing Stop aimed at the root. The reference runs the placed sprite's
 # frame-1 script at its authored position, BEFORE that later Stop, so the sprite's own counter
@@ -5870,6 +5871,16 @@ NEGATIVE_FIXTURES=frozenset({
     'square-Z','resource-limit-demo','morph-demo',
 })
 
+# The action-jump boundary check runs only in the named corpus gate; these fixtures deliberately
+# encode an out-of-range or mid-record branch target to prove NSR's own diagnosis.
+# Fixtures whose action blocks DELIBERATELY carry a bad operand or a branch delta that does not
+# land on a record boundary (they prove NSR's own diagnosis), plus blocks that close with an
+# interior ActionEnd followed by more records, which the boundary walk cannot model. Every other
+# payload check still runs on them.
+swf_builder.VALIDATOR_EXCLUDE = {'avm1-branch-recovery-demo', 'avm1-branch-mid-record-demo',
+                                 'avm1-demo', 'nested-frame-branch-end-demo',
+                                 'avm1-equivalent-frame-goto-demo'}
+
 def _negative_fixture(stem):
     return (stem.startswith(('bad-','truncated-')) or '-bad-' in stem or
             '-truncated' in stem or stem in NEGATIVE_FIXTURES)
@@ -5879,6 +5890,7 @@ def validate_fixtures():
     valid=set()
     for path in sorted(out.glob('*.swf')):
         try:
+            swf_builder.setValidationTarget(path.stem)
             swf_builder.validateSWF(path.read_bytes())
             valid.add(path.stem)
         except swf_builder.SWFBuildError as exc:

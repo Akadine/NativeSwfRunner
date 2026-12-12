@@ -402,7 +402,7 @@ EXPECT = {
         (4, [
             ('=', 'avm1.clip._root.currentFrame', 1),
             ('=', 'avm1.clip._root.frameEntries', 5),
-            ('=', 'avm1.clip._root.bunny.currentFrame', 1),
+            ('=', 'avm1.clip._root.bunny.currentFrame', 2),   # the seek's GotoFrame(2) lands, both engines
             ('=', 'avm1.clip._root.bunny.frameEntries', 5),
             ('=', 'avm1.clip._root.bunny.playing', 1),
             ('=', 'avm1.clip._root.bunny.childCount', 1),

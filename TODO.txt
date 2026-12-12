@@ -2380,3 +2380,22 @@ the root's Stop.
   _level2's block 0 at 45-48 and _level3's at 49+ (debug-tmp/duel-audit/rabbitkiller/nsr-navtick-t1.normalized.log) - the drain's own runFrameScript
   call consumes the flag before the drain, so the pair survives; duel unchanged (raw_nsr=71 first_div=40, debug-tmp/duel-rk-navtick.txt). Reverted.
   Verified tree: first_div=40, sweep 44x2 5 failures 0 CRASH, runtime-tests 2166 (debug-tmp/duel-rk-navtick-revert.txt, debug-tmp/sweep-navtick-revert.txt, debug-tmp/rt-navtick-revert.txt).
+
+  Fixture/validator rung (the limiter fixture, not the engine): the committed `avm1-get-time-frame-limiter-demo.swf`
+  mis-encoded its threshold push (`b'\020\0'` is Python octal 0o20 = 0x10, an invalid ActionPush type marker per
+  docs/swf-spec-19.txt:1923-1937) and its authored If delta then landed MID-RECORD, so NSR diagnosed
+  `branch target is not an action boundary` and stopped the frame script while the reference kept executing the
+  byte there (`../RuffleTrace/swf/src/avm1/read.rs:303-315` reads the SI16 operand inside `read_action`, and
+  `avm1/activation.rs:1547-1558`/`1662-1670` seeks from the post-record position, the same base NSR computes in
+  src/session_avm1_actions.cpp branch()). With the well-typed push the seek record moves to byte 43, so the honest
+  delta is 15 (23 + 3 + 2 + 15); both engines then take the branch (`_root` tick returns to 1 at the fourth tick,
+  bunny.currentFrame 2 from the seek's GotoFrame(2), debug-tmp/duel-audit/limiterpin/duel-p5.probe.txt) and the
+  pin is re-emitted from the reference's answer (tests/emit_assertions.py bunny.currentFrame 2). tests/swf_builder.py
+  gained `_validate_avm1_action_operands` (Push Type/value pairs) and `_validate_avm1_jump_targets` (delta must land
+  on a record header), both name-keyed so tests/make_fixtures.py's `swf_builder.VALIDATOR_EXCLUDE` keeps the
+  deliberate branch negatives (avm1-branch-recovery/mid-record, nested-frame-branch-end, avm1-demo, and the interior
+  ActionEnd block in avm1-equivalent-frame-goto) authorable; the corpus gate names each file through
+  swf_builder.setValidationTarget. Verified: make_fixtures 515 fixtures 0 positive validation failures (debug-tmp/make-delta15.txt,
+  and the pre-fix tree reproduces the catch as 1 failure: debug-tmp/make-reverted.txt), rabbitkiller.swf validates clean under the
+  new checks (debug-tmp/), sweep 46x2 9 failures 0 CRASH down from 12 (debug-tmp/sweep-repin.txt), runtime-tests 2168,
+  ctest 3/3. Remaining limiter failure is NSR's missing `avm1.clip._root.bunny.frameEntries` scalar, the next rung.

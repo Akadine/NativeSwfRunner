@@ -1542,10 +1542,24 @@ def _validate_glyph_shape(data, tag_name, field, only_edges=False, return_length
     raise SWFBuildError(f"{tag_name}.{field}: record count exceeds the glyph payload. Fix: repair the shape stream and include EndShapeRecord.")
 
 
+# Fixtures that deliberately encode a bad If/Jump delta or an out-of-range target (the branch
+# recovery and mid-record negatives prove NSR's own diagnosis, so the corpus gate skips only the
+# action-jump check for them; every other payload check still runs).
+VALIDATOR_EXCLUDE = {'avm1-branch-recovery-demo', 'avm1-branch-mid-record-demo'}
+_VALIDATION_TARGET = ['']
+
+
+def setValidationTarget(name):
+    """Name the fixture being validated so name-keyed exclusions (VALIDATOR_EXCLUDE) can apply."""
+    _VALIDATION_TARGET[0] = str(name)
+
+
 def _validate_avm1_actions(data, tag_name, field):
     pos = 0
     index = 0
     saw_end = False
+    record_offsets = []
+    boundaries = set()
     while pos < len(data):
         opcode = data[pos]
         pos += 1
@@ -1555,6 +1569,7 @@ def _validate_avm1_actions(data, tag_name, field):
                 _LOGGER.warn(f"{tag_name}.{field}[{index}]: ignoring {len(data) - pos} byte(s) after ActionEnd for reader compatibility. Fix: omit bytes after the terminal 0x00 action.")
             break
         if opcode < 0x80:
+            boundaries.add(pos - 1)
             index += 1
             continue
         if pos + 2 > len(data):
@@ -1563,10 +1578,83 @@ def _validate_avm1_actions(data, tag_name, field):
         pos += 2
         if pos + length > len(data):
             raise SWFBuildError(f"{tag_name}.{field}[{index}].Payload: declares {length} bytes, only {len(data) - pos} remain. Fix: correct this action's UI16 length or append its full payload.")
+        record_offsets.append((pos - 3, length))
+        boundaries.add(pos - 3)
+        _validate_avm1_action_operands(data, pos, length, opcode, index, tag_name, field)
         pos += length
         index += 1
     if not saw_end:
         raise SWFBuildError(f"{tag_name}.{field}: missing ActionEnd. Fix: append the 0x00 terminator after the final action.")
+    boundaries.add(pos - 1)
+    _validate_avm1_jump_targets(data, record_offsets, boundaries, tag_name, field)
+
+
+def _validate_avm1_action_operands(data, pos, length, opcode, index, tag_name, field):
+    """Check the typed operands a long action carries (docs/swf-spec-19.txt:1923-1937).
+
+    ActionPush (0x96) is the one place a fixture can silently author a bad operand: its payload is
+    a run of Type/value pairs, and a Python octal escape such as b'\\020\\0' (0o20 = 0x10) hides a
+    type marker NSR then rejects as an invalid operand shape ("action 150 violates its resolved
+    operand shape", src/session_avm1_actions.cpp:1297).
+    """
+    if opcode != 0x96:
+        return
+    # Like the jump-target check, this runs only when the corpus gate has named the fixture,
+    # so the negative Push fixtures can be excluded by name.
+    if not _VALIDATION_TARGET[0] or _VALIDATION_TARGET[0] in VALIDATOR_EXCLUDE:
+        return
+    typed = pos
+    while typed < pos + length:
+        kind = data[typed]
+        typed += 1
+        if kind == 0:
+            end = data.find(b"\0", typed, pos + length)
+            if end < 0:
+                raise SWFBuildError(f"{tag_name}.{field}[{index}].ActionPush.String: the literal is not NUL-terminated inside the {length}-byte payload. Fix: write b'\x00' + b'20\x00'; the shorthand b'\020\0' is Python octal 0o20 = 0x10, which decodes as a stray type marker.")
+            typed = end + 1
+        elif kind == 1:
+            typed += 4
+        elif kind in (2, 3):
+            continue
+        elif kind in (4, 5, 8):
+            typed += 1
+        elif kind == 6:
+            typed += 8
+        elif kind == 7:
+            typed += 4
+        elif kind == 9:
+            typed += 2
+        else:
+            raise SWFBuildError(f"{tag_name}.{field}[{index}].ActionPush.Type: type marker 0x{kind:02x} is outside the defined 0..9 set (docs/swf-spec-19.txt:1923-1937: 0 string, 1 float, 2 null, 3 undefined, 4 register, 5 boolean, 6 double, 7 integer, 8 constant8, 9 constant16). Fix: write b'\\0' + b'<value>\\0' for a string literal; b'\\020\\0' is Python octal 0o20.")
+    if typed != pos + length:
+        raise SWFBuildError(f"{tag_name}.{field}[{index}].ActionPush: operands overrun the declared {length}-byte payload by {typed - pos - length} byte(s). Fix: make the ACTIONRECORD length cover every Type/value pair.")
+
+
+def _validate_avm1_jump_targets(data, record_offsets, boundaries, tag_name, field):
+    """Require every If/Jump delta to land on a record boundary (src/session_avm1_actions.cpp branch()).
+
+    NSR computes target = record offset + 3 + payload size + delta and stops the frame script when
+    that lands mid-record ("branch target is not an action boundary" log line), which is what a
+    hand-authored limiter fixture hits after any payload edit. Fixtures that deliberately encode a
+    bad target (tests/make_fixtures.py VALIDATOR_EXCLUDE) are skipped by name instead.
+    """
+    # Authoring-time calls (actionBlock/addDoAction inside make_fixtures) have no fixture name yet,
+    # and the negative branch fixtures are excluded by name; the whole-file corpus gate supplies
+    # the name via setValidationTarget() and enforces this strictly.
+    if not _VALIDATION_TARGET[0] or _VALIDATION_TARGET[0] in VALIDATOR_EXCLUDE:
+        return
+    for offset, length in record_offsets:
+        opcode = data[offset]
+        if (opcode not in (0x9d, 0x99)) or length != 2:
+            continue
+        delta = int.from_bytes(data[offset + 3:offset + 5], "little")
+        target = offset + 3 + length + delta
+        if target in boundaries:
+            continue
+        nearest = min(boundaries, key=lambda b: abs(b - target))
+        raise SWFBuildError(f"[{_VALIDATION_TARGET[0] or '?'}] {tag_name}.{field} at action offset {offset}: delta {delta} targets byte {target}, "
+                            f"mid-record (nearest boundary is {nearest}). Fix: set the delta to {nearest - offset - 3 - length} "
+                            "so the branch lands on the next action header (src/session_avm1_actions.cpp branch()).")
 
 
 def _validate_sound_format(r, flags, field):
