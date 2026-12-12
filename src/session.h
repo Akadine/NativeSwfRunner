@@ -413,6 +413,14 @@ class Session {
     // `host-regeturl-level-demo.swf` at `avm1.clip._level3.frameEntries` 1 across five host frames that
     // re-getURL the same file, while NSR credited once per re-load and answered 4 (debug-tmp/sweep-revert-defer.txt).
     bool avm1LevelReloadSkipCredit = false;
+    // A loaded level clip is one entry per HOST player frame while its own `playing` flag holds:
+    // `menu-loop-level-reload-demo.swf` answers `avm1.clip._level3.frameEntries` 8 over eight host ticks
+    // with `_level3.playing` 1, `host-regeturl-level-demo.swf` answers 1 because its level stops at its
+    // own Stop, and rabbitkiller answers 4-8 - while NSR's level session credits once per its OWN credit
+    // (`it->session->advanceFrames(credit)` at src/session_playhead.cpp:933), answering 9, 4 and 91. This
+    // remembers the host sequence that already credited the level so extra credits in the same host frame
+    bool avm1LevelEntryCreditedThisHost = false;
+    uint64_t avm1LevelEntryHostSequence = 0;
     /** Queues first-frame entries of children whose playheads start during a goto bind. */
     bool avm1GotoBindEntryQueue = false;
     QVector<DeferredFrameScript> avm1DeferredFrameScripts;

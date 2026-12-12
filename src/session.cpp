@@ -4477,9 +4477,23 @@ bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry) {
     // 2 with `_root.playing` 0 while NSR answered 0). This session's FIRST player-frame entry therefore
     // credits regardless of a stop the same visit's frame advance produced; later visits still honour the
     // flag. `GotoFrame`-driven visits keep using the existing forced/navigation rule.
-    if ((playerFrameEntry || avm1ForcedFrameEntry) && (avm1ForcedFrameEntry || !paused || pauseReason != PauseReason::Game) &&
-        (avm1ForcedFrameEntry || !avm1Root || avmNumber(avm1Root->get("playing")) != 0. || avm1FrameEntries == 0ULL))
+    // One level entry per host player frame: the reference's clip execution list visits the loaded level
+    // once per host frame (core/src/avm1/runtime.rs:501-527) and credits inside the playing guard
+    // (movie_clip.rs:454-472, `:465-470` only when playing), so extra level-session credits in the SAME
+    // host frame answer nothing - that is the difference between the pinned 8 on
+    // `menu-loop-level-reload-demo.swf` (debug-tmp/sweep-restore-menu.txt, NSR 9) and the pinned 1 on
+    // `host-regeturl-level-demo.swf` (NSR 4) and rabbitkiller's 4-8 against NSR's 91.
+    const auto *levelHost = avm1ParentSession;
+    const bool levelEntryAlreadyThisHost =
+        levelHost && avm1LevelEntryCreditedThisHost && avm1LevelEntryHostSequence == levelHost->simulationFrameSequence;
+    if (!levelEntryAlreadyThisHost && (playerFrameEntry || avm1ForcedFrameEntry) && (avm1ForcedFrameEntry || !paused || pauseReason != PauseReason::Game) &&
+        (avm1ForcedFrameEntry || !avm1Root || avmNumber(avm1Root->get("playing")) != 0. || avm1FrameEntries == 0ULL)) {
         ++avm1FrameEntries;
+        if (levelHost) {
+            avm1LevelEntryCreditedThisHost = true;
+            avm1LevelEntryHostSequence = levelHost->simulationFrameSequence;
+        }
+    }
     const auto scripts = movie->timeline.frames.empty()
                              ? QVector<QByteArray>{}
                              : movie->timeline.frameScripts.value(
