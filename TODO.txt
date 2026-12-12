@@ -2462,3 +2462,18 @@ the root's Stop.
   paint-cache shape: keep the unchanged display parts, redo only the sprites/shapes that changed), and reuse the
   existing `timelineGotoBindEquivalent` rule for the equivalence; the gate stays the same seeded route plus the level
   fixtures, and success is first_div past 35 with NSR no longer emitting offsets 31..46.
+
+  Measured WHERE the cost is (temporary scoped timing at the two refresh calls in `session_playhead.cpp`, diagnostic
+  reverted after measuring, gate stays green: sweep 12 failures 0 CRASH, runtime-tests 2168, ctest 3/3):
+  a host frame folds the root's display list TWICE, `[session.refresh] bind-only tick=5 us=9998` then
+  `script-bind tick=5 us=11371 bind-only=9998` - the fold alone is ~10 ms and the second pass adds only ~1.4 ms,
+  so killing the SECOND fold is what brings a processed frame under the 20 ms the limiter's `elapsed - oldtime < 20`
+  test wants (debug-tmp/duel-audit/rabbitkiller/nsr-refreshdiag.worker.log). Codex agrees there is no dial on either
+  side that fixes the delta (`../RuffleTrace/core/src/player.rs:512` max_frames_per_tick and the loader draining do
+  not explain it) and ranks this same change as the highest-impact candidate, gated by
+  `avm1-get-time-frame-limiter-demo` plus `host-regeturl-level-demo` and `stop-parks-placed-clip-demo`. Next rung,
+  concretely: give the second refresh a way to reuse the fold the first pass already produced while still running
+  the placed clips' frame actions there (the `foldFromFrame` parameter today only skips placements BORN after a
+  frame, session.cpp:3193-3196, so it is not this reuse) - prove the reuse by tracking whether `runFrameScript`
+  wrote any display property (the write site is `src/session_avm1_actions.cpp:1923-1938`, which already knows its
+  `avm1ExecutionTarget`), and skip only the re-walk, never the script phase.
