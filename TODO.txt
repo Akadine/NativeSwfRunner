@@ -1,4 +1,15 @@
 NEXT STEP (actionable)
+  RULED OUT (REGRESSED, reverted with `git restore src/session_playhead.cpp`, never committed): gating the level clip's re-arm in the credit==0 pinned re-run on
+  `navigatedThisVisit` (src/session_playhead.cpp:963-964, `if (navigatedThisVisit && it->levelObject) it->levelObject->set("playing", true);`). Suite 13 -> 14
+  failures with the new red `host-extra-stop-after-nav-demo.swf [nsr] avm1.clip._level3.frameEntries got 3 expected 4` (debug-tmp/sweep-no-rearm.txt, reds-ax.txt),
+  and rabbitkiller unchanged (`nsr.l2e=90`, `nsr.l2g=1`, `first_div=48`, debug-tmp/duel-rk-norearm.txt). Runtime-tests stayed 2173 (debug-tmp/rt-no-rearm.txt).
+  DECISIVE MEASUREMENT (debug-tmp/duel-rk-stagestate.txt, new probe polls stagep/stagee/stagef = avm1.clip._root.{playing,frameEntries,currentFrame}): at
+  `after-start` BOTH engines agree the STAGE is stopped and its counters match exactly (`nsr.stagep=0 ruffle.stagep=0.0`, `nsr.stagee=9 ruffle.stagee=9.0`,
+  `nsr.stagef=14 ruffle.stagef=14.0`), so the host's nav cannot be running in either engine; still the level clips differ (`nsr.l2g=1` vs `ruffle.l2g=0.0`,
+  `nsr.l3g=1` vs `ruffle.l3g=0.0`) and NSR's levels accrue 90 vs 8. NSR re-arms them in its own credit walk (`paused=false`, `pauseReason=Runner`, `refreshBoundTimeline(tick,true)`,
+  `levelObject->set("playing", true)`) even with a stopped stage, which is the whole gap. Codex asked for the stopped-stage clip_exec_list semantics and the host-side gate:
+  debug-tmp/codex-prompt-stoppedstage.txt -> debug-tmp/codex-stoppedstage.round1.out (one background codexloop at a time).
+  RULED OUT (REGRESSED, reverted with `git restore src/session_playhead.cpp`, never committed): skipping the loaded level's credit when the LEVEL session
   RULED OUT (REGRESSED, reverted with `git restore src/session_playhead.cpp`, never committed): skipping the loaded level's credit when the LEVEL session
   itself is paused with PauseReason::Game (`if (credit > 0 && it->session->paused && it->session->pauseReason == PauseReason::Game) { lastHostSequence = sim; credit = 0; }`
   after the navigation `--credit;` at src/session_playhead.cpp). Suite went 13 -> 15 failures (new reds `level-empty-first-frame-demo.swf [nsr] avm1.clip._level2.frameEntries
