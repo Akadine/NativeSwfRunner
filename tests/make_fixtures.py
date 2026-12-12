@@ -4860,14 +4860,16 @@ level_stack_request_root = (
 # cycling level (the reference before this gate) both answer differently from the Stop park.
 # rabbitkiller's panel level proves the cost: `_level10` has 108 frames but the reference parks
 # at `avm1.clip._level10.currentFrame` 4 with `playing` still 1.
-empty_first_level2 = swf(movie(tag(32, square(40, 80, 240)) +
+empty_first_level2 = swf(movie(tag(1) +
                     tag(1) +
+                    tag(1) +
+                    tag(1) +
+                    tag(32, square(40, 80, 240)) +
+                    tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) +
                     doAction(bytes([0x07])) +
                     tag(1) +
                     tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) +
-                    tag(1) +
-                    tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) +
-                    tag(1), frames=4), version=4)
+                    tag(1), frames=6), version=4)
 (out/'stack-empty-lvl2-demo.swf').write_bytes(empty_first_level2)
 empty_level_stack_actions = (avm1_long_action(0x83, b'stack-empty-lvl2-demo.swf\0_level2\0') +
                              avm1_long_action(0x83, b'level-goto-lvl3-demo.swf\0_level3\0') +
