@@ -3,6 +3,21 @@ NEXT STEP (actionable)
   `navigatedThisVisit` (src/session_playhead.cpp:963-964, `if (navigatedThisVisit && it->levelObject) it->levelObject->set("playing", true);`). Suite 13 -> 14
   failures with the new red `host-extra-stop-after-nav-demo.swf [nsr] avm1.clip._level3.frameEntries got 3 expected 4` (debug-tmp/sweep-no-rearm.txt, reds-ax.txt),
   and rabbitkiller unchanged (`nsr.l2e=90`, `nsr.l2g=1`, `first_div=48`, debug-tmp/duel-rk-norearm.txt). Runtime-tests stayed 2173 (debug-tmp/rt-no-rearm.txt).
+  RULED OUT (marginal, reverted with `git restore src/session.cpp`, never committed): treating ANY `paused` state of the level session as not playing in `creditLoadedLevelEntry`
+  (src/session.cpp:1792-1802, `if (paused) return;` replacing `if (paused && pauseReason == PauseReason::Game)`). Suite stayed 13/0 (debug-tmp/sweep-pausedcredit.txt, reds-az.txt
+  identical) and runtime-tests stayed 2173 (debug-tmp/rt-pausedcredit.txt), but rabbitkiller moved only 90 -> 88 (debug-tmp/duel-rk-pausedcredit.txt) - two visits, not the eight
+  needed - so the change is dead weight against the objective and was reverted.
+  CODEX ANSWERS (debug-tmp/codex-stoppedstage.round1.out): the player keeps ticking and the clip_exec_list IS walked for a stopped stage (`../RuffleTrace core/src/player.rs:559-579`,
+  `core/src/avm1/runtime.rs:510-527`); a clip's own `playing` gates its entry increment and tag pass (`movie_clip.rs:453-479`); stop clears only that clip's flag (`movie_clip.rs:3375-3416`,
+  getter/setter pair at `:3433-3439`); and clips are spliced out of the list ONLY when `avm1_removed` is true (`runtime.rs:515-522`), so neither stop nor a goto removes a level clip.
+  It rules OUT gating the host's level walk on `avm1Root->get("playing") == 0` because `host-regeturl-level-playing-demo` has `_root.playing` 0 while its `_level3.frameEntries` must
+  reach 5 (`tests/emit_assertions.py:396-415`), and it says the culprit is the unconditional re-arm in the credit==0 branch (`src/session_playhead.cpp:941-986`). The predicate that separates
+  the two cases is whether the HOST's own frame script (its nav block) ran on that visit - rabbitkiller's post-click visits show `navigated=0` with a stopped stage (`stagep=0`, `stagee=9`
+  matching the reference exactly) while `host-extra-stop-after-nav-demo` navigates every visit and must keep 4.
+  NEXT RUNG: record that host-side fact explicitly - set a per-visit marker when the host's frame script runs (the `runFrameScript(tick)` call at src/session_playhead.cpp:741 is already
+  gated by `rootPlaying != 0.`), publish it as a diagnostic scalar `avm1.hostFrameScriptRanThisVisit` in the root session's debugScalarState, and gate the credit==0 re-entry on it. Measure
+  `nsr.l2g` 1 -> 0, `nsr.l2e` 90 -> 8, `childCount` 15, `first_div` past 48 and keep the suite at <=13 and runtime-tests at 2173; keep only if those move.
+  DECISIVE MEASUREMENT (debug-tmp/duel-rk-stagestate.txt
   DECISIVE MEASUREMENT (debug-tmp/duel-rk-stagestate.txt, new probe polls stagep/stagee/stagef = avm1.clip._root.{playing,frameEntries,currentFrame}): at
   `after-start` BOTH engines agree the STAGE is stopped and its counters match exactly (`nsr.stagep=0 ruffle.stagep=0.0`, `nsr.stagee=9 ruffle.stagee=9.0`,
   `nsr.stagef=14 ruffle.stagef=14.0`), so the host's nav cannot be running in either engine; still the level clips differ (`nsr.l2g=1` vs `ruffle.l2g=0.0`,
