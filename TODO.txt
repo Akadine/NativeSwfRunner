@@ -1,11 +1,28 @@
 NEXT STEP (actionable)
-  Implement the pool-suspension rule scoped to level navigation in Session::executeActionRecords
-  (src/session_avm1_actions.cpp, the increment site near line 1952): when the queued head entry is a
-  DeferredFrameScript::Kind::Level, drain it before the next host record runs, so NSR's `offset=0
-  opcode=0x07 target=_root` moves after the `_root.schild` stream (`0x96@0 .. 0x9d@25`). Then re-run
-  `python3 tests/fixture_tests.py --runner both`, `QT_QPA_PLATFORM=offscreen build-container/runtim
-  e-tests tests/fixtures` (expect 2166 assertions passed) plus `ctest --test-dir build-container -E
-  audio` (3/3) and the rabbitkiller duel probe expecting first_div past 27 and level clocks near 4-8.
+  Cut the loaded-level refresh cost so rabbitkiller's per-frame `getTimer - oldtime` delta falls under its
+  20 ms limiter threshold (docs/swf-spec-19.txt:2422-2428 defines GetTime as milliseconds since Player
+  start, and the branch is the game's own comparison - there is no documented per-frame budget, so NSR
+  must genuinely process a frame in time). Precompute per-(sprite,frame) placement iteration and the
+  `timelineInstanceKey` strings at Movie parse time (src/movie.h:266-271, consumed at src/session.cpp:2488
+  2649 2702 3119), and make the post-action refresh (src/session_playhead.cpp:732) subtree-limited through
+  the existing `onlySubtree`/`withinSubtree` path (src/session.cpp:2671 2835, today `subtree=0us`), keeping
+  the two-walk order and every debug scalar byte-identical. Measured cost today: `NSR_PROFILE_FRAMES=1`
+  prints `timeline_refresh=24379us/2 full=24379us subtree=0us` per processed host frame, ~40 nodes per
+  refresh call (1,627 `override insert` lines over 20 ticks in debug-tmp/duel-audit/rabbitkiller/nsr-walk
+  .worker.log). Gate: `probe_runner.py --file debug-tmp/speedq.txt --runner nsr` must drop from 9.67 s
+  toward <=1.8 s for 90 ticks; `python3 tests/fixture_tests.py --runner both` stays <= 12 failures with 0
+  CRASH; `runtime-tests tests/fixtures` stays 2168; `ctest --test-dir build-container -E audio` 3/3;
+  `clickplayq.txt --runner both` must flip the index-35 pair from `nsr: offset=30 opcode=0x08 ... _root.schild`
+  to `0x07 target=_root` so first_div moves past 35 (today 35, raw_nsr 1145 vs raw_ruffle 112); and the g1
+  shot stays <= 15 pct changed (today 9.8 pct, 41,800 of 428,000 px). Revert on any regression.
+  Measured-null attempts on this rung (do not retry): skipping `stampInstanceBounds` (-10 pct), skipping
+  `bindAvm1InstanceName` (-14 pct), skipping `queueSpriteSounds` (-14 pct), a field matcher for the two
+  per-placement key comparisons at src/session.cpp:2927 2996 (no measurable change, reverted), the pool
+  suspension rule in Session::executeActionRecords (inert, sweep byte-identical), and the load-frame entry
+  deferral (sweep 12 to 20 failures, runtime-tests bailed at 552, reverted), and an `avm1ActionsSincePreRefresh`
+  guard on the host's post-action refresh at src/session_playhead.cpp:732 (sweep 12 to 19 failures, runtime-tests
+  bailed at 882, AND no speed change: `NSR_PROFILE_FRAMES=1` still printed `actions=0 timeline_refresh=27196us/2`,
+  so the expensive second refresh on those frames is a loaded-level session's own refresh, not the host's).
 
 VERIFIED FOUNDATION (summarized change history)
   Playfield NOT fixed. Loaded-level clock rules landed and pinned (commits be9b28c, d1734e5, 03b00c0,
