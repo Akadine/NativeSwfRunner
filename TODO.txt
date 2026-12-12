@@ -2687,12 +2687,20 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   ruffle-anim2-state.d20.json); duel `raw_nsr=3301 raw_ruffle=16899 first_div=48`. Three separate gaps remain, in order of size:
   (1) the level's DISPLAY LIST still never attaches for maske.swf (childCount 0 vs 15, bounds 0 vs 581.55/139.25) - the mask level is
   navigated with a destination AHEAD of its stored tick, so the OTHER branch (src/session_avm1_actions.cpp:623-638) is what runs there;
-  (2) the level's ENTRY COUNT is nominal-frame driven (NSR 90 over 20 ticks at dt=0.8, reference 8) - the credit walk derives `credit`
-  from `executedFrames`, but the reference advances one host PLAYER frame per `tick` under the 20 ms limiter, so `credit` must count
-  processed host player frames, not nominal elapsed frames; (3) the level clock is one behind (4 vs 5). Next: fix (2) first since it is
-  the same rule the keepers already pin (`menu-loop-level-reload-demo` 8 over 8 host ticks, `host-regeturl-level-demo` 1) and is measurable
-  on the fixture suite alone (`python3 tests/fixture_tests.py --runner both --fixture menu-loop-level-reload-demo.swf` must go 2 -> 1 red
-  with `_level3.frameEntries got 8 expected 8`), then (1) by extending `host-regeturl-level-playing-demo.swf` to navigate the level to a
-  frame AHEAD of its stored tick, then re-run `rkanim.probe` expecting `_level2.currentFrame` 5, `frameEntries` 8, `childCount` 15,
-  `width` 581.55, `height` 139.25 and `first_div` past 48.
+  (2) the level's ENTRY COUNT is nominal-frame driven (NSR 90 over 20 ticks at dt=0.8, reference 8) - two attempts measured and
+  REVERTED this session: gating the entry credit on the level having been NAVIGATED (`avm1LevelEntryAllowed`, new member in
+  src/session.h:424 plus `it->session->avm1LevelEntryAllowed = !it->levelObject || it->navigated || playing` in the credit walk
+  src/session_playhead.cpp:916) was NEUTRAL - `menu-loop-level-reload-demo.swf` still 9 vs 8 and `host-regeturl-level-demo.swf`
+  unchanged (debug-tmp/sweep-credit-menu.txt, debug-tmp/sweep-credit-reget.txt, debug-tmp/duel-rk-credit.txt), because rabbitkiller's
+  mask level IS navigated and playing before it parks; suppressing the credit for a PARKED level (same walk, park branch) REGRESSED
+  `host-extra-stop-after-nav-demo.swf` `_level3.frameEntries got 2 expected 4` (debug-tmp/sweep-parkcredit.txt) - that fixture's level
+  must keep crediting because the reference keeps `_level3.playing` 1 there. So the entry count follows the PARK DECISION, not the
+  navigation: NSR parks a level whenever its session reports paused-Game, including when the `Stop` (0x07) came from a PLACED CHILD
+  of the level rather than the level's own root timeline - `host-extra-stop-after-nav-demo.swf` (named child with its OWN Stop, then a
+  navigated level in the same host block) answers `_level3.playing` 1 and `_level3.frameEntries` 4 while NSR answers 0 and 2. Fix the
+  park first: park the level only for a `Stop` record at the LEVEL's own root timeline (skip one raised inside a placed child's or
+  sprite's timeline, `docs/avm1-action-catalog.json:1313` with the sprite scoping in `../RuffleTrace core/src/display_object/sprite.rs`),
+  verified by `python3 tests/fixture_tests.py --runner both --fixture host-extra-stop-after-nav-demo.swf` going 3 -> 2 failures with
+  `_level3.playing` and `_level3.frameEntries` green, `menu-loop-level-reload-demo.swf` unchanged at 2 failures, `runtime-tests 2173
+  assertions exit 0`, and the suite holding at 15 failures with no new red; only then re-measure the level's entry count.
 .
