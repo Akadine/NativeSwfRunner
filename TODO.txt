@@ -2532,6 +2532,35 @@ the root's Stop.
   session's own run rather than by this walk, so the accounting site is elsewhere (`Session::advance`/`advanceFrames`
   inside the level session plus the `Kind::Level` drain in `src/session_avm1_actions.cpp:63-75`, which stamps
   `lastNavigationEntryHostSequence` and sets `avm1ForcedFrameEntry` for every queued level entry).
+    Wait-for-frame rule (2026-12-07, Codex-confirmed against docs/swf-spec-19.txt and ../RuffleTrace, measured here):
+  NSR never skips on AVM1 `WaitForFrame` (0x8A): the branch at `src/session_avm1_actions.cpp:1483` decodes the payload
+  (UI16 `Frame` then UI8 `SkipCount`, always 3 bytes - there is NO label in the encoding, a label is a separate Push)
+  and then logs `satisfied offline WaitForFrame action for frame N`, always taking the not-skipped leg. The reference's
+  `action_wait_for_frame` compares `Frame` against that clip's `frames_loaded()` and calls `skip_actions` for the
+  `SkipCount` FOLLOWING action records when it is not loaded yet (`activation.rs:2376-2399`, `runtime.rs:675-682`);
+  the wait itself never seeks or pauses. rabbitkiller's `maske.swf` frame 1 is `0x8A WaitForFrame(3)` and its `level2.swf`
+  frame 1 is `8a 03 00 04 00 03 ...` (frame 3, skip 3, debug-tmp/walk-lvl2.txt tag #00003), so the reference keeps skipping
+  the level's own navigation and play actions until its preload frontier reaches frame 3 - which is exactly why its level
+  clocks answer 4-8 against NSR's 88-90 and `host-regeturl-level-demo.swf` answers `_level3.frameEntries` 1 against 4.
+  NSR cannot read that yet either way: a loaded level's `framesLoaded`/`_framesloaded` is published as the level movie's
+  FULL frame count (`src/session_playhead.cpp:959-964` from `it->session->movie->timeline.frames.size()`), so there is no
+  frontier to compare against. NEXT RUNG in order, both fixture-provable on `host-regeturl-level-demo.swf` (level shape
+  already at `tests/make_fixtures.py:5002 nav_level_preload`) and keeping `menu-loop-level-reload-demo.swf` at 8:
+  (1) give a loaded level session a preload frontier that grows by one ShowFrame per processed host player frame under the
+  reference's per-`run_frame` budget (`../RuffleTrace core/src/display_object/movie_clip.rs:486 preload` advancing
+  `cur_preload_frame` under `core/src/limits.rs:21` `with_max_ops_and_time(10000, frame_time)` at `player.rs:1999`), and
+  publish THAT as `framesLoaded` instead of the full count; (2) make the 0x8A branch skip the `SkipCount` following action
+  records of the current block when `Frame` exceeds that frontier, reusing the block's record cursor and leaving play state
+  to the later records. Keep it narrow: `executeActionRecords` is shared by timeline, button and clip actions, so the skip
+  must apply to the current block and target clip only, and the decoder cases around `tests/make_fixtures.py:1150/1160/1194/4827`
+  keep their malformed-input expectations.
+  Gate-neutral engine change landed this round (`0b8f6ca fix(core): only a level load forces its frame entry, not a host
+  re-entry`): `DeferredFrameScript::fromLoad` set only at the load site (`src/session.cpp:1372`) and read in the drain
+  (`src/session_avm1_actions.cpp:67-77`), so the per-host-frame re-entry still re-emits the level's frame block for the
+  trace but no longer forces a frame entry or stamps a navigation. Verified with byte-identical sweep reds
+  (`cmp -s debug-tmp/reds-before.txt debug-tmp/reds-after.txt` prints IDENTICAL, `fixture_tests: 38 fixtures x 2 engines, 14 failures`,
+  0 CRASH), `runtime-tests 2168 assertions passed`, `ctest 3/3`; the seeded duel moved `raw_nsr` 3419 -> 3453 with
+  `first_div=35` unchanged.
   RE-PINNED NEXT RUNG, smallest existing gate: `host-regeturl-level-demo.swf` is already the over-credit keeper at
   small scale - `python3 tests/fixture_tests.py --runner both` reads `[nsr] avm1.clip._level3.frameEntries got 4
   expected 1` and `[nsr] avm1.clip._level3.currentFrame got 0 expected 1` there, the same class as rabbitkiller's
