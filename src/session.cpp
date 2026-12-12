@@ -1927,6 +1927,8 @@ QJsonObject Session::debugScalarState() const {
         result.insert(prefix + QStringLiteral("width"), width);
         result.insert(prefix + QStringLiteral("height"), height);
         if (movie && movie->sprites.contains(uint16_t(std::clamp(characterId, 0., 65535.)))) {
+            result.insert(prefix + QStringLiteral("frameEntries"),
+                          state.value(QStringLiteral("__avm1ClipFrameEntries"), 0.));
             if (state.contains(QStringLiteral("currentFrame")))
                 result.insert(prefix + QStringLiteral("currentFrame"),
                               state.value(QStringLiteral("currentFrame")));
@@ -3589,6 +3591,9 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     if (placementAgeStarted) {
                         child->set("__timelinePlayheadStarted", true);
                         playheadJustStarted = true;
+                        if (avmTruthy(child->get("playing")))
+                            child->set("__avm1ClipFrameEntries",
+                                       avmNumber(child->get("__avm1ClipFrameEntries")) + 1.);
                         // The reference runs the placement frame's `run_frame` immediately,
                         // so `determine_next_frame` already answers NextFrame::Same for a
                         // one-frame clip (frames_loaded <= 1) and `stop` clears `playing` on
@@ -3599,6 +3604,9 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     }
                 } else if (advanceChildren && avmTruthy(child->get("playing")) &&
                            simulationFrameSequence > lastSequence) {
+                    child->set("__avm1ClipFrameEntries",
+                               avmNumber(child->get("__avm1ClipFrameEntries")) +
+                                   double(simulationFrameSequence - lastSequence));
                     if (total == 1) {
                         // A one-frame clip cannot loop: the reference's determine_next_frame
                         // returns NextFrame::Same (which stops the clip) when frames_loaded

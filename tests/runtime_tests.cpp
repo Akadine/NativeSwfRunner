@@ -7768,6 +7768,14 @@ int main(int argc, char **argv) {
                   nsr::avmNumber(restoredGetTime.avm1GlobalProperty("elapsed")) >=
                       repeatedActionTime,
               "AVM1 GetTime moved backward after restoring a save state");
+        s.open(dir + "/avm1-get-time-frame-limiter-demo.swf");
+        s.resume();
+        for (int limiterTick = 0; limiterTick < 4; ++limiterTick)
+            s.advance(1. / (s.movie->swf.fps * s.speed));
+        const auto limiterState = s.debugScalarState();
+        check(limiterState.value("avm1.clip._root.bunny.frameEntries").toDouble(-1.) == 5. &&
+                  limiterState.value("avm1.clip._root.bunny.playing").toDouble(-1.) == 1.,
+              "Placed AVM1 MovieClip frame-entry scalar missed the time-limiter seek loop");
         s.open(dir + "/avm1-clone-playhead-swf4-demo.swf");
         const auto clonePlayheadRootValue = s.avm1GlobalProperty("_root");
         const auto clonePlayheadRoot =
