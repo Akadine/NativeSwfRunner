@@ -2656,5 +2656,25 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   must CARRY CONTENT (the reference's `_level2` answers a non-empty script bounds at frame 4-5 while NSR answers 0) and
   that the stopped stage still accrues 2 `_root.frameEntries` (`avm1.clip._root.frameEntries got 0 expected 2` on both
   `host-regeturl-level-demo.swf` and the new gate). Next: pin the stage-entry count first - it is the smaller rule -
+  Ruled out (reverted the same session, `git checkout -q HEAD -- src/session.cpp`, rebuild clean, gates back to their
+  baseline reds): swapping the stage's 'single-frame header stops the stage' rule from the DECODED count
+  (`movie->timeline.frames.size() <= 1`) to the declared header (`movie->swf.frames <= 1`). It moved
+  `host-regeturl-level-demo.swf` from 2 failures to 5 - `avm1.clip._root.frameEntries got 6 expected 2`,
+  `avm1.clip._root.playing got 1 expected 0`, `_level3.currentFrame got 0 expected 1`, `_level3.frameEntries
+  got 24 expected 1`, `_level3.playing got 1 expected 0` (debug-tmp/sweep-headerframes.txt) - because the
+  reference DOES stop the stage, via the level's own Stop, just LATER than NSR does. The measured shape
+  (debug-tmp/duel-audit/entryguard/nsr-o1.worker.log with NSR_TRACE_TIMELINE/AVM1_TIMELINE_SCRIPTS) is
+  `root clock frame=0 decodedTotal=1 headerTotal=5 rootTick=0 playing=0` followed by
+  `entry guard: playerFrameEntry=1 forced=0 paused=0 pauseReason=none playing=0.000000 entries=0`: NSR's
+  stage is already stopped at the FIRST player-frame visit because the level's frame-1 block (whose Stop
+  the reference attributes to that level, `../RuffleTrace core/src/avm1/activation.rs:2131-2142 action_stop`
+  with `target_clip` defaulting to the pool's base clip) ran DURING the host frame that loaded it, while
+  the reference's clip execution list is rebuilt after the load so the new level enters on the NEXT player
+  frame, crediting the stage twice first (`avm1.clip._root.frameEntries` 2, then `playing` 0).
+  NEXT RULE TO TRY: on the host frame that loads a level, load and credit it (`creditLoadedLevelEntry`
+  already does the counter alone) but do not run its frame-1 action block until the next player frame -
+  expect `host-regeturl-level-demo.swf` `avm1.clip._level3.frameEntries` 1, `avm1.clip._root.frameEntries`
+  2 with `_root.playing` 0, and the sibling gate's `_root.frameEntries` 2; then rabbitkiller `_level2.frameEntries`
+  4-8 and `_level2.currentFrame` 5 (debug-tmp/duel-rk-seek.txt baselines are 91 and 4).
   then re-measure the seeded routes (`rabbitkiller-clickshot.probe` for the dumps
   and shots, `clickshotq.txt` for `first_div`).
