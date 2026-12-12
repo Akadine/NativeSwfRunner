@@ -22,7 +22,13 @@ NEXT STEP (actionable)
   `clickplayq.txt --runner both` must flip the index-35 pair from `nsr: offset=30 opcode=0x08 ... _root.schild`
   to `0x07 target=_root` so first_div moves past 35 (today 35, raw_nsr 1145 vs raw_ruffle 112); and the g1
   shot stays <= 15 pct changed (today 9.8 pct, 41,800 of 428,000 px). Revert on any regression.
-  Measured-null attempts on this rung (do not retry): skipping `stampInstanceBounds` (-10 pct), skipping
+  Measured-null attempts on this rung (do not retry): the level PARSE cache (per-path shared `Movie` reused by
+  the fresh level Session, src/session.h `movie` became shared_ptr): runtime-tests bailed at 1136 assertions and
+  `ctest -E audio` failed, so the shared definition set leaks per-instance state; a deep-COPY of a cached parsed
+  `Movie` per instance kept every gate green (sweep 12, runtime 2168, ctest 3/3, duel unchanged) but measured NO
+  win (`advance_ms=8887.62`, `speedq.txt ms=9095` against the morph-cache baseline's 9191 and 8.7-9.1 s, i.e. the
+  11 MB of morph points costs as much to copy as to re-parse), and the actions-guard on the host's post-action
+  refresh: skipping `stampInstanceBounds` (-10 pct), skipping
   `bindAvm1InstanceName` (-14 pct), skipping `queueSpriteSounds` (-14 pct), a field matcher for the two
   per-placement key comparisons at src/session.cpp:2927 2996 (no measurable change, reverted), the pool
   suspension rule in Session::executeActionRecords (inert, sweep byte-identical), and the load-frame entry
