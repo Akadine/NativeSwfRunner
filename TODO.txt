@@ -3,6 +3,17 @@ NEXT STEP (actionable)
   `navigatedThisVisit` (src/session_playhead.cpp:963-964, `if (navigatedThisVisit && it->levelObject) it->levelObject->set("playing", true);`). Suite 13 -> 14
   failures with the new red `host-extra-stop-after-nav-demo.swf [nsr] avm1.clip._level3.frameEntries got 3 expected 4` (debug-tmp/sweep-no-rearm.txt, reds-ax.txt),
   and rabbitkiller unchanged (`nsr.l2e=90`, `nsr.l2g=1`, `first_div=48`, debug-tmp/duel-rk-norearm.txt). Runtime-tests stayed 2173 (debug-tmp/rt-no-rearm.txt).
+  RULED OUT (SEVERELY REGRESSED, reverted with `git restore src/session_timeline.cpp`, never committed): adding `&& !(paused && pauseReason == PauseReason::Game)` to the host-side placed-clip entry
+  increment at src/session_timeline.cpp:1384-1388 (the `__avm1ClipFrameEntries += simulationFrameSequence - lastSequence` branch, now also gated on `playingAtExecPass`). Suite 13 -> 25 failures
+  (`avm1-fresh-playhead-entry-order-demo` / `avm1-existing-parent-fresh-nested-entry-order-demo` `currentFrame` and `playing` wrong or MISSING, `_root.x` 0 instead of 21/123, debug-tmp/sweep-hostclipgate.txt
+  reds-bf.txt) and runtime-tests 2173 -> 881 assertions exit 1 (debug-tmp/rt-hostclipgate.txt); rabbitkiller unchanged (`nsr.l2e=90`). NOTE the read: `paused`/`pauseReason` in THAT scope is the
+  session being refreshed, and for the host's own refresh it is the host - but skipping the branch also drops the playhead advance and the one-frame stop rules below it, which is why the placed-sprite
+  fixtures lost their clocks. A correct version must skip ONLY the entry increment, keeping the `currentFrame` wrap and the `total == 1` stop handling.
+  NEW DECISIVE TRACE (env NSR_TRACE_LEVEL_CREDIT widened in this run only, debug-tmp/duel-rk-hosttrace.txt + nsr-hosttrace.worker.log): every post-click visit reads
+  `hostPaused=1 hostPauseGame=1 hostRootPlaying=0.000000 hostTick=7` with `credit=1 navigated=0 clipPlaying=1.000000` and the level SESSION pinned (`_level2`/`_level3` `clock=0 tick=0`), while the
+  dumped `_level2` surface (clock 5, entries 90) is the HOST's placed level clip at src/session_timeline.cpp:1351-1396. So the 90 accrues on the host clip, the host IS known stopped there, and the
+  gate must be the entry increment alone.
+  RULED OUT (REGRESSED, reverted with `git restore src/session_playhead.cpp`, never committed): parking a loaded level when the HOST root clip's `playing` reads 0
   RULED OUT (REGRESSED, reverted with `git restore src/session_playhead.cpp`, never committed): parking a loaded level when the HOST root clip's `playing` reads 0 and the visit did not
   navigate it (`if (credit > 0 && (!avm1Root || avmNumber(avm1Root->get("playing")) == 0.) && !navigatedThisVisit) { lastHostSequence = sim; continue; }` before the credit==0 branch,
   src/session_playhead.cpp). Suite 13 -> 14 with the new red `host-regeturl-level-playing-demo.swf [nsr] avm1.clip._level3.currentFrame got 4 expected 1` (debug-tmp/sweep-hoststopped.txt,
