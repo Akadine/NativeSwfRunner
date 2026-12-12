@@ -5007,9 +5007,11 @@ nav_level_preload = bytes([
 nav_level_selfloop = bytes([0x81, 0x02, 0x00, 0x00, 0x00, 0x06, 0x00])
 nav_level_root = (tag(9, bytes([19, 29, 39])) + tag(32, square(red=190, shape_id=93)) +
                   doAction(nav_level_preload) + tag(1) +
-                  doAction(nav_level_selfloop) + tag(1))
+                  doAction(nav_level_selfloop) + tag(1) + tag(1) + tag(1) +
+                  tag(32, square(red=90, shape_id=94)) +
+                  tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))
 (out/'level-nav-continues.swf').write_bytes(
-    swf(movie(nav_level_root, frames=1), version=4))
+    swf(movie(nav_level_root, frames=6), version=4))
 nav_host_actions = (avm1_long_action(0x83, b'level-nav-continues.swf\x00_level3\x00') +
                     avm1_long_action(0x8b, b'_level3\x00') + avm1_long_action(0x81, u16(0)) +
                     swf_builder.addPlay() +
