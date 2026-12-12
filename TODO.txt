@@ -2669,15 +2669,30 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   must CARRY CONTENT (the reference's `_level2` answers a non-empty script bounds at frame 4-5 while NSR answers 0) and
   that the stopped stage still accrues 2 `_root.frameEntries` (`avm1.clip._root.frameEntries got 0 expected 2` on both
   `host-regeturl-level-demo.swf` and the new gate). Next: pin the stage-entry count first - it is the smaller rule -
-  NEXT RUNG (level content, one logical change): a level the host frame both LOADED and NAVIGATED (0x81 `GotoFrame` + 0x06 `Play`
-  records in that host block) must PRESENT that frame's display list, and the level's debug pair `avm1.clip._levelN.width`/`height`
-  publishes once the level reports frame 1 (stage-CHILD keys still wait for frame 2, loader.rs:1791 with runtime.rs:512). Measured so
-  far: publishing the pair alone is inert (suite 17 failures, red SET identical to debug-tmp/reds-n.txt, debug-tmp/sweep-boundsonly.txt,
-  reds-p.txt); presenting on EVERY load regresses two keepers by 4 reds - `menu-loop-level-reload-demo.swf` and `host-walk-order-level-stop-demo.swf`
-  `_level3.currentFrame got 1 expected 0` and `_level3.playing got 0 expected 1` (debug-tmp/sweep-bounds-full.txt, reds-o.txt); presenting only
-  when `credit == 0 && navigatedThisVisit` left `_level3.currentFrame` 0 and `width` 0 on the gate (debug-tmp/sweep-gated.txt) because that
-  visit computes navigation before the load registers. Verify with `python3 tests/fixture_tests.py --runner both --fixture host-regeturl-level-playing-demo.swf`
-  expecting `_level3.currentFrame` 1 and `_level3.width`/`height` 40 (4 reds -> 2, only `avm1.clip._root.frameEntries` left), both
-  keepers byte-identical, `./build-container/runtime-tests tests/fixtures` exit 0 and the suite back to 17 at 0 CRASH; then re-run
-  `rabbitkiller-clickshot.probe` and `clickshotq.txt` expecting `_level2.width` 559.1, `_level2.currentFrame` 5, `_level2.frameEntries` 4-8
-  and `first_div` past 48.
+  LANDED (commit a45f154): a RESOLVED level seek whose destination equals the level's stored tick (the `GotoFrame 0` / 0x81 case
+  on a level parked at tick 0) returned before the display bind, so that frame's placements never attached. Binding the display
+  list there (`loaded.refreshBoundTimeline(loaded.tick, false)`, src/session_avm1_actions.cpp:625) and driving the level's
+  `avm1.clip._levelN.width`/`height` pair from the level session's OWN tick rather than the published debug clock (src/session.cpp:1762-1786)
+  greened `host-regeturl-level-playing-demo.swf` `avm1.clip._level3.width`/`height` 40: that gate 5 -> 3 failures with only
+  `avm1.clip._root.frameEntries got 1 expected 2` twice and `_level3.currentFrame got 0 expected 1` left (debug-tmp/sweep-navpresent3.txt);
+  the full suite 17 -> 15 failures, `0` CRASH, red SET lost exactly those two lines and gained none (debug-tmp/sweep-navpresent-full.txt,
+  reds-p.txt vs reds-r.txt); the parked keepers stay byte-identical - `menu-loop-level-reload-demo.swf` 2 failures (`_level3.frameEntries`
+  9 vs 8, `_level3.childCount` 1 vs 0) and `host-walk-order-level-stop-demo.swf` 1 (`_level3.frameEntries` 2 vs 1) (debug-tmp/sweep-navpresent3-menu.txt,
+  debug-tmp/sweep-navpresent3-walk.txt); `runtime-tests 2173 assertions passed` exit 0 (debug-tmp/rt-navpresent3.txt). Ruled out the same
+  session: stamping `currentFrame` in that branch fixed the gate's clock key but regressed both keepers to `_level3.currentFrame got 1 expected
+  0` (debug-tmp/sweep-navpresent2-menu.txt, debug-tmp/sweep-navpresent2-walk.txt), so the stamp was reverted and the pair reads the session tick.
+  RABBITKILLER STATE AFTER THAT (seeded route `debug-tmp/rkanim.probe`: 90 ticks dt=0.04, `click = play` at point 610 275, 20 ticks dt=0.8,
+  dumps d4..d20, `tracecmp t1`): at d20 the reference answers `_level2.currentFrame` 5, `frameEntries` 8, `childCount` 15, `width` 581.55,
+  `height` 139.25, `playing` 0 while NSR answers 4, 90, 0, 0, 0, 0 (debug-tmp/duel-rk-anim2.txt, nsr-anim2-state.d20.json vs
+  ruffle-anim2-state.d20.json); duel `raw_nsr=3301 raw_ruffle=16899 first_div=48`. Three separate gaps remain, in order of size:
+  (1) the level's DISPLAY LIST still never attaches for maske.swf (childCount 0 vs 15, bounds 0 vs 581.55/139.25) - the mask level is
+  navigated with a destination AHEAD of its stored tick, so the OTHER branch (src/session_avm1_actions.cpp:623-638) is what runs there;
+  (2) the level's ENTRY COUNT is nominal-frame driven (NSR 90 over 20 ticks at dt=0.8, reference 8) - the credit walk derives `credit`
+  from `executedFrames`, but the reference advances one host PLAYER frame per `tick` under the 20 ms limiter, so `credit` must count
+  processed host player frames, not nominal elapsed frames; (3) the level clock is one behind (4 vs 5). Next: fix (2) first since it is
+  the same rule the keepers already pin (`menu-loop-level-reload-demo` 8 over 8 host ticks, `host-regeturl-level-demo` 1) and is measurable
+  on the fixture suite alone (`python3 tests/fixture_tests.py --runner both --fixture menu-loop-level-reload-demo.swf` must go 2 -> 1 red
+  with `_level3.frameEntries got 8 expected 8`), then (1) by extending `host-regeturl-level-playing-demo.swf` to navigate the level to a
+  frame AHEAD of its stored tick, then re-run `rkanim.probe` expecting `_level2.currentFrame` 5, `frameEntries` 8, `childCount` 15,
+  `width` 581.55, `height` 139.25 and `first_div` past 48.
+.
