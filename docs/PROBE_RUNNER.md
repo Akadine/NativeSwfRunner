@@ -22,13 +22,56 @@ The Ruffle worker reads its game path from `debug-tmp/json/worker.json`. The sha
 
 ## Route syntax
 
-The route file uses `[points]` for named click coordinates and `[steps]` for the shared action order. A `click` sends mouse move, press, one frame of held input, then release. `shot` captures the current stage from both engines and reports a pixel comparison. `dump` compares shared debug scalars; observer-only keys are advisory.
+The route file has optional `[env]`, `[poll]`, `[points]`, `[keys]`, and `[compare_ignore]` sections plus a required `[steps]` section. Each step is `verb = arguments`; steps execute in file order.
+
+### Environment variables
+
+In `[env]`, use `nsr` or `ruffle` as the key, followed by one or more space-separated `NAME=value` assignments. The parser uses shell-style tokenization, so quote values that contain spaces. Variables are applied only to that engine's worker process.
+
+For matched AVM1 random sequences, set the same unsigned 32-bit seed on both engines:
+
+```ini
+[env]
+nsr = NSR_AVM1_RNG_SEED=123456
+ruffle = RUFFLE_AVM1_RNG_SEED=123456
+```
+
+These are separate engine-specific variables; setting only one does not seed the other. Other trace and logging switches can be added on the same engine line, for example `nsr = NSR_AVM1_RNG_SEED=123456 NSR_LOG_LEVEL=debug`.
+
+### Sections
+
+- `[points]`: `name = x y` defines a named stage-pixel coordinate for `click` or `hover`.
+- `[poll]`: `name = scalar-key` or `name = nsr-key ruffle-key` maps a short name to literal `debug-state` keys. With two keys, the first is used for NSR and the second for Ruffle. `dump` prints the selected values.
+- `[keys]`: `TOKEN = code` lists the portable key tokens and expected trapped Flash key code used by `keysweep`.
+- `[compare_ignore]`: one key-name substring per line excludes matching scalar differences from the primary mismatch count.
+- `[steps]`: ordered probe operations, listed below.
+
+### Supported step verbs
+
+| Verb | Arguments | Behavior |
+| --- | --- | --- |
+| `tick` | `[count] dt=seconds` | Advance each worker by `count` ticks (default 1), each with the specified duration. Example: `tick = 90 dt=0.04`. |
+| `click` | `point` or `x y` | Move to the coordinate, press, advance one frame while held, then release. Example: `click = start`. |
+| `hover` | `point` or `x y` | Move the pointer without pressing. |
+| `key` | `TOKEN [release]` | Send key-down. Add `release`, `true`, or `1` to send key-up immediately too. Tokens include `LEFT`, `SPACE`, and single printable characters. |
+| `keysweep` | `poll-x poll-y` | Send each token in `[keys]`, then compare the selected x/y scalars with that token's expected code and its one-based list position. |
+| `goto` | `label [play]` | Navigate the root timeline to a label; add `play` (or `true`/`1`) to play from there. Otherwise the destination is stopped. |
+| `dump` | `label` | Capture both workers' debug scalars, print `[poll]` values, compare shared keys, and save state JSON files. |
+| `trace` | `[opcodes|display] [on|off]` | Enable or disable the worker's opcode or display trace gate. Defaults to `opcodes on`. |
+| `tracecmp` | `label` | Compare normalized opcode traces collected since the last trace window and save both raw and normalized logs. |
+| `shot` | `label` | Render both workers, save frame captures, and report a pixel comparison. The label becomes part of the capture filenames. |
+
+These are the verbs supported by the current `probe_runner.py`. An unknown verb is reported as `SKIP unsupported step` and does not perform an action. A `click` sends mouse move, press, one frame of held input, then release. `shot` captures the current stage from both engines and reports a pixel comparison. `dump` compares shared debug scalars; keys reported by only one engine are advisory.
 
 Example route:
 
 ```ini
 [points]
 start = 610 275
+
+[env]
+nsr = NSR_AVM1_RNG_SEED=123456
+ruffle = RUFFLE_AVM1_RNG_SEED=123456
 
 [steps]
 tick = 90 dt=0.04
@@ -49,7 +92,7 @@ python3 debug-tmp/PythonTools/probe_runner.py \
   --keep-going
 ```
 
-For routes that include `dump`, add `--keep-going` if the expected early state difference should not stop the route before the screenshot. Route keys are literal; `[poll]` keys must match the exact worker scalar names.
+For routes that include `dump`, add `--keep-going` if the expected state difference should not stop the route before the screenshot. Route keys are literal; `[poll]` keys must match the exact worker scalar names. The runner normally stops after the first shared scalar mismatch, or the first trace mismatch, unless `--keep-going` is set.
 
 ## RabbitKiller external-level probe
 
