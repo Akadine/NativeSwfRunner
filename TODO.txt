@@ -2703,6 +2703,20 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   verified by `python3 tests/fixture_tests.py --runner both --fixture host-extra-stop-after-nav-demo.swf` going 3 -> 2 failures with
   `_level3.playing` and `_level3.frameEntries` green, `menu-loop-level-reload-demo.swf` unchanged at 2 failures, `runtime-tests 2173
   assertions exit 0`, and the suite holding at 15 failures with no new red; only then re-measure the level's entry count.
+  NEW TRACE EVIDENCE for the parked-level entry/clock rules, captured with the route-level opcode trace (`trace = opcodes on`
+  plus `dump`/`tracecmp` in debug-tmp/stopscope.probe and debug-tmp/reget.probe) and the walk diag of a32f615:
+  - `host-regeturl-level-demo.swf` per-visit lines (`debug-tmp/duel-audit/regetdiag/nsr-rg2.worker.log`): sim=1 prev=1 credit=0
+    paused=1 navigated=0 tick=0; sim=2 credit=1 paused=1 navigated=0 tick=0; sim=3 credit=1 ...; sim=4 credit=1 ... - the level
+    session is PARKED on every visit and `advanceFrames(credit)` leaves `tick` at 0, so entries stay 1 (matching the reference's
+    `avm1.clip._level3.frameEntries` 1) while its `avm1.clip._level3.currentFrame` key answers 0 against the reference's 1: the
+    gap there is the CLOCK KEY, not the credit.
+  - Two suppression rules tried against this and rabbitkiller and REVERTED, both regressing `host-regeturl-level-demo` to the
+    extra red `_level3.currentFrame got 0 expected 1` (debug-tmp/sweep-stopcredit-reget.txt, debug-tmp/sweep-p3-reget.txt): zeroing
+    the credit when the level clip's `playing` key is 0 and the visit was not navigated, and zeroing it when the session is parked
+    (paused PauseReason::Game) and not navigated. rabbitkiller's mask level shows the SAME shape (`paused=0 navigated=0 credit=1
+    tick` advancing once per visit, 269 lines in debug-tmp/duel-audit/diag2/nsr-rg.worker.log) but expects 8 entries, so the two
+    gates need DIFFERENT rules: rabbitkiller's level is NOT parked while the reget fixture's level IS parked.
+  LANDED (commit 1561ec5)
   LANDED (commit 1561ec5): a host visit that recorded a resolved level navigation now RE-ARMS a parked level session
   (`paused=false`, `pauseReason=Runner`) and refreshes THAT frame (`refreshBoundTimeline(tick, true)`) instead of advancing
   the playhead, in the `credit == 0` path of the credit walk (src/session_playhead.cpp:913-931). This ran the level's
