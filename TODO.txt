@@ -2554,7 +2554,24 @@ the root's Stop.
   to the later records. Keep it narrow: `executeActionRecords` is shared by timeline, button and clip actions, so the skip
   must apply to the current block and target clip only, and the decoder cases around `tests/make_fixtures.py:1150/1160/1194/4827`
   keep their malformed-input expectations.
-  Gate-neutral engine change landed this round (`0b8f6ca fix(core): only a level load forces its frame entry, not a host
+  Delayed-content nav gate landed (`09bb865 test(fixtures): give the nav level rabbitkiller delayed-content shape`): `level-nav-continues.swf`
+  (the helper inside `host-extra-stop-after-nav-demo.swf`, `tests/make_fixtures.py:5002`) is now rabbitkiller's shape -
+  the preloader `0x8a` (frame 2, SkipCount 3, decoded by NSR itself as `satisfied offline WaitForFrame action for frame 2`,
+  debug-tmp/duel-audit/rabbitkiller/nsr-waitframe.worker.log) plus its self-loop, then three more ShowFrames before the
+  DefineShape/placements at `frames=6` like `SWF GAMES/RabbitKiller/level2.swf` (debug-tmp/walk-lvl2.txt). `python3 tests/fixture_tests.py
+  --runner ruffle --fixture host-extra-stop-after-nav-demo.swf` reads `0 failures`, i.e. the reference keeps its existing pins
+  with the delayed-content level, while NSR reads `3 failures`: `avm1.clip._level3.playing got 0 expected 1`, `avm1.clip._level3.frameEntries
+  got 2 expected 4`, `avm1.clip._root.schild.currentFrame got 1 expected 2` - the frozen-animation direction. Sweep unchanged at
+  `38 fixtures x 2 engines, 14 failures` and the red set is byte-identical to the baseline (`diff -u debug-tmp/reds-b.txt debug-tmp/reds-c.txt`
+  prints nothing), so the fixture strengthened the gate without moving the corpus. Cause of NSR's park: the host block navigates
+  the level (`0x8b SetTarget _level3` + `0x81 GotoFrame` + `0x06 Play`) and then runs the authored Stop, which lands on that level
+  (`activation.rs:336-341 target_clip()`) and parks it at `src/session_avm1_actions.cpp:1679-1683`; the reference does NOT park here
+  because its preload frontier has not reached frame 2 yet, so the wait SKIPS its three following records and the block never
+  navigates the level. So the frontier+skip attempt is the right rule but was too coarse (it moved `first_div` 35 -> 16, `debug-tmp/duel-rk-preload.txt`):
+  keep the frontier at the level's own preload pass count, grow it once per processed player frame, and apply the SkipCount ONLY
+  to the records that follow the wait inside the SAME block (the record cursor in `executeActionRecords`, `src/session_avm1_actions.cpp:1239`),
+  not to later blocks, and leave the level's playhead alone until that block rule is exact.
+    Gate-neutral engine change landed this round (`0b8f6ca fix(core): only a level load forces its frame entry, not a host
   re-entry`): `DeferredFrameScript::fromLoad` set only at the load site (`src/session.cpp:1372`) and read in the drain
   (`src/session_avm1_actions.cpp:67-77`), so the per-host-frame re-entry still re-emits the level's frame block for the
   trace but no longer forces a frame entry or stamps a navigation. Verified with byte-identical sweep reds
