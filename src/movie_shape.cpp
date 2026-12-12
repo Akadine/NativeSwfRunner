@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <cstring>
 #include <deque>
 #include <functional>
 #include <limits>
@@ -330,7 +331,58 @@ QVector<QPointF> flattenMorphContour(const QVector<QPointF> &points,
     }
     return result;
 }
+/**
+ * Memoized wrapper over the pure edge-to-point resample below. AVM1 morph definitions are re-parsed every
+ * time a level clip is re-instantiated (`Session::loadAvm1Level` unloads and reloads the level on each host
+ * frame that aims a `GetURL` at its `_levelN`), and rabbitkiller's `maske.swf` expands one morph to 4,753
+ * points, so parsing dominated the frame cost: gdb sample stacks (debug-tmp/stacks.txt) put this call inside
+ * `Movie::parseTags` under `Session::loadAvm1Level` on most samples, and `--benchmark rabbitkiller.swf 200`
+ * reported `advance_ms=9941.74 render_ms=1789.76` before this cache. A hit compares the stored input points
+ * exactly, so it returns bit-identical output and the drawn surface cannot change.
+ */
+static QVector<QPointF> resampleMorphPathUncached(const QVector<QPointF> &path, int count, bool closed);
+
 QVector<QPointF> resampleMorphPath(const QVector<QPointF> &path, int count, bool closed) {
+    static constexpr int kMaxMorphResamplePoints = 4 << 20;
+    static QHash<quint64, QPair<QVector<QPointF>, QVector<QPointF>>> morphResampleCache;
+    static std::deque<quint64> morphResampleOrder;
+    static int morphResamplePoints = 0;
+    quint64 hash = 0xcbf29ce484222325ULL;
+    const auto mixValue = [&hash](quint64 value) {
+        hash ^= value + 0x9e3779b97f4a7c15ULL;
+        hash = ((hash << 27) | (hash >> 37)) * 0x94d049bb133111ebULL;
+    };
+    mixValue((quint64(count) << 1) | (closed ? 1 : 0));
+    mixValue(quint64(path.size()));
+    for (const auto &point : path) {
+        const auto x = point.x();
+        const auto y = point.y();
+        quint64 xBits = 0;
+        quint64 yBits = 0;
+        std::memcpy(&xBits, &x, sizeof(double));
+        std::memcpy(&yBits, &y, sizeof(double));
+        mixValue(xBits);
+        mixValue(yBits);
+    }
+    if (const auto hit = morphResampleCache.constFind(hash);
+        hit != morphResampleCache.cend() && hit->first == path)
+        return hit->second;
+    const auto result = resampleMorphPathUncached(path, count, closed);
+    // Keep only the expansions worth caching, and evict oldest first against a point budget so a
+    // long level reload does not thrash the cache (clearing wholesale re-parsed every frame).
+    if (result.size() >= 128) {
+        morphResamplePoints += result.size() + path.size();
+        morphResampleCache.insert(hash, QPair<QVector<QPointF>, QVector<QPointF>>(path, result));
+        morphResampleOrder.push_back(hash);
+        while (morphResamplePoints > kMaxMorphResamplePoints && !morphResampleOrder.empty()) {
+            const auto evict = morphResampleCache.take(morphResampleOrder.front());
+            morphResamplePoints -= evict.second.size() + evict.first.size();
+            morphResampleOrder.pop_front();
+        }
+    }
+    return result;
+}
+static QVector<QPointF> resampleMorphPathUncached(const QVector<QPointF> &path, int count, bool closed) {
     if (path.isEmpty() || count <= 0 || path.size() == count)
         return path;
     QVector<QPointF> result;

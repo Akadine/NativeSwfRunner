@@ -1,5 +1,12 @@
 NEXT STEP (actionable)
-  Cut the loaded-level refresh cost so rabbitkiller's per-frame `getTimer - oldtime` delta falls under its
+  Cache the level PARSE so re-instantiation stops re-parsing: rabbitkiller's per-frame cost is now dominated
+  by parsing `maske.swf` again on every host frame (`gdb` sample stacks in debug-tmp/stacks2.txt put 6/14 samples
+  in `resampleMorphPathUncached` inside `Movie::parseTags` under `Session::loadAvm1Level`; `--benchmark rabbitkiller
+  .swf 200` reports `advance_ms=9191.64 render_ms=1825.85` with the morph memo landed). Keep a per-path parsed
+  `Movie` beside the `Avm1LoadedLevel` slot and give the fresh level Session that parsed definition set instead of
+  calling `Session::open`'s `Movie::load` (`src/session.cpp:104`); the morph memo (src/movie_shape.cpp:333-) already
+  proves the pure-function caching route at 10 pct, the parse cache should reach `advance_ms` near the reference's
+  ~1.1 s/90 ticks.
   20 ms limiter threshold (docs/swf-spec-19.txt:2422-2428 defines GetTime as milliseconds since Player
   start, and the branch is the game's own comparison - there is no documented per-frame budget, so NSR
   must genuinely process a frame in time). Precompute per-(sprite,frame) placement iteration and the
