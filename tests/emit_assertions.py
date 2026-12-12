@@ -394,6 +394,16 @@ EXPECT = {
     # stopped stage's `_root.frameEntries` 0 against 2 (debug-tmp/duel-rk-regetnsr1.txt), which is
     # rabbitkiller's `_level2.currentFrame` 1 against 5 with `_level2.frameEntries` 89-91 against 4-8.
     'host-regeturl-level-playing-demo.swf': [
+        (1, [
+            ('=', 'avm1.clip._root.currentFrame', 1),
+            ('=', 'avm1.clip._root.frameEntries', 2),
+            ('=', 'avm1.clip._root.playing', 0),
+            ('=', 'avm1.clip._level3.currentFrame', 1),
+            ('=', 'avm1.clip._level3.frameEntries', 1),
+            ('=', 'avm1.clip._level3.playing', 1),
+            ('=', 'avm1.clip._level3.width', 40),
+            ('=', 'avm1.clip._level3.height', 40),
+        ]),
         (4, [
             ('=', 'avm1.clip._root.currentFrame', 1),
             ('=', 'avm1.clip._root.frameEntries', 2),

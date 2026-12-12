@@ -4989,8 +4989,21 @@ reget_host_root = (tag(9, bytes([17, 41, 63])) + tag(32, square(250, 30, 30)) +
 # counter with `advanceFrames(credit)` (src/session_playhead.cpp:933), which rabbitkiller shows as
 # `_level2.frameEntries` 88-90 against the reference's 4-8 (`debug-tmp/duel-lvlstop.probe.txt`). The
 # level here has three real frames and no Stop, so the clock also keeps walking.
+# Each level frame carries its own square at a different x extent, so the level clip's content
+# bounds (`avm1.clip._level3.width`/`height`) move with the frame: the reference re-presents the
+# destination frame on every host re-navigation, so the bounds keep answering the frame's own box
+# rather than an empty clip. NSR answering 0 is rabbitkiller's `_level2.width`/`height` 0 against
+# 559.1/122.75 (debug-tmp/duel-rk-lvlhost.txt).
 walk_playing_level_root = (tag(9, bytes([200, 20, 20])) +
-                           tag(32, square(30, 120, 120, shape_id=3)) + tag(1) + tag(1) + tag(1))
+                           tag(32, square(red=220, shape_id=95)) +
+                           tag(26, bytes([6]) + u16(1) + u16(95) + matrix(12000, 12000)) +
+                           tag(1) +
+                           tag(32, square(red=20, shape_id=96)) +
+                           tag(26, bytes([6]) + u16(2) + u16(96) + matrix(20000, 4000)) +
+                           tag(1) +
+                           tag(32, square(red=90, shape_id=97)) +
+                           tag(26, bytes([6]) + u16(3) + u16(97) + matrix(28000, 2000)) +
+                           tag(1) + tag(1))
 reget_level_load = (avm1_long_action(0x83, b'level-nav-continues-playing.swf\0_level3\0') +
                     avm1_long_action(0x8b, b'_level3\0') + avm1_long_action(0x81, u16(0)) +
                     bytes([0x06, 0]))
