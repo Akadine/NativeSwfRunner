@@ -2703,4 +2703,26 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   verified by `python3 tests/fixture_tests.py --runner both --fixture host-extra-stop-after-nav-demo.swf` going 3 -> 2 failures with
   `_level3.playing` and `_level3.frameEntries` green, `menu-loop-level-reload-demo.swf` unchanged at 2 failures, `runtime-tests 2173
   assertions exit 0`, and the suite holding at 15 failures with no new red; only then re-measure the level's entry count.
+  (3) THE LEVEL'S CURRENT FRAME BLOCK MUST RE-RUN ON EVERY HOST VISIT THAT NAVIGATED IT, without moving the playhead.
+  Captured at `first_div=0` now: `debug-tmp/stopscope.probe` (`trace = opcodes on`, 4 ticks dt=0.04, dumps t1..t4, game
+  `tests/fixtures/host-extra-stop-after-nav-demo.swf`) - the reference emits TWELVE lines NSR never emits
+  (`nsr-s1-t1.normalized.log` 12 lines vs `ruffle-s1-t1.normalized.log` 28, diff in debug-tmp/duel-stopscope.txt): the level's
+  own frame-1 action group `0x8a WaitForFrame(3)` `0x96 Push _level0/:level3` `0x96 Push 1` `0x1d Less` `0x00`, once per host visit
+  (`tests/make_fixtures.py:5038-5042` `nav_level_preload`, `maske.swf`'s preloader per debug-tmp/maske-walk.txt). Values at t4:
+  reference `_level3.currentFrame` 1, `frameEntries` 4, `playing` 1, `childCount` 0; NSR 1, 2, 0, 1 (`nsr-s1-state.t4.json` vs
+  `ruffle-s1-state.t4.json`); the reference's Stop line is `offset=52 opcode=0x07 target=_level3` INSIDE the same host block that
+  navigated the level, yet its `playing` is still 1. Four rules measured and REVERTED against this gate, all kept it at 3 failures
+  or regressed a keeper: `firstNavigationConsumedCredit` (consume the navigation credit once, src/session.h+session_playhead.cpp:913,
+  neutral, debug-tmp/sweep-navonce-stop.txt); re-arming a loaded level from an authored `Play` in `case 0x06` (src/session_avm1_actions.cpp:1645,
+  neutral, debug-tmp/sweep-playarm-stop.txt); `navigatedThisVisit -> refreshBoundTimeline(tick, true)` on the `credit == 0` path (src/session_playhead.cpp:913,
+  NO effect on this gate AND a new red `menu-loop-level-reload-demo` `_level3.playing got 0 expected 1`, debug-tmp/sweep-rerun-menu.txt). The
+  entry count is NOT what is missing: the reference's 4 entries ARE one per host visit, so NSR must run the level's frame block AND credit
+  the visit when the host navigated it, while its clock stays at the goto target; the credit walk's `credit == 0 -> continue` (with the
+  parked-level guard at src/session_playhead.cpp:919 setting `lastHostSequence = simulationFrameSequence`, which then forces credit 0
+  forever after a park) is the mechanism to restructure - keep `lastHostSequence` untouched by the park guard and let a navigated visit
+  advance by exactly one while the goto keeps parking the clock, verified by `host-extra-stop-after-nav-demo` 3 -> 2 failures (`_level3
+  .frameEntries` 4, `_level3.playing` 1 green), `menu-loop-level-reload-demo.swf` 2 failures (`_level3.frameEntries` 8), `host-walk-order-level-stop-demo.swf`
+  1 failure (`_level3.frameEntries` 1), `host-regeturl-level-demo.swf` `_level3.frameEntries` 1, `runtime-tests 2173 assertions exit 0` and the suite
+  at or under 15 failures with no new red; only then re-run `debug-tmp/rkanim.probe` for the mask level (expect `_level2.frameEntries` 8,
+  `currentFrame` 5, `childCount` 15, `width` 581.55, `height` 139.25, `first_div` past 48).
 .
