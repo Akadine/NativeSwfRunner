@@ -2554,7 +2554,25 @@ the root's Stop.
   to the later records. Keep it narrow: `executeActionRecords` is shared by timeline, button and clip actions, so the skip
   must apply to the current block and target clip only, and the decoder cases around `tests/make_fixtures.py:1150/1160/1194/4827`
   keep their malformed-input expectations.
-  Delayed-content nav gate landed (`09bb865 test(fixtures): give the nav level rabbitkiller delayed-content shape`): `level-nav-continues.swf`
+  Emulated AVM1 clock landed (`f4f2d1b fix(core): AVM1 GetTime reads the emulated player clock, not the wall clock`):
+  `Session::avm1ElapsedMilliseconds()` (`src/session.cpp:46`) now derives from processed host player frames
+  (`simulationFrameSequence`, `src/session_playhead.cpp:661`) at sixty host-frame budgets per second, and AVM1
+  `GetTime` additionally mirrors the reference's portable busy-loop fake time (`../RuffleTrace core/src/avm1/activation.rs:1250-1257`
+  `times_get_time_called >= 20 && %5 == 0 -> time_offset += 1`) through `Session::avm1ReadClockMilliseconds()` used by
+  `case VmOpcode::ReadClock` (`src/session_avm1_actions.cpp:1416`). Verified: sweep unchanged `38 fixtures x 2 engines, 14 failures`,
+  red set byte-identical to baseline (`diff -u debug-tmp/reds-c.txt debug-tmp/reds-f.txt` prints nothing), `runtime-tests` and `ctest`
+  green, and the seeded duel moved from `first_div=35` to **`first_div=48`** (`raw_nsr=3448`, `debug-tmp/duel-rk-emuemclock.txt`): the
+  limiter's `If 0x9d` now takes the same leg as the reference, so NSR no longer emits the `_root.schild` fall-through at offsets 31/40/46.
+  The next divergence is now readable (`debug-tmp/duel-audit/rabbitkiller/nsr-emuemclock-t1.normalized.log` vs the reference's file of the
+  same tag, indices 48-55): both agree through the level preloader group, then the REFERENCE re-emits each loaded level's FRAME-1 group
+  (`offset=0 0x8a WaitForFrame` + `offset=6 0x96 Push` + `offset=26 0x96` + `offset=32 0x1d Set`) for `_level3` and `_level2` every host
+  frame, while NSR emits only the frame-2 self-loop pair (`offset=0 0x81 GotoFrame` + `offset=5 0x06 Play`) - i.e. NSR walked the level's
+  playhead to frame 2 and loops that block, while the reference keeps the playhead at frame 1 (`avm1.clip._level3.currentFrame` 1, `_level2` 4-8
+  entries) and re-enters frame 1's preloader. NEXT RUNG: make a loaded level re-enter its FRAME-1 block through `avm1LevelsReenterNext`
+  (`src/session_playhead.cpp:815-835`) instead of advancing past a frame whose DoAction ends in an unsatisfied-by-playhead `WaitForFrame`,
+  keeping `level-empty-first-frame-demo`'s 17/2 pins and `menu-loop-level-reload-demo`'s 8 (the fresh-instance rule was measured to regress,
+  sweep 14 -> 17, reverted).
+    Delayed-content nav gate landed (`09bb865 test(fixtures): give the nav level rabbitkiller delayed-content shape`): `level-nav-continues.swf`
   (the helper inside `host-extra-stop-after-nav-demo.swf`, `tests/make_fixtures.py:5002`) is now rabbitkiller's shape -
   the preloader `0x8a` (frame 2, SkipCount 3, decoded by NSR itself as `satisfied offline WaitForFrame action for frame 2`,
   debug-tmp/duel-audit/rabbitkiller/nsr-waitframe.worker.log) plus its self-loop, then three more ShowFrames before the
