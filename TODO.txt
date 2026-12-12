@@ -1,4 +1,12 @@
 NEXT STEP (actionable)
+  RULED OUT (REGRESSED, reverted with `git restore src/session_playhead.cpp`, never committed): skipping the loaded level's credit when the LEVEL session
+  itself is paused with PauseReason::Game (`if (credit > 0 && it->session->paused && it->session->pauseReason == PauseReason::Game) { lastHostSequence = sim; credit = 0; }`
+  after the navigation `--credit;` at src/session_playhead.cpp). Suite went 13 -> 15 failures (new reds `level-empty-first-frame-demo.swf [nsr] avm1.clip._level2.frameEntries
+  got 20 expected 17` and `avm1.clip._level2.playing truthiness got 1 want False`, plus `host-walk-order-level-stop-demo.swf [nsr] avm1.clip._level3.frameEntries got 2 expected 1`,
+  debug-tmp/sweep-levelhalt.txt / reds-av.txt) and rabbitkiller stayed `nsr.l2e=90` with `first_div=48` (debug-tmp/duel-rk-levelhalt.txt): the mask level's own session never
+  reaches a Game pause in NSR, so the stopped-state signal lives on the level CLIP, not the level session. Restored baseline: 13 failures 0 CRASH,
+  runtime-tests 2173 exit 0 (debug-tmp/sweep-levelhalt-revert.txt, debug-tmp/rt-levelhalt-revert.txt, `diff reds-aj.txt reds-aw.txt` empty).
+  RULED OUT (neutral, REVERTED at 2058b3a
   RULED OUT (neutral, REVERTED at 2058b3a - no proven effect, kept out per the anti-slop rule): keying the credit walk's stopped-clip branch on the pass predicate
   `playing` key (src/session_playhead.cpp:953-956: `if (credit > 0 && it->session && !it->session->avm1ClipPlayingAtExecPass)` re-runs the pinned frame
   with advanceChildren=false, else `advanceFrames(credit)`). Measured NEUTRAL: build clean (debug-tmp/build-stoprule.txt), suite unchanged 13 failures
