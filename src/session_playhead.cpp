@@ -954,8 +954,7 @@ void Session::advance(double seconds) {
         // target, the reference's `avm1.clip._level3.currentFrame` 7 (`duel-c10.probe.txt`).
         if (it->levelObject && !it->session->paused)
             it->levelObject->set("currentFrame",
-                                double(std::min<uint64_t>(it->session->tick + 1,
-                                                      levelFrames > 0 ? levelFrames : 1)));
+                                double(it->session->tick % uint64_t(levelFrames > 0 ? levelFrames : 1) + 1));
         if (it->levelObject) {
             const auto loadedFrames = it->session->movie
                                           ? double(it->session->movie->timeline.frames.size())
