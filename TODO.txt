@@ -2773,5 +2773,28 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   src/session_playhead.cpp:920-935 for the level that was just loaded this `simulationFrameSequence`) and stamp
   `currentFrame` from that pass, expecting `host-regeturl-level-playing-demo.swf` `_level3.currentFrame` 1 and
   `_level3.width`/`height` 40 at the one-tick tuple; expect the suite's nsr-only reds to drop as that lands.
+  Two measured attempts on the level-content rule, both REVERTED (`git checkout -q HEAD -- src/session_playhead.cpp src/session.h src/session.cpp`):
+  (a) CREDIT WALK: `Avm1LoadedLevel::levelLoadedThisHostFrame` set at the load (src/session.cpp:1330) and consumed in the
+  credit walk (src/session_playhead.cpp:918-962), presenting the level with `refreshBoundTimeline(it->session->tick, false)`
+  when `credit == 0`. First variant ADVANCED the level (`advanceFrames(1)`) and overshot: `_level3.currentFrame` 2 vs 1,
+  `_level3.width` 440 vs 40, `_level3.frameEntries` 2 vs 1, `_level3.childCount` 2 vs 1 (9 failures, debug-tmp/sweep-advanceload.txt).
+  Display-only variant moved the gate 5 -> 4 reds and turned `avm1.clip._level3.currentFrame`, `_level3.frameEntries` and
+  `_level3.childCount` GREEN at the one-tick tuple (debug-tmp/sweep-levelpresent3.txt) but still answered `_level3.width` 0.
+  (b) PUBLISH RULE: the `avm1.clip._levelN.width`/`height` zero-fill in `Session::debugScalarState` (src/session.cpp:1762-1786)
+  gated on `reportedFrame < 2`; publishing the pair once the level reports frame 1 (children still attach at 2) with (a)
+  made the whole pair green (`host-regeturl-level-playing-demo.swf` 4 failures, only `avm1.clip._root.frameEntries` left,
+  debug-tmp/sweep-levelboundsrule2.txt) but REGRESSED two keepers by 4 new reds: `host-walk-order-level-stop-demo.swf`
+  `_level3.currentFrame got 1 expected 0` and `_level3.playing got 0 expected 1`, and `menu-loop-level-reload-demo.swf`
+  the same pair (suite 17 -> 18 failures, debug-tmp/sweep-bounds-full.txt, reds-n.txt vs reds-o.txt). Alone, (b) is NEUTRAL:
+  suite 17 failures, 0 CRASH, red SET identical to debug-tmp/reds-n.txt (debug-tmp/sweep-boundsonly.txt, reds-p.txt) because
+  without (a) the level still reports frame 0 at the loading host tick. Tree left at the last green state (nothing staged).
+  NEXT: keep (b) but make (a) fire only when the HOST frame that loaded the level ALSO navigated it AND the level's own
+  playhead was already at frame 0 with `playing` unset - the two regressed keepers (`menu-loop-level-reload-demo` pins
+  `_level3.currentFrame` 0 and `_level3.playing` 1, `host-walk-order-level-stop-demo` `_level3.currentFrame` 0) must stay
+  parked, so gate (a) on the fixture-level difference: `host-regeturl-level-playing-demo.swf` re-navigates with
+  `GotoFrame 0` + `Play` (0x81+0x06) while those two only re-GetURL, so require the explicit navigation record in the
+  same host block (`lastNavigationEntryHostSequence == simulationFrameSequence` AND the block issued 0x81/0x06), then
+  expect `host-regeturl-level-playing-demo.swf` 4 -> 2 reds with `_level3.width`/`height` 40, both keepers unchanged,
+  and the suite back to 17 at 0 CRASH.
   then re-measure the seeded routes (`rabbitkiller-clickshot.probe` for the dumps
   and shots, `clickshotq.txt` for `first_div`).
