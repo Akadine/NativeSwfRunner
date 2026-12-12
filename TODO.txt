@@ -2862,18 +2862,4 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   1 failure (`_level3.frameEntries` 1), `host-regeturl-level-demo.swf` `_level3.frameEntries` 1, `runtime-tests 2173 assertions exit 0` and the suite
   at or under 15 failures with no new red; only then re-run `debug-tmp/rkanim.probe` for the mask level (expect `_level2.frameEntries` 8,
   `currentFrame` 5, `childCount` 15, `width` 581.55, `height` 139.25, `first_div` past 48).
-  LANDED (next commit): the credit walk's stopped-clip branch now keys on the reference's own pass predicate `Session::avm1ClipPlayingAtExecPass`
-  instead of the live `playing` key (src/session_playhead.cpp:953-956, `if (credit > 0 && it->session && !it->session->avm1ClipPlayingAtExecPass)`
-  re-runs the pinned frame with advanceChildren=false, `else if (credit > 0) advanceFrames(credit)`). Measured NEUTRAL so far: suite unchanged 13 failures
-  0 CRASH (debug-tmp/sweep-stoprule.txt, reds-aj.txt vs reds-as.txt empty), runtime-tests 2173 exit 0 (debug-tmp/rt-stoprule.txt), build clean
-  (debug-tmp/build-stoprule.txt), and rabbitkiller still `nsr.l2e=90` (debug-tmp/duel-rk-stopperule.txt) because the stamp itself is still wrong: at
-  `after-start` NSR answers `avm1.clip._level2.clipPlayingAtExecPass` 1 and `avm1.clip._level3.clipPlayingAtExecPass` 1 while the REFERENCE answers 0.0
-  and 0.0 (same run, `l2g`/`l3g` polls added to rkshotdiag.probe). So the clip's playing flag is right at the pass in NSR's own view but the reference had
-  stopped the level before those post-click passes - i.e. rabbitkiller's HOST stops navigating the levels after the click, and NSR keeps entering them:
-  the diag walk lines still read `navigated=0 credit=1` for `_level2`/`_level3` on every visit (debug-tmp/duel-audit/diag5/nsr-d5.worker.log).
-  NEXT RUNG: stop the host from entering those level sessions after its own Stop (the `host-extra-stop-after-nav-demo` shape: a stage Stop later in the
-  same host block must stop the stage's visits, `../RuffleTrace core/src/display_object/movie_clip.rs:3375-3416` stop sets playing false), which makes the
-  stamped `avm1ClipPlayingAtExecPass` answer 0 like the reference; then the new credit rule gives entries 8 and the pinned-frame re-run attaches the level's
-  display list (`avm1.clip._level2.childCount` 15, `width` 533-557, `height` 137-141) and moves `first_div` past 48.
-  NEXT RUNG: make the loaded level run its own pinned frame's action block at the execution-list pass
 .
