@@ -2703,7 +2703,31 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   verified by `python3 tests/fixture_tests.py --runner both --fixture host-extra-stop-after-nav-demo.swf` going 3 -> 2 failures with
   `_level3.playing` and `_level3.frameEntries` green, `menu-loop-level-reload-demo.swf` unchanged at 2 failures, `runtime-tests 2173
   assertions exit 0`, and the suite holding at 15 failures with no new red; only then re-measure the level's entry count.
-  (3) THE LEVEL'S CURRENT FRAME BLOCK MUST RE-RUN ON EVERY HOST VISIT THAT NAVIGATED IT, without moving the playhead.
+  LANDED (commit 1561ec5): a host visit that recorded a resolved level navigation now RE-ARMS a parked level session
+  (`paused=false`, `pauseReason=Runner`) and refreshes THAT frame (`refreshBoundTimeline(tick, true)`) instead of advancing
+  the playhead, in the `credit == 0` path of the credit walk (src/session_playhead.cpp:913-931). This ran the level's
+  previously-missing opcode stream (the `0x8a WaitForFrame` preloader group plus its trailing `0x81 GotoFrame 0`/`0x06
+  Play` self-loop): the fixture trace moved 12 of 28 reference lines to 14 (debug-tmp/duel-rearm.txt), `host-extra-stop-
+  after-nav-demo.swf` 3 -> 2 failures with `_level3.playing` GREEN and `_level3.frameEntries` 3 of 4 (debug-tmp/sweep-rearm2-stop.txt);
+  suite 15 -> 14 failures, 0 CRASH, red SET lost `playing` only and gained none (debug-tmp/sweep-rearm-full.txt, reds-v.txt vs
+  reds-w.txt); `runtime-tests 2173 assertions exit 0` (debug-tmp/rt-rearm.txt). Ruled out the same session: advancing ONE
+  player frame in that visit credited the missing entry (3 -> 4) but regressed both parked keepers to `_level3.currentFrame
+  got 1 expected 0` (debug-tmp/sweep-rearm2-menu.txt, debug-tmp/sweep-rearm2-walk.txt), so the visit must run the block WITHOUT
+  moving the playhead - the entry for a navigated parked visit needs its own credit path, not `advanceFrames(1)`.
+  RABBITKILLER IS UNCHANGED by this (seeded `debug-tmp/rkanim.probe`, `debug-tmp/duel-rk-rearm.txt`): at d20 NSR still answers
+  `_level2.childCount` 0, `currentFrame` 4, `frameEntries` 90 against the reference's 15, 5, 8 (`first_div=48`); the mask level
+  was never PARKED (its entries track nominal frames), so this park rule does not apply there. The rabbitkiller gap is still:
+  (1) the level's 90 entries vs 8 = nominal-frame driven credit (`Session::advanceFrames` in the level session advances on
+  ELAPSED seconds not processed host player frames - instrument `it->session->tick` and `executedFrames` with NSR_TRACE_LEVEL_CREDIT
+  which now prints per visit, debug-tmp/duel-audit/diag/nsr-d2.worker.log); (2) its display list never attaches (childCount 0 vs 15,
+  width/height 0 vs 581.55/139.25); (3) the level's placed-clip NAMES differ (`_level2.Hadl_0#3` in NSR vs `_level2.HadL_1#16385` in
+  the reference, so every `_level2.<name>.*` key misses). Next: instrument (1) on rabbitkiller directly (the same diag already in
+  the walk) and make the level session advance by the host's PROCESSED player frames (`credit` bounded by the 20 ms limiter's
+  tick count, `player.rs:559-579` with `docs/swf-spec-19.txt:2422-2428`), expecting `_level2.frameEntries` 8 at d20 with `menu-loop-level-
+  reload-demo` 8, `host-regeturl-level-demo` 1, `host-extra-stop-after-nav-demo` 4, `runtime-tests` 2173 exit 0, suite <=14; then re-run
+  `rkanim.probe` for `childCount` 15, `width` 581.55, `height` 139.25 and `first_div` past 48.
+  (3) THE LEVEL'S CURRENT FRAME BLOCK MUST RE-RUN ON EVERY HOST VISIT THAT NAVIGATED IT
+, without moving the playhead.
   Captured at `first_div=0` now: `debug-tmp/stopscope.probe` (`trace = opcodes on`, 4 ticks dt=0.04, dumps t1..t4, game
   `tests/fixtures/host-extra-stop-after-nav-demo.swf`) - the reference emits TWELVE lines NSR never emits
   (`nsr-s1-t1.normalized.log` 12 lines vs `ruffle-s1-t1.normalized.log` 28, diff in debug-tmp/duel-stopscope.txt): the level's
