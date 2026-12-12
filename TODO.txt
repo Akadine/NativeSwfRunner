@@ -2703,6 +2703,27 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   verified by `python3 tests/fixture_tests.py --runner both --fixture host-extra-stop-after-nav-demo.swf` going 3 -> 2 failures with
   `_level3.playing` and `_level3.frameEntries` green, `menu-loop-level-reload-demo.swf` unchanged at 2 failures, `runtime-tests 2173
   assertions exit 0`, and the suite holding at 15 failures with no new red; only then re-measure the level's entry count.
+  CORRECTED BY CODEX (debug-tmp/codex-levelentries.round1.out, one background job): Ruffle's ActionWaitForFrame does NOT park the clip - it
+  checks the requested frame against the clip's LOADED frames and skips the following action records only when that frame is not loaded
+  (`../RuffleTrace core/src/avm1/activation.rs:2376-2398`); `ActionStop` stops the target clip (`:2131-2141`), `ActionPlay` re-arms
+  (`:1873-1884`), and `ActionGotoFrame` uses Stop while `GotoFrame2` takes its set_playing bit (`:1480-1496`, `:1499-1515`). So the
+  park-on-unmet 0x8a case landed earlier was WRONG and is replaced by the skip-semantics case (src/session_avm1_actions.cpp:3011).
+  The entry gate is the level clip's OWN playing flag at its turn in the host's execution list, snapshotted BEFORE the host's navigation
+  mutates it, because that list is prepend-on-instantiation (`../RuffleTrace core/src/avm1/runtime.rs:540-549`): `avm1_frame_entries`
+  increments only `if self.playing()` (`movie_clip.rs:453-470`). Codex also warns an unsatisfied WaitForFrame CANNOT by itself prove
+  pinned entries in a fixture: the fixture must author a real Stop plus a later host Play re-arm.
+  MEASURED WITH THE WIDER WALK TRACE (`NSR_TRACE_LEVEL_CREDIT` now also prints level/clipPlaying/clock/tick, debug-tmp/duel-audit/diag4
+  nsr-d4.worker.log): every rabbitkiller level visit is `executed=1 credit=1 paused=0 navigated=0 clipPlaying=1 clock` advancing - so the
+  STOPPED-clip branch never fires and the 90 entries come from `advanceFrames(credit)` with `credit=1` per visit, while the reference pins
+  the level clock at 5 and credits 8. The reason is that rabbitkiller re-navigates with `GotoFrame` (0x81) + `Play` (0x06) on the LEVEL
+  target, which never marks `lastNavigationEntryHostSequence`: only the load-queued level entry does (src/session_avm1_actions.cpp:71
+  `if (levelEntryFromLoad) loaded->lastNavigationEntryHostSequence = ...`) and the Stop sites (:1695, :2114).
+  NEXT RUNG: record the navigation for a loaded-level `case 0x81`/`case 0x06` target (`isLoadedLevelTarget(currentAvm1Target())` already
+  exists at the VM site, src/session_avm1_actions.cpp:2843 region) so those visits take the credit-0 re-run of the pinned frame instead of
+  `advanceFrames(credit)`; verify the diag flips to `navigated=1 clipPlaying=1 clock=5 tick=5` with `_level2.frameEntries` 8 (and the clock
+  rule keeps `menu-loop-level-reload-demo` 8, `host-regeturl-level-demo` 1, `host-extra-stop-after-nav-demo` 4), then the display attach
+  (`childCount` 15, `width` 578.05, `height` 137.25, debug-tmp/duel-audit/rabbitkiller/ruffle-waitskip-state.after-start.json).
+  LANDED (next commit): in the credit walk a level whose OWN clip is stopped
   LANDED (next commit): in the credit walk a level whose OWN clip is stopped (`levelObject playing` 0, from its authored
   Stop 0x07 or an unmet WaitForFrame 0x8a) RE-RUNS its current frame instead of taking `advanceFrames(credit)`
   (src/session_playhead.cpp:920-931, the single dispatch now: `if (credit > 0 && stopped) refreshBoundTimeline(tick, true)`,

@@ -3008,35 +3008,28 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             avm1DraggedObject.reset();
             dragConstrained = false;
             break;
-        case 0x8a: { // waitForFrame: hold the clip until its playhead reaches the frame
-            // SWF spec 19 `TagList.WaitForFrame` takes a one-byte frame and waits for the PLAYING clip's
-            // own playhead to reach it; Ruffle resolves it the same way (`../RuffleTrace core/src/avm1/
-            // tags.rs:2826-2848` then `activation.rs:1838-1852`, which on failure calls `goto_and_stop()`
-            // on the executing clip). rabbitkiller's `maske.swf` level root frame 1 IS this opcode (`0x8a
-            // 0x03` with frame 3, debug-tmp/maske-walk.txt tag #00003), and `tests/fixtures/level-nav-
-            // continues-playing.swf` is the small gate for it: without a `case 0x8a` the switch fell to
-            // `default: reportUnsupportedAction(); return false`, so the level's frame-1 action group never
-            // debug-tmp/duel-rearm.txt) was missing while the credit walk still advanced the level 90 frames
-            // (`avm1.clip._level2.frameEntries` 90 against the reference's 8).
+        case 0x8a: { // waitForFrame: skip the following action records only if the frame is not loaded
+            // SWF spec 19 `DoAction.WaitForFrame`: Ruffle checks the requested frame against the CLIP's
+            // loaded frames (`../RuffleTrace core/src/avm1/activation.rs:2376-2398`) and, when the frame
+            // is not loaded, skips the argCount following action records and keeps going; an unsatisfied
+            // wait does NOT stop the clip and does not credit or pin the playhead by itself. rabbitkiller's
+            // `maske.swf` frame 1 (`0x8a 0x03`, debug-tmp/maske-walk.txt) and `tests/fixtures/level-nav-
+            // continues-playing.swf` both have the frame loaded by the time the block runs, so the group
+            // executes and its trailing `0x81 GotoFrame 0`/`0x06 Play` re-pins the clock - the reference
+            // emits exactly that group every visit (debug-tmp/duel-audit/rabbitkiller/ruffle-noentry-t1
+            // .normalized.log lines 44-62), which an earlier park-on-unmet version suppressed.
             if (payload.isEmpty())
                 return false;
-            double want = double(uint8_t(payload[0]));
-            double current = 1.;
-            if (avm1CurrentActionIsRoot)
-                current = double(tick + 1);
-            else if (avm1ExecutionTarget)
-                current = std::max(1., avmNumber(avm1ExecutionTarget->get("currentFrame")));
-            if (current < want) {
-                // Unmet: park the CLIP's playhead only - the reference keeps executing the rest of the
-                // frame's action group after the wait (it emits `0x96`/`0x96`/`0x1d`/`0x00` then the
-                // trailing `0x81 GotoFrame 0` + `0x06 Play` self-loop, which re-arms the clip for the
-                // next visit), so this is a playhead stop rather than an action-block abort (`avm1.clip._level2
-                // .width` 0 at the parked frame is what the fixture pins, `../RuffleTrace core/src/avm1/activation.rs
-                // do_wait_for_frame` goto_and_stop path).
-                paused = true;
-                pauseReason = PauseReason::Game;
-                if (avm1Root)
-                    avm1Root->set("playing", false);
+            const auto want = uint16_t(uint8_t(payload[0]));
+            const auto loadedFrames = movie ? movie->timeline.frames.size() : size_t(0);
+            if (want + 1 > loadedFrames) {
+                // Frame not loaded yet: skip the action records this wait covers, then continue.
+                const auto skip = payload.size() > 1 ? uint16_t(uint8_t(payload[1])) : uint16_t(0);
+                for (uint16_t item = 0; item < skip; ++item) {
+                    if (index + 1 >= records.size())
+                        break;
+                    ++index;
+                }
             }
             break;
         }

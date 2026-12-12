@@ -111,7 +111,7 @@ Run it from the repository root:
 
 ```bash
 python3 debug-tmp/PythonTools/probe_runner.py \
-  --file debug-tmp/duel-audit/rabbitkiller/rabbitkiller-clickshot.probe \
+  --file debug-tmp/duel-audit/rabbitkiller/rkshotdiag.probe \
   --runner both \
   --game 'SWF GAMES/RabbitKiller/rabbitkiller.swf' \
   --dir debug-tmp/duel-audit/rabbitkiller \

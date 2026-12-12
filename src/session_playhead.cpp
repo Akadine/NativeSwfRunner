@@ -919,18 +919,25 @@ void Session::advance(double seconds) {
                 " credit=" + std::to_string(credit) +
                 " paused=" + std::to_string(it->session->paused) +
                 " navigated=" + std::to_string(navigatedThisVisit) +
+                " level=" + std::to_string(it->levelObject ? 1 : 0) +
+                " clipPlaying=" + std::to_string(it->levelObject ? avmNumber(it->levelObject->get("playing")) : -1.) +
+                " target=" + (it->levelObject ? avmString(it->levelObject->get(QStringLiteral("__timelineTargetPath"))).toStdString() : std::string("-")) +
+                " clock=" + std::to_string(it->session->avm1Clock) +
                 " tick=" + std::to_string(it->session->tick));
         it->lastHostSequence = simulationFrameSequence;
         // A level clip STOPPED by its own authored Stop (0x07) or unmet WaitForFrame (0x8a) re-runs its
-        // CURRENT frame instead of advancing: rabbitkiller's mask level answers `avm1.clip._level2.frameEntries
-        //` 8 and `avm1.clip._level2.currentFrame` 5 with `playing` 0 while NSR drove 88-90 nominal entries
-        // and clock 1 (debug-tmp/duel-audit/rabbitkiller/ruffle-scan-t1.normalized.log repeats the level's
-        // `0x8a`,`0x96`,`0x96`,`0x1d` frame-1 block every visit against NSR's single emission then only the
-        // host `0x81`/`0x06` pair). The clip's frame tags and entry counter run only under its own playing
-        // flag (`../RuffleTrace core/src/display_object/movie_clip.rs:454-472`), so a stopped clip cannot
-        // walk forward; the host's GotoFrame/Play re-runs the frame it pinned.
+        // CURRENT frame WITHOUT crediting a player-frame entry: rabbitkiller's mask level answers
+        // `avm1.clip._level2.frameEntries` 8 across 110 host visits while NSR drove 90 - one entry per
+        // visit (debug-tmp/duel-rk-stopclip.txt, walk lines in debug-tmp/duel-audit/diag3/nsr-diag.worker.log
+        // show `sim=8 prev=7 executed=1 credit=1 paused=0 navigated=0` each visit). The clip's frame tags
+        // and its entry counter run only under its OWN playing flag (`../RuffleTrace core/src/display_object/
+        // movie_clip.rs:454-472` guards `avm1_frame_entries` with `if self.playing()`), and a stopped clip
+        // whose clock the host re-pinned is a re-ask of the SAME frame, which the reference does not count
+        // as a new player frame. Passing advanceChildren=false is what skips the entry collection:
+        // `src/session_timeline.cpp:359-360` only collects `regularFrameEntries` when `advanceChildren` is
+        // set, so the frame's action block still runs (executeFrameScripts) and its opcodes still emit.
         if (credit > 0 && it->levelObject && !avmTruthy(it->levelObject->get("playing")))
-            it->session->refreshBoundTimeline(it->session->tick, true);
+            it->session->refreshBoundTimeline(it->session->tick, true, {}, false);
         else if (credit > 0)
             it->session->advanceFrames(credit);
 
