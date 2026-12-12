@@ -911,6 +911,15 @@ void Session::advance(double seconds) {
             !(it->session->paused && it->session->pauseReason == PauseReason::Game))
             --credit;
 
+        if (qEnvironmentVariableIsSet("NSR_TRACE_LEVEL_CREDIT"))
+            Logger::global().scoped("avm1.level").debug(
+                "credit visit sim=" + std::to_string(simulationFrameSequence) +
+                " prev=" + std::to_string(it->lastHostSequence) +
+                " executed=" + std::to_string(executedFrames) +
+                " credit=" + std::to_string(credit) +
+                " paused=" + std::to_string(it->session->paused) +
+                " navigated=" + std::to_string(navigatedThisVisit) +
+                " tick=" + std::to_string(it->session->tick));
         it->lastHostSequence = simulationFrameSequence;
         if (credit == 0) {
             // A host visit that NAVIGATED a parked level RE-ARMS it and re-runs its CURRENT frame block
