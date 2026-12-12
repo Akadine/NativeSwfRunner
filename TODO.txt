@@ -38,6 +38,19 @@ NEXT STEP (actionable)
   so the expensive second refresh on those frames is a loaded-level session's own refresh, not the host's).
 
 VERIFIED FOUNDATION (summarized change history)
+  Level credit rules landed (commits fe0d4d0, 39ad75e): the worker's PRIMING player frame credits the stage - `Session::runFrameScript`
+  credits when `avm1FrameEntries == 0` for a genuine `playerFrameEntry` visit (src/session.cpp:4466-4483), matching ../RuffleTrace
+  core/examples/avm1_debug_worker.rs:501-514 plus core/src/display_object/movie_clip.rs:454-472; and a loaded level credits at most
+  ONE entry per host player frame (`avm1LevelEntryCreditedThisHost`/`avm1LevelEntryHostSequence`), which greened
+  `host-regeturl-level-demo.swf` `avm1.clip._level3.frameEntries` - suite 14 -> 13 failures, 0 CRASH, red SET lost that line only
+  (debug-tmp/sweep-levelentryhost-full.txt, reds-l.txt vs reds-m.txt). Ruled out the same session: dropping the level's LOAD credit
+  regressed `menu-loop-level-reload-demo.swf` to 3 failures with a new `avm1.clip._root.frameEntries got 10 expected 9` red
+  (debug-tmp/sweep-noloadcredit-menu.txt), and deferring the stage's NextFrame::Same stop broke the runtime keeper `AVM1 ancestor
+  seek re-entered the stopped child's pre-seek frame and replayed its Stop` (runtime-tests exit 1, 889 assertions, debug-tmp/rt-deferstop.txt).
+  Fixture rung landed (d967357, 7442728): `host-regeturl-level-playing-demo.swf` level frames define AND place their own shapes
+  (matching DefineShape/PlaceObject2 character IDs 95-97) so the reference answers `avm1.clip._level3.width`/`height` 40 at the
+  FIRST host tick, 440 at the second, 840/540 at the third (debug-tmp/duel-rk-levelbounds4.txt); the gate answers 5 failures with
+  EVERY red on the [nsr] side only (debug-tmp/sweep-levelids4.txt), standing in for rabbitkiller's `_level2.width` 0 against 559.1/122.75.
   Playfield NOT fixed. Loaded-level clock rules landed and pinned (commits be9b28c, d1734e5, 03b00c0,
   958e705 and the new one): whole un-run host-frame credit (Session::advanceFrames plus a per-level
   lastHostSequence), park at the level's own AVM1 Stop with the display list rebuilt at the parked
@@ -2656,145 +2669,15 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   must CARRY CONTENT (the reference's `_level2` answers a non-empty script bounds at frame 4-5 while NSR answers 0) and
   that the stopped stage still accrues 2 `_root.frameEntries` (`avm1.clip._root.frameEntries got 0 expected 2` on both
   `host-regeturl-level-demo.swf` and the new gate). Next: pin the stage-entry count first - it is the smaller rule -
-  Ruled out (reverted the same session, `git checkout -q HEAD -- src/session.cpp`, rebuild clean, gates back to their
-  baseline reds): swapping the stage's 'single-frame header stops the stage' rule from the DECODED count
-  (`movie->timeline.frames.size() <= 1`) to the declared header (`movie->swf.frames <= 1`). It moved
-  `host-regeturl-level-demo.swf` from 2 failures to 5 - `avm1.clip._root.frameEntries got 6 expected 2`,
-  `avm1.clip._root.playing got 1 expected 0`, `_level3.currentFrame got 0 expected 1`, `_level3.frameEntries
-  got 24 expected 1`, `_level3.playing got 1 expected 0` (debug-tmp/sweep-headerframes.txt) - because the
-  reference DOES stop the stage, via the level's own Stop, just LATER than NSR does. The measured shape
-  (debug-tmp/duel-audit/entryguard/nsr-o1.worker.log with NSR_TRACE_TIMELINE/AVM1_TIMELINE_SCRIPTS) is
-  `root clock frame=0 decodedTotal=1 headerTotal=5 rootTick=0 playing=0` followed by
-  `entry guard: playerFrameEntry=1 forced=0 paused=0 pauseReason=none playing=0.000000 entries=0`: NSR's
-  stage is already stopped at the FIRST player-frame visit because the level's frame-1 block (whose Stop
-  the reference attributes to that level, `../RuffleTrace core/src/avm1/activation.rs:2131-2142 action_stop`
-  with `target_clip` defaulting to the pool's base clip) ran DURING the host frame that loaded it, while
-  the reference's clip execution list is rebuilt after the load so the new level enters on the NEXT player
-  frame, crediting the stage twice first (`avm1.clip._root.frameEntries` 2, then `playing` 0).
-  NEXT RULE TO TRY: on the host frame that loads a level, load and credit it (`creditLoadedLevelEntry`
-  already does the counter alone) but do not run its frame-1 action block until the next player frame -
-  expect `host-regeturl-level-demo.swf` `avm1.clip._level3.frameEntries` 1, `avm1.clip._root.frameEntries`
-  2 with `_root.playing` 0, and the sibling gate's `_root.frameEntries` 2; then rabbitkiller `_level2.frameEntries`
-  4-8 and `_level2.currentFrame` 5 (debug-tmp/duel-rk-seek.txt baselines are 91 and 4).
-  Reference semantics PINNED for `host-regeturl-level-demo.swf` (../RuffleTrace, read for semantics only): the
-  two `avm1.clip._root.frameEntries` credits are TWO player-frame passes - the worker's priming pass
-  before READY (core/examples/avm1_debug_worker.rs:501-514 -> core/src/player.rs:559-579 tick -> :1999-2025
-  run_frame -> core/src/avm1/runtime.rs:501-527 clip list) and the first probe tick; each pass credits the
-  stage inside `if self.playing()` BEFORE its timeline tags run (core/src/display_object/movie_clip.rs:454-472,
-  counter on the clip's owned data at :210-212). `GotoFrame` does NOT re-enter the stage (activation.rs:1480-1490
-  targets the clip the host's SetTarget selected, activation.rs:2057-2059/:3155-3182). The level's Stop (0x07)
-  stops ONLY `_level3` (activation.rs:2131-2141 stops the frame-action activation's base clip); the stage stops
-  because its DECODED timeline has one frame while the header declares five - `determine_next_frame` answers
-  NextFrame::Same (movie_clip.rs:1364-1381) and `run_frame_internal` stops that clip (movie_clip.rs:1393-1407),
-  AFTER the pass already credited. So NSR must also credit its startup pass (the `runFrameScript(0, true)` at
-  src/session.cpp:941) as one player-frame entry, like the reference worker's prime.
-  Measured and REVERTED (`git checkout -q HEAD -- src/session.h src/session.cpp`): deferring that NextFrame::Same
-  stop to the end of the entry visit with a new `avm1NextFrameSameStopPending` flag (set in the root-clock refresh
-  at src/session.cpp ~4040, applied after the credit in Session::runFrameScript at ~4469, then narrowed to the
-  stage with `!avm1ParentSession`) fixed both stage reds - `avm1.clip._root.frameEntries` 0 -> 2 on
-  `host-regeturl-level-demo.swf` and the same key on `host-regeturl-level-playing-demo.swf` - but broke the
-  runtime keeper `AVM1 ancestor seek re-entered the stopped child's pre-seek frame and replayed its Stop`
-  (`./build-container/runtime-tests tests/fixtures` exit 1, 889 assertions, debug-tmp/rt-deferstop.txt and
-  debug-tmp/rt-deferstop2.txt) and over-counted the level (`_level3.frameEntries` 4 -> 8 against 1, and 4 -> 5
-  against the pinned 4, debug-tmp/sweep-deferstop.txt / debug-tmp/sweep-deferstop3.txt / debug-tmp/sweep-deferstop4.txt).
-  After the revert the baseline is green again: `runtime-tests 2173 assertions passed` exit 0 (debug-tmp/rt-revert-defer.txt)
-  and `host-regeturl-level-demo.swf 1 fixtures x 2 engines, 2 failures` - `avm1.clip._root.frameEntries got 0 expected 2`,
-  `avm1.clip._level3.frameEntries got 4 expected 1` (debug-tmp/sweep-revert-defer.txt).
-  NEXT (not the stop order): credit NSR's startup pass as a player-frame entry at src/session.cpp:941 WITHOUT moving
-  the stop, and stop crediting the loaded level every host frame (`creditLoadedLevelEntry` fires on each visit while
-  the reference enters the freshly loaded level once: activation.rs:1284-1310 schedules the load and runtime.rs:512
-  had already passed the new clip in that pass) - expect `_root.frameEntries` 2 with `_root.playing` 0 and `_level3.frameEntries` 1.
-  Verified LANDED `fe0d4d0 fix(core): credit the priming player frame and skip the credit on an in-place level reload`:
-  `Session::runFrameScript` (src/session.cpp:4466-4471) now also credits when `avm1FrameEntries == 0` for a genuine
-  `playerFrameEntry` visit (the reference worker primes one player frame before READY, avm1_debug_worker.rs:501-514,
-  and that pass credits inside the playing guard before its frame tags run, movie_clip.rs:454-472), and `Session::loadAvm1Level`
-  records `avm1LevelReloadSkipCredit` when `_levelN` was already occupied so the re-load does not credit (activation.rs:1284-1310
-  schedules the load and runtime.rs:512 had already passed the new clip). Measured: the three `avm1.clip._root.frameEntries`
-  reds move `got 0` -> `got 1` against the pinned 2 on `avm1-root-string-store-sw4-demo`, `shape-new-styles-table-demo`,
-  `host-regeturl-level-demo` and `host-regeturl-level-playing-demo` (closer, still red), NO new red, suite still
-  `39 fixtures x 2 engines, 14 failures`, `0` CRASH (debug-tmp/sweep-prime-full.txt, reds-j.txt vs reds-k.txt), and
-  `runtime-tests 2173 assertions passed` exit 0 (debug-tmp/rt-... same count as the reverted baseline). rabbitkiller is
-  UNCHANGED by this rule: `_level2.currentFrame` 4, `_level2.frameEntries` 91, `_level2.width`/`height` 0 vs the reference's
-  5, 8, 559.1/122.75 (debug-tmp/duel-rk-prime.txt), because the level family is what still diverges: `_level3.frameEntries`
-  4 vs 1 and rabbitkiller 91 vs 8. Next rule: stop crediting a loaded level once per HOST visit - the level session's own
-  per-credit accounting at src/session_playhead.cpp:933 (`it->session->advanceFrames(credit)`) plus `creditLoadedLevelEntry`
-  climbs with the host's credits, while the reference enters the level once per host player frame through the clip execution
-  list (runtime.rs:501-527) and accrues only inside `if self.playing()` (movie_clip.rs:465-470) - expect `host-regeturl-level-demo.swf`
-  `avm1.clip._level3.frameEntries` 1, `menu-loop-level-reload-demo` 8, `host-walk-order-level-stop-demo` 1 and rabbitkiller 4-8.
-  Keeper CHECK menu-loop-level-reload-demo.swf (8 host ticks, tests/emit_assertions.py): pinned `avm1.clip._root.frameEntries` 9,
-  `avm1.clip._root.currentFrame` 3, `avm1.clip._level3.frameEntries` 8, `avm1.clip._level3.currentFrame` 0,
-  `avm1.clip._level3.playing` 1, `avm1.clip._level3.childCount` 0. Its reds are byte-identical before and after
-  the landed credit rule (`got 9 expected 8` and `got 1 expected 0`, debug-tmp/reds-j.txt vs debug-tmp/reds-k.txt),
-  so the priming credit neither fixed nor broke it.
-  Measured and REVERTED (`git checkout -q HEAD -- src/session.cpp src/session.h`): dropping the load credit entirely
-  (emptying `if (avm1ParentSession)` at src/session.cpp:941) REGRESSED the keeper - menu-loop 2 -> 3 failures with a
-  NEW red `avm1.clip._root.frameEntries got 10 expected 9` and `avm1.clip._level3.frameEntries got 10 expected 8`
-  (debug-tmp/sweep-noloadcredit-menu.txt) - and `host-regeturl-level-demo.swf` `_level3.frameEntries` 4 -> 8 against
-  1 (debug-tmp/sweep-noloadcredit-reget.txt). After the revert the baseline is back: menu-loop gate 2 failures
-  (debug-tmp/sweep-restore-menu.txt), suite `39 fixtures x 2 engines, 14 failures` `0` CRASH with the red SET identical
-  to debug-tmp/reds-k.txt (diff against debug-tmp/reds-l.txt printed nothing).
-  NEXT RULE (the two keepers together state it): a loaded level accrues ONE frame entry per HOST player frame while
-  its own clip `playing` flag holds - menu-loop answers 8 over eight host ticks with `_level3.playing` 1, host-regeturl
-  answers 1 because its level stops at its own Stop, and rabbitkiller 4-8; NSR instead credits per level-SESSION credit
-  (`it->session->advanceFrames(credit)` at src/session_playhead.cpp:933 plus `creditLoadedLevelEntry`), which answers 9,
-  4 and 91. Gate it the way the level clock stamp already is, on the host `simulationFrameSequence` (src/session_playhead.cpp:947-958),
-  and expect `menu-loop-level-reload-demo` `_level3.frameEntries` 8, `host-regeturl-level-demo` 1, `host-walk-order-level-stop-demo` 1,
-  `level-empty-first-frame-demo` `_level2.frameEntries` 17, rabbitkiller 4-8, and the suite dropping from 14 toward 11 at 0 CRASH.
-  Verified LANDED (the level entry cap): `Session::runFrameScript` (src/session.cpp:4466-4483) skips the counter when a level session already
-  credited in the parent's `simulationFrameSequence` (new `avm1LevelEntryCreditedThisHost`/`avm1LevelEntryHostSequence` in
-  src/session.h). `host-regeturl-level-demo.swf` `avm1.clip._level3.frameEntries` is GREEN at the pinned 1; suite 14 -> 13
-  failures, `0` CRASH, red SET lost that one line only (debug-tmp/sweep-levelentryhost-full.txt, reds-l.txt vs reds-m.txt);
-  `runtime-tests 2173 assertions passed` exit 0 (debug-tmp/rt-levelentryhost.txt); `menu-loop-level-reload-demo.swf` stays
-  at its two known reds `_level3.frameEntries got 9 expected 8` and `_level3.childCount got 1 expected 0` (debug-tmp/sweep-levelentryhost-menu.txt).
-  rabbitkiller is unchanged by the cap: `_level2.frameEntries` 91 -> 90 against the reference's 8 with `_level2.currentFrame` 4 vs 5
-  and `_level2.width`/`height` 0 vs 559.1/122.75 (debug-tmp/duel-rk-lvlhost.txt), duel `raw_nsr=3301 first_div=48`, `changed_pct=10.3`
-  (debug-tmp/duel-rk-lvlhost2.txt) - the counter for that clip is NOT the level Session's, so the next fix is the LEVEL CONTENT:
-  `avm1.clip._level2.width` 0 means the re-entered level frame presents nothing, so extend `level-nav-continues-playing.swf`
-  (its frames 2-3 are empty) with a visible shape and pin `_level2.width` from the reference worker, confirm NSR fails
-  (`python3 tests/fixture_tests.py --runner both --fixture host-regeturl-level-playing-demo.swf`), then present the level's
-  destination-frame snapshot when the host re-navigates it (src/session_playhead.cpp:947-960 refresh after the seek).
-  Fixture rung LANDED (`d967357` + `7442728`): `host-regeturl-level-playing-demo.swf`'s level frames now place their OWN shapes
-  (matching DefineShape/PlaceObject2 character IDs 95-97 - the earlier attempt referenced 95-97 against definitions
-  3-5, so Ruffle instantiated nothing and BOTH engines answered width 0, debug-tmp/duel-rk-levelbounds3.txt). The
-  reference now answers `avm1.clip._level3.width`/`height` 40 at the FIRST host tick, 440 at the second and 840/540
-  at the third (debug-tmp/duel-rk-levelbounds4.txt), and `tests/emit_assertions.py` pins the one-tick tuple
-  `_level3.currentFrame` 1, `_level3.frameEntries` 1, `_level3.playing` 1, `_level3.childCount` 1,
-  `_level3.width` 40, `_level3.height` 40 plus `_root.currentFrame` 1, `_root.frameEntries` 2, `_root.playing` 0.
-  `python3 tests/fixture_tests.py --runner both --fixture host-regeturl-level-playing-demo.swf` answers
-  `1 fixtures x 2 engines, 5 failures` and EVERY red is on the [nsr] side only (debug-tmp/sweep-levelids4.txt):
-  `avm1.clip._root.frameEntries got 1 expected 2` (both tuples), `avm1.clip._level3.currentFrame got 0 expected 1`,
-  `avm1.clip._level3.width got 0 expected 40`, `avm1.clip._level3.height got 0 expected 40`. This is the rule that
-  matches rabbitkiller's `avm1.clip._level2.width`/`height` 0 against 559.1/122.75 (debug-tmp/duel-rk-lvlhost.txt).
-  Measured and REVERTED (`git checkout -q HEAD -- src/session.cpp`): calling `refreshBoundTimeline(0, false)` for
-  the fresh level inside `Session::loadAvm1Level` (src/session.cpp:1385) changed NOTHING measurable - the gate stayed
-  at the same 5 [nsr] failures, `_level3.width` still 0 (debug-tmp/sweep-levelpresent2.txt), `runtime-tests 2173
-  assertions passed` exit 0 (debug-tmp/rt-levelpresent2.txt). NEXT: present the level frame through the level's
-  ADVANCE path instead, i.e. make the loading host frame run one level credit (`it->session->advanceFrames(1)` in
-  src/session_playhead.cpp:920-935 for the level that was just loaded this `simulationFrameSequence`) and stamp
-  `currentFrame` from that pass, expecting `host-regeturl-level-playing-demo.swf` `_level3.currentFrame` 1 and
-  `_level3.width`/`height` 40 at the one-tick tuple; expect the suite's nsr-only reds to drop as that lands.
-  Two measured attempts on the level-content rule, both REVERTED (`git checkout -q HEAD -- src/session_playhead.cpp src/session.h src/session.cpp`):
-  (a) CREDIT WALK: `Avm1LoadedLevel::levelLoadedThisHostFrame` set at the load (src/session.cpp:1330) and consumed in the
-  credit walk (src/session_playhead.cpp:918-962), presenting the level with `refreshBoundTimeline(it->session->tick, false)`
-  when `credit == 0`. First variant ADVANCED the level (`advanceFrames(1)`) and overshot: `_level3.currentFrame` 2 vs 1,
-  `_level3.width` 440 vs 40, `_level3.frameEntries` 2 vs 1, `_level3.childCount` 2 vs 1 (9 failures, debug-tmp/sweep-advanceload.txt).
-  Display-only variant moved the gate 5 -> 4 reds and turned `avm1.clip._level3.currentFrame`, `_level3.frameEntries` and
-  `_level3.childCount` GREEN at the one-tick tuple (debug-tmp/sweep-levelpresent3.txt) but still answered `_level3.width` 0.
-  (b) PUBLISH RULE: the `avm1.clip._levelN.width`/`height` zero-fill in `Session::debugScalarState` (src/session.cpp:1762-1786)
-  gated on `reportedFrame < 2`; publishing the pair once the level reports frame 1 (children still attach at 2) with (a)
-  made the whole pair green (`host-regeturl-level-playing-demo.swf` 4 failures, only `avm1.clip._root.frameEntries` left,
-  debug-tmp/sweep-levelboundsrule2.txt) but REGRESSED two keepers by 4 new reds: `host-walk-order-level-stop-demo.swf`
-  `_level3.currentFrame got 1 expected 0` and `_level3.playing got 0 expected 1`, and `menu-loop-level-reload-demo.swf`
-  the same pair (suite 17 -> 18 failures, debug-tmp/sweep-bounds-full.txt, reds-n.txt vs reds-o.txt). Alone, (b) is NEUTRAL:
-  suite 17 failures, 0 CRASH, red SET identical to debug-tmp/reds-n.txt (debug-tmp/sweep-boundsonly.txt, reds-p.txt) because
-  without (a) the level still reports frame 0 at the loading host tick. Tree left at the last green state (nothing staged).
-  NEXT: keep (b) but make (a) fire only when the HOST frame that loaded the level ALSO navigated it AND the level's own
-  playhead was already at frame 0 with `playing` unset - the two regressed keepers (`menu-loop-level-reload-demo` pins
-  `_level3.currentFrame` 0 and `_level3.playing` 1, `host-walk-order-level-stop-demo` `_level3.currentFrame` 0) must stay
-  parked, so gate (a) on the fixture-level difference: `host-regeturl-level-playing-demo.swf` re-navigates with
-  `GotoFrame 0` + `Play` (0x81+0x06) while those two only re-GetURL, so require the explicit navigation record in the
-  same host block (`lastNavigationEntryHostSequence == simulationFrameSequence` AND the block issued 0x81/0x06), then
-  expect `host-regeturl-level-playing-demo.swf` 4 -> 2 reds with `_level3.width`/`height` 40, both keepers unchanged,
-  and the suite back to 17 at 0 CRASH.
-  then re-measure the seeded routes (`rabbitkiller-clickshot.probe` for the dumps
-  and shots, `clickshotq.txt` for `first_div`).
+  NEXT RUNG (level content, one logical change): a level the host frame both LOADED and NAVIGATED (0x81 `GotoFrame` + 0x06 `Play`
+  records in that host block) must PRESENT that frame's display list, and the level's debug pair `avm1.clip._levelN.width`/`height`
+  publishes once the level reports frame 1 (stage-CHILD keys still wait for frame 2, loader.rs:1791 with runtime.rs:512). Measured so
+  far: publishing the pair alone is inert (suite 17 failures, red SET identical to debug-tmp/reds-n.txt, debug-tmp/sweep-boundsonly.txt,
+  reds-p.txt); presenting on EVERY load regresses two keepers by 4 reds - `menu-loop-level-reload-demo.swf` and `host-walk-order-level-stop-demo.swf`
+  `_level3.currentFrame got 1 expected 0` and `_level3.playing got 0 expected 1` (debug-tmp/sweep-bounds-full.txt, reds-o.txt); presenting only
+  when `credit == 0 && navigatedThisVisit` left `_level3.currentFrame` 0 and `width` 0 on the gate (debug-tmp/sweep-gated.txt) because that
+  visit computes navigation before the load registers. Verify with `python3 tests/fixture_tests.py --runner both --fixture host-regeturl-level-playing-demo.swf`
+  expecting `_level3.currentFrame` 1 and `_level3.width`/`height` 40 (4 reds -> 2, only `avm1.clip._root.frameEntries` left), both
+  keepers byte-identical, `./build-container/runtime-tests tests/fixtures` exit 0 and the suite back to 17 at 0 CRASH; then re-run
+  `rabbitkiller-clickshot.probe` and `clickshotq.txt` expecting `_level2.width` 559.1, `_level2.currentFrame` 5, `_level2.frameEntries` 4-8
+  and `first_div` past 48.
