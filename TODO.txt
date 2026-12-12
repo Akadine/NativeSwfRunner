@@ -2721,5 +2721,24 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   climbs with the host's credits, while the reference enters the level once per host player frame through the clip execution
   list (runtime.rs:501-527) and accrues only inside `if self.playing()` (movie_clip.rs:465-470) - expect `host-regeturl-level-demo.swf`
   `avm1.clip._level3.frameEntries` 1, `menu-loop-level-reload-demo` 8, `host-walk-order-level-stop-demo` 1 and rabbitkiller 4-8.
+  Keeper CHECK menu-loop-level-reload-demo.swf (8 host ticks, tests/emit_assertions.py): pinned `avm1.clip._root.frameEntries` 9,
+  `avm1.clip._root.currentFrame` 3, `avm1.clip._level3.frameEntries` 8, `avm1.clip._level3.currentFrame` 0,
+  `avm1.clip._level3.playing` 1, `avm1.clip._level3.childCount` 0. Its reds are byte-identical before and after
+  the landed credit rule (`got 9 expected 8` and `got 1 expected 0`, debug-tmp/reds-j.txt vs debug-tmp/reds-k.txt),
+  so the priming credit neither fixed nor broke it.
+  Measured and REVERTED (`git checkout -q HEAD -- src/session.cpp src/session.h`): dropping the load credit entirely
+  (emptying `if (avm1ParentSession)` at src/session.cpp:941) REGRESSED the keeper - menu-loop 2 -> 3 failures with a
+  NEW red `avm1.clip._root.frameEntries got 10 expected 9` and `avm1.clip._level3.frameEntries got 10 expected 8`
+  (debug-tmp/sweep-noloadcredit-menu.txt) - and `host-regeturl-level-demo.swf` `_level3.frameEntries` 4 -> 8 against
+  1 (debug-tmp/sweep-noloadcredit-reget.txt). After the revert the baseline is back: menu-loop gate 2 failures
+  (debug-tmp/sweep-restore-menu.txt), suite `39 fixtures x 2 engines, 14 failures` `0` CRASH with the red SET identical
+  to debug-tmp/reds-k.txt (diff against debug-tmp/reds-l.txt printed nothing).
+  NEXT RULE (the two keepers together state it): a loaded level accrues ONE frame entry per HOST player frame while
+  its own clip `playing` flag holds - menu-loop answers 8 over eight host ticks with `_level3.playing` 1, host-regeturl
+  answers 1 because its level stops at its own Stop, and rabbitkiller 4-8; NSR instead credits per level-SESSION credit
+  (`it->session->advanceFrames(credit)` at src/session_playhead.cpp:933 plus `creditLoadedLevelEntry`), which answers 9,
+  4 and 91. Gate it the way the level clock stamp already is, on the host `simulationFrameSequence` (src/session_playhead.cpp:947-958),
+  and expect `menu-loop-level-reload-demo` `_level3.frameEntries` 8, `host-regeturl-level-demo` 1, `host-walk-order-level-stop-demo` 1,
+  `level-empty-first-frame-demo` `_level2.frameEntries` 17, rabbitkiller 4-8, and the suite dropping from 14 toward 11 at 0 CRASH.
   then re-measure the seeded routes (`rabbitkiller-clickshot.probe` for the dumps
   and shots, `clickshotq.txt` for `first_div`).
