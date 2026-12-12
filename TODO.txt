@@ -2521,5 +2521,23 @@ the root's Stop.
   the reference's one exec-list pass per processed player frame (`core/src/avm1/runtime.rs:510-527`) plus its park/wrap at
   the Stop frame (`movie_clip.rs:1364` preload-frontier guard), near the credit walk in `src/session_playhead.cpp`, while
   keeping the stage-3 pins green; success returns the sweep to 12 failures with `level-stack-root-demo` and
-  `level-partial-advance-demo` closing, then re-measure the seeded routes (`rabbitkiller-clickshot.probe` for the dumps
+  `level-partial-advance-demo` closing,   Loaded-level entry guard, two attempts (2026-12-07, both REVERTED, sweep 14 -> 17 failures, 0 CRASH):
+  (a) freezing the credit whenever the level's `levelObject` carries a falsy `playing` property unless an
+  authored navigation re-armed it, and (b) the narrower variant keyed on the level SESSION's own
+  `paused && pauseReason == Game` park state, both inserted in the credit walk at `src/session_playhead.cpp`
+  before the existing host-halt guard. Both read the same reds: `level-empty-first-frame-demo.swf` grows to 4
+  failures (`_level2.currentFrame got 4 expected 5` and `_level2.width got 0 expected 40` at stage 24, i.e. the
+  parked level is frozen one host frame EARLY there) plus `host-regeturl-level-demo.swf [nsr] avm1.clip._level3.currentFrame
+  got 0 expected 1`. They also did NOT move the rabbitkiller over-credit, whose entries are counted by the level
+  session's own run rather than by this walk, so the accounting site is elsewhere (`Session::advance`/`advanceFrames`
+  inside the level session plus the `Kind::Level` drain in `src/session_avm1_actions.cpp:63-75`, which stamps
+  `lastNavigationEntryHostSequence` and sets `avm1ForcedFrameEntry` for every queued level entry).
+  RE-PINNED NEXT RUNG, smallest existing gate: `host-regeturl-level-demo.swf` is already the over-credit keeper at
+  small scale - `python3 tests/fixture_tests.py --runner both` reads `[nsr] avm1.clip._level3.frameEntries got 4
+  expected 1` and `[nsr] avm1.clip._level3.currentFrame got 0 expected 1` there, the same class as rabbitkiller's
+  `_level2.frameEntries` 90 against 8 (its host re-`GetURL`s `_level2` every host frame and `level2.swf` carries
+  DoAction `07 00` on frame 3 next to a `stop` FrameLabel, debug-tmp/walk-lvl2.txt). Make THAT pin green (1 entry,
+  currentFrame 1) without regressing the keeper, by counting a level's frame entries where the level session runs
+  them, guarded by the level clip's own playing flag (`../RuffleTrace/core/src/display_object/movie_clip.rs:465-470`).
+then re-measure the seeded routes (`rabbitkiller-clickshot.probe` for the dumps
   and shots, `clickshotq.txt` for `first_div`).
