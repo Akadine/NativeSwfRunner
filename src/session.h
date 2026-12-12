@@ -406,6 +406,13 @@ class Session {
     // frameEntries` 1 against NSR's 0 (`debug-tmp/lvl-audit`, `debug-tmp/extra-nav-audit4`), while
     // `host-walk-order-level-stop-demo` answers 1 and `host-regeturl-level-demo` answers 1.
     bool avm1ForcedFrameEntry = false;
+    // A `GetURL` that REPLACES an occupied `_levelN` swaps that clip without giving it another
+    // frame entry in the loading pass: the reference schedules the load (activation.rs:1284-1310) and
+    // this host frame's clip execution-list snapshot had already passed the new clip (runtime.rs:512),
+    // and its deferred frame-1 action is that level's sole entry for the frame - which is what holds
+    // `host-regeturl-level-demo.swf` at `avm1.clip._level3.frameEntries` 1 across five host frames that
+    // re-getURL the same file, while NSR credited once per re-load and answered 4 (debug-tmp/sweep-revert-defer.txt).
+    bool avm1LevelReloadSkipCredit = false;
     /** Queues first-frame entries of children whose playheads start during a goto bind. */
     bool avm1GotoBindEntryQueue = false;
     QVector<DeferredFrameScript> avm1DeferredFrameScripts;

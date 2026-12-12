@@ -937,7 +937,8 @@ void Session::open(const QString &path, bool compileNative) {
     // credits an entry for loaded levels as well as the host movie.
     if (allowed) {
         if (avm1ParentSession) {
-            creditLoadedLevelEntry();
+            if (!avm1LevelReloadSkipCredit)
+                creditLoadedLevelEntry();
         } else if (!runFrameScript(0, true)) {
             if (!movie->warnings.contains("Unsupported frame-script action"))
                 movie->warnings << "Unsupported frame-script action";
@@ -1293,9 +1294,12 @@ bool Session::loadAvm1Level(int level, const QString &url) {
     const auto sourcePath = candidates.front().location;
 
     uint64_t carriedFrameEntries = 0;
-    if (auto existing = avm1LoadedLevels.find(level); existing != avm1LoadedLevels.end())
+    bool reloadLevelInPlace = false;
+    if (auto existing = avm1LoadedLevels.find(level); existing != avm1LoadedLevels.end()) {
+        reloadLevelInPlace = true;
         if (existing->session)
             carriedFrameEntries = existing->session->avm1FrameEntries;
+    }
     // AVM1 `GetURL` into an occupied `_levelN` REPLACES that clip every time (`../RuffleTrace
     // core/src/avm1/globals/movie_clip.rs get_url loads a new player and `movie_clip.rs` swaps the
     // registered clip), so the level re-enters its frame block on the NEXT host frame even when
@@ -1321,6 +1325,7 @@ bool Session::loadAvm1Level(int level, const QString &url) {
     if (!loaded->movie)
         return false;
     loaded->avm1FrameEntries = carriedFrameEntries;
+    loaded->avm1LevelReloadSkipCredit = reloadLevelInPlace;
 
     // A loaded level session reports its playhead as the number of player frames it ran
     // (0 until its first frame runs, `core/src/display_object/movie_clip.rs:1356 determine_next_frame`
@@ -4464,8 +4469,16 @@ bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry) {
                 : std::string("none")) +
             " playing=" + std::to_string(avm1Root ? avmNumber(avm1Root->get("playing")) : -1.) +
             " entries=" + std::to_string(avm1FrameEntries));
+    // The reference worker primes one player frame before it prints READY (core/examples/avm1_debug_worker.rs:501-514
+    // -> player.rs:559-579 tick -> :1999-2025 run_frame -> runtime.rs:501-527 clip list), and that pass
+    // credits the stage's entry inside `if self.playing()` (movie_clip.rs:454-472) BEFORE its frame tags
+    // run, so a stage that its own frame advance later stops still answers TWO entries over the priming
+    // pass plus the first probe tick (`host-regeturl-level-demo.swf` answers `avm1.clip._root.frameEntries`
+    // 2 with `_root.playing` 0 while NSR answered 0). This session's FIRST player-frame entry therefore
+    // credits regardless of a stop the same visit's frame advance produced; later visits still honour the
+    // flag. `GotoFrame`-driven visits keep using the existing forced/navigation rule.
     if ((playerFrameEntry || avm1ForcedFrameEntry) && (avm1ForcedFrameEntry || !paused || pauseReason != PauseReason::Game) &&
-        (avm1ForcedFrameEntry || !avm1Root || avmNumber(avm1Root->get("playing")) != 0.))
+        (avm1ForcedFrameEntry || !avm1Root || avmNumber(avm1Root->get("playing")) != 0. || avm1FrameEntries == 0ULL))
         ++avm1FrameEntries;
     const auto scripts = movie->timeline.frames.empty()
                              ? QVector<QByteArray>{}
