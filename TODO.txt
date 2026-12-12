@@ -2676,5 +2676,33 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   expect `host-regeturl-level-demo.swf` `avm1.clip._level3.frameEntries` 1, `avm1.clip._root.frameEntries`
   2 with `_root.playing` 0, and the sibling gate's `_root.frameEntries` 2; then rabbitkiller `_level2.frameEntries`
   4-8 and `_level2.currentFrame` 5 (debug-tmp/duel-rk-seek.txt baselines are 91 and 4).
+  Reference semantics PINNED for `host-regeturl-level-demo.swf` (../RuffleTrace, read for semantics only): the
+  two `avm1.clip._root.frameEntries` credits are TWO player-frame passes - the worker's priming pass
+  before READY (core/examples/avm1_debug_worker.rs:501-514 -> core/src/player.rs:559-579 tick -> :1999-2025
+  run_frame -> core/src/avm1/runtime.rs:501-527 clip list) and the first probe tick; each pass credits the
+  stage inside `if self.playing()` BEFORE its timeline tags run (core/src/display_object/movie_clip.rs:454-472,
+  counter on the clip's owned data at :210-212). `GotoFrame` does NOT re-enter the stage (activation.rs:1480-1490
+  targets the clip the host's SetTarget selected, activation.rs:2057-2059/:3155-3182). The level's Stop (0x07)
+  stops ONLY `_level3` (activation.rs:2131-2141 stops the frame-action activation's base clip); the stage stops
+  because its DECODED timeline has one frame while the header declares five - `determine_next_frame` answers
+  NextFrame::Same (movie_clip.rs:1364-1381) and `run_frame_internal` stops that clip (movie_clip.rs:1393-1407),
+  AFTER the pass already credited. So NSR must also credit its startup pass (the `runFrameScript(0, true)` at
+  src/session.cpp:941) as one player-frame entry, like the reference worker's prime.
+  Measured and REVERTED (`git checkout -q HEAD -- src/session.h src/session.cpp`): deferring that NextFrame::Same
+  stop to the end of the entry visit with a new `avm1NextFrameSameStopPending` flag (set in the root-clock refresh
+  at src/session.cpp ~4040, applied after the credit in Session::runFrameScript at ~4469, then narrowed to the
+  stage with `!avm1ParentSession`) fixed both stage reds - `avm1.clip._root.frameEntries` 0 -> 2 on
+  `host-regeturl-level-demo.swf` and the same key on `host-regeturl-level-playing-demo.swf` - but broke the
+  runtime keeper `AVM1 ancestor seek re-entered the stopped child's pre-seek frame and replayed its Stop`
+  (`./build-container/runtime-tests tests/fixtures` exit 1, 889 assertions, debug-tmp/rt-deferstop.txt and
+  debug-tmp/rt-deferstop2.txt) and over-counted the level (`_level3.frameEntries` 4 -> 8 against 1, and 4 -> 5
+  against the pinned 4, debug-tmp/sweep-deferstop.txt / debug-tmp/sweep-deferstop3.txt / debug-tmp/sweep-deferstop4.txt).
+  After the revert the baseline is green again: `runtime-tests 2173 assertions passed` exit 0 (debug-tmp/rt-revert-defer.txt)
+  and `host-regeturl-level-demo.swf 1 fixtures x 2 engines, 2 failures` - `avm1.clip._root.frameEntries got 0 expected 2`,
+  `avm1.clip._level3.frameEntries got 4 expected 1` (debug-tmp/sweep-revert-defer.txt).
+  NEXT (not the stop order): credit NSR's startup pass as a player-frame entry at src/session.cpp:941 WITHOUT moving
+  the stop, and stop crediting the loaded level every host frame (`creditLoadedLevelEntry` fires on each visit while
+  the reference enters the freshly loaded level once: activation.rs:1284-1310 schedules the load and runtime.rs:512
+  had already passed the new clip in that pass) - expect `_root.frameEntries` 2 with `_root.playing` 0 and `_level3.frameEntries` 1.
   then re-measure the seeded routes (`rabbitkiller-clickshot.probe` for the dumps
   and shots, `clickshotq.txt` for `first_div`).
