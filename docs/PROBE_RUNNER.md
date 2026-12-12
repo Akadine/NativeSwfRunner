@@ -36,7 +36,34 @@ nsr = NSR_AVM1_RNG_SEED=123456
 ruffle = RUFFLE_AVM1_RNG_SEED=123456
 ```
 
-These are separate engine-specific variables; setting only one does not seed the other. Other trace and logging switches can be added on the same engine line, for example `nsr = NSR_AVM1_RNG_SEED=123456 NSR_LOG_LEVEL=debug`.
+These are separate engine-specific variables; setting only one does not seed the other. Other trace and logging switches can be
+added on the same engine line, for example `nsr = NSR_AVM1_RNG_SEED=123456 NSR_LOG_LEVEL=debug`.
+
+### NSR level credit walk trace
+
+Set `NSR_TRACE_LEVEL_CREDIT=1` on the `nsr` line together with `NSR_LOG_LEVEL=debug` to print one line per loaded level per
+host player-frame visit from the credit walk in `Session::advance` (`src/session_playhead.cpp`), in the NSR worker's log (the
+runner leaves NSR logs at `debug` for `trace`/`tracecmp` steps):
+
+```ini
+[env]
+nsr = NSR_AVM1_RNG_SEED=13 NSR_LOG_LEVEL=debug NSR_TRACE_LEVEL_CREDIT=1
+```
+
+```text
+[DEBUG] [avm1.level] credit visit sim=6 prev=5 executed=1 credit=1 paused=0 navigated=0 tick=2
+```
+
+- `sim` is the host's processed player-frame sequence, `prev` the level's `lastHostSequence` before this visit, and `credit`
+  the whole host player frames the level is advanced by after the navigation adjustment.
+- `executed` is the number of host player frames this `advance()` actually processed, so `executed=0` visits credit nothing;
+  `credit=0` combined with `navigated=1` shows the host's `GetURL`/`GotoFrame`/`Play` replacing the level's own advance.
+- `paused` is the level session's park state (`pauseReason Game` after an AVM1 `Stop` 0x07) and `tick` is the level session's
+  own frame counter, so a level that is crediting entries while `tick` stays put is being driven by nominal elapsed time
+  rather than processed host player frames (`avm1.clip._level2.frameEntries` 90 against the reference's 8 in rabbitkiller,
+  `debug-tmp/duel-audit/diag2/nsr-rg.worker.log`).
+
+This is debug output only; it changes no engine behavior.
 
 ### Sections
 
