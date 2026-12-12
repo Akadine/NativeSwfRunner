@@ -2628,5 +2628,19 @@ the root's Stop.
   credit were already measured to regress (see the entry above). Make THAT pin green (1 entry,
   currentFrame 1) without regressing the keeper, by counting a level's frame entries where the level session runs
   them, guarded by the level clip's own playing flag (`../RuffleTrace/core/src/display_object/movie_clip.rs:465-470`).
-then re-measure the seeded routes (`rabbitkiller-clickshot.probe` for the dumps
+Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-clip entry counter`: the two clock assertions
+  (`AVM1 GetTime did not push advancing monotonic milliseconds`, `AVM1 GetTime moved backward after restoring a save state`) and
+  the new `Placed AVM1 MovieClip frame-entry scalar missed the time-limiter seek loop` all pass - `runtime-tests 2169 assertions passed`
+  exit 0 (debug-tmp/rt-nanfix.txt); the limiter gate is GREEN `1 fixtures x 2 engines, 0 failures` (debug-tmp/sweep-lim-nanfix.txt), and
+  the probe now answers NSR 2,3,4,5 against ruffle 2.0,3.0,4.0,5.0 per host tick on `bunny.frameEntries` (debug-tmp/duel-rk-limn.txt).
+  Full suite `38 fixtures x 2 engines, 13 failures, 0 CRASH` - one red DOWN, red SET otherwise identical (debug-tmp/sweep-nanfix.txt).
+  The counter's real bug was the absent-property read: `avmNumber` of a missing property is NaN and NaN+1 stays NaN, which QJsonDocument
+  writes as JSON null - hence the surface reporting `missing` rather than 0; the guard clamps a non-finite or negative count to 0 at the
+  playhead site (src/session.cpp refreshBoundTimeline).
+  RabbitKILLER is still not playing: fresh seeded dumps show NSR `_level2.currentFrame` 1, `_level2.frameEntries` 89-91, `_level2.width`/`height`
+  0 against the reference's 5, 8, 533.25/136.7 after start, and 1, 4, 0/0 at levels-ready (debug-tmp/duel-rk-nan.txt); the duel's opcode
+  `first_div=48 raw_nsr=3448` and `changed_pct=9.9` are unchanged (debug-tmp/duel-rk-nanfix.txt), so the next divergence is the LEVEL's own
+  frame-entry accounting, not the clock: NSR's level `avm1FrameEntries` climbs with `advanceFrames(credit)` (src/session_playhead.cpp:933)
+  once per credit, while the reference accrues 4-8 for the same host frames inside the level clip's own `if self.playing()` (movie_clip.rs:465-470).
+  then re-measure the seeded routes (`rabbitkiller-clickshot.probe` for the dumps
   and shots, `clickshotq.txt` for `first_div`).
