@@ -907,12 +907,33 @@ void Session::advance(double seconds) {
                           : 0;
 
         if (credit > 0 &&
-            it->lastNavigationEntryHostSequence == simulationFrameSequence)
+            it->lastNavigationEntryHostSequence == simulationFrameSequence &&
+            !(it->session->paused && it->session->pauseReason == PauseReason::Game))
             --credit;
 
         it->lastHostSequence = simulationFrameSequence;
-        if (credit == 0)
+        if (credit == 0) {
+            // A host visit that NAVIGATED a parked level RE-ARMS it and re-runs its CURRENT frame block
+            // without advancing its tick: an authored `Play` (0x06) clears the level clip's stopped state
+            // (`../RuffleTrace core/src/avm1/activation.rs:1873-1884` -> `movie_clip.rs:3419-3420` sets
+            // playing), and the reference then runs that clip's frame tags (`runtime.rs:510` visits every
+            // clip in the execution list, `movie_clip.rs:453-470` runs the tags under the clip's OWN
+            // playing flag). `host-extra-stop-after-nav-demo.swf` re-emits the level's frame-1 preloader
+            // group and its trailing `GotoFrame 0` + `Play` (0x81/0x06, the self-loop of
+            // `tests/fixtures/level-nav-continues-playing.swf`) every host tick - 16 of the 28 reference
+            // opcode lines at first_div=0 (debug-tmp/duel-replay2.txt) - while that goto pins
+            // `avm1.clip._level3.currentFrame` at 1. The Stop's park stays for visits the host did NOT
+            // navigate, which is what keeps `menu-loop-level-reload-demo` and `host-walk-order-level-stop
+            // demo` clocks parked today (debug-tmp/sweep-replay2-menu.txt).
+            if (navigatedThisVisit) {
+                it->session->paused = false;
+                it->session->pauseReason = PauseReason::Runner;
+                it->session->refreshBoundTimeline(it->session->tick, true);
+                if (it->levelObject)
+                    it->levelObject->set("playing", true);
+            }
             continue;
+        }
         const auto levelFrames = it->session->movie
                                     ? it->session->movie->timeline.frames.size()
                                     : size_t(0);
