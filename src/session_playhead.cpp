@@ -934,13 +934,19 @@ void Session::advance(double seconds) {
             // `avm1.clip._level3.currentFrame` at 1. The Stop's park stays for visits the host did NOT
             // navigate, which is what keeps `menu-loop-level-reload-demo` and `host-walk-order-level-stop
             // demo` clocks parked today (debug-tmp/sweep-replay2-menu.txt).
-            if (navigatedThisVisit) {
-                it->session->paused = false;
-                it->session->pauseReason = PauseReason::Runner;
-                it->session->refreshBoundTimeline(it->session->tick, true);
-                if (it->levelObject)
-                    it->levelObject->set("playing", true);
-            }
+            // Re-run the level's CURRENT frame action block on EVERY host visit, not only on the visits
+            // the host navigated: at first_div=48 on the documented rabbitkiller route (`debug-tmp/rk-
+            // shotdiag.probe`, `debug-tmp/duel-rk-shotdiag.txt`) the reference stream repeats `offset=0
+            // opcode=0x8a`, `6 0x96`, `26 0x96`, `32 0x1d` for `_level3` and `_level2` once per host visit
+            // (its lines 50-57), while NSR emitted only the host's `0x81`/`0x06` pair there - the reference
+            // visits every clip in the execution list each processed frame (`../RuffleTrace core/src/avm1/
+            // runtime.rs:510`) and the clip's own frame tags run under its playing flag (`movie_clip.rs:453-470`),
+            // so a visited level re-runs its current frame without moving that frame's playhead.
+            it->session->paused = false;
+            it->session->pauseReason = PauseReason::Runner;
+            it->session->refreshBoundTimeline(it->session->tick, true);
+            if (it->levelObject)
+                it->levelObject->set("playing", true);
             continue;
         }
         const auto levelFrames = it->session->movie
