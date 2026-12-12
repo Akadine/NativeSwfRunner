@@ -452,6 +452,43 @@ EXPECT = {
             ('=', 'avm1.clip._level3.childCount', 0),
         ]),
     ],
+    # Restored sweep pins for the four fixtures that have no runtime_tests.cpp block. Values are the
+    # reference worker's own answer: the SWF4 string store publishes `avm1.root.answer` 42 (the type-0
+    # CSTRING coerces on publish) and `avm1.root.movieInfo` 0 - the multi-word literal stores but
+    # publishes 0 in the reference too, which is the coercion this fixture exists to pin - and the
+    # `framesLoaded`/`totalFrames` pair only answers for movie clips, so the placed DefineSprite's
+    # `body` pair answers 2 while a shape placement answers nothing.
+    'avm1-root-string-store-sw4-demo.swf': [
+        (1, [
+            ('=', 'avm1.clip._root.currentFrame', 1),
+            ('=', 'avm1.clip._root.frameEntries', 2),
+            ('bool', 'avm1.clip._root.playing', False),
+            ('=', 'avm1.root.answer', 42),
+            ('=', 'avm1.root.movieInfo', 0),
+        ]),
+    ],
+    'shape-new-styles-table-demo.swf': [
+        (1, [
+            ('=', 'avm1.clip._root.currentFrame', 1),
+            ('=', 'avm1.clip._root.frameEntries', 2),
+            ('bool', 'avm1.clip._root.playing', False),
+        ]),
+    ],
+    'sprite-frames-loaded-pair-demo.swf': [
+        (1, [
+            ('=', 'avm1.clip._root.body.framesLoaded', 2),
+            ('=', 'avm1.clip._root.body.totalFrames', 2),
+            ('=', 'avm1.clip._root.framesLoaded', 1),
+            ('=', 'avm1.clip._root.totalFrames', 3),
+        ]),
+    ],
+    'stop-parks-placed-clip-demo.swf': [
+        (4, [
+            ('=', 'avm1.clip._root.currentFrame', 2),
+            ('bool', 'avm1.clip._root.playing', True),
+            ('=', 'avm1.clip._root.body.currentFrame', 1),
+        ]),
+    ],
 }
 
 # A stage is (ticks, checks) or ([inputs], ticks, checks), where each input is

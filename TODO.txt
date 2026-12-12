@@ -2399,3 +2399,19 @@ the root's Stop.
   and the pre-fix tree reproduces the catch as 1 failure: debug-tmp/make-reverted.txt), rabbitkiller.swf validates clean under the
   new checks (debug-tmp/), sweep 46x2 9 failures 0 CRASH down from 12 (debug-tmp/sweep-repin.txt), runtime-tests 2168,
   ctest 3/3. Remaining limiter failure is NSR's missing `avm1.clip._root.bunny.frameEntries` scalar, the next rung.
+
+  Pin-restoration rung (sweep coverage, not an engine change): an earlier session's sweep assertions for 15 fixtures
+  were deleted with no emitter to bring them back. Eleven of them are covered by `tests/runtime_tests.cpp` blocks
+  (checked per name, `grep -c <stem> tests/runtime_tests.cpp` is 1 there), so their pins stay where AGENTS.md puts
+  NSR-internal assertions; four have no C++ block and were restored into `tests/emit_assertions.py`'s EXPECT table
+  from the reference worker's own dump (`avm1-root-string-store-sw4-demo`, `shape-new-styles-table-demo`,
+  `sprite-frames-loaded-pair-demo`, `stop-parks-placed-clip-demo`). The reference's answer is the pin even where it
+  looks surprising: the SWF4 string store publishes `avm1.root.answer` 42 and `avm1.root.movieInfo` 0 (the multi-word
+  literal coerces to 0 in the reference too, which is the coercion that fixture exists to pin), and the
+  `framesLoaded`/`totalFrames` pair answers only for movie clips (the placed DefineSprite's `body` pair 2). Verified:
+  emit writes 46 assertion files (debug-tmp/emit-final-pins.txt), sweep `38 fixtures x 2 engines, 12 failures` 0 CRASH
+  (debug-tmp/sweep-final-pins.txt, up from 9 because the restored pins expose three real NSR-vs-reference gaps),
+  runtime-tests 2168 assertions passed 0 failures rerun (debug-tmp/rt-rerun.txt), ctest 3/3 (debug-tmp/ct-rerun.txt).
+  The three new gaps are the next engine rungs: `_root.frameEntries` 0 vs 2 on both `avm1-root-string-store-sw4-demo`
+  and `shape-new-styles-table-demo` (a DoAction-bearing root frame must count its entry), and `_root.currentFrame`
+  1 vs 2 on `stop-parks-placed-clip-demo` (the root frame-2 Stop parks one frame short of the reference in NSR).
