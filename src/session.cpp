@@ -1369,6 +1369,7 @@ bool Session::loadAvm1Level(int level, const QString &url) {
     deferred.kind = DeferredFrameScript::Kind::Level;
     deferred.order = ++avm1DeferredFrameScriptOrder;
     deferred.levelId = level;
+    deferred.fromLoad = true;
     // AVM1 clip execution is newest-first: loading several levels in one host
     // action block enters the last instantiated level first.
     avm1DeferredFrameScripts.push_front(deferred);

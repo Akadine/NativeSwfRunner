@@ -374,6 +374,13 @@ class Session {
         uint64_t order = 0;
         uint64_t rootFrame = 0;
         int levelId = 0;
+        /// Whether this level entry comes from the level's own load (an instantiation
+        /// entry the reference counts) rather than from the per-host-frame re-entry the
+        /// sequence-end drain re-emits for the trace: the reference counts a frame entry
+        /// only `if self.playing()` (`movie_clip.rs:465-470`) plus the goto from a load,
+        /// so a re-entry alone must not force one (`host-regeturl-level-demo.swf` answers
+        /// `avm1.clip._level3.frameEntries` 1 while NSR followed the host frames with 4).
+        bool fromLoad = false;
         Session *targetSession = nullptr;
         AvmObjectPtr target;
         uint32_t frameIndex = 0;

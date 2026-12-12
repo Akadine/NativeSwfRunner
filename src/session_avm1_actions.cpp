@@ -66,12 +66,15 @@ void Session::drainDeferredFrameScripts() {
                 continue;
             // The queued frame script is the level's entry for this host frame.
             // Keep this separate from lastHostSequence, which tracks frame credit.
-            loaded->lastNavigationEntryHostSequence = simulationFrameSequence;
+            const auto levelEntryFromLoad = entry.fromLoad;
+            if (levelEntryFromLoad)
+                loaded->lastNavigationEntryHostSequence = simulationFrameSequence;
             // The navigation itself records the level's entry (`movie_clip.rs:1427` runs the destination
             // frame through run_goto), so it counts even if a Stop later in the same host block cleared
             // the level's `playing` flag (`activation.rs:336-341 target_clip()` resolves that Stop to t
             // he level; `debug-tmp/lvl-audit/` and `debug-tmp/extra-nav-audit4` measure 1 vs NSR's 0).
-            loaded->session->avm1ForcedFrameEntry = true;
+            if (levelEntryFromLoad)
+                loaded->session->avm1ForcedFrameEntry = true;
             if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
                 Logger::global().scoped("avm1.queue").debug(
                     "drain source=level level=" + std::to_string(entry.levelId));
