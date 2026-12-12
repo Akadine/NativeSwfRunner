@@ -921,6 +921,19 @@ void Session::advance(double seconds) {
                 " navigated=" + std::to_string(navigatedThisVisit) +
                 " tick=" + std::to_string(it->session->tick));
         it->lastHostSequence = simulationFrameSequence;
+        // A level clip STOPPED by its own authored Stop (0x07) or unmet WaitForFrame (0x8a) re-runs its
+        // CURRENT frame instead of advancing: rabbitkiller's mask level answers `avm1.clip._level2.frameEntries
+        //` 8 and `avm1.clip._level2.currentFrame` 5 with `playing` 0 while NSR drove 88-90 nominal entries
+        // and clock 1 (debug-tmp/duel-audit/rabbitkiller/ruffle-scan-t1.normalized.log repeats the level's
+        // `0x8a`,`0x96`,`0x96`,`0x1d` frame-1 block every visit against NSR's single emission then only the
+        // host `0x81`/`0x06` pair). The clip's frame tags and entry counter run only under its own playing
+        // flag (`../RuffleTrace core/src/display_object/movie_clip.rs:454-472`), so a stopped clip cannot
+        // walk forward; the host's GotoFrame/Play re-runs the frame it pinned.
+        if (credit > 0 && it->levelObject && !avmTruthy(it->levelObject->get("playing")))
+            it->session->refreshBoundTimeline(it->session->tick, true);
+        else if (credit > 0)
+            it->session->advanceFrames(credit);
+
         if (credit == 0) {
             // A host visit that NAVIGATED a parked level RE-ARMS it and re-runs its CURRENT frame block
             // without advancing its tick: an authored `Play` (0x06) clears the level clip's stopped state
@@ -977,10 +990,8 @@ void Session::advance(double seconds) {
                                                               levelFrames > 0 ? levelFrames : 1)));
             }
         }
-        // A stopped root still receives each host player-frame visit. The
-        // paused Game path processes that visit without entering its frame
-        // block; an authored Play resumes it before a later visit.
-        it->session->advanceFrames(credit);
+        // A stopped root still receives each host player-frame visit. The advance dispatch above
+        // already ran either the re-run (stopped level clip) or the whole-frame advance for this visit.
         // A crediting advance leaves the level's own `currentFrame` debug key at whatever
         // `Session::refreshBoundTimeline` last stamped, and its explicit-navigation branch
         // (`src/session.cpp:3859-3871`, keyed on `__timelineExplicitFrame`, which a goto sets at

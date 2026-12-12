@@ -2703,6 +2703,26 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   verified by `python3 tests/fixture_tests.py --runner both --fixture host-extra-stop-after-nav-demo.swf` going 3 -> 2 failures with
   `_level3.playing` and `_level3.frameEntries` green, `menu-loop-level-reload-demo.swf` unchanged at 2 failures, `runtime-tests 2173
   assertions exit 0`, and the suite holding at 15 failures with no new red; only then re-measure the level's entry count.
+  LANDED (next commit): in the credit walk a level whose OWN clip is stopped (`levelObject playing` 0, from its authored
+  Stop 0x07 or an unmet WaitForFrame 0x8a) RE-RUNS its current frame instead of taking `advanceFrames(credit)`
+  (src/session_playhead.cpp:920-931, the single dispatch now: `if (credit > 0 && stopped) refreshBoundTimeline(tick, true)`,
+  `else if (credit > 0) advanceFrames(credit)`; the older unconditional `advanceFrames(credit)` at :999 was removed so the
+  visit advances once). Setting the clip's `playing` key true there was WRONG - the reference answers `avm1.clip._level3.playing
+  0` for the reget gate (the extra red `host-regeturl-level-demo _level3.playing got 1 expected 0`, debug-tmp/sweep-stopclip.txt).
+  Verified: suite 14 -> 13 failures, 0 CRASH, red set identical to the 13-failure set (debug-tmp/sweep-stopclip2.txt, reds-ad.txt
+  vs reds-af.txt diff empty), runtime-tests 2173 exit 0 (debug-tmp/rt-stopclip2.txt). ON THE DOCUMENTED RABBITKILLER ROUTE
+  (`debug-tmp/duel-audit/rabbitkiller/rkshotdiag.probe`, run `debug-tmp/duel-rk-stopclip.txt`, tag stopclip) the mask level now
+  matches the reference on `avm1.clip._level2.currentFrame` 5 == 5 and `avm1.clip._level2.playing` 0 == 0 (it had been 1 and 1),
+  so the clock rule is right; still open at after-start: `avm1.clip._level2.frameEntries` 90 vs 8, `avm1.clip._level2.childCount
+  0 vs 15, `width` 0 vs 559.1, `height` 0 vs 122.75; `first_div=48` unchanged, `[framecmp g1] changed=44195/428000 10.3%`.
+  NEXT RUNG (ordered by the dumps above): (1) the re-run must NOT credit an entry per host visit for rabbitkiller's mask level -
+  `_level2.frameEntries` 8 over 110 host frames means the level runs its pinned frame only while the HOST's 20 ms limiter counts
+  the visit (`player.rs:559-579`), so instrument the refreshBoundTimeline path with the entry credit and check against
+  `menu-loop-level-reload-demo` 8, `host-regeturl-level-demo` 1, `host-extra-stop-after-nav-demo` 4; (2) then the display attach
+  (`childCount` 15, `width` 559.1, `height` 122.75 at the pinned frame) via `refreshBoundTimeline` on the stopped clip's own frame
+  with the reference's `_level2.HadL_1#16385` naming (NSR names it `Hadl_0#3`); re-run the route expecting `childCount` 15 and
+  `first_div` past 48 before touching the naming rule.
+  NEW TRACE EVIDENCE for the parked-level entry/clock rules
   NEW TRACE EVIDENCE for the parked-level entry/clock rules, captured with the route-level opcode trace (`trace = opcodes on`
   plus `dump`/`tracecmp` in debug-tmp/stopscope.probe and debug-tmp/reget.probe) and the walk diag of a32f615:
   - `host-regeturl-level-demo.swf` per-visit lines (`debug-tmp/duel-audit/regetdiag/nsr-rg2.worker.log`): sim=1 prev=1 credit=0
