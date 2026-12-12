@@ -2505,3 +2505,21 @@ the root's Stop.
   frame, session.cpp:3193-3196, so it is not this reuse) - prove the reuse by tracking whether `runFrameScript`
   wrote any display property (the write site is `src/session_avm1_actions.cpp:1923-1938`, which already knows its
   `avm1ExecutionTarget`), and skip only the re-walk, never the script phase.
+
+  Fixture-first rung DONE (2026-12-07, `071a993 test(fixtures): give the level keeper rabbitkiller delayed-content shape`):
+  the existing keeper `level-empty-first-frame-demo.swf` was extended in `tests/make_fixtures.py` into rabbitkiller's
+  level shape - its `_level2` movie (`stack-empty-lvl2-demo.swf`) is now four ShowFrames, then DefineShape 32 + PlaceObject2
+  26 + Stop at `frames=6`, so its first content only crosses the fourth ShowFrame like rabbitkiller's `level2.swf` (frame 1
+  is only tags 9/24/45/12). Re-pinned from the reference's OWN answers with `tests/emit_assertions.py` and verified as the
+  AGENTS 3.2 gate: `python3 tests/fixture_tests.py --runner both --fixture level-empty-first-frame-demo.swf` reads
+  `fixture_tests: 1 fixtures x 2 engines, 2 failures`, both on NSR only - `avm1.clip._level2.frameEntries got 18 expected
+  17` and `avm1.clip._level2.currentFrame got 3 expected 2` at stage 20, while the stage-3 pins (currentFrame 3, frameEntries
+  3, playing True, width 0) pass on BOTH engines. Measured conclusion: the delayed-content level is NOT held back by a decode
+  frontier early, so the residual gap is ONE exec-list entry late in the run and NSR runs that level one frame too far.
+  Corpus after the change: `fixture_tests: 38 fixtures x 2 engines, 14 failures` (12 earlier plus these two), 0 CRASH
+  (debug-tmp/sweep-delayed-full.txt). Next rung: close exactly those two pins by making the loaded level's advance follow
+  the reference's one exec-list pass per processed player frame (`core/src/avm1/runtime.rs:510-527`) plus its park/wrap at
+  the Stop frame (`movie_clip.rs:1364` preload-frontier guard), near the credit walk in `src/session_playhead.cpp`, while
+  keeping the stage-3 pins green; success returns the sweep to 12 failures with `level-stack-root-demo` and
+  `level-partial-advance-demo` closing, then re-measure the seeded routes (`rabbitkiller-clickshot.probe` for the dumps
+  and shots, `clickshotq.txt` for `first_div`).
