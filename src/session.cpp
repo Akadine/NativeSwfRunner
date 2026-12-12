@@ -43,13 +43,32 @@ QString Session::capabilityState() const {
     return "unsupported";
 }
 
+/**
+ * The player's emulated clock, not the wall clock: each processed host player frame advances
+ * it by one host-frame budget, which is the clock's source of truth in this engine, so an
+ * authored `GetTime - oldtime < N` limiter cannot depend on how fast this engine happens to
+ * run. rabbitkiller's limiter (`debug-tmp/hostwalk.txt` tag #00015) stores `oldtime`, then
+ * compares that delta against 20 and `If`-branches into the seek that advances the placed
+ * `bunny` clip and the loaded levels; NSR's ~27 ms per frame WALL cost (10.946 s for the same
+ * 90 ticks, `debug-tmp/duel-rk-sp2.txt`) made that test fail and froze every level animation
+ * while the reference's faster worker (1.076 s, `debug-tmp/duel-rk-sp1.txt`) took the branch.
+ */
 uint64_t Session::avm1ElapsedMilliseconds() const {
-    if (executionStart == std::chrono::steady_clock::time_point{})
+    if (simulationFrameSequence == 0)
         return avm1GetTimeOffsetMs;
-    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-                             std::chrono::steady_clock::now() - executionStart)
-                             .count();
-    return avm1GetTimeOffsetMs + uint64_t(std::max<int64_t>(0, elapsed));
+    // Sixty host-frame budgets per second, rounded to whole milliseconds.
+    return avm1GetTimeOffsetMs + (simulationFrameSequence * 1000ULL + 30ULL) / 60ULL;
+}
+
+/** Read AVM1 `GetTime` (0x34) once: the emulated clock plus the reference's portable busy-loop
+ * fake time, where RuffleTrace counts the reads and, from the 20th call every fifth call, pushes
+ * a one-millisecond fake advance (`../RuffleTrace core/src/avm1/activation.rs:1250-1257`
+ * `times_get_time_called`/`time_offset`) so a delay loop still makes progress. */
+uint64_t Session::avm1ReadClockMilliseconds() {
+    ++avm1TimesGetTimeCalled;
+    if (avm1TimesGetTimeCalled >= 20ULL && avm1TimesGetTimeCalled % 5ULL == 0ULL)
+        avm1GetTimeOffsetMs += 1ULL;
+    return avm1ElapsedMilliseconds();
 }
 
 /**

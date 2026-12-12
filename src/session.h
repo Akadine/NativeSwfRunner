@@ -419,6 +419,11 @@ class Session {
     uint64_t avm1ClipExecutionSequence = 0;
     uint64_t avm1Clock = 0;
     uint64_t avm1GetTimeOffsetMs = 0;
+    /// Reads of AVM1 `GetTime` (0x34) this session has made, behind the reference's busy-loop fake
+    /// time (`../RuffleTrace core/src/avm1/activation.rs:1250-1257`).
+    uint64_t avm1TimesGetTimeCalled = 0;
+    /// The emulated player clock's read: processed host player frames in host-frame budgets.
+    uint64_t avm1ReadClockMilliseconds();
     /// AVM1 generator state: the avmplus 32-bit `u_value` halved with an XOR mask
     /// once per draw. Zero means "not seeded yet", matching the reference.
     uint32_t avm1RandomState = 0;

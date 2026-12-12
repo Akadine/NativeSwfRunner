@@ -1415,7 +1415,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                         return executeVmReadClock(
                             instruction, stack, [this] {
                                 return AvmValue(double(uint32_t(
-                                    avm1ElapsedMilliseconds())));
+                                    avm1ReadClockMilliseconds())));
                             });
                     case VmOpcode::WaitForFrame:
                     case VmOpcode::WaitForFrame2:
