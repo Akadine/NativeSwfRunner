@@ -1040,7 +1040,10 @@ void Session::save(const QString &path) const {
                       {"pressedButtonTarget", int(pressedButtonTarget)},
                       {"pressedButtonParentPath", pressedButtonParentPath},
                       {"paused", paused}};
-    state.insert("avm1ElapsedMs", QString::number(avm1ElapsedMilliseconds()));
+    // Persist the MONOTONIC clock, not the budget floor: a save state must not let a later
+    // `GetTime` read answer below the value the session already published (`tests/runtime_tests.cpp`
+    // "AVM1 GetTime moved backward after restoring a save state").
+    state.insert("avm1ElapsedMs", QString::number(avm1GetTimeOffsetMs));
     state.insert("avm1RandomState", QString::number(avm1RandomState));
     QJsonArray inputState;
     for (const auto &event : input)

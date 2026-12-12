@@ -54,21 +54,23 @@ QString Session::capabilityState() const {
  * while the reference's faster worker (1.076 s, `debug-tmp/duel-rk-sp1.txt`) took the branch.
  */
 uint64_t Session::avm1ElapsedMilliseconds() const {
-    if (simulationFrameSequence == 0)
-        return avm1GetTimeOffsetMs;
     // Sixty host-frame budgets per second, rounded to whole milliseconds.
-    return avm1GetTimeOffsetMs + (simulationFrameSequence * 1000ULL + 30ULL) / 60ULL;
+    return (simulationFrameSequence * 1000ULL + 30ULL) / 60ULL;
 }
 
-/** Read AVM1 `GetTime` (0x34) once: the emulated clock plus the reference's portable busy-loop
- * fake time, where RuffleTrace counts the reads and, from the 20th call every fifth call, pushes
- * a one-millisecond fake advance (`../RuffleTrace core/src/avm1/activation.rs:1250-1257`
- * `times_get_time_called`/`time_offset`) so a delay loop still makes progress. */
+/** Read AVM1 `GetTime` (0x34) once: the emulated player clock, kept MONOTONIC per read. The
+ * reference's clock never answers the same value twice in a row - its own busy-loop fake time
+ * pushes a one-millisecond advance (`../RuffleTrace core/src/avm1/activation.rs:1250-1257`
+ * `times_get_time_called`/`time_offset`) so a delay loop still progresses without waiting for a
+ * player frame, and `tests/runtime_tests.cpp` pins that two reads in one frame must increase
+ * ("AVM1 GetTime did not push advancing monotonic milliseconds"). The floor is the processed
+ * host-frame budget, so a game's authored `GetTime - oldtime < N` limiter (rabbitkiller uses
+ * 20 ms, `debug-tmp/hostwalk.txt` tag #00015) sees the emulated cadence rather than this
+ * engine's wall cost per frame (27 ms, `debug-tmp/duel-rk-sp2.txt`). */
 uint64_t Session::avm1ReadClockMilliseconds() {
     ++avm1TimesGetTimeCalled;
-    if (avm1TimesGetTimeCalled >= 20ULL && avm1TimesGetTimeCalled % 5ULL == 0ULL)
-        avm1GetTimeOffsetMs += 1ULL;
-    return avm1ElapsedMilliseconds();
+    avm1GetTimeOffsetMs = std::max<uint64_t>(avm1GetTimeOffsetMs + 1, avm1ElapsedMilliseconds());
+    return avm1GetTimeOffsetMs;
 }
 
 /**
@@ -1927,8 +1929,9 @@ QJsonObject Session::debugScalarState() const {
         result.insert(prefix + QStringLiteral("width"), width);
         result.insert(prefix + QStringLiteral("height"), height);
         if (movie && movie->sprites.contains(uint16_t(std::clamp(characterId, 0., 65535.)))) {
+            const auto entryValue = state.value(QStringLiteral("__avm1ClipFrameEntries"));
             result.insert(prefix + QStringLiteral("frameEntries"),
-                          state.value(QStringLiteral("__avm1ClipFrameEntries"), 0.));
+                          entryValue.type() == QJsonValue::Double ? entryValue.toDouble() : 0.);
             if (state.contains(QStringLiteral("currentFrame")))
                 result.insert(prefix + QStringLiteral("currentFrame"),
                               state.value(QStringLiteral("currentFrame")));
@@ -3572,6 +3575,9 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             if (sprite != movie->sprites.cend() && !sprite->frames.empty()) {
                 const auto total = sprite->frames.size();
                 child->set("totalFrames", double(total));
+                const auto clipFrameEntries = avmNumber(child->get("__avm1ClipFrameEntries"));
+                if (!std::isfinite(clipFrameEntries) || clipFrameEntries < 0.)
+                    child->set("__avm1ClipFrameEntries", 0.);
                 const bool explicitFrame = avmTruthy(child->get("__timelineExplicitFrame"));
                 auto current = std::clamp(avmNumber(child->get("currentFrame")), 1.,
                                           double(total));
