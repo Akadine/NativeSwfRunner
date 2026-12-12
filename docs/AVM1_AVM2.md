@@ -1132,6 +1132,30 @@ Wrapping the `Kind::Root` drain (`src/session_avm1_actions.cpp:71 const bool ent
   was restored with `git checkout HEAD -- src/session_avm1_actions.cpp` (the edit also moved `++avm1Nav
   igationDepth` outside the run); build 0 errors, sweep 8 failures, `ctest -E audio` 3/3.
 
+### Landed: the priming credit, the per-host level entry, and the level bounds pair
+
+- The reference worker primes one player frame before it prints READY (`core/examples/avm1_debug_worker.rs:501-514` drives
+  `player.rs:559-579` `tick` into `player.rs:1999-2025` `run_frame`), and each pass credits the visited clip inside
+  `if self.playing()` BEFORE its frame tags run (`core/src/display_object/movie_clip.rs:454-472`, counter on the clip's owned
+  data at `:210-212`). So a stage whose own frame advance later stops still answers TWO `avm1.clip._root.frameEntries`
+  over the priming pass plus the first probe tick - `host-regeturl-level-demo.swf` and
+  `host-regeturl-level-playing-demo.swf` pin 2. NSR credits its startup visit (`Session::runFrameScript` when
+  `avm1FrameEntries == 0` for a genuine `playerFrameEntry`) for the same reason.
+- A loaded level accrues ONE entry per HOST player frame while its own clip plays: the clip execution list visits it once
+  per host frame (`core/src/avm1/runtime.rs:501-527`) and credits only when playing (`movie_clip.rs:454-472`). `menu-loop-level-reload-demo.swf`
+  pins `avm1.clip._level3.frameEntries` 8 over eight host ticks with `_level3.playing` 1; NSR used to credit once per
+  level-session credit (9, and 4 against the pinned 1 on `host-regeturl-level-demo.swf`).
+- `avm1.clip._levelN.width`/`height` publish the level's own content bounds once its playhead reports frame 1;
+  stage-CHILD keys under `_levelN.<name>.*` still wait until frame 2, because the frame that instantiated a stage child
+  did not run its display list (`loader.rs:1791` with `runtime.rs:512`). `host-regeturl-level-playing-demo.swf` answers
+  40/40 at the first host tick (440 at the second, 840/540 at the third); rabbitkiller answers `_level2.width`/`height`
+  559.1/122.75 once its mask level presents, where NSR answers 0.
+- OPEN: NSR still does not PRESENT the level's display list in the host frame that both loaded and navigated it, so the
+  bounds pair above stays 0 there. Presenting on every load regresses the parked keepers (`menu-loop-level-reload-demo.swf`,
+  `host-walk-order-level-stop-demo.swf` pin `_level3.currentFrame` 0); the gate must key on the host block's own 0x81 `GotoFrame`
+  plus 0x06 `Play` records. Measured artifacts: debug-tmp/sweep-bounds-full.txt (4 new reds), debug-tmp/sweep-boundsonly.txt (inert),
+  debug-tmp/sweep-gated.txt (still 0).
+
 ### Inert attempt (reverted): the levelSession allowance in the entry guard
 
 Adding `levelSession` (the marker set at `src/session.cpp:1298 loaded->levelSession = true`) to the
