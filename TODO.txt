@@ -2429,3 +2429,20 @@ the root's Stop.
   root frame on every command. Next rung: rebuild the bound timeline only when the visited frame or its bindings
   change (the root parked at frame 8 must not rebuild 90 times), which is the AGENTS 3.7 subtree-cache rung and
   gates on `level-*` fixtures already in the sweep.
+
+  USE THE SEEDED ROUTE for every rabbitkiller duel from now on (an unseeded duel is RNG noise, not an engine
+  difference): `debug-tmp/duel-audit/rabbitkiller/rabbitkiller-clickshot.probe` carries
+  `nsr = NSR_AVM1_RNG_SEED=13` and `ruffle = RUST_LOG=info RUFFLE_AVM1_RNG_SEED=13` in its [env]
+  block, so both engines draw the same AVM1 random sequence and any remaining scalar, opcode or
+  pixel difference is real. Run it from the repository root with
+  `timeout 800 python3 debug-tmp/PythonTools/probe_runner.py --file debug-tmp/duel-audit/rabbitkiller/rabbitkiller-clickshot.probe
+  --runner both --game 'SWF GAMES/RabbitKiller/rabbitkiller.swf' --dir debug-tmp/duel-audit/rabbitkiller --tag <tag> --keep-going`,
+  and keep the documented post-click budget (`tick = 20 dt=0.8` before `shot = f1`): the reference
+  drains its level-loader futures only inside that budget, and a short route leaves it showing the
+  movie's own loading placeholder instead of the level (the 99.7% pixel diff on a 6-tick route was
+  exactly that, and `--keep-going` is required because the `dump` steps report an expected early
+  state difference before the shot runs). The seeded trace route is `debug-tmp/clickshotq.txt`
+  (same seeds plus `NSR_TRACE_AVM1_TIMELINE_SCRIPTS=1`/`RUFFLE_TRACE_AVM1=1`), which is where the
+  `first_div=35` opcode comparison comes from; verify the seeded duel's agreement with the numbers
+  the route prints (`changed=42317/428000 changed_pct=9.9`, `_level2.currentFrame` 5, `_level2.frameEntries`
+  8 for ruffle) rather than by eye.
