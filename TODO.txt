@@ -1,4 +1,16 @@
 NEXT STEP (actionable)
+  LANDED (commit 50224e2): the credit walk's stopped-clip branch now keys on the reference's own execution-list-pass predicate instead of the live
+  `playing` key (src/session_playhead.cpp:953-956: `if (credit > 0 && it->session && !it->session->avm1ClipPlayingAtExecPass)` re-runs the pinned frame
+  with advanceChildren=false, else `advanceFrames(credit)`). Measured NEUTRAL: build clean (debug-tmp/build-stoprule.txt), suite unchanged 13 failures
+  0 CRASH (debug-tmp/sweep-stoprule.txt; `diff debug-tmp/reds-aj.txt debug-tmp/reds-as.txt` empty), runtime-tests 2173 exit 0 (debug-tmp/rt-stoprule.txt),
+  rabbitkiller still `nsr.l2e=90` (debug-tmp/duel-rk-stopperule.txt) - because the STAMP itself still diverges: at `after-start` NSR answers
+  `avm1.clip._level2.clipPlayingAtExecPass` 1 / `avm1.clip._level3...` 1 while the REFERENCE answers 0.0 / 0.0 (same route, `l2g`/`l3g` polls now in
+  debug-tmp/duel-audit/rabbitkiller/rkshotdiag.probe; at `levels-ready` both answer 1). With `navigated=0 credit=1` on every `_level2`/`_level3` visit
+  (debug-tmp/duel-audit/diag5/nsr-d5.worker.log), the reason is that rabbitkiller's HOST stops navigating those levels after the click while NSR keeps
+  entering them - matching the `host-extra-stop-after-nav-demo` shape (`../RuffleTrace core/src/display_object/movie_clip.rs:3375-3416` stop sets playing
+  false). NEXT: stop the host's level visits after its own Stop so the stamp answers 0, then the new credit rule yields entries 8 and the pinned-frame
+  re-run attaches `avm1.clip._level2.childCount` 15 / `width` 533-557 / `height` 137-141 and moves `first_div` past 48.
+
   Cache the level PARSE so re-instantiation stops re-parsing: rabbitkiller's per-frame cost is now dominated
   by parsing `maske.swf` again on every host frame (`gdb` sample stacks in debug-tmp/stacks2.txt put 6/14 samples
   in `resampleMorphPathUncached` inside `Movie::parseTags` under `Session::loadAvm1Level`; `--benchmark rabbitkiller
