@@ -62,3 +62,25 @@ For a tag whose payload is not covered by a typed helper, encode its fields
 with the primitives and structures, then pass those bytes to `addTag`. The
 generic encoder can carry all standard tags and extensions; the validator
 reports when it cannot fully inspect an opaque extension payload.
+
+## AVM1 action-record validation
+
+`validateTagPayload(12, …)` (`DoAction`) and `validateTagPayload(59, …)` (`DoInitAction`) walk
+the ACTIONBLOCK's records and check two operand families that a hand-authored AVM1 fixture can
+silently get wrong:
+
+- `ActionPush` (`0x96`) operand pairs, against the documented type set in
+  `docs/swf-spec-19.txt:1923-1937` (0 string, 1 float, 2 null, 3 undefined, 4 register, 5 boolean,
+  6 double, 7 integer, 8 constant8, 9 constant16). The common authoring slip is a Python octal
+  escape such as `b'\020\0'` (`0o20` = `0x10`), whose stray type marker NSR then rejects as
+  `action 150 violates its resolved operand shape` (`src/session_avm1_actions.cpp:1297`).
+- `ActionIf` (`0x9d`) and `ActionJump` (`0x99`) deltas, requiring the computed target
+  (`record offset + 3 + operand size + delta`) to land on a record header, the same arithmetic
+  NSR applies in `src/session_avm1_actions.cpp` `branch()`; a mid-record target is what makes
+  NSR stop a frame script (`branch target is not an action boundary`) while the reference keeps
+  executing the byte there, so an authored fixture must land honestly.
+
+Both checks run only when the caller names the movie under validation via
+`setValidationTarget(name)`, so the deliberate branch negatives can be skipped by name through
+the module-level `VALIDATOR_EXCLUDE` set (`tests/make_fixtures.py` assigns the list, `tests/
+swf_builder.py` declares the empty default); every other payload check still runs on those files.
