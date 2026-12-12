@@ -2718,6 +2718,20 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   the level clock at 5 and credits 8. The reason is that rabbitkiller re-navigates with `GotoFrame` (0x81) + `Play` (0x06) on the LEVEL
   target, which never marks `lastNavigationEntryHostSequence`: only the load-queued level entry does (src/session_avm1_actions.cpp:71
   `if (levelEntryFromLoad) loaded->lastNavigationEntryHostSequence = ...`) and the Stop sites (:1695, :2114).
+  RULED OUT (measured, keep the tree at b388df4): marking a loaded-level navigation for `case 0x81`/`case 0x06` through the owning host's
+  entry record (markLoadedLevelNavigation in src/session.cpp next to creditLoadedLevelEntry, called from src/session_avm1_actions.cpp:2849
+  and :2087) and snapshotting the level clip's `playing` before the visit's frame script (src/session_playhead.cpp:725, read by the credit
+  guard at src/session.cpp:1878 and creditLoadedLevelEntry): NEITHER changed anything - rabbitkiller's `_level2.frameEntries` stayed 90 and
+  the suite stayed 13 (debug-tmp/sweep-creditrule.txt, debug-tmp/duel-rk-creditrule.txt); they were reverted with `git restore` so no unproven
+  code is kept. The entry-gate at the HOST's regularFrameEntries push (src/session_timeline.cpp:1581) was tried and REVERTED because it
+  regressed the suite to 15 failures (new reds `avm1-existing-parent-fresh-nested-entry-order-demo` `_root.x got 1 expected 123.0` and
+  `avm1-fresh-playhead-entry-order-demo` `_root.x got 2 expected 21.0`, debug-tmp/sweep-entrygate.txt) and cut runtime-tests from 2173 to
+  923 assertions (debug-tmp/rt-entrygate.txt): suppression must not remove the HOST movie's own entry ordering, only the level clip's.
+  Restored baseline: 13 failures, 0 CRASH (debug-tmp/sweep-cleanbase.txt, reds-ao.txt identical to reds-aj.txt), runtime-tests 2173 exit 0
+  (debug-tmp/rt-cleanbase.txt), duel unchanged (`first_div=48`, `_level2` 5/90/0/0/0, debug-tmp/duel-rk-cleanbase.txt).
+  Codex asked for the exact clip_exec_list sequence, the arithmetic behind 8 entries at clock 5, and which NSR counter is the wrong one:
+  debug-tmp/codex-prompt-entry8.txt -> debug-tmp/codex-entry8.round1.out (one background job at a time).
+  NEXT RUNG: record the navigation for a loaded-level `case 0x81`/`case 0x06`
   NEXT RUNG: record the navigation for a loaded-level `case 0x81`/`case 0x06` target (`isLoadedLevelTarget(currentAvm1Target())` already
   exists at the VM site, src/session_avm1_actions.cpp:2843 region) so those visits take the credit-0 re-run of the pinned frame instead of
   `advanceFrames(credit)`; verify the diag flips to `navigated=1 clipPlaying=1 clock=5 tick=5` with `_level2.frameEntries` 8 (and the clock
