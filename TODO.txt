@@ -2446,3 +2446,19 @@ the root's Stop.
   `first_div=35` opcode comparison comes from; verify the seeded duel's agreement with the numbers
   the route prints (`changed=42317/428000 changed_pct=9.9`, `_level2.currentFrame` 5, `_level2.frameEntries`
   8 for ruffle) rather than by eye.
+
+  Seeded duel with the DOCUMENTED budget re-read (route `debug-tmp/clickshotq.txt` now carries `tick = 90 dt=0.04`,
+  `click = start`, `tick = 20 dt=0.8`, so the reference drains its loader futures INSIDE the trace): first_div is
+  still 35 and the window is now unambiguous (debug-tmp/duel-audit/rabbitkiller/duel-docbudget.probe.txt). The
+  reference goes from `_root.schild` offset 25 straight into the level blocks (`_level3` block 0 then `_level2`
+  block 0) and NEVER emits the `_root 0x07` Stop; NSR falls through offsets 31, 40 and 46 and emits that Stop
+  before re-entering `_level3`. So the limiter's `If 0x9d` decides whether the root is stopped at all, and the
+  only reason NSR takes the other leg is its per-frame cost: the reference runs ~12 ms per processed frame,
+  NSR 27 ms in the fold alone (`timeline_refresh=26659us/2 full=26659us subtree=0us`, debug-tmp/duel-rk-cost-quiet.txt).
+  The `bab25a5` script-free re-ask cache passed every gate (sweep 12 failures 0 CRASH, runtime-tests 2168, ctest 3/3)
+  but did NOT touch this cost, because the expensive call is the ENTRY refresh, which must run the frame's scripts
+  (rabbitkiller's clock block) while re-folding an unchanged parked frame. Next rung: split the fold from script
+  execution in `Session::refreshBoundTimeline` so a parked frame re-runs its scripts on the PREVIOUS fold (the user's
+  paint-cache shape: keep the unchanged display parts, redo only the sprites/shapes that changed), and reuse the
+  existing `timelineGotoBindEquivalent` rule for the equivalence; the gate stays the same seeded route plus the level
+  fixtures, and success is first_div past 35 with NSR no longer emitting offsets 31..46.
