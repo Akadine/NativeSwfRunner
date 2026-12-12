@@ -842,6 +842,34 @@ the root's Stop.
   `compare mid` shared-diff 121 must fall, and a fresh g1 shot with `debug-tmp/framecmp.py` must drop well
   below 205,405 px of 428,000 (48%) before the playfield reads correctly. Revert on any sweep or CTest regression.
 
+  Immediate local level load was WRONG in effect (2026-12-07, measured; the decision itself is recorded above at
+  `Session::loadAvm1Level`): parsing a local level synchronously is fine, but making it READABLE right away is not.
+  Measured on the keeper `tests/fixtures/level-empty-first-frame-demo.swf` with the seeded one-frame route
+  (debug-tmp/keeper-ticks.probe, five `tick = 1 dt=0.04` steps with dumps): the reference answers
+  `avm1.clip._level2.currentFrame` 1 then 2 while NSR answers 0 then 1, i.e. NSR is one entry SHORT because
+  `advanceSkip` also skips the frame after the load (debug-tmp/duel-rk-keeper.txt). Measured on rabbitkiller
+  (debug-tmp/loadtiming.txt, click then dumps at 1,2,3,8,20 single ticks): the reference does NOT advance its
+  loaded levels at all under one-frame commands (`_level3.currentFrame` stays 1.0, `_level2.frameEntries` stays
+  4.0) while NSR answers `_level2.frameEntries` 90-91 and `_level3.currentFrame` 6 - NSR over-credits. The two
+  directions are the same mechanism (Codex confirmed against ../RuffleTrace/core/src): the level clip is placed
+  and post-instantiated on the load frame (`activation.rs:1287 get_or_create_level` -> `movie_clip.rs:2759 post_instantiation`
+  joins the exec list), the exec-list walk already in progress does not reach a clip added mid-walk (`runtime.rs:510`),
+  it gets at most ONE entry per LATER processed player frame, and `movie_clip.rs:1364` refuses to advance a playhead
+  past `cur_preload_frame` while `player.rs:1999`/`2001` give each `run_frame` a preload budget of
+  `ExecutionLimit::with_max_ops_and_time(10000, frame_time)` (`limits.rs:21`). So rabbitkiller's level2.swf, whose first
+  placed content only appears after the fourth ShowFrame, is held back by its PRELOAD FRONTIER, not by any wall-clock
+  rule; the fixture-provable statement is: a level loaded by a frame-script `GetURL` to `_levelN` joins the level's
+  exec list when instantiated, runs at most once per later processed player-frame pass, and never advances past frames
+  whose tags have crossed its own preload frontier. Next concrete action, fixture-first per AGENTS 3.1-3.3: extend the
+  keeper `level-empty-first-frame-demo.swf` in `tests/make_fixtures.py` with a level whose first placements sit several
+  ShowFrames in (rabbitkiller's `level2.swf` shape: root frame 1 is only SetBackgroundColor 9, PathsArePostscript 24,
+  SoundStreamHead2 45 and DoAction 12), read the reference's staged `_level2.currentFrame`/`_level2.frameEntries`/
+  `_level2.width` with `python3 tests/emit_assertions.py` and
+  `python3 tests/fixture_tests.py --runner both --fixture level-empty-first-frame-demo.swf`, confirm NSR misses them,
+  then give `Avm1LoadedLevel` a preload-frontier field that advances one step per processed host player frame and gate
+  the level session's credit on it (keeping `navigated`, `lastHostSequence` and `Session::levelSession` as they are),
+  and re-measure the seeded duel expecting `_level2.frameEntries` near the reference's 4-8 rather than 90.
+
 Other open work
 ---------------
 Fix NSR using rabbitkiller.swf with the dual probe and the rng seed 123456 (`opcode-route1.txt` at debug-tmp/duel-audit/rabbitkiller, tag `op9`+; the route now pins NSR with `NSR_AVM1_RNG_SEED=1`, the reference worker has no seed knob so its `[compare mid` leg still drifts by tens of keys). first_div stays 15. The shared scalar diffs at `compare before` are down to 19 in three classes: (a) loaded-level playheads `_level10.currentFrame` nsr=43 vs reference=4 plus `_root.schild`/`_root.schild#2` `currentFrame` 35 vs 6 with `playing` 0 vs 1, following the reference's per-clip execution list (`../RuffleTrace/core/src/avm1/runtime.rs:512-547` `clip_exec_list` link/unlink); (b) the placed-clip playhead class, now pinned structurally: rabbitkiller places `schild` (DefineSprite id 108, 12,032-byte body) at root depth 2 on root frame 1 and parks the root at frame 8 with an authored Stop (`activation.rs:2131 action_stop` -> `display_object/movie_clip.rs:3415 stop()` = `set_playing(false)` for
