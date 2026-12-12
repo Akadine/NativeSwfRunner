@@ -2704,5 +2704,22 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   the stop, and stop crediting the loaded level every host frame (`creditLoadedLevelEntry` fires on each visit while
   the reference enters the freshly loaded level once: activation.rs:1284-1310 schedules the load and runtime.rs:512
   had already passed the new clip in that pass) - expect `_root.frameEntries` 2 with `_root.playing` 0 and `_level3.frameEntries` 1.
+  Verified LANDED `fe0d4d0 fix(core): credit the priming player frame and skip the credit on an in-place level reload`:
+  `Session::runFrameScript` (src/session.cpp:4466-4471) now also credits when `avm1FrameEntries == 0` for a genuine
+  `playerFrameEntry` visit (the reference worker primes one player frame before READY, avm1_debug_worker.rs:501-514,
+  and that pass credits inside the playing guard before its frame tags run, movie_clip.rs:454-472), and `Session::loadAvm1Level`
+  records `avm1LevelReloadSkipCredit` when `_levelN` was already occupied so the re-load does not credit (activation.rs:1284-1310
+  schedules the load and runtime.rs:512 had already passed the new clip). Measured: the three `avm1.clip._root.frameEntries`
+  reds move `got 0` -> `got 1` against the pinned 2 on `avm1-root-string-store-sw4-demo`, `shape-new-styles-table-demo`,
+  `host-regeturl-level-demo` and `host-regeturl-level-playing-demo` (closer, still red), NO new red, suite still
+  `39 fixtures x 2 engines, 14 failures`, `0` CRASH (debug-tmp/sweep-prime-full.txt, reds-j.txt vs reds-k.txt), and
+  `runtime-tests 2173 assertions passed` exit 0 (debug-tmp/rt-... same count as the reverted baseline). rabbitkiller is
+  UNCHANGED by this rule: `_level2.currentFrame` 4, `_level2.frameEntries` 91, `_level2.width`/`height` 0 vs the reference's
+  5, 8, 559.1/122.75 (debug-tmp/duel-rk-prime.txt), because the level family is what still diverges: `_level3.frameEntries`
+  4 vs 1 and rabbitkiller 91 vs 8. Next rule: stop crediting a loaded level once per HOST visit - the level session's own
+  per-credit accounting at src/session_playhead.cpp:933 (`it->session->advanceFrames(credit)`) plus `creditLoadedLevelEntry`
+  climbs with the host's credits, while the reference enters the level once per host player frame through the clip execution
+  list (runtime.rs:501-527) and accrues only inside `if self.playing()` (movie_clip.rs:465-470) - expect `host-regeturl-level-demo.swf`
+  `avm1.clip._level3.frameEntries` 1, `menu-loop-level-reload-demo` 8, `host-walk-order-level-stop-demo` 1 and rabbitkiller 4-8.
   then re-measure the seeded routes (`rabbitkiller-clickshot.probe` for the dumps
   and shots, `clickshotq.txt` for `first_div`).
