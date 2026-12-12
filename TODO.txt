@@ -2642,5 +2642,19 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   `first_div=48 raw_nsr=3448` and `changed_pct=9.9` are unchanged (debug-tmp/duel-rk-nanfix.txt), so the next divergence is the LEVEL's own
   frame-entry accounting, not the clock: NSR's level `avm1FrameEntries` climbs with `advanceFrames(credit)` (src/session_playhead.cpp:933)
   once per credit, while the reference accrues 4-8 for the same host frames inside the level clip's own `if self.playing()` (movie_clip.rs:465-470).
+  Verified LANDED `fix(core): a host navigation re-enters a loaded level destination frame` (level clock wraps inside the
+  level's frame count at src/session_playhead.cpp:947-950, and the explicit-frame branch at src/session.cpp:4002-4014 stops
+  applying the stage drift formula to a LEVEL session): the new gate `host-regeturl-level-playing-demo.swf` (added with
+  `8db3290 test(fixtures): widen the re-navigation gate to a playing level clip`, level `level-nav-continues-playing.swf`
+  has no Stop so the level keeps playing) moved from 2 failures to 1 - `avm1.clip._level3.currentFrame` is green at the
+  reference's wrap value 1, only `avm1.clip._root.frameEntries got 0 expected 2` remains (debug-tmp/sweep-levelseek.txt);
+  the full suite stays `39 fixtures x 2 engines, 14 failures, 0 CRASH` with the red SET identical to the previous run
+  (debug-tmp/reds-i.txt vs debug-tmp/reds-j.txt). rabbitkiller moves but is NOT playing yet: `_level2.currentFrame` went
+  1 -> 4 against the reference's 5 while `_level2.frameEntries` is still 91 against 8 and `_level2.width`/`height` stay
+  0 against 559.1/122.75 (debug-tmp/duel-rk-seek.txt), the duel's `raw_nsr` fell 3448 -> 3301 with `first_div=48` and
+  `changed_pct` 9.9 -> 10.3 (debug-tmp/duel-rk-seek2.txt). The remaining level shape is that the re-entered level frame
+  must CARRY CONTENT (the reference's `_level2` answers a non-empty script bounds at frame 4-5 while NSR answers 0) and
+  that the stopped stage still accrues 2 `_root.frameEntries` (`avm1.clip._root.frameEntries got 0 expected 2` on both
+  `host-regeturl-level-demo.swf` and the new gate). Next: pin the stage-entry count first - it is the smaller rule -
   then re-measure the seeded routes (`rabbitkiller-clickshot.probe` for the dumps
   and shots, `clickshotq.txt` for `first_div`).
