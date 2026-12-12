@@ -2396,6 +2396,29 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                    bool queueFrameScripts, uint64_t foldFromFrame) {
     if (!movie)
         return;
+    // A script-free re-ask of a frame whose bindings already are bound: the playhead stayed put,
+    // so the bound list the previous fold produced is still exact and folding the whole timeline again
+    // only costs. Equivalent frames (the existing goto rule) also reuse the list. The POINTER is part
+    // of the key because hover repaints a button's Over/Out children on the SAME frame with no frame
+    // script (`runtime` gate: `A button kept its Over-state child bounds after the pointer left it`).
+    const bool quietRebind = !executeFrameScripts && !queueFrameScripts && !onlySubtree &&
+                           foldFromFrame == UINT64_MAX;
+    const bool pointerSame = pointerPressed == quietRefreshPointerPressed &&
+                           pointerButtonTarget == quietRefreshPointerButtonTarget &&
+                           hasPointerStagePosition == quietRefreshHasPointerStagePosition &&
+                           (!hasPointerStagePosition || pointerStagePosition == quietRefreshPointerStagePosition);
+    if (quietRebind && lastQuietRefreshFrame != UINT64_MAX && pointerSame &&
+        advanceChildren == quietRefreshAdvancedChildren &&
+        (lastQuietRefreshFrame == frame ||
+         timelineGotoBindEquivalent(movie->timeline, lastQuietRefreshFrame, frame))) {
+        return;
+    }
+    lastQuietRefreshFrame = quietRebind ? frame : UINT64_MAX;
+    quietRefreshAdvancedChildren = advanceChildren;
+    quietRefreshPointerPressed = pointerPressed;
+    quietRefreshPointerButtonTarget = pointerButtonTarget;
+    quietRefreshHasPointerStagePosition = hasPointerStagePosition;
+    quietRefreshPointerStagePosition = pointerStagePosition;
     const auto foldTimelineOwner = onlySubtree ? onlySubtree : avm1Root;
     const auto keepGotoFoldedPlacement = [](const AvmObjectPtr &child,
                                             const Timeline *timeline,

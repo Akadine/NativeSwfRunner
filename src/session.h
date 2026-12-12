@@ -236,8 +236,22 @@ class Session {
     void flushDeferredTraceLines();
     QVector<QString> avm1DeferredTraceLines;
     bool avm1DeferStopTrace = false;
+    uint64_t lastQuietRefreshFrame = UINT64_MAX;
+    bool quietRefreshAdvancedChildren = false;
+    bool quietRefreshPointerPressed = false;
+    uint16_t quietRefreshPointerButtonTarget = 0;
+    QPointF quietRefreshPointerStagePosition;
+    bool quietRefreshHasPointerStagePosition = false;
+
     bool avm1LevelNavigatedInBlock = false;
     bool avm1LevelsReenterNext = false;
+    // The frame the last script-free full re-bind painted, plus whether it advanced
+    // children: a stopped playhead re-asks for the SAME visited frame every command, and the
+    // reference rebuilds its display list once per frame entry, not once per visit (`../RuffleTrace
+    // core/src/display_object/movie_clip.rs` `run_frame_avm1` increments `avm1_frame_entries` and
+    // runs the frame only inside `if self.playing()`), so an equivalent re-ask must not fold the
+    // whole list again (rabbitkiller's root parked at frame 8 rebuilt 90 times, costing 27 ms/frame
+    // in debug-tmp/duel-rk-cost-profile.txt against the sweep's 1.2 ms).
     bool dispatchClipActions(uint32_t mask, int keyCode = -1);
     bool dispatchClipActions(const QVector<ClipActionSet> &sets, uint32_t mask,
                              int keyCode = -1, AvmObjectPtr target = {});
