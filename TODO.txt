@@ -2415,3 +2415,17 @@ the root's Stop.
   The three new gaps are the next engine rungs: `_root.frameEntries` 0 vs 2 on both `avm1-root-string-store-sw4-demo`
   and `shape-new-styles-table-demo` (a DoAction-bearing root frame must count its entry), and `_root.currentFrame`
   1 vs 2 on `stop-parks-placed-clip-demo` (the root frame-2 Stop parks one frame short of the reference in NSR).
+
+  Duel evidence for the animation rung (rabbitkiller, seeded documented route): the duel probe's first divergence
+  (first_div=35, raw_nsr=1145 raw_ruffle=112) is the clock block's `If 0x9d` at offset 25 - the reference jumps
+  past offsets 30..46 and NSR falls through them, i.e. the reference's `(elapsed - oldtime) < 20` test is true and
+  NSR's false with both clocks wall-based (`src/session.cpp:46`). The probe's own dumps show what that branch
+  then costs: the reference parks the ROOT at frame 8 across the whole 90-tick menu walk (`tick=8`) and credits its
+  levels 8 entries (`_level2.frameEntries` 8, `_level2.currentFrame` 5, width 709.7), while NSR runs the root to 88
+  and credits the level 90 times parked at currentFrame 1. So the level animation is downstream of the limiter
+  branch, and the branch is only reachable once NSR's per-frame cost fits the 20 ms the authored test wants: this
+  run's scoped profile attributes it to `timeline_refresh` (`advance elapsed=27881us timeline_refresh=27382us/2
+  full=27382us subtree=0us`, debug-tmp/duel-rk-cost-profile.txt) - a full display-list rebuild of the SAME parked
+  root frame on every command. Next rung: rebuild the bound timeline only when the visited frame or its bindings
+  change (the root parked at frame 8 must not rebuild 90 times), which is the AGENTS 3.7 subtree-cache rung and
+  gates on `level-*` fixtures already in the sweep.
