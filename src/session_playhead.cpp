@@ -950,7 +950,17 @@ void Session::advance(double seconds) {
         // as a new player frame. Passing advanceChildren=false is what skips the entry collection:
         // `src/session_timeline.cpp:359-360` only collects `regularFrameEntries` when `advanceChildren` is
         // set, so the frame's action block still runs (executeFrameScripts) and its opcodes still emit.
-        if (credit > 0 && it->levelObject && !avmTruthy(it->levelObject->get("playing")))
+        // And the same rule keyed on the reference's own predicate: the level clip was STOPPED at
+        // its turn in the host's execution list (`avm1ClipPlayingAtExecPass`, stamped at the top of
+        // the visit in this function and published as `clipPlayingAtExecPass` on both engines). The
+        // duel measures that predicate directly - rabbitkiller's mask level answers `avm1.clip._level2
+        // .clipPlayingAtExecPass` 0 with `avm1.clip._level2.frameEntries` 8 (`debug-tmp/duel-rk-execpoll4.txt`)
+        // while NSR still read playing 1 there, so the pass predicate, not the live flag, is what decides
+        // whether the visit advances and credits. A stopped clip re-runs its pinned frame's block instead
+        // (its own frame tags, `../RuffleTrace core/src/avm1/runtime.rs:510-527` visiting the clip and
+        // `movie_clip.rs:454-470` gating the increment and the tag pass), with advanceChildren=false so
+        // the re-run does not queue another entry (`src/session_timeline.cpp:359-361`).
+        if (credit > 0 && it->session && !it->session->avm1ClipPlayingAtExecPass)
             it->session->refreshBoundTimeline(it->session->tick, true, {}, false);
         else if (credit > 0)
             it->session->advanceFrames(credit);
