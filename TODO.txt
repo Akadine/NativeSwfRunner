@@ -2554,7 +2554,21 @@ the root's Stop.
   to the later records. Keep it narrow: `executeActionRecords` is shared by timeline, button and clip actions, so the skip
   must apply to the current block and target clip only, and the decoder cases around `tests/make_fixtures.py:1150/1160/1194/4827`
   keep their malformed-input expectations.
-  Emulated AVM1 clock landed (`f4f2d1b fix(core): AVM1 GetTime reads the emulated player clock, not the wall clock`):
+  Placed-clip entry counter REVERTED (not committed): initialising `__avm1ClipFrameEntries` at the placement site (src/session.cpp:859-865),
+  incrementing it on the regular child playhead advance (src/session.cpp:3136), on the placed-clip seek destination
+  (src/session_avm1_actions.cpp:733) and on the repeat-seek early return (src/session_avm1_actions.cpp:721-725), plus
+  publishing it as `frameEntries` in the placed-instance debug loop. It built, left the sweep at the same `38 fixtures x 2 engines,
+  14 failures` and the duel at `raw_nsr=3448 first_div=48` (debug-tmp/sweep-clipentries.txt, debug-tmp/duel-rk-clipE.txt), but the limiter
+  gate only moved from `avm1.clip._root.bunny.frameEntries missing` to `got 0 expected 5`: with the traces on
+  (debug-tmp/lim4t.probe with NSR_TRACE_AVM1_NAVIGATION_PROFILE/ENTRY_QUEUE) the seek line is
+  `[avm1.navigation.profile] sprite target=_root.bunny id=96 from=2 to=3 play=0` while the entry drain logs
+  `drain order=1 frame=1 key=root/1:96:5:bunny/1:3:0:` exactly once, so NSR counts one bunny entry for four host
+  frames against the reference's 5 - the reference re-runs the whole seek block on the level/host block EVERY host frame
+  (`0x81 0x06` pairs per host frame, `debug-tmp/duel-audit/rabbitkiller/ruffle-emuemclock-t1.normalized.log`) and each
+  run is a fresh clip entry, while NSR re-seeks through the `play=0` early return whose target instance is not the one
+  the debug loop publishes. Reverted per AGENTS 3.4 (git checkout -q HEAD -- src/session.cpp src/session_avm1_actions.cpp,
+  rebuild clean, sweep back to 14 with the red byte-identical to `missing`, duel back to `raw_nsr=3448 first_div=48`).
+    Emulated AVM1 clock landed (`f4f2d1b fix(core): AVM1 GetTime reads the emulated player clock, not the wall clock`):
   `Session::avm1ElapsedMilliseconds()` (`src/session.cpp:46`) now derives from processed host player frames
   (`simulationFrameSequence`, `src/session_playhead.cpp:661`) at sixty host-frame budgets per second, and AVM1
   `GetTime` additionally mirrors the reference's portable busy-loop fake time (`../RuffleTrace core/src/avm1/activation.rs:1250-1257`
