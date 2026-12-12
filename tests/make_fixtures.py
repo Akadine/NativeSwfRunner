@@ -4980,6 +4980,29 @@ reget_host_root = (tag(9, bytes([17, 41, 63])) + tag(32, square(250, 30, 30)) +
                   doAction(walk_host_actions) + doAction(walk_host_actions) + tag(1))
 (out/'host-regeturl-level-demo.swf').write_bytes(
     swf(movie(reget_host_root, frames=5), version=4))
+# Same gate, widened to the entry-count rule: the level is LOADED once (host frame 1) and then
+# re-navigated (`SetTarget _level3` + `GotoFrame 0` + `Play`) on every later host frame, and this
+# time the level never runs a Stop, so its OWN playing flag stays set. The reference's clip
+# execution list enters that level once per host player frame and `../RuffleTrace core/src/display_
+# object/movie_clip.rs:465-470` accrues `avm1_frame_entries` only inside `if self.playing()`, so the
+# entries climb with the host frames while a stopped level's stay put; NSR instead climbs its level
+# counter with `advanceFrames(credit)` (src/session_playhead.cpp:933), which rabbitkiller shows as
+# `_level2.frameEntries` 88-90 against the reference's 4-8 (`debug-tmp/duel-lvlstop.probe.txt`). The
+# level here has three real frames and no Stop, so the clock also keeps walking.
+walk_playing_level_root = (tag(9, bytes([200, 20, 20])) +
+                           tag(32, square(30, 120, 120, shape_id=3)) + tag(1) + tag(1) + tag(1))
+reget_level_load = (avm1_long_action(0x83, b'level-nav-continues-playing.swf\0_level3\0') +
+                    avm1_long_action(0x8b, b'_level3\0') + avm1_long_action(0x81, u16(0)) +
+                    bytes([0x06, 0]))
+reget_level_actions = (avm1_long_action(0x8b, b'_level3\0') + avm1_long_action(0x81, u16(0)) +
+                      bytes([0x06, 0]))
+(out/'level-nav-continues-playing.swf').write_bytes(
+    swf(movie(walk_playing_level_root, frames=3), version=4))
+reget_playing_root = (tag(9, bytes([17, 41, 63])) + tag(32, square(250, 30, 30)) +
+                     doAction(reget_level_load) + doAction(reget_level_actions) +
+                     doAction(reget_level_actions) + doAction(reget_level_actions) + tag(1))
+(out/'host-regeturl-level-playing-demo.swf').write_bytes(
+    swf(movie(reget_playing_root, frames=5), version=4))
 # Gate for NSR's EXTRA Stop at trace index 27: the host's DoAction block navigates a loaded level (`getU
 # RL ... _level3` + `SetTarget _level3` + `GotoFrame 0` + `Play`) and then keeps acting IN THE SAME bloc
 # k, `SetTarget _root.schild` + `GotoFrame 2` + `Play`. The reference runs that continuation (its opcode

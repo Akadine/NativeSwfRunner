@@ -383,6 +383,26 @@ EXPECT = {
             ('=', 'avm1.clip._level3.childCount', 0),
         ]),
     ],
+    # `host-regeturl-level-playing-demo.swf` is the same host navigation with the loaded level
+    # carrying NO Stop of its own, so the level clip stays playing and the reference's execution
+    # list enters it once per host player frame (`../RuffleTrace core/src/display_object/movie_clip
+    # .rs:510-527` walks the list every frame, `:465-470` accrues `avm1_frame_entries` only inside
+    # `if self.playing()`): over four host ticks the level answers 1,2,3,4 entries while its clock
+    # walks 1,2,3 and WRAPS back to 1 inside the level's three frames (values from the reference
+    # worker, debug-tmp/duel-audit/regetplaying/ruffle-ref2-state.f5.json through debug-tmp/regetp.probe).
+    # NSR matches the entry count but parks the level clock at 3 instead of wrapping and answers the
+    # stopped stage's `_root.frameEntries` 0 against 2 (debug-tmp/duel-rk-regetnsr1.txt), which is
+    # rabbitkiller's `_level2.currentFrame` 1 against 5 with `_level2.frameEntries` 89-91 against 4-8.
+    'host-regeturl-level-playing-demo.swf': [
+        (4, [
+            ('=', 'avm1.clip._root.currentFrame', 1),
+            ('=', 'avm1.clip._root.frameEntries', 2),
+            ('=', 'avm1.clip._root.playing', 0),
+            ('=', 'avm1.clip._level3.currentFrame', 1),
+            ('=', 'avm1.clip._level3.frameEntries', 4),
+            ('=', 'avm1.clip._level3.playing', 1),
+        ]),
+    ],
     # `host-walk-order-level-stop-demo.swf` places a named child that carries its OWN Stop and then
     # navigates a loaded level in the same host block. Reference answers below are the reference worker's
     # own scalars on this fixture (probe_runner --file debug-tmp/walkorderq.txt --runner ruffle, three
