@@ -1,5 +1,5 @@
 NEXT STEP (actionable)
-  LANDED (commit 50224e2): the credit walk's stopped-clip branch now keys on the reference's own execution-list-pass predicate instead of the live
+  RULED OUT (neutral, REVERTED at 2058b3a - no proven effect, kept out per the anti-slop rule): keying the credit walk's stopped-clip branch on the pass predicate
   `playing` key (src/session_playhead.cpp:953-956: `if (credit > 0 && it->session && !it->session->avm1ClipPlayingAtExecPass)` re-runs the pinned frame
   with advanceChildren=false, else `advanceFrames(credit)`). Measured NEUTRAL: build clean (debug-tmp/build-stoprule.txt), suite unchanged 13 failures
   0 CRASH (debug-tmp/sweep-stoprule.txt; `diff debug-tmp/reds-aj.txt debug-tmp/reds-as.txt` empty), runtime-tests 2173 exit 0 (debug-tmp/rt-stoprule.txt),
