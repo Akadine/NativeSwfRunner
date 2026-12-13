@@ -327,6 +327,12 @@ class Session {
         const std::function<AvmValue(const QString &)> &readVariable);
     void pushAvm1Enumeration(std::vector<AvmValue> &stack,
                              const AvmValue &value) const;
+    AvmValue executeAvm1FunctionBody(
+        const std::shared_ptr<const Avm1Program> &program,
+        const std::vector<AvmValue> &constantPool,
+        const AvmObjectPtr &target, std::vector<AvmValue> *registers,
+        const AvmObjectPtr &constructedThis,
+        const std::function<void()> &bindParameters);
     bool executeAvm1MemberRuntimeGroup(
         const VmInstruction &instruction, std::vector<AvmValue> &stack,
         const std::function<AvmValue()> &pop, uint32_t currentOffset,

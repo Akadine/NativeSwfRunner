@@ -1726,6 +1726,36 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1FunctionCallFallb
                                      : Avm1ActionGroupResult::Fail;
 }
 
+AvmValue Session::executeAvm1FunctionBody(
+    const std::shared_ptr<const Avm1Program> &program,
+    const std::vector<AvmValue> &constantPool,
+    const AvmObjectPtr &target, std::vector<AvmValue> *registers,
+    const AvmObjectPtr &constructedThis,
+    const std::function<void()> &bindParameters) {
+    avm1LocalScopes.emplace_back();
+    if (constructedThis)
+        avm1LocalScopes.back().insert(QStringLiteral("this"), constructedThis);
+    bindParameters();
+    avm1FunctionReturns.emplace_back();
+    bool succeeded = false;
+    try {
+        succeeded = executeActionRecords(program->instructions, constantPool,
+                                         target, nullptr, registers);
+    } catch (...) {
+        avm1FunctionReturns.pop_back();
+        avm1LocalScopes.pop_back();
+        avm1FunctionCallSucceeded = false;
+        throw;
+    }
+    const auto result = avm1FunctionReturns.back().value_or(
+        AvmValue(std::monostate{}));
+    avm1FunctionReturns.pop_back();
+    avm1LocalScopes.pop_back();
+    if (!succeeded)
+        avm1FunctionCallSucceeded = false;
+    return result;
+}
+
 avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1FunctionDefinitionFallbackGroup(
     const ActionRecord &record, const QByteArray &payload,
     std::vector<AvmValue> &stack, const std::vector<AvmValue> &constantPool,
@@ -1787,32 +1817,15 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1FunctionDefinitio
                         "enter " + functionName.toStdString() + " arguments=" +
                         std::to_string(arguments.size()) + " actions=" +
                         std::to_string(bodyProgram->instructions.size()));
-                avm1LocalScopes.emplace_back();
-                if (constructedThis)
-                    avm1LocalScopes.back().insert(QStringLiteral("this"), constructedThis);
-                for (qsizetype index = 0; index < parameters.size(); ++index)
-                    avm1LocalScopes.back().insert(
-                        parameters[index], size_t(index) < arguments.size()
-                                               ? arguments[size_t(index)]
-                                               : AvmValue(std::monostate{}));
-                avm1FunctionReturns.emplace_back();
-                bool succeeded = false;
-                try {
-                    succeeded = executeActionRecords(bodyProgram->instructions,
-                                                     functionConstantPool);
-                } catch (...) {
-                    avm1FunctionReturns.pop_back();
-                    avm1LocalScopes.pop_back();
-                    avm1FunctionCallSucceeded = false;
-                    throw;
-                }
-                const auto result = avm1FunctionReturns.back().value_or(
-                    AvmValue(std::monostate{}));
-                avm1FunctionReturns.pop_back();
-                avm1LocalScopes.pop_back();
-                if (!succeeded)
-                    avm1FunctionCallSucceeded = false;
-                return result;
+                return executeAvm1FunctionBody(
+                    bodyProgram, functionConstantPool, {}, nullptr, constructedThis,
+                    [&] {
+                        for (qsizetype index = 0; index < parameters.size(); ++index)
+                            avm1LocalScopes.back().insert(
+                                parameters[index], size_t(index) < arguments.size()
+                                                       ? arguments[size_t(index)]
+                                                       : AvmValue(std::monostate{}));
+                    });
             };
         const auto callable = std::make_shared<AvmCallable>(
             [invokeFunction](const std::vector<AvmValue> &arguments) {
@@ -1908,42 +1921,26 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1FunctionDefinitio
              bodyProgram = std::move(bodyProgram)](
                 const std::vector<AvmValue> &arguments,
                 const AvmObjectPtr &constructedThis) -> AvmValue {
-                avm1LocalScopes.emplace_back();
-                if (constructedThis)
-                    avm1LocalScopes.back().insert(QStringLiteral("this"), constructedThis);
                 std::vector<AvmValue> functionRegisters(registerCount);
-                for (size_t index = 0; index < parameters.size(); ++index) {
-                    const auto value = index < arguments.size()
-                                           ? arguments[index]
-                                           : AvmValue(std::monostate{});
-                    const auto registerIndex = parameters[index].registerIndex;
-                    if (registerIndex)
-                        functionRegisters[registerIndex] = value;
-                    else
-                        avm1LocalScopes.back().insert(parameters[index].name, value);
-                }
-                if (flags & 0x0040)
-                    functionRegisters[1] = avm1Root ? AvmValue(avm1Root)
-                                                    : AvmValue(std::monostate{});
-                avm1FunctionReturns.emplace_back();
-                bool succeeded = false;
-                try {
-                    succeeded = executeActionRecords(bodyProgram->instructions,
-                                                     functionConstantPool,
-                                                     functionTarget, nullptr,
-                                                     &functionRegisters);
-                } catch (...) {
-                    avm1FunctionReturns.pop_back();
-                    avm1LocalScopes.pop_back();
-                    avm1FunctionCallSucceeded = false;
-                    throw;
-                }
-                const auto result = avm1FunctionReturns.back().value_or(
-                    AvmValue(std::monostate{}));
-                avm1FunctionReturns.pop_back();
-                avm1LocalScopes.pop_back();
-                if (!succeeded)
-                    avm1FunctionCallSucceeded = false;
+                const auto result = executeAvm1FunctionBody(
+                    bodyProgram, functionConstantPool, functionTarget,
+                    &functionRegisters, constructedThis, [&] {
+                        for (size_t index = 0; index < parameters.size(); ++index) {
+                            const auto value = index < arguments.size()
+                                                   ? arguments[index]
+                                                   : AvmValue(std::monostate{});
+                            const auto registerIndex = parameters[index].registerIndex;
+                            if (registerIndex)
+                                functionRegisters[registerIndex] = value;
+                            else
+                                avm1LocalScopes.back().insert(parameters[index].name,
+                                                              value);
+                        }
+                        if (flags & 0x0040)
+                            functionRegisters[1] = avm1Root
+                                                       ? AvmValue(avm1Root)
+                                                       : AvmValue(std::monostate{});
+                    });
                 if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1"))
                     Logger::global().scoped("avm1.function").debug(
                         "returned from DefineFunction2 " +
