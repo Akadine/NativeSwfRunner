@@ -1394,42 +1394,9 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                             instruction, constantPool);
                     case VmOpcode::GetMember:
                     case VmOpcode::SetMember:
-                        return avm1vm::executeMemberOperation(
-                            instruction, stack, pop,
-                            [&](AvmValue target, const QString &name) {
-                                if (const auto object =
-                                        std::get_if<AvmObjectPtr>(&target);
-                                    object && *object) {
-                                    const auto value = getAvm1Member(*object, name);
-                                    if (qEnvironmentVariableIsSet(
-                                            "NSR_TRACE_AVM1_LEVEL_PROPERTIES") &&
-                                        avm1CurrentActionIsRoot && currentOffset < 600) {
-                                        Logger::global().scoped("avm1.level.member").debug(
-                                            "offset=" + std::to_string(currentOffset) +
-                                            " object=" +
-                                            avmString((*object)->get("__timelineTargetPath"))
-                                                .toStdString() +
-                                            " name=" + name.toStdString() + " value=" +
-                                            avmString(value).toStdString());
-                                    }
-                                    return value;
-                                }
-                                if (qEnvironmentVariableIsSet(
-                                        "NSR_TRACE_AVM1_LEVEL_PROPERTIES") &&
-                                    avm1CurrentActionIsRoot && currentOffset < 600)
-                                    Logger::global().scoped("avm1.level.member").debug(
-                                        "offset=" + std::to_string(currentOffset) +
-                                        " object=undefined name=" + name.toStdString() +
-                                        " value=undefined");
-                                return AvmValue(std::monostate{});
-                            },
-                            [&](AvmValue target, const QString &name,
-                                AvmValue value) {
-                                if (const auto object =
-                                        std::get_if<AvmObjectPtr>(&target);
-                                    object && *object)
-                                    setAvm1Member(*object, name, value);
-                            });
+                        return executeAvm1MemberRuntimeGroup(
+                            instruction, stack, pop, currentOffset,
+                            getAvm1Member, setAvm1Member);
                     case VmOpcode::ReadDisplayProperty:
                     case VmOpcode::WriteDisplayProperty:
                         return executeAvm1DisplayPropertyRuntimeGroup(

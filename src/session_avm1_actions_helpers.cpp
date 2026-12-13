@@ -1042,6 +1042,41 @@ void Session::pushAvm1Enumeration(std::vector<AvmValue> &stack,
         stack.emplace_back(*it);
 }
 
+bool Session::executeAvm1MemberRuntimeGroup(
+    const VmInstruction &instruction, std::vector<AvmValue> &stack,
+    const std::function<AvmValue()> &pop, uint32_t currentOffset,
+    const std::function<AvmValue(const AvmObjectPtr &, const QString &)> &getMember,
+    const std::function<void(const AvmObjectPtr &, const QString &, const AvmValue &)> &setMember) {
+    return avm1vm::executeMemberOperation(
+        instruction, stack, pop,
+        [&](AvmValue target, const QString &name) {
+            if (const auto object = std::get_if<AvmObjectPtr>(&target);
+                object && *object) {
+                const auto value = getMember(*object, name);
+                if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_LEVEL_PROPERTIES") &&
+                    avm1CurrentActionIsRoot && currentOffset < 600)
+                    Logger::global().scoped("avm1.level.member").debug(
+                        "offset=" + std::to_string(currentOffset) + " object=" +
+                        avmString((*object)->get("__timelineTargetPath")).toStdString() +
+                        " name=" + name.toStdString() + " value=" +
+                        avmString(value).toStdString());
+                return value;
+            }
+            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_LEVEL_PROPERTIES") &&
+                avm1CurrentActionIsRoot && currentOffset < 600)
+                Logger::global().scoped("avm1.level.member").debug(
+                    "offset=" + std::to_string(currentOffset) +
+                    " object=undefined name=" + name.toStdString() +
+                    " value=undefined");
+            return AvmValue(std::monostate{});
+        },
+        [&](AvmValue target, const QString &name, AvmValue value) {
+            if (const auto object = std::get_if<AvmObjectPtr>(&target);
+                object && *object)
+                setMember(*object, name, value);
+        });
+}
+
 bool Session::executeAvm1OfflineRequestRuntimeGroup(
     const VmInstruction &instruction, const QByteArray &payload,
     const std::function<AvmValue()> &pop) {
