@@ -11,6 +11,14 @@ enum class Avm1ActionGroupResult {
     Fail,
 };
 
+Avm1ActionGroupResult executeAvm1DeleteVariableActionGroup(
+    uint8_t opcode, std::vector<AvmValue> &stack,
+    const std::function<AvmValue()> &pop,
+    QHash<QString, AvmValue> &globals,
+    std::vector<QHash<QString, AvmValue>> &localScopes,
+    std::vector<AvmObjectPtr> &withScopes,
+    const AvmObjectPtr &executionTarget, const AvmObjectPtr &root);
+
 Avm1ActionGroupResult executeAvm1MemberActionGroup(
     uint8_t opcode, std::vector<AvmValue> &stack,
     const std::function<AvmValue()> &pop,

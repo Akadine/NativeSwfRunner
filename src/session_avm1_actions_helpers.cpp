@@ -219,6 +219,46 @@ Avm1ActionGroupResult executeAvm1StackValueActionGroup(
 }
 
 
+Avm1ActionGroupResult executeAvm1DeleteVariableActionGroup(
+    uint8_t opcode, std::vector<AvmValue> &stack,
+    const std::function<AvmValue()> &pop, QHash<QString, AvmValue> &globals,
+    std::vector<QHash<QString, AvmValue>> &localScopes,
+    std::vector<AvmObjectPtr> &withScopes,
+    const AvmObjectPtr &executionTarget, const AvmObjectPtr &root) {
+    if (opcode != 0x3b)
+        return Avm1ActionGroupResult::Unhandled;
+    // Ruffle's AVM1 stack returns undefined on underflow. Some real SWF3 button
+    // records end with Delete2 and have no stack operand.
+    const auto name = avmString(stack.empty() ? AvmValue(std::monostate{}) : pop());
+    bool removed = false;
+    for (auto it = withScopes.rbegin(); it != withScopes.rend(); ++it) {
+        if (*it && (*it)->contains(name)) {
+            (*it)->remove(name);
+            removed = true;
+            break;
+        }
+    }
+    if (!removed) {
+        for (auto it = localScopes.rbegin(); it != localScopes.rend(); ++it) {
+            if (it->remove(name) > 0) {
+                removed = true;
+                break;
+            }
+        }
+    }
+    if (!removed && executionTarget && executionTarget->contains(name)) {
+        executionTarget->remove(name);
+        removed = true;
+    }
+    if (globals.remove(name) > 0) {
+        if (root)
+            root->remove(name);
+        removed = true;
+    }
+    stack.emplace_back(removed);
+    return Avm1ActionGroupResult::Continue;
+}
+
 Avm1ActionGroupResult executeAvm1MemberActionGroup(
     uint8_t opcode, std::vector<AvmValue> &stack,
     const std::function<AvmValue()> &pop,

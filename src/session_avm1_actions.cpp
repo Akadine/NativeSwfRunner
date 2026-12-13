@@ -2094,6 +2094,16 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         }
         if (variableResult == avm1_action_helpers::Avm1ActionGroupResult::Fail)
             return false;
+        const auto deleteVariableResult =
+            avm1_action_helpers::executeAvm1DeleteVariableActionGroup(
+                opcode, stack, pop, avm1Globals, avm1LocalScopes, avm1WithScopes,
+                avm1ExecutionTarget, avm1Root);
+        if (deleteVariableResult == avm1_action_helpers::Avm1ActionGroupResult::Continue) {
+            ++index;
+            continue;
+        }
+        if (deleteVariableResult == avm1_action_helpers::Avm1ActionGroupResult::Fail)
+            return false;
         const auto memberResult = avm1_action_helpers::executeAvm1MemberActionGroup(
             opcode, stack, pop,
             [&getAvm1Member](const AvmObjectPtr &object, const QString &name) {
@@ -2352,38 +2362,6 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             timelineSoundEvents.push_back(
                 {QStringLiteral("stopAll"), 0, 0., 1., 0.});
             break; // stopSounds
-        case 0x3b: { // delete2; supported AVM1 actions are decoded across SWF versions
-            // Ruffle's AVM1 stack returns undefined on underflow. Some real
-            // SWF3 button records end with Delete2 and have no stack operand.
-            const auto name = avmString(stack.empty() ? AvmValue(std::monostate{}) : pop());
-            bool removed = false;
-            for (auto it = avm1WithScopes.rbegin(); it != avm1WithScopes.rend(); ++it) {
-                if (*it && (*it)->contains(name)) {
-                    (*it)->remove(name);
-                    removed = true;
-                    break;
-                }
-            }
-            if (!removed) {
-                for (auto it = avm1LocalScopes.rbegin(); it != avm1LocalScopes.rend(); ++it) {
-                    if (it->remove(name) > 0) {
-                        removed = true;
-                        break;
-                    }
-                }
-            }
-            if (!removed && avm1ExecutionTarget && avm1ExecutionTarget->contains(name)) {
-                avm1ExecutionTarget->remove(name);
-                removed = true;
-            }
-            if (avm1Globals.remove(name) > 0) {
-                if (avm1Root)
-                    avm1Root->remove(name);
-                removed = true;
-            }
-            stack.emplace_back(removed);
-            break;
-        }
         case 0x94: { // with: execute its separately length-delimited action body
             if (payload.size() < 2)
                 return false;
