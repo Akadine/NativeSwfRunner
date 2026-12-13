@@ -2147,17 +2147,8 @@ bool Session::navigateAvm1Sprite(
     return true;
 }
 
-bool Session::navigateAvm1Root(
-    const AvmValue &frameValue, const std::vector<AvmValue> &arguments,
-    bool play) {
-
-    if (!movie)
-        return false;
-    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TARGET_CONTEXT"))
-        Logger::global().scoped("avm1.target").debug(
-            "rootNavigation request value=" + avmString(frameValue).toStdString() +
-            " currentTarget=" + avm1TargetPath.toStdString() +
-            " rootContext=" + std::to_string(avm1CurrentActionIsRoot));
+std::optional<uint64_t> Session::resolveAvm1RootDestination(
+    const AvmValue &frameValue, const std::vector<AvmValue> &arguments) {
     std::optional<uint64_t> destination;
     if (const auto label = std::get_if<QString>(&frameValue)) {
         for (const auto &scene : movie->scenes) {
@@ -2189,6 +2180,21 @@ bool Session::navigateAvm1Root(
         if (frame > 0)
             destination = uint64_t(frame - 1);
     }
+    return destination;
+}
+
+bool Session::navigateAvm1Root(
+    const AvmValue &frameValue, const std::vector<AvmValue> &arguments,
+    bool play) {
+
+    if (!movie)
+        return false;
+    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TARGET_CONTEXT"))
+        Logger::global().scoped("avm1.target").debug(
+            "rootNavigation request value=" + avmString(frameValue).toStdString() +
+            " currentTarget=" + avm1TargetPath.toStdString() +
+            " rootContext=" + std::to_string(avm1CurrentActionIsRoot));
+    const auto destination = resolveAvm1RootDestination(frameValue, arguments);
     if (!destination || *destination >= movie->timeline.frames.size()) {
         Logger::global().scoped("session.timeline").debug(
             "ignored unresolved root frame target " + avmString(frameValue).toStdString());

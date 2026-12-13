@@ -297,6 +297,8 @@ class Session {
     bool navigateAvm1Root(
         const AvmValue &frameValue, const std::vector<AvmValue> &arguments,
         bool play);
+    std::optional<uint64_t> resolveAvm1RootDestination(
+        const AvmValue &frameValue, const std::vector<AvmValue> &arguments);
     bool navigateAvm1Child(const AvmObjectPtr &target,
                            const AvmValue &frameValue, bool play,
                            const AvmObjectPtr &baseExecutionTarget);
