@@ -404,3 +404,12 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 - Runtime tests: 2,173 assertions passed.
 - Fixture sweep: 13 NSR failures; Ruffle had no failures. No sweep improvement occurred in this loop.
 - `tests/emit_assertions.py`: completed; generated assertions were unchanged.
+
+## Latest verified loop
+
+- Commit: `4ce3291`.
+- Group: sprite destination frame binding, goto-bind queue state, and deferred-entry ordering extracted from sprite navigation.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) without compiler warnings.
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: 13 NSR failures; no sweep improvement occurred in this loop. Ruffle was not run per current instructions.
+- Assertion emission: skipped; fixture assertions are pinned to the reference.
