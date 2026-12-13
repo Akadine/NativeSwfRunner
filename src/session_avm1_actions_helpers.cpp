@@ -3336,169 +3336,187 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1DisplayListFallba
     const std::function<AvmObjectPtr(const AvmValue &, const AvmObjectPtr &)> &resolveTarget) {
     using avm1_action_helpers::Avm1ActionGroupResult;
     switch (opcode) {
-    case 0x24: { // cloneSprite (SWF4+)
-        if (payload.size() != 0 || stack.size() < 3)
-            return Avm1ActionGroupResult::Fail;
-        const auto depthValue = avmNumber(pop());
-        const auto instanceName = avmString(pop());
-        const auto sourceValue = pop();
-        const auto source = resolveTarget(sourceValue, avm1ExecutionTarget);
-        const auto parentValue = source ? source->get(QStringLiteral("parent"))
-                                        : AvmValue(std::monostate{});
-        const auto parentPtr = std::get_if<AvmObjectPtr>(&parentValue);
-        const auto parent = parentPtr ? *parentPtr : AvmObjectPtr{};
-        const auto cloneDepth = std::isfinite(depthValue)
-                                    ? int32_t(std::clamp(
-                                          std::trunc(depthValue),
-                                          double(std::numeric_limits<int32_t>::min()),
-                                          double(std::numeric_limits<int32_t>::max())))
-                                    : -1;
-        const auto character = uint16_t(std::clamp(
-            avmNumber(source ? source->get(QStringLiteral("characterId")) : AvmValue{}),
-            0., 65535.));
-        if (!source || !parent || !character || cloneDepth < 0 ||
-            instanceName.isEmpty())
-            return Avm1ActionGroupResult::Continue;
-        // CloneSprite inserts a new instance beside the source, copying
-        // its character and current display properties. RabbitKiller's
-        // SWF4 spawner relies on this to create its moving targets.
-        auto clone = std::make_shared<AvmObject>();
-        const auto sourceProperty = [&source](const QString &name,
-                                              AvmValue fallback) {
-            const auto value = source->get(name);
-            return std::holds_alternative<std::monostate>(value)
-                       ? std::move(fallback)
-                       : value;
-        };
-        clone->set(QStringLiteral("characterId"), double(character));
-        clone->set(QStringLiteral("name"), instanceName);
-        clone->set(QStringLiteral("__timelineInstanceName"), instanceName);
-        clone->set(QStringLiteral("__timelineTargetPath"),
-                   parent == avm1Root
-                       ? QStringLiteral("_root.") + instanceName
-                       : avmString(parent->get("__timelineTargetPath")) +
-                             QLatin1Char('.') + instanceName);
-        clone->set(QStringLiteral("currentFrame"), 1.);
-        clone->set(QStringLiteral("totalFrames"),
-                   sourceProperty(QStringLiteral("totalFrames"), 1.));
-        // CloneSprite creates a fresh clip instance with an active
-        // playhead. A stopped source is often an authoring template (for
-        // example RabbitKiller's hidden hase_1); copying its stopped flag
-        // leaves every clone frozen on its template frame.
-        clone->set(QStringLiteral("playing"), true);
-        clone->set(QStringLiteral("x"), sourceProperty(QStringLiteral("x"), 0.));
-        clone->set(QStringLiteral("y"), sourceProperty(QStringLiteral("y"), 0.));
-        clone->set(QStringLiteral("scaleX"),
-                   sourceProperty(QStringLiteral("scaleX"), 1.));
-        clone->set(QStringLiteral("scaleY"),
-                   sourceProperty(QStringLiteral("scaleY"), 1.));
-        clone->set(QStringLiteral("alpha"),
-                   sourceProperty(QStringLiteral("alpha"), 1.));
-        // The reference's cloneSprite copies only the display matrix and the
-        // color transform (RuffleTrace movie_clip.rs:1008/1009: set_matrix,
-        // set_color_transform), so _visible is never inherited: a duplicate
-        // of a hidden authoring template, like SnakeMania's offscreen snake
-        // "body", paints with the default visible flag while parked and all.
-        clone->set(QStringLiteral("rotation"),
-                   sourceProperty(QStringLiteral("rotation"), 0.));
-        clone->set(QStringLiteral("__timelineSkew"),
-                   sourceProperty(QStringLiteral("__timelineSkew"), 0.));
-        clone->set(QStringLiteral("__timelineColorMulR"),
-                   sourceProperty(QStringLiteral("__timelineColorMulR"), 1.));
-        clone->set(QStringLiteral("__timelineColorMulG"),
-                   sourceProperty(QStringLiteral("__timelineColorMulG"), 1.));
-        clone->set(QStringLiteral("__timelineColorMulB"),
-                   sourceProperty(QStringLiteral("__timelineColorMulB"), 1.));
-        clone->set(QStringLiteral("__timelineColorAddR"),
-                   sourceProperty(QStringLiteral("__timelineColorAddR"), 0.));
-        clone->set(QStringLiteral("__timelineColorAddG"),
-                   sourceProperty(QStringLiteral("__timelineColorAddG"), 0.));
-        clone->set(QStringLiteral("__timelineColorAddB"),
-                   sourceProperty(QStringLiteral("__timelineColorAddB"), 0.));
-        clone->set(QStringLiteral("__runtimeCreatedDisplayObject"), true);
-        clone->set(QStringLiteral("__timelineDynamicClone"), true);
-        clone->set(QStringLiteral("__timelineDepth"), double(cloneDepth));
-        clone->set(QStringLiteral("__timelineLastSessionTick"), double(avm1Clock));
-        clone->set(QStringLiteral("__timelinePlayheadStarted"), true);
-        // The clone's authored SUBTREE (its sprite's placements) is not an AVM
-        // child list NSR can bind, so refresh publishes its playhead as frame
-        // overrides keyed under the clone's render-path prefix; the age since
-        // THIS creation is what the reference's clip list advances for a fresh
-        // instantiation - SnakeMania duplicates its body every frame and each
-        // duplicate's segment starts its own walk at frame 1.
-        clone->set(QStringLiteral("__runtimeSubtreeSequence"),
-                   double(simulationFrameSequence));
-        avm1DynamicClones.push_back(clone);
-        QVector<AvmObjectPtr> replacedClones;
-        for (size_t index = 0; index < parent->childCount(); ++index) {
-            const auto sibling = parent->childAt(index);
-            if (sibling && avmTruthy(sibling->get("__timelineDynamicClone")) &&
-                avmNumber(sibling->get("__timelineDepth")) == cloneDepth)
-                replacedClones.push_back(sibling);
-        }
-        for (const auto &replaced : replacedClones) {
-            const auto replacedName = avmString(replaced->get("name"));
-            if (!replacedName.isEmpty())
-                parent->remove(replacedName);
-            parent->removeChild(replaced);
-        }
-        size_t childIndex = parent->childCount();
-        for (size_t index = 0; index < parent->childCount(); ++index) {
-            const auto sibling = parent->childAt(index);
-            if (sibling && avmTruthy(sibling->get("__timelineDynamicClone")) &&
-                avmNumber(sibling->get("__timelineDepth")) > cloneDepth) {
-                childIndex = index;
-                break;
-            }
-        }
-        parent->addChildAt(clone, childIndex);
-        parent->set(instanceName, clone);
-        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
-            Logger::global().scoped("avm1.clone").debug(
-                "cloned character=" + std::to_string(character) + " name=" +
-                instanceName.toStdString() + " depth=" + std::to_string(cloneDepth) +
-                " parent=" + avmString(parent->get("__timelineTargetPath")).toStdString() +
-                " seq=" + std::to_string(simulationFrameSequence));
-        if (const auto sprite = movie->sprites.constFind(character);
-            sprite != movie->sprites.cend() && !sprite->frames.empty()) {
-            const auto scripts = sprite->frameScripts.value(0);
-            if (!scripts.isEmpty()) {
-                DeferredFrameScript deferred;
-                deferred.kind = DeferredFrameScript::Kind::Clip;
-                deferred.order = ++avm1DeferredFrameScriptOrder;
-                deferred.targetSession = this;
-                deferred.target = clone;
-                deferred.frameIndex = 0;
-                deferred.hasPlacementBirth = false;
-                deferred.placementOwner = nullptr;
-                if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
-                    Logger::global().scoped("avm1.queue").debug(
-                        "push order=" + std::to_string(deferred.order) +
-                        " source=clone key=" +
-                        avmString(clone->get("__timelineInstanceKey")).toStdString() +
-                        " frame=1");
-                avm1DeferredFrameScripts.push_back(deferred);
-            }
-        }
-        return Avm1ActionGroupResult::Continue;
-    }
-    case 0x25: { // removeSprite (SWF4+)
-        if (!payload.isEmpty() || stack.size() < 1)
-            return Avm1ActionGroupResult::Fail;
-        const auto target = resolveTarget(pop(), avm1ExecutionTarget);
-        if (!target || !avmTruthy(target->get(QStringLiteral("__timelineDynamicClone"))))
-            return Avm1ActionGroupResult::Continue;
-        const auto parentValue = target->get(QStringLiteral("parent"));
-        const auto parentPtr = std::get_if<AvmObjectPtr>(&parentValue);
-        if (parentPtr && *parentPtr) {
-            (*parentPtr)->remove(avmString(target->get(QStringLiteral("name"))));
-            (*parentPtr)->removeChild(target);
-        }
-        return Avm1ActionGroupResult::Continue;
-    }
+    case 0x24:
+        return executeAvm1CloneSpriteFallback(payload, stack, pop, resolveTarget);
+    case 0x25:
+        return executeAvm1RemoveSpriteFallback(payload, stack, pop, resolveTarget);
     default:
         return Avm1ActionGroupResult::Unhandled;
     }
+}
+
+avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1CloneSpriteFallback(
+    const QByteArray &payload, std::vector<AvmValue> &stack,
+    const std::function<AvmValue()> &pop,
+    const std::function<AvmObjectPtr(const AvmValue &, const AvmObjectPtr &)> &resolveTarget) {
+    using avm1_action_helpers::Avm1ActionGroupResult;
+ // cloneSprite (SWF4+)
+    if (payload.size() != 0 || stack.size() < 3)
+        return Avm1ActionGroupResult::Fail;
+    const auto depthValue = avmNumber(pop());
+    const auto instanceName = avmString(pop());
+    const auto sourceValue = pop();
+    const auto source = resolveTarget(sourceValue, avm1ExecutionTarget);
+    const auto parentValue = source ? source->get(QStringLiteral("parent"))
+                                    : AvmValue(std::monostate{});
+    const auto parentPtr = std::get_if<AvmObjectPtr>(&parentValue);
+    const auto parent = parentPtr ? *parentPtr : AvmObjectPtr{};
+    const auto cloneDepth = std::isfinite(depthValue)
+                                ? int32_t(std::clamp(
+                                      std::trunc(depthValue),
+                                      double(std::numeric_limits<int32_t>::min()),
+                                      double(std::numeric_limits<int32_t>::max())))
+                                : -1;
+    const auto character = uint16_t(std::clamp(
+        avmNumber(source ? source->get(QStringLiteral("characterId")) : AvmValue{}),
+        0., 65535.));
+    if (!source || !parent || !character || cloneDepth < 0 ||
+        instanceName.isEmpty())
+        return Avm1ActionGroupResult::Continue;
+    // CloneSprite inserts a new instance beside the source, copying
+    // its character and current display properties. RabbitKiller's
+    // SWF4 spawner relies on this to create its moving targets.
+    auto clone = std::make_shared<AvmObject>();
+    const auto sourceProperty = [&source](const QString &name,
+                                          AvmValue fallback) {
+        const auto value = source->get(name);
+        return std::holds_alternative<std::monostate>(value)
+                   ? std::move(fallback)
+                   : value;
+    };
+    clone->set(QStringLiteral("characterId"), double(character));
+    clone->set(QStringLiteral("name"), instanceName);
+    clone->set(QStringLiteral("__timelineInstanceName"), instanceName);
+    clone->set(QStringLiteral("__timelineTargetPath"),
+               parent == avm1Root
+                   ? QStringLiteral("_root.") + instanceName
+                   : avmString(parent->get("__timelineTargetPath")) +
+                         QLatin1Char('.') + instanceName);
+    clone->set(QStringLiteral("currentFrame"), 1.);
+    clone->set(QStringLiteral("totalFrames"),
+               sourceProperty(QStringLiteral("totalFrames"), 1.));
+    // CloneSprite creates a fresh clip instance with an active
+    // playhead. A stopped source is often an authoring template (for
+    // example RabbitKiller's hidden hase_1); copying its stopped flag
+    // leaves every clone frozen on its template frame.
+    clone->set(QStringLiteral("playing"), true);
+    clone->set(QStringLiteral("x"), sourceProperty(QStringLiteral("x"), 0.));
+    clone->set(QStringLiteral("y"), sourceProperty(QStringLiteral("y"), 0.));
+    clone->set(QStringLiteral("scaleX"),
+               sourceProperty(QStringLiteral("scaleX"), 1.));
+    clone->set(QStringLiteral("scaleY"),
+               sourceProperty(QStringLiteral("scaleY"), 1.));
+    clone->set(QStringLiteral("alpha"),
+               sourceProperty(QStringLiteral("alpha"), 1.));
+    // The reference's cloneSprite copies only the display matrix and the
+    // color transform (RuffleTrace movie_clip.rs:1008/1009: set_matrix,
+    // set_color_transform), so _visible is never inherited: a duplicate
+    // of a hidden authoring template, like SnakeMania's offscreen snake
+    // "body", paints with the default visible flag while parked and all.
+    clone->set(QStringLiteral("rotation"),
+               sourceProperty(QStringLiteral("rotation"), 0.));
+    clone->set(QStringLiteral("__timelineSkew"),
+               sourceProperty(QStringLiteral("__timelineSkew"), 0.));
+    clone->set(QStringLiteral("__timelineColorMulR"),
+               sourceProperty(QStringLiteral("__timelineColorMulR"), 1.));
+    clone->set(QStringLiteral("__timelineColorMulG"),
+               sourceProperty(QStringLiteral("__timelineColorMulG"), 1.));
+    clone->set(QStringLiteral("__timelineColorMulB"),
+               sourceProperty(QStringLiteral("__timelineColorMulB"), 1.));
+    clone->set(QStringLiteral("__timelineColorAddR"),
+               sourceProperty(QStringLiteral("__timelineColorAddR"), 0.));
+    clone->set(QStringLiteral("__timelineColorAddG"),
+               sourceProperty(QStringLiteral("__timelineColorAddG"), 0.));
+    clone->set(QStringLiteral("__timelineColorAddB"),
+               sourceProperty(QStringLiteral("__timelineColorAddB"), 0.));
+    clone->set(QStringLiteral("__runtimeCreatedDisplayObject"), true);
+    clone->set(QStringLiteral("__timelineDynamicClone"), true);
+    clone->set(QStringLiteral("__timelineDepth"), double(cloneDepth));
+    clone->set(QStringLiteral("__timelineLastSessionTick"), double(avm1Clock));
+    clone->set(QStringLiteral("__timelinePlayheadStarted"), true);
+    // The clone's authored SUBTREE (its sprite's placements) is not an AVM
+    // child list NSR can bind, so refresh publishes its playhead as frame
+    // overrides keyed under the clone's render-path prefix; the age since
+    // THIS creation is what the reference's clip list advances for a fresh
+    // instantiation - SnakeMania duplicates its body every frame and each
+    // duplicate's segment starts its own walk at frame 1.
+    clone->set(QStringLiteral("__runtimeSubtreeSequence"),
+               double(simulationFrameSequence));
+    avm1DynamicClones.push_back(clone);
+    QVector<AvmObjectPtr> replacedClones;
+    for (size_t index = 0; index < parent->childCount(); ++index) {
+        const auto sibling = parent->childAt(index);
+        if (sibling && avmTruthy(sibling->get("__timelineDynamicClone")) &&
+            avmNumber(sibling->get("__timelineDepth")) == cloneDepth)
+            replacedClones.push_back(sibling);
+    }
+    for (const auto &replaced : replacedClones) {
+        const auto replacedName = avmString(replaced->get("name"));
+        if (!replacedName.isEmpty())
+            parent->remove(replacedName);
+        parent->removeChild(replaced);
+    }
+    size_t childIndex = parent->childCount();
+    for (size_t index = 0; index < parent->childCount(); ++index) {
+        const auto sibling = parent->childAt(index);
+        if (sibling && avmTruthy(sibling->get("__timelineDynamicClone")) &&
+            avmNumber(sibling->get("__timelineDepth")) > cloneDepth) {
+            childIndex = index;
+            break;
+        }
+    }
+    parent->addChildAt(clone, childIndex);
+    parent->set(instanceName, clone);
+    if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+        Logger::global().scoped("avm1.clone").debug(
+            "cloned character=" + std::to_string(character) + " name=" +
+            instanceName.toStdString() + " depth=" + std::to_string(cloneDepth) +
+            " parent=" + avmString(parent->get("__timelineTargetPath")).toStdString() +
+            " seq=" + std::to_string(simulationFrameSequence));
+    if (const auto sprite = movie->sprites.constFind(character);
+        sprite != movie->sprites.cend() && !sprite->frames.empty()) {
+        const auto scripts = sprite->frameScripts.value(0);
+        if (!scripts.isEmpty()) {
+            DeferredFrameScript deferred;
+            deferred.kind = DeferredFrameScript::Kind::Clip;
+            deferred.order = ++avm1DeferredFrameScriptOrder;
+            deferred.targetSession = this;
+            deferred.target = clone;
+            deferred.frameIndex = 0;
+            deferred.hasPlacementBirth = false;
+            deferred.placementOwner = nullptr;
+            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+                Logger::global().scoped("avm1.queue").debug(
+                    "push order=" + std::to_string(deferred.order) +
+                    " source=clone key=" +
+                    avmString(clone->get("__timelineInstanceKey")).toStdString() +
+                    " frame=1");
+            avm1DeferredFrameScripts.push_back(deferred);
+        }
+    }
+    return Avm1ActionGroupResult::Continue;
+
+}
+
+avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1RemoveSpriteFallback(
+    const QByteArray &payload, std::vector<AvmValue> &stack,
+    const std::function<AvmValue()> &pop,
+    const std::function<AvmObjectPtr(const AvmValue &, const AvmObjectPtr &)> &resolveTarget) {
+    using avm1_action_helpers::Avm1ActionGroupResult;
+ // removeSprite (SWF4+)
+    if (!payload.isEmpty() || stack.size() < 1)
+        return Avm1ActionGroupResult::Fail;
+    const auto target = resolveTarget(pop(), avm1ExecutionTarget);
+    if (!target || !avmTruthy(target->get(QStringLiteral("__timelineDynamicClone"))))
+        return Avm1ActionGroupResult::Continue;
+    const auto parentValue = target->get(QStringLiteral("parent"));
+    const auto parentPtr = std::get_if<AvmObjectPtr>(&parentValue);
+    if (parentPtr && *parentPtr) {
+        (*parentPtr)->remove(avmString(target->get(QStringLiteral("name"))));
+        (*parentPtr)->removeChild(target);
+    }
+    return Avm1ActionGroupResult::Continue;
+
 }
 
 avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1TimelineControlFallbackGroup(
