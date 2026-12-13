@@ -1342,6 +1342,8 @@ bool Session::loadAvm1Level(int level, const QString &url) {
     // Its queued frame-1 script is the level's sole entry for that frame, so the
     // post-frame credit walk must begin with the next processed host frame.
     levelState.lastHostSequence = simulationFrameSequence + 1;
+    // A replacement of an occupied level starts as a fresh clip whose display list is not attached yet.
+    levelState.replacementFresh = reloadLevelInPlace;
     const auto levelName = QStringLiteral("_level%1").arg(level);
     const auto frames = double(levelState.session->movie->timeline.frames.size());
     levelState.levelObject->set("__timelineOwner", true);

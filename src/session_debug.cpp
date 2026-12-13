@@ -164,6 +164,25 @@ QJsonObject Session::debugScalarState() const {
             // `avm1.clip._level2.@1.*` only once `_level2.currentFrame` answers 2, and rabbitkiller
             // answers `_level2.width`/`_level3.width` 0 with both levels parked at frame 1
             // (core/examples/avm1_debug_worker.rs:326 node.bounds(BoundsMode::Script), :347/:348).
+            // A REPLACED level is a fresh clip whose display list is not attached in the loading visit:
+            // loader.rs:1794 replace_with_movie -> runtime.rs:512 snapshot had already passed it, so the walk
+            // answers no children and a zero bounds pair until that clip runs its own next player frame: the gate
+            // fixture host-regeturl-wait-frame-level-demo.swf pins _level3.childCount 0 and _level3.width / _level3
+            // .height 0 at _level3.currentFrame 0 (rabbitkiller's empty _level2 at first_div=48). A FIRST load is
+            // not fresh this way, which is why host-regeturl-level-playing-demo keeps answering _level3.width /
+            // _level3.height 40 at its first host tick (debug-tmp/sweep-levelids4.txt).
+            if (it->replacementFresh && it->session->tick == 0ULL) {
+                if (suffix.contains(QLatin1Char('.')))
+                    continue;
+                if (suffix == QStringLiteral("width") || suffix == QStringLiteral("height")) {
+                    result.insert(targetPrefix + suffix, 0.);
+                    continue;
+                }
+                if (suffix == QStringLiteral("childCount")) {
+                    result.insert(targetPrefix + suffix, 0.);
+                    continue;
+                }
+            }
             const auto levelRoot = it->session->avm1Root;
             // The bounds PAIR follows the level's OWN playhead rather than the published debug
             // clock: a resolved seek that leaves the playhead where it stands still bound that frame's

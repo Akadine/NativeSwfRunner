@@ -1,4 +1,19 @@
 NEXT STEP (actionable)
+  LANDED (kept, sweep 16 -> 12 with zero regressions): a REPLACED level clip's display is not attached in the loading visit. `Avm1LoadedLevel::replacementFresh` (src/session.h, next to `lastNavigationEntryHostSequence`) is set in
+  `loadAvm1Level` as `levelState.replacementFresh = reloadLevelInPlace` (src/session.cpp:1344, only a replacement of an occupied `_levelN`), and the `avm1.clip._levelN.*` mapping in src/session_debug.cpp answers, while `replaceme
+  ntFresh && session->tick == 0`, no child suffixes plus `_levelN.childCount` 0 and `_levelN.width`/`_levelN.height` 0: `replace_with_movie` (`../RuffleTrace core/src/avm1/loader.rs:1794` -> `movie_clip.rs:391-404`) reset that clip's
+  current frame to 0 and the loading frame's `runtime.rs:512` clip_exec_list snapshot had already passed it, so its tags are due on its OWN next player frame. Measured: build exit 0 with 0 errors (debug-tmp/build-freshdebug.txt),
+  runtime-tests `2177 assertions passed`, sweep `40 fixtures x 2 engines, 12 failures` (debug-tmp/sweep-freshdebug.txt): four pins turned green with the other twelve identical to the baseline list (`host-regeturl-wait-frame-leve
+  l-demo` `_level3.childCount`, `_level3.width`, `_level3.height` and `menu-loop-level-reload-demo` `_level3.childCount` 1 -> 0), and `[framecmp g1]` moved 44,216 -> 43,898 px at 10.3% on the unchanged rkshotdiag.probe (debug-tmp/du
+  el-rk-freshdbg.txt).
+  WHY THE DUEL GATE DID NOT MOVE (measured, not assumed): rabbitkiller's `_level2`/`_level3` are FIRST loads, so `replacementFresh` is false there and the probe still prints `first_div=48`, `nsr.l2e=90` against the reference's 4-8
+  and `nsr.l2c=0` against 15.0. For a FIRST-loaded level the display direction is the OPPOSITE - the reference has 15 children where NSR has none - and src/session_debug.cpp:165-172 already documents rabbitkiller answering `_leve
+  l2.width`/`_level3.width` 0 with both levels parked at frame 1, so that gap is the level's own CHILD list rather than its bounds; the entry counter gap (`nsr.l2e` 90 -> ~8) is the `movie_clip.rs:453-472` playing guard on the le
+  vel session's per-host credit (src/session_playhead.cpp:907-956).
+  NEXT RUNG: make a FIRST-loaded level whose playhead is parked at 0 answer its child list like the reference does (15 children for `_level2` on the documented rabbitkiller route), then re-check `nsr.l2e` against that playing g
+  uard; the sweep must stay at 12 with the twelve reds identical to debug-tmp/sweep-freshdebug.txt, runtime-tests 2177, and only then re-run the unchanged rkshotdiag.probe steps and keep the change if `first_div` moves past 48,
+  `nsr.l2e` 90 -> ~8 and `nsr.l2c` 0 -> 15; revert and record RULED OUT with the commands and outputs if any gate fails.
+  Baseline kept this round (verified in debug-tmp/build-revert-freshtags.txt and debug-tmp/sweep-revert-freshtags.txt): build exit 0 with 0 errors, runtime-tests `2177 assertions passed`, sweep `40 fixtures x 2 engines, 16 failures`.
   HYPOTHESIS ALSO REFUTED (diagnostic only, reverted with `git restore src/session_timeline.cpp`, no behavior change kept): the parent-timeline lookup at src/session_timeline.cpp:505-519 never sees a loaded level as a non-root
   owner-0 parent. The env-gated audit of every `parentOwner == 0 && parent != rootObject` refresh (`NSR_TRACE_TIMELINE_WALK=1`, build clean at debug-tmp/build-walkdiag.txt, probe file set to `nsr = NSR_LOG_LEVEL=debug NSR_TRACE_
   TIMELINE_WALK=1`, run `python3 debug-tmp/PythonTools/probe_runner.py --file debug-tmp/waitframe-ref.probe --runner nsr --keep-going --game tests/fixtures/host-regeturl-wait-frame-level-demo.swf --dir debug-tmp/duel-audit/waitframe

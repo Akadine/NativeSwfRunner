@@ -294,6 +294,15 @@ class Session {
         // elapsed frame, so a level may only advance the host frames still uncredited.
         uint64_t lastHostSequence = 0;
         uint64_t lastNavigationEntryHostSequence = 0;
+        // True while a REPLACED level is still the fresh clip replace_with_movie just built (`../RuffleTrace
+        // core/src/avm1/loader.rs:1794`, which resets that clip's current frame to 0 at movie_clip.rs:391-404):
+        // the loading host frame's clip_exec_list snapshot had already passed it (runtime.rs:512), so its display
+        // list is not attached yet and the debug walk answers no children and a zero bounds pair. The gate fixture
+        // host-regeturl-wait-frame-level-demo.swf pins _level3.childCount 0 and _level3.width/_level3.height 0 at
+        // _level3.currentFrame 0 while _level3.frameEntries still climbs to 4, rabbitkiller's empty _level2 at
+        // first_div=48. A FIRST load leaves this false, which is what lets host-regeturl-level-playing-demo answer
+        // _level3.width/_level3.height 40 at its first host tick (debug-tmp/sweep-levelids4.txt).
+        bool replacementFresh = false;
     };
     struct TimelineParentCache {
         std::weak_ptr<AvmObject> parent;
