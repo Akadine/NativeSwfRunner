@@ -89,3 +89,12 @@ group at a time while preserving dispatcher order and running all per-change gat
 Next, continue extracting cohesive groups from the nested VM runtime callback. The source-opcode
 fallback switch is reduced to unsupported-opcode reporting; the remaining runtime groups include
 navigation/timeline controls, wait/offline operations, and object/property/variable operations.
+
+## Latest verified loop
+
+- Commit: `e916265`.
+- Group: AVM1 random-number and clock runtime operations.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`).
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: 13 expected NSR failures; Ruffle had no failures.
+- `tests/emit_assertions.py`: completed.
