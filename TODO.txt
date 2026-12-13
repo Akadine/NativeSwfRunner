@@ -1,4 +1,20 @@
 NEXT STEP (actionable)
+  RULED OUT (SEVERELY REGRESSED, reverted with `git restore src/session.h src/session_playhead.cpp src/session_avm1_actions.cpp`, never committed): suspending the PLAYER
+  inside the session's elapsed-time loop on an authored stage Stop. The flag was `bool avm1PlayerSuspendedByStop = false;` in src/session.h beside avm1LevelsReenterNext,
+  set in the 0x07 root branch beside `avm1LevelsReenterNext = true` (src/session_avm1_actions.cpp:1703), cleared at the top of `resumeFromAuthoredStop()` (src/session.h:213),
+  and consumed as `if (avm1PlayerSuspendedByStop) break;` at the head of the Game-paused branch (src/session_playhead.cpp:659). Suite 13 -> 25 failures AND runtime-tests
+  2173 -> 881 with make exit 1 (debug-tmp/sweep-playersuspend.txt, debug-tmp/build-playersuspend.txt): ending the loop drops the advancing placed clips the keepers pin -
+  `avm1-fresh-playhead-entry-order-demo` and `avm1-existing-parent-fresh-nested-entry-order-demo` answer `avm1.clip._root.p.c.g.currentFrame` MISSING and `...playing`
+  truthiness None against False, `avm1.clip._root.a.currentFrame` 1 against 3.0, `avm1.clip._root.x` 0 against 21 and 123. A Game pause must keep placed clips advancing
+  (`stop-parks-placed-clip-demo`, `host-extra-stop-after-nav-demo`, and the runtime asserts encode that), so the two stop shapes cannot be separated by ending THIS loop:
+  rabbitkiller's 8-entry levels and host-regeturl-level-demo's 5-entry level both need a parked-but-still-walking stage, and rabbitkiller alone needs the walk to stop.
+  WHERE THE DISTINCTION LIVES (from the pinned read): the reference suspends the PLAYER, one layer above this session (`../RuffleTrace core/src/player.rs:559-580` tick
+  guarded by the player's own playing flag, which the stage's Stop path clears; `player.rs:1999-2024` run_frame then `runtime.rs:501-527` list walk). NSR's Session::advance
+  IS that loop for the host session, so the next attempt must set the suspension where the runner/worker drives the host advance, not inside the Session visit loop.
+  NEXT RUNG (untried, one layer up): read the pause plumbing at src/session_worker_protocol.cpp (search `requestPause`) and src/worker.cpp to find where elapsed host
+  advances are issued, and add a player-level suspension requested by the 0x07 stage branch there, leaving the Session visit loop alone so placed clips keep advancing.
+  Measure with the unchanged rkshotdiag.probe steps via probe_runner.py and require `nsr.l2e` 90 -> 8, `nsr.l2g` 1 -> 0, `nsr.l2c` 0 -> 15, `first_div` past 48 and
+  `[framecmp g1]` at or under 44,326/10.4%, plus the sweep back at 13 reds and runtime-tests 2173, before keeping it.
   CHARGE SITE PINNED (diagnostic keys added to the entry-guard line, run on rabbitkiller debug-tmp/duel-rk-chargepin.txt, nsr-chargepin.worker.log): every one of the ~90 level
   charges answers `playerFrameEntry=1 forced=0 paused=0 stamp=1 level=1 clock=1 tick=1`, so the stamped exec-pass predicate is TRUE at every charge - three gates keyed on it
   (the drain skip, the drain's forced-entry gate, and the re-arm gate) measured NEUTRAL with `nsr.l2e` still 90 and `first_div=48` unchanged (debug-tmp/duel-rk-ownstampgate.txt,
