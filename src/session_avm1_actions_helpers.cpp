@@ -6,6 +6,7 @@
 #include "reader.h"
 #include <bit>
 #include <cmath>
+#include <cstring>
 #include <iterator>
 #include <limits>
 #include <stdexcept>
@@ -217,5 +218,79 @@ Avm1ActionGroupResult executeAvm1StackValueActionGroup(
     }
 }
 
+
+Avm1ActionGroupResult executeAvm1StorageActionGroup(
+    const ActionRecord &record, uint8_t opcode,
+    const std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,
+    std::vector<AvmValue> &constantPool) {
+    const auto &payload = record.payload;
+    switch (opcode) {
+    case 0x87: // storeRegister: retain the value on the stack per AVM1
+        if (payload.size() != 1 || stack.empty() ||
+            uint8_t(payload[0]) >= registers.size())
+            return Avm1ActionGroupResult::Fail;
+        registers[uint8_t(payload[0])] = stack.back();
+        return Avm1ActionGroupResult::Continue;
+    case 0x88: { // constantPool
+        if (payload.size() < 2)
+            return Avm1ActionGroupResult::Fail;
+        const auto count = uint16_t(uint8_t(payload[0])) |
+                           (uint16_t(uint8_t(payload[1])) << 8);
+        qsizetype pos = 2;
+        std::vector<AvmValue> nextPool;
+        nextPool.reserve(count);
+        const auto isMarker = [](uint8_t marker) {
+            return marker == 0 || marker == 2 || marker == 5 || marker == 6 || marker == 8 || marker == 9;
+        };
+        bool typed = true;
+        bool sawDouble = false;
+        for (uint16_t item = 0; item < count && typed; ++item) {
+            if (pos >= payload.size() || !isMarker(uint8_t(payload[pos]))) {
+                typed = false;
+                break;
+            }
+            if (uint8_t(payload[pos]) == 0) {
+                if (pos + 9 > payload.size()) {
+                    typed = false;
+                    break;
+                }
+                double value = 0.;
+                std::memcpy(&value, payload.constData() + pos + 1, sizeof(double));
+                nextPool.push_back(AvmValue(value));
+                sawDouble = true;
+                pos += 9;
+                continue;
+            }
+            const auto end = payload.indexOf('\0', pos + 1);
+            if (end < 0) {
+                typed = false;
+                break;
+            }
+            nextPool.push_back(AvmValue(decodeSwfText(payload.constData() + pos + 1,
+                                                       end - pos - 1, record.swfVersion)));
+            pos = end + 1;
+        }
+        if (!(typed && sawDouble && pos == payload.size())) {
+            // Legacy marker-less pool: every constant is a NUL-terminated string.
+            nextPool.clear();
+            pos = 2;
+            for (uint16_t item = 0; item < count; ++item) {
+                const auto end = payload.indexOf('\0', pos);
+                if (end < 0)
+                    return Avm1ActionGroupResult::Fail;
+                nextPool.push_back(AvmValue(decodeSwfText(payload.constData() + pos,
+                                                          end - pos, record.swfVersion)));
+                pos = end + 1;
+            }
+            if (pos != payload.size())
+                return Avm1ActionGroupResult::Fail;
+        }
+        constantPool = std::move(nextPool);
+        return Avm1ActionGroupResult::Continue;
+    }
+    default:
+        return Avm1ActionGroupResult::Unhandled;
+    }
+}
 
 } // namespace nsr::avm1_action_helpers

@@ -11,6 +11,11 @@ enum class Avm1ActionGroupResult {
     Fail,
 };
 
+Avm1ActionGroupResult executeAvm1StorageActionGroup(
+    const ActionRecord &record, uint8_t opcode,
+    const std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,
+    std::vector<AvmValue> &constantPool);
+
 Avm1ActionGroupResult executeAvm1StackValueActionGroup(
     const ActionRecord &record, uint8_t opcode, uint32_t currentOffset,
     std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,

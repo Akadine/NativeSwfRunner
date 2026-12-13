@@ -2074,6 +2074,14 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         }
         if (stackValueResult == avm1_action_helpers::Avm1ActionGroupResult::Fail)
             return false;
+        const auto storageResult = avm1_action_helpers::executeAvm1StorageActionGroup(
+            record, opcode, stack, registers, constantPool);
+        if (storageResult == avm1_action_helpers::Avm1ActionGroupResult::Continue) {
+            ++index;
+            continue;
+        }
+        if (storageResult == avm1_action_helpers::Avm1ActionGroupResult::Fail)
+            return false;
         switch (opcode) {
         case 0x01: // reserved/no-op action emitted by some button records
             break;
@@ -2667,69 +2675,6 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                 childNavigation(avm1ExecutionTarget, double(frame + 1), false);
             }
             break;
-        case 0x87: // storeRegister: retain the value on the stack per AVM1
-            if (payload.size() != 1 || stack.empty() ||
-                uint8_t(payload[0]) >= registers.size())
-                return false;
-            registers[uint8_t(payload[0])] = stack.back();
-            break;
-        case 0x88: { // constantPool
-            if (payload.size() < 2)
-                return false;
-            const auto count = uint16_t(uint8_t(payload[0])) |
-                               (uint16_t(uint8_t(payload[1])) << 8);
-            qsizetype pos = 2;
-            std::vector<AvmValue> nextPool;
-            nextPool.reserve(count);
-            const auto isMarker = [](uint8_t marker) {
-                return marker == 0 || marker == 2 || marker == 5 || marker == 6 || marker == 8 || marker == 9;
-            };
-            bool typed = true;
-            bool sawDouble = false;
-            for (uint16_t item = 0; item < count && typed; ++item) {
-                if (pos >= payload.size() || !isMarker(uint8_t(payload[pos]))) {
-                    typed = false;
-                    break;
-                }
-                if (uint8_t(payload[pos]) == 0) {
-                    if (pos + 9 > payload.size()) {
-                        typed = false;
-                        break;
-                    }
-                    double value = 0.;
-                    std::memcpy(&value, payload.constData() + pos + 1, sizeof(double));
-                    nextPool.push_back(AvmValue(value));
-                    sawDouble = true;
-                    pos += 9;
-                    continue;
-                }
-                const auto end = payload.indexOf('\0', pos + 1);
-                if (end < 0) {
-                    typed = false;
-                    break;
-                }
-                nextPool.push_back(AvmValue(decodeSwfText(payload.constData() + pos + 1,
-                                                              end - pos - 1, record.swfVersion)));
-                pos = end + 1;
-            }
-            if (!(typed && sawDouble && pos == payload.size())) {
-                // Legacy marker-less pool: every constant is a NUL-terminated string.
-                nextPool.clear();
-                pos = 2;
-                for (uint16_t item = 0; item < count; ++item) {
-                    const auto end = payload.indexOf('\0', pos);
-                    if (end < 0)
-                        return false;
-                    nextPool.push_back(AvmValue(decodeSwfText(payload.constData() + pos,
-                                                                  end - pos, record.swfVersion)));
-                    pos = end + 1;
-                }
-                if (pos != payload.size())
-                    return false;
-            }
-            constantPool = std::move(nextPool);
-            break;
-        }
         case 0x89: // strictMode: the bounded runtime does not apply its flag
             if (payload.size() != 1 ||
                 (record.schemaDefined &&
