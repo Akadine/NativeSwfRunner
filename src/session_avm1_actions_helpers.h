@@ -84,4 +84,8 @@ Avm1ActionGroupResult executeAvm1RandomClockRuntimeGroup(
     const std::function<uint32_t()> &randomDraw,
     const std::function<uint32_t()> &readClockMilliseconds);
 
+bool executeAvm1LiteralInitializerRuntimeGroup(
+    const VmInstruction &instruction, std::vector<AvmValue> &stack,
+    const std::function<AvmValue()> &pop);
+
 } // namespace nsr::avm1_action_helpers

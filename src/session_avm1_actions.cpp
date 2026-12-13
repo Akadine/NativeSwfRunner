@@ -1495,36 +1495,9 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                             });
                     case VmOpcode::InitArray:
                     case VmOpcode::InitObject:
-                        return avm1vm::executeLiteralInitializer(
-                            instruction, stack, pop,
-                            [](AvmValue countValue) -> std::optional<uint32_t> {
-                                const auto value = avmNumber(countValue);
-                                if (!std::isfinite(value) || value < 0. ||
-                                    value > 4096.)
-                                    return std::nullopt;
-                                return uint32_t(std::trunc(value));
-                            },
-                            [] {
-                                throw std::runtime_error(
-                                    "AVM1 literal initializer stack underflow");
-                            },
-                            [](const VmInstruction &) {
-                                return std::make_shared<AvmObject>();
-                            },
-                            [](const AvmObjectPtr &object, uint32_t index,
-                               AvmValue value) {
-                                object->set(QString::number(index), std::move(value));
-                            },
-                            [](const AvmObjectPtr &object, uint32_t,
-                               AvmValue name, AvmValue value) {
-                                object->set(avmString(name), std::move(value));
-                            },
-                            [](AvmObjectPtr object, uint32_t count, bool isArray) {
-                                if (isArray)
-                                    object->set(QStringLiteral("length"),
-                                                double(count));
-                                return AvmValue(std::move(object));
-                            });
+                        return avm1_action_helpers::
+                            executeAvm1LiteralInitializerRuntimeGroup(
+                                instruction, stack, pop);
                     default:
                         return false;
                     }
