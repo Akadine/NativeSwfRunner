@@ -1704,6 +1704,110 @@ bool Session::executeAvm1WaitForFrameRuntimeGroup(
         });
 }
 
+bool Session::navigateAvm1LoadedLevel(
+    Session &loaded, int levelId, const QString &levelName,
+    const QString &targetPath, const AvmObjectPtr &target,
+    const AvmValue &frameValue, bool play) {
+    std::optional<uint64_t> destination;
+    if (const auto label = std::get_if<QString>(&frameValue)) {
+        destination = loaded.movie->frameIndexForLabel(*label);
+    } else {
+        const auto frame = int64_t(std::trunc(avmNumber(frameValue)));
+        if (frame > 0)
+            destination = std::min<uint64_t>(uint64_t(frame - 1),
+                loaded.movie->timeline.frames.empty()
+                    ? 0
+                    : loaded.movie->timeline.frames.size() - 1);
+    }
+    if (!destination || loaded.movie->timeline.frames.empty() ||
+        *destination >= loaded.movie->timeline.frames.size()) {
+        Logger::global().scoped("avm1.level").debug(
+            "ignored unresolved level navigation to " +
+            avmString(frameValue).toStdString() + " on " +
+            levelName.toStdString());
+        return false;
+    }
+    // A resolved seek into the level is the host telling the level to play;
+    // that is the only event that lets its artwork composite (vanilla keeps a
+    // loaded level at frame 0 until such a navigation).
+    if (auto levelIt = avm1LoadedLevels.find(levelId); levelIt != avm1LoadedLevels.end())
+        levelIt->navigated = true;
+    avm1LevelNavigatedInBlock = true;
+    if (qEnvironmentVariableIsSet("NSR_PROFILE_AVM1_OPCODE_COSTS"))
+        Logger::global().scoped("avm1.navigation.profile").debug(
+            "level target=" + targetPath.toStdString() +
+            " from=" + std::to_string(loaded.tick + 1) +
+            " to=" + std::to_string(*destination + 1) +
+            " play=" + std::to_string(play));
+    if (!loaded.movie->actionScript3 && loaded.tick == *destination) {
+        // A seek whose destination IS the level's stored tick is still a RESOLVED navigation:
+        // the reference's goto path runs that frame's placement commands even when the playhead
+        // does not move (`../RuffleTrace core/src/avm1/activation.rs:1480-1496 ActionGotoFrame`
+        // -> `core/src/display_object/movie_clip.rs:903-950` goto runs the placements), so the
+        // level's display list binds here and its content answers in this host frame -
+        // `host-regeturl-level-playing-demo.swf` answers `avm1.clip._level3.width`/`height` 40
+        // with `_level3.currentFrame` 1 at the first host tick while NSR answered 0/0 (debug-tmp
+        // /sweep-levelids4.txt). Only the display list binds: the frame's ACTIONS stay in the
+        // deferred Level entry queued by `loadAvm1Level`, which is that level's sole entry.
+        loaded.refreshBoundTimeline(loaded.tick, false);
+        if (loaded.avm1Root)
+            loaded.avm1Root->set("playing", play);
+        target->set("playing", play);
+        loaded.paused = !play;
+        loaded.pauseReason = play ? PauseReason::Runner : PauseReason::Game;
+        return true;
+    }
+    loaded.tick = *destination;
+    loaded.avm1Clock = loaded.tick;
+    loaded.fractional = 0;
+    if (loaded.avm1Root) {
+        loaded.avm1Root->set("currentFrame", double(loaded.tick + 1));
+        loaded.avm1Root->set("playing", play);
+        loaded.avm1Root->set("__timelineExplicitFrame", true);
+        loaded.avm1Root->set("__timelineLastSessionTick", double(loaded.tick));
+    }
+    target->set("currentFrame", double(loaded.tick + 1));
+    target->set("_currentframe", double(loaded.tick + 1));
+    target->set("playing", play);
+    target->set("__timelineExplicitFrame", true);
+    target->set("__timelineLastSessionTick", double(loaded.tick));
+    loaded.refreshBoundTimeline(loaded.tick);
+    loaded.queueFrameSounds(loaded.tick);
+    loaded.paused = !play;
+    loaded.pauseReason = play ? PauseReason::Runner : PauseReason::Game;
+    if (++loaded.avm1NavigationDepth > 16) {
+        --loaded.avm1NavigationDepth;
+        loaded.paused = true;
+        loaded.pauseReason = PauseReason::Unsupported;
+        return false;
+    }
+    auto *host = loaded.avm1ParentSession;
+    bool alreadyEnteredThisHostFrame = false;
+    if (host) {
+        auto levelState = host->avm1LoadedLevels.find(levelId);
+        alreadyEnteredThisHostFrame =
+            levelState != host->avm1LoadedLevels.end() &&
+            (levelState->lastHostSequence >= host->simulationFrameSequence ||
+             levelState->lastNavigationEntryHostSequence ==
+                 host->simulationFrameSequence);
+    }
+    // A level is visited through the host's clip execution list after the
+    // host frame's action records finish. Seeking it here updates its
+    // playhead, but must not synchronously re-enter its frame block.
+    const bool entered = alreadyEnteredThisHostFrame || host ||
+                         loaded.runFrameScript(loaded.tick, false);
+    --loaded.avm1NavigationDepth;
+    if (!entered) {
+        loaded.paused = true;
+        loaded.pauseReason = PauseReason::Unsupported;
+    }
+    Logger::global().scoped("avm1.level").debug(
+        "level navigation " + levelName.toStdString() +
+        " frame=" + std::to_string(loaded.tick + 1) +
+        (play ? " playing" : " stopped"));
+    return entered;
+}
+
 bool Session::navigateAvm1Child(
     const AvmObjectPtr &target, const AvmValue &frameValue, bool play,
     const AvmObjectPtr &baseExecutionTarget) {
@@ -1730,107 +1834,10 @@ bool Session::navigateAvm1Child(
     if (!targetSession->movie)
         return false;
 
-    if (levelOk) {
-        auto &loaded = *targetSession;
-        std::optional<uint64_t> destination;
-        if (const auto label = std::get_if<QString>(&frameValue)) {
-            destination = loaded.movie->frameIndexForLabel(*label);
-        } else {
-            const auto frame = int64_t(std::trunc(avmNumber(frameValue)));
-            if (frame > 0)
-                destination = std::min<uint64_t>(uint64_t(frame - 1),
-                    loaded.movie->timeline.frames.empty()
-                        ? 0
-                        : loaded.movie->timeline.frames.size() - 1);
-        }
-        if (!destination || loaded.movie->timeline.frames.empty() ||
-            *destination >= loaded.movie->timeline.frames.size()) {
-            Logger::global().scoped("avm1.level").debug(
-                "ignored unresolved level navigation to " +
-                avmString(frameValue).toStdString() + " on " +
-                levelMatch.captured(0).toStdString());
-            return false;
-        }
-        // A resolved seek into the level is the host telling the level to play;
-        // that is the only event that lets its artwork composite (vanilla keeps a
-        // loaded level at frame 0 until such a navigation).
-        if (auto levelIt = avm1LoadedLevels.find(levelId); levelIt != avm1LoadedLevels.end())
-            levelIt->navigated = true;
-        avm1LevelNavigatedInBlock = true;
-        if (qEnvironmentVariableIsSet("NSR_PROFILE_AVM1_OPCODE_COSTS"))
-            Logger::global().scoped("avm1.navigation.profile").debug(
-                "level target=" + targetPath.toStdString() +
-                " from=" + std::to_string(loaded.tick + 1) +
-                " to=" + std::to_string(*destination + 1) +
-                " play=" + std::to_string(play));
-        if (!loaded.movie->actionScript3 && loaded.tick == *destination) {
-            // A seek whose destination IS the level's stored tick is still a RESOLVED navigation:
-            // the reference's goto path runs that frame's placement commands even when the playhead
-            // does not move (`../RuffleTrace core/src/avm1/activation.rs:1480-1496 ActionGotoFrame`
-            // -> `core/src/display_object/movie_clip.rs:903-950` goto runs the placements), so the
-            // level's display list binds here and its content answers in this host frame -
-            // `host-regeturl-level-playing-demo.swf` answers `avm1.clip._level3.width`/`height` 40
-            // with `_level3.currentFrame` 1 at the first host tick while NSR answered 0/0 (debug-tmp
-            // /sweep-levelids4.txt). Only the display list binds: the frame's ACTIONS stay in the
-            // deferred Level entry queued by `loadAvm1Level`, which is that level's sole entry.
-            loaded.refreshBoundTimeline(loaded.tick, false);
-            if (loaded.avm1Root)
-                loaded.avm1Root->set("playing", play);
-            target->set("playing", play);
-            loaded.paused = !play;
-            loaded.pauseReason = play ? PauseReason::Runner : PauseReason::Game;
-            return true;
-        }
-        loaded.tick = *destination;
-        loaded.avm1Clock = loaded.tick;
-        loaded.fractional = 0;
-        if (loaded.avm1Root) {
-            loaded.avm1Root->set("currentFrame", double(loaded.tick + 1));
-            loaded.avm1Root->set("playing", play);
-            loaded.avm1Root->set("__timelineExplicitFrame", true);
-            loaded.avm1Root->set("__timelineLastSessionTick", double(loaded.tick));
-        }
-        target->set("currentFrame", double(loaded.tick + 1));
-        target->set("_currentframe", double(loaded.tick + 1));
-        target->set("playing", play);
-        target->set("__timelineExplicitFrame", true);
-        target->set("__timelineLastSessionTick", double(loaded.tick));
-        loaded.refreshBoundTimeline(loaded.tick);
-        loaded.queueFrameSounds(loaded.tick);
-        loaded.paused = !play;
-        loaded.pauseReason = play ? PauseReason::Runner : PauseReason::Game;
-        if (++loaded.avm1NavigationDepth > 16) {
-            --loaded.avm1NavigationDepth;
-            loaded.paused = true;
-            loaded.pauseReason = PauseReason::Unsupported;
-            return false;
-        }
-        auto *host = loaded.avm1ParentSession;
-        bool alreadyEnteredThisHostFrame = false;
-        if (host) {
-            auto levelState = host->avm1LoadedLevels.find(levelId);
-            alreadyEnteredThisHostFrame =
-                levelState != host->avm1LoadedLevels.end() &&
-                (levelState->lastHostSequence >= host->simulationFrameSequence ||
-                 levelState->lastNavigationEntryHostSequence ==
-                     host->simulationFrameSequence);
-        }
-        // A level is visited through the host's clip execution list after the
-        // host frame's action records finish. Seeking it here updates its
-        // playhead, but must not synchronously re-enter its frame block.
-        const bool entered = alreadyEnteredThisHostFrame || host ||
-                             loaded.runFrameScript(loaded.tick, false);
-        --loaded.avm1NavigationDepth;
-        if (!entered) {
-            loaded.paused = true;
-            loaded.pauseReason = PauseReason::Unsupported;
-        }
-        Logger::global().scoped("avm1.level").debug(
-            "level navigation " + levelMatch.captured(0).toStdString() +
-            " frame=" + std::to_string(loaded.tick + 1) +
-            (play ? " playing" : " stopped"));
-        return entered;
-    }
+    if (levelOk)
+        return navigateAvm1LoadedLevel(*targetSession, levelId,
+                                       levelMatch.captured(0), targetPath,
+                                       target, frameValue, play);
 
     const auto characterId = uint16_t(std::clamp(
         avmNumber(target->get("characterId")), 0., 65535.));

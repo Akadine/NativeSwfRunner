@@ -300,6 +300,10 @@ class Session {
     bool navigateAvm1Child(const AvmObjectPtr &target,
                            const AvmValue &frameValue, bool play,
                            const AvmObjectPtr &baseExecutionTarget);
+    bool navigateAvm1LoadedLevel(
+        Session &loaded, int levelId, const QString &levelName,
+        const QString &targetPath, const AvmObjectPtr &target,
+        const AvmValue &frameValue, bool play);
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1HostFallbackGroup(
         const ActionRecord &record, const QByteArray &payload,
         const std::function<AvmValue()> &pop,
