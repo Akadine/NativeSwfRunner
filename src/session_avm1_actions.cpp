@@ -2128,6 +2128,19 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         }
         if (frameNavigationResult == avm1_action_helpers::Avm1ActionGroupResult::Fail)
             return false;
+        const auto targetLabelResult =
+            avm1_action_helpers::executeAvm1TargetLabelFallbackGroup(
+                record, opcode, payload, pop, avm1CurrentActionIsRoot,
+                avm1ExecutionTarget, avm1TargetPath,
+                [&setAvm1Target](const AvmValue &target) { setAvm1Target(target); },
+                [&setAvm1Target](const QString &target) { setAvm1Target(target); },
+                rootNavigation, childNavigation);
+        if (targetLabelResult == avm1_action_helpers::Avm1ActionGroupResult::Continue) {
+            ++index;
+            continue;
+        }
+        if (targetLabelResult == avm1_action_helpers::Avm1ActionGroupResult::Fail)
+            return false;
         const auto memberResult = avm1_action_helpers::executeAvm1MemberActionGroup(
             opcode, stack, pop,
             [&getAvm1Member](const AvmObjectPtr &object, const QString &name) {
@@ -2695,12 +2708,6 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                 target.toStdString() + "\"");
             break;
         }
-        case 0x20: { // setTarget2: pop the evaluated target path
-            if (!payload.isEmpty())
-                return false;
-            setAvm1Target(pop());
-            break;
-        }
         case 0x8a: { // waitForFrame: skip the following action records only if the frame is not loaded
             // SWF spec 19 `DoAction.WaitForFrame`: Ruffle checks the requested frame against the CLIP's
             // loaded frames (`../RuffleTrace core/src/avm1/activation.rs:2376-2398`) and, when the frame
@@ -2740,48 +2747,6 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                         break;
                     ++index;
                 }
-            }
-            break;
-        }
-        case 0x8b: { // setTarget
-            const auto end = payload.indexOf('\0');
-            if (end < 0 || end != payload.size() - 1)
-                return false;
-            const auto targetPath = decodeSwfText(payload.constData(), end, record.swfVersion);
-            setAvm1Target(targetPath);
-            if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
-                Logger::global().scoped("avm1.target").debug(
-                    "SetTarget " + targetPath.toStdString() +
-                    " resolved=" + avm1TargetPath.toStdString() + " character=" +
-                    std::to_string(avm1ExecutionTarget
-                                       ? uint16_t(std::clamp(
-                                             avmNumber(avm1ExecutionTarget->get("characterId")),
-                                             0., 65535.))
-                                       : 0));
-            break;
-        }
-        case 0x8c: { // gotoLabel
-            const auto labelEnd = payload.indexOf('\0');
-            if (labelEnd < 0 || labelEnd != payload.size() - 1)
-                return false;
-            const auto label = decodeSwfText(payload.constData(), labelEnd, record.swfVersion);
-            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TARGET_CONTEXT"))
-                Logger::global().scoped("avm1.target").debug(
-                    "GotoLabel context root=" + std::to_string(avm1CurrentActionIsRoot) +
-                    " target=" + avm1TargetPath.toStdString() +
-                    " label=" + label.toStdString());
-            if (avm1CurrentActionIsRoot && movie && !label.isEmpty()) {
-                const auto navigated = rootNavigation(label, {}, false);
-                if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
-                    Logger::global().scoped("avm1.timeline").debug(
-                        "root GotoLabel " + label.toStdString() +
-                        (navigated ? " applied" : " unresolved"));
-            }
-            else if (!avm1CurrentActionIsRoot && avm1ExecutionTarget && !label.isEmpty()) {
-                if (!childNavigation(avm1ExecutionTarget, label, false))
-                    Logger::global().scoped("avm1.timeline").debug(
-                        "unresolved child-target GotoLabel " + label.toStdString() + " on " +
-                        avm1TargetPath.toStdString());
             }
             break;
         }

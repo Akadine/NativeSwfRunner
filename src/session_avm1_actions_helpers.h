@@ -13,6 +13,15 @@ enum class Avm1ActionGroupResult {
     Fail,
 };
 
+Avm1ActionGroupResult executeAvm1TargetLabelFallbackGroup(
+    const ActionRecord &record, uint8_t opcode, const QByteArray &payload,
+    const std::function<AvmValue()> &pop, bool currentActionIsRoot,
+    const AvmObjectPtr &executionTarget, QString &targetPath,
+    const std::function<void(const AvmValue &)> &setTargetValue,
+    const std::function<void(const QString &)> &setTargetPath,
+    const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
+    const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation);
+
 Avm1ActionGroupResult executeAvm1FrameNavigationFallbackGroup(
     uint8_t opcode, const QByteArray &payload,
     const std::function<AvmValue()> &pop, bool currentActionIsRoot,

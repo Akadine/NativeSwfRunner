@@ -73,6 +73,6 @@ sweeps after every group change before committing the next one.
 
 Inventory the cases in the nested VM-instruction dispatcher and the source-opcode fallback switch.
 Extracted groups include stack/value operations, register and constant-pool storage, variable reads
-and writes, object member access, variable deletion, drag start/end actions, and GotoFrame/GotoFrame2 fallback navigation. Commits `a54fc20`, `7d9677e`, `3ffe14e`,
+and writes, object member access, variable deletion, drag start/end actions, and GotoFrame/GotoFrame2 fallback navigation, SetTarget/SetTarget2, and GotoLabel. Commits `a54fc20`, `7d9677e`, `3ffe14e`,
 `2601e27`, and `249bee6` record these steps. Continue inventorying the remaining VM and source-opcode cases, extracting one cohesive
 group at a time while preserving dispatcher order and running all per-change gates.

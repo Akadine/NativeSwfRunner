@@ -4,6 +4,7 @@
 #include "avm2.h"
 #include "logger.h"
 #include "reader.h"
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstring>
@@ -218,6 +219,61 @@ Avm1ActionGroupResult executeAvm1StackValueActionGroup(
     }
 }
 
+
+Avm1ActionGroupResult executeAvm1TargetLabelFallbackGroup(
+    const ActionRecord &record, uint8_t opcode, const QByteArray &payload,
+    const std::function<AvmValue()> &pop, bool currentActionIsRoot,
+    const AvmObjectPtr &executionTarget, QString &targetPath,
+    const std::function<void(const AvmValue &)> &setTargetValue,
+    const std::function<void(const QString &)> &setTargetPath,
+    const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
+    const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation) {
+    if (opcode == 0x20) {
+        if (!payload.isEmpty())
+            return Avm1ActionGroupResult::Fail;
+        setTargetValue(pop());
+        return Avm1ActionGroupResult::Continue;
+    }
+    if (opcode == 0x8b) {
+        const auto end = payload.indexOf('\0');
+        if (end < 0 || end != payload.size() - 1)
+            return Avm1ActionGroupResult::Fail;
+        const auto path = decodeSwfText(payload.constData(), end, record.swfVersion);
+        setTargetPath(path);
+        if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+            Logger::global().scoped("avm1.target").debug(
+                "SetTarget " + path.toStdString() + " resolved=" +
+                targetPath.toStdString() + " character=" +
+                std::to_string(executionTarget
+                    ? uint16_t(std::clamp(avmNumber(executionTarget->get("characterId")),
+                                          0., 65535.))
+                    : 0));
+        return Avm1ActionGroupResult::Continue;
+    }
+    if (opcode != 0x8c)
+        return Avm1ActionGroupResult::Unhandled;
+    const auto labelEnd = payload.indexOf('\0');
+    if (labelEnd < 0 || labelEnd != payload.size() - 1)
+        return Avm1ActionGroupResult::Fail;
+    const auto label = decodeSwfText(payload.constData(), labelEnd, record.swfVersion);
+    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TARGET_CONTEXT"))
+        Logger::global().scoped("avm1.target").debug(
+            "GotoLabel context root=" + std::to_string(currentActionIsRoot) +
+            " target=" + targetPath.toStdString() + " label=" + label.toStdString());
+    if (currentActionIsRoot && !label.isEmpty()) {
+        const auto navigated = rootNavigation(label, {}, false);
+        if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+            Logger::global().scoped("avm1.timeline").debug(
+                "root GotoLabel " + label.toStdString() +
+                (navigated ? " applied" : " unresolved"));
+    } else if (!currentActionIsRoot && executionTarget && !label.isEmpty()) {
+        if (!childNavigation(executionTarget, label, false))
+            Logger::global().scoped("avm1.timeline").debug(
+                "unresolved child-target GotoLabel " + label.toStdString() + " on " +
+                targetPath.toStdString());
+    }
+    return Avm1ActionGroupResult::Continue;
+}
 
 Avm1ActionGroupResult executeAvm1FrameNavigationFallbackGroup(
     uint8_t opcode, const QByteArray &payload,
