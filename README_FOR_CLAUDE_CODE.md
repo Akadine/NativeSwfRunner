@@ -1,26 +1,26 @@
-# Workflow tools for the agent container
+# Workflow tools for strata-box builds
 
-This file records the tools that exist in the working container ("strata-box") so the next session
-does not rediscover them by trial. `CODEX.md` still describes the Fedora Distrobox workflow for the
-host; this file is the container workflow and `CLAUDE.md` points at it.
+This file records the Ubuntu build environment for NativeSwfRunner. `CODEX.md` describes the Fedora
+host workflow; `CLAUDE.md` points here for the Ubuntu build details.
 
 ## 1. The container is not the host
 
-The agent session runs inside a plain Ubuntu 26.04 LTS container (glibc 2.43) that shares
-`/var/home/Spidey1980` with the host. It has **no** `distrobox`, `podman`, `systemd`, or `git`, and
-originally no compiler, `cmake`, `ninja`, `pkg-config`, or Qt. Every command block in `CODEX.md`
-that begins with `distrobox enter fedora --` fails here with `command not found`. Nothing in the
-container needs the host runtime mount, so the Podman sticky-bit workaround in
-`READ_ME_FOR_CODEX.md` does not apply to container work.
+`strata-box` is a plain Ubuntu 26.04 LTS container (glibc 2.43) that shares
+`/var/home/Spidey1980` with the Fedora host. Codex's command shell runs on the host, so enter the
+container for CMake configuration, compilation, and C++ runtime tests with
+`distrobox enter strata-box -- ...`. The container itself has no `distrobox` or `podman`; do not
+nested-enter it. Source edits, Git operations, and Python tools can run directly from the host.
+Nothing in the container needs the host runtime mount, so the Podman sticky-bit workaround in
+`READ_ME_FOR_CODEX.md` does not apply to container builds.
 
 ## 2. One-time tool bootstrap (apt, passwordless sudo)
 
 ```bash
-sudo -n apt-get update
-sudo -n apt-get install -y --fix-missing \
+distrobox enter strata-box -- sudo apt-get update
+distrobox enter strata-box -- sudo apt-get install -y --fix-missing \
   git cmake ninja-build g++ pkg-config python3 \
   zlib1g-dev liblzma-dev qt6-base-dev qt6-multimedia-dev qt6-declarative-dev
-sudo -n apt-get install -y llvm-22-dev
+distrobox enter strata-box -- sudo apt-get install -y llvm-22-dev
 ```
 
 Notes that cost a session to learn:
@@ -41,24 +41,25 @@ Notes that cost a session to learn:
 
 Use `build-container/` as the **Debug** daily-driver tree. It is gitignored and currently configured
 with Unix Makefiles and `CMAKE_BUILD_TYPE=Debug`; keep the separate `build/` tree as **Release**.
-Run the CMake executable available in the build environment. CMake writes the executable path used
-for configuration into the generated Makefile and regenerates that file on each configure run. The
-command below configures the Debug tree and builds with that same CMake installation:
+Run CMake, `make`, and the C++ runtime test binary inside `strata-box`; the generated Makefile uses
+the CMake executable available there. The command block below can be run from the host shell:
 
 ```bash
-cd /var/home/Spidey1980/GithubProjects/NativeSwfRunner
-mkdir -p debug-tmp/cmake-stubs/lib
-ln -sfn /usr/lib/x86_64-linux-gnu/libLLVM.so.22.1 debug-tmp/cmake-stubs/lib/libLLVM.so
-cmake -S . -B build-container -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Debug \
-  -DLLVM_DIR=/usr/lib/llvm-22/cmake \
-  -DCMAKE_CXX_FLAGS="-L$(pwd)/debug-tmp/cmake-stubs/lib"
-make -C build-container native-swf-runner runtime-tests
-QT_QPA_PLATFORM=offscreen ./build-container/runtime-tests tests/fixtures
+distrobox enter strata-box -- bash -lc '
+  cd /var/home/Spidey1980/GithubProjects/NativeSwfRunner &&
+  mkdir -p debug-tmp/cmake-stubs/lib &&
+  ln -sfn /usr/lib/x86_64-linux-gnu/libLLVM.so.22.1 debug-tmp/cmake-stubs/lib/libLLVM.so &&
+  cmake -S . -B build-container -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Debug \
+    -DLLVM_DIR=/usr/lib/llvm-22/cmake \
+    -DCMAKE_CXX_FLAGS="-L$(pwd)/debug-tmp/cmake-stubs/lib" &&
+  make -C build-container native-swf-runner runtime-tests &&
+  QT_QPA_PLATFORM=offscreen ./build-container/runtime-tests tests/fixtures
+'
 ```
 
-The first two commands prepare the LLVM linker alias required by this Ubuntu package layout after
-installing `llvm-22-dev`. The remaining commands configure and build the runner and C++ runtime
-tests, then run `runtime-tests`. The executable is `build-container/native-swf-runner`.
+The directory and symlink commands prepare the LLVM linker alias required by this Ubuntu package
+layout after installing `llvm-22-dev`. The remaining commands configure and build the runner and C++
+runtime tests, then run `runtime-tests`. The executable is `build-container/native-swf-runner`.
 
 Do not configure `build-container/` as Release. After a significant fix is kept in Debug, update
 the separate Release build with `cmake --build build --target native-swf-runner runtime-tests -j6`.

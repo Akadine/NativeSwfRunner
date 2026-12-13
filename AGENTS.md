@@ -54,26 +54,28 @@ DO NOT attemp to recall information you saw turns ago, read the source files and
 
 ## Build, Test, and Run (container)
 
-The agent container has no `distrobox` or `podman`; build tools and Qt were installed there with apt
-(see `README_FOR_CLAUDE_CODE.md`). Keep `build-container/` as the **Debug** daily-driver tree and
-leave `build/` as the separate **Release** tree. Run the CMake executable available in the build
-environment. CMake writes the executable path used for configuration into the generated Makefile
-and regenerates that file on each configure run. The command below configures the Debug tree with
-the Unix Makefiles generator:
+Codex command execution starts on the Fedora host; the Ubuntu `strata-box` container has the build
+tools and Qt (see `README_FOR_CLAUDE_CODE.md`). Source edits, Git operations, and Python tools can
+run directly on the host. Enter `strata-box` for CMake configuration, compilation, and C++ runtime
+tests. Keep `build-container/` as the **Debug** daily-driver tree and leave `build/` as the separate
+**Release** tree:
 
 ```bash
-cd /var/home/Spidey1980/GithubProjects/NativeSwfRunner
-mkdir -p debug-tmp/cmake-stubs/lib
-ln -sfn /usr/lib/x86_64-linux-gnu/libLLVM.so.22.1 debug-tmp/cmake-stubs/lib/libLLVM.so
-cmake -S . -B build-container -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Debug \
-  -DLLVM_DIR=/usr/lib/llvm-22/cmake \
-  -DCMAKE_CXX_FLAGS="-L$(pwd)/debug-tmp/cmake-stubs/lib"
-make -C build-container native-swf-runner runtime-tests
-QT_QPA_PLATFORM=offscreen ./build-container/runtime-tests tests/fixtures
-QT_QPA_PLATFORM=offscreen ./build-container/native-swf-runner --inspect path/to/movie.swf
+distrobox enter strata-box -- bash -lc '
+  cd /var/home/Spidey1980/GithubProjects/NativeSwfRunner &&
+  mkdir -p debug-tmp/cmake-stubs/lib &&
+  ln -sfn /usr/lib/x86_64-linux-gnu/libLLVM.so.22.1 debug-tmp/cmake-stubs/lib/libLLVM.so &&
+  cmake -S . -B build-container -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Debug \
+    -DLLVM_DIR=/usr/lib/llvm-22/cmake \
+    -DCMAKE_CXX_FLAGS="-L$(pwd)/debug-tmp/cmake-stubs/lib" &&
+  make -C build-container native-swf-runner runtime-tests &&
+  QT_QPA_PLATFORM=offscreen ./build-container/runtime-tests tests/fixtures
+'
 ```
 
-Install the dependencies listed in `README_FOR_CLAUDE_CODE.md` first. The stub directory holds a
+Run Python fixture tools directly from the host. For CTest or `--inspect`, enter the container as
+above so Qt and LLVM resolve in the build environment. Install the dependencies listed in
+`README_FOR_CLAUDE_CODE.md` first. The stub directory holds a
 `libLLVM.so` symlink because the project links `LLVM` and Ubuntu ships `libLLVM.so.22.1`, not
 `libLLVM.so`. Native AVM1 *compilation* stays disabled in the runtime even though LLVM headers are
 required to build `src/native.cpp`; do not re-enable it without design notes and tests. Run the
