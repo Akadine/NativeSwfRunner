@@ -812,6 +812,62 @@ Avm1ActionGroupResult executeAvm1AudioTraceRuntimeGroup(
     }
 }
 
+Avm1ActionGroupResult executeAvm1HitTestMethod(
+    const AvmValue &receiver, const std::vector<AvmValue> &arguments,
+    std::vector<AvmValue> &stack) {
+    const auto object = std::get_if<AvmObjectPtr>(&receiver);
+    bool hit = false;
+    if (object && *object && !arguments.empty()) {
+        const auto bounds = [](const AvmObjectPtr &instance) {
+            if (!instance)
+                return QRectF{};
+            const auto x = instance->contains("x")
+                               ? avmNumber(instance->get("x")) : 0.;
+            const auto y = instance->contains("y")
+                               ? avmNumber(instance->get("y")) : 0.;
+            const auto width = avmNumber(instance->get("width"));
+            const auto height = avmNumber(instance->get("height"));
+            if (!std::isfinite(x) || !std::isfinite(y) ||
+                !std::isfinite(width) || !std::isfinite(height) ||
+                width <= 0. || height <= 0.)
+                return QRectF{};
+            return QRectF(x, y, width, height).normalized();
+        };
+        if (arguments.size() == 1) {
+            if (const auto target =
+                    std::get_if<AvmObjectPtr>(&arguments.front());
+                target && *target) {
+                const auto targetBounds = bounds(*target);
+                const auto receiverBounds = bounds(*object);
+                hit = !targetBounds.isEmpty() && !receiverBounds.isEmpty() &&
+                      receiverBounds.intersects(targetBounds);
+            }
+            // MovieClip.hitTest returns false when its target argument
+            // does not resolve to a display object.
+        } else if (arguments.size() >= 2) {
+            const auto x = avmNumber(arguments[0]);
+            const auto y = avmNumber(arguments[1]);
+            const auto receiverBounds = bounds(*object);
+            hit = std::isfinite(x) && std::isfinite(y) &&
+                  !receiverBounds.isEmpty() &&
+                  receiverBounds.contains(QPointF(x, y));
+            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_HITTEST")) {
+                const auto path = avmString((*object)->get("__timelineTargetPath"));
+                Logger::global().scoped("avm1.hitTest").debug(
+                    "target=" + path.toStdString() + " point=" +
+                    std::to_string(x) + "," + std::to_string(y) +
+                    " bounds=" + std::to_string(receiverBounds.x()) + "," +
+                    std::to_string(receiverBounds.y()) + "," +
+                    std::to_string(receiverBounds.width()) + "," +
+                    std::to_string(receiverBounds.height()) + " result=" +
+                    (hit ? "1" : "0"));
+            }
+        }
+    }
+    stack.push_back(hit);
+    return Avm1ActionGroupResult::Continue;
+}
+
 Avm1ActionGroupResult executeAvm1RandomClockRuntimeGroup(
     const VmInstruction &instruction, std::vector<AvmValue> &stack,
     const std::function<AvmValue()> &pop,
@@ -2622,59 +2678,9 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1MethodCallFallbac
             stack.push_back(*result);
             return Avm1ActionGroupResult::Continue;
         }
-        if (method.compare(QStringLiteral("hitTest"), Qt::CaseInsensitive) == 0) {
-            const auto object = std::get_if<AvmObjectPtr>(&receiver);
-            bool hit = false;
-            if (object && *object && !arguments.empty()) {
-                const auto bounds = [](const AvmObjectPtr &instance) {
-                    if (!instance)
-                        return QRectF{};
-                    const auto x = instance->contains("x")
-                                       ? avmNumber(instance->get("x")) : 0.;
-                    const auto y = instance->contains("y")
-                                       ? avmNumber(instance->get("y")) : 0.;
-                    const auto width = avmNumber(instance->get("width"));
-                    const auto height = avmNumber(instance->get("height"));
-                    if (!std::isfinite(x) || !std::isfinite(y) ||
-                        !std::isfinite(width) || !std::isfinite(height) ||
-                        width <= 0. || height <= 0.)
-                        return QRectF{};
-                    return QRectF(x, y, width, height).normalized();
-                };
-                if (arguments.size() == 1) {
-                    if (const auto target =
-                            std::get_if<AvmObjectPtr>(&arguments.front());
-                        target && *target) {
-                        const auto targetBounds = bounds(*target);
-                        const auto receiverBounds = bounds(*object);
-                        hit = !targetBounds.isEmpty() && !receiverBounds.isEmpty() &&
-                              receiverBounds.intersects(targetBounds);
-                    }
-                    // MovieClip.hitTest returns false when its target
-                    // argument does not resolve to a display object.
-                } else if (arguments.size() >= 2) {
-                    const auto x = avmNumber(arguments[0]);
-                    const auto y = avmNumber(arguments[1]);
-                    const auto receiverBounds = bounds(*object);
-                    hit = std::isfinite(x) && std::isfinite(y) &&
-                          !receiverBounds.isEmpty() &&
-                          receiverBounds.contains(QPointF(x, y));
-                    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_HITTEST")) {
-                        const auto path = avmString((*object)->get("__timelineTargetPath"));
-                        Logger::global().scoped("avm1.hitTest").debug(
-                            "target=" + path.toStdString() + " point=" +
-                            std::to_string(x) + "," + std::to_string(y) +
-                            " bounds=" + std::to_string(receiverBounds.x()) + "," +
-                            std::to_string(receiverBounds.y()) + "," +
-                            std::to_string(receiverBounds.width()) + "," +
-                            std::to_string(receiverBounds.height()) + " result=" +
-                            (hit ? "1" : "0"));
-                    }
-                }
-            }
-            stack.push_back(hit);
-            return Avm1ActionGroupResult::Continue;
-        }
+        if (method.compare(QStringLiteral("hitTest"), Qt::CaseInsensitive) == 0)
+            return avm1_action_helpers::executeAvm1HitTestMethod(
+                receiver, arguments, stack);
         if (std::holds_alternative<std::monostate>(receiver) ||
             std::holds_alternative<std::nullptr_t>(receiver)) {
             // AVM1 CallMethod on null or undefined yields undefined and

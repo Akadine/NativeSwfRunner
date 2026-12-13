@@ -97,6 +97,9 @@ Avm1ActionGroupResult executeAvm1PushValueAction(
     const ActionRecord &record, std::vector<AvmValue> &stack,
     std::vector<AvmValue> &registers,
     const std::vector<AvmValue> &constantPool);
+Avm1ActionGroupResult executeAvm1HitTestMethod(
+    const AvmValue &receiver, const std::vector<AvmValue> &arguments,
+    std::vector<AvmValue> &stack);
 
 Avm1ActionGroupResult executeAvm1AudioTraceRuntimeGroup(
     const VmInstruction &instruction,
