@@ -2274,29 +2274,11 @@ bool Session::navigateAvm1Sprite(
         targetSession->queueAvm1SpriteDestinationScripts(
             target, *destination, destinationClamped, selfNavigationInline,
             destinationScripts);
-    // A goto bind must queue frame-1 entries for clips whose playheads start in the
-    // destination frame when the seek came from a timeline script. Button seeks must
-    // not pull age-based manager DoActions from the room the button navigates into (the
-    // room-manager fixture pins that: `rope`'s frame-1 leak must stay unset).
     const bool timelineAuthoredSeek = avm1CurrentActionIsRoot ||
         avm1TimelineScriptSource || avm1DeferFrameScriptDrain;
-    const bool previousGotoBindQueue = targetSession->avm1GotoBindEntryQueue;
-    targetSession->avm1GotoBindEntryQueue = previousGotoBindQueue || timelineAuthoredSeek;
-    if (reuseBoundFrames) {
-        ++targetSession->metrics.timelineBindSkips;
-        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_BIND_SKIP"))
-            Logger::global().scoped("session.timeline").debug(
-                "child bind skipped id=" + std::to_string(characterId) +
-                " to frame " + std::to_string(*destination + 1));
-    } else {
-        targetSession->refreshBoundTimeline(targetSession->avm1Clock, false, target,
-                                            true, false, foldFromFrame);
-    }
-    targetSession->avm1GotoBindEntryQueue = previousGotoBindQueue;
-    if (destinationEntryOrder)
-        reorderAvm1GotoBindEntries(
-            targetSession->avm1DeferredFrameScripts, destinationEntryOrder,
-            *destination, target);
+    targetSession->bindAvm1SpriteDestinationFrame(
+        target, characterId, *destination, reuseBoundFrames, foldFromFrame,
+        timelineAuthoredSeek, destinationEntryOrder);
     if (selfNavigationInline) {
         for (const auto &bytes : destinationScripts) {
             std::shared_ptr<const Avm1Program> program;
@@ -2346,6 +2328,32 @@ uint64_t Session::queueAvm1SpriteDestinationScripts(
             " frame=" + std::to_string(destination + 1));
     avm1DeferredFrameScripts.push_back(deferred);
     return deferred.order;
+}
+
+void Session::bindAvm1SpriteDestinationFrame(
+    const AvmObjectPtr &target, uint16_t characterId,
+    uint64_t destination, bool reuseBoundFrames, uint64_t foldFromFrame,
+    bool timelineAuthoredSeek, uint64_t destinationEntryOrder) {
+    // A goto bind must queue frame-1 entries for clips whose playheads start in the
+    // destination frame when the seek came from a timeline script. Button seeks must
+    // not pull age-based manager DoActions from the room the button navigates into (the
+    // room-manager fixture pins that: `rope`'s frame-1 leak must stay unset).
+    const bool previousGotoBindQueue = avm1GotoBindEntryQueue;
+    avm1GotoBindEntryQueue = previousGotoBindQueue || timelineAuthoredSeek;
+    if (reuseBoundFrames) {
+        ++metrics.timelineBindSkips;
+        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_BIND_SKIP"))
+            Logger::global().scoped("session.timeline").debug(
+                "child bind skipped id=" +
+                std::to_string(characterId) +
+                " to frame " + std::to_string(destination + 1));
+    } else {
+        refreshBoundTimeline(avm1Clock, false, target, true, false, foldFromFrame);
+    }
+    avm1GotoBindEntryQueue = previousGotoBindQueue;
+    if (destinationEntryOrder)
+        reorderAvm1GotoBindEntries(avm1DeferredFrameScripts,
+                                   destinationEntryOrder, destination, target);
 }
 
 std::optional<uint64_t> Session::resolveAvm1RootDestination(

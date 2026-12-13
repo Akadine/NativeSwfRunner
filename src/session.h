@@ -321,6 +321,10 @@ class Session {
         const AvmObjectPtr &target, uint64_t destination,
         bool destinationClamped, bool selfNavigationInline,
         const QVector<QByteArray> &destinationScripts);
+    void bindAvm1SpriteDestinationFrame(
+        const AvmObjectPtr &target, uint16_t characterId,
+        uint64_t destination, bool reuseBoundFrames, uint64_t foldFromFrame,
+        bool timelineAuthoredSeek, uint64_t destinationEntryOrder);
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1HostFallbackGroup(
         const ActionRecord &record, const QByteArray &payload,
         const std::function<AvmValue()> &pop,
