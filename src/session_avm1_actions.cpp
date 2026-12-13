@@ -215,16 +215,6 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
     const bool traceOpcodes = qEnvironmentVariableIsSet("NSR_TRACE_AVM1_OPCODES") || avm1TraceOpcodesRuntime;
     const bool profileOpcodeCosts =
         qEnvironmentVariableIsSet("NSR_PROFILE_AVM1_OPCODE_COSTS");
-    const auto traceLevelVariable = [this, &currentOffset](const QString &name) {
-        return avm1_action_helpers::shouldTraceAvm1LevelVariable(
-            name, avm1CurrentActionIsRoot, currentOffset);
-    };
-    const auto traceCollisionVariable = [](const QString &name) {
-        return avm1_action_helpers::shouldTraceAvm1CollisionVariable(name);
-    };
-    const auto traceVarMatch = [this](const QString &name) {
-        return avm1_action_helpers::matchesAvm1TraceVariable(name);
-    };
     const auto pop = [this, &stack, &currentOpcode, &currentOffset]() {
         return avm1_action_helpers::popAvm1StackValue(
             stack, currentOpcode, currentOffset, movie.get());
@@ -261,10 +251,6 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
     const auto setAvm1Target = [this, &avm1BaseExecutionTarget](
                                    const AvmValue &target) {
         setAvm1ActionTarget(target, avm1BaseExecutionTarget);
-    };
-    const auto getAvm1DisplayProperty = [this](const AvmObjectPtr &object,
-                                               int index) {
-        return this->getAvm1DisplayProperty(object, index);
     };
     const auto getAvm1Member = [this](const AvmObjectPtr &object,
                                       const QString &name) {
@@ -334,126 +320,10 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             avm1FunctionReturns.empty())
             return false;
         if (instruction.opcode != VmOpcode::SourceSpecific) {
-            const auto vmResult = executeVmInstruction(
-                instruction, stack,
-                [&registers](uint16_t registerIndex) -> std::optional<AvmValue> {
-                    if (registerIndex >= registers.size())
-                        return std::nullopt;
-                    return registers[registerIndex];
-                },
-                [&constantPool](uint16_t constantIndex) -> std::optional<AvmValue> {
-                    if (size_t(constantIndex) >= constantPool.size())
-                        return std::nullopt;
-                    return AvmValue(constantPool[constantIndex]);
-                },
-                [&branch, &record](const VmInstruction &) { return branch(record); },
-                [&](const VmInstruction &) -> std::optional<bool> {
-                    if (payload.size() != 2)
-                        return std::nullopt;
-                    const auto conditionValue = pop();
-                    const auto condition = avm1ConditionTruthy(
-                        conditionValue, record.swfVersion);
-                    if (qEnvironmentVariableIsSet(
-                            "NSR_TRACE_AVM1_LEVEL_PROPERTIES") &&
-                        avm1CurrentActionIsRoot && currentOffset < 600)
-                        Logger::global().scoped("avm1.level.branch").debug(
-                            "offset=" + std::to_string(currentOffset) +
-                            " value=" + avmString(conditionValue).toStdString() +
-                            " truthy=" + std::to_string(condition ? 1 : 0));
-                    return condition;
-                },
-                [&](VmOpcode operation) {
-                    if (operation == VmOpcode::Swap && opcode == 0x4d)
-                        throw std::runtime_error("AVM1 StackSwap needs two stack values");
-                    throw std::runtime_error(
-                        "AVM1 stack underflow at action 0x" +
-                        QString::number(currentOpcode, 16).toStdString() + " offset " +
-                        std::to_string(currentOffset) + " in " +
-                        (movie ? movie->path.toStdString() : std::string("no movie")));
-                },
-                [&](const VmInstruction &instruction) {
-                    if (!avm1vm::executeValueOperation(
-                            instruction, stack, pop,
-                            [](const AvmObjectPtr &object) {
-                                return object && object->contains("characterId");
-                            }))
-                        throw std::runtime_error("unsupported lowered AVM1 value action");
-                    return true;
-                },
-                [&](const VmInstruction &instruction) {
-                    switch (instruction.opcode) {
-                    case VmOpcode::AudioOperation:
-                    case VmOpcode::TraceOperation: {
-                        const auto result =
-                            avm1_action_helpers::executeAvm1AudioTraceRuntimeGroup(
-                                instruction, pop, timelineSoundEvents);
-                        return result == avm1_action_helpers::Avm1ActionGroupResult::Continue;
-                    }
-                    case VmOpcode::RandomNumberOperation:
-                    case VmOpcode::ReadClock: {
-                        const auto result =
-                            avm1_action_helpers::executeAvm1RandomClockRuntimeGroup(
-                                instruction, stack, pop,
-                                [this] { return avm1RandomDraw(); },
-                                [this] { return avm1ReadClockMilliseconds(); });
-                        return result == avm1_action_helpers::Avm1ActionGroupResult::Continue;
-                    }
-                    case VmOpcode::WaitForFrame:
-                    case VmOpcode::WaitForFrame2:
-                        return executeAvm1WaitForFrameRuntimeGroup(
-                            instruction, payload, pop);
-                    case VmOpcode::OfflineRequest:
-                        return executeAvm1OfflineRequestRuntimeGroup(
-                            instruction, payload, pop);
-                    case VmOpcode::NavigationOperation:
-                        return executeAvm1NavigationRuntimeGroup(
-                            instruction, payload, pop,
-                            [&](const AvmValue &target) { setAvm1Target(target); },
-                            currentAvm1Target, rootNavigation, childNavigation);
-                    case VmOpcode::TimelineOperation:
-                        return executeAvm1TimelineRuntimeGroup(
-                            instruction, tick, currentAvm1Target,
-                            findAvm1TargetSession, rootNavigation, childNavigation);
-                    case VmOpcode::StoreRegister:
-                        return avm1vm::executeRegisterOperation(
-                            instruction, stack, registers);
-                    case VmOpcode::LoadConstantPool:
-                        return avm1vm::executeConstantPoolOperation(
-                            instruction, constantPool);
-                    case VmOpcode::GetMember:
-                    case VmOpcode::SetMember:
-                        return executeAvm1MemberRuntimeGroup(
-                            instruction, stack, pop, currentOffset,
-                            getAvm1Member, setAvm1Member);
-                    case VmOpcode::ReadDisplayProperty:
-                    case VmOpcode::WriteDisplayProperty:
-                        return executeAvm1DisplayPropertyRuntimeGroup(
-                            instruction, stack, pop, currentOffset,
-                            resolveAvm1Target, getAvm1DisplayProperty);
-                    case VmOpcode::LoadVariable:
-                    case VmOpcode::StoreVariable:
-                        return executeAvm1VariableRuntimeGroup(
-                            instruction, stack, pop, currentOffset,
-                            readAvm1Variable, storeAvm1Variable,
-                            traceCollisionVariable, traceLevelVariable,
-                            traceVarMatch);
-                    case VmOpcode::DefineVariable:
-                    case VmOpcode::DefineVariableIfAbsent:
-                        return executeAvm1VariableDefinitionRuntimeGroup(
-                            instruction, pop, storeAvm1Variable);
-                    case VmOpcode::EnumerateVariable:
-                    case VmOpcode::EnumerateValue:
-                        return executeAvm1EnumerationRuntimeGroup(
-                            instruction, stack, pop, readAvm1Variable);
-                    case VmOpcode::InitArray:
-                    case VmOpcode::InitObject:
-                        return avm1_action_helpers::
-                            executeAvm1LiteralInitializerRuntimeGroup(
-                                instruction, stack, pop);
-                    default:
-                        return false;
-                    }
-                });
+            const auto vmResult = executeAvm1VmInstruction(
+                instruction, record, payload, opcode, currentOffset,
+                avm1BaseExecutionTarget, records, index, stack, registers,
+                constantPool);
             switch (vmResult) {
             case VmExecutionResult::Executed:
                 ++index;

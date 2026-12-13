@@ -299,6 +299,13 @@ class Session {
         bool play);
     std::optional<uint64_t> resolveAvm1RootDestination(
         const AvmValue &frameValue, const std::vector<AvmValue> &arguments);
+    VmExecutionResult executeAvm1VmInstruction(
+        const VmInstruction &instruction, const ActionRecord &record,
+        const QByteArray &payload, uint8_t opcode, uint32_t currentOffset,
+        const AvmObjectPtr &baseExecutionTarget,
+        const QVector<ActionRecord> &records, qsizetype &index,
+        std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,
+        std::vector<AvmValue> &constantPool);
     bool navigateAvm1Child(const AvmObjectPtr &target,
                            const AvmValue &frameValue, bool play,
                            const AvmObjectPtr &baseExecutionTarget);
