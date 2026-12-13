@@ -325,49 +325,9 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                 "offset=" + std::to_string(currentOffset) +
                 " pushed=" + pushed.join(QLatin1Char('|')).toStdString());
         }
-        if (record.validation != Avm1RecordValidation::Valid) {
-            switch (record.validation) {
-            case Avm1RecordValidation::UnknownAction:
-                reportUnsupportedAction();
-                Logger::global().scoped("avm1").debug(
-                    "unknown action " + std::to_string(opcode) + " in SWF " +
-                    std::to_string(record.swfVersion));
-                return false;
-            case Avm1RecordValidation::Unavailable:
-                Logger::global().scoped("avm1").debug(
-                    "action " + std::to_string(opcode) + " is unavailable in SWF " +
-                    std::to_string(record.swfVersion));
-                return false;
-            case Avm1RecordValidation::InvalidOperands:
-                Logger::global().scoped("avm1").debug(
-                    "action " + std::to_string(opcode) +
-                    " violates its resolved operand shape");
-                return false;
-            case Avm1RecordValidation::Unchecked:
-                if (record.schemaApplied && !record.schemaDefined) {
-                    reportUnsupportedAction();
-                    Logger::global().scoped("avm1").debug(
-                        "unknown action " + std::to_string(opcode) + " in SWF " +
-                        std::to_string(record.swfVersion));
-                    return false;
-                }
-                if (record.schemaDefined && !record.available) {
-                    Logger::global().scoped("avm1").debug(
-                        "action " + std::to_string(opcode) + " is unavailable in SWF " +
-                        std::to_string(record.swfVersion));
-                    return false;
-                }
-                if (record.schemaDefined && !record.operandsValid) {
-                    Logger::global().scoped("avm1").debug(
-                        "action " + std::to_string(opcode) +
-                        " violates its resolved operand shape");
-                    return false;
-                }
-                break;
-            case Avm1RecordValidation::Valid:
-                break;
-            }
-        }
+        if (!avm1_action_helpers::validateAvm1ActionRecord(
+                record, reportUnsupportedAction))
+            return false;
         if (metrics.enabled)
             ++metrics.avm1ActionDispatches;
         if (instruction.opcode == VmOpcode::ReturnValue &&

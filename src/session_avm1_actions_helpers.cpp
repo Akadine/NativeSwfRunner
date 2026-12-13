@@ -176,6 +176,55 @@ void reportUnsupportedAvm1Action(Movie *movie, uint8_t currentOpcode,
         movie->warnings.push_back(warning);
 }
 
+bool validateAvm1ActionRecord(
+    const ActionRecord &record,
+    const std::function<void()> &reportUnsupportedAction) {
+    if (record.validation == Avm1RecordValidation::Valid)
+        return true;
+    switch (record.validation) {
+    case Avm1RecordValidation::UnknownAction:
+        reportUnsupportedAction();
+        Logger::global().scoped("avm1").debug(
+            "unknown action " + std::to_string(record.opcode) + " in SWF " +
+            std::to_string(record.swfVersion));
+        return false;
+    case Avm1RecordValidation::Unavailable:
+        Logger::global().scoped("avm1").debug(
+            "action " + std::to_string(record.opcode) + " is unavailable in SWF " +
+            std::to_string(record.swfVersion));
+        return false;
+    case Avm1RecordValidation::InvalidOperands:
+        Logger::global().scoped("avm1").debug(
+            "action " + std::to_string(record.opcode) +
+            " violates its resolved operand shape");
+        return false;
+    case Avm1RecordValidation::Unchecked:
+        if (record.schemaApplied && !record.schemaDefined) {
+            reportUnsupportedAction();
+            Logger::global().scoped("avm1").debug(
+                "unknown action " + std::to_string(record.opcode) + " in SWF " +
+                std::to_string(record.swfVersion));
+            return false;
+        }
+        if (record.schemaDefined && !record.available) {
+            Logger::global().scoped("avm1").debug(
+                "action " + std::to_string(record.opcode) + " is unavailable in SWF " +
+                std::to_string(record.swfVersion));
+            return false;
+        }
+        if (record.schemaDefined && !record.operandsValid) {
+            Logger::global().scoped("avm1").debug(
+                "action " + std::to_string(record.opcode) +
+                " violates its resolved operand shape");
+            return false;
+        }
+        return true;
+    case Avm1RecordValidation::Valid:
+        return true;
+    }
+    return false;
+}
+
 Avm1ActionGroupResult executeAvm1StackValueActionGroup(
     const ActionRecord &record, uint8_t opcode, uint32_t currentOffset,
     std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,

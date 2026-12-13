@@ -26,6 +26,9 @@ AvmValue popAvm1StackValue(std::vector<AvmValue> &stack, uint8_t currentOpcode,
                            uint32_t currentOffset, const Movie *movie);
 void reportUnsupportedAvm1Action(Movie *movie, uint8_t currentOpcode,
                                  uint32_t currentOffset);
+bool validateAvm1ActionRecord(
+    const ActionRecord &record,
+    const std::function<void()> &reportUnsupportedAction);
 
 Avm1ActionGroupResult executeAvm1TargetLabelFallbackGroup(
     const ActionRecord &record, uint8_t opcode, const QByteArray &payload,
