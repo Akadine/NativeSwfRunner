@@ -285,6 +285,9 @@ class Session {
     bool navigateAvm1Root(
         const AvmValue &frameValue, const std::vector<AvmValue> &arguments,
         bool play);
+    bool navigateAvm1Child(const AvmObjectPtr &target,
+                           const AvmValue &frameValue, bool play,
+                           const AvmObjectPtr &baseExecutionTarget);
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1HostFallbackGroup(
         const ActionRecord &record, const QByteArray &payload,
         const std::function<AvmValue()> &pop,
