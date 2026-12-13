@@ -906,6 +906,12 @@ void Session::advance(double seconds) {
         // a`, `0x96`, `0x3d`, `0x1d` for `_level3` and `_level2`) which NSR skipped, leaving raw 55 of 65.
         const auto navigatedThisVisit =
             it->lastNavigationEntryHostSequence == simulationFrameSequence;
+        // The load site sets this during a visit; the NEXT visit's credit consumes it (the reference's
+        // fresh post_instantiation add runs at the following clip-exec-list pass), and it is cleared once
+        // consumed at the end of that branch below.
+        // The flag is set when the level is re-instantiated during a visit and is consumed by the credit
+        // accounting below for the FOLLOWING visit (the reference's fresh list member runs its first pass
+        // there), so it is not cleared at the top of this loop.
         if (navigatedThisVisit && it->levelObject)
             it->levelObject->set("playing", true);
         if (!avm1ParentSession && paused && pauseReason == PauseReason::Game &&
@@ -952,8 +958,37 @@ void Session::advance(double seconds) {
         // set, so the frame's action block still runs (executeFrameScripts) and its opcodes still emit.
         if (credit > 0 && it->levelObject && !avmTruthy(it->levelObject->get("playing")))
             it->session->refreshBoundTimeline(it->session->tick, true, {}, false);
-        else if (credit > 0)
+        else if (credit > 0) {
+            // Charge only on a visit where the level's playhead ADVANCED (tick or published frame moved).
+            // The reference's bump is its exec-list pass (core/src/display_object/movie_clip.rs:453-498,
+            // increment at :491 under the clip's own playing(), list walk core/src/avm1/runtime.rs:510-527)
+            // and such a pass moves the playhead; a hosted level whose frame block ends with `GotoFrame 0`
+            // + `Play` (rabbitkiller's `0x81 0x00 0x00 0x00 06 00`, the tests/fixtures/level-nav-continues-
+            // playing.swf shape) re-presents the SAME frame through run_goto (movie_clip.rs:1717 onward) and
+            // counts nothing - the reference holds `avm1.clip._level2.frameEntries` at 8 while NSR drove 90
+            // with `tick`/`avm1Clock` still 0 on every visit (debug-tmp/duel-audit/rabbitkiller/nsr-selfloop2
+            // worker.log), while `_level10`, whose playhead does advance, reads `clock=87 tick=87`. Advancing
+            // first and rolling the counter back on a non-advancing visit keeps the frame's tags and display
+            // list running, so opcode volume stays comparable (raw_nsr 3301 in both forms).
+            const auto tickBefore = it->session->tick;
+            const auto frameBefore = it->levelObject ? avmNumber(it->levelObject->get("currentFrame")) : -1.;
+            const auto entriesBefore = it->session->avm1FrameEntries;
             it->session->advanceFrames(credit);
+            const auto frameAfter = it->levelObject ? avmNumber(it->levelObject->get("currentFrame")) : -1.;
+            // Roll back only a visit that moved NEITHER the playhead nor the published frame AND did
+            // not re-instantiate the level: that is the goto's re-presentation of the frame the clip already
+            // sits on (run_goto, movie_clip.rs:1717 onward), which the reference counts as nothing. A visit
+            // that lands the clip on a new frame, or one right after an AVM1 `GetURL` replacement of the occu
+            // pied `_levelN` (a fresh `post_instantiation` add to the clip execution list, movie_clip.rs:2826-
+            // 2842), is a real exec-list pass and keeps its charge: `host-extra-stop-after-nav-demo.swf` re-
+            // `GetURL`s `level-nav-continues.swf` into `_level3` on every host frame yet keeps its clock at 1,
+            // and answers `avm1.clip._level3.frameEntries` 4 (tests/emit_assertions.py:488). rabbitkiller's
+            // `_level2`/`_level3` are loaded ONCE, then only re-navigated by `SetTarget`/`GotoFrame`/`Play`, s
+            // o their ~90 re-pins stay uncharged (reference `avm1.clip._level2.frameEntries` 8, debug-tmp/duel-
+            // rk-restore.txt).
+            if (!it->avm1ReloadedThisVisit && it->session->tick == tickBefore && frameAfter == frameBefore)
+                it->session->avm1FrameEntries = entriesBefore;
+        }
 
         if (credit == 0) {
             // A host visit that NAVIGATED a parked level RE-ARMS it and re-runs its CURRENT frame block
