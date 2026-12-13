@@ -225,6 +225,25 @@ bool validateAvm1ActionRecord(
     return false;
 }
 
+Avm1FrameDestination resolveAvm1SpriteDestination(
+    const Timeline &sprite, const AvmValue &frameValue, bool actionScript3) {
+    Avm1FrameDestination destination;
+    if (const auto label = std::get_if<QString>(&frameValue)) {
+        destination.index = sprite.frameIndexForLabel(*label, !actionScript3);
+    } else {
+        const auto frame = int64_t(std::trunc(avmNumber(frameValue)));
+        if (frame <= 1) {
+            destination.index = 0;
+        } else {
+            const auto requested = uint64_t(frame - 1);
+            destination.index = std::min(requested, sprite.frames.size() - 1);
+            // An out-of-range goto parks on the last frame but skips its DoAction.
+            destination.clamped = requested >= sprite.frames.size();
+        }
+    }
+    return destination;
+}
+
 Avm1ActionGroupResult executeAvm1StackValueActionGroup(
     const ActionRecord &record, uint8_t opcode, uint32_t currentOffset,
     std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,
@@ -1853,25 +1872,11 @@ bool Session::navigateAvm1Sprite(
     if (!characterId || sprite == targetSession->movie->sprites.cend() ||
         sprite->frames.empty())
         return false;
-    std::optional<uint64_t> destination;
-    bool destinationClamped = false;
-    if (const auto label = std::get_if<QString>(&frameValue)) {
-        destination = sprite->frameIndexForLabel(
-            *label, !targetSession->movie->actionScript3);
-    } else {
-        const auto frame = int64_t(std::trunc(avmNumber(frameValue)));
-        if (frame <= 1) {
-            destination = 0;
-        } else {
-            const auto requested = uint64_t(frame - 1);
-            destination = std::min(requested, sprite->frames.size() - 1);
-            // The reference parks an out-of-range goto on the last authored frame but
-            // deliberately skips that frame's DoAction (`hit_target_frame` is false in
-            // MovieClip::run_goto). Keeping the playhead move without the entry is the
-            // distinction between a clamped seek and an ordinary last-frame seek.
-            destinationClamped = requested >= sprite->frames.size();
-        }
-    }
+    const auto resolvedDestination =
+        avm1_action_helpers::resolveAvm1SpriteDestination(
+            *sprite, frameValue, targetSession->movie->actionScript3);
+    const auto destination = resolvedDestination.index;
+    const auto destinationClamped = resolvedDestination.clamped;
     if (!destination || *destination >= sprite->frames.size()) {
         Logger::global().scoped("session.timeline").debug(
             "ignored unresolved child frame target " + avmString(frameValue).toStdString() +

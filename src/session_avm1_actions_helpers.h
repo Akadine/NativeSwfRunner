@@ -16,6 +16,11 @@ enum class Avm1ActionGroupResult {
     Fail,
 };
 
+struct Avm1FrameDestination {
+    std::optional<uint64_t> index;
+    bool clamped = false;
+};
+
 bool applyAvm1ActionBranch(const QVector<ActionRecord> &records,
                            qsizetype &index, const ActionRecord &record);
 bool shouldTraceAvm1LevelVariable(const QString &name, bool currentActionIsRoot,
@@ -29,6 +34,8 @@ void reportUnsupportedAvm1Action(Movie *movie, uint8_t currentOpcode,
 bool validateAvm1ActionRecord(
     const ActionRecord &record,
     const std::function<void()> &reportUnsupportedAction);
+Avm1FrameDestination resolveAvm1SpriteDestination(
+    const Timeline &sprite, const AvmValue &frameValue, bool actionScript3);
 
 Avm1ActionGroupResult executeAvm1TargetLabelFallbackGroup(
     const ActionRecord &record, uint8_t opcode, const QByteArray &payload,
