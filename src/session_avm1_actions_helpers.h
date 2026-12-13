@@ -18,6 +18,10 @@ enum class Avm1ActionGroupResult {
 
 bool applyAvm1ActionBranch(const QVector<ActionRecord> &records,
                            qsizetype &index, const ActionRecord &record);
+bool shouldTraceAvm1LevelVariable(const QString &name, bool currentActionIsRoot,
+                                  uint32_t currentOffset);
+bool shouldTraceAvm1CollisionVariable(const QString &name);
+bool matchesAvm1TraceVariable(const QString &name);
 
 Avm1ActionGroupResult executeAvm1TargetLabelFallbackGroup(
     const ActionRecord &record, uint8_t opcode, const QByteArray &payload,

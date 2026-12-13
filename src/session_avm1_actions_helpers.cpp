@@ -108,6 +108,50 @@ bool applyAvm1ActionBranch(const QVector<ActionRecord> &records,
     return false;
 }
 
+bool shouldTraceAvm1LevelVariable(const QString &name, bool currentActionIsRoot,
+                                  uint32_t currentOffset) {
+    if (!qEnvironmentVariableIsSet("NSR_TRACE_AVM1_LEVEL_PROPERTIES"))
+        return false;
+    if (currentActionIsRoot && currentOffset < 600)
+        return true;
+    const auto lowerName = name.toLower();
+    return lowerName.contains(QStringLiteral("punkte")) ||
+           lowerName.endsWith(QStringLiteral("treffer")) ||
+           lowerName.endsWith(QStringLiteral("shot")) ||
+           lowerName.endsWith(QStringLiteral("ebene"));
+}
+
+bool shouldTraceAvm1CollisionVariable(const QString &name) {
+    if (!qEnvironmentVariableIsSet("NSR_TRACE_AVM1_COLLISION"))
+        return false;
+    const auto lowerName = name.toLower();
+    return lowerName == QStringLiteral("target") ||
+           lowerName == QStringLiteral("ballx") ||
+           lowerName == QStringLiteral("bally") ||
+           lowerName == QStringLiteral("ballleft") ||
+           lowerName == QStringLiteral("ballright") ||
+           lowerName == QStringLiteral("balltop") ||
+           lowerName == QStringLiteral("ballbottom") ||
+           lowerName.contains(QStringLiteral("pad")) ||
+           lowerName == QStringLiteral("z") ||
+           lowerName == QStringLiteral("hasenname") ||
+           lowerName == QStringLiteral("lochname") ||
+           lowerName.contains(QStringLiteral("cloner:stage")) ||
+           lowerName.contains(QStringLiteral("hole_at")) ||
+           lowerName.contains(QStringLiteral("treffer")) ||
+           lowerName.contains(QStringLiteral("punkte"));
+}
+
+bool matchesAvm1TraceVariable(const QString &name) {
+    if (!qEnvironmentVariableIsSet("NSR_TRACE_VAR"))
+        return false;
+    const auto list = qEnvironmentVariable("NSR_TRACE_VAR").split(',', Qt::SkipEmptyParts);
+    for (const auto &needle : list)
+        if (name.contains(needle.trimmed(), Qt::CaseInsensitive))
+            return true;
+    return false;
+}
+
 Avm1ActionGroupResult executeAvm1StackValueActionGroup(
     const ActionRecord &record, uint8_t opcode, uint32_t currentOffset,
     std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,

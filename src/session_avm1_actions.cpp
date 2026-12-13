@@ -216,44 +216,14 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
     const bool profileOpcodeCosts =
         qEnvironmentVariableIsSet("NSR_PROFILE_AVM1_OPCODE_COSTS");
     const auto traceLevelVariable = [this, &currentOffset](const QString &name) {
-        if (!qEnvironmentVariableIsSet("NSR_TRACE_AVM1_LEVEL_PROPERTIES"))
-            return false;
-        if (avm1CurrentActionIsRoot && currentOffset < 600)
-            return true;
-        const auto lowerName = name.toLower();
-        return lowerName.contains(QStringLiteral("punkte")) ||
-               lowerName.endsWith(QStringLiteral("treffer")) ||
-               lowerName.endsWith(QStringLiteral("shot")) ||
-               lowerName.endsWith(QStringLiteral("ebene"));
+        return avm1_action_helpers::shouldTraceAvm1LevelVariable(
+            name, avm1CurrentActionIsRoot, currentOffset);
     };
     const auto traceCollisionVariable = [](const QString &name) {
-        if (!qEnvironmentVariableIsSet("NSR_TRACE_AVM1_COLLISION"))
-            return false;
-        const auto lowerName = name.toLower();
-        return lowerName == QStringLiteral("target") ||
-               lowerName == QStringLiteral("ballx") ||
-               lowerName == QStringLiteral("bally") ||
-               lowerName == QStringLiteral("ballleft") ||
-               lowerName == QStringLiteral("ballright") ||
-               lowerName == QStringLiteral("balltop") ||
-               lowerName == QStringLiteral("ballbottom") ||
-               lowerName.contains(QStringLiteral("pad")) ||
-               lowerName == QStringLiteral("z") ||
-               lowerName == QStringLiteral("hasenname") ||
-               lowerName == QStringLiteral("lochname") ||
-               lowerName.contains(QStringLiteral("cloner:stage")) ||
-               lowerName.contains(QStringLiteral("hole_at")) ||
-               lowerName.contains(QStringLiteral("treffer")) ||
-               lowerName.contains(QStringLiteral("punkte"));
+        return avm1_action_helpers::shouldTraceAvm1CollisionVariable(name);
     };
     const auto traceVarMatch = [this](const QString &name) {
-        if (!qEnvironmentVariableIsSet("NSR_TRACE_VAR"))
-            return false;
-        const auto list = qEnvironmentVariable("NSR_TRACE_VAR").split(',', Qt::SkipEmptyParts);
-        for (const auto &needle : list)
-            if (name.contains(needle.trimmed(), Qt::CaseInsensitive))
-                return true;
-        return false;
+        return avm1_action_helpers::matchesAvm1TraceVariable(name);
     };
     const auto pop = [&]() {
         if (stack.empty())
