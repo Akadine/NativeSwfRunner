@@ -289,6 +289,9 @@ class Session {
     bool executeAvm1OfflineRequestRuntimeGroup(
         const VmInstruction &instruction, const QByteArray &payload,
         const std::function<AvmValue()> &pop);
+    bool executeAvm1WaitForFrameRuntimeGroup(
+        const VmInstruction &instruction, const QByteArray &payload,
+        const std::function<AvmValue()> &pop);
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1ActionCallFallbackGroup(
         uint8_t opcode, const QByteArray &payload,
         std::vector<AvmValue> &constantPool, unsigned callDepth, bool traceAvm1,

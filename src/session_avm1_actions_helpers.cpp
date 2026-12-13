@@ -767,6 +767,43 @@ bool Session::executeAvm1OfflineRequestRuntimeGroup(
         });
 }
 
+bool Session::executeAvm1WaitForFrameRuntimeGroup(
+    const VmInstruction &instruction, const QByteArray &payload,
+    const std::function<AvmValue()> &pop) {
+    if (instruction.source != VmSource::Avm1 ||
+        payload.size() !=
+            (instruction.opcode == VmOpcode::WaitForFrame ? 3 : 1))
+        return false;
+    return executeVmWaitForFrame(
+        instruction, pop,
+        [&](const VmInstruction &waitInstruction) {
+            if (waitInstruction.opcode == VmOpcode::WaitForFrame) {
+                const auto frame = uint16_t(uint8_t(payload[0])) |
+                                   (uint16_t(uint8_t(payload[1])) << 8);
+                // Diagnostic only: compare the reference's decision for this wait under the same keys
+                // used by the instrumented reference (docs/swf-spec-19.txt:1832-1838 defines UI16
+                // exprIndex then UI8 skip; ../RuffleTrace core/src/avm1/activation.rs:2381-2399
+                // compares frames_loaded >= min(exprIndex, header_frames), with exprIndex 1-based).
+                // Emulation is unchanged.
+                const auto headerFrames = movie ? uint16_t(movie->swf.frames) : uint16_t(0);
+                const auto loadedFrames = movie ? movie->timeline.frames.size() : size_t(0);
+                avm1WaitRan = true;
+                avm1WaitSatisfied = frame <= 16000 &&
+                    loadedFrames >= std::min<uint16_t>(frame, headerFrames);
+                avm1WaitFrameArg = frame;
+                avm1WaitFramesLoaded = loadedFrames;
+                avm1WaitHeaderFrames = headerFrames;
+                avm1WaitSkipped = avm1WaitSatisfied ? 0 : uint16_t(uint8_t(payload[2]));
+                Logger::global().scoped("avm1").debug(
+                    "satisfied offline WaitForFrame action for frame " +
+                    std::to_string(frame));
+            } else {
+                Logger::global().scoped("avm1").debug(
+                    "satisfied offline WaitForFrame2 action");
+            }
+        });
+}
+
 avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1ActionCallFallbackGroup(
     uint8_t opcode, const QByteArray &payload, std::vector<AvmValue> &constantPool, unsigned callDepth, bool traceAvm1,
     const std::function<AvmValue()> &pop,
