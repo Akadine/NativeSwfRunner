@@ -1,4 +1,24 @@
 NEXT STEP (actionable)
+  RULED OUT (REGRESSED, reverted with `git restore src/session.h src/session_playhead.cpp src/session_avm1_actions.cpp`, never committed): pinning the loaded level's playhead at the navigation's destination frame from the host's
+  `case 0x81` GotoFrame handler (`uint64_t lastNavigationFrame` + `bool lastNavigationPinned` added to `Session::Avm1LoadedLevel` at src/session.h:296, set where `childNavigation(selectedTarget,
+  double(frame + 1), false)` runs under `isLoadedLevelTarget(currentAvm1Target())` at src/session_avm1_actions.cpp:1517-1520, consumed in the level credit walk at src/session_playhead.cpp:956 as `tick = lastNavigation
+  Frame; avm1Clock = lastNavigationFrame; refreshBoundTimeline(tick, true, {}, false)` INSTEAD of `advanceFrames(credit)`). Build was clean (debug-tmp/build-pinnav2.txt, `0` errors, runtime-tests 2177) but the sweep
+  went 16 -> 20 failures (debug-tmp/sweep-pinnav2.txt): the two fixtures whose REFERENCE clock walks while its host navigates every frame lost it - `host-regeturl-level-playing-demo` and `menu-loop-level-reload-demo`
+  now answer `avm1.clip._level3.currentFrame` 4 against 1 and `_level3.frameEntries` 2 against 4 and 4 against 5 - and the gate fixture's display reds stayed (`_level3.childCount` 1 against 0, `_level3.width`/`height` 40
+  against 0) while its `_level3.frameEntries` went 4 -> 2 (was matching before the pin). Baseline re-verified after the revert: build exit 0 with `0` errors (debug-tmp/build-revert-pinnav.txt), runtime-tests `2177 assertions
+  passed`, `python3 tests/fixture_tests.py --runner both` -> `40 fixtures x 2 engines, 16 failures` with the 13 baseline reds identical plus the gate fixture's 3, duel unchanged at `first_div=48 raw_nsr=3301 norm_nsr=3022`,
+  `[framecmp g1] 44,304 px / 10.4%` (debug-tmp/duel-rk-pinnav.txt).
+  WHY THE PIN IS THE WRONG RULE (measured, not theorised): a level the host re-navigates EVERY frame DOES advance by its own stream in the reference when its frame-1 block runs to completion - `host-regeturl-level-playing
+  -demo` answers `_level3.frameEntries` 1,2,3,4 with its clock walking 1,2,3 and wrapping inside its three frames (tests/emit_assertions.py pins), and `menu-loop-level-reload-demo` answers 8 entries. rabbitkiller's `_level3`
+  and the gate fixture's `wait-frame-level.swf` differ in ONE construct: their frame-1 block STARTS with WaitForFrame 0x8a (`maske.swf` DoAction #00003 = `8a 03 00 | 02 00 | 03 00 | 96 Push "_level0/:level3" | 96 Push "1" | 1d`,
+  debug-tmp/maske-tags.txt), and the reference holds those levels at `currentFrame` 0 with an EMPTY display list (`_level2.childCount` 0, `_level2.width`/`height` 0 in dump-state, `_level3.childCount` 0 and width/height 0 pinned on
+  the fixture). So the pin comes from the WAIT being UNSATISFIED, not from the navigation.
+  NEXT RUNG (one site, fixture-proven): NSR answers `satisfied offline WaitForFrame action for frame N` unconditionally in the WaitForFrame handler (src/session_avm1_actions.cpp:1436-1450, `case VmOpcode::WaitForFrame` /
+  `executeVmWaitForFrame`). Implement the reference's test instead: evaluate the block's expression, compare the frame it names against the CLIP's loaded/current frame (`../RuffleTrace core/src/avm1/activation.rs action_wait_for
+  _frame` skips the given number of actions when the target frame is not yet reached, `movie_clip.rs` keeps the clip's playhead where it is), and on an unsatisfied wait leave the level clip's playhead and display list as they are
+  (frame 0, no children) while still crediting its entry. Prove in order: `wait-frame-level.swf` host fixture turns its 3 reds green (sweep 16 -> 13), `host-regeturl-level-playing-demo` and `menu-loop-level-reload-demo` (no wait
+  in their levels) stay put, runtime-tests 2177, then the unchanged rkshotdiag.probe steps with `first_div` past 48, `nsr.l2e` 90 -> ~8, `nsr.l2c` 0 -> 15, `[framecmp g1]` at or under 44,304 px / 10.4%; revert and record if any gate fails.
+  Baseline kept this round: sweep `40 fixtures x 2 engines, 16 failures` (13 baseline identical + the gate fixture's 3), runtime-tests 2177, duel first_div=48.
   RULED OUT (SEVERELY REGRESSED, reverted with `git restore src/session.h src/session_playhead.cpp src/session_avm1_actions.cpp`, never committed): suppressing the freshly loaded level clip's presentation in the
   loading visit (`bool avm1SuppressPresentationThisLoad` in src/session.h after avm1ForcedFrameEntry, set in the drain's Kind::Level branch when `levelEntryFromLoad`, consumed in the credit walk ahead of the
   stopped-clip branch as `refreshBoundTimeline(tick, true, {}, false)`). runtime-tests 2177 -> 552 and the sweep 16 -> 26 failures (debug-tmp/build-presentation.txt, debug-tmp/sweep-presentation.txt): every OTHER
