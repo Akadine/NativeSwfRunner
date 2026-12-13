@@ -2279,25 +2279,9 @@ bool Session::navigateAvm1Sprite(
     targetSession->bindAvm1SpriteDestinationFrame(
         target, characterId, *destination, reuseBoundFrames, foldFromFrame,
         timelineAuthoredSeek, destinationEntryOrder);
-    if (selfNavigationInline) {
-        for (const auto &bytes : destinationScripts) {
-            std::shared_ptr<const Avm1Program> program;
-            try {
-                program = targetSession->movie->avm1Program(bytes);
-            } catch (const std::exception &error) {
-                targetSession->paused = true;
-                targetSession->pauseReason = PauseReason::Unsupported;
-                Logger::global().scoped("avm1.timeline").debug(
-                    "sprite frame script failed: " + std::string(error.what()));
-                break;
-            }
-            if (!targetSession->executeActionRecords(program->instructions, {}, target)) {
-                targetSession->paused = true;
-                targetSession->pauseReason = PauseReason::Unsupported;
-                break;
-            }
-        }
-    }
+    if (selfNavigationInline)
+        targetSession->executeAvm1SpriteDestinationScriptsInline(
+            destinationScripts, target);
     --targetSession->avm1NavigationDepth;
     if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
         Logger::global().scoped("session.timeline").debug(
@@ -2354,6 +2338,28 @@ void Session::bindAvm1SpriteDestinationFrame(
     if (destinationEntryOrder)
         reorderAvm1GotoBindEntries(avm1DeferredFrameScripts,
                                    destinationEntryOrder, destination, target);
+}
+
+void Session::executeAvm1SpriteDestinationScriptsInline(
+    const QVector<QByteArray> &destinationScripts,
+    const AvmObjectPtr &target) {
+    for (const auto &bytes : destinationScripts) {
+        std::shared_ptr<const Avm1Program> program;
+        try {
+            program = movie->avm1Program(bytes);
+        } catch (const std::exception &error) {
+            paused = true;
+            pauseReason = PauseReason::Unsupported;
+            Logger::global().scoped("avm1.timeline").debug(
+                "sprite frame script failed: " + std::string(error.what()));
+            break;
+        }
+        if (!executeActionRecords(program->instructions, {}, target)) {
+            paused = true;
+            pauseReason = PauseReason::Unsupported;
+            break;
+        }
+    }
 }
 
 std::optional<uint64_t> Session::resolveAvm1RootDestination(
