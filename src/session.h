@@ -318,6 +318,9 @@ class Session {
         const std::function<bool(const QString &)> &traceCollisionVariable,
         const std::function<bool(const QString &)> &traceLevelVariable,
         const std::function<bool(const QString &)> &traceVarMatch);
+    bool executeAvm1VariableDefinitionRuntimeGroup(
+        const VmInstruction &instruction, const std::function<AvmValue()> &pop,
+        const std::function<void(const QString &, const AvmValue &)> &storeVariable);
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1ActionCallFallbackGroup(
         uint8_t opcode, const QByteArray &payload,
         std::vector<AvmValue> &constantPool, unsigned callDepth, bool traceAvm1,

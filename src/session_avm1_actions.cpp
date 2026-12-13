@@ -1481,30 +1481,8 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                             traceVarMatch);
                     case VmOpcode::DefineVariable:
                     case VmOpcode::DefineVariableIfAbsent:
-                        return executeVmLocalDefinition(
-                            instruction, pop,
-                            [&](AvmValue nameValue, AvmValue value) {
-                                const auto name = avmString(nameValue);
-                                if (!avm1LocalScopes.empty())
-                                    avm1LocalScopes.back().insert(name,
-                                                                  std::move(value));
-                                else
-                                    storeAvm1Variable(name, value);
-                            },
-                            [&](AvmValue nameValue) {
-                                const auto name = avmString(nameValue);
-                                if (!avm1LocalScopes.empty()) {
-                                    if (!avm1LocalScopes.back().contains(name))
-                                        avm1LocalScopes.back().insert(
-                                            name, std::monostate{});
-                                } else {
-                                    const auto exists = avm1Globals.contains(name) ||
-                                                        (avm1Root &&
-                                                         avm1Root->contains(name));
-                                    if (!exists)
-                                        storeAvm1Variable(name, std::monostate{});
-                                }
-                            });
+                        return executeAvm1VariableDefinitionRuntimeGroup(
+                            instruction, pop, storeAvm1Variable);
                     case VmOpcode::EnumerateVariable:
                     case VmOpcode::EnumerateValue:
                         return executeVmEnumeration(

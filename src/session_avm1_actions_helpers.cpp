@@ -940,6 +940,32 @@ bool Session::executeAvm1VariableRuntimeGroup(
         });
 }
 
+bool Session::executeAvm1VariableDefinitionRuntimeGroup(
+    const VmInstruction &instruction, const std::function<AvmValue()> &pop,
+    const std::function<void(const QString &, const AvmValue &)> &storeVariable) {
+    return executeVmLocalDefinition(
+        instruction, pop,
+        [&](AvmValue nameValue, AvmValue value) {
+            const auto name = avmString(nameValue);
+            if (!avm1LocalScopes.empty())
+                avm1LocalScopes.back().insert(name, std::move(value));
+            else
+                storeVariable(name, value);
+        },
+        [&](AvmValue nameValue) {
+            const auto name = avmString(nameValue);
+            if (!avm1LocalScopes.empty()) {
+                if (!avm1LocalScopes.back().contains(name))
+                    avm1LocalScopes.back().insert(name, std::monostate{});
+            } else {
+                const auto exists = avm1Globals.contains(name) ||
+                                    (avm1Root && avm1Root->contains(name));
+                if (!exists)
+                    storeVariable(name, std::monostate{});
+            }
+        });
+}
+
 bool Session::executeAvm1OfflineRequestRuntimeGroup(
     const VmInstruction &instruction, const QByteArray &payload,
     const std::function<AvmValue()> &pop) {
