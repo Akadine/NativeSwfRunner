@@ -16,6 +16,9 @@ enum class Avm1ActionGroupResult {
     Fail,
 };
 
+bool applyAvm1ActionBranch(const QVector<ActionRecord> &records,
+                           qsizetype &index, const ActionRecord &record);
+
 Avm1ActionGroupResult executeAvm1TargetLabelFallbackGroup(
     const ActionRecord &record, uint8_t opcode, const QByteArray &payload,
     const std::function<AvmValue()> &pop, bool currentActionIsRoot,
