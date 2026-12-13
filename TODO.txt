@@ -3584,4 +3584,18 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   at :551 and the absent-placement sweep at :1328 clear it - instrument neither, pick the sweep that must skip a parked level);
   gate: `l2c` 0 -> 15, `l2w` 0 -> 533.4, `l2h` 0 -> 139.05 at probe 10 with the authored-Stop pin `_level2.width` 0 in `duel-b1.
   probe` and `runtime-tests 2177 assertions exit 0` still green and the sweep red set equal to debug-tmp/reds-foldparkrevert.txt.
+  RULED OUT (NEUTRAL, both REVERTED with the file-by-file edits above, verified back by 0 ` error:`, `2177 assertions passed`, sweep 13 REDS_SAME_GATE,
+  duel `raw_nsr=3301 norm_nsr=3022 first_div=48`, debug-tmp/build-foldkeeprevert.txt, debug-tmp/sweep-foldkeeprevert.txt, debug-tmp/reds-foldkee
+  prevert.txt, debug-tmp/duel-rk-fkr.txt): (a) a file-local `placementBornBeforeFold` added to the three unplace guards in refreshBoundTi
+  meline (src/session_timeline.cpp:634/:856/:1340, keeping a child whose `__timelinePlacementBirth` predates the fold start when the swept
+  parent is the refresh's own root), and (b) the park rebuild asking for a fold through the new `Avm1LoadedLevel::avm1LastBoundFram
+  e` (`refreshBoundTimeline(tick, false, {}, true, false, foldFrom)`). Both left the placement trace byte-identical (`sim=91 clock=0 tick=0
+  paused=0 c/p=8/8` then `sim=111 clock=23 tick=4 paused=1 c/p=8/0`) and every duel scalar unchanged, so the unplace of those eight childr
+  en happens on a path that does NOT consult the goto-fold keep at all.
+  NEXT RUNG: find the path that CLEARS the eight children. Extend the diagnostic (same env key, behavior-neutral) to log, at the end of eac
+  h refresh of a level session, whether `parent == foldTimelineOwner` and `foldFromFrame == UINT64_MAX`, plus `__timelinePlacementBirth` of
+  the first child and whether `timelineDepthRemovedOnFrame` reports the parked frame for its instance key; then read the record for t
+  he `sim=111` visit to name the branch (`unplaceTimelineNode` vs `unplaceRemovedTimelineSubtree` vs the cached-parent sweep at src/sessio
+  n_timeline.cpp:545) that unplaces them, and fix THAT with a tag-level rule. Expected movement stays `l2c` 0 -> 15, `l2w` -> ~533-579, `l2
+  h` -> ~127-139 at probe 10 with first_div still 48 and no new red.
 .
