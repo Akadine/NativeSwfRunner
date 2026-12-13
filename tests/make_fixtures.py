@@ -5025,9 +5025,26 @@ reget_playing_root = (tag(9, bytes([17, 41, 63])) + tag(32, square(250, 30, 30))
 # and re-navigates the SAME level on every one of its four frames like host-regeturl-level-playing-demo,
 # and the level's frame 1 waits for a frame the level DOES have so the wait is satisfied and the level
 # advances by itself. Pins come from the reference's own sweep replay, never from NSR.
+# Parked shape (rabbitkiller's `_level2` is `level2.swf` with currentFrame 5 of framesLoaded 5): the
+# level's LAST loaded frame carries an authored AVM1 Stop (0x07, docs/avm1-action-catalog.json:1313 no
+# operands, ../RuffleTrace core/src/avm1/activation.rs ActionStop -> core/src/display_object/movie_clip.rs:3375-
+# 3416 sets playing false), so after the level walks here its playhead PARKS at its last loaded frame while
+# the host keeps re-navigating it every tick. The reference then charges no further avm1_frame_entries for a
+# parked clip (its bump is the clip's own exec-list turn under playing(), core/src/display_object/movie_clip.rs:
+# 453-498 bump at :491, list walk core/src/avm1/runtime.rs:510-527) yet still re-presents the level's current-
+# frame tags through the host's goto (movie_clip.rs:926 -> :959-975, run_goto :1717) - that is the shape that
+# keeps rabbitkiller at avm1.clip._level2.frameEntries 8 while its frame-1 group repeats every host visit. The
+# scalars below are the reference worker's own answers on THIS fixture (fixture_tests.py --runner ruffle after
+# this change, debug-tmp/sweep-waitpark*.txt); NSR still charges one per visit until the park rule lands.
 wait_level_root = (tag(9, bytes([11, 22, 33])) +
                    doAction(avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 2)) +
-                            avm1_long_action(0x8a, u16(1) + bytes([1])) + bytes([0x06])) +
+                            avm1_long_action(0x8a, u16(1) + bytes([1])) + bytes([0x06]) +
+                            # The authored Stop (0x07) at the END of the level's frame-1 block parks the clip on
+                            # that frame at its FIRST own pass, while the timeline still has later frames: the
+                            # host's `GotoFrame 0` + `Play` re-presents the frame every visit but cannot un-park
+                            # the counted pass - rabbitkiller's `maske`/`level2` levels answer `avm1.clip._level2
+                            # .currentFrame` 5 of `framesLoaded` 5 with `frameEntries` 8 across ~90 host visits.
+                            bytes([0x07])) +
                    tag(32, square(shape_id=101)) +
                    tag(26, bytes([6]) + u16(1) + u16(101) + matrix(12000, 4000)) + tag(1) +
                    tag(32, square(red=200, shape_id=102)) +
@@ -5037,12 +5054,21 @@ wait_level_root = (tag(9, bytes([11, 22, 33])) +
     swf(movie(wait_level_root, frames=3), version=4))
 wait_nav_actions = (avm1_long_action(0x8b, b'_level3\0') + avm1_long_action(0x81, u16(0)) +
                     bytes([0x06, 0]))
+# Ten host ticks re-navigating the SAME level: the reference charges `avm1.clip._level3.frameEntries`
+# only while that level can still take its own counted pass; once its authored Stop parks the clip the entry
+# counter freezes while the frame-1 group keeps repeating every tick (rabbitkiller shows this as `avm1.clip._
+# level2.frameEntries` 8 with `currentFrame` 5 of `framesLoaded` 5 across ~90 visits). The longer host loop is
+# what separates a per-visit charge (NSR, ~10) from a charge-per-own-pass (the reference) at a distance the
+# four-tick shape hid. Scalars are the reference worker's own answers here (debug-tmp/sweep-waitpark-ref*.txt).
 wait_host_root = (tag(9, bytes([17, 41, 63])) + tag(32, square(250, 30, 30)) +
                   doAction(avm1_long_action(0x83, b'wait-frame-level.swf\0_level3\0') + wait_nav_actions) + tag(1) +
                   doAction(wait_nav_actions) + tag(1) + doAction(wait_nav_actions) + tag(1) +
-                  doAction(wait_nav_actions) + tag(1))
+                  doAction(wait_nav_actions) + tag(1) + doAction(wait_nav_actions) + tag(1) +
+                  doAction(wait_nav_actions) + tag(1) + doAction(wait_nav_actions) + tag(1) +
+                  doAction(wait_nav_actions) + tag(1) + doAction(wait_nav_actions) + tag(1) +
+                  doAction(wait_nav_actions) + tag(1) + doAction(wait_nav_actions) + tag(1))
 (out/'host-regeturl-wait-frame-level-demo.swf').write_bytes(
-    swf(movie(wait_host_root, frames=4), version=4))
+    swf(movie(wait_host_root, frames=10), version=4))
 # Gate for NSR's EXTRA Stop at trace index 27: the host's DoAction block navigates a loaded level (`getU
 # RL ... _level3` + `SetTarget _level3` + `GotoFrame 0` + `Play`) and then keeps acting IN THE SAME bloc
 # k, `SetTarget _root.schild` + `GotoFrame 2` + `Play`. The reference runs that continuation (its opcode
