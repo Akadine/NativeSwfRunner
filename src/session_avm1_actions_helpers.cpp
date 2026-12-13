@@ -2270,23 +2270,10 @@ bool Session::navigateAvm1Sprite(
     // intermediate frames, then the destination frame's DoAction, then children first
     // placed ON the destination frame (movie_clip.rs run_goto). The bind queue below
     // inserts the latter two groups around this entry by placement-frame birth.
-    uint64_t destinationEntryOrder = 0;
-    if (!destinationClamped && !selfNavigationInline && !destinationScripts.isEmpty()) {
-        DeferredFrameScript deferred;
-        deferred.kind = DeferredFrameScript::Kind::Clip;
-        deferred.order = ++targetSession->avm1DeferredFrameScriptOrder;
-        destinationEntryOrder = deferred.order;
-        deferred.targetSession = targetSession;
-        deferred.target = target;
-        deferred.frameIndex = uint32_t(*destination);
-        if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
-            Logger::global().scoped("avm1.queue").debug(
-                "push order=" + std::to_string(deferred.order) +
-                " source=clip-goto key=" +
-                avmString(target->get("__timelineInstanceKey")).toStdString() +
-                " frame=" + std::to_string(*destination + 1));
-        targetSession->avm1DeferredFrameScripts.push_back(deferred);
-    }
+    const auto destinationEntryOrder =
+        targetSession->queueAvm1SpriteDestinationScripts(
+            target, *destination, destinationClamped, selfNavigationInline,
+            destinationScripts);
     // A goto bind must queue frame-1 entries for clips whose playheads start in the
     // destination frame when the seek came from a timeline script. Button seeks must
     // not pull age-based manager DoActions from the room the button navigates into (the
@@ -2336,6 +2323,29 @@ bool Session::navigateAvm1Sprite(
             " frame " + std::to_string(*destination + 1) +
             (play ? " playing" : " stopped"));
     return true;
+}
+
+uint64_t Session::queueAvm1SpriteDestinationScripts(
+    const AvmObjectPtr &target, uint64_t destination,
+    bool destinationClamped, bool selfNavigationInline,
+    const QVector<QByteArray> &destinationScripts) {
+    if (destinationClamped || selfNavigationInline || destinationScripts.isEmpty())
+        return 0;
+
+    DeferredFrameScript deferred;
+    deferred.kind = DeferredFrameScript::Kind::Clip;
+    deferred.order = ++avm1DeferredFrameScriptOrder;
+    deferred.targetSession = this;
+    deferred.target = target;
+    deferred.frameIndex = uint32_t(destination);
+    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+        Logger::global().scoped("avm1.queue").debug(
+            "push order=" + std::to_string(deferred.order) +
+            " source=clip-goto key=" +
+            avmString(target->get("__timelineInstanceKey")).toStdString() +
+            " frame=" + std::to_string(destination + 1));
+    avm1DeferredFrameScripts.push_back(deferred);
+    return deferred.order;
 }
 
 std::optional<uint64_t> Session::resolveAvm1RootDestination(
