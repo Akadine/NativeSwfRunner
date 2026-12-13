@@ -1,4 +1,24 @@
 NEXT STEP (actionable)
+  RULED OUT (NEUTRAL, reverted with `git restore src/session.h src/session_playhead.cpp src/session_avm1_actions.cpp`, never committed): pinning the level playhead to the navigation's destination frame in the credit walk (`uint64_t
+  lastNavigationFrame` + `bool lastNavigationPinned` in the `Avm1LoadedLevel` struct at src/session.h:296, set from the drain's Level entry `loaded->lastNavigationFrame = entry
+  .frameIndex` + `lastNavigationPinned = true` at src/session_avm1_actions.cpp:70, consumed as `if (credit > 0 && it->lastNavigationPinned && navigatedThisVisit) { tick =
+  lastNavigationFrame; avm1Clock = lastNavigationFrame; refreshBoundTimeline(tick, true, {}, false); }` ahead of the stopped-clip branch at src/session_playhead.cpp:949).
+  Measured IDENTICAL to baseline: rabbitkiller `raw_nsr=3301 norm_nsr=3022 first_div=48 nsr.l2e=90 nsr.l2c=0` and `[framecmp g1] 43,931/10.3%` (debug-tmp/duel-rk-pingoto.txt);
+  the gate fixture stayed red on all 3 pins and the sweep is `40 fixtures x 2 engines, 16 failures` with the baseline 13 identical (debug-tmp/sweep-pingoto.txt), runtime-tests 2177.
+  WHY IT CHANGED NOTHING (diagnostic read, diagnostic-only probe env in debug-tmp/waitframe-ref.probe: `NSR_TRACE_LEVEL_CREDIT=1 NSR_TRACE_AVM1_TARGET_CONTEXT=1 NSR_LOG_
+  TRACE_OPS=1 NSR_TRACE_AVM1_OPS=1`, debug-tmp/duel-audit/waitframe/nsr-wcred2.worker.log): the credit walk already answers `clock=0 tick=0` on the fixture, so the level playhead
+  was never one frame ahead; instead the log repeats `loaded local level 3 URL=wait-frame-level.swf` and `unloaded local level 3` 22 times over 4 host ticks - NSR TEARS DOWN
+  AND RELOADS the level on every host visit. Only `getURL` (0x83, src/session_avm1_actions.cpp:2940-2946 and the OfflineRequest 0x9e at :1467-1473) does the load/unload, and `loadA
+  vm1Level` begins with `unloadAvm1Level(level)` (src/session.cpp:1306) - so the reloads mean the HOST's frame-1 DoAction block, which carries the `getURL ... _level3` pair, is
+  re-executed on every elapsed visit instead of once per host player frame.
+  NEXT RUNG (targeted, fixture-proven before any rabbitkiller change): find where a host frame's DoAction block is executed per elapsed VISIT rather than per player frame (`execute
+  FrameScripts`/`refreshBoundTimeline(tick,...)` in src/session_playhead.cpp and src/session_timeline.cpp) and make a frame's DoAction action set run once per credited player frame,
+  keeping the nav `SetTarget`/`GotoFrame`/`Play` (no getURL) free of reloads. Prove on `host-regeturl-wait-frame-level-demo.swf` FIRST: its host has the getURL in frame 1 only, so the
+  log must show ONE `loaded local level 3` for the 4 ticks (not 22) and the pins `_level3.childCount` 0, `_level3.width`/`height` 0 must turn GREEN (sweep 16 -> 13) while the baseline
+  13 reds, runtime-tests 2177 and `host-regeturl-level-playing-demo` stay put; only then re-run the unchanged rkshotdiag.probe steps and keep the change if `first_div` moves past 48,
+  `nsr.l2e` 90 -> ~8, `nsr.l2c` 0 -> 15 and `[framecmp g1]` stays at or under 44,304 px / 10.4%.
+  Baseline kept this round (verified after the revert in debug-tmp/build-revert-pingoto.txt and debug-tmp/sweep-revert-pingoto.txt): sweep 16 failures (13 baseline identical + the 3
+  new-fixture reds), runtime-tests 2177, duel `first_div=48`.
   GATE FIXTURE LANDED (commit 0433db4, `tests/make_fixtures.py` + `tests/emit_assertions.py`): `wait-frame-level.swf` (3 frames, frame 1 = Push `0x96` + WaitForFrame `0x8a`
   + Play `0x06`, frames 2-3 each a PlaceObject2 `tag(26)` square) and `host-regeturl-wait-frame-level-demo.swf` (4 frames, one `tag(1)` per frame so the ShowFrame
   count matches the header, `getURL`+`SetTarget _level3`+`GotoFrame 0`+`Play` on every frame). `python3 tests/make_fixtures.py` -> `Positive fixture validation
