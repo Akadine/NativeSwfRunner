@@ -3529,4 +3529,22 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   vel's `playing` is truthy so the Stop-parked keepers are untouched; gates: 0 ` error:`, `2177 assertions passed`, sweep reds equal to 
   debug-tmp/reds-gatefinal.txt (13, no new entry), duel expect `l2f` 1 at probe 5 (from 5), `l2e` 4 -> 4 at probe 5 then 8 at probe 10, 
   and `first_div` past 48.
+  RULED OUT (CHARGED RE-ASK, REVERTED): the rung as drafted - same stamp site but the credit walk adds
+  `avm1FrameEntries += min(credit, 1)` next to `refreshBoundTimeline(tick, true, {}, false)` while the level's
+  `playing` is truthy (src/session_playhead.cpp:944). Sweep stayed at `40 fixtures x 2 engines, 13 failures` with
+  DIFFCOUNT=0 against debug-tmp/reds-selfnavrevert2.txt (`host-extra-stop-after-nav-demo` `_level3.frameEntries`
+  stayed `got 3 expected 4`, so that gate never took the branch), while rabbitkiller OVER-charged: `avm1.clip._le
+  vel2.frameEntries` 48 against the reference's 4 at probe 5 and 8 at probe 10 (NSR was 4 uncharged before), `l2f`
+  still 5, `raw_nsr=2948 first_div=48` and `framecmp g1 changed=115292 changed_pct=26.9` (debug-tmp/duel-rk-rc.t
+  xt, debug-tmp/sweep-reaskcharge.txt). Reverted with `git restore src/session.h src/session_playhead.cpp src/ses
+  sion_avm1_actions.cpp` and re-verified at 0 ` error:`, `2177 assertions passed`, sweep 13 with REDS_SAME_GATE,
+  duel `raw_nsr=3301 norm_nsr=3022 first_div=48`, `framecmp changed=44419` (debug-tmp/build-selfnavrevert3.txt,
+  debug-tmp/sweep-selfnavrevert3.txt, debug-tmp/reds-selfnavrevert3.txt, debug-tmp/duel-rk-revert3.txt).
+  NEXT RUNG (one variable at a time, cycle cost ~2 min): keep the alternation (Codex draft, uncharged, debug-tmp
+  /codex-patchdraft.round1.out) but make the re-ask REBUILD the level's display list - pass advanceChildren=tru
+  e to `refreshBoundTimeline` in that branch instead of false, so `avm1.clip._level2.childCount` moves from 0 to
+  the reference's 15 and `width`/`height` to 581.55/139.25 (the uncharged variant left the shot at changed=11545
+  7, 27.0%, debug-tmp/duel-rk-rk.txt); gates unchanged: 0 ` error:`, `2177 assertions passed`, red set equal to de
+  bug-tmp/reds-selfnavrevert3.txt with `host-extra-stop-after-nav-demo` `_level3.frameEntries` 3 expected 4 still
+  red, and expect `l2f` 1 at probe 5 plus `l2c` 15 and a framecmp percentage BELOW 10.4 before anything else.
 .
