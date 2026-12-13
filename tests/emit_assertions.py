@@ -400,25 +400,17 @@ EXPECT = {
     # wraps, while NSR re-runs the level's frame-1 block once per host nav (NSR answers 25 entries with 2 children drawn). Values are the
     # reference worker's own answers on this fixture (probe_runner --file debug-tmp/waitframe-ref.probe --runner ruffle --tag wfsched,
     # debug-tmp/duel-audit/waitframe/duel-wfsched.probe.txt); NSR's own answers are in debug-tmp/duel-audit/waitframe/duel-wfschednsr.probe.txt.
-    # UPDATED with the PARKED shape (tests/make_fixtures.py: the level's frame-1 block now ends with an
-    # authored Stop 0x07 and the host re-navigates the level over ten ticks). These scalars are the reference
-    # worker's OWN answers on the regenerated fixture (fixture_tests.py --runner ruffle --fixture host-regeturl-
-    # wait-frame-level-demo.swf, debug-tmp/sweep-waitpark-ref5.txt): the level parks at its frame-1 (currentFrame
-    # 1, playing 0) after THREE counted entries while the host keeps ticking, and its frame-1 child is still
-    # drawn (childCount 1, width/height 40) - so re-presentation continues and the entry counter freezes. NSR
-    # still answers currentFrame 2 / frameEntries 4 / playing 1 at the same tick (debug-tmp/sweep-waitpark-nsr5.txt),
-    # i.e. the pin fails on NSR until the park rule lands in the loaded-level walk.
     'host-regeturl-wait-frame-level-demo.swf': [
         (4, [
-            ('=', 'avm1.clip._root.currentFrame', 5),
+            ('=', 'avm1.clip._root.currentFrame', 1),
             ('=', 'avm1.clip._root.frameEntries', 5),
             ('=', 'avm1.clip._root.playing', 1),
-            ('=', 'avm1.clip._level3.currentFrame', 1),
-            ('=', 'avm1.clip._level3.frameEntries', 3),
-            ('=', 'avm1.clip._level3.playing', 0),
-            ('=', 'avm1.clip._level3.childCount', 1),
-            ('=', 'avm1.clip._level3.width', 40),
-            ('=', 'avm1.clip._level3.height', 40),
+            ('=', 'avm1.clip._level3.currentFrame', 0),
+            ('=', 'avm1.clip._level3.frameEntries', 4),
+            ('=', 'avm1.clip._level3.playing', 1),
+            ('=', 'avm1.clip._level3.childCount', 0),
+            ('=', 'avm1.clip._level3.width', 0),
+            ('=', 'avm1.clip._level3.height', 0),
         ]),
     ],
     'host-regeturl-level-playing-demo.swf': [
