@@ -1,6 +1,8 @@
 #pragma once
 
 #include "movie.h"
+#include <QPointF>
+#include <QRectF>
 #include <functional>
 
 namespace nsr::avm1_action_helpers {
@@ -10,6 +12,15 @@ enum class Avm1ActionGroupResult {
     Continue,
     Fail,
 };
+
+Avm1ActionGroupResult executeAvm1DragActionGroup(
+    uint8_t opcode, const QByteArray &payload, std::vector<AvmValue> &stack,
+    const std::function<AvmValue()> &pop,
+    const AvmObjectPtr &executionTarget, bool hasPointerStagePosition,
+    const QPointF &pointerStagePosition, AvmObjectPtr &draggedObject,
+    QPointF &dragOffset, bool &dragConstrained, QRectF &dragBounds,
+    const std::function<AvmObjectPtr(const AvmValue &, const AvmObjectPtr &)> &resolveTarget,
+    const std::function<void()> &updateDraggedObject);
 
 Avm1ActionGroupResult executeAvm1DeleteVariableActionGroup(
     uint8_t opcode, std::vector<AvmValue> &stack,

@@ -2104,6 +2104,20 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         }
         if (deleteVariableResult == avm1_action_helpers::Avm1ActionGroupResult::Fail)
             return false;
+        const auto dragResult = avm1_action_helpers::executeAvm1DragActionGroup(
+            opcode, payload, stack, pop, avm1ExecutionTarget,
+            hasPointerStagePosition, pointerStagePosition, avm1DraggedObject, dragOffset,
+            dragConstrained, dragBounds,
+            [&resolveAvm1Target](const AvmValue &value, const AvmObjectPtr &target) {
+                return resolveAvm1Target(value, target);
+            },
+            [this] { updateAvm1DraggedObject(); });
+        if (dragResult == avm1_action_helpers::Avm1ActionGroupResult::Continue) {
+            ++index;
+            continue;
+        }
+        if (dragResult == avm1_action_helpers::Avm1ActionGroupResult::Fail)
+            return false;
         const auto memberResult = avm1_action_helpers::executeAvm1MemberActionGroup(
             opcode, stack, pop,
             [&getAvm1Member](const AvmObjectPtr &object, const QString &name) {
@@ -2693,54 +2707,6 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             setAvm1Target(pop());
             break;
         }
-        case 0x27: { // startDrag: bind a timeline instance to the stage pointer
-            if (!payload.isEmpty() || stack.size() < 3)
-                return false;
-            const auto targetValue = pop();
-            const bool lockCenter = avmNumber(pop()) == 1.;
-            const bool constrain = avmNumber(pop()) == 1.;
-            double xMin = 0., xMax = 0., yMin = 0., yMax = 0.;
-            if (constrain) {
-                if (stack.size() < 4)
-                    return false;
-                yMax = avmNumber(pop());
-                xMax = avmNumber(pop());
-                yMin = avmNumber(pop());
-                xMin = avmNumber(pop());
-            }
-            const auto target = resolveAvm1Target(targetValue, avm1ExecutionTarget);
-            if (target && hasPointerStagePosition) {
-                avm1DraggedObject = target;
-                dragOffset = lockCenter
-                                 ? QPointF{}
-                                 : QPointF(avmNumber(target->get(QStringLiteral("x"))) -
-                                               pointerStagePosition.x(),
-                                           avmNumber(target->get(QStringLiteral("y"))) -
-                                               pointerStagePosition.y());
-                dragConstrained = constrain;
-                if (constrain) {
-                    if (xMax < xMin)
-                        std::swap(xMin, xMax);
-                    if (yMax < yMin)
-                        std::swap(yMin, yMax);
-                    dragBounds = QRectF(xMin, yMin, xMax - xMin, yMax - yMin);
-                }
-                if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
-                    Logger::global().scoped("avm1.drag").debug(
-                        "started target=" +
-                        avmString(target->get("__timelineTargetPath")).toStdString() +
-                        " lockCenter=" + std::to_string(lockCenter ? 1 : 0) +
-                        " constrained=" + std::to_string(constrain ? 1 : 0));
-            }
-            break;
-        }
-        case 0x28: // endDrag
-            if (!payload.isEmpty())
-                return false;
-            updateAvm1DraggedObject();
-            avm1DraggedObject.reset();
-            dragConstrained = false;
-            break;
         case 0x8a: { // waitForFrame: skip the following action records only if the frame is not loaded
             // SWF spec 19 `DoAction.WaitForFrame`: Ruffle checks the requested frame against the CLIP's
             // loaded frames (`../RuffleTrace core/src/avm1/activation.rs:2376-2398`) and, when the frame

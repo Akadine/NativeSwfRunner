@@ -219,6 +219,68 @@ Avm1ActionGroupResult executeAvm1StackValueActionGroup(
 }
 
 
+Avm1ActionGroupResult executeAvm1DragActionGroup(
+    uint8_t opcode, const QByteArray &payload, std::vector<AvmValue> &stack,
+    const std::function<AvmValue()> &pop, const AvmObjectPtr &executionTarget,
+    bool hasPointerStagePosition, const QPointF &pointerStagePosition,
+    AvmObjectPtr &draggedObject, QPointF &dragOffset, bool &dragConstrained,
+    QRectF &dragBounds,
+    const std::function<AvmObjectPtr(const AvmValue &, const AvmObjectPtr &)> &resolveTarget,
+    const std::function<void()> &updateDraggedObject) {
+    switch (opcode) {
+    case 0x27: { // startDrag
+        if (!payload.isEmpty() || stack.size() < 3)
+            return Avm1ActionGroupResult::Fail;
+        const auto targetValue = pop();
+        const bool lockCenter = avmNumber(pop()) == 1.;
+        const bool constrain = avmNumber(pop()) == 1.;
+        double xMin = 0., xMax = 0., yMin = 0., yMax = 0.;
+        if (constrain) {
+            if (stack.size() < 4)
+                return Avm1ActionGroupResult::Fail;
+            yMax = avmNumber(pop());
+            xMax = avmNumber(pop());
+            yMin = avmNumber(pop());
+            xMin = avmNumber(pop());
+        }
+        const auto target = resolveTarget(targetValue, executionTarget);
+        if (target && hasPointerStagePosition) {
+            draggedObject = target;
+            dragOffset = lockCenter
+                             ? QPointF{}
+                             : QPointF(avmNumber(target->get(QStringLiteral("x"))) -
+                                           pointerStagePosition.x(),
+                                       avmNumber(target->get(QStringLiteral("y"))) -
+                                           pointerStagePosition.y());
+            dragConstrained = constrain;
+            if (constrain) {
+                if (xMax < xMin)
+                    std::swap(xMin, xMax);
+                if (yMax < yMin)
+                    std::swap(yMin, yMax);
+                dragBounds = QRectF(xMin, yMin, xMax - xMin, yMax - yMin);
+            }
+            if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+                Logger::global().scoped("avm1.drag").debug(
+                    "started target=" +
+                    avmString(target->get("__timelineTargetPath")).toStdString() +
+                    " lockCenter=" + std::to_string(lockCenter ? 1 : 0) +
+                    " constrained=" + std::to_string(constrain ? 1 : 0));
+        }
+        return Avm1ActionGroupResult::Continue;
+    }
+    case 0x28: // endDrag
+        if (!payload.isEmpty())
+            return Avm1ActionGroupResult::Fail;
+        updateDraggedObject();
+        draggedObject.reset();
+        dragConstrained = false;
+        return Avm1ActionGroupResult::Continue;
+    default:
+        return Avm1ActionGroupResult::Unhandled;
+    }
+}
+
 Avm1ActionGroupResult executeAvm1DeleteVariableActionGroup(
     uint8_t opcode, std::vector<AvmValue> &stack,
     const std::function<AvmValue()> &pop, QHash<QString, AvmValue> &globals,
