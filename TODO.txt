@@ -1,4 +1,20 @@
 NEXT STEP (actionable)
+  RULED OUT (REGRESSED, reverted with `git restore src/session_playhead.cpp`, never committed): capping a loaded level so its own `avm1FrameEntries` can never
+  exceed the HOST session's, i.e. `if (it->session->avm1FrameEntries + credit > avm1FrameEntries) credit = ...` added after the navigation adjustment in the credit
+  walk (src/session_playhead.cpp:923-935). Suite 13 -> 17 failures with FOUR new reds and nothing fixed (debug-tmp/sweep-entryclamp.txt, new reds in
+  debug-tmp/reds-clamp.txt against the unchanged debug-tmp/reds-baseline.txt): `host-regeturl-level-demo.swf` and `host-regeturl-level-playing-demo.swf` answer
+  `_level3.currentFrame` 0 against the pinned 1, `_level3.playing` 1 against 0, and `_level3.frameEntries` 1 against 5 while the host itself only answers 2
+  entries - a re-getURL host credits its level MORE than its own counter (the load plus the navigation are separate entries), so the host counter is not an
+  upper bound. runtime-tests stayed 2173 exit 0 both ways (debug-tmp/build-entryclamp.txt zero ` error:` lines, debug-tmp/build-revert-clamp.txt after the
+  revert); the duel was not run because the suite gate failed first. After the revert the tree measures the baseline again: 13 reds identical to
+  debug-tmp/reds-baseline.txt, runtime-tests 2173 (debug-tmp/sweep-revert-clamp.txt).
+  NEXT RUNG (measured shape for it, untried): the cap direction is wrong, so make the credit ADDITIVE on the host clip's own exec-pass turn: charge a loaded
+  level only for host visits where the HOST session was playing at its exec-pass turn (`Session::avm1ClipPlayingAtExecPass` stamped at src/session_playhead.cpp:720-743
+  per visit, already published as the `avm1.clip._root.clipPlayingAtExecPass` duel key that answers 0 post-click on BOTH engines), keeping the per-visit credit
+  otherwise intact so `host-regeturl-level-demo` still reaches `_level3.frameEntries` 5 on 2 host entries. Measure from inside the container with
+  `python3 debug-tmp/PythonTools/probe_runner.py --file debug-tmp/duel-audit/rabbitkiller/rkshotdiag.probe --runner both --keep-going --game
+  'SWF GAMES/RabbitKiller/rabbitkiller.swf' --dir debug-tmp/duel-audit/rabbitkiller --tag <tag>` (expect `nsr.l2e` 90 -> 8, `nsr.l2g` 1 -> 0, `nsr.l2c` 0 -> 15,
+  `first_div` past 48) and `python3 tests/fixture_tests.py --runner both` back at 13 reds before committing.
   RULED OUT (REGRESSED, reverted with `git restore src/session_playhead.cpp`, never committed): gating the level clip's re-arm in the credit==0 pinned re-run on
   `navigatedThisVisit` (src/session_playhead.cpp:963-964, `if (navigatedThisVisit && it->levelObject) it->levelObject->set("playing", true);`). Suite 13 -> 14
   failures with the new red `host-extra-stop-after-nav-demo.swf [nsr] avm1.clip._level3.frameEntries got 3 expected 4` (debug-tmp/sweep-no-rearm.txt, reds-ax.txt),
