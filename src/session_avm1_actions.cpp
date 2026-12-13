@@ -2118,6 +2118,16 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         }
         if (dragResult == avm1_action_helpers::Avm1ActionGroupResult::Fail)
             return false;
+        const auto frameNavigationResult =
+            avm1_action_helpers::executeAvm1FrameNavigationFallbackGroup(
+                opcode, payload, pop, avm1CurrentActionIsRoot, avm1TargetPath,
+                avm1ExecutionTarget, rootNavigation, childNavigation);
+        if (frameNavigationResult == avm1_action_helpers::Avm1ActionGroupResult::Continue) {
+            ++index;
+            continue;
+        }
+        if (frameNavigationResult == avm1_action_helpers::Avm1ActionGroupResult::Fail)
+            return false;
         const auto memberResult = avm1_action_helpers::executeAvm1MemberActionGroup(
             opcode, stack, pop,
             [&getAvm1Member](const AvmObjectPtr &object, const QString &name) {
@@ -2650,22 +2660,6 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             }
             break;
         }
-        case 0x81:
-            if (payload.size() != 2)
-                return false;
-            if (avm1CurrentActionIsRoot) {
-                const auto frame = uint16_t(uint8_t(payload[0])) |
-                                   (uint16_t(uint8_t(payload[1])) << 8);
-                if (!rootNavigation(double(frame + 1), {}, false))
-                    Logger::global().scoped("avm1.timeline").debug(
-                        "ignored unresolved root GotoFrame target " +
-                        std::to_string(frame));
-            } else if (avm1ExecutionTarget) {
-                const auto frame = uint16_t(uint8_t(payload[0])) |
-                                   (uint16_t(uint8_t(payload[1])) << 8);
-                childNavigation(avm1ExecutionTarget, double(frame + 1), false);
-            }
-            break;
         case 0x89: // strictMode: the bounded runtime does not apply its flag
             if (payload.size() != 1 ||
                 (record.schemaDefined &&
@@ -3039,32 +3033,6 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                 Logger::global().scoped("avm1").debug(
                     "unsupported CallMethod " + method.toStdString());
                 return false;
-            }
-            break;
-        }
-        case 0x9f: { // gotoFrame2
-            if (payload.size() != 1 && payload.size() != 3)
-                return false;
-            const auto flags = uint8_t(payload[0]);
-            if (flags & ~uint8_t(3))
-                return false;
-            uint16_t sceneOffset = 0;
-            if (flags & 2) {
-                if (payload.size() != 3)
-                    return false;
-                sceneOffset = uint16_t(uint8_t(payload[1])) |
-                              (uint16_t(uint8_t(payload[2])) << 8);
-            } else if (payload.size() != 1) {
-                return false;
-            }
-            const auto frame = pop();
-            if (avm1TargetPath.isEmpty() || avm1TargetPath == QStringLiteral("_root")) {
-                const auto number = int64_t(std::trunc(avmNumber(frame)));
-                if (number > 0 && avm1CurrentActionIsRoot)
-                    rootNavigation(double(number + sceneOffset), {}, flags & 1);
-            } else {
-                Logger::global().scoped("avm1.timeline").debug(
-                    "ignored target-frame navigation on " + avm1TargetPath.toStdString());
             }
             break;
         }

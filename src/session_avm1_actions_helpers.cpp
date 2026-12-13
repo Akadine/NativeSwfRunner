@@ -219,6 +219,54 @@ Avm1ActionGroupResult executeAvm1StackValueActionGroup(
 }
 
 
+Avm1ActionGroupResult executeAvm1FrameNavigationFallbackGroup(
+    uint8_t opcode, const QByteArray &payload,
+    const std::function<AvmValue()> &pop, bool currentActionIsRoot,
+    const QString &targetPath, const AvmObjectPtr &executionTarget,
+    const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
+    const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation) {
+    if (opcode == 0x81) {
+        if (payload.size() != 2)
+            return Avm1ActionGroupResult::Fail;
+        const auto frame = uint16_t(uint8_t(payload[0])) |
+                           (uint16_t(uint8_t(payload[1])) << 8);
+        if (currentActionIsRoot) {
+            if (!rootNavigation(double(frame + 1), {}, false))
+                Logger::global().scoped("avm1.timeline").debug(
+                    "ignored unresolved root GotoFrame target " + std::to_string(frame));
+        } else if (executionTarget) {
+            childNavigation(executionTarget, double(frame + 1), false);
+        }
+        return Avm1ActionGroupResult::Continue;
+    }
+    if (opcode != 0x9f)
+        return Avm1ActionGroupResult::Unhandled;
+    if (payload.size() != 1 && payload.size() != 3)
+        return Avm1ActionGroupResult::Fail;
+    const auto flags = uint8_t(payload[0]);
+    if (flags & ~uint8_t(3))
+        return Avm1ActionGroupResult::Fail;
+    uint16_t sceneOffset = 0;
+    if (flags & 2) {
+        if (payload.size() != 3)
+            return Avm1ActionGroupResult::Fail;
+        sceneOffset = uint16_t(uint8_t(payload[1])) |
+                      (uint16_t(uint8_t(payload[2])) << 8);
+    } else if (payload.size() != 1) {
+        return Avm1ActionGroupResult::Fail;
+    }
+    const auto frame = pop();
+    if (targetPath.isEmpty() || targetPath == QStringLiteral("_root")) {
+        const auto number = int64_t(std::trunc(avmNumber(frame)));
+        if (number > 0 && currentActionIsRoot)
+            rootNavigation(double(number + sceneOffset), {}, flags & 1);
+    } else {
+        Logger::global().scoped("avm1.timeline").debug(
+            "ignored target-frame navigation on " + targetPath.toStdString());
+    }
+    return Avm1ActionGroupResult::Continue;
+}
+
 Avm1ActionGroupResult executeAvm1DragActionGroup(
     uint8_t opcode, const QByteArray &payload, std::vector<AvmValue> &stack,
     const std::function<AvmValue()> &pop, const AvmObjectPtr &executionTarget,
