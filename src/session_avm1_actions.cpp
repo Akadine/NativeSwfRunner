@@ -2173,6 +2173,15 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         }
         if (displayListResult == avm1_action_helpers::Avm1ActionGroupResult::Fail)
             return false;
+        const auto withResult = executeAvm1WithFallbackGroup(
+            record, payload, stack, registers, constantPool, avm1ExecutionTarget,
+            pop, resolveActionProgram);
+        if (withResult == avm1_action_helpers::Avm1ActionGroupResult::Continue) {
+            ++index;
+            continue;
+        }
+        if (withResult == avm1_action_helpers::Avm1ActionGroupResult::Fail)
+            return false;
         switch (opcode) {
         case 0x01: // reserved/no-op action emitted by some button records
             break;
@@ -2187,45 +2196,6 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             timelineSoundEvents.push_back(
                 {QStringLiteral("stopAll"), 0, 0., 1., 0.});
             break; // stopSounds
-        case 0x94: { // with: execute its separately length-delimited action body
-            if (payload.size() < 2)
-                return false;
-            const auto codeSize = uint16_t(uint8_t(payload[0])) |
-                                  (uint16_t(uint8_t(payload[1])) << 8);
-            if (qsizetype(codeSize) + 2 != payload.size())
-                return false;
-            const auto scopeValue = pop();
-            if (std::holds_alternative<std::monostate>(scopeValue) ||
-                std::holds_alternative<std::nullptr_t>(scopeValue))
-                break;
-            auto scopeObject = std::get_if<AvmObjectPtr>(&scopeValue);
-            AvmObjectPtr boxedScope = scopeObject && *scopeObject
-                                          ? *scopeObject
-                                          : std::make_shared<AvmObject>();
-            std::shared_ptr<const Avm1Program> bodyProgram;
-            try {
-                bodyProgram = resolveActionProgram(payload.mid(2, codeSize),
-                                                   record.swfVersion);
-            } catch (const std::exception &error) {
-                Logger::global().scoped("avm1.with").debug(
-                    std::string("rejected ActionWith body: ") + error.what());
-                return false;
-            }
-            avm1WithScopes.push_back(std::move(boxedScope));
-            bool succeeded = false;
-            try {
-                succeeded = executeActionRecords(bodyProgram->instructions, constantPool,
-                                                 avm1ExecutionTarget,
-                                                 &stack, &registers, &constantPool);
-            } catch (...) {
-                avm1WithScopes.pop_back();
-                throw;
-            }
-            avm1WithScopes.pop_back();
-            if (!succeeded)
-                return false;
-            break;
-        }
         case 0x9b: { // defineFunction
             qsizetype cursor = 0;
             const auto readString = [&payload, &cursor, swfVersion = record.swfVersion]() {

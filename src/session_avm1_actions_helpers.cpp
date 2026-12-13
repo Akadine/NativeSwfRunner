@@ -554,6 +554,52 @@ Avm1ActionGroupResult executeAvm1StorageActionGroup(
 
 namespace nsr {
 
+avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1WithFallbackGroup(
+    const ActionRecord &record, const QByteArray &payload,
+    std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,
+    std::vector<AvmValue> &constantPool, const AvmObjectPtr &executionTarget,
+    const std::function<AvmValue()> &pop,
+    const std::function<std::shared_ptr<const Avm1Program>(const QByteArray &, uint8_t)> &resolveProgram) {
+    using avm1_action_helpers::Avm1ActionGroupResult;
+    if (record.opcode != 0x94)
+        return Avm1ActionGroupResult::Unhandled;
+    if (payload.size() < 2)
+        return Avm1ActionGroupResult::Fail;
+    const auto codeSize = uint16_t(uint8_t(payload[0])) |
+                          (uint16_t(uint8_t(payload[1])) << 8);
+    if (qsizetype(codeSize) + 2 != payload.size())
+        return Avm1ActionGroupResult::Fail;
+    const auto scopeValue = pop();
+    if (std::holds_alternative<std::monostate>(scopeValue) ||
+        std::holds_alternative<std::nullptr_t>(scopeValue))
+        return Avm1ActionGroupResult::Continue;
+    const auto scopeObject = std::get_if<AvmObjectPtr>(&scopeValue);
+    AvmObjectPtr boxedScope = scopeObject && *scopeObject
+                                  ? *scopeObject
+                                  : std::make_shared<AvmObject>();
+    std::shared_ptr<const Avm1Program> bodyProgram;
+    try {
+        bodyProgram = resolveProgram(payload.mid(2, codeSize), record.swfVersion);
+    } catch (const std::exception &error) {
+        Logger::global().scoped("avm1.with").debug(
+            std::string("rejected ActionWith body: ") + error.what());
+        return Avm1ActionGroupResult::Fail;
+    }
+    avm1WithScopes.push_back(std::move(boxedScope));
+    bool succeeded = false;
+    try {
+        succeeded = executeActionRecords(bodyProgram->instructions, constantPool,
+                                         executionTarget, &stack, &registers,
+                                         &constantPool);
+    } catch (...) {
+        avm1WithScopes.pop_back();
+        throw;
+    }
+    avm1WithScopes.pop_back();
+    return succeeded ? Avm1ActionGroupResult::Continue
+                     : Avm1ActionGroupResult::Fail;
+}
+
 avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1DisplayListFallbackGroup(
     uint8_t opcode, const QByteArray &payload, std::vector<AvmValue> &stack,
     const std::function<AvmValue()> &pop,
