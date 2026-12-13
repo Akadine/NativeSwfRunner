@@ -278,6 +278,12 @@ class Session {
                              int keyCode = -1, AvmObjectPtr target = {});
 
   private:
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1ActionCallFallbackGroup(
+        uint8_t opcode, const QByteArray &payload,
+        std::vector<AvmValue> &constantPool, unsigned callDepth, bool traceAvm1,
+        const std::function<AvmValue()> &pop,
+        const std::function<AvmObjectPtr(const QString &, const AvmObjectPtr &)> &resolveTarget,
+        const std::function<Session *(const AvmObjectPtr &)> &findTargetSession);
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1MethodCallFallbackGroup(
         uint8_t opcode, std::vector<AvmValue> &stack,
         const std::function<AvmValue()> &pop, bool traceAvm1,
