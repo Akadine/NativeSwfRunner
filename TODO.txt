@@ -3487,4 +3487,23 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   1 failure (`_level3.frameEntries` 1), `host-regeturl-level-demo.swf` `_level3.frameEntries` 1, `runtime-tests 2173 assertions exit 0` and the suite
   at or under 15 failures with no new red; only then re-run `debug-tmp/rkanim.probe` for the mask level (expect `_level2.frameEntries` 8,
   `currentFrame` 5, `childCount` 15, `width` 581.55, `height` 139.25, `first_div` past 48).
+  RULED OUT (REVERTED this round; tree verified back by `git status --short src/` clean, 0 ` error:` in debug-tmp/build-selfnavrevert.txt,
+  `2177 assertions passed`, sweep `40 fixtures x 2 engines, 13 failures` with `REDS_SAME_GATE` against debug-tmp/reds-gatefinal.txt, and the
+  baseline duel `raw_nsr=3301 norm_nsr=3022 first_div=48` in debug-tmp/duel-rk-re.txt): a `markLevelSelfNavigation` stamp in rootNavigation plus
+  an `avm1LevelSelfNavNext` filter on the re-entry block at src/session_playhead.cpp:845 left the duel UNCHANGED (`raw_nsr=3301 first_div=48`,
+  debug-tmp/duel-rk-sf.txt, debug-tmp/duel-rk-sq.txt); running the pinned frame SYNCHRONOUSLY in rootNavigation (dropping `levelAlreadyEnteredThisHostFrame`
+  for level sessions, src/session_avm1_actions.cpp:538) emitted the level's group but INSIDE the host's nav pair and moved first_div BACKWARDS
+  (`raw_nsr=4181 norm_nsr=3726 first_div=24`, debug-tmp/duel-rk-selfrun.txt); making every goto-pinned visit a re-ask in the credit walk (`pinnedByLevelGoto`
+  consumed at src/session_playhead.cpp:965) REGRESSED the shot, `framecmp changed=115122 changed_pct=26.9` against 10.4 with `raw_nsr=2948`, first_div still 48
+  (debug-tmp/duel-rk-p2.txt), and the same change with the flag cleared before the credit test left the pairs in the group's place, `raw_nsr=3301 first_div=48`
+  (debug-tmp/duel-rk-pin.txt).
+  MEASURED FACTS (debug-tmp/duel-audit/rabbitkiller/ruffle-pg-t1.normalized.log lines 46-70 pasted against nsr-pg-t1): the reference's repeating unit is the
+  host's `offset=0 opcode=0x81`/`offset=5 opcode=0x06` pair for `_level3` then `_level2`, the host's `_root.schild` block, `offset=0 opcode=0x07 target=_root`,
+  then EACH level's pinned frame-1 block group `offset=0 opcode=0x8a`, `6 0x96`, `26 0x96`, `32 0x1d`; NSR emits the two nav pairs a second time in the group's
+  place, so NSR's level is running its frame-2 block (`nav_level_selfloop`, tests/make_fixtures.py:5038) instead of re-asking its goto destination, and its
+  published `avm1.clip._level2.currentFrame` is 5 at probe 5 against the reference's 1 while `frameEntries` is 4 against 8.
+  NEXT RUNG: in the credit walk's advance branch (src/session_playhead.cpp:960-1015) re-ask the level's goto destination frame (`refreshBoundTimeline(pinned,
+  true, {}, false)`, `tick`/`avm1Clock` untouched, no entry charge) on visits AFTER the load that re-pinned it, and keep the normal advance for levels whose
+  goto never pinned them; gates: 0 ` error:`, `2177 assertions passed`, sweep reds equal to debug-tmp/reds-gatefinal.txt, and expect `l2f` 1 at probe 5 (not 5),
+  `l2e` 4 -> 8, and `first_div` past 48.
 .
