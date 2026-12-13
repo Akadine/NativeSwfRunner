@@ -548,6 +548,9 @@ class Session {
         AvmObjectPtr placementOwner;
         bool hasPlacementBirth = false;
     };
+    static void reorderAvm1GotoBindEntries(
+        QVector<DeferredFrameScript> &queue, uint64_t destinationEntryOrder,
+        uint64_t destinationFrame, const AvmObjectPtr &target);
     bool avm1DrainingDeferredFrameScripts = false;
     /** Holds the frame-script queue until this refresh binds its newly placed children. */
     bool avm1DeferFrameScriptDrain = false;

@@ -1862,6 +1862,41 @@ bool Session::navigateAvm1Child(
                                baseExecutionTarget, targetPath);
 }
 
+void Session::reorderAvm1GotoBindEntries(
+    QVector<DeferredFrameScript> &queue, uint64_t destinationEntryOrder,
+    uint64_t destinationFrame, const AvmObjectPtr &target) {
+    qsizetype destinationIndex = -1;
+    for (qsizetype index = 0; index < queue.size(); ++index) {
+        if (queue[index].order == destinationEntryOrder) {
+            destinationIndex = index;
+            break;
+        }
+    }
+    if (destinationIndex < 0)
+        return;
+    QVector<DeferredFrameScript> reordered;
+    reordered.reserve(queue.size() - destinationIndex);
+    const auto bornBeforeDestination = [destinationFrame, target](
+                                           const DeferredFrameScript &entry) {
+        // Only births in the seeked clip's OWN timeline are comparable with
+        // the destination frame. A nested child's placement birth is local
+        // to its placing sprite (SnakeMania's head/body are born on snake1
+        // frame 1, not game frame 1), so it keeps its FIFO position after
+        // the destination entry and after its placing parent's entry.
+        return entry.hasPlacementBirth && entry.placementOwner == target &&
+               entry.placementBirth < destinationFrame;
+    };
+    for (qsizetype index = destinationIndex + 1; index < queue.size(); ++index)
+        if (bornBeforeDestination(queue[index]))
+            reordered.push_back(queue[index]);
+    reordered.push_back(queue[destinationIndex]);
+    for (qsizetype index = destinationIndex + 1; index < queue.size(); ++index)
+        if (!bornBeforeDestination(queue[index]))
+            reordered.push_back(queue[index]);
+    for (qsizetype index = 0; index < reordered.size(); ++index)
+        queue[destinationIndex + index] = reordered[index];
+}
+
 bool Session::navigateAvm1Sprite(
     Session *targetSession, const AvmObjectPtr &target,
     const AvmValue &frameValue, bool play,
@@ -2014,43 +2049,10 @@ bool Session::navigateAvm1Sprite(
                                             true, false, foldFromFrame);
     }
     targetSession->avm1GotoBindEntryQueue = previousGotoBindQueue;
-    if (destinationEntryOrder) {
-        // The seeked-placement entries queued by the bind carry their placement birth.
-        // Move only those born before the destination ahead of this frame entry; entries
-        // from gotos authored earlier, and children born on the destination frame, stay
-        // on their original side. d58/d62/d64 pinned the placement-entry gate itself.
-        auto &queue = targetSession->avm1DeferredFrameScripts;
-        qsizetype destinationIndex = -1;
-        for (qsizetype index = 0; index < queue.size(); ++index) {
-            if (queue[index].order == destinationEntryOrder) {
-                destinationIndex = index;
-                break;
-            }
-        }
-        if (destinationIndex >= 0) {
-            QVector<DeferredFrameScript> reordered;
-            reordered.reserve(queue.size() - destinationIndex);
-            auto bornBeforeDestination = [destination, target](const DeferredFrameScript &entry) {
-                // Only births in the seeked clip's OWN timeline are comparable with
-                // the destination frame. A nested child's placement birth is local
-                // to its placing sprite (SnakeMania's head/body are born on snake1
-                // frame 1, not game frame 1), so it keeps its FIFO position after
-                // the destination entry and after its placing parent's entry.
-                return entry.hasPlacementBirth &&
-                       entry.placementOwner == target &&
-                       entry.placementBirth < destination;
-            };
-            for (qsizetype index = destinationIndex + 1; index < queue.size(); ++index)
-                if (bornBeforeDestination(queue[index]))
-                    reordered.push_back(queue[index]);
-            reordered.push_back(queue[destinationIndex]);
-            for (qsizetype index = destinationIndex + 1; index < queue.size(); ++index)
-                if (!bornBeforeDestination(queue[index]))
-                    reordered.push_back(queue[index]);
-            for (qsizetype index = 0; index < reordered.size(); ++index)
-                queue[destinationIndex + index] = reordered[index];
-        }
-    }
+    if (destinationEntryOrder)
+        reorderAvm1GotoBindEntries(
+            targetSession->avm1DeferredFrameScripts, destinationEntryOrder,
+            *destination, target);
     if (selfNavigationInline) {
         for (const auto &bytes : destinationScripts) {
             std::shared_ptr<const Avm1Program> program;
