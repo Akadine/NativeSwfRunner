@@ -41,9 +41,9 @@ Notes that cost a session to learn:
 
 Use `build-container/` as the **Debug** daily-driver tree. It is gitignored and currently configured
 with Unix Makefiles and `CMAKE_BUILD_TYPE=Debug`; keep the separate `build/` tree as **Release**.
-Use the container's `/usr/bin/cmake`. CMake writes the executable path used for configuration into
-the generated Makefile and regenerates that file on each configure run. The command below
-configures the Debug tree and builds with that same CMake installation:
+Run the CMake executable available in the build environment. CMake writes the executable path used
+for configuration into the generated Makefile and regenerates that file on each configure run. The
+command below configures the Debug tree and builds with that same CMake installation:
 
 ```bash
 cd /var/home/Spidey1980/GithubProjects/NativeSwfRunner

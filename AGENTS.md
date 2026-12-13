@@ -56,10 +56,10 @@ DO NOT attemp to recall information you saw turns ago, read the source files and
 
 The agent container has no `distrobox` or `podman`; build tools and Qt were installed there with apt
 (see `README_FOR_CLAUDE_CODE.md`). Keep `build-container/` as the **Debug** daily-driver tree and
-leave `build/` as the separate **Release** tree. Use the container's `/usr/bin/cmake`. CMake writes
-the executable path used for configuration into the generated Makefile and regenerates that file
-on each configure run. The command below configures the Debug tree with the Unix Makefiles
-generator:
+leave `build/` as the separate **Release** tree. Run the CMake executable available in the build
+environment. CMake writes the executable path used for configuration into the generated Makefile
+and regenerates that file on each configure run. The command below configures the Debug tree with
+the Unix Makefiles generator:
 
 ```bash
 cd /var/home/Spidey1980/GithubProjects/NativeSwfRunner
