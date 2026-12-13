@@ -1,4 +1,21 @@
 NEXT STEP (actionable)
+  HYPOTHESIS ALSO REFUTED (diagnostic only, reverted with `git restore src/session_timeline.cpp`, no behavior change kept): the parent-timeline lookup at src/session_timeline.cpp:505-519 never sees a loaded level as a non-root
+  owner-0 parent. The env-gated audit of every `parentOwner == 0 && parent != rootObject` refresh (`NSR_TRACE_TIMELINE_WALK=1`, build clean at debug-tmp/build-walkdiag.txt, probe file set to `nsr = NSR_LOG_LEVEL=debug NSR_TRACE_
+  TIMELINE_WALK=1`, run `python3 debug-tmp/PythonTools/probe_runner.py --file debug-tmp/waitframe-ref.probe --runner nsr --keep-going --game tests/fixtures/host-regeturl-wait-frame-level-demo.swf --dir debug-tmp/duel-audit/waitframe
+  --tag walk`) printed ZERO `owner0 audit` lines (debug-tmp/duel-audit/waitframe/nsr-walk.worker.log), so the host fold does not bind the `_levelN` subtree: the level clip's children come from the LEVEL session's own refresh whe
+  re the level root IS `parent == rootObject`.
+  READ THAT NARROWS IT FURTHER (measured across the three reverted rebind variants plus this audit): that refresh at its tick 0 binds the level's FRAME-1 placements, and `wait-frame-level.swf` frame 1 really does place a 40x40
+  square (swf_tag_walker dump of tests/fixtures/wait-frame-level.swf, tag #00003 `PlaceObject2 06 01 00 65 00 1e bb 80 7d 00`), which is exactly NSR's `_level3.childCount` 1 and `_level3.width`/`height` 40. The reference answers 0
+  because a REPLACEMENT clip's frame-1 TAG pass never runs in the loading visit: `loader.rs:1794 replace_with_movie` -> `movie_clip.rs:1356 determine_next_frame` starts at 0 and the loading frame's `runtime.rs:512` clip_exec_
+  list snapshot had already passed the new clip, so those tags are due on the NEXT visit. Skipping the CREDIT WALK's refresh did not remove the bind because the bind happens in the DRAIN: the Level branch runs
+  `loaded->session->runFrameScript(0)` (src/session_avm1_actions.cpp:96) for a `fromLoad` entry, and that frame pass is what places the square.
+  NEXT RUNG (one site, the drain): for a `fromLoad` entry that REPLACED an occupied level, run the level's frame-1 ACTION block but skip its TAG/bind pass. The drain already distinguishes `levelEntryFromLoad` (src/session_avm1_
+  actions.cpp:70-100) and `Session::runFrameScript` (src/session.cpp:1852-1882) already takes a `playerFrameEntry` switch, so add the tag-skip there (argument or session switch consumed inside it) and keep the entry credit. Gate: the
+  fixture's `_level3.childCount`/`_level3.width`/`_level3.height` green with `_level3.frameEntries` 4 still green (sweep 16 -> 13), runtime-tests 2177, and `host-regeturl-level-playing-demo`, `menu-loop-level-reload-demo`, `level-
+  empty-first-frame-demo`, `host-nav-after-stop-level-frames-demo`, `host-menu-loop-nav-stop-partial-level` unchanged; only then re-run the unchanged rkshotdiag.probe steps and keep the change if first_div moves past 48, `nsr.l2e` 90 ->
+  ~8, `nsr.l2c` 0 -> 15 and `[framecmp g1]` is at or under 44,216 px / 10.3%. Revert and record RULED OUT with the commands and outputs if any gate fails.
+  Baseline kept this round (verified after the revert in debug-tmp/build-revert-walkdiag.txt and debug-tmp/sweep-revert-walkdiag.txt): build exit 0 with 0 errors, runtime-tests `2177 assertions passed`, sweep `40 fixtures x 2 engines, 16
+  failures` with the 13 baseline reds identical plus the gate fixture's 3 (`_level3.childCount` 1 against 0, `_level3.width`/`_level3.height` 40 against 0); rabbitkiller duel unchanged at first_div=48.
   RULED OUT (three variants in a row at the level credit walk, all reverted with `git restore src/session.h src/session.cpp src/session_playhead.cpp`, never committed): the replacement-visit marker `bool replacedPending` in `Avm1Loade
   dLevel` (armed in `loadAvm1Level` beside `levelState.lastHostSequence = simulationFrameSequence + 1` when `reloadLevelInPlace`, src/session.cpp:1344) consumed either (v1) as `refreshBoundTimeline(0, true, {}, true)` instead of `advanc
   eFrames` on the `credit > 0` path, (v2) the same plus `creditLoadedLevelEntry()` and `tick = avm1Clock = 0`, or (v3) as `refreshBoundTimeline(tick, true, {}, false)` on BOTH the `credit > 0` and the `credit == 0` re-run path. v1/v2 regre
