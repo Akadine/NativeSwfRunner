@@ -37,14 +37,22 @@
 namespace nsr {
 namespace {
 
-template <typename Pop>
-bool executeAvm1StackValueActionGroup(const ActionRecord &record, uint8_t opcode,
-                                      uint32_t currentOffset,
-                                      std::vector<AvmValue> &stack, Pop &&pop) {
+enum class Avm1ActionGroupResult {
+    Unhandled,
+    Continue,
+    Fail,
+};
+
+template <typename Pop, typename RandomDraw>
+Avm1ActionGroupResult executeAvm1StackValueActionGroup(
+    const ActionRecord &record, uint8_t opcode, uint32_t currentOffset,
+    std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,
+    const std::vector<AvmValue> &constantPool, Pop &&pop,
+    RandomDraw &&randomDraw) {
     switch (opcode) {
     case 0x17: // Preserve hand-built ActionRecord vectors that have not been lowered.
         pop();
-        return true;
+        return Avm1ActionGroupResult::Continue;
     case 0x0a: // add: numeric-only legacy addition
     case 0x0b: // subtract
     case 0x0c: // multiply
@@ -68,18 +76,18 @@ bool executeAvm1StackValueActionGroup(const ActionRecord &record, uint8_t opcode
         if (!avm1vm::executeValueOperation(opcode, record.swfVersion, currentOffset,
                                            stack, pop))
             throw std::runtime_error("unsupported AVM1 value-operation fallback");
-        return true;
+        return Avm1ActionGroupResult::Continue;
     case 0x26: { // trace: consume one value and expose it through the AVM1 trace log
         const auto value = pop();
         Logger::global().scoped("avm1.trace").info(avmString(value).toStdString());
-        return true;
+        return Avm1ActionGroupResult::Continue;
     }
     case 0x42: // initArray
     case 0x43: { // initObject
         const auto countValue = avmNumber(pop());
         if (!std::isfinite(countValue) || countValue < 0. || countValue > 4096.) {
             stack.emplace_back(std::monostate{});
-            return true;
+            return Avm1ActionGroupResult::Continue;
         }
         const auto count = size_t(std::trunc(countValue));
         if ((opcode == 0x42 && count > stack.size()) ||
@@ -97,10 +105,146 @@ bool executeAvm1StackValueActionGroup(const ActionRecord &record, uint8_t opcode
             }
         }
         stack.emplace_back(std::move(object));
-        return true;
+        return Avm1ActionGroupResult::Continue;
+    }
+    case 0x12: { // not
+        if (!avm1vm::executeValueOperation(opcode, record.swfVersion, currentOffset,
+                                           stack, pop))
+            throw std::runtime_error("unsupported AVM1 Not fallback");
+        return Avm1ActionGroupResult::Continue;
+    }
+    case 0x30: { // randomNumber
+        const auto number = avmNumber(pop());
+        int32_t maximum = 0;
+        if (std::isfinite(number)) {
+            if (number >= double(std::numeric_limits<int32_t>::max()))
+                maximum = std::numeric_limits<int32_t>::max();
+            else if (number <= double(std::numeric_limits<int32_t>::min()))
+                maximum = std::numeric_limits<int32_t>::min();
+            else
+                maximum = int32_t(std::trunc(number));
+        } else if (number > 0.) {
+            maximum = std::numeric_limits<int32_t>::max();
+        }
+        if (maximum > 0)
+            stack.push_back(double(randomDraw() % uint32_t(maximum)));
+        else
+            stack.push_back(0.);
+        return Avm1ActionGroupResult::Continue;
+    }
+    case 0x4a: // toNumber
+    case 0x4b: // toString
+    case 0x18: // toInteger
+    case 0x14: // stringLength
+    case 0x31: // mbStringLength
+    case 0x15: // stringExtract
+    case 0x35: // mbStringExtract
+    case 0x44: // typeOf
+    case 0x50: // increment
+    case 0x51: // decrement
+        if (!avm1vm::executeValueOperation(
+                opcode, record.swfVersion, currentOffset, stack, pop,
+                [](const AvmObjectPtr &object) {
+                    return object && object->contains("characterId");
+                }))
+            throw std::runtime_error("unsupported AVM1 value-operation fallback");
+        return Avm1ActionGroupResult::Continue;
+    case 0x4c: { // PushDuplicate fallback for hand-built records
+        const auto value = pop();
+        stack.push_back(value);
+        stack.push_back(value);
+        return Avm1ActionGroupResult::Continue;
+    }
+    case 0x4d: // StackSwap fallback for hand-built records
+        if (stack.size() < 2)
+            throw std::runtime_error("AVM1 StackSwap needs two stack values");
+        std::iter_swap(stack.end() - 1, stack.end() - 2);
+        return Avm1ActionGroupResult::Continue;
+    case 0x96: { // push
+        if (!record.schemaApplied && record.swfVersion && record.swfVersion < 4)
+            return Avm1ActionGroupResult::Fail;
+        qsizetype pos = 0;
+        while (pos < record.payload.size()) {
+            const auto type = uint8_t(record.payload[pos++]);
+            if (!record.schemaApplied && record.swfVersion &&
+                record.swfVersion < 5 && type >= 2)
+                return Avm1ActionGroupResult::Fail;
+            if (type == 0) {
+                const auto end = record.payload.indexOf('\0', pos);
+                if (end < 0)
+                    return Avm1ActionGroupResult::Fail;
+                stack.push_back(decodeSwfText(record.payload.constData() + pos,
+                                              end - pos, record.swfVersion));
+                pos = end + 1;
+            } else if (type == 2) {
+                stack.push_back(nullptr);
+            } else if (type == 3) {
+                stack.push_back(std::monostate{});
+            } else if (type == 5) {
+                if (pos >= record.payload.size())
+                    return Avm1ActionGroupResult::Fail;
+                stack.push_back(bool(record.payload[pos++] != 0));
+            } else if (type == 1) {
+                if (pos + 4 > record.payload.size())
+                    return Avm1ActionGroupResult::Fail;
+                uint32_t bits = uint8_t(record.payload[pos]) |
+                                (uint32_t(uint8_t(record.payload[pos + 1])) << 8) |
+                                (uint32_t(uint8_t(record.payload[pos + 2])) << 16) |
+                                (uint32_t(uint8_t(record.payload[pos + 3])) << 24);
+                pos += 4;
+                stack.push_back(double(std::bit_cast<float>(bits)));
+            } else if (type == 7) {
+                if (pos + 4 > record.payload.size())
+                    return Avm1ActionGroupResult::Fail;
+                uint32_t value = uint8_t(record.payload[pos]) |
+                                 (uint32_t(uint8_t(record.payload[pos + 1])) << 8) |
+                                 (uint32_t(uint8_t(record.payload[pos + 2])) << 16) |
+                                 (uint32_t(uint8_t(record.payload[pos + 3])) << 24);
+                pos += 4;
+                stack.push_back(double(int32_t(value)));
+            } else if (type == 6) {
+                if (pos + 8 > record.payload.size())
+                    return Avm1ActionGroupResult::Fail;
+                const auto readWord = [&record](qsizetype offset) {
+                    return uint32_t(uint8_t(record.payload[offset])) |
+                           (uint32_t(uint8_t(record.payload[offset + 1])) << 8) |
+                           (uint32_t(uint8_t(record.payload[offset + 2])) << 16) |
+                           (uint32_t(uint8_t(record.payload[offset + 3])) << 24);
+                };
+                const auto lower = readWord(pos);
+                const auto upper = readWord(pos + 4);
+                pos += 8;
+                // AVM1 DOUBLE stores its high 32-bit word before its low
+                // word, with each word itself little-endian.
+                const uint64_t bits = (uint64_t(lower) << 32) | upper;
+                stack.push_back(std::bit_cast<double>(bits));
+            } else if (type == 4) {
+                if (pos >= record.payload.size())
+                    return Avm1ActionGroupResult::Fail;
+                const auto registerIndex = uint8_t(record.payload[pos++]);
+                if (registerIndex >= registers.size())
+                    return Avm1ActionGroupResult::Fail;
+                stack.push_back(registers[registerIndex]);
+            } else if (type == 8 || type == 9) {
+                const auto width = type == 8 ? 1 : 2;
+                if (pos + width > record.payload.size())
+                    return Avm1ActionGroupResult::Fail;
+                const auto poolIndex = uint8_t(record.payload[pos]) |
+                                       (width == 2
+                                            ? uint16_t(uint8_t(record.payload[pos + 1])) << 8
+                                            : 0);
+                pos += width;
+                if (size_t(poolIndex) >= constantPool.size())
+                    return Avm1ActionGroupResult::Fail;
+                stack.push_back(constantPool[poolIndex]);
+            } else {
+                return Avm1ActionGroupResult::Fail;
+            }
+        }
+        return Avm1ActionGroupResult::Continue;
     }
     default:
-        return false;
+        return Avm1ActionGroupResult::Unhandled;
     }
 }
 
@@ -2134,10 +2278,15 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                 break;
             }
         }
-        if (executeAvm1StackValueActionGroup(record, opcode, currentOffset, stack, pop)) {
+        const auto stackValueResult = executeAvm1StackValueActionGroup(
+            record, opcode, currentOffset, stack, registers, constantPool, pop,
+            [this] { return avm1RandomDraw(); });
+        if (stackValueResult == Avm1ActionGroupResult::Continue) {
             ++index;
             continue;
         }
+        if (stackValueResult == Avm1ActionGroupResult::Fail)
+            return false;
         switch (opcode) {
         case 0x01: // reserved/no-op action emitted by some button records
             break;
@@ -2712,138 +2861,6 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                 avm1LocalScopes.back().insert(functionName, callable);
             } else {
                 storeAvm1Variable(functionName, callable);
-            }
-            break;
-        }
-        case 0x12: // not
-        {
-            if (!avm1vm::executeValueOperation(opcode, record.swfVersion, currentOffset,
-                                               stack, pop))
-                throw std::runtime_error("unsupported AVM1 Not fallback");
-            break;
-        }
-        case 0x30: { // randomNumber
-            const auto number = avmNumber(pop());
-            int32_t maximum = 0;
-            if (std::isfinite(number)) {
-                if (number >= double(std::numeric_limits<int32_t>::max()))
-                    maximum = std::numeric_limits<int32_t>::max();
-                else if (number <= double(std::numeric_limits<int32_t>::min()))
-                    maximum = std::numeric_limits<int32_t>::min();
-                else
-                    maximum = int32_t(std::trunc(number));
-            } else if (number > 0.) {
-                maximum = std::numeric_limits<int32_t>::max();
-            }
-            if (maximum > 0)
-                stack.push_back(double(avm1RandomDraw() % uint32_t(maximum)));
-            else
-                stack.push_back(0.);
-            break;
-        }
-        case 0x4a: // toNumber
-        case 0x4b: // toString
-        case 0x18: // toInteger
-        case 0x14: // stringLength
-        case 0x31: // mbStringLength
-        case 0x15: // stringExtract
-        case 0x35: // mbStringExtract
-        case 0x44: // typeOf
-        case 0x50: // increment
-        case 0x51: // decrement
-            if (!avm1vm::executeValueOperation(
-                    opcode, record.swfVersion, currentOffset, stack, pop,
-                    [](const AvmObjectPtr &object) {
-                        return object && object->contains("characterId");
-                    }))
-                throw std::runtime_error("unsupported AVM1 value-operation fallback");
-            break;
-        case 0x4c: { // PushDuplicate fallback for hand-built records
-            const auto value = pop();
-            stack.push_back(value);
-            stack.push_back(value);
-            break;
-        }
-        case 0x4d: // StackSwap fallback for hand-built records
-            if (stack.size() < 2)
-                throw std::runtime_error("AVM1 StackSwap needs two stack values");
-            std::iter_swap(stack.end() - 1, stack.end() - 2);
-            break;
-        case 0x96: { // push
-            if (!record.schemaApplied && record.swfVersion && record.swfVersion < 4)
-                return false;
-            qsizetype pos = 0;
-            while (pos < payload.size()) {
-                const auto type = uint8_t(payload[pos++]);
-                if (!record.schemaApplied && record.swfVersion &&
-                    record.swfVersion < 5 && type >= 2)
-                    return false;
-                if (type == 0) {
-                    const auto end = payload.indexOf('\0', pos);
-                    if (end < 0) return false;
-                    stack.push_back(decodeSwfText(payload.constData() + pos, end - pos, record.swfVersion));
-                    pos = end + 1;
-                } else if (type == 2) {
-                    stack.push_back(nullptr);
-                } else if (type == 3) {
-                    stack.push_back(std::monostate{});
-                } else if (type == 5) {
-                    if (pos >= payload.size()) return false;
-                    stack.push_back(bool(payload[pos++] != 0));
-                } else if (type == 1) {
-                    if (pos + 4 > payload.size())
-                        return false;
-                    uint32_t bits = uint8_t(payload[pos]) |
-                                    (uint32_t(uint8_t(payload[pos + 1])) << 8) |
-                                    (uint32_t(uint8_t(payload[pos + 2])) << 16) |
-                                    (uint32_t(uint8_t(payload[pos + 3])) << 24);
-                    pos += 4;
-                    stack.push_back(double(std::bit_cast<float>(bits)));
-                } else if (type == 7) {
-                    if (pos + 4 > payload.size()) return false;
-                    uint32_t value = uint8_t(payload[pos]) |
-                                     (uint32_t(uint8_t(payload[pos + 1])) << 8) |
-                                     (uint32_t(uint8_t(payload[pos + 2])) << 16) |
-                                     (uint32_t(uint8_t(payload[pos + 3])) << 24);
-                    pos += 4;
-                    stack.push_back(double(int32_t(value)));
-                } else if (type == 6) {
-                    if (pos + 8 > payload.size())
-                        return false;
-                    const auto readWord = [&payload](qsizetype offset) {
-                        return uint32_t(uint8_t(payload[offset])) |
-                               (uint32_t(uint8_t(payload[offset + 1])) << 8) |
-                               (uint32_t(uint8_t(payload[offset + 2])) << 16) |
-                               (uint32_t(uint8_t(payload[offset + 3])) << 24);
-                    };
-                    // AVM1 DOUBLE stores its high 32-bit word before its low
-                    // word, with each word itself little-endian.
-                    const uint64_t bits = (uint64_t(readWord(pos)) << 32) |
-                                          readWord(pos + 4);
-                    pos += 8;
-                    stack.push_back(std::bit_cast<double>(bits));
-                } else if (type == 4) {
-                    if (pos >= payload.size())
-                        return false;
-                    const auto registerIndex = uint8_t(payload[pos++]);
-                    if (registerIndex >= registers.size())
-                        return false;
-                    stack.push_back(registers[registerIndex]);
-                } else if (type == 8 || type == 9) {
-                    const auto width = type == 8 ? 1 : 2;
-                    if (pos + width > payload.size())
-                        return false;
-                    const auto poolIndex = uint8_t(payload[pos]) |
-                                           (width == 2
-                                                ? uint16_t(uint8_t(payload[pos + 1])) << 8
-                                                : 0);
-                    pos += width;
-                    if (size_t(poolIndex) >= constantPool.size())
-                        return false;
-                    stack.push_back(constantPool[poolIndex]);
-                } else {
-                    return false;
-                }
             }
             break;
         }
