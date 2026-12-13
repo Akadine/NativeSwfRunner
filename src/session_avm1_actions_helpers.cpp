@@ -994,6 +994,54 @@ bool Session::executeAvm1VariableDefinitionRuntimeGroup(
         });
 }
 
+bool Session::executeAvm1EnumerationRuntimeGroup(
+    const VmInstruction &instruction, std::vector<AvmValue> &stack,
+    const std::function<AvmValue()> &pop,
+    const std::function<AvmValue(const QString &)> &readVariable) {
+    return executeVmEnumeration(
+        instruction, pop,
+        [&](AvmValue nameValue) { return readVariable(avmString(nameValue)); },
+        [&](AvmValue value) { pushAvm1Enumeration(stack, value); });
+}
+
+void Session::pushAvm1Enumeration(std::vector<AvmValue> &stack,
+                                  const AvmValue &value) const {
+    // Ruffle's AVM1 reader uses undefined as the for-in end sentinel;
+    // Adobe's SWF v10 text instead describes a null sentinel.
+    stack.emplace_back(std::monostate{});
+    const auto object = std::get_if<AvmObjectPtr>(&value);
+    if (!object || !*object)
+        return;
+    auto names = (*object)->propertyNames();
+    const bool timelineObject = *object == avm1Root ||
+                                (*object)->contains("__timelineOwner");
+    if (timelineObject) {
+        // Keep internal timeline bookkeeping and MovieClip built-ins out of enumeration.
+        static const QSet<QString> builtInProperties = {
+            QStringLiteral("characterid"), QStringLiteral("currentframe"),
+            QStringLiteral("totalframes"), QStringLiteral("playing"),
+            QStringLiteral("framesloaded"), QStringLiteral("name"),
+            QStringLiteral("x"), QStringLiteral("y"),
+            QStringLiteral("scalex"), QStringLiteral("scaley"),
+            QStringLiteral("alpha"), QStringLiteral("visible"),
+            QStringLiteral("width"), QStringLiteral("height"),
+            QStringLiteral("rotation"), QStringLiteral("target"),
+            QStringLiteral("droptarget"), QStringLiteral("url"),
+            QStringLiteral("highquality"), QStringLiteral("focusrect"),
+            QStringLiteral("soundbuffertime"), QStringLiteral("quality"),
+            QStringLiteral("mousex"), QStringLiteral("mousey")};
+        names.erase(std::remove_if(names.begin(), names.end(),
+                                   [&](const QString &name) {
+                                       return name.startsWith(QStringLiteral("__")) ||
+                                              builtInProperties.contains(name.toLower());
+                                   }),
+                    names.end());
+    }
+    names.sort(Qt::CaseSensitive);
+    for (auto it = names.crbegin(); it != names.crend(); ++it)
+        stack.emplace_back(*it);
+}
+
 bool Session::executeAvm1OfflineRequestRuntimeGroup(
     const VmInstruction &instruction, const QByteArray &payload,
     const std::function<AvmValue()> &pop) {

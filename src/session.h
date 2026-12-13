@@ -321,6 +321,12 @@ class Session {
     bool executeAvm1VariableDefinitionRuntimeGroup(
         const VmInstruction &instruction, const std::function<AvmValue()> &pop,
         const std::function<void(const QString &, const AvmValue &)> &storeVariable);
+    bool executeAvm1EnumerationRuntimeGroup(
+        const VmInstruction &instruction, std::vector<AvmValue> &stack,
+        const std::function<AvmValue()> &pop,
+        const std::function<AvmValue(const QString &)> &readVariable);
+    void pushAvm1Enumeration(std::vector<AvmValue> &stack,
+                             const AvmValue &value) const;
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1ActionCallFallbackGroup(
         uint8_t opcode, const QByteArray &payload,
         std::vector<AvmValue> &constantPool, unsigned callDepth, bool traceAvm1,

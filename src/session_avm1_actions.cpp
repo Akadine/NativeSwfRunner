@@ -1014,43 +1014,6 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             return avm1ExecutionTarget->get(name);
         return avm1Globals.value(name, AvmValue(std::monostate{}));
     };
-    const auto pushAvm1Enumeration = [this, &stack](const AvmValue &value) {
-        // Ruffle's AVM1 reader uses undefined as the for-in end sentinel;
-        // Adobe's SWF v10 text instead describes a null sentinel.
-        stack.emplace_back(std::monostate{});
-        const auto object = std::get_if<AvmObjectPtr>(&value);
-        if (!object || !*object)
-            return;
-        auto names = (*object)->propertyNames();
-        const bool timelineObject = *object == avm1Root ||
-                                    (*object)->contains("__timelineOwner");
-        if (timelineObject) {
-            // Timeline bookkeeping and MovieClip's built-in properties live
-            // beside script variables in AvmObject, but ActionEnumerate must
-            // expose only the clip's dynamic names and placed child instances.
-            static const QSet<QString> builtInProperties = {
-                QStringLiteral("characterid"), QStringLiteral("currentframe"),
-                QStringLiteral("totalframes"), QStringLiteral("playing"),
-                QStringLiteral("framesloaded"), QStringLiteral("name"),
-                QStringLiteral("x"), QStringLiteral("y"),
-                QStringLiteral("scalex"), QStringLiteral("scaley"),
-                QStringLiteral("alpha"), QStringLiteral("visible"),
-                QStringLiteral("width"), QStringLiteral("height"),
-                QStringLiteral("rotation"), QStringLiteral("target"),
-                QStringLiteral("droptarget"), QStringLiteral("url"),
-                QStringLiteral("highquality"), QStringLiteral("focusrect"),
-                QStringLiteral("soundbuffertime"), QStringLiteral("quality"),
-                QStringLiteral("mousex"), QStringLiteral("mousey")};
-            names.erase(std::remove_if(names.begin(), names.end(), [&](const QString &name) {
-                            return name.startsWith(QStringLiteral("__")) ||
-                                   builtInProperties.contains(name.toLower());
-                        }),
-                        names.end());
-        }
-        names.sort(Qt::CaseSensitive);
-        for (auto it = names.crbegin(); it != names.crend(); ++it)
-            stack.emplace_back(*it);
-    };
     resolveAvm1Target = [this](const AvmValue &target,
                                const AvmObjectPtr &contextTarget) {
         return resolveAvm1TargetObject(target, contextTarget);
@@ -1485,14 +1448,8 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                             instruction, pop, storeAvm1Variable);
                     case VmOpcode::EnumerateVariable:
                     case VmOpcode::EnumerateValue:
-                        return executeVmEnumeration(
-                            instruction, pop,
-                            [&](AvmValue nameValue) {
-                                return readAvm1Variable(avmString(nameValue));
-                            },
-                            [&](AvmValue value) {
-                                pushAvm1Enumeration(value);
-                            });
+                        return executeAvm1EnumerationRuntimeGroup(
+                            instruction, stack, pop, readAvm1Variable);
                     case VmOpcode::InitArray:
                     case VmOpcode::InitObject:
                         return avm1_action_helpers::
