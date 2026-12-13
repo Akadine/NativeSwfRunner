@@ -4,7 +4,7 @@
 import json
 import pathlib
 
-root = pathlib.Path('/home/Spidey1980/GithubProjects/NativeSwfRunner')
+root = pathlib.Path(__file__).resolve().parents[1]
 fixtures = root / 'tests/fixtures'
 
 EXPECT = {
