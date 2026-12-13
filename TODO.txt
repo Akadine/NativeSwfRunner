@@ -350,3 +350,12 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 - Runtime tests: 2,173 assertions passed.
 - Fixture sweep: 13 NSR failures; Ruffle had no failures. No sweep improvement occurred in this loop.
 - `tests/emit_assertions.py`: completed; generated assertions were unchanged.
+
+## Latest verified loop
+
+- Commit: `9511ef3`.
+- Group: MovieClip.hitTest behavior and its existing diagnostics moved out of CallMethod dispatch.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`).
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: 13 NSR failures; Ruffle had no failures. No sweep improvement occurred in this loop.
+- `tests/emit_assertions.py`: completed; generated assertions were unchanged.
