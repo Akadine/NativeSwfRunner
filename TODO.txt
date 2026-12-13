@@ -152,3 +152,12 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 - Runtime tests: 2,173 assertions passed.
 - Fixture sweep: 13 expected NSR failures; Ruffle had no failures.
 - `tests/emit_assertions.py`: completed.
+
+## Latest verified loop
+
+- Commit: `8271a51`.
+- Group: AVM1 DefineVariable and DefineVariableIfAbsent scope policy.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`).
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: 13 expected NSR failures; Ruffle had no failures.
+- `tests/emit_assertions.py`: completed.
