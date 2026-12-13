@@ -1,0 +1,21 @@
+#pragma once
+
+#include "movie.h"
+#include <functional>
+
+namespace nsr::avm1_action_helpers {
+
+enum class Avm1ActionGroupResult {
+    Unhandled,
+    Continue,
+    Fail,
+};
+
+Avm1ActionGroupResult executeAvm1StackValueActionGroup(
+    const ActionRecord &record, uint8_t opcode, uint32_t currentOffset,
+    std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,
+    const std::vector<AvmValue> &constantPool,
+    const std::function<AvmValue()> &pop,
+    const std::function<uint32_t()> &randomDraw);
+
+} // namespace nsr::avm1_action_helpers

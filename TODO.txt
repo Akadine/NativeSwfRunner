@@ -48,9 +48,9 @@ The helper groups should be organized by behavior, for example:
 5. Input, drag, audio, URL, and remaining source-specific operations.
 
 This stage changes structure only. Preserve action order, stack and register state, constant pools,
-target context, branch destinations, early returns, error handling, and logger output. Keep these
-first group functions in `src/session_avm1_actions.cpp`; do not broaden this stage into semantic
-changes or unrelated file moves.
+target context, branch destinations, early returns, error handling, and logger output. Keep the
+master dispatcher in `src/session_avm1_actions.cpp`; place shared extracted group implementations in `src/session_avm1_actions_helpers.cpp` with declarations in its companion header.
+Do not broaden this stage into semantic changes or unrelated file moves.
 
 ## Part 2 — move and subdivide groups
 
@@ -72,6 +72,7 @@ sweeps after every group change before committing the next one.
 ## Next action
 
 Inventory the cases in the nested VM-instruction dispatcher and the source-opcode fallback switch.
-The stack/value fallback group is extracted and committed as `962fe79`. Next, extract one small
-neighboring group without changing dispatch behavior, then run all three per-change gates before
-committing.
+The stack/value fallback group is extracted. `a54fc20` adds scalar operations and push handling;
+the next helper translation unit move is in progress. After that, inventory the remaining VM and
+source-opcode cases, extract one neighboring group without changing dispatch behavior, then run all
+three per-change gates before committing.

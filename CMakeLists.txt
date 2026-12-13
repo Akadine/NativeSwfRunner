@@ -15,7 +15,7 @@ if(NSR_BUILD_RUNNER)
     COMMAND ${CMAKE_COMMAND} -E copy_directory
             ${CMAKE_CURRENT_SOURCE_DIR}/schemas/avm1
             ${CMAKE_CURRENT_BINARY_DIR}/schemas/avm1)
-  add_library(nsr_core STATIC src/abc.cpp src/artifact.cpp src/asset_resolver.cpp src/audio.cpp src/avm1_schema.cpp src/avm2.cpp src/filter.cpp src/input.cpp src/library.cpp src/logger.cpp src/native.cpp src/movie.cpp src/movie_avm1_lower.cpp src/movie_tags.cpp src/movie_draw.cpp src/movie_shape.cpp src/movie_text.cpp src/runnable.cpp src/session.cpp src/session_debug.cpp src/session_timeline.cpp src/session_avm1_actions.cpp src/session_playhead.cpp src/text_editor.cpp src/timer.cpp src/worker.cpp src/worker_client.cpp)
+  add_library(nsr_core STATIC src/abc.cpp src/artifact.cpp src/asset_resolver.cpp src/audio.cpp src/avm1_schema.cpp src/avm2.cpp src/filter.cpp src/input.cpp src/library.cpp src/logger.cpp src/native.cpp src/movie.cpp src/movie_avm1_lower.cpp src/movie_tags.cpp src/movie_draw.cpp src/movie_shape.cpp src/movie_text.cpp src/runnable.cpp src/session.cpp src/session_debug.cpp src/session_timeline.cpp src/session_avm1_actions.cpp src/session_avm1_actions_helpers.cpp src/session_playhead.cpp src/text_editor.cpp src/timer.cpp src/worker.cpp src/worker_client.cpp)
   add_dependencies(nsr_core nsr-avm1-schema-data)
   target_compile_definitions(nsr_core PUBLIC QT_NO_KEYWORDS)
   target_include_directories(nsr_core PUBLIC src)

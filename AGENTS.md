@@ -66,6 +66,8 @@ distrobox enter strata-box -- bash -lc '
 
 ## Project structure and implementation rules
 
+- Keep extracted AVM1 action groups in `src/session_avm1_actions_helpers.cpp` and declare them in
+  its companion header; keep dispatch order in `src/session_avm1_actions.cpp`.
 - `src/` contains the Qt runner, session runtime, AVM1/AVM2 interpreters, SWF parser, display surface,
   logging, worker protocol, and artifact handling.
 - `lib/flashlite/` is portable SWF parsing code and must not depend on Qt or runner logging.
