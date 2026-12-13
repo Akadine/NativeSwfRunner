@@ -1,4 +1,21 @@
 NEXT STEP (actionable)
+  RULED OUT (NEUTRAL, reverted with `git restore src/session.h src/session.cpp src/session_timeline.cpp src/session_playhead.cpp`, never committed): the fresh-load timeline-fold skip driven from the LEVEL session
+  (`bool avm1SkipTimelineFoldNext` on Session beside `quietRefreshAdvancedChildren` at src/session.h:245, consumed as an early `return` at the top of `Session::refreshBoundTimeline` (src/session_timeline.cpp:192), armed
+  by `uint64_t loadedHostSequence` in `Avm1LoadedLevel` (src/session.h:270) set in `loadAvm1Level` next to `levelState.lastHostSequence = simulationFrameSequence + 1` at src/session.cpp:1344, read in the level credit
+  walk before `advanceFrames(credit)` at src/session_playhead.cpp:956). Both arming conventions measured IDENTICAL to baseline: build exit 0 with 0 errors and runtime-tests 2177 both times (debug-tmp/build-fresh-
+  fold.txt, debug-tmp/build-freshfold2.txt), sweep `40 fixtures x 2 engines, 16 failures` with the 13 baseline reds identical and the gate fixture STILL red on `_level3.childCount` 1 against 0 and `_level3.width` and
+  `_level3.height` 40 against 0 (debug-tmp/sweep-freshfold.txt, debug-tmp/sweep-freshfold2.txt), duel `raw_nsr=3301 norm_nsr=3022 first_div=48` with `[framecmp g1] 44,216 px / 10.3%` (debug-tmp/duel-rk-freshfold.txt).
+  Nothing moved, so the skip is inert for this display: the level clip's children are bound while the HOST folds the `_levelN` subtree, NOT by the level session's own refresh. The gate that already exists for that bind
+  is `Avm1LoadedLevel::navigated` (src/session.h:280, `composite only after the host timeline navigated into the level at least once`, the same loader.rs:1791 -> movie_clip.rs:2767 post_instantiation / runtime.rs:512
+  snapshot rule), and our fixture clears it on its first navigation so a RELOADED level composites again on the next visit while the reference keeps the fresh clip's display empty (`_level3.childCount` 0, width and height
+  0, `_level3.currentFrame` 0 with `_level3.frameEntries` still climbing to 4).
+  NEXT RUNG (the right site, no new knob): reset that existing composite gate on a RELOAD instead - in `loadAvm1Level` (src/session.cpp:1284-1344), when it REPLACES an occupied `_levelN` (the `unloaded local level` then
+  `loaded local level` pair the worker log prints), start the replacement entry with `navigated = false` (src/session.h:280) so the host's bind of that subtree stays empty for the visit and re-arms only when the host next
+  navigates the replacement clip (our fixture navigates every host frame, matching the reference's entry climb), leaving the one-load-per-host-frame entry credit untouched. Gate: the fixture's 3 reds turn green (sweep 16 ->
+  13) with runtime-tests 2177 and the 13 baseline reds identical, `host-regeturl-level-playing-demo`, `menu-loop-level-reload-demo` and `level-empty-first-frame-demo` unchanged; only then re-run the unchanged rkshotdiag.probe
+  steps and keep the change if `first_div` moves past 48, `nsr.l2e` 90 -> ~8, `nsr.l2c` 0 -> 15 and `[framecmp g1]` is at or under 44,216 px / 10.3%; otherwise revert and record RULED OUT with the commands and outputs.
+  Baseline kept this round (verified after the revert in debug-tmp/build-revert-freshfold.txt, debug-tmp/sweep-revert-freshfold.txt and debug-tmp/duel-rk-freshfold.txt): build exit 0 with 0 errors, runtime-tests `2177 assertions
+  passed`, sweep `40 fixtures x 2 engines, 16 failures` (13 baseline reds identical + the gate fixture's 3), duel `raw_nsr=3301 norm_nsr=3022 first_div=48`, `[framecmp g1] 44,216 px / 10.3%`.
   PREMISE REFUTED BY MEASUREMENT (no engine change made, nothing to revert): the prescribed "unsatisfied WaitForFrame" rule moves NOTHING on either gate. The DoAction action-record handler `case 0x8a`
   (src/session_avm1_actions.cpp:3011-3031) already implements the reference's test, and an env-gated audit placed there (`NSR_TRACE_AVM1_WAIT=1`, build clean at debug-tmp/build-waitdiag.txt with 0 errors, then
   reverted with `git restore src/session_avm1_actions.cpp`) printed ZERO `waitForFrame audit` lines on the fixture (debug-tmp/duel-audit/waitframe/nsr-wdec.worker.log) AND on rabbitkiller (debug-tmp/duel-audit/rabbit
