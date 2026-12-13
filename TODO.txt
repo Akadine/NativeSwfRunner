@@ -1,4 +1,27 @@
 NEXT STEP (actionable)
+  CODEX RESEARCH ROUND LANDED (single run of debug-tmp/PythonTools/CodexMiniHarness/codexloop.py, prompt debug-tmp/codex-prompt-doaction-rerun.txt, report debug-tmp
+  /doaction-rerun.round1.out with the 223 KB read transcript debug-tmp/doaction-rerun.round1.err, exit COMPLETE after round 1): it confirms the re-run site - `advanceFrames`
+  visits once per elapsed player frame (src/session_playhead.cpp:659-663, running branch calls runFrameScript(tick) at :734-742), `Session::runFrameScript` picks the DoAction
+  set with `frame % movie->timeline.frames.size()` and executes every block (src/session.cpp:1852-1882) with NO frame-entry marker, unlike the per-instance marker for child
+  scripts (src/session_timeline.cpp:1552-1555); `movie->avm1Program` only caches decoded instructions (src/movie_avm1_lower.cpp:483-517), and `getURL` (0x83) at src/session_avm1_
+  actions.cpp:2930-2949 plus `loadAvm1Level` beginning with `unloadAvm1Level` (src/session.cpp:1306) is what turns a re-run into the level tear-down/reload churn the log shows
+  (22 `unloaded local level 3` lines over 4 ticks in debug-tmp/duel-audit/waitframe/nsr-wcred2.worker.log). Codex's Adobe read: docs/swf-spec-19.txt:1769-1776 runs a DoAction block
+  when its frame's ShowFrame is ENTERED, and `../RuffleTrace core/src/avm1/activation.rs:1480-1496 ActionGotoFrame` resolves the CURRENT target clip and calls `clip.goto_frame`, whose
+  `run_goto` (core/src/display_object/movie_clip.rs:1891-1916) processes the destination frame WITHOUT any getURL - a nav never reloads a level.
+  KEEP FACTS (do not re-derive): the reload churn on the FIXTURE is legitimate because its 4-frame host timeline CYCLES at 30 fps (frame 1's getURL re-runs once per cycle), so the next
+  change must not stop per-cycle DoAction; it must make the FRESHLY loaded level clip present nothing in the loading frame. The reference answers `_level3.childCount` 0, `_level3.width`
+  and `_level3.height` 0 with `_level3.currentFrame` 0 at stage 4 while NSR answers 1 and 40/40, i.e. NSR presents the reloaded clip's frame-1 tags in the loading visit. Ruffle's own
+  rule: a freshly loaded clip starts at frame 0 and its tags run only under its own `playing()` guard at the NEXT execution-list turn (`movie_clip.rs:460-479`, `determine_next_frame` at
+  :1356), and the loading frame's clip_exec_list snapshot already passed it.
+  NEXT RUNG (fixture-proven first, one site): in the drain's Level branch (src/session_avm1_actions.cpp:63-120), keep running the loaded level's frame-1 ACTION block but present its tags
+  for the FIRST time only on the level's own next player frame - the existing suppressed-presentation form is `refreshBoundTimeline(tick, true, {}, false)` (advanceChildren clear) as
+  already used for stopped clips at src/session_playhead.cpp:949-957, and the load path already documents the frame-0 rule at src/session.cpp:1360-1372. Prove on `host-regeturl-wait-frame-
+  level-demo.swf`: its 3 reds (`_level3.childCount` 1 against 0, `_level3.width`/`height` 40 against 0, debug-tmp/sweep-revert-pingoto.txt) must turn GREEN while the 13 baseline reds stay
+  put and runtime-tests stays 2177; only then re-run the unchanged rkshotdiag.probe steps and keep the change if `first_div` moves past 48, `nsr.l2e` 90 -> ~8, `nsr.l2c` 0 -> 15 and
+  `[framecmp g1]` stays at or under 44,304 px / 10.4%. If the fixture turns green but the duel does not move, record RULED OUT (neutral) for the duel and keep the fixture green as the
+  landing evidence, per the landing rules (a fixture pin IS a named measurement).
+  Baseline kept this round (verified in debug-tmp/build-revert-pingoto.txt and debug-tmp/sweep-revert-pingoto.txt): sweep `40 fixtures x 2 engines, 16 failures` (13 baseline identical + the
+  3 gate-fixture reds), runtime-tests 2177, duel first_div=48.
   RULED OUT (NEUTRAL, reverted with `git restore src/session.h src/session_playhead.cpp src/session_avm1_actions.cpp`, never committed): pinning the level playhead to the navigation's destination frame in the credit walk (`uint64_t
   lastNavigationFrame` + `bool lastNavigationPinned` in the `Avm1LoadedLevel` struct at src/session.h:296, set from the drain's Level entry `loaded->lastNavigationFrame = entry
   .frameIndex` + `lastNavigationPinned = true` at src/session_avm1_actions.cpp:70, consumed as `if (credit > 0 && it->lastNavigationPinned && navigatedThisVisit) { tick =
