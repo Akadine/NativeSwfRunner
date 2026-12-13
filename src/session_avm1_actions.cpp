@@ -2203,6 +2203,14 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         }
         if (functionCallResult == avm1_action_helpers::Avm1ActionGroupResult::Fail)
             return false;
+        const auto methodCallResult = executeAvm1MethodCallFallbackGroup(
+            opcode, stack, pop, traceAvm1, rootNavigation, childNavigation);
+        if (methodCallResult == avm1_action_helpers::Avm1ActionGroupResult::Continue) {
+            ++index;
+            continue;
+        }
+        if (methodCallResult == avm1_action_helpers::Avm1ActionGroupResult::Fail)
+            return false;
         switch (opcode) {
         case 0x01: // reserved/no-op action emitted by some button records
             break;
@@ -2291,175 +2299,6 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                         break;
                     ++index;
                 }
-            }
-            break;
-        }
-        case 0x52: { // callMethod
-            const auto method = avmString(pop());
-            const auto receiver = pop();
-            const auto argumentCount = int(std::clamp(avmNumber(pop()), 0., 256.));
-            auto arguments = popVmArgumentsInPopOrder(
-                uint32_t(argumentCount), pop);
-            if (traceAvm1) {
-                std::string detail = "method=" + method.toStdString() +
-                                     " receiverType=" + std::to_string(receiver.index()) +
-                                     " receiver=" + avmString(receiver).toStdString() +
-                                     " argc=" + std::to_string(arguments.size());
-                for (size_t argument = 0; argument < arguments.size(); ++argument)
-                    detail += " arg" + std::to_string(argument) + "=" +
-                              avmString(arguments[argument]).toStdString();
-                Logger::global().scoped("avm1.call").debug(std::move(detail));
-            }
-            if (method.compare(QStringLiteral("substring"), Qt::CaseInsensitive) == 0 &&
-                std::holds_alternative<QString>(receiver)) {
-                if (arguments.empty()) {
-                    stack.push_back(std::monostate{});
-                    break;
-                }
-                const auto &source = std::get<QString>(receiver);
-                const auto length = source.size();
-                const auto normalizeIndex = [length](const AvmValue &value) {
-                    const auto number = avmNumber(value);
-                    if (!std::isfinite(number))
-                        return qsizetype(0);
-                    return qsizetype(std::clamp(std::trunc(number), 0., double(length)));
-                };
-                auto start = normalizeIndex(arguments.front());
-                auto end = arguments.size() > 1 ? normalizeIndex(arguments[1]) : length;
-                if (end < start)
-                    std::swap(start, end);
-                stack.push_back(source.mid(start, end - start));
-                break;
-            }
-            if (method.compare(QStringLiteral("isDown"), Qt::CaseInsensitive) == 0) {
-                const auto keyObject = std::get_if<AvmObjectPtr>(&receiver);
-                if (keyObject && *keyObject && *keyObject == avm1KeyObject) {
-                    if (arguments.empty()) {
-                        stack.emplace_back(false);
-                    } else {
-                        const auto code = avmNumber(arguments.front());
-                        stack.push_back(std::isfinite(code) &&
-                                        avm1Input.isDown(int(std::trunc(code))));
-                    }
-                } else if (std::holds_alternative<std::monostate>(receiver) ||
-                           std::holds_alternative<std::nullptr_t>(receiver)) {
-                    stack.emplace_back(std::monostate{});
-                } else {
-                    Logger::global().scoped("avm1").debug(
-                        "unsupported isDown receiver " + avmString(receiver).toStdString());
-                    return false;
-                }
-                break;
-            }
-            if (const auto mathObject = std::get_if<AvmObjectPtr>(&receiver);
-                mathObject && *mathObject && *mathObject == avm1MathObject) {
-                const auto result = avm1MathCall(method, arguments);
-                if (!result) {
-                    Logger::global().scoped("avm1").debug(
-                        "unsupported Math method " + method.toStdString());
-                    return false;
-                }
-                stack.push_back(*result);
-                break;
-            }
-            if (method.compare(QStringLiteral("hitTest"), Qt::CaseInsensitive) == 0) {
-                const auto object = std::get_if<AvmObjectPtr>(&receiver);
-                bool hit = false;
-                if (object && *object && !arguments.empty()) {
-                    const auto bounds = [](const AvmObjectPtr &instance) {
-                        if (!instance)
-                            return QRectF{};
-                        const auto x = instance->contains("x")
-                                           ? avmNumber(instance->get("x")) : 0.;
-                        const auto y = instance->contains("y")
-                                           ? avmNumber(instance->get("y")) : 0.;
-                        const auto width = avmNumber(instance->get("width"));
-                        const auto height = avmNumber(instance->get("height"));
-                        if (!std::isfinite(x) || !std::isfinite(y) ||
-                            !std::isfinite(width) || !std::isfinite(height) ||
-                            width <= 0. || height <= 0.)
-                            return QRectF{};
-                        return QRectF(x, y, width, height).normalized();
-                    };
-                    if (arguments.size() == 1) {
-                        if (const auto target =
-                                std::get_if<AvmObjectPtr>(&arguments.front());
-                            target && *target) {
-                            const auto targetBounds = bounds(*target);
-                            const auto receiverBounds = bounds(*object);
-                            hit = !targetBounds.isEmpty() && !receiverBounds.isEmpty() &&
-                                  receiverBounds.intersects(targetBounds);
-                        }
-                        // MovieClip.hitTest returns false when its target
-                        // argument does not resolve to a display object.
-                    } else if (arguments.size() >= 2) {
-                        const auto x = avmNumber(arguments[0]);
-                        const auto y = avmNumber(arguments[1]);
-                        const auto receiverBounds = bounds(*object);
-                        hit = std::isfinite(x) && std::isfinite(y) &&
-                              !receiverBounds.isEmpty() &&
-                              receiverBounds.contains(QPointF(x, y));
-                        if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_HITTEST")) {
-                            const auto path = avmString((*object)->get("__timelineTargetPath"));
-                            Logger::global().scoped("avm1.hitTest").debug(
-                                "target=" + path.toStdString() + " point=" +
-                                std::to_string(x) + "," + std::to_string(y) +
-                                " bounds=" + std::to_string(receiverBounds.x()) + "," +
-                                std::to_string(receiverBounds.y()) + "," +
-                                std::to_string(receiverBounds.width()) + "," +
-                                std::to_string(receiverBounds.height()) + " result=" +
-                                (hit ? "1" : "0"));
-                        }
-                    }
-                }
-                stack.push_back(hit);
-                break;
-            }
-            if (std::holds_alternative<std::monostate>(receiver) ||
-                std::holds_alternative<std::nullptr_t>(receiver)) {
-                // AVM1 CallMethod on null or undefined yields undefined and
-                // continues; it does not reject the containing action block.
-                stack.emplace_back(std::monostate{});
-                break;
-            }
-            const auto rootReceiver = std::get_if<AvmObjectPtr>(&receiver);
-            const bool asksBytes =
-                method.compare(QStringLiteral("getBytesTotal"), Qt::CaseInsensitive) == 0 ||
-                method.compare(QStringLiteral("getBytesLoaded"), Qt::CaseInsensitive) == 0;
-            if (rootReceiver && *rootReceiver && asksBytes) {
-                const auto isTotal =
-                    method.compare(QStringLiteral("getBytesTotal"), Qt::CaseInsensitive) == 0;
-                const auto size = *rootReceiver == avm1Root
-                                      ? (movie ? double(QFileInfo(movie->path).size()) : 0.)
-                                      : avmNumber((*rootReceiver)->get(
-                                            isTotal ? QStringLiteral("bytesTotal")
-                                                    : QStringLiteral("bytesLoaded")));
-                stack.push_back(std::max(1., size));
-            } else if (rootReceiver && *rootReceiver && *rootReceiver == avm1Root) {
-                if (method.compare(QStringLiteral("gotoAndStop"), Qt::CaseInsensitive) == 0 ||
-                           method.compare(QStringLiteral("gotoAndPlay"), Qt::CaseInsensitive) == 0) {
-                    const auto frame = arguments.empty() ? AvmValue(std::monostate{})
-                                                         : arguments.front();
-                    rootNavigation(frame, arguments,
-                                   method.compare(QStringLiteral("gotoAndPlay"),
-                                                  Qt::CaseInsensitive) == 0);
-                    stack.push_back(std::monostate{});
-                } else {
-                    Logger::global().scoped("avm1").debug(
-                        "unsupported root CallMethod " + method.toStdString());
-                    return false;
-                }
-            } else if ((method.compare(QStringLiteral("gotoAndStop"), Qt::CaseInsensitive) == 0 ||
-                        method.compare(QStringLiteral("gotoAndPlay"), Qt::CaseInsensitive) == 0) &&
-                       rootReceiver && *rootReceiver && !arguments.empty()) {
-                const auto play = method.compare(QStringLiteral("gotoAndPlay"),
-                                                 Qt::CaseInsensitive) == 0;
-                childNavigation(*rootReceiver, arguments.front(), play);
-                stack.push_back(std::monostate{});
-            } else {
-                Logger::global().scoped("avm1").debug(
-                    "unsupported CallMethod " + method.toStdString());
-                return false;
             }
             break;
         }
