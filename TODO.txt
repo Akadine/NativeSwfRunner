@@ -1,4 +1,16 @@
 NEXT STEP (actionable)
+  REFERENCE READ FOR first_div=48 (measured from the newest duel logs, no code change): the reference's per-host-visit opcode order in `debug-tmp/duel-audit/rabbitkiller/ruffle-freshdbg.worker.log` is
+  `[ruffle.avm1] offset=0 opcode=0x07 target=_root`, `offset=1 opcode=0x00 target=_root` (the host frame's trailing Stop), then the ALREADY-installed levels' own frame blocks `offset=0 opcode=0x8a target=_level3` +
+  `offset=6 opcode=0x96`, `offset=26 opcode=0x96`, `offset=32 opcode=0x1d`, `offset=33 opcode=0x00`, the same for `_level2`, then the host's nav PAIR `offset=0 opcode=0x81 target=_level3` + `offset=5 opcode=0x06`,
+  `offset=6 opcode=0x00` and the `_level2` pair, then the level blocks again. NSR's kept tree emits the nav pair FIRST at trace index 48, so its level frame block for an ALREADY-installed level runs at the wrong point
+  in the host visit (the landed nav-at-end rule is only for the `fromLoad` INSTANTIATION entry, `src/session_playhead.cpp:907-956` and the `avm1DeferredFrameScripts` drain).
+  NEXT RUNG (one site): run the installed-level frame blocks BEFORE the host frame's own action block in `Session::advance()` (the level pass at src/session_playhead.cpp:796-948 must move ahead of the host drain), keeping
+  the `fromLoad` instantiation credit where it stands. Gate: the sweep stays at `40 fixtures x 2 engines, 12 failures` with the twelve reds identical to debug-tmp/sweep-freshdebug.txt and runtime-tests 2177; then the unchan
+  ged rkshotdiag.probe must move `first_div` past 48 with `nsr.l2e` toward 8 and `nsr.l2c` toward 15; revert and record RULED OUT with the commands and outputs if any gate fails.
+  DIAGNOSTIC IN FLIGHT (RuffleTrace fork, not yet committed): `avm1_wait_ran/satisfied/frame_arg/frames_loaded/header_frames/skipped` Cells on MovieClip (core/src/display_object/movie_clip.rs fields, init, `avm1_wait_d
+  ecision`/`set_avm1_wait_decision` accessors), recorded in `core/src/avm1/activation.rs:2376-2420` `action_wait_for_frame` with the decision expression left byte-identical, published as `waitRan`, `waitSatisfied`, `waitFra
+  meArg`, `waitFramesLoaded`, `waitHeaderFrames`, `waitSkipped` in `core/examples/avm1_debug_worker.rs` after `clipPlayingAtExecPass`. The rebuild `cargo build --offline -j 10 --package ruffle_core --example avm1_debug_wo
+  rker` (host, cargo at /home/Spidey1980/.cargo/bin) is still running in the background; the new keys are proven once it answers, and the matching NSR keys come next.
   LANDED (kept, sweep 16 -> 12 with zero regressions): a REPLACED level clip's display is not attached in the loading visit. `Avm1LoadedLevel::replacementFresh` (src/session.h, next to `lastNavigationEntryHostSequence`) is set in
   `loadAvm1Level` as `levelState.replacementFresh = reloadLevelInPlace` (src/session.cpp:1344, only a replacement of an occupied `_levelN`), and the `avm1.clip._levelN.*` mapping in src/session_debug.cpp answers, while `replaceme
   ntFresh && session->tick == 0`, no child suffixes plus `_levelN.childCount` 0 and `_levelN.width`/`_levelN.height` 0: `replace_with_movie` (`../RuffleTrace core/src/avm1/loader.rs:1794` -> `movie_clip.rs:391-404`) reset that clip's
