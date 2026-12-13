@@ -282,6 +282,9 @@ class Session {
     Session *findLoadedAvm1LevelSession(int levelId);
     Session *findAvm1TargetSession(const AvmObjectPtr &object);
     AvmObjectPtr currentAvm1Target();
+    bool navigateAvm1Root(
+        const AvmValue &frameValue, const std::vector<AvmValue> &arguments,
+        bool play);
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1HostFallbackGroup(
         const ActionRecord &record, const QByteArray &payload,
         const std::function<AvmValue()> &pop,

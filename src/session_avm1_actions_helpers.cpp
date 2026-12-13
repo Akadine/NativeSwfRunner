@@ -1297,6 +1297,151 @@ bool Session::executeAvm1WaitForFrameRuntimeGroup(
         });
 }
 
+bool Session::navigateAvm1Root(
+    const AvmValue &frameValue, const std::vector<AvmValue> &arguments,
+    bool play) {
+
+    if (!movie)
+        return false;
+    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TARGET_CONTEXT"))
+        Logger::global().scoped("avm1.target").debug(
+            "rootNavigation request value=" + avmString(frameValue).toStdString() +
+            " currentTarget=" + avm1TargetPath.toStdString() +
+            " rootContext=" + std::to_string(avm1CurrentActionIsRoot));
+    std::optional<uint64_t> destination;
+    if (const auto label = std::get_if<QString>(&frameValue)) {
+        for (const auto &scene : movie->scenes) {
+            if (scene.name != *label)
+                continue;
+            const auto sceneFrame = arguments.size() > 1
+                                        ? int64_t(std::trunc(avmNumber(arguments[1])))
+                                        : 1;
+            if (sceneFrame > 0)
+                destination = uint64_t(scene.offset) + uint64_t(sceneFrame - 1);
+            break;
+        }
+        if (!destination && movie->scenes.isEmpty() &&
+            label->compare(QStringLiteral("Main"), Qt::CaseInsensitive) == 0) {
+            // Older SWFs can omit DefineSceneAndFrameLabelData while still
+            // addressing their authored main scene. Squirrel1's first
+            // named control label follows the Main menu by one frame.
+            const auto remembered = movie->frameIndexForLabel(QStringLiteral("remember"));
+            if (remembered && *remembered > 0)
+                destination = *remembered - 1;
+            if (destination)
+                Logger::global().scoped("session.timeline").debug(
+                    "resolved implicit Main scene to frame before remember label");
+        }
+        if (!destination)
+            destination = movie->frameIndexForLabel(*label);
+    } else {
+        const auto frame = int64_t(std::trunc(avmNumber(frameValue)));
+        if (frame > 0)
+            destination = uint64_t(frame - 1);
+    }
+    if (!destination || *destination >= movie->timeline.frames.size()) {
+        Logger::global().scoped("session.timeline").debug(
+            "ignored unresolved root frame target " + avmString(frameValue).toStdString());
+        return false;
+    }
+    if (!movie->actionScript3 && tick == *destination) {
+        if (avm1Root)
+            avm1Root->set("playing", play);
+        paused = !play;
+        pauseReason = play ? PauseReason::Runner : PauseReason::Game;
+        return true;
+    }
+    const bool reuseBoundFrames =
+        timelineGotoBindEquivalent(movie->timeline, tick, *destination);
+    const auto gotoFromTick = tick;
+    bool levelAlreadyEnteredThisHostFrame = false;
+    if (levelSession && avm1ParentSession) {
+        auto *host = avm1ParentSession;
+        for (const auto &level : host->avm1LoadedLevels) {
+            if (level.session.get() != this)
+                continue;
+            levelAlreadyEnteredThisHostFrame =
+                level.lastHostSequence >= host->simulationFrameSequence ||
+                level.lastNavigationEntryHostSequence == host->simulationFrameSequence;
+            break;
+        }
+    }
+    tick = *destination;
+    avm1Clock = tick;
+    fractional = 0;
+    if (avm1Root) {
+        avm1Root->set("currentFrame", double(tick + 1));
+        avm1Root->set("playing", play);
+        avm1Root->set("__timelineExplicitFrame", true);
+        avm1Root->set("__timelineLastSessionTick", double(tick));
+    }
+    bool rootEntryQueued = false;
+    if (avm1ActionExecutionDepth > 0 && !levelAlreadyEnteredThisHostFrame) {
+        // Keep the last-root-goto-wins rule, but only remove the ROOT family:
+        // a child entry queued earlier in this same sequence stays ahead of it.
+        for (auto it = avm1DeferredFrameScripts.begin();
+             it != avm1DeferredFrameScripts.end();) {
+            if (it->kind == DeferredFrameScript::Kind::Root)
+                it = avm1DeferredFrameScripts.erase(it);
+            else
+                ++it;
+        }
+        DeferredFrameScript deferred;
+        deferred.kind = DeferredFrameScript::Kind::Root;
+        deferred.order = ++avm1DeferredFrameScriptOrder;
+        deferred.rootFrame = tick;
+        // Queue the root destination entry BEFORE the refresh below: the reference's
+        // goto queues the destination frame's DoAction before the frame scripts of
+        // children placed on that frame, even though the display list is built first.
+        if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+            Logger::global().scoped("avm1.queue").debug(
+                "push order=" + std::to_string(deferred.order) +
+                " source=root-goto frame=" + std::to_string(tick + 1));
+        avm1DeferredFrameScripts.push_back(deferred);
+        rootEntryQueued = true;
+    }
+    const auto refreshBeforeNavigation = metrics.fullTimelineRefreshNanoseconds;
+    // Child frame entries discovered while building the destination display list
+    // belong to the same action queue as the root entry above, not to this goto.
+    if (reuseBoundFrames) {
+        ++metrics.timelineBindSkips;
+        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_BIND_SKIP"))
+            Logger::global().scoped("session.timeline").debug(
+                "root bind skipped to frame " + std::to_string(tick + 1));
+    } else {
+        refreshBoundTimeline(tick, true, {}, false, true, gotoFromTick);
+    }
+    if (metrics.enabled) {
+        metrics.rootNavigationRefreshNanoseconds +=
+            metrics.fullTimelineRefreshNanoseconds - refreshBeforeNavigation;
+        ++metrics.rootNavigationRefreshCalls;
+    }
+    queueFrameSounds(tick);
+    paused = !play;
+    pauseReason = play ? PauseReason::Runner : PauseReason::Game;
+    Logger::global().scoped("session.timeline").debug(
+        "root navigation to frame " + std::to_string(tick + 1) +
+        (play ? " playing" : " stopped"));
+    if (rootEntryQueued || levelAlreadyEnteredThisHostFrame) {
+        // Drained when the surrounding action sequence ends, after its Play.
+    } else if (avm1NavigationDepth >= 16) {
+        Logger::global().scoped("session.timeline").debug(
+            "stopped recursive frame entry after 16 navigation levels");
+        paused = true;
+        pauseReason = PauseReason::Unsupported;
+    } else {
+        ++avm1NavigationDepth;
+        const bool entered = runFrameScript(tick, false);
+        --avm1NavigationDepth;
+        if (!entered) {
+            paused = true;
+            pauseReason = PauseReason::Unsupported;
+        }
+    }
+    return true;
+
+}
+
 bool Session::executeAvm1TimelineRuntimeGroup(
     const VmInstruction &instruction, uint64_t actionTick,
     const std::function<AvmObjectPtr()> &currentTarget,
