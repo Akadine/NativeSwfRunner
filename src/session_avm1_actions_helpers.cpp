@@ -804,6 +804,97 @@ bool Session::executeAvm1WaitForFrameRuntimeGroup(
         });
 }
 
+bool Session::executeAvm1TimelineRuntimeGroup(
+    const VmInstruction &instruction, uint64_t actionTick,
+    const std::function<AvmObjectPtr()> &currentTarget,
+    const std::function<Session *(const AvmObjectPtr &)> &findTargetSession,
+    const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
+    const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation) {
+    if (instruction.opcode != VmOpcode::TimelineOperation)
+        return false;
+    switch (instruction.sourceOpcode) {
+    case 0x04: {
+        if (avm1CurrentActionIsRoot) {
+            const auto total = movie ? movie->timeline.frames.size() : 0;
+            if (actionTick + 1 < total)
+                rootNavigation(double(actionTick + 2), {}, false);
+        } else if (avm1ExecutionTarget) {
+            // NextFrame binds the destination on the current target and queues its DoAction.
+            const auto current = std::max(
+                1., avmNumber(avm1ExecutionTarget->get("currentFrame")));
+            const auto total = std::max(
+                1., avmNumber(avm1ExecutionTarget->get("totalFrames")));
+            if (current < total)
+                childNavigation(avm1ExecutionTarget, current + 1., false);
+        }
+        return true;
+    }
+    case 0x05:
+        if (avm1CurrentActionIsRoot) {
+            if (actionTick > 0)
+                rootNavigation(double(actionTick), {}, false);
+        } else if (avm1ExecutionTarget) {
+            const auto current = std::max(
+                1., avmNumber(avm1ExecutionTarget->get("currentFrame")));
+            if (current > 1.)
+                childNavigation(avm1ExecutionTarget, current - 1., false);
+        }
+        return true;
+    case 0x06:
+        if (avm1CurrentActionIsRoot &&
+            !isLoadedLevelTarget(currentTarget())) {
+            resumeFromAuthoredStop();
+            if (avm1Root)
+                avm1Root->set("playing", true);
+        } else if (const auto selectedTarget = currentTarget()) {
+            selectedTarget->set("playing", true);
+            if (auto *owner = findTargetSession(selectedTarget);
+                owner && owner != this && owner->avm1Root == selectedTarget) {
+                owner->resumeFromAuthoredStop();
+                owner->paused = false;
+                owner->pauseReason = PauseReason::Runner;
+            }
+        }
+        return true;
+    case 0x07: {
+        // Stop resolves against the running stream's current target clip (RuffleTrace
+        // core/src/avm1/activation.rs:2131-2142), which may be a loaded level rather than stage.
+        auto *stopHost = this;
+        while (stopHost->avm1ParentSession)
+            stopHost = stopHost->avm1ParentSession;
+        auto stopLevel = stopHost->avm1LoadedLevels.end();
+        for (auto stopIt = stopHost->avm1LoadedLevels.begin();
+             stopIt != stopHost->avm1LoadedLevels.end(); ++stopIt)
+            if (stopIt->session.get() == this)
+                stopLevel = stopIt;
+        if (stopLevel != stopHost->avm1LoadedLevels.end()) {
+            if (stopLevel->session->avm1Root)
+                stopLevel->session->avm1Root->set("playing", false);
+            stopLevel->session->paused = true;
+            stopLevel->session->pauseReason = PauseReason::Game;
+            stopLevel->lastNavigationEntryHostSequence =
+                stopHost->simulationFrameSequence;
+        } else if (avm1CurrentActionIsRoot && !avm1LevelNavigatedInBlock) {
+            paused = true;
+            pauseReason = PauseReason::Game;
+            if (avm1Root)
+                avm1Root->set("playing", false);
+            avm1LevelsReenterNext = true;
+        } else if (const auto selectedTarget = currentTarget()) {
+            selectedTarget->set("playing", false);
+            if (auto *owner = findTargetSession(selectedTarget);
+                owner && owner != this && owner->avm1Root == selectedTarget) {
+                owner->paused = true;
+                owner->pauseReason = PauseReason::Game;
+            }
+        }
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
 avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1ActionCallFallbackGroup(
     uint8_t opcode, const QByteArray &payload, std::vector<AvmValue> &constantPool, unsigned callDepth, bool traceAvm1,
     const std::function<AvmValue()> &pop,
