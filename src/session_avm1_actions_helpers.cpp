@@ -573,6 +573,42 @@ Avm1ActionGroupResult executeAvm1AudioTraceRuntimeGroup(
     }
 }
 
+Avm1ActionGroupResult executeAvm1RandomClockRuntimeGroup(
+    const VmInstruction &instruction, std::vector<AvmValue> &stack,
+    const std::function<AvmValue()> &pop,
+    const std::function<uint32_t()> &randomDraw,
+    const std::function<uint32_t()> &readClockMilliseconds) {
+    if (instruction.opcode == VmOpcode::RandomNumberOperation) {
+        const bool executed = avm1vm::executeRandomNumberOperation(
+            instruction, stack, pop, [&](double number) {
+                int32_t maximum = 0;
+                if (std::isfinite(number)) {
+                    if (number >= double(std::numeric_limits<int32_t>::max()))
+                        maximum = std::numeric_limits<int32_t>::max();
+                    else if (number <= double(std::numeric_limits<int32_t>::min()))
+                        maximum = std::numeric_limits<int32_t>::min();
+                    else
+                        maximum = int32_t(std::trunc(number));
+                } else if (number > 0.) {
+                    maximum = std::numeric_limits<int32_t>::max();
+                }
+                if (maximum <= 0)
+                    return 0.;
+                return double(randomDraw() % uint32_t(maximum));
+            });
+        return executed ? Avm1ActionGroupResult::Continue
+                        : Avm1ActionGroupResult::Fail;
+    }
+    if (instruction.opcode == VmOpcode::ReadClock) {
+        const bool executed = executeVmReadClock(instruction, stack, [&] {
+            return AvmValue(double(uint32_t(readClockMilliseconds())));
+        });
+        return executed ? Avm1ActionGroupResult::Continue
+                        : Avm1ActionGroupResult::Fail;
+    }
+    return Avm1ActionGroupResult::Unhandled;
+}
+
 } // namespace nsr::avm1_action_helpers
 
 namespace nsr {

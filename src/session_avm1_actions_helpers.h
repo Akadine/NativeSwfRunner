@@ -78,4 +78,10 @@ Avm1ActionGroupResult executeAvm1AudioTraceRuntimeGroup(
     const std::function<AvmValue()> &pop,
     std::vector<SoundEvent> &timelineSoundEvents);
 
+Avm1ActionGroupResult executeAvm1RandomClockRuntimeGroup(
+    const VmInstruction &instruction, std::vector<AvmValue> &stack,
+    const std::function<AvmValue()> &pop,
+    const std::function<uint32_t()> &randomDraw,
+    const std::function<uint32_t()> &readClockMilliseconds);
+
 } // namespace nsr::avm1_action_helpers

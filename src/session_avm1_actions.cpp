@@ -1398,34 +1398,15 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                                 instruction, pop, timelineSoundEvents);
                         return result == avm1_action_helpers::Avm1ActionGroupResult::Continue;
                     }
-                    case VmOpcode::RandomNumberOperation: {
-                        return avm1vm::executeRandomNumberOperation(
-                            instruction, stack, pop,
-                            [this](double number) {
-                                int32_t maximum = 0;
-                                if (std::isfinite(number)) {
-                                    if (number >=
-                                        double(std::numeric_limits<int32_t>::max()))
-                                        maximum = std::numeric_limits<int32_t>::max();
-                                    else if (number <=
-                                             double(std::numeric_limits<int32_t>::min()))
-                                        maximum = std::numeric_limits<int32_t>::min();
-                                    else
-                                        maximum = int32_t(std::trunc(number));
-                                } else if (number > 0.) {
-                                    maximum = std::numeric_limits<int32_t>::max();
-                                }
-                                if (maximum <= 0)
-                                    return 0.;
-                                return double(avm1RandomDraw() % uint32_t(maximum));
-                            });
+                    case VmOpcode::RandomNumberOperation:
+                    case VmOpcode::ReadClock: {
+                        const auto result =
+                            avm1_action_helpers::executeAvm1RandomClockRuntimeGroup(
+                                instruction, stack, pop,
+                                [this] { return avm1RandomDraw(); },
+                                [this] { return avm1ReadClockMilliseconds(); });
+                        return result == avm1_action_helpers::Avm1ActionGroupResult::Continue;
                     }
-                    case VmOpcode::ReadClock:
-                        return executeVmReadClock(
-                            instruction, stack, [this] {
-                                return AvmValue(double(uint32_t(
-                                    avm1ReadClockMilliseconds())));
-                            });
                     case VmOpcode::WaitForFrame:
                     case VmOpcode::WaitForFrame2:
                         if (instruction.source != VmSource::Avm1)
