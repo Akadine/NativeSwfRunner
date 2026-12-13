@@ -1,4 +1,20 @@
 NEXT STEP (actionable)
+  Gate on the level clip's OWN AVM1 `playing` at its exec-list pass, not on host visit or host credit. Codex (codexloop
+  round 3, debug-tmp/levelwalk-report.out.round3.out with file:line citations) confirmed from RuffleTrace: `ActionGotoFrame`
+  calls `goto_frame` with `StopOrPlay::Stop` and that applied goto calls `stop()`, clearing PLAYING (`core/src/avm1/
+  activation.rs:1480` -> `core/src/display_object/movie_clip.rs:966` and `:1717`); `ActionPlay` re-arms it (`core/src/avm1/
+  activation.rs:1873` -> `movie_clip.rs:3484`); list membership is unchanged by stop/goto (removal is only for `avm1_removed`,
+  `core/src/avm1/runtime.rs:513`); and `avm1_frame_entries` increments ONLY at `movie_clip.rs:491` inside `if self.playing()`,
+  while goto-driven tags run through `run_goto` OUTSIDE that increment. So rabbitkiller's `avm1.clip._level2.frameEntries` 8
+  against NSR's 90 is 'few ordinary playing passes, many goto-driven tag runs'. NSR must therefore (a) clear the level clip's
+  `playing` on a GotoFrame with no Play, and (b) charge an entry only when the stamp `avm1ClipPlayingAtExecPass` (src/session_
+  playhead.cpp:724-733) is true at the walk (src/session_playhead.cpp:930-970), never on `navigatedThisVisit` alone.
+  Do it at the level-navigation handler in src/session_avm1_actions.cpp (the `0x81`/`0x06` pair path), then re-measure: 0 `
+  error:` build, `2177 assertions passed . 0:04` runtime-tests, sweep 12 reds identical to debug-tmp/reds-freshdebug.txt,
+  and the unchanged debug-tmp/rkshotdiag.probe duel must move `first_div` past 48 with `nsr.l2e` toward 8 and `nsr.l2c` toward
+  15; revert and append to the RULED OUT section below if not.
+
+RULED OUT ATTEMPTS (do not retry)
   RULED OUT (this turn, all reverted with `git restore src/session_playhead.cpp src/session.h src/session_avm1_actions.cpp`, verified by `grep -c avm1FrameBlockRunThisVisit` printing 0 in each and `git status --short src/` clean): the level-run interleave family that tried to make the level frame block re-emit per host visit.
   (a) Running the level block AHEAD of the host's frame tags, gated on the visit NOT being credited (`creditNow > 0 -> continue`, the same formula the credit walk uses at src/session_playhead.cpp:930): byte-identical NSR totals `raw_nsr=3301 norm_nsr=3022`, `first_div=48`, `nsr.l2e=90` against `8.0`, `nsr.l2c=0` against `15.0` (debug-tmp/duel-rk-runhead.txt) - the guard never let the run fire.
   (b) Same run ahead with the guard removed plus the walk's `credit == 0` re-fold switched to `refreshBoundTimeline(tick, false)`: `raw_nsr 3301 -> 3351`, `norm_nsr 3022 -> 3062`, `first_div` moved the WRONG way 48 -> 23 (debug-tmp/duel-rk-runhead2.txt), because the reference runs the level group only on its ~8 nav visits (`avm1.clip._level2.frameEntries` 8 across ~110 host visits), not every visit.
