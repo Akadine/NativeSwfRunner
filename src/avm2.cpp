@@ -24,6 +24,17 @@
 
 namespace nsr {
 
+static SoundEvent makeSoundEvent(const QString &action, uint16_t assetId,
+                                 double position, double volume, double pan) {
+    SoundEvent event;
+    event.action = action;
+    event.assetId = assetId;
+    event.position = position;
+    event.volume = volume;
+    event.pan = pan;
+    return event;
+}
+
 // Native compatibility methods are exposed through the numeric AvmFunction
 // ABI, while AVM2 call sites may carry objects and callbacks. Keep the full
 // argument vector available during the call so those methods can preserve
@@ -2342,9 +2353,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                                transform->set("pan", v[1]);
                                                channel->set("leftPeak", std::max(0., v[0] * (1. - std::max(0., v[1]))));
                                                channel->set("rightPeak", std::max(0., v[0] * (1. + std::min(0., v[1]))));
-                                               soundEvents.push_back({QStringLiteral("transform"),
-                                                                      uint16_t(std::max(0., avmNumber(sound->get("assetId")))),
-                                                                      avmNumber(channel->get("position")), v[0], v[1]});
+                                               soundEvents.push_back(makeSoundEvent(
+                                                   QStringLiteral("transform"),
+                                                   uint16_t(std::max(0., avmNumber(sound->get("assetId")))),
+                                                   avmNumber(channel->get("position")), v[0], v[1]));
                                            }
                                            return 0.;
                                        }));
@@ -2352,9 +2364,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                            "stop",
                                            AvmFunction([this, sound, channel](const std::vector<double> &) {
                                                channel->set("stopped", true);
-                                               soundEvents.push_back({QStringLiteral("stop"),
-                                                                      uint16_t(std::max(0., avmNumber(sound->get("assetId")))),
-                                                                      avmNumber(channel->get("position")), 0., 0.});
+                                               soundEvents.push_back(makeSoundEvent(
+                                                   QStringLiteral("stop"),
+                                                   uint16_t(std::max(0., avmNumber(sound->get("assetId")))),
+                                                   avmNumber(channel->get("position")), 0., 0.));
                                                return 0.;
                                            }));
                                        eventTargets.push_back(channel);
@@ -2362,16 +2375,18 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                                                     isPlayableSoundFormat(avmString(sound->get("format"))));
                                        sound->set("channel", channel);
                                        if (avmTruthy(channel->get("assetLoaded")))
-                                           soundEvents.push_back({QStringLiteral("start"), assetId, 0., 1., 0.});
+                                           soundEvents.push_back(makeSoundEvent(
+                                               QStringLiteral("start"), assetId, 0., 1., 0.));
                                        const auto loops = values.size() > 1
                                                               ? std::max(0, int(values[1]))
                                                               : 0;
                                        timers.schedule(.05 * (loops + 1), false, [this, sound, channel] {
                                            if (!avmTruthy(channel->get("stopped"))) {
                                                channel->set("position", avmNumber(sound->get("length")));
-                                               soundEvents.push_back({QStringLiteral("stop"),
-                                                                      uint16_t(std::max(0., avmNumber(sound->get("assetId")))),
-                                                                      avmNumber(channel->get("position")), 0., 0.});
+                                               soundEvents.push_back(makeSoundEvent(
+                                                   QStringLiteral("stop"),
+                                                   uint16_t(std::max(0., avmNumber(sound->get("assetId")))),
+                                                   avmNumber(channel->get("position")), 0., 0.));
                                                channel->dispatchEvent("soundComplete");
                                                sound->dispatchEvent("soundComplete");
                                            }
@@ -2383,9 +2398,10 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
                                               if (const auto object = std::get_if<AvmObjectPtr>(&channel);
                                                   object && *object)
                                                   (*object)->set("stopped", true);
-                                              soundEvents.push_back({QStringLiteral("stop"),
-                                                                     uint16_t(std::max(0., avmNumber(sound->get("assetId")))),
-                                                                     0., 0., 0.});
+                                              soundEvents.push_back(makeSoundEvent(
+                                                  QStringLiteral("stop"),
+                                                  uint16_t(std::max(0., avmNumber(sound->get("assetId")))),
+                                                  0., 0., 0.));
                                               return 0.;
                                           }));
                                sound->set("close", AvmFunction([](const std::vector<double> &) {
@@ -7192,8 +7208,8 @@ bool Avm2Interpreter::executeNestedFrameScripts(size_t index, uint64_t frame) co
                             case VmOpcode::AudioOperation:
                                 if (instruction.sourceOpcode != 0x09)
                                     return false;
-                                soundEvents.push_back(
-                                    {QStringLiteral("stopAll"), 0, 0., 1., 0.});
+                                soundEvents.push_back(makeSoundEvent(
+                                    QStringLiteral("stopAll"), 0, 0., 1., 0.));
                                 return true;
                             case VmOpcode::RandomNumberOperation:
                                 throw std::runtime_error(
@@ -7547,7 +7563,7 @@ QJsonObject Avm2Interpreter::nestedMovieProvenance(size_t index) const {
                        {"sourceHash", QString::fromLatin1(movie->hash.toHex())},
                        {"assetRoot", assetRoot},
                        {"abcCount", int(movie->abc.size())},
-                       {"runtimeCount", int(nestedRuntimes.size() > index
+                       {"runtimeCount", int(size_t(nestedRuntimes.size()) > index
                                                  ? nestedRuntimes[int(index)].size()
                                                  : 0)}};
 }

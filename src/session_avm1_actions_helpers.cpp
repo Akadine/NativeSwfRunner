@@ -651,8 +651,11 @@ Avm1ActionGroupResult executeAvm1AudioTraceRuntimeGroup(
     case VmOpcode::AudioOperation:
         if (instruction.sourceOpcode != 0x09)
             return Avm1ActionGroupResult::Unhandled;
-        timelineSoundEvents.push_back(
-            {QStringLiteral("stopAll"), 0, 0., 1., 0.});
+        {
+            SoundEvent event;
+            event.action = QStringLiteral("stopAll");
+            timelineSoundEvents.push_back(std::move(event));
+        }
         return Avm1ActionGroupResult::Continue;
     case VmOpcode::TraceOperation:
         Logger::global().scoped("avm1.trace").info(
@@ -1087,8 +1090,11 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1HostFallbackGroup
         return payload.isEmpty() ? Avm1ActionGroupResult::Continue
                                  : Avm1ActionGroupResult::Fail;
     case 0x09: // stopSounds
-        timelineSoundEvents.push_back(
-            {QStringLiteral("stopAll"), 0, 0., 1., 0.});
+        {
+            SoundEvent event;
+            event.action = QStringLiteral("stopAll");
+            timelineSoundEvents.push_back(std::move(event));
+        }
         return Avm1ActionGroupResult::Continue;
     case 0x89: // strictMode: the bounded runtime does not apply its flag
         if (payload.size() != 1 ||
@@ -1175,7 +1181,7 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1WaitForFrameFallb
             avm1WaitHeaderFrames = headerFrames;
             avm1WaitSkipped = referenceSatisfied ? 0 : uint16_t(uint8_t(payload[2]));
         }
-        if (want + 1 > loadedFrames) {
+        if (size_t(want) + 1 > loadedFrames) {
             // Frame not loaded yet: skip the action records this wait covers, then continue.
             const auto skip = payload.size() > 1 ? uint16_t(uint8_t(payload[1])) : uint16_t(0);
             for (uint16_t item = 0; item < skip; ++item) {
