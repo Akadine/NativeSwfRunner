@@ -215,3 +215,12 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 - Runtime tests: 2,173 assertions passed.
 - Fixture sweep: 13 expected NSR failures; Ruffle had no failures.
 - `tests/emit_assertions.py`: completed.
+
+## Latest verified loop
+
+- Commit: `0cf276f`.
+- Group: AVM1 root timeline navigation and deferred root frame entry scheduling.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`).
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: 13 expected NSR failures; Ruffle had no failures.
+- `tests/emit_assertions.py`: completed.
