@@ -282,6 +282,12 @@ class Session {
     Session *findLoadedAvm1LevelSession(int levelId);
     Session *findAvm1TargetSession(const AvmObjectPtr &object);
     AvmObjectPtr currentAvm1Target();
+    QPair<AvmObjectPtr, QString> resolveAvm1PathVariable(const QString &name);
+    QPair<Session *, QString> resolveAvm1RootVariable(const QString &name);
+    void storeAvm1Variable(const QString &name, const AvmValue &value);
+    AvmValue readAvm1Variable(const QString &name);
+    void setAvm1ActionTarget(const AvmValue &target,
+                            const AvmObjectPtr &baseExecutionTarget);
     bool navigateAvm1Root(
         const AvmValue &frameValue, const std::vector<AvmValue> &arguments,
         bool play);

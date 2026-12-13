@@ -289,165 +289,20 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         return navigateAvm1Child(target, frameValue, play,
                                  avm1BaseExecutionTarget);
     };
-    // Declared here so legacy slash/colon variable paths can resolve a target
-    // with the same MovieClip path rules as ActionSetTarget below.
-    std::function<AvmObjectPtr(const AvmValue &, const AvmObjectPtr &)> resolveAvm1Target;
-    const auto legacyPathVariable = [this, &resolveAvm1Target](const QString &name)
-        -> QPair<AvmObjectPtr, QString> {
-        // Adobe SWF v19 uses ':' as the target-path/variable separator wherever
-        // ActionGetVariable exists. The target side is an ordinary relative path,
-        // so `/clip:var`, `clip:var` and `../clip:var` address a movie clip without
-        // a leading slash. Keep '.' out of this legacy path: existing fixtures use
-        // dotted names as ordinary globals, and changing that is a separate audit.
-        const auto separator = name.lastIndexOf(QLatin1Char(':'));
-        if (separator <= 0 || separator + 1 >= name.size())
-            return {};
-        const auto targetPath = name.left(separator);
-        const auto context = avm1ExecutionTarget ? avm1ExecutionTarget : avm1Root;
-        const auto target = resolveAvm1Target(targetPath, context);
-        return target ? qMakePair(target, name.mid(separator + 1))
-                      : QPair<AvmObjectPtr, QString>{};
-    };
-    const auto legacyRootVariable = [this](const QString &name)
-        -> QPair<Session *, QString> {
-        if (name.startsWith(QStringLiteral("/:")))
-            return {this, name.mid(2)};
-        static const QString levelZeroPrefix = QStringLiteral("_level0/:");
-        if (name.startsWith(levelZeroPrefix, Qt::CaseInsensitive))
-            return {avm1ParentSession ? avm1ParentSession : this,
-                    name.mid(levelZeroPrefix.size())};
-        return {nullptr, {}};
-    };
-    const auto storeAvm1Variable = [this, &legacyRootVariable,
-                                    &legacyPathVariable](const QString &name,
-                                                         const AvmValue &value) {
-        const auto [rootSession, rootProperty] = legacyRootVariable(name);
-        if (rootSession && rootSession->avm1Root) {
-            rootSession->avm1Root->set(rootProperty, value);
-            rootSession->avm1Globals.insert(rootProperty, value);
-            return;
-        }
-        const auto [pathTarget, pathProperty] = legacyPathVariable(name);
-        if (pathTarget) {
-            pathTarget->set(pathProperty, value);
-            return;
-        }
-        for (auto it = avm1WithScopes.rbegin(); it != avm1WithScopes.rend(); ++it) {
-            if (*it && (*it)->contains(name)) {
-                (*it)->set(name, value);
-                return;
-            }
-        }
-        for (auto it = avm1LocalScopes.rbegin(); it != avm1LocalScopes.rend(); ++it) {
-            if (it->contains(name)) {
-                it->insert(name, value);
-                return;
-            }
-        }
-        if (name.startsWith(QStringLiteral("_root.")) && avm1Root) {
-            const auto property = name.mid(6);
-            avm1Root->set(property, value);
-            avm1Globals.insert(property, value);
-        } else if (avm1ExecutionTarget && avm1ExecutionTarget != avm1Root) {
-            avm1ExecutionTarget->set(name, value);
-        } else {
-            avm1Globals.insert(name, value);
-            if (avm1Root)
-                avm1Root->set(name, value);
-        }
-    };
-    const auto readAvm1Variable = [this, &legacyRootVariable,
-                                  &legacyPathVariable](const QString &name)
-        -> AvmValue {
-        const auto [rootSession, rootProperty] = legacyRootVariable(name);
-        if (rootSession && rootSession->avm1Root)
-            return rootSession->avm1Root->get(rootProperty);
-        const auto [pathTarget, pathProperty] = legacyPathVariable(name);
-        if (pathTarget)
-            return pathTarget->get(pathProperty);
-        for (auto it = avm1WithScopes.rbegin(); it != avm1WithScopes.rend(); ++it) {
-            if (*it && (*it)->contains(name))
-                return (*it)->get(name);
-        }
-        for (auto it = avm1LocalScopes.rbegin(); it != avm1LocalScopes.rend(); ++it) {
-            if (it->contains(name))
-                return it->value(name);
-        }
-        if (name == QStringLiteral("_root"))
-            return avm1Root ? AvmValue(avm1Root) : AvmValue(std::monostate{});
-        if (name == QStringLiteral("this"))
-            return avm1ExecutionTarget ? AvmValue(avm1ExecutionTarget)
-                                       : (avm1Root ? AvmValue(avm1Root)
-                                                   : AvmValue(std::monostate{}));
-        if (name.startsWith(QStringLiteral("_root.")) && avm1Root) {
-            const auto property = name.mid(6);
-            auto value = AvmValue(avm1Root);
-            for (const auto &part : property.split('.', Qt::SkipEmptyParts)) {
-                const auto object = std::get_if<AvmObjectPtr>(&value);
-                if (!object || !*object)
-                    return std::monostate{};
-                value = (*object)->get(part);
-            }
-            return value;
-        }
-        if (avm1ExecutionTarget && avm1ExecutionTarget->contains(name))
-            return avm1ExecutionTarget->get(name);
-        return avm1Globals.value(name, AvmValue(std::monostate{}));
-    };
-    resolveAvm1Target = [this](const AvmValue &target,
-                               const AvmObjectPtr &contextTarget) {
+    const auto resolveAvm1Target = [this](const AvmValue &target,
+                                          const AvmObjectPtr &contextTarget) {
         return resolveAvm1TargetObject(target, contextTarget);
     };
-    const auto setAvm1Target = [this, &resolveAvm1Target,
-                                &avm1BaseExecutionTarget](const AvmValue &target) {
-        if (std::holds_alternative<std::monostate>(target)) {
-            if (movie && movie->swf.version <= 6) {
-                avm1ExecutionTarget = avm1BaseExecutionTarget;
-                avm1TargetPath = avm1ExecutionTarget
-                                     ? avmString(avm1ExecutionTarget->get("__timelineTargetPath"))
-                                     : QString();
-            } else {
-                avm1ExecutionTarget.reset();
-                avm1TargetPath.clear();
-            }
-        } else {
-            const auto path = avmString(target).trimmed();
-            // SetTarget paths in one DoAction are expressed from that action's
-            // original timeline, even while the selected target changes. An
-            // empty target restores the DoAction's timeline as well.
-            const auto resolved = path.isEmpty()
-                                      ? avm1BaseExecutionTarget
-                                      : resolveAvm1Target(target, avm1BaseExecutionTarget);
-            avm1ExecutionTarget = resolved;
-            auto globalPath = path;
-            if (globalPath.startsWith(QLatin1Char('/')))
-                globalPath.remove(0, 1);
-            while (globalPath.endsWith(QLatin1Char('/')))
-                globalPath.chop(1);
-            static const QRegularExpression globalLevel(
-                QStringLiteral("^_level[0-9]+(?:[/.:]|$)"),
-                QRegularExpression::CaseInsensitiveOption);
-            avm1TargetPath = globalLevel.match(globalPath).hasMatch()
-                                 ? globalPath
-                                 : resolved ? avmString(resolved->get("__timelineTargetPath"))
-                                            : path;
-            if (avm1TargetPath.isEmpty() && resolved == avm1Root)
-                avm1TargetPath = QStringLiteral("_root");
-        }
-        avm1CurrentActionIsRoot = avm1ExecutionTarget && avm1ExecutionTarget == avm1Root;
-        if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TARGET_CONTEXT")) {
-            const auto describe = [](const AvmObjectPtr &object) {
-                if (!object)
-                    return std::string("null");
-                return avmString(object->get("__timelineTargetPath")).toStdString() +
-                       "#" + std::to_string(uint16_t(std::clamp(
-                           avmNumber(object->get("characterId")), 0., 65535.)));
-            };
-            Logger::global().scoped("avm1.target").debug(
-                "SetTarget context base=" + describe(avm1BaseExecutionTarget) +
-                " selected=" + describe(avm1ExecutionTarget) +
-                " targetType=" + std::to_string(target.index()));
-        }
+    const auto storeAvm1Variable = [this](const QString &name,
+                                          const AvmValue &value) {
+        this->storeAvm1Variable(name, value);
+    };
+    const auto readAvm1Variable = [this](const QString &name) {
+        return this->readAvm1Variable(name);
+    };
+    const auto setAvm1Target = [this, &avm1BaseExecutionTarget](
+                                   const AvmValue &target) {
+        setAvm1ActionTarget(target, avm1BaseExecutionTarget);
     };
     const auto getAvm1DisplayProperty = [this](const AvmObjectPtr &object,
                                                int index) -> AvmValue {

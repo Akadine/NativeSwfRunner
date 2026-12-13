@@ -788,6 +788,153 @@ AvmObjectPtr Session::currentAvm1Target() {
     return avm1ExecutionTarget;
 }
 
+QPair<AvmObjectPtr, QString> Session::resolveAvm1PathVariable(
+    const QString &name) {
+    // Adobe SWF v19 uses ':' as the target-path/variable separator wherever
+    // ActionGetVariable exists. Dotted names remain ordinary globals.
+    const auto separator = name.lastIndexOf(QLatin1Char(':'));
+    if (separator <= 0 || separator + 1 >= name.size())
+        return {};
+    const auto targetPath = name.left(separator);
+    const auto context = avm1ExecutionTarget ? avm1ExecutionTarget : avm1Root;
+    const auto target = resolveAvm1TargetObject(targetPath, context);
+    return target ? qMakePair(target, name.mid(separator + 1))
+                  : QPair<AvmObjectPtr, QString>{};
+}
+
+QPair<Session *, QString> Session::resolveAvm1RootVariable(
+    const QString &name) {
+    if (name.startsWith(QStringLiteral("/:")))
+        return {this, name.mid(2)};
+    static const QString levelZeroPrefix = QStringLiteral("_level0/:");
+    if (name.startsWith(levelZeroPrefix, Qt::CaseInsensitive))
+        return {avm1ParentSession ? avm1ParentSession : this,
+                name.mid(levelZeroPrefix.size())};
+    return {nullptr, {}};
+}
+
+void Session::storeAvm1Variable(const QString &name, const AvmValue &value) {
+    const auto [rootSession, rootProperty] = resolveAvm1RootVariable(name);
+    if (rootSession && rootSession->avm1Root) {
+        rootSession->avm1Root->set(rootProperty, value);
+        rootSession->avm1Globals.insert(rootProperty, value);
+        return;
+    }
+    const auto [pathTarget, pathProperty] = resolveAvm1PathVariable(name);
+    if (pathTarget) {
+        pathTarget->set(pathProperty, value);
+        return;
+    }
+    for (auto it = avm1WithScopes.rbegin(); it != avm1WithScopes.rend(); ++it) {
+        if (*it && (*it)->contains(name)) {
+            (*it)->set(name, value);
+            return;
+        }
+    }
+    for (auto it = avm1LocalScopes.rbegin(); it != avm1LocalScopes.rend(); ++it) {
+        if (it->contains(name)) {
+            it->insert(name, value);
+            return;
+        }
+    }
+    if (name.startsWith(QStringLiteral("_root.")) && avm1Root) {
+        const auto property = name.mid(6);
+        avm1Root->set(property, value);
+        avm1Globals.insert(property, value);
+    } else if (avm1ExecutionTarget && avm1ExecutionTarget != avm1Root) {
+        avm1ExecutionTarget->set(name, value);
+    } else {
+        avm1Globals.insert(name, value);
+        if (avm1Root)
+            avm1Root->set(name, value);
+    }
+}
+
+AvmValue Session::readAvm1Variable(const QString &name) {
+    const auto [rootSession, rootProperty] = resolveAvm1RootVariable(name);
+    if (rootSession && rootSession->avm1Root)
+        return rootSession->avm1Root->get(rootProperty);
+    const auto [pathTarget, pathProperty] = resolveAvm1PathVariable(name);
+    if (pathTarget)
+        return pathTarget->get(pathProperty);
+    for (auto it = avm1WithScopes.rbegin(); it != avm1WithScopes.rend(); ++it)
+        if (*it && (*it)->contains(name))
+            return (*it)->get(name);
+    for (auto it = avm1LocalScopes.rbegin(); it != avm1LocalScopes.rend(); ++it)
+        if (it->contains(name))
+            return it->value(name);
+    if (name == QStringLiteral("_root"))
+        return avm1Root ? AvmValue(avm1Root) : AvmValue(std::monostate{});
+    if (name == QStringLiteral("this"))
+        return avm1ExecutionTarget ? AvmValue(avm1ExecutionTarget)
+                                   : (avm1Root ? AvmValue(avm1Root)
+                                               : AvmValue(std::monostate{}));
+    if (name.startsWith(QStringLiteral("_root.")) && avm1Root) {
+        const auto property = name.mid(6);
+        auto value = AvmValue(avm1Root);
+        for (const auto &part : property.split('.', Qt::SkipEmptyParts)) {
+            const auto object = std::get_if<AvmObjectPtr>(&value);
+            if (!object || !*object)
+                return std::monostate{};
+            value = (*object)->get(part);
+        }
+        return value;
+    }
+    if (avm1ExecutionTarget && avm1ExecutionTarget->contains(name))
+        return avm1ExecutionTarget->get(name);
+    return avm1Globals.value(name, AvmValue(std::monostate{}));
+}
+
+void Session::setAvm1ActionTarget(const AvmValue &target,
+                                  const AvmObjectPtr &baseExecutionTarget) {
+    if (std::holds_alternative<std::monostate>(target)) {
+        if (movie && movie->swf.version <= 6) {
+            avm1ExecutionTarget = baseExecutionTarget;
+            avm1TargetPath = avm1ExecutionTarget
+                                 ? avmString(avm1ExecutionTarget->get("__timelineTargetPath"))
+                                 : QString();
+        } else {
+            avm1ExecutionTarget.reset();
+            avm1TargetPath.clear();
+        }
+    } else {
+        const auto path = avmString(target).trimmed();
+        // SetTarget paths in one DoAction use its original timeline as their base.
+        const auto resolved = path.isEmpty()
+                                  ? baseExecutionTarget
+                                  : resolveAvm1TargetObject(target, baseExecutionTarget);
+        avm1ExecutionTarget = resolved;
+        auto globalPath = path;
+        if (globalPath.startsWith(QLatin1Char('/')))
+            globalPath.remove(0, 1);
+        while (globalPath.endsWith(QLatin1Char('/')))
+            globalPath.chop(1);
+        static const QRegularExpression globalLevel(
+            QStringLiteral("^_level[0-9]+(?:[/.:]|$)"),
+            QRegularExpression::CaseInsensitiveOption);
+        avm1TargetPath = globalLevel.match(globalPath).hasMatch()
+                             ? globalPath
+                             : resolved ? avmString(resolved->get("__timelineTargetPath"))
+                                        : path;
+        if (avm1TargetPath.isEmpty() && resolved == avm1Root)
+            avm1TargetPath = QStringLiteral("_root");
+    }
+    avm1CurrentActionIsRoot = avm1ExecutionTarget && avm1ExecutionTarget == avm1Root;
+    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TARGET_CONTEXT")) {
+        const auto describe = [](const AvmObjectPtr &object) {
+            if (!object)
+                return std::string("null");
+            return avmString(object->get("__timelineTargetPath")).toStdString() +
+                   "#" + std::to_string(uint16_t(std::clamp(
+                       avmNumber(object->get("characterId")), 0., 65535.)));
+        };
+        Logger::global().scoped("avm1.target").debug(
+            "SetTarget context base=" + describe(baseExecutionTarget) +
+            " selected=" + describe(avm1ExecutionTarget) +
+            " targetType=" + std::to_string(target.index()));
+    }
+}
+
 avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1HostFallbackGroup(
     const ActionRecord &record, const QByteArray &payload,
     const std::function<AvmValue()> &pop,
