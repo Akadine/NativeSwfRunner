@@ -731,6 +731,150 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1WaitForFrameFallb
     }
 }
 
+bool Session::executeAvm1DisplayPropertyRuntimeGroup(
+    const VmInstruction &instruction, std::vector<AvmValue> &stack,
+    const std::function<AvmValue()> &pop, uint32_t currentOffset,
+    const std::function<AvmObjectPtr(const AvmValue &, const AvmObjectPtr &)> &resolveTarget,
+    const std::function<AvmValue(const AvmObjectPtr &, int)> &getProperty) {
+    if (instruction.source != VmSource::Avm1)
+        return false;
+    return executeVmDisplayPropertyOperation(
+        instruction, stack, pop,
+        [&](AvmValue target, AvmValue indexValue) {
+            const auto propertyIndex = avmNumber(indexValue);
+            const auto object = resolveTarget(
+                target, avm1ExecutionTarget);
+            if (!std::isfinite(propertyIndex) ||
+                propertyIndex < 0. || propertyIndex >= 22.)
+                return AvmValue(std::monostate{});
+            const auto index = int(std::trunc(propertyIndex));
+            const auto value = getProperty(object, index);
+            const auto targetName = avmString(target);
+            if (qEnvironmentVariableIsSet(
+                    "NSR_TRACE_AVM1_LEVEL_PROPERTIES") &&
+                avm1CurrentActionIsRoot) {
+                Logger::global().scoped("avm1.level.property").debug(
+                    "offset=" + std::to_string(currentOffset) +
+                    " target=" + targetName.toStdString() +
+                    " index=" + std::to_string(index) +
+                    " resolved=" +
+                    (object ? avmString(object->get("__timelineTargetPath"))
+                                  .toStdString()
+                            : std::string("undefined")) +
+                    " value=" + avmString(value).toStdString());
+            }
+            return value;
+        },
+        [&](AvmValue target, AvmValue indexValue,
+            AvmValue value) {
+            const auto propertyIndex = avmNumber(indexValue);
+            const auto object = resolveTarget(
+                target, avm1ExecutionTarget);
+            if (!object || !std::isfinite(propertyIndex) ||
+                propertyIndex < 0. || propertyIndex >= 22.) {
+                Logger::global().scoped("avm1.display").debug(
+                    "ignored SetProperty target=" +
+                    avmString(target).toStdString() + " index=" +
+                    avmString(indexValue).toStdString() + " resolved=" +
+                    (object ? avmString(object->get("__timelineTargetPath"))
+                                  .toStdString()
+                            : std::string("undefined")));
+                return;
+            }
+            const auto index = int(std::trunc(propertyIndex));
+            QString transform;
+            switch (index) {
+            case 0:
+                object->set(QStringLiteral("x"), avmNumber(value));
+                transform = QStringLiteral("x");
+                break;
+            case 1:
+                object->set(QStringLiteral("y"), avmNumber(value));
+                transform = QStringLiteral("y");
+                break;
+            case 2:
+                object->set(QStringLiteral("scaleX"),
+                            avmNumber(value) / 100.);
+                transform = QStringLiteral("scaleX");
+                break;
+            case 3:
+                object->set(QStringLiteral("scaleY"),
+                            avmNumber(value) / 100.);
+                transform = QStringLiteral("scaleY");
+                break;
+            case 6:
+                object->set(QStringLiteral("alpha"),
+                            avmNumber(value) / 100.);
+                break;
+            case 7:
+                // A display-property boolean is coerced with the
+                // reference's AVM1 `set_visible`: the value becomes
+                // a NUMBER, and Undefined/Null/NaN leave the flag
+                // untouched, so SnakeMania's `body._visible = "0"`
+                // hides the clip while `"false"` would not.
+                if (const auto visible = avm1VisibleFlag(value))
+                    object->set(QStringLiteral("visible"), *visible);
+                break;
+            case 8:
+                object->set(QStringLiteral("width"), avmNumber(value));
+                break;
+            case 9:
+                object->set(QStringLiteral("height"), avmNumber(value));
+                break;
+            case 10:
+                object->set(QStringLiteral("rotation"),
+                            avmNumber(value));
+                transform = QStringLiteral("rotation");
+                break;
+            case 13:
+                object->set(QStringLiteral("name"), avmString(value));
+                break;
+            case 16:
+                object->set(QStringLiteral("highQuality"),
+                            avmTruthy(value));
+                break;
+            case 17:
+                object->set(QStringLiteral("focusRect"), value);
+                break;
+            case 18:
+                object->set(QStringLiteral("soundBufferTime"),
+                            avmNumber(value));
+                break;
+            case 19:
+                object->set(QStringLiteral("quality"),
+                            avmString(value));
+                break;
+            default:
+                Logger::global().scoped("avm1.display").debug(
+                    "ignored read-only or unsupported SetProperty index " +
+                    std::to_string(index));
+                break;
+            }
+            // The reference's setters mutate the instance's one
+            // authoritative matrix, so the placement cache the bounds
+            // chain walks has to follow the write.
+            if (!transform.isEmpty())
+                syncDisplayMatrixCache(object, transform);
+            if (qEnvironmentVariableIsSet(
+                    "NSR_TRACE_AVM1_DISPLAY")) {
+                const auto path = avmString(
+                    object->get("__timelineTargetPath"));
+                Logger::global().scoped("avm1.display").debug(
+                    "SetProperty target=" + path.toStdString() +
+                    " instance=" +
+                    avmString(object->get("__timelineInstanceKey"))
+                        .toStdString() +
+                    " index=" + std::to_string(index) +
+                    " value=" + avmString(value).toStdString() +
+                    " x=" + avmString(object->get("x")).toStdString() +
+                    " y=" + avmString(object->get("y")).toStdString() +
+                    " scaleX=" + avmString(object->get("scaleX")).toStdString() +
+                    " scaleY=" + avmString(object->get("scaleY")).toStdString());
+            }
+        });
+
+}
+
 bool Session::executeAvm1OfflineRequestRuntimeGroup(
     const VmInstruction &instruction, const QByteArray &payload,
     const std::function<AvmValue()> &pop) {
