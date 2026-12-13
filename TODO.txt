@@ -1,4 +1,22 @@
 NEXT STEP (actionable)
+  RULED OUT (REGRESSED on the render, reverted with `git restore src/session_playhead.cpp`, never committed): suspending all loaded-level work for an advance
+  where the host never reached its own execution-list pass (`uint64_t hostPlayingVisits = 0;` incremented inside `if (rootPlaying != 0.)` at :745, then
+  `if (avm1LevelsReenterNext && hostPlayingVisits > 0)` on the re-entry queue at :837 and `if (hostPlayingVisits == 0 && paused && pauseReason == PauseReason::Game)
+  continue;` in the credit walk at :869). It moved the counter the right way (`nsr.l2e` 90 -> 5 against the reference's 4 at `levels-ready` and 8 at `after-start`)
+  but left `first_div=48` and broke the picture: `[framecmp g1]` rose 44,326/10.4% -> 114,262/26.7% of 428,000 px and `nsr.l2c` answered 8 against the
+  reference's 0 at `levels-ready`, i.e. the parked levels stopped drawing their mask rows (debug-tmp/duel-rk-suspendwalk.txt). The fixture sweep stayed at
+  13 reds and runtime-tests at 2173 (debug-tmp/sweep-suspendwalk.txt), so only the duel sees this break. Under-crediting is the wrong direction: the reference
+  credits `+4` on the level across the 3 host entries the click re-armed, so a level can out-run its host's entry delta.
+  CODEX READ (debug-tmp/codex-levelslot.out, LEVEL SLOT RESEARCH COMPLETE): a level slot is BOTH a stage child and an entry in the global clip_exec_list
+  (`activation.rs:2964-2993 get_or_create_level`, `movie_clip.rs:2786-2792 post_instantiation` -> `add_to_exec_list`), the increment is guarded ONLY by the
+  LEVEL clip's own `playing` at ITS turn (`movie_clip.rs:460-480`), the host clip's flag never participates, and an unsatisfied `WaitForFrame` does NOT clear
+  `playing` (`activation.rs:2376-2398`). So the level's `playing` has to go false through its OWN Stop inside its own frame block, which is the block NSR never
+  runs because it keeps re-entering the host's nav pair - that is `first_div=48`.
+  NEXT RUNG (keyed on that read): stop the queued Level re-entry from re-arming the level clip. NSR charges all 90 entries there, at src/session_avm1_actions.cpp:77-82
+  (`loaded->session->avm1ForcedFrameEntry = true` before `loaded->session->runFrameScript(0)`) plus the `navigatedThisVisit` re-arm `it->levelObject->set("playing", true)`
+  at src/session_playhead.cpp:914-916. Gate both on the level's OWN stamped predicate `levelIt->session->avm1ClipPlayingAtExecPass` (stamped at :732) and re-stamp it on
+  the Game-paused visits too, which the stamp loop currently skips because the stopped-root path ends in `continue` at :684. Measure with the unchanged rkshotdiag.probe
+  steps and expect `nsr.l2e` 90 -> 8, `nsr.l2g` 1 -> 0, `nsr.l2c` 0 -> 15, `first_div` past 48 and `[framecmp g1]` at or under 44,326/10.4% before committing.
   RULED OUT (REGRESSED, reverted with `git restore src/session_playhead.cpp`, never committed): capping a loaded level so its own `avm1FrameEntries` can never
   exceed the HOST session's, i.e. `if (it->session->avm1FrameEntries + credit > avm1FrameEntries) credit = ...` added after the navigation adjustment in the credit
   walk (src/session_playhead.cpp:923-935). Suite 13 -> 17 failures with FOUR new reds and nothing fixed (debug-tmp/sweep-entryclamp.txt, new reds in
