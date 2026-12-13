@@ -11,6 +11,12 @@ enum class Avm1ActionGroupResult {
     Fail,
 };
 
+Avm1ActionGroupResult executeAvm1MemberActionGroup(
+    uint8_t opcode, std::vector<AvmValue> &stack,
+    const std::function<AvmValue()> &pop,
+    const std::function<AvmValue(const AvmObjectPtr &, const QString &)> &getMember,
+    const std::function<void(const AvmObjectPtr &, const QString &, const AvmValue &)> &setMember);
+
 Avm1ActionGroupResult executeAvm1VariableActionGroup(
     uint8_t opcode, std::vector<AvmValue> &stack,
     const std::function<AvmValue()> &pop,

@@ -219,6 +219,34 @@ Avm1ActionGroupResult executeAvm1StackValueActionGroup(
 }
 
 
+Avm1ActionGroupResult executeAvm1MemberActionGroup(
+    uint8_t opcode, std::vector<AvmValue> &stack,
+    const std::function<AvmValue()> &pop,
+    const std::function<AvmValue(const AvmObjectPtr &, const QString &)> &getMember,
+    const std::function<void(const AvmObjectPtr &, const QString &, const AvmValue &)> &setMember) {
+    switch (opcode) {
+    case 0x4e: { // getMember
+        const auto name = avmString(pop());
+        const auto object = pop();
+        if (const auto instance = std::get_if<AvmObjectPtr>(&object); instance && *instance)
+            stack.push_back(getMember(*instance, name));
+        else
+            stack.push_back(std::monostate{});
+        return Avm1ActionGroupResult::Continue;
+    }
+    case 0x4f: { // setMember
+        const auto value = pop();
+        const auto name = avmString(pop());
+        const auto object = pop();
+        if (const auto instance = std::get_if<AvmObjectPtr>(&object); instance && *instance)
+            setMember(*instance, name, value);
+        return Avm1ActionGroupResult::Continue;
+    }
+    default:
+        return Avm1ActionGroupResult::Unhandled;
+    }
+}
+
 Avm1ActionGroupResult executeAvm1VariableActionGroup(
     uint8_t opcode, std::vector<AvmValue> &stack,
     const std::function<AvmValue()> &pop,

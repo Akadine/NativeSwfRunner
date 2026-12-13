@@ -72,7 +72,7 @@ sweeps after every group change before committing the next one.
 ## Next action
 
 Inventory the cases in the nested VM-instruction dispatcher and the source-opcode fallback switch.
-The stack/value fallback group is extracted. `a54fc20` adds scalar operations and push handling;
-the next helper translation unit move is in progress. After that, inventory the remaining VM and
-source-opcode cases, extract one neighboring group without changing dispatch behavior, then run all
-three per-change gates before committing.
+Extracted groups include stack/value operations, register and constant-pool storage, variable reads
+and writes, and object member access. Commits `a54fc20`, `7d9677e`, `3ffe14e`, and `2601e27` record
+these steps. Continue inventorying the remaining VM and source-opcode cases, extracting one cohesive
+group at a time while preserving dispatcher order and running all per-change gates.

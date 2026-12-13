@@ -2094,6 +2094,21 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         }
         if (variableResult == avm1_action_helpers::Avm1ActionGroupResult::Fail)
             return false;
+        const auto memberResult = avm1_action_helpers::executeAvm1MemberActionGroup(
+            opcode, stack, pop,
+            [&getAvm1Member](const AvmObjectPtr &object, const QString &name) {
+                return getAvm1Member(object, name);
+            },
+            [&setAvm1Member](const AvmObjectPtr &object, const QString &name,
+                             const AvmValue &value) {
+                setAvm1Member(object, name, value);
+            });
+        if (memberResult == avm1_action_helpers::Avm1ActionGroupResult::Continue) {
+            ++index;
+            continue;
+        }
+        if (memberResult == avm1_action_helpers::Avm1ActionGroupResult::Fail)
+            return false;
         switch (opcode) {
         case 0x01: // reserved/no-op action emitted by some button records
             break;
@@ -2367,23 +2382,6 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                 removed = true;
             }
             stack.emplace_back(removed);
-            break;
-        }
-        case 0x4e: { // getMember
-            const auto name = avmString(pop());
-            const auto object = pop();
-            if (const auto instance = std::get_if<AvmObjectPtr>(&object); instance && *instance)
-                stack.push_back(getAvm1Member(*instance, name));
-            else
-                stack.push_back(std::monostate{});
-            break;
-        }
-        case 0x4f: { // setMember
-            const auto value = pop();
-            const auto name = avmString(pop());
-            const auto object = pop();
-            if (const auto instance = std::get_if<AvmObjectPtr>(&object); instance && *instance)
-                setAvm1Member(*instance, name, value);
             break;
         }
         case 0x94: { // with: execute its separately length-delimited action body
