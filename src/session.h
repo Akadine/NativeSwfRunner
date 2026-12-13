@@ -289,6 +289,11 @@ class Session {
     void setAvm1ActionTarget(const AvmValue &target,
                             const AvmObjectPtr &baseExecutionTarget);
     AvmValue getAvm1DisplayProperty(const AvmObjectPtr &object, int index);
+    void setAvm1DisplayProperty(const AvmValue &target,
+                                const AvmValue &indexValue,
+                                const AvmValue &value,
+                                const AvmObjectPtr &object,
+                                double propertyIndex);
     AvmValue getAvm1Member(const AvmObjectPtr &object, const QString &name);
     void setAvm1Member(const AvmObjectPtr &object, const QString &name,
                        const AvmValue &value);
