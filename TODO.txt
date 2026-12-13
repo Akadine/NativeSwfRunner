@@ -3547,4 +3547,19 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   7, 27.0%, debug-tmp/duel-rk-rk.txt); gates unchanged: 0 ` error:`, `2177 assertions passed`, red set equal to de
   bug-tmp/reds-selfnavrevert3.txt with `host-extra-stop-after-nav-demo` `_level3.frameEntries` 3 expected 4 still
   red, and expect `l2f` 1 at probe 5 plus `l2c` 15 and a framecmp percentage BELOW 10.4 before anything else.
+  RULED OUT (the re-ask family as a whole, REVERTED): the display-list variant with `refreshBoundTimeline(tick, true, {}, true)`
+  and the pin consumed once behaves IDENTICALLY to the false variant - `l2e` 4, `l2f` 5, `l2c` 0, `raw_nsr=2948 first_div=48`,
+  `framecmp changed=115495 changed_pct=27.0`, and the same two new reds `level-empty-first-frame-demo.swf [nsr] _level3.frameE
+  ntries got 20 expected 23` and `got 40 expected 47` (debug-tmp/build-reaskchildren.txt, debug-tmp/sweep-reaskchildren.txt,
+  debug-tmp/reds-reaskchildren.txt, debug-tmp/duel-rk-ch.txt). Two closing facts: the re-ask still fires on EVERY visit (the
+  level's pinned frame-1 block ends with its own `GotoFrame 0`+`Play`, so the stamp is re-set before the walk sees a clear fl
+  ag), and neither advanceChildren value attaches the level's placed children at the re-ask (`_level2.childCount` stays 0).
+  RE-FRAMED NEXT RUNG (the duel's real gap is the level's placed children, not the credit): NSR answered `_level2.childCount` 8
+  at the first post-click dump then 0 at the later probes while the reference holds 15 with `width`/`height` 581.55/139.25 (deb
+  ug-tmp/duel-rk-revert3.txt) - the level's placed children are ATTACHED then DROPPED. Next: one Codex research job (`debug-tmp
+  /PythonTools/CodexMiniHarness/codexloop.py`, prompt under debug-tmp/) on why a loaded level's placed children drop when its f
+  rame-2 block re-runs every visit, comparing `../RuffleTrace core/src/display_object/movie_clip.rs` place-list handling per pas
+  s with NSR's `refreshBoundTimeline`/place-list re-entry in src/session_timeline.cpp; gates: 0 ` error:`, `2177 assertions pas
+  sed`, red set equal to debug-tmp/reds-selfnavrevert3.txt, and expect `l2c` 15 with `width` 581.55 and `height` 139.25 at prob
+  e 10 before touching the entry credit again.
 .
