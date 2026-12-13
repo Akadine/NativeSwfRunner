@@ -296,3 +296,12 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 - Runtime tests: 2,173 assertions passed.
 - Fixture sweep: 13 NSR failures; Ruffle had no failures. No sweep improvement occurred in this loop.
 - `tests/emit_assertions.py`: completed; generated assertions were unchanged.
+
+## Latest verified loop
+
+- Commit: `3b6e8d4`.
+- Group: loaded-level navigation extracted from child clip navigation into a dedicated session method.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`).
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: 13 NSR failures; Ruffle had no failures. No sweep improvement occurred in this loop.
+- `tests/emit_assertions.py`: completed; generated assertions were unchanged.
