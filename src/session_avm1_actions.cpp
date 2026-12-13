@@ -35,6 +35,77 @@
 #include "session_helpers.h"
 
 namespace nsr {
+namespace {
+
+template <typename Pop>
+bool executeAvm1StackValueActionGroup(const ActionRecord &record, uint8_t opcode,
+                                      uint32_t currentOffset,
+                                      std::vector<AvmValue> &stack, Pop &&pop) {
+    switch (opcode) {
+    case 0x17: // Preserve hand-built ActionRecord vectors that have not been lowered.
+        pop();
+        return true;
+    case 0x0a: // add: numeric-only legacy addition
+    case 0x0b: // subtract
+    case 0x0c: // multiply
+    case 0x0d: // divide
+    case 0x3f: // modulo: arg2 % arg1
+    case 0x60: // bitAnd
+    case 0x62: // bitXor
+    case 0x47: // add2: ECMA-262 addition with AVM1 operand ordering
+    case 0x21: // stringAdd: SWF 4 string concatenation
+    case 0x0e: // equals: legacy numeric equality
+    case 0x0f: // less: legacy numeric comparison
+    case 0x10: // and: legacy numeric logical operation
+    case 0x11: // or: legacy numeric logical operation
+    case 0x13: // stringEquals: legacy string equality
+    case 0x29: // stringLess: string comparison
+    case 0x48: // less2: abstract comparison
+    case 0x49: // equals2: abstract equality
+    case 0x66: // strictEquals: same-type equality
+    case 0x67: // greater: reverse abstract less-than
+    case 0x68: // stringGreater: string comparison
+        if (!avm1vm::executeValueOperation(opcode, record.swfVersion, currentOffset,
+                                           stack, pop))
+            throw std::runtime_error("unsupported AVM1 value-operation fallback");
+        return true;
+    case 0x26: { // trace: consume one value and expose it through the AVM1 trace log
+        const auto value = pop();
+        Logger::global().scoped("avm1.trace").info(avmString(value).toStdString());
+        return true;
+    }
+    case 0x42: // initArray
+    case 0x43: { // initObject
+        const auto countValue = avmNumber(pop());
+        if (!std::isfinite(countValue) || countValue < 0. || countValue > 4096.) {
+            stack.emplace_back(std::monostate{});
+            return true;
+        }
+        const auto count = size_t(std::trunc(countValue));
+        if ((opcode == 0x42 && count > stack.size()) ||
+            (opcode == 0x43 && count > stack.size() / 2))
+            throw std::runtime_error("AVM1 literal initializer stack underflow");
+        auto object = std::make_shared<AvmObject>();
+        if (opcode == 0x42) {
+            for (size_t element = 0; element < count; ++element)
+                object->set(QString::number(qulonglong(element)), pop());
+            object->set(QStringLiteral("length"), double(count));
+        } else {
+            for (size_t property = 0; property < count; ++property) {
+                const auto value = pop();
+                object->set(avmString(pop()), value);
+            }
+        }
+        stack.emplace_back(std::move(object));
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
+} // namespace
+
 void Session::flushDeferredTraceLines() {
     for (const auto &line : avm1DeferredTraceLines)
         Logger::global().scoped("avm1.step").debug(line.toStdString());
@@ -2063,6 +2134,10 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                 break;
             }
         }
+        if (executeAvm1StackValueActionGroup(record, opcode, currentOffset, stack, pop)) {
+            ++index;
+            continue;
+        }
         switch (opcode) {
         case 0x01: // reserved/no-op action emitted by some button records
             break;
@@ -2306,88 +2381,6 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             timelineSoundEvents.push_back(
                 {QStringLiteral("stopAll"), 0, 0., 1., 0.});
             break; // stopSounds
-        // Preserve hand-built ActionRecord vectors that have not been lowered.
-        case 0x17: pop(); break;
-        case 0x0a: // add: numeric-only legacy addition
-        case 0x0b: // subtract
-        case 0x0c: // multiply
-        case 0x0d: { // divide
-            if (!avm1vm::executeValueOperation(opcode, record.swfVersion, currentOffset,
-                                               stack, pop))
-                throw std::runtime_error("unsupported AVM1 arithmetic fallback");
-            break;
-        }
-        case 0x3f: { // modulo: arg2 % arg1
-            if (!avm1vm::executeValueOperation(opcode, record.swfVersion, currentOffset,
-                                               stack, pop))
-                throw std::runtime_error("unsupported AVM1 modulo fallback");
-            break;
-        }
-        case 0x60: // bitAnd
-        case 0x62: { // bitXor
-            if (!avm1vm::executeValueOperation(opcode, record.swfVersion, currentOffset,
-                                               stack, pop))
-                throw std::runtime_error("unsupported AVM1 bitwise fallback");
-            break;
-        }
-        case 0x47: { // add2: ECMA-262 addition with AVM1 operand ordering
-            if (!avm1vm::executeValueOperation(opcode, record.swfVersion, currentOffset,
-                                               stack, pop))
-                throw std::runtime_error("unsupported AVM1 Add2 fallback");
-            break;
-        }
-        case 0x21: { // stringAdd: SWF 4 string concatenation
-            if (!avm1vm::executeValueOperation(opcode, record.swfVersion, currentOffset,
-                                               stack, pop))
-                throw std::runtime_error("unsupported AVM1 StringAdd fallback");
-            break;
-        }
-        case 0x26: { // trace: consume one value and expose it through the AVM1 trace log
-            const auto value = pop();
-            Logger::global().scoped("avm1.trace").info(avmString(value).toStdString());
-            break;
-        }
-        case 0x42: // initArray
-        case 0x43: { // initObject
-            const auto countValue = avmNumber(pop());
-            if (!std::isfinite(countValue) || countValue < 0. || countValue > 4096.) {
-                stack.emplace_back(std::monostate{});
-                break;
-            }
-            const auto count = size_t(std::trunc(countValue));
-            if ((opcode == 0x42 && count > stack.size()) ||
-                (opcode == 0x43 && count > stack.size() / 2))
-                throw std::runtime_error("AVM1 literal initializer stack underflow");
-            auto object = std::make_shared<AvmObject>();
-            if (opcode == 0x42) {
-                for (size_t element = 0; element < count; ++element)
-                    object->set(QString::number(qulonglong(element)), pop());
-                object->set(QStringLiteral("length"), double(count));
-            } else {
-                for (size_t property = 0; property < count; ++property) {
-                    const auto value = pop();
-                    object->set(avmString(pop()), value);
-                }
-            }
-            stack.emplace_back(std::move(object));
-            break;
-        }
-        case 0x0e: // equals: legacy numeric equality
-        case 0x0f: // less: legacy numeric comparison
-        case 0x10: // and: legacy numeric logical operation
-        case 0x11: // or: legacy numeric logical operation
-        case 0x13: // stringEquals: legacy string equality
-        case 0x29: // stringLess: string comparison
-        case 0x48: // less2: abstract comparison
-        case 0x49: // equals2: abstract equality
-        case 0x66: // strictEquals: same-type equality
-        case 0x67: // greater: reverse abstract less-than
-        case 0x68: { // stringGreater: string comparison
-            if (!avm1vm::executeValueOperation(opcode, record.swfVersion, currentOffset,
-                                               stack, pop))
-                throw std::runtime_error("unsupported AVM1 comparison fallback");
-            break;
-        }
         case 0x1c: { // getVariable
             const auto name = avmString(pop());
             stack.push_back(readAvm1Variable(name));
