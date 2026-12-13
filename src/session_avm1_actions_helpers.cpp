@@ -731,6 +731,42 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1WaitForFrameFallb
     }
 }
 
+bool Session::executeAvm1OfflineRequestRuntimeGroup(
+    const VmInstruction &instruction, const QByteArray &payload,
+    const std::function<AvmValue()> &pop) {
+    if (instruction.source != VmSource::Avm1 || payload.size() != 1)
+        return false;
+    return executeVmOfflineRequest(
+        instruction, pop,
+        [&](const VmInstruction &, AvmValue url, AvmValue target) {
+            const auto flags = uint8_t(payload[0]);
+            const auto urlText = avmString(url);
+            const auto targetText = avmString(target);
+            if (flags & 0x40u) {
+                static const QRegularExpression levelPattern(
+                    QStringLiteral("^_level([0-9]+)$"),
+                    QRegularExpression::CaseInsensitiveOption);
+                const auto match = levelPattern.match(targetText);
+                bool ok = false;
+                const auto level = match.hasMatch()
+                                       ? match.captured(1).toInt(&ok)
+                                       : -1;
+                if (ok && level > 0) {
+                    if (urlText.isEmpty())
+                        unloadAvm1Level(level);
+                    else
+                        loadAvm1Level(level, urlText);
+                    return;
+                }
+            }
+            Logger::global().scoped("avm1").debug(
+                QStringLiteral("ignored offline GetURL2 action url=\"%1\" target=\"%2\" flags=0x%3")
+                    .arg(urlText, targetText)
+                    .arg(flags, 2, 16, QLatin1Char('0'))
+                    .toStdString());
+        });
+}
+
 avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1ActionCallFallbackGroup(
     uint8_t opcode, const QByteArray &payload, std::vector<AvmValue> &constantPool, unsigned callDepth, bool traceAvm1,
     const std::function<AvmValue()> &pop,

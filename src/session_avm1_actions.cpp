@@ -1443,39 +1443,8 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                                 }
                             });
                     case VmOpcode::OfflineRequest:
-                        if (instruction.source != VmSource::Avm1 ||
-                            payload.size() != 1)
-                            return false;
-                        return executeVmOfflineRequest(
-                            instruction, pop,
-                            [&](const VmInstruction &, AvmValue url,
-                                AvmValue target) {
-                                const auto flags = uint8_t(payload[0]);
-                                const auto urlText = avmString(url);
-                                const auto targetText = avmString(target);
-                                if (flags & 0x40u) {
-                                    static const QRegularExpression levelPattern(
-                                        QStringLiteral("^_level([0-9]+)$"),
-                                        QRegularExpression::CaseInsensitiveOption);
-                                    const auto match = levelPattern.match(targetText);
-                                    bool ok = false;
-                                    const auto level = match.hasMatch()
-                                                           ? match.captured(1).toInt(&ok)
-                                                           : -1;
-                                    if (ok && level > 0) {
-                                        if (urlText.isEmpty())
-                                            unloadAvm1Level(level);
-                                        else
-                                            loadAvm1Level(level, urlText);
-                                        return;
-                                    }
-                                }
-                                Logger::global().scoped("avm1").debug(
-                                    QStringLiteral("ignored offline GetURL2 action url=\"%1\" target=\"%2\" flags=0x%3")
-                                        .arg(urlText, targetText)
-                                        .arg(flags, 2, 16, QLatin1Char('0'))
-                                        .toStdString());
-                            });
+                        return executeAvm1OfflineRequestRuntimeGroup(
+                            instruction, payload, pop);
                     case VmOpcode::NavigationOperation:
                         switch (instruction.sourceOpcode) {
                         case 0x20:

@@ -18,6 +18,7 @@
 #include <vector>
 namespace nsr {
 namespace avm1_action_helpers { enum class Avm1ActionGroupResult; }
+struct VmInstruction;
 struct InputEvent {
     QString type;
     // Movie-space pointer coordinates are fractional (SWF twips are 1/20 px,
@@ -285,6 +286,9 @@ class Session {
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1WaitForFrameFallbackGroup(
         uint8_t opcode, const QByteArray &payload,
         const QVector<ActionRecord> &records, qsizetype &index);
+    bool executeAvm1OfflineRequestRuntimeGroup(
+        const VmInstruction &instruction, const QByteArray &payload,
+        const std::function<AvmValue()> &pop);
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1ActionCallFallbackGroup(
         uint8_t opcode, const QByteArray &payload,
         std::vector<AvmValue> &constantPool, unsigned callDepth, bool traceAvm1,
