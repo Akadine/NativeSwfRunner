@@ -3345,34 +3345,9 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1DisplayListFallba
     }
 }
 
-avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1CloneSpriteFallback(
-    const QByteArray &payload, std::vector<AvmValue> &stack,
-    const std::function<AvmValue()> &pop,
-    const std::function<AvmObjectPtr(const AvmValue &, const AvmObjectPtr &)> &resolveTarget) {
-    using avm1_action_helpers::Avm1ActionGroupResult;
- // cloneSprite (SWF4+)
-    if (payload.size() != 0 || stack.size() < 3)
-        return Avm1ActionGroupResult::Fail;
-    const auto depthValue = avmNumber(pop());
-    const auto instanceName = avmString(pop());
-    const auto sourceValue = pop();
-    const auto source = resolveTarget(sourceValue, avm1ExecutionTarget);
-    const auto parentValue = source ? source->get(QStringLiteral("parent"))
-                                    : AvmValue(std::monostate{});
-    const auto parentPtr = std::get_if<AvmObjectPtr>(&parentValue);
-    const auto parent = parentPtr ? *parentPtr : AvmObjectPtr{};
-    const auto cloneDepth = std::isfinite(depthValue)
-                                ? int32_t(std::clamp(
-                                      std::trunc(depthValue),
-                                      double(std::numeric_limits<int32_t>::min()),
-                                      double(std::numeric_limits<int32_t>::max())))
-                                : -1;
-    const auto character = uint16_t(std::clamp(
-        avmNumber(source ? source->get(QStringLiteral("characterId")) : AvmValue{}),
-        0., 65535.));
-    if (!source || !parent || !character || cloneDepth < 0 ||
-        instanceName.isEmpty())
-        return Avm1ActionGroupResult::Continue;
+AvmObjectPtr Session::createAvm1DynamicClone(
+    const AvmObjectPtr &source, const AvmObjectPtr &parent,
+    uint16_t character, const QString &instanceName, int32_t cloneDepth) {
     // CloneSprite inserts a new instance beside the source, copying
     // its character and current display properties. RabbitKiller's
     // SWF4 spawner relies on this to create its moving targets.
@@ -3443,6 +3418,39 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1CloneSpriteFallba
     clone->set(QStringLiteral("__runtimeSubtreeSequence"),
                double(simulationFrameSequence));
     avm1DynamicClones.push_back(clone);
+    return clone;
+}
+
+avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1CloneSpriteFallback(
+    const QByteArray &payload, std::vector<AvmValue> &stack,
+    const std::function<AvmValue()> &pop,
+    const std::function<AvmObjectPtr(const AvmValue &, const AvmObjectPtr &)> &resolveTarget) {
+    using avm1_action_helpers::Avm1ActionGroupResult;
+ // cloneSprite (SWF4+)
+    if (payload.size() != 0 || stack.size() < 3)
+        return Avm1ActionGroupResult::Fail;
+    const auto depthValue = avmNumber(pop());
+    const auto instanceName = avmString(pop());
+    const auto sourceValue = pop();
+    const auto source = resolveTarget(sourceValue, avm1ExecutionTarget);
+    const auto parentValue = source ? source->get(QStringLiteral("parent"))
+                                    : AvmValue(std::monostate{});
+    const auto parentPtr = std::get_if<AvmObjectPtr>(&parentValue);
+    const auto parent = parentPtr ? *parentPtr : AvmObjectPtr{};
+    const auto cloneDepth = std::isfinite(depthValue)
+                                ? int32_t(std::clamp(
+                                      std::trunc(depthValue),
+                                      double(std::numeric_limits<int32_t>::min()),
+                                      double(std::numeric_limits<int32_t>::max())))
+                                : -1;
+    const auto character = uint16_t(std::clamp(
+        avmNumber(source ? source->get(QStringLiteral("characterId")) : AvmValue{}),
+        0., 65535.));
+    if (!source || !parent || !character || cloneDepth < 0 ||
+        instanceName.isEmpty())
+        return Avm1ActionGroupResult::Continue;
+    auto clone = createAvm1DynamicClone(
+        source, parent, character, instanceName, cloneDepth);
     QVector<AvmObjectPtr> replacedClones;
     for (size_t index = 0; index < parent->childCount(); ++index) {
         const auto sibling = parent->childAt(index);
