@@ -1,4 +1,22 @@
 NEXT STEP (actionable)
+  CHARGE SITE PINNED (diagnostic keys added to the entry-guard line, run on rabbitkiller debug-tmp/duel-rk-chargepin.txt, nsr-chargepin.worker.log): every one of the ~90 level
+  charges answers `playerFrameEntry=1 forced=0 paused=0 stamp=1 level=1 clock=1 tick=1`, so the stamped exec-pass predicate is TRUE at every charge - three gates keyed on it
+  (the drain skip, the drain's forced-entry gate, and the re-arm gate) measured NEUTRAL with `nsr.l2e` still 90 and `first_div=48` unchanged (debug-tmp/duel-rk-ownstampgate.txt,
+  debug-tmp/duel-rk-stampcharge.txt, debug-tmp/duel-rk-drainskip.txt). The charge is the level session's OWN player-frame entry from `it->session->advanceFrames(credit)` in
+  the credit walk, once per PROCESSED host visit, while the host's own line answers `playerFrameEntry=0 paused=1 pauseReason=Game entries=9` - both engines answer 9 there.
+  RULED OUT (REGRESSED, reverted with `git restore src/session_playhead.cpp`, never committed): bounding the level credit per advance by the host visits that reached the
+  host clip's frame script (`uint64_t hostCreditedVisits = 0;` incremented inside `if (rootPlaying != 0.)` and `if (credit > hostCreditedVisits) credit = hostCreditedVisits;`
+  in the credit walk). Suite 13 -> 17 failures, four new reds and nothing fixed (debug-tmp/sweep-hostcreditbound.txt, debug-tmp/reds-hostcreditbound.txt): `host-regeturl-level-demo
+  .swf` and `host-regeturl-level-playing-demo.swf` answer `_level3.currentFrame` 0 against 1, `_level3.playing` 1 against 0 and `_level3.frameEntries` 1 against 5 - there the
+  reference credits FIVE level entries while its stopped stage credits TWO, so no host-side per-advance count can bound a level's credit (the same four reds as the host-entry cap).
+  NEXT RUNG (the discriminator the two fixtures show): an AUTHORED root Stop (0x07) on the stage suspends the PLAYER, so the host processes no further visits at all and its
+  loaded levels credit nothing, while a stage parked by frame exhaustion or GotoFrame keeps the PLAYER running and its levels credit normally (rabbitkiller: 8 level entries with
+  the stage Stop-suspended and 9 host entries; host-regeturl-level-demo: 5 level entries against 2 host entries with no root Stop). NSR models both today as one state, `paused
+  = 1 pauseReason = PauseReason::Game`, which is why suspending that state wholesale regressed rabbitkiller's render (`[framecmp g1]` 10.4% -> 26.7%, `nsr.l2c` 8 against 0, debug-tmp
+  /duel-rk-suspendwalk.txt). Add a session flag set only in the 0x07 root branch next to `avm1LevelsReenterNext = true` (src/session_playhead.cpp:756-764) and cleared where the
+  authored-stop resume path runs (`resumeFromAuthoredStop` plus the `case 0x06`/gotoAndPlay re-arm), then break the visit loop in that branch instead of processing the visit, so
+  `executedFrames`, the level credit walk and the level re-entry queue all stop counting while button input stays live. Gate: `nsr.l2e` 90 -> 8, `nsr.l2g` 1 -> 0, `nsr.l2c` 0 -> 15,
+  `first_div` past 48, `[framecmp g1]` at or under 44,326/10.4%, sweep back to 13 reds and runtime-tests 2173 before committing.
   RULED OUT (REGRESSED on the render, reverted with `git restore src/session_playhead.cpp`, never committed): suspending all loaded-level work for an advance
   where the host never reached its own execution-list pass (`uint64_t hostPlayingVisits = 0;` incremented inside `if (rootPlaying != 0.)` at :745, then
   `if (avm1LevelsReenterNext && hostPlayingVisits > 0)` on the re-entry queue at :837 and `if (hostPlayingVisits == 0 && paused && pauseReason == PauseReason::Game)

@@ -1819,7 +1819,10 @@ bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry) {
             " pauseReason=" + (paused
                 ? (pauseReason == PauseReason::Game ? std::string("Game") : std::string("Other"))
                 : std::string("none")) +
-            " playing=" + std::to_string(avm1Root ? avmNumber(avm1Root->get("playing")) : -1.) +
+            " stamp=" + std::to_string(avm1ClipPlayingAtExecPass ? 1 : 0) +
+            " level=" + std::to_string(avm1ParentSession ? 1 : 0) +
+            " clock=" + std::to_string(avm1Clock) +
+            " tick=" + std::to_string(tick) +
             " entries=" + std::to_string(avm1FrameEntries));
     // The reference worker primes one player frame before it prints READY (core/examples/avm1_debug_worker.rs:501-514
     // -> player.rs:559-579 tick -> :1999-2025 run_frame -> runtime.rs:501-527 clip list), and that pass
