@@ -2840,211 +2840,235 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1FunctionDefinitio
     const std::function<void(const QString &, const AvmValue &)> &storeVariable) {
     using avm1_action_helpers::Avm1ActionGroupResult;
     switch (record.opcode) {
-    case 0x9b: { // defineFunction
-        qsizetype cursor = 0;
-        const auto readString = [&payload, &cursor, swfVersion = record.swfVersion]() {
-            const auto end = payload.indexOf('\0', cursor);
-            if (end < 0)
-                throw std::runtime_error("Malformed AVM1 function string");
-            const auto result = decodeSwfText(payload.constData() + cursor,
-                                              end - cursor, swfVersion);
-            cursor = end + 1;
-            return result;
-        };
-        const auto readU16 = [&payload, &cursor]() {
-            if (cursor + 2 > payload.size())
-                throw std::runtime_error("Truncated AVM1 function metadata");
-            const auto result = uint16_t(uint8_t(payload[cursor])) |
-                                (uint16_t(uint8_t(payload[cursor + 1])) << 8);
-            cursor += 2;
-            return result;
-        };
-        const auto functionName = readString();
-        const auto parameterCount = readU16();
-        QStringList parameters;
-        parameters.reserve(parameterCount);
-        for (uint16_t parameter = 0; parameter < parameterCount; ++parameter)
-            parameters.push_back(readString());
-        const auto codeSize = readU16();
-        if (cursor + codeSize != payload.size())
-            return Avm1ActionGroupResult::Fail;
-        std::shared_ptr<const Avm1Program> bodyProgram;
-        try {
-            bodyProgram = resolveProgram(payload.mid(cursor, codeSize),
-                                               record.swfVersion);
-        } catch (const std::exception &error) {
-            Logger::global().scoped("avm1.function").debug(
-                std::string("rejected DefineFunction body: ") + error.what());
-            return Avm1ActionGroupResult::Fail;
-        }
-        if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1"))
-            Logger::global().scoped("avm1.function").debug(
-                "defined " + functionName.toStdString() + " parameters=" +
-                std::to_string(parameters.size()) + " actions=" +
-                std::to_string(bodyProgram->instructions.size()) + " constants=" +
-                std::to_string(constantPool.size()));
-        const auto invokeFunction =
-            [this, functionName, functionConstantPool = constantPool,
-             parameters = std::move(parameters), bodyProgram = std::move(bodyProgram)](
-                const std::vector<AvmValue> &arguments,
-                const AvmObjectPtr &constructedThis) -> AvmValue {
-                if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1"))
-                    Logger::global().scoped("avm1.function").debug(
-                        "enter " + functionName.toStdString() + " arguments=" +
-                        std::to_string(arguments.size()) + " actions=" +
-                        std::to_string(bodyProgram->instructions.size()));
-                return executeAvm1FunctionBody(
-                    bodyProgram, functionConstantPool, {}, nullptr, constructedThis,
-                    [&] {
-                        for (qsizetype index = 0; index < parameters.size(); ++index)
-                            avm1LocalScopes.back().insert(
-                                parameters[index], size_t(index) < arguments.size()
-                                                       ? arguments[size_t(index)]
-                                                       : AvmValue(std::monostate{}));
-                    });
-            };
-        const auto callable = std::make_shared<AvmCallable>(
-            [invokeFunction](const std::vector<AvmValue> &arguments) {
-                return invokeFunction(arguments, {});
-            },
-            [invokeFunction](const std::vector<AvmValue> &arguments,
-                             const AvmObjectPtr &constructedThis) {
-                (void)invokeFunction(arguments, constructedThis);
-                return AvmValue(constructedThis);
-            });
-        if (functionName.isEmpty()) {
-            stack.emplace_back(callable);
-        } else if (!avm1LocalScopes.empty()) {
-            avm1LocalScopes.back().insert(functionName, callable);
-        } else {
-            storeVariable(functionName, callable);
-        }
-        return Avm1ActionGroupResult::Continue;
-        }
-    case 0x8e: { // defineFunction2: parameter and supported preload registers
-        qsizetype cursor = 0;
-        const auto readString = [&payload, &cursor, swfVersion = record.swfVersion]() {
-            const auto end = payload.indexOf('\0', cursor);
-            if (end < 0)
-                throw std::runtime_error("Malformed AVM1 Function2 string");
-            const auto result = decodeSwfText(payload.constData() + cursor,
-                                              end - cursor, swfVersion);
-            cursor = end + 1;
-            return result;
-        };
-        const auto readU8 = [&payload, &cursor]() {
-            if (cursor >= payload.size())
-                throw std::runtime_error("Truncated AVM1 Function2 metadata");
-            return uint8_t(payload[cursor++]);
-        };
-        const auto readU16 = [&payload, &cursor]() {
-            if (cursor + 2 > payload.size())
-                throw std::runtime_error("Truncated AVM1 Function2 metadata");
-            const auto result = uint16_t(uint8_t(payload[cursor])) |
-                                (uint16_t(uint8_t(payload[cursor + 1])) << 8);
-            cursor += 2;
-            return result;
-        };
-        struct Function2Parameter {
-            uint8_t registerIndex = 0;
-            QString name;
-        };
-        const auto functionName = readString();
-        const auto parameterCount = readU16();
-        const auto registerCount = readU8();
-        const auto flags = readU16();
-        constexpr uint16_t preloadRootFlag = 0x0040;
-        if (flags & ~preloadRootFlag) {
-            Logger::global().scoped("avm1.function").debug(
-                "unsupported DefineFunction2 preload/suppress flags " +
-                std::to_string(flags));
-            return Avm1ActionGroupResult::Fail;
-        }
-        if ((flags & preloadRootFlag) && registerCount < 2) {
-            Logger::global().scoped("avm1.function").debug(
-                "DefineFunction2 PreloadRootFlag needs register 1");
-            return Avm1ActionGroupResult::Fail;
-        }
-        std::vector<Function2Parameter> parameters;
-        parameters.reserve(parameterCount);
-        for (uint16_t parameter = 0; parameter < parameterCount; ++parameter) {
-            Function2Parameter entry;
-            entry.registerIndex = readU8();
-            entry.name = readString();
-            if (entry.registerIndex && entry.registerIndex >= registerCount) {
-                Logger::global().scoped("avm1.function").debug(
-                    "DefineFunction2 parameter register exceeds RegisterCount");
-                return Avm1ActionGroupResult::Fail;
-            }
-            parameters.push_back(std::move(entry));
-        }
-        const auto codeSize = readU16();
-        if (cursor + codeSize != payload.size())
-            return Avm1ActionGroupResult::Fail;
-        std::shared_ptr<const Avm1Program> bodyProgram;
-        try {
-            bodyProgram = resolveProgram(payload.mid(cursor, codeSize),
-                                               record.swfVersion);
-        } catch (const std::exception &error) {
-            Logger::global().scoped("avm1.function").debug(
-                std::string("rejected DefineFunction2 body: ") + error.what());
-            return Avm1ActionGroupResult::Fail;
-        }
-        const auto functionTarget = executionTarget;
-        const auto invokeFunction =
-            [this, functionName, functionConstantPool = constantPool, functionTarget,
-             registerCount, flags, parameters = std::move(parameters),
-             bodyProgram = std::move(bodyProgram)](
-                const std::vector<AvmValue> &arguments,
-                const AvmObjectPtr &constructedThis) -> AvmValue {
-                std::vector<AvmValue> functionRegisters(registerCount);
-                const auto result = executeAvm1FunctionBody(
-                    bodyProgram, functionConstantPool, functionTarget,
-                    &functionRegisters, constructedThis, [&] {
-                        for (size_t index = 0; index < parameters.size(); ++index) {
-                            const auto value = index < arguments.size()
-                                                   ? arguments[index]
-                                                   : AvmValue(std::monostate{});
-                            const auto registerIndex = parameters[index].registerIndex;
-                            if (registerIndex)
-                                functionRegisters[registerIndex] = value;
-                            else
-                                avm1LocalScopes.back().insert(parameters[index].name,
-                                                              value);
-                        }
-                        if (flags & 0x0040)
-                            functionRegisters[1] = avm1Root
-                                                       ? AvmValue(avm1Root)
-                                                       : AvmValue(std::monostate{});
-                    });
-                if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1"))
-                    Logger::global().scoped("avm1.function").debug(
-                        "returned from DefineFunction2 " +
-                        functionName.toStdString() + " actions=" +
-                        std::to_string(bodyProgram->instructions.size()));
-                return result;
-            };
-        const auto callable = std::make_shared<AvmCallable>(
-            [invokeFunction](const std::vector<AvmValue> &arguments) {
-                return invokeFunction(arguments, {});
-            },
-            [invokeFunction](const std::vector<AvmValue> &arguments,
-                             const AvmObjectPtr &constructedThis) {
-                (void)invokeFunction(arguments, constructedThis);
-                return AvmValue(constructedThis);
-            });
-        if (functionName.isEmpty()) {
-            stack.emplace_back(callable);
-        } else if (!avm1LocalScopes.empty()) {
-            avm1LocalScopes.back().insert(functionName, callable);
-        } else {
-            storeVariable(functionName, callable);
-        }
-        return Avm1ActionGroupResult::Continue;
-    }
+    case 0x9b:
+        return executeAvm1DefineFunctionFallback(
+            record, payload, stack, constantPool,
+            resolveProgram, storeVariable);
+    case 0x8e:
+        return executeAvm1DefineFunction2Fallback(
+            record, payload, stack, constantPool, executionTarget,
+            resolveProgram, storeVariable);
     default:
         return Avm1ActionGroupResult::Unhandled;
     }
+}
+
+avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1DefineFunctionFallback(
+    const ActionRecord &record, const QByteArray &payload,
+    std::vector<AvmValue> &stack, const std::vector<AvmValue> &constantPool,
+    const std::function<std::shared_ptr<const Avm1Program>(const QByteArray &, uint8_t)> &resolveProgram,
+    const std::function<void(const QString &, const AvmValue &)> &storeVariable) {
+    using avm1_action_helpers::Avm1ActionGroupResult;
+    // DefineFunction
+    qsizetype cursor = 0;
+    const auto readString = [&payload, &cursor, swfVersion = record.swfVersion]() {
+        const auto end = payload.indexOf('\0', cursor);
+        if (end < 0)
+            throw std::runtime_error("Malformed AVM1 function string");
+        const auto result = decodeSwfText(payload.constData() + cursor,
+                                          end - cursor, swfVersion);
+        cursor = end + 1;
+        return result;
+    };
+    const auto readU16 = [&payload, &cursor]() {
+        if (cursor + 2 > payload.size())
+            throw std::runtime_error("Truncated AVM1 function metadata");
+        const auto result = uint16_t(uint8_t(payload[cursor])) |
+                            (uint16_t(uint8_t(payload[cursor + 1])) << 8);
+        cursor += 2;
+        return result;
+    };
+    const auto functionName = readString();
+    const auto parameterCount = readU16();
+    QStringList parameters;
+    parameters.reserve(parameterCount);
+    for (uint16_t parameter = 0; parameter < parameterCount; ++parameter)
+        parameters.push_back(readString());
+    const auto codeSize = readU16();
+    if (cursor + codeSize != payload.size())
+        return Avm1ActionGroupResult::Fail;
+    std::shared_ptr<const Avm1Program> bodyProgram;
+    try {
+        bodyProgram = resolveProgram(payload.mid(cursor, codeSize),
+                                           record.swfVersion);
+    } catch (const std::exception &error) {
+        Logger::global().scoped("avm1.function").debug(
+            std::string("rejected DefineFunction body: ") + error.what());
+        return Avm1ActionGroupResult::Fail;
+    }
+    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1"))
+        Logger::global().scoped("avm1.function").debug(
+            "defined " + functionName.toStdString() + " parameters=" +
+            std::to_string(parameters.size()) + " actions=" +
+            std::to_string(bodyProgram->instructions.size()) + " constants=" +
+            std::to_string(constantPool.size()));
+    const auto invokeFunction =
+        [this, functionName, functionConstantPool = constantPool,
+         parameters = std::move(parameters), bodyProgram = std::move(bodyProgram)](
+            const std::vector<AvmValue> &arguments,
+            const AvmObjectPtr &constructedThis) -> AvmValue {
+            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1"))
+                Logger::global().scoped("avm1.function").debug(
+                    "enter " + functionName.toStdString() + " arguments=" +
+                    std::to_string(arguments.size()) + " actions=" +
+                    std::to_string(bodyProgram->instructions.size()));
+            return executeAvm1FunctionBody(
+                bodyProgram, functionConstantPool, {}, nullptr, constructedThis,
+                [&] {
+                    for (qsizetype index = 0; index < parameters.size(); ++index)
+                        avm1LocalScopes.back().insert(
+                            parameters[index], size_t(index) < arguments.size()
+                                                   ? arguments[size_t(index)]
+                                                   : AvmValue(std::monostate{}));
+                });
+        };
+    const auto callable = std::make_shared<AvmCallable>(
+        [invokeFunction](const std::vector<AvmValue> &arguments) {
+            return invokeFunction(arguments, {});
+        },
+        [invokeFunction](const std::vector<AvmValue> &arguments,
+                         const AvmObjectPtr &constructedThis) {
+            (void)invokeFunction(arguments, constructedThis);
+            return AvmValue(constructedThis);
+        });
+    if (functionName.isEmpty()) {
+        stack.emplace_back(callable);
+    } else if (!avm1LocalScopes.empty()) {
+        avm1LocalScopes.back().insert(functionName, callable);
+    } else {
+        storeVariable(functionName, callable);
+    }
+    return Avm1ActionGroupResult::Continue;
+}
+
+avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1DefineFunction2Fallback(
+    const ActionRecord &record, const QByteArray &payload,
+    std::vector<AvmValue> &stack, const std::vector<AvmValue> &constantPool,
+    const AvmObjectPtr &executionTarget,
+    const std::function<std::shared_ptr<const Avm1Program>(const QByteArray &, uint8_t)> &resolveProgram,
+    const std::function<void(const QString &, const AvmValue &)> &storeVariable) {
+    using avm1_action_helpers::Avm1ActionGroupResult;
+    // DefineFunction2: parameter and supported preload registers
+    qsizetype cursor = 0;
+    const auto readString = [&payload, &cursor, swfVersion = record.swfVersion]() {
+        const auto end = payload.indexOf('\0', cursor);
+        if (end < 0)
+            throw std::runtime_error("Malformed AVM1 Function2 string");
+        const auto result = decodeSwfText(payload.constData() + cursor,
+                                          end - cursor, swfVersion);
+        cursor = end + 1;
+        return result;
+    };
+    const auto readU8 = [&payload, &cursor]() {
+        if (cursor >= payload.size())
+            throw std::runtime_error("Truncated AVM1 Function2 metadata");
+        return uint8_t(payload[cursor++]);
+    };
+    const auto readU16 = [&payload, &cursor]() {
+        if (cursor + 2 > payload.size())
+            throw std::runtime_error("Truncated AVM1 Function2 metadata");
+        const auto result = uint16_t(uint8_t(payload[cursor])) |
+                            (uint16_t(uint8_t(payload[cursor + 1])) << 8);
+        cursor += 2;
+        return result;
+    };
+    struct Function2Parameter {
+        uint8_t registerIndex = 0;
+        QString name;
+    };
+    const auto functionName = readString();
+    const auto parameterCount = readU16();
+    const auto registerCount = readU8();
+    const auto flags = readU16();
+    constexpr uint16_t preloadRootFlag = 0x0040;
+    if (flags & ~preloadRootFlag) {
+        Logger::global().scoped("avm1.function").debug(
+            "unsupported DefineFunction2 preload/suppress flags " +
+            std::to_string(flags));
+        return Avm1ActionGroupResult::Fail;
+    }
+    if ((flags & preloadRootFlag) && registerCount < 2) {
+        Logger::global().scoped("avm1.function").debug(
+            "DefineFunction2 PreloadRootFlag needs register 1");
+        return Avm1ActionGroupResult::Fail;
+    }
+    std::vector<Function2Parameter> parameters;
+    parameters.reserve(parameterCount);
+    for (uint16_t parameter = 0; parameter < parameterCount; ++parameter) {
+        Function2Parameter entry;
+        entry.registerIndex = readU8();
+        entry.name = readString();
+        if (entry.registerIndex && entry.registerIndex >= registerCount) {
+            Logger::global().scoped("avm1.function").debug(
+                "DefineFunction2 parameter register exceeds RegisterCount");
+            return Avm1ActionGroupResult::Fail;
+        }
+        parameters.push_back(std::move(entry));
+    }
+    const auto codeSize = readU16();
+    if (cursor + codeSize != payload.size())
+        return Avm1ActionGroupResult::Fail;
+    std::shared_ptr<const Avm1Program> bodyProgram;
+    try {
+        bodyProgram = resolveProgram(payload.mid(cursor, codeSize),
+                                           record.swfVersion);
+    } catch (const std::exception &error) {
+        Logger::global().scoped("avm1.function").debug(
+            std::string("rejected DefineFunction2 body: ") + error.what());
+        return Avm1ActionGroupResult::Fail;
+    }
+    const auto functionTarget = executionTarget;
+    const auto invokeFunction =
+        [this, functionName, functionConstantPool = constantPool, functionTarget,
+         registerCount, flags, parameters = std::move(parameters),
+         bodyProgram = std::move(bodyProgram)](
+            const std::vector<AvmValue> &arguments,
+            const AvmObjectPtr &constructedThis) -> AvmValue {
+            std::vector<AvmValue> functionRegisters(registerCount);
+            const auto result = executeAvm1FunctionBody(
+                bodyProgram, functionConstantPool, functionTarget,
+                &functionRegisters, constructedThis, [&] {
+                    for (size_t index = 0; index < parameters.size(); ++index) {
+                        const auto value = index < arguments.size()
+                                               ? arguments[index]
+                                               : AvmValue(std::monostate{});
+                        const auto registerIndex = parameters[index].registerIndex;
+                        if (registerIndex)
+                            functionRegisters[registerIndex] = value;
+                        else
+                            avm1LocalScopes.back().insert(parameters[index].name,
+                                                          value);
+                    }
+                    if (flags & 0x0040)
+                        functionRegisters[1] = avm1Root
+                                                   ? AvmValue(avm1Root)
+                                                   : AvmValue(std::monostate{});
+                });
+            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1"))
+                Logger::global().scoped("avm1.function").debug(
+                    "returned from DefineFunction2 " +
+                    functionName.toStdString() + " actions=" +
+                    std::to_string(bodyProgram->instructions.size()));
+            return result;
+        };
+    const auto callable = std::make_shared<AvmCallable>(
+        [invokeFunction](const std::vector<AvmValue> &arguments) {
+            return invokeFunction(arguments, {});
+        },
+        [invokeFunction](const std::vector<AvmValue> &arguments,
+                         const AvmObjectPtr &constructedThis) {
+            (void)invokeFunction(arguments, constructedThis);
+            return AvmValue(constructedThis);
+        });
+    if (functionName.isEmpty()) {
+        stack.emplace_back(callable);
+    } else if (!avm1LocalScopes.empty()) {
+        avm1LocalScopes.back().insert(functionName, callable);
+    } else {
+        storeVariable(functionName, callable);
+    }
+    return Avm1ActionGroupResult::Continue;
+
 }
 
 avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1WithFallbackGroup(

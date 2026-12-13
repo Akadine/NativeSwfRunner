@@ -315,6 +315,21 @@ class Session {
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1WaitForFrameFallbackGroup(
         uint8_t opcode, const QByteArray &payload,
         const QVector<ActionRecord> &records, qsizetype &index);
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1DefineFunctionFallback(
+        const ActionRecord &record, const QByteArray &payload,
+        std::vector<AvmValue> &stack,
+        const std::vector<AvmValue> &constantPool,
+        const std::function<std::shared_ptr<const Avm1Program>(
+            const QByteArray &, uint8_t)> &resolveProgram,
+        const std::function<void(const QString &, const AvmValue &)> &storeVariable);
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1DefineFunction2Fallback(
+        const ActionRecord &record, const QByteArray &payload,
+        std::vector<AvmValue> &stack,
+        const std::vector<AvmValue> &constantPool,
+        const AvmObjectPtr &executionTarget,
+        const std::function<std::shared_ptr<const Avm1Program>(
+            const QByteArray &, uint8_t)> &resolveProgram,
+        const std::function<void(const QString &, const AvmValue &)> &storeVariable);
     bool executeAvm1OfflineRequestRuntimeGroup(
         const VmInstruction &instruction, const QByteArray &payload,
         const std::function<AvmValue()> &pop);
