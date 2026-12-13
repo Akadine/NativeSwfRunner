@@ -288,6 +288,10 @@ class Session {
     AvmValue readAvm1Variable(const QString &name);
     void setAvm1ActionTarget(const AvmValue &target,
                             const AvmObjectPtr &baseExecutionTarget);
+    AvmValue getAvm1DisplayProperty(const AvmObjectPtr &object, int index);
+    AvmValue getAvm1Member(const AvmObjectPtr &object, const QString &name);
+    void setAvm1Member(const AvmObjectPtr &object, const QString &name,
+                       const AvmValue &value);
     bool navigateAvm1Root(
         const AvmValue &frameValue, const std::vector<AvmValue> &arguments,
         bool play);

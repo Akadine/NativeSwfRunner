@@ -935,6 +935,132 @@ void Session::setAvm1ActionTarget(const AvmValue &target,
     }
 }
 
+AvmValue Session::getAvm1DisplayProperty(const AvmObjectPtr &object, int index) {
+    static const QStringList properties = {
+        QStringLiteral("_x"), QStringLiteral("_y"), QStringLiteral("_xscale"),
+        QStringLiteral("_yscale"), QStringLiteral("_currentframe"),
+        QStringLiteral("_totalframes"), QStringLiteral("_alpha"),
+        QStringLiteral("_visible"), QStringLiteral("_width"),
+        QStringLiteral("_height"), QStringLiteral("_rotation"),
+        QStringLiteral("_target"), QStringLiteral("_framesloaded"),
+        QStringLiteral("_name"), QStringLiteral("_droptarget"),
+        QStringLiteral("_url"), QStringLiteral("_highquality"),
+        QStringLiteral("_focusrect"), QStringLiteral("_soundbuftime"),
+        QStringLiteral("_quality"), QStringLiteral("_xmouse"),
+        QStringLiteral("_ymouse")};
+    if (!object || index < 0 || index >= properties.size())
+        return AvmValue(std::monostate{});
+    const auto rootTarget = object == avm1Root;
+    const auto member = [&object](const QString &name, const AvmValue &fallback) {
+        return object->contains(name) ? object->get(name) : fallback;
+    };
+    const auto timelineBounds = [this, &object, &member]() -> QRectF {
+        if (!movie || !object || !object->contains("__timelineOwner"))
+            return {};
+        const auto characterId = avmNumber(object->get("characterId"));
+        const auto currentFrame = avmNumber(member(QStringLiteral("currentFrame"), 1.));
+        if (!std::isfinite(characterId) || characterId <= 0. ||
+            !std::isfinite(currentFrame) || currentFrame < 1.)
+            return {};
+        return movie->characterBounds(
+            uint16_t(std::clamp(characterId, 1., 65535.)),
+            uint64_t(std::clamp(currentFrame - 1., 0., double(UINT32_MAX))));
+    };
+    switch (index) {
+    case 0: return member(QStringLiteral("x"), 0.);
+    case 1: return member(QStringLiteral("y"), 0.);
+    case 2: return std::abs(avmNumber(member(QStringLiteral("scaleX"), 1.))) * 100.;
+    case 3: return std::abs(avmNumber(member(QStringLiteral("scaleY"), 1.))) * 100.;
+    case 4: return rootTarget ? member(QStringLiteral("currentFrame"), double(tick + 1))
+                              : member(QStringLiteral("currentFrame"), 1.);
+    case 5: return rootTarget && movie
+                       ? AvmValue(double(movie->timeline.frames.size()))
+                       : member(QStringLiteral("totalFrames"), 1.);
+    case 6: return avmNumber(member(QStringLiteral("alpha"), 1.)) * 100.;
+    case 7: return member(QStringLiteral("visible"), true);
+    case 8:
+    case 9: {
+        const auto bounds = timelineBounds();
+        if (!bounds.isEmpty()) {
+            const auto scaleX = avmNumber(member(QStringLiteral("scaleX"), 1.));
+            const auto scaleY = avmNumber(member(QStringLiteral("scaleY"), 1.));
+            const auto rotation = avmNumber(member(QStringLiteral("rotation"), 0.));
+            QTransform transform;
+            transform.rotate(rotation);
+            transform.scale(scaleX, scaleY);
+            const auto displayedBounds = transform.mapRect(bounds);
+            return index == 8 ? displayedBounds.width() : displayedBounds.height();
+        }
+        return member(index == 8 ? QStringLiteral("width") : QStringLiteral("height"), 0.);
+    }
+    case 10: return member(QStringLiteral("rotation"), 0.);
+    case 11: return member(QStringLiteral("target"), QStringLiteral("_root"));
+    case 12: return rootTarget && movie
+                        ? AvmValue(double(movie->timeline.frames.size()))
+                        : member(QStringLiteral("framesLoaded"), 1.);
+    case 13: return member(QStringLiteral("name"), QString{});
+    case 14: return member(QStringLiteral("dropTarget"), QString{});
+    case 15: return movie ? AvmValue(movie->path) : AvmValue(QString{});
+    case 16: return member(QStringLiteral("highQuality"), true);
+    case 17: return member(QStringLiteral("focusRect"), true);
+    case 18: return member(QStringLiteral("soundBufferTime"), 5.);
+    case 19: return member(QStringLiteral("quality"), QStringLiteral("HIGH"));
+    case 20: return member(QStringLiteral("mouseX"), 0.);
+    case 21: return member(QStringLiteral("mouseY"), 0.);
+    default: return AvmValue(std::monostate{});
+    }
+}
+
+AvmValue Session::getAvm1Member(const AvmObjectPtr &object,
+                                const QString &name) {
+    static const QStringList names = {
+        QStringLiteral("_x"), QStringLiteral("_y"), QStringLiteral("_xscale"),
+        QStringLiteral("_yscale"), QStringLiteral("_currentframe"),
+        QStringLiteral("_totalframes"), QStringLiteral("_alpha"),
+        QStringLiteral("_visible"), QStringLiteral("_width"),
+        QStringLiteral("_height"), QStringLiteral("_rotation")};
+    const auto index = names.indexOf(name.toLower());
+    return index >= 0 ? getAvm1DisplayProperty(object, index)
+                      : (object ? object->get(name) : AvmValue(std::monostate{}));
+}
+
+void Session::setAvm1Member(const AvmObjectPtr &object, const QString &name,
+                            const AvmValue &value) {
+    if (!object)
+        return;
+    const auto lower = name.toLower();
+    QString transform;
+    if (lower == "_x") {
+        object->set("x", avmNumber(value));
+        transform = QStringLiteral("x");
+    } else if (lower == "_y") {
+        object->set("y", avmNumber(value));
+        transform = QStringLiteral("y");
+    } else if (lower == "_xscale") {
+        object->set("scaleX", avmNumber(value) / 100.);
+        transform = QStringLiteral("scaleX");
+    } else if (lower == "_yscale") {
+        object->set("scaleY", avmNumber(value) / 100.);
+        transform = QStringLiteral("scaleY");
+    } else if (lower == "_alpha") {
+        object->set("alpha", avmNumber(value) / 100.);
+    } else if (lower == "_visible") {
+        if (const auto visible = avm1VisibleFlag(value))
+            object->set("visible", *visible);
+    } else if (lower == "_rotation") {
+        object->set("rotation", avmNumber(value));
+        transform = QStringLiteral("rotation");
+    } else if (lower == "_width") {
+        object->set("width", avmNumber(value));
+    } else if (lower == "_height") {
+        object->set("height", avmNumber(value));
+    } else {
+        object->set(name, value);
+    }
+    if (!transform.isEmpty())
+        syncDisplayMatrixCache(object, transform);
+}
+
 avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1HostFallbackGroup(
     const ActionRecord &record, const QByteArray &payload,
     const std::function<AvmValue()> &pop,
