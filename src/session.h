@@ -310,6 +310,14 @@ class Session {
         const std::function<AvmValue()> &pop, uint32_t currentOffset,
         const std::function<AvmObjectPtr(const AvmValue &, const AvmObjectPtr &)> &resolveTarget,
         const std::function<AvmValue(const AvmObjectPtr &, int)> &getProperty);
+    bool executeAvm1VariableRuntimeGroup(
+        const VmInstruction &instruction, std::vector<AvmValue> &stack,
+        const std::function<AvmValue()> &pop, uint32_t currentOffset,
+        const std::function<AvmValue(const QString &)> &readVariable,
+        const std::function<void(const QString &, const AvmValue &)> &storeVariable,
+        const std::function<bool(const QString &)> &traceCollisionVariable,
+        const std::function<bool(const QString &)> &traceLevelVariable,
+        const std::function<bool(const QString &)> &traceVarMatch);
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1ActionCallFallbackGroup(
         uint8_t opcode, const QByteArray &payload,
         std::vector<AvmValue> &constantPool, unsigned callDepth, bool traceAvm1,

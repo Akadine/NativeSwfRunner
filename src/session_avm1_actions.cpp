@@ -1474,65 +1474,11 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                             resolveAvm1Target, getAvm1DisplayProperty);
                     case VmOpcode::LoadVariable:
                     case VmOpcode::StoreVariable:
-                        return avm1vm::executeVariableOperation(
-                            instruction, stack, pop,
-                            [&](const QString &name) {
-                                const auto value = readAvm1Variable(name);
-                                if (traceCollisionVariable(name))
-                                    Logger::global().scoped("avm1.collision.variable").debug(
-                                        "offset=" + std::to_string(currentOffset) +
-                                        " read=" + name.toStdString() + " value=" +
-                                        avmString(value).toStdString() + " in=" +
-                                        (avm1ExecutionTarget
-                                             ? avmString(avm1ExecutionTarget->get(
-                                                   "__timelineTargetPath"))
-                                                   .toStdString()
-                                             : std::string("undefined")));
-                                if (traceLevelVariable(name))
-                                    Logger::global().scoped("avm1.level.variable").debug(
-                                        "offset=" + std::to_string(currentOffset) +
-                                        " read=" + name.toStdString() + " value=" +
-                                        avmString(value).toStdString());
-                                if (traceVarMatch(name))
-                                    Logger::global().scoped("avm1.var").debug(
-                                        "offset=" + std::to_string(currentOffset) +
-                                        " read=" + name.toStdString() + " value=" +
-                                        avmString(value).toStdString() + " in=" +
-                                        (avm1ExecutionTarget
-                                             ? avmString(avm1ExecutionTarget->get(
-                                                   "__timelineTargetPath"))
-                                                   .toStdString()
-                                             : std::string("undefined")));
-                                return value;
-                            },
-                            [&](const QString &name, const AvmValue &value) {
-                                if (traceCollisionVariable(name))
-                                    Logger::global().scoped("avm1.collision.variable").debug(
-                                        "offset=" + std::to_string(currentOffset) +
-                                        " write=" + name.toStdString() + " value=" +
-                                        avmString(value).toStdString() + " in=" +
-                                        (avm1ExecutionTarget
-                                             ? avmString(avm1ExecutionTarget->get(
-                                                   "__timelineTargetPath"))
-                                                   .toStdString()
-                                             : std::string("undefined")));
-                                if (traceLevelVariable(name))
-                                    Logger::global().scoped("avm1.level.variable").debug(
-                                        "offset=" + std::to_string(currentOffset) +
-                                        " write=" + name.toStdString() + " value=" +
-                                        avmString(value).toStdString());
-                                if (traceVarMatch(name))
-                                    Logger::global().scoped("avm1.var").debug(
-                                        "offset=" + std::to_string(currentOffset) +
-                                        " write=" + name.toStdString() + " value=" +
-                                        avmString(value).toStdString() + " in=" +
-                                        (avm1ExecutionTarget
-                                             ? avmString(avm1ExecutionTarget->get(
-                                                   "__timelineTargetPath"))
-                                                   .toStdString()
-                                             : std::string("undefined")));
-                                storeAvm1Variable(name, value);
-                            });
+                        return executeAvm1VariableRuntimeGroup(
+                            instruction, stack, pop, currentOffset,
+                            readAvm1Variable, storeAvm1Variable,
+                            traceCollisionVariable, traceLevelVariable,
+                            traceVarMatch);
                     case VmOpcode::DefineVariable:
                     case VmOpcode::DefineVariableIfAbsent:
                         return executeVmLocalDefinition(
