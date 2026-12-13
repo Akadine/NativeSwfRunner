@@ -553,6 +553,26 @@ Avm1ActionGroupResult executeAvm1StorageActionGroup(
     }
 }
 
+Avm1ActionGroupResult executeAvm1AudioTraceRuntimeGroup(
+    const VmInstruction &instruction,
+    const std::function<AvmValue()> &pop,
+    std::vector<SoundEvent> &timelineSoundEvents) {
+    switch (instruction.opcode) {
+    case VmOpcode::AudioOperation:
+        if (instruction.sourceOpcode != 0x09)
+            return Avm1ActionGroupResult::Unhandled;
+        timelineSoundEvents.push_back(
+            {QStringLiteral("stopAll"), 0, 0., 1., 0.});
+        return Avm1ActionGroupResult::Continue;
+    case VmOpcode::TraceOperation:
+        Logger::global().scoped("avm1.trace").info(
+            avmString(pop()).toStdString());
+        return Avm1ActionGroupResult::Continue;
+    default:
+        return Avm1ActionGroupResult::Unhandled;
+    }
+}
+
 } // namespace nsr::avm1_action_helpers
 
 namespace nsr {

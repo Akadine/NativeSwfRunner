@@ -1392,11 +1392,12 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                 [&](const VmInstruction &instruction) {
                     switch (instruction.opcode) {
                     case VmOpcode::AudioOperation:
-                        if (instruction.sourceOpcode != 0x09)
-                            return false;
-                        timelineSoundEvents.push_back(
-                            {QStringLiteral("stopAll"), 0, 0., 1., 0.});
-                        return true;
+                    case VmOpcode::TraceOperation: {
+                        const auto result =
+                            avm1_action_helpers::executeAvm1AudioTraceRuntimeGroup(
+                                instruction, pop, timelineSoundEvents);
+                        return result == avm1_action_helpers::Avm1ActionGroupResult::Continue;
+                    }
                     case VmOpcode::RandomNumberOperation: {
                         return avm1vm::executeRandomNumberOperation(
                             instruction, stack, pop,
@@ -1419,10 +1420,6 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                                 return double(avm1RandomDraw() % uint32_t(maximum));
                             });
                     }
-                    case VmOpcode::TraceOperation:
-                        Logger::global().scoped("avm1.trace").info(
-                            avmString(pop()).toStdString());
-                        return true;
                     case VmOpcode::ReadClock:
                         return executeVmReadClock(
                             instruction, stack, [this] {

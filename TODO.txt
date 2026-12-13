@@ -76,3 +76,16 @@ Extracted groups include stack/value operations, register and constant-pool stor
 and writes, object member access, variable deletion, drag start/end actions, and GotoFrame/GotoFrame2 fallback navigation, SetTarget/SetTarget2, and GotoLabel. Commits `a54fc20`, `7d9677e`, `3ffe14e`,
 `2601e27`, and `249bee6` record these steps. Timeline controls, GotoFrame/GotoFrame2 and target navigation fallbacks, plus CloneSprite and RemoveSprite display-list operations and ActionWith scope execution, and DefineFunction/DefineFunction2 definition and CallFunction/NewObject invocation and CallMethod dispatch ActionCall frame-script execution, WaitForFrame skipping, and host/offline/branch fallbacks are now extracted as groups; the source-opcode switch is reduced to unsupported-opcode reporting. Continue inventorying the remaining VM and source-opcode cases, extracting one cohesive
 group at a time while preserving dispatcher order and running all per-change gates.
+
+## Latest verified loop
+
+- Commit: pending.
+- Group: AVM1 audio stop-all and trace runtime operations.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`).
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: 13 expected NSR failures; Ruffle had no failures.
+- `tests/emit_assertions.py`: completed.
+
+Next, continue extracting cohesive groups from the nested VM runtime callback. The source-opcode
+fallback switch is reduced to unsupported-opcode reporting; the remaining runtime groups include
+navigation/timeline controls, wait/offline operations, and object/property/variable operations.

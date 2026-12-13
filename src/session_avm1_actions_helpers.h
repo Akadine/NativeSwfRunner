@@ -1,6 +1,8 @@
 #pragma once
 
 #include "movie.h"
+#include "avm2.h"
+#include "vm_instruction.h"
 #include <QPointF>
 #include <QRectF>
 #include <functional>
@@ -70,5 +72,10 @@ Avm1ActionGroupResult executeAvm1StackValueActionGroup(
     const std::vector<AvmValue> &constantPool,
     const std::function<AvmValue()> &pop,
     const std::function<uint32_t()> &randomDraw);
+
+Avm1ActionGroupResult executeAvm1AudioTraceRuntimeGroup(
+    const VmInstruction &instruction,
+    const std::function<AvmValue()> &pop,
+    std::vector<SoundEvent> &timelineSoundEvents);
 
 } // namespace nsr::avm1_action_helpers
