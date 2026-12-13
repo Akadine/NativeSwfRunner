@@ -225,25 +225,13 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
     const auto traceVarMatch = [this](const QString &name) {
         return avm1_action_helpers::matchesAvm1TraceVariable(name);
     };
-    const auto pop = [&]() {
-        if (stack.empty())
-            throw std::runtime_error(
-                "AVM1 stack underflow at action 0x" +
-                QString::number(currentOpcode, 16).toStdString() + " offset " +
-                std::to_string(currentOffset) + " in " +
-                (movie ? movie->path.toStdString() : std::string("no movie")));
-        auto value = std::move(stack.back());
-        stack.pop_back();
-        return value;
+    const auto pop = [this, &stack, &currentOpcode, &currentOffset]() {
+        return avm1_action_helpers::popAvm1StackValue(
+            stack, currentOpcode, currentOffset, movie.get());
     };
     const auto reportUnsupportedAction = [this, &currentOpcode, &currentOffset]() {
-        if (!movie)
-            return;
-        const auto warning = QStringLiteral("Unsupported AVM1 action 0x%1 at offset %2")
-                                 .arg(currentOpcode, 2, 16, QLatin1Char('0'))
-                                 .arg(currentOffset);
-        if (!movie->warnings.contains(warning))
-            movie->warnings.push_back(warning);
+        avm1_action_helpers::reportUnsupportedAvm1Action(
+            movie.get(), currentOpcode, currentOffset);
     };
     const auto branch = [&records, &index](const ActionRecord &record) {
         return avm1_action_helpers::applyAvm1ActionBranch(records, index, record);

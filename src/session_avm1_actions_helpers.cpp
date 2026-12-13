@@ -152,6 +152,30 @@ bool matchesAvm1TraceVariable(const QString &name) {
     return false;
 }
 
+AvmValue popAvm1StackValue(std::vector<AvmValue> &stack, uint8_t currentOpcode,
+                           uint32_t currentOffset, const Movie *movie) {
+    if (stack.empty())
+        throw std::runtime_error(
+            "AVM1 stack underflow at action 0x" +
+            QString::number(currentOpcode, 16).toStdString() + " offset " +
+            std::to_string(currentOffset) + " in " +
+            (movie ? movie->path.toStdString() : std::string("no movie")));
+    auto value = std::move(stack.back());
+    stack.pop_back();
+    return value;
+}
+
+void reportUnsupportedAvm1Action(Movie *movie, uint8_t currentOpcode,
+                                 uint32_t currentOffset) {
+    if (!movie)
+        return;
+    const auto warning = QStringLiteral("Unsupported AVM1 action 0x%1 at offset %2")
+                             .arg(currentOpcode, 2, 16, QLatin1Char('0'))
+                             .arg(currentOffset);
+    if (!movie->warnings.contains(warning))
+        movie->warnings.push_back(warning);
+}
+
 Avm1ActionGroupResult executeAvm1StackValueActionGroup(
     const ActionRecord &record, uint8_t opcode, uint32_t currentOffset,
     std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,

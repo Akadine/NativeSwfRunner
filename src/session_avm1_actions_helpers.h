@@ -22,6 +22,10 @@ bool shouldTraceAvm1LevelVariable(const QString &name, bool currentActionIsRoot,
                                   uint32_t currentOffset);
 bool shouldTraceAvm1CollisionVariable(const QString &name);
 bool matchesAvm1TraceVariable(const QString &name);
+AvmValue popAvm1StackValue(std::vector<AvmValue> &stack, uint8_t currentOpcode,
+                           uint32_t currentOffset, const Movie *movie);
+void reportUnsupportedAvm1Action(Movie *movie, uint8_t currentOpcode,
+                                 uint32_t currentOffset);
 
 Avm1ActionGroupResult executeAvm1TargetLabelFallbackGroup(
     const ActionRecord &record, uint8_t opcode, const QByteArray &payload,
