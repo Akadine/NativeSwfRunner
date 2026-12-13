@@ -4,6 +4,7 @@
 #include "avm2.h"
 #include "logger.h"
 #include "reader.h"
+#include "session.h"
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -550,3 +551,84 @@ Avm1ActionGroupResult executeAvm1StorageActionGroup(
 }
 
 } // namespace nsr::avm1_action_helpers
+
+namespace nsr {
+
+avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1TimelineControlFallbackGroup(
+    uint8_t opcode, uint64_t actionTick, bool currentActionIsRoot,
+    const std::function<AvmObjectPtr()> &currentTarget,
+    const std::function<Session *(const AvmObjectPtr &)> &findTargetSession,
+    const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
+    const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation) {
+    using avm1_action_helpers::Avm1ActionGroupResult;
+    if (opcode == 0x04) {
+        if (currentActionIsRoot) {
+            const auto total = movie ? movie->timeline.frames.size() : 0;
+            if (actionTick + 1 < total)
+                rootNavigation(double(actionTick + 2), {}, false);
+        } else if (avm1ExecutionTarget) {
+            const auto current = std::max(1., avmNumber(avm1ExecutionTarget->get("currentFrame")));
+            const auto total = std::max(1., avmNumber(avm1ExecutionTarget->get("totalFrames")));
+            if (current < total)
+                childNavigation(avm1ExecutionTarget, current + 1., false);
+        }
+        return Avm1ActionGroupResult::Continue;
+    }
+    if (opcode == 0x05) {
+        if (currentActionIsRoot) {
+            if (actionTick > 0)
+                rootNavigation(double(actionTick), {}, false);
+        } else if (avm1ExecutionTarget) {
+            const auto current = std::max(1., avmNumber(avm1ExecutionTarget->get("currentFrame")));
+            if (current > 1.)
+                childNavigation(avm1ExecutionTarget, current - 1., false);
+        }
+        return Avm1ActionGroupResult::Continue;
+    }
+    if (opcode == 0x06) {
+        if (currentActionIsRoot) {
+            resumeFromAuthoredStop();
+            if (avm1Root)
+                avm1Root->set("playing", true);
+        } else if (const auto selectedTarget = currentTarget()) {
+            selectedTarget->set("playing", true);
+            if (auto *owner = findTargetSession(selectedTarget);
+                owner && owner != this && owner->avm1Root == selectedTarget)
+                owner->resumeFromAuthoredStop();
+        }
+        return Avm1ActionGroupResult::Continue;
+    }
+    if (opcode != 0x07)
+        return Avm1ActionGroupResult::Unhandled;
+
+    auto *stopHost = this;
+    while (stopHost->avm1ParentSession)
+        stopHost = stopHost->avm1ParentSession;
+    auto stopLevel = stopHost->avm1LoadedLevels.end();
+    for (auto stopIt = stopHost->avm1LoadedLevels.begin();
+         stopIt != stopHost->avm1LoadedLevels.end(); ++stopIt)
+        if (stopIt->session.get() == this)
+            stopLevel = stopIt;
+    if (stopLevel != stopHost->avm1LoadedLevels.end()) {
+        if (stopLevel->session->avm1Root)
+            stopLevel->session->avm1Root->set("playing", false);
+        stopLevel->session->paused = true;
+        stopLevel->session->pauseReason = PauseReason::Game;
+        stopLevel->lastNavigationEntryHostSequence = stopHost->simulationFrameSequence;
+    } else if (currentActionIsRoot) {
+        paused = true;
+        pauseReason = PauseReason::Game;
+        if (avm1Root)
+            avm1Root->set("playing", false);
+    } else if (const auto selectedTarget = currentTarget()) {
+        selectedTarget->set("playing", false);
+        if (auto *owner = findTargetSession(selectedTarget);
+            owner && owner != this && owner->avm1Root == selectedTarget) {
+            owner->paused = true;
+            owner->pauseReason = PauseReason::Game;
+        }
+    }
+    return Avm1ActionGroupResult::Continue;
+}
+
+} // namespace nsr

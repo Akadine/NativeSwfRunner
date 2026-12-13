@@ -13,9 +13,11 @@
 #include <array>
 #include <chrono>
 #include <deque>
+#include <functional>
 #include <optional>
 #include <vector>
 namespace nsr {
+namespace avm1_action_helpers { enum class Avm1ActionGroupResult; }
 struct InputEvent {
     QString type;
     // Movie-space pointer coordinates are fractional (SWF twips are 1/20 px,
@@ -276,6 +278,12 @@ class Session {
                              int keyCode = -1, AvmObjectPtr target = {});
 
   private:
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1TimelineControlFallbackGroup(
+        uint8_t opcode, uint64_t actionTick, bool currentActionIsRoot,
+        const std::function<AvmObjectPtr()> &currentTarget,
+        const std::function<Session *(const AvmObjectPtr &)> &findTargetSession,
+        const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
+        const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation);
     // Set on a session created by a local level load: its reported playhead counts the
     // player frames it ran (0 before its first frame) and its placement list lags that frame by
     // one, because the loading frame's clip execution list snapshot had not reached the clip.

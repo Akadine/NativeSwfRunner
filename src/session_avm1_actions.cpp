@@ -2156,6 +2156,15 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         }
         if (memberResult == avm1_action_helpers::Avm1ActionGroupResult::Fail)
             return false;
+        const auto timelineControlResult = executeAvm1TimelineControlFallbackGroup(
+            opcode, tick, avm1CurrentActionIsRoot, currentAvm1Target,
+            findAvm1TargetSession, rootNavigation, childNavigation);
+        if (timelineControlResult == avm1_action_helpers::Avm1ActionGroupResult::Continue) {
+            ++index;
+            continue;
+        }
+        if (timelineControlResult == avm1_action_helpers::Avm1ActionGroupResult::Fail)
+            return false;
         switch (opcode) {
         case 0x01: // reserved/no-op action emitted by some button records
             break;
@@ -2166,75 +2175,6 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             if (!payload.isEmpty())
                 return false;
             break;
-        case 0x04:
-            if (avm1CurrentActionIsRoot) {
-                const auto total = movie ? movie->timeline.frames.size() : 0;
-                if (tick + 1 < total)
-                    rootNavigation(double(tick + 2), {}, false);
-            } else if (avm1ExecutionTarget) {
-                const auto current = std::max(
-                    1., avmNumber(avm1ExecutionTarget->get("currentFrame")));
-                const auto total = std::max(
-                    1., avmNumber(avm1ExecutionTarget->get("totalFrames")));
-                if (current < total)
-                    childNavigation(avm1ExecutionTarget, current + 1., false);
-            }
-            break; // nextFrame
-        case 0x05:
-            if (avm1CurrentActionIsRoot) {
-                if (tick > 0)
-                    rootNavigation(double(tick), {}, false);
-            } else if (avm1ExecutionTarget) {
-                const auto current = std::max(
-                    1., avmNumber(avm1ExecutionTarget->get("currentFrame")));
-                if (current > 1.)
-                    childNavigation(avm1ExecutionTarget, current - 1., false);
-            }
-            break; // prevFrame
-        case 0x06:
-            if (avm1CurrentActionIsRoot) {
-                resumeFromAuthoredStop();
-                if (avm1Root)
-                    avm1Root->set("playing", true);
-            } else if (const auto selectedTarget = currentAvm1Target()) {
-                selectedTarget->set("playing", true);
-                if (auto *owner = findAvm1TargetSession(selectedTarget);
-                    owner && owner != this && owner->avm1Root == selectedTarget)
-                    owner->resumeFromAuthoredStop();
-            }
-            break; // play
-        case 0x07:
-            {
-            auto *srcStopHost = this;
-            while (srcStopHost->avm1ParentSession)
-                srcStopHost = srcStopHost->avm1ParentSession;
-            auto srcStopLevel = srcStopHost->avm1LoadedLevels.end();
-            for (auto srcIt = srcStopHost->avm1LoadedLevels.begin();
-                 srcIt != srcStopHost->avm1LoadedLevels.end(); ++srcIt)
-                if (srcIt->session.get() == this)
-                    srcStopLevel = srcIt;
-            if (srcStopLevel != srcStopHost->avm1LoadedLevels.end()) {
-                if (srcStopLevel->session->avm1Root)
-                    srcStopLevel->session->avm1Root->set("playing", false);
-                srcStopLevel->session->paused = true;
-                srcStopLevel->session->pauseReason = PauseReason::Game;
-                srcStopLevel->lastNavigationEntryHostSequence =
-                    srcStopHost->simulationFrameSequence;
-            } else if (avm1CurrentActionIsRoot) {
-                paused = true;
-                pauseReason = PauseReason::Game;
-                if (avm1Root)
-                    avm1Root->set("playing", false);
-            } else if (const auto selectedTarget = currentAvm1Target()) {
-                selectedTarget->set("playing", false);
-                if (auto *owner = findAvm1TargetSession(selectedTarget);
-                    owner && owner != this && owner->avm1Root == selectedTarget) {
-                    owner->paused = true;
-                    owner->pauseReason = PauseReason::Game;
-                }
-            }
-            }
-            break; // stop
         case 0x24: { // cloneSprite (SWF4+)
             if (payload.size() != 0 || stack.size() < 3)
                 return false;
