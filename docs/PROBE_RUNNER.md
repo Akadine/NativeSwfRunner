@@ -2,6 +2,21 @@
 
 `debug-tmp/PythonTools/probe_runner.py` drives the same route against NativeSwfRunner (NSR) and the local headless Ruffle worker. Keep route files and captures in `debug-tmp/`; the game corpus is user-owned.
 
+## Running the probe from the host shell
+
+When the agent session's shell is the Fedora/Bazzite host rather than the `strata-box` Ubuntu container, every NSR build, test and probe command must run inside the container, because `build-container/` pins `CMAKE_COMMAND = /usr/bin/cmake` (host cmake is `/home/linuxbrew/.linuxbrew/bin/cmake`) and the runner binary links Ubuntu's glibc and Qt6. The repo is the same directory from both sides (`/var/home/Spidey1980/GithubProjects/NativeSwfRunner` and `/run/media/system/Extra/GithubProjects/NativeSwfRunner` share one inode), so wrap the commands:
+
+```bash
+distrobox enter strata-box -- bash -lc 'cd /var/home/Spidey1980/GithubProjects/NativeSwfRunner && \
+  make -C build-container native-swf-runner runtime-tests -j6 && \
+  QT_QPA_PLATFORM=offscreen ./build-container/runtime-tests tests/fixtures && \
+  python3 debug-tmp/PythonTools/probe_runner.py --file debug-tmp/duel-audit/rabbitkiller/rkshotdiag.probe \
+    --runner both --keep-going --game "SWF GAMES/RabbitKiller/rabbitkiller.swf" \
+    --dir debug-tmp/duel-audit/rabbitkiller --tag <tag>'
+```
+
+Verified 2026-12-12: on the host the bare `make -C build-container ...` fails with `make: /usr/bin/cmake: No such file or directory` (exit 127), and the same command inside `strata-box` exits 0 with `2173 assertions passed` (`debug-tmp/build-entrycredit.txt`, `debug-tmp/duel-rk-entryguard.txt`).
+
 ## Build the Ruffle worker
 
 The reference worker is `../RuffleTrace/core/examples/avm1_debug_worker.rs`. Build it from the Ruffle checkout when that source changes:

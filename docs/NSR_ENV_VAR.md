@@ -36,7 +36,8 @@ records are suppressed): `src/main.cpp:449`, `src/worker.cpp:78`.
 
 | Switch | Value | What it prints | Site |
 | --- | --- | --- | --- |
-| `NSR_TRACE_TIMELINE` | set | the playhead walk: frame entries, clip execution, refreshes | `src/session_playhead.cpp:127`, `src/session.cpp:972`, `src/movie_draw.cpp` |
+| `NSR_TRACE_TIMELINE` | set | the playhead walk: frame entries, clip execution, refreshes; also the per-session `[session.entry] entry guard` line (`playerFrameEntry`, `forced`, `paused`, `pauseReason`, `playing`, `entries`) at the `avm1FrameEntries` increment | `src/session_playhead.cpp:127`, `src/session.cpp:972`, `src/movie_draw.cpp` |
+| `NSR_TRACE_ENTRY_CREDIT` | set (diagnostic only) | the ONE host-placed `__avm1ClipFrameEntries` increment: path, character id, frame count, prior entries, delta, sequence pair, exec-pass stamp, live `playing`, current frame, `advanceChildren` | `src/session_timeline.cpp:1398-1414` |
 | `NSR_TRACE_TIMELINE_TAGS` / `_PLAYER` / `_GEN` / `_MRS` / `_TIMER` / `_LEO` / `_SUBTREE` / `_INSTANCE` / `_RABBIT` | set (narrow filters) | the same walk restricted to tag ids, the player frame, the timer clip (id 157), the `leo56`/`rabbitkiller` instance shapes, or one subtree | `src/session.cpp:2549-2671`, `:3597`, `:3604`, `src/movie.cpp:149` |
 | `NSR_TRACE_BINDINGS` | set | display-list binding and the instance name/matrix pairs | bind sites |
 | `NSR_TRACE_DISPLAY_MATCH`, `NSR_TRACE_DRAW`, `NSR_TRACE_BUTTON_RENDER`, `NSR_TRACE_BUTTON_SCAN`, `NSR_TRACE_SHAPE`, `NSR_TRACE_TEXT`, `NSR_TRACE_MORPH`, `NSR_TRACE_COLLECT` | set | renderer-side records (draw list, shapes/text/morphs, button hit scanning) | `src/movie_draw.cpp`, `src/movie_tags.cpp`, `src/movie_text.cpp` |

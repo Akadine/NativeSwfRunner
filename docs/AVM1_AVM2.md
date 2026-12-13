@@ -662,6 +662,19 @@ mo.assertions.json` from the reference's own sweep replay, never from NSR) answe
 laying` 0, `_level3.childCount` 0. RabbitKiller shows the same shape as `avm1.clip._level2/3/10.frameEnt
 ries` 4-8 while its clock is re-armed each host frame.
 
+The dumped `avm1.clip._levelN.frameEntries` is the LEVEL SESSION's own `Session::avm1FrameEntries`, not a
+placed-clip property: `src/session_debug.cpp:79` publishes `avm1.clip._root.frameEntries` from that counter and
+`src/session_debug.cpp:138-147` copies a level session's whole `avm1.clip._root.*` surface onto the `avm1.clip._levelN.*`
+spelling. The host-side `__avm1ClipFrameEntries` increments in `Session::refreshBoundTimeline` (`src/session_timeline.cpp:1384-1416`)
+never run for a loaded level, because that branch needs `movie->sprites` to contain the placed character id and a loaded level has no
+sprite in the HOST movie: `NSR_TRACE_ENTRY_CREDIT` answers 347 host-increment lines over a rabbitkiller duel, every one under `_root.*`
+(`_root.hase_1.hase` 88, `_root.schild` 37, six timer-shaped clips 20), and none for `_level2`/`_level3`
+(`debug-tmp/duel-audit/rabbitkiller/nsr-entrytrace.worker.log`). Gate the charge where the level session counts instead: the
+`avm1FrameEntries` increment in `Session::runFrameScript` (`src/session.cpp:1836-1846`, the `[session.entry] entry guard` line that
+`NSR_TRACE_TIMELINE` prints) and the credit walk in `src/session_playhead.cpp:855-875`. rabbitkiller measures the gap: the level
+sessions credit once per processed HOST player-frame visit (90, with `credit=1 navigated=0 clipPlaying=1 clock=0 tick=0` per visit)
+while the host itself credits 9 and the reference answers 4 at `levels-ready` and 8 at `after-start`.
+
 An untargeted `Stop` (0x07) in a level's own action stream stops that level, not the stage: the action a
 ctivation's `target_clip` starts at the pool's base clip (`../RuffleTrace core/src/avm1/activation.rs:305-
 336`) and `action_stop` stops that clip (`:2131-2142`, read by `target_clip`/`target_clip_or_root` at `:30

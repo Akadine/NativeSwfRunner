@@ -3,13 +3,27 @@ NEXT STEP (actionable)
   `navigatedThisVisit` (src/session_playhead.cpp:963-964, `if (navigatedThisVisit && it->levelObject) it->levelObject->set("playing", true);`). Suite 13 -> 14
   failures with the new red `host-extra-stop-after-nav-demo.swf [nsr] avm1.clip._level3.frameEntries got 3 expected 4` (debug-tmp/sweep-no-rearm.txt, reds-ax.txt),
   and rabbitkiller unchanged (`nsr.l2e=90`, `nsr.l2g=1`, `first_div=48`, debug-tmp/duel-rk-norearm.txt). Runtime-tests stayed 2173 (debug-tmp/rt-no-rearm.txt).
-  NOT-YET-LOCATED: the three candidate entry-credit sites are `creditLoadedLevelEntry` (src/session.cpp:1792-1802), the `runFrameScript` increment (src/session.cpp:1836-1846,
-  `levelEntryAlreadyThisHost` rule) and the host-placed `__avm1ClipFrameEntries` increment (src/session_timeline.cpp:1384-1388). Each of the three narrow guards tried against them measured
-  NEUTRAL on rabbitkiller (`nsr.l2e` stayed 90, `l2g` stayed 1): host-stopped gate on the timeline increment, skipping the level session's un-pause/re-arm in the credit==0 branch, and `credit>0 &&
-  host root clip playing==0` parking. Earlier an all-three-site `NSR_TRACE_ENTRY_CREDIT` instrumentation attempt broke the `else-if` chain and was reverted. A narrower diagnostic now wraps only the host-placed
-  increment in `src/session_timeline.cpp`: with `NSR_TRACE_ENTRY_CREDIT` set, scope `avm1.entry` reports the target path, character ID, frame count, prior entry count, delta, simulation sequence, exec-pass stamp,
-  live playing state, current frame and `advanceChildren`. Its parentheses were corrected after the first build exposed a compile error; the Debug runner and runtime-tests now build, and runtime-tests passes all 2173
-  assertions. The trace has not yet been run on rabbitkiller, so it adds evidence about this increment's inputs but does not locate the other candidate credit source or change runtime behavior.
+  LOCATED (single-site trace RUN this round, 2026-12-12): `NSR_TRACE_ENTRY_CREDIT` on the one host-placed increment in src/session_timeline.cpp answers
+  ZERO lines for any `_levelN` path. debug-tmp/duel-audit/rabbitkiller/nsr-entrytrace.worker.log holds 347 `host-increment` lines, every one under `_root.*`
+  (`_root.hase_1.hase` and `_root.hase_1.hase.instance1` 88 each, `_root.schild` 37, `_root.timer/wanze/bonus/pointcounter/Leine/Huhn` 20 each) - the branch is
+  guarded by `movie->sprites.constFind(id)`, and a loaded level has no sprite in the HOST movie, so `refreshBoundTimeline` never reaches it for `_level2`/`_level3`.
+  The 90 is the LEVEL SESSION's own `Session::avm1FrameEntries`: src/session_debug.cpp:79 publishes `avm1.clip._root.frameEntries` from that counter and
+  src/session_debug.cpp:138-147 copies a level session's whole `avm1.clip._root.*` surface onto `avm1.clip._levelN.*`. The pre-existing `NSR_TRACE_TIMELINE`
+  entry-guard line (src/session.cpp:1836-1846) proves the charge: `entry guard: playerFrameEntry=1 forced=0 paused=0 pauseReason=none playing=1.000000 entries=88`
+  then 89 then 90, once per host visit, in debug-tmp/duel-audit/rabbitkiller/nsr-entryguard.worker.log (285 entry-guard lines), paired by the credit walk with
+  `credit=1 navigated=0 clipPlaying=1.000000 clock=0 tick=0` per visit (sim=91 prev=90) while the HOST's own counter answers 9 at `after-start` on BOTH engines.
+  MEASURED BASELINE THIS ROUND (all commands inside `distrobox enter strata-box -- bash -lc`, because this session's shell is the Fedora host and
+  build-container/Makefile pins CMAKE_COMMAND=/usr/bin/cmake; the repo is the same inode via the /var/home/Spidey1980 symlink): configure `-- Configuring done`
+  then `make -C build-container native-swf-runner runtime-tests` exit 0 with zero ` error:` lines (debug-tmp/build-entrycredit-cfg.txt, debug-tmp/build-entrycredit.txt);
+  `QT_QPA_PLATFORM=offscreen ./build-container/runtime-tests tests/fixtures` -> `[runtime-tests done] 2173 assertions passed`; the unchanged `rkshotdiag.probe` steps
+  (only the `[env]` nsr line gained the trace switches, verified with `diff` printing no step differences) give `nsr.l2e=90` vs `ruffle.l2e=8.0`,
+  `nsr.l2g=1` vs `ruffle.l2g=0.0`, `nsr.l2c=0` vs 15.0, `[tracecmp t1] first_div=48` (raw_nsr=3301, raw_ruffle 15487/23434), `[framecmp g1] changed=44326 changed_pct=10.4`
+  (debug-tmp/duel-rk-entrytrace.txt, debug-tmp/duel-rk-entryguard.txt).
+  NEXT RUNG (not yet tried, keyed to the located counter): charge a loaded level against the HOST's CREDITED player-frame entries rather than its processed
+  `simulationFrameSequence`, i.e. carry the host's `avm1FrameEntries` into the credit walk's `it->lastHostSequence` comparison (src/session_playhead.cpp:855-875)
+  so a visit that credits no host entry credits no level entry either. Expected toward the reference: `nsr.l2e` 90 -> about 8 (host answers 6 at `levels-ready`, 9 at
+  `after-start`; the reference answers 4 and 8), `nsr.l2g` 1 -> 0, `nsr.l2c` 0 -> 15, `first_div` past 48 with suite back at <=13 reds and runtime-tests 2173. Keep only if
+  those move; otherwise record `RULED OUT (neutral)` with the probe line.
   DECISIVE TRACE STILL VALID (debug-tmp/duel-rk-hosttrace.txt, nsr-hosttrace.worker.log): post-click visits read `hostPaused=1 hostPauseGame=1 hostRootPlaying=0.000000 credit=1 navigated=0` with the
   level SESSION pinned (`clock=0 tick=0`) while the dumped `_level2` surface answers `currentFrame` 5 and entries 90 - so the counter that answers 90 is NOT the pinned session's playhead.
   RULED OUT (SEVERELY REGRESSED, reverted with `git restore src/session_timeline.cpp`, never committed): adding `&& !(paused && pauseReason == PauseReason::Game)`
