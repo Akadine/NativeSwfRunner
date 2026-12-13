@@ -906,12 +906,6 @@ void Session::advance(double seconds) {
         // a`, `0x96`, `0x3d`, `0x1d` for `_level3` and `_level2`) which NSR skipped, leaving raw 55 of 65.
         const auto navigatedThisVisit =
             it->lastNavigationEntryHostSequence == simulationFrameSequence;
-        // The load site sets this during a visit; the NEXT visit's credit consumes it (the reference's
-        // fresh post_instantiation add runs at the following clip-exec-list pass), and it is cleared once
-        // consumed at the end of that branch below.
-        // The flag is set when the level is re-instantiated during a visit and is consumed by the credit
-        // accounting below for the FOLLOWING visit (the reference's fresh list member runs its first pass
-        // there), so it is not cleared at the top of this loop.
         if (navigatedThisVisit && it->levelObject)
             it->levelObject->set("playing", true);
         if (!avm1ParentSession && paused && pauseReason == PauseReason::Game &&
@@ -926,10 +920,13 @@ void Session::advance(double seconds) {
                                                simulationFrameSequence - it->lastHostSequence)
                           : 0;
 
-        if (credit > 0 &&
-            it->lastNavigationEntryHostSequence == simulationFrameSequence &&
-            !(it->session->paused && it->session->pauseReason == PauseReason::Game))
-            --credit;
+        // No extra skip for a navigation visit: the reference walks the clip execution list ONCE per
+        // PROCESSED player frame (core/src/avm1/runtime.rs:510-527) and every clip's pass, navigated or not,
+        // bumps its entry counter once under its own playing flag (core/src/display_object/movie_clip.rs:453-
+        // 498, increment at :491); the frame that INSTANTIATED the level is excluded because the snapshot at
+        // runtime.rs:510-512 had already passed the new member, which src/session.cpp:1327 `advanceSkip` and
+        // the load-site `lastHostSequence` seeding already model. The old skip-on-nav hack was a pin-fit:
+        // with the playhead-advance charge gate below it double-penalizes the same visit.
 
         if (qEnvironmentVariableIsSet("NSR_TRACE_LEVEL_CREDIT"))
             Logger::global().scoped("avm1.level").debug(
@@ -986,7 +983,7 @@ void Session::advance(double seconds) {
             // `_level2`/`_level3` are loaded ONCE, then only re-navigated by `SetTarget`/`GotoFrame`/`Play`, s
             // o their ~90 re-pins stay uncharged (reference `avm1.clip._level2.frameEntries` 8, debug-tmp/duel-
             // rk-restore.txt).
-            if (!it->avm1ReloadedThisVisit && it->session->tick == tickBefore && frameAfter == frameBefore)
+            if (it->session->tick == tickBefore && frameAfter == frameBefore)
                 it->session->avm1FrameEntries = entriesBefore;
         }
 
