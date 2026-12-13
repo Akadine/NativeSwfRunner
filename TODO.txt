@@ -1,4 +1,28 @@
 NEXT STEP (actionable)
+  PREMISE REFUTED BY MEASUREMENT (no engine change made, nothing to revert): the prescribed "unsatisfied WaitForFrame" rule moves NOTHING on either gate. The DoAction action-record handler `case 0x8a`
+  (src/session_avm1_actions.cpp:3011-3031) already implements the reference's test, and an env-gated audit placed there (`NSR_TRACE_AVM1_WAIT=1`, build clean at debug-tmp/build-waitdiag.txt with 0 errors, then
+  reverted with `git restore src/session_avm1_actions.cpp`) printed ZERO `waitForFrame audit` lines on the fixture (debug-tmp/duel-audit/waitframe/nsr-wdec.worker.log) AND on rabbitkiller (debug-tmp/duel-audit/rabbit
+  killer/nsr-waitdec.worker.log): neither route executes that site. Both take the VM path `case VmOpcode::WaitForFrame` (src/session_avm1_actions.cpp:1430-1450), which logs `satisfied offline WaitForFrame action
+  for frame 1` 23 times on the fixture and 5 times on rabbitkiller. Ruffle's own test (../RuffleTrace core/src/avm1/activation.rs:2376-2400 `action_wait_for_frame`) reads the U16 FIELD named `frame` (the block's expr
+  index) as the frame NUMBER: `loaded = frame_num <= 16000 && target_clip().frames_loaded() >= min(frame_num, header_frames)`, and it only skips `num_actions_to_skip` actions when unsatisfied. The fixture's level
+  block is `96 05 00 07 02 00 00 00 | 8a 03 00 01 00 01 | 06 00` (exprIndex 1, skipCount 1, debug-tmp walk of tests/fixtures/wait-frame-level.swf: 3 declared frames) and `maske.swf` frame 1 is `8a 03 00 02 00 03` (exprIndex
+  2, 105 frames) -> exprIndex 1 vs 3 frames and 2 vs 105 frames are BOTH satisfied in both engines, no skip. Do not re-attempt the wait rule; debug-tmp/duel-rk-waitrevert.txt still prints first_div=48.
+  WHAT THE MEASUREMENTS DO SHOW (the level clip's FRAME selection): NSR runs the level session's `frameScripts[session tick]` with the tick advanced by the host's credit walk (`it->session->advanceFrames(credit)`, src
+  /session_playhead.cpp:956), so its `_level3` visits keep executing the frame-2 block `0x81`/`0x06` from trace 48 onward and the fixture draws the level's FRAME-2 square (`_level3.childCount` 1, `_level3.width`/`height` 40).
+  The reference runs the frame-0 block (`0x8a` wait + pushes + `0x1d` SetFrame, which SetFrames the level to 1) and keeps its display list empty (fixture `_level3.currentFrame` 0, childCount 0, width/height 0; rabbitkiller `_l
+  evel2.childCount` 15 only from its OWN frame tags, `_level3` empty).
+  TWO CANDIDATE RULES ALREADY REJECTED AT THE SWEEP (do not retry verbatim): (a) pinning the level playhead at every host nav (`lastNavigationFrame`/`lastNavigationPinned` set in `case 0x81`, consumed as tick/avm1Clock =
+  destination instead of advanceFrames) -> sweep 16 -> 20 reds because `host-regeturl-level-playing-demo` and `menu-loop-level-reload-demo` reference clocks DO walk (debug-tmp/sweep-pinnav2.txt); (b) suppressing the fresh
+  load's presentation with the stopped-clip refresh (`avm1SuppressPresentationThisLoad` + `refreshBoundTimeline(tick, true, {}, false)`) -> runtime-tests 2177 -> 552 and sweep 16 -> 26 (debug-tmp/sweep-presentation.txt), because
+  `advanceChildren=false` also DROPS the entry credit (`src/session_timeline.cpp:359-360` collects `regularFrameEntries` only when it is set) and that branch ran on every keeper's load visit.
+  NEXT RUNG (the knob the rejected (b) was missing): add a PRESENTATION-ONLY suppression that keeps the entry credit. `refreshBoundTimeline(uint64_t frame, bool executeFrameScripts = true, const AvmObjectPtr &onlySubtree,
+  bool advanceChildren, bool queueFrameScripts, uint64_t foldFromFrame)` at src/session.h:332 / src/session_timeline.cpp:192 has no such knob, so extend it with an explicit `suppressChildPresentation` argument that only
+  skips PLACING the reloaded level clip's children in the loading visit (the fold and the entry credit still run), set for the visit in which `loadAvm1Level` (src/session.cpp:1284-1310, `unloaded/loaded local level` log) repla
+  ced the clip - the reference's loading frame had already passed the new clip in its clip_exec_list snapshot (`core/src/avm1/runtime.rs:512`, `movie_clip.rs:1356 determine_next_frame` starts at 0, `:2767 post_instantiation`).
+  Gate in order: `host-regeturl-wait-frame-level-demo.swf` 3 reds green (sweep 16 -> 13), runtime-tests 2177, `host-regeturl-level-playing-demo` + `menu-loop-level-reload-demo` + `level-empty-first-frame-demo` stay put; then the
+  unchanged rkshotdiag.probe steps with first_div past 48, `nsr.l2e` 90 -> ~8, `nsr.l2c` 0 -> 15, `[framecmp g1]` at or under 44,304 px / 10.4%. Revert and record RULED OUT if any gate fails.
+  Baseline kept this round (verified after the revert in debug-tmp/build-revert-waitdiag.txt, debug-tmp/sweep-revert-waitdiag.txt and debug-tmp/duel-rk-waitrevert.txt): build exit 0 with 0 errors, runtime-tests `2177 assertions
+  passed`, sweep `40 fixtures x 2 engines, 16 failures` (13 baseline reds identical + the gate fixture's 3), duel `raw_nsr=3301 norm_nsr=3022 first_div=48`, `[framecmp g1] 44,304 px / 10.4%`.
   RULED OUT (REGRESSED, reverted with `git restore src/session.h src/session_playhead.cpp src/session_avm1_actions.cpp`, never committed): pinning the loaded level's playhead at the navigation's destination frame from the host's
   `case 0x81` GotoFrame handler (`uint64_t lastNavigationFrame` + `bool lastNavigationPinned` added to `Session::Avm1LoadedLevel` at src/session.h:296, set where `childNavigation(selectedTarget,
   double(frame + 1), false)` runs under `isLoadedLevelTarget(currentAvm1Target())` at src/session_avm1_actions.cpp:1517-1520, consumed in the level credit walk at src/session_playhead.cpp:956 as `tick = lastNavigation
