@@ -1839,6 +1839,14 @@ bool Session::navigateAvm1Child(
                                        levelMatch.captured(0), targetPath,
                                        target, frameValue, play);
 
+    return navigateAvm1Sprite(targetSession, target, frameValue, play,
+                               baseExecutionTarget, targetPath);
+}
+
+bool Session::navigateAvm1Sprite(
+    Session *targetSession, const AvmObjectPtr &target,
+    const AvmValue &frameValue, bool play,
+    const AvmObjectPtr &baseExecutionTarget, const QString &targetPath) {
     const auto characterId = uint16_t(std::clamp(
         avmNumber(target->get("characterId")), 0., 65535.));
     const auto sprite = targetSession->movie->sprites.constFind(characterId);
@@ -2064,7 +2072,6 @@ bool Session::navigateAvm1Child(
             " frame " + std::to_string(*destination + 1) +
             (play ? " playing" : " stopped"));
     return true;
-
 }
 
 bool Session::navigateAvm1Root(
