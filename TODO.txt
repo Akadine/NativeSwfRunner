@@ -1,4 +1,23 @@
 NEXT STEP (actionable)
+  RULED OUT (SEVERELY REGRESSED, reverted with `git restore src/session.h src/session_playhead.cpp src/session_avm1_actions.cpp`, never committed): suppressing the freshly loaded level clip's presentation in the
+  loading visit (`bool avm1SuppressPresentationThisLoad` in src/session.h after avm1ForcedFrameEntry, set in the drain's Kind::Level branch when `levelEntryFromLoad`, consumed in the credit walk ahead of the
+  stopped-clip branch as `refreshBoundTimeline(tick, true, {}, false)`). runtime-tests 2177 -> 552 and the sweep 16 -> 26 failures (debug-tmp/build-presentation.txt, debug-tmp/sweep-presentation.txt): every OTHER
+  level keeper lost its presentation - `level-empty-first-frame-demo` `_level2.frameEntries` 2 against 3 and `_level2.currentFrame` 2 against 3, `menu-loop-level-reload-demo` `_level3.currentFrame` 2 against 7,
+  `frameEntries` 19 against 23 and `width` 40 against 290, `host-regeturl-level-playing-demo` `_level3.frameEntries` 2 against 3/4/5. A LOADED level does present its frames, so that rule is inverted.
+  CORRECTED READ FROM THE FIXTURE ITSELF (debug-tmp/sweep-revert-presentation.txt and tests/make_fixtures.py `wait_level_root`): the reference answers `_level3.currentFrame` 0, `_level3.childCount` 0, `_level3.width`
+  and `_level3.height` 0 with `_level3.frameEntries` 4, while NSR answers currentFrame 0 too but childCount 1 and width/height 40 - 40 is the level's FRAME-2 square (frame 1 has only WaitForFrame + Push + Play,
+  frames 2 and 3 each a PlaceObject2 40x40). So the reference's level display list stays EMPTY because the level clip stays pinned at the frame each host `GotoFrame 0` + `Play` sends it to, while NSR advances the
+  level session into frames 2-3 with the host's clock (`it->session->advanceFrames(credit)` in the credit walk, src/session_playhead.cpp:956). rabbitkiller is the same shape: its `_level3` frame 1 is the WaitForFrame
+  block that sets `:level3` and SetFrames to 1 (debug-tmp/maske-tags.txt DoAction #00003), so the level never reaches its own later frames while the host keeps navigating it.
+  NEXT RUNG (marker that actually fires): pin the level session's playhead at the navigation's destination frame while still crediting one entry per visit, marking the nav where the HOST block performs it rather
+  than in the drain - the `Avm1LoadedLevel` fields `lastNavigationFrame`/`lastNavigationPinned` already exist (src/session.h:296-303) but nothing sets them except the drain, which only marks `fromLoad` entries, and the
+  fixture's credit lines answer `navigated=0 credit=1` on the visits that matter (debug-tmp/duel-audit/waitframe/nsr-wcred2.worker.log). Set them in the `case 0x81` GotoFrame and `case 0x06` Play handlers when their
+  resolved target is a loaded level (the `childNavigation(selectedTarget, double(frame + 1), false)` call at src/session_avm1_actions.cpp:1553-1556 plus the Play handler next to it, which already resolve the level
+  through `isLoadedLevelTarget(currentAvm1Target())`), then consume them in the credit walk by setting `it->session->tick` and `avm1Clock` to the destination INSTEAD of calling `advanceFrames(credit)`. Gate in order:
+  runtime-tests 2177 and the sweep back at 13 reds (the fixture's `_level3.childCount`/`width`/`height` reds green, debug-tmp/sweep-*.txt), then the unchanged rkshotdiag.probe steps with `first_div` past 48, `nsr.l2e` 90
+  -> ~8, `nsr.l2c` 0 -> 15, `[framecmp g1]` at or under 44,304 px / 10.4%; revert and record RULED OUT if any gate fails.
+  Baseline kept this round (verified in debug-tmp/build-revert-presentation.txt and debug-tmp/sweep-revert-presentation.txt): sweep `40 fixtures x 2 engines, 16 failures` = the 13 baseline reds IDENTICAL plus the 3 gate-fixture
+  reds, runtime-tests 2177 assertions passed, duel unchanged at first_div=48.
   CODEX RESEARCH ROUND LANDED (single run of debug-tmp/PythonTools/CodexMiniHarness/codexloop.py, prompt debug-tmp/codex-prompt-doaction-rerun.txt, report debug-tmp
   /doaction-rerun.round1.out with the 223 KB read transcript debug-tmp/doaction-rerun.round1.err, exit COMPLETE after round 1): it confirms the re-run site - `advanceFrames`
   visits once per elapsed player frame (src/session_playhead.cpp:659-663, running branch calls runFrameScript(tick) at :734-742), `Session::runFrameScript` picks the DoAction
