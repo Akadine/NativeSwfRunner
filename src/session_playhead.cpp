@@ -1062,6 +1062,36 @@ void Session::advance(double seconds) {
             it->levelObject->set("framesLoaded", loadedFrames);
             it->levelObject->set("_framesloaded", loadedFrames);
         }
+        // Diagnostic only (NSR_TRACE_LEVEL_PLACEMENT): the duel's remaining rabbitkiller gap is the level's
+        // placed children, not its entry credit - the reference answers `avm1.clip._level2.childCount` 15 with
+        // `width` 559.6 and `height` 139.05 at probe 10 while NSR answers 0 there and had answered 8 at the
+        // first post-click dump (debug-tmp/duel-rk-revert4.txt), so something UNPLACES them. This record names
+        // the visit where the count moves without touching behavior: `c/p` is the level root's children over its
+        // children carrying `__timelinePlaced` (src/session_timeline.cpp:939 sets that flag, the cached-refresh
+        // sweep at src/session_timeline.cpp:551 and the absent-placement sweep at :1328 clear it).
+        if (qEnvironmentVariableIsSet("NSR_TRACE_LEVEL_PLACEMENT")) {
+            const auto placementDigest = [](const AvmObjectPtr &root) {
+                if (!root)
+                    return std::string("-");
+                size_t placed = 0;
+                for (size_t index = 0; index < root->childCount(); ++index) {
+                    const auto child = root->childAt(index);
+                    if (child && avmTruthy(child->get(QStringLiteral("__timelinePlaced"))))
+                        ++placed;
+                }
+                return std::to_string(root->childCount()) + "/" + std::to_string(placed);
+            };
+            Logger::global().scoped("avm1.level").debug(
+                "level placement sim=" + std::to_string(simulationFrameSequence) +
+                " target=" + (it->levelObject
+                                    ? avmString(it->levelObject->get(QStringLiteral("__timelineTargetPath")))
+                                          .toStdString()
+                                    : std::string("-")) +
+                " clock=" + std::to_string(it->session->avm1Clock) +
+                " tick=" + std::to_string(it->session->tick) +
+                " paused=" + std::to_string(it->session->paused) +
+                " c/p=" + placementDigest(it->session->avm1Root));
+        }
     }
     // One flush per advance(): the host's buffered Stop line is emitted after the child blocks this visi
     // t's drain already logged, which is where the reference puts it (duel index 27-40).

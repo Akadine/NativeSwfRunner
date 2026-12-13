@@ -3561,5 +3561,27 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   rame-2 block re-runs every visit, comparing `../RuffleTrace core/src/display_object/movie_clip.rs` place-list handling per pas
   s with NSR's `refreshBoundTimeline`/place-list re-entry in src/session_timeline.cpp; gates: 0 ` error:`, `2177 assertions pas
   sed`, red set equal to debug-tmp/reds-selfnavrevert3.txt, and expect `l2c` 15 with `width` 581.55 and `height` 139.25 at prob
-  e 10 before touching the entry credit again.
+  LANDED (diagnostic only, verified behavior-neutral): `NSR_TRACE_LEVEL_PLACEMENT` in the loaded-level credit walk (src/sess
+  ion_playhead.cpp, end of the per-level loop) logs one `level placement sim= target= clock= tick= paused= c/p=` record per level
+  visit, where `c/p` is the level root's child count over the children carrying `__timelinePlaced`. Verified: 266 records in t
+  he duel worker log (debug-tmp/duel-audit/rabbitkiller/nsr-fpr.worker.log) and gates byte-identical - 0 ` error:`, `2177 asse
+  rtions passed`, sweep `40 fixtures x 2 engines, 13 failures` with REDS_SAME_GATE, duel `raw_nsr=3301 norm_nsr=3022 first_di
+  v=48` (debug-tmp/build-foldparkrevert.txt, debug-tmp/sweep-foldparkrevert.txt, debug-tmp/reds-foldparkrevert.txt, debug-tmp/
+  duel-rk-fpr.txt). Probe file `debug-tmp/rkshotdiag-place.probe` carries the env key next to the documented probe keys.
+  MEASURED AT THE PARK (same trace): rabbitkiller's `_level2` answers `c/p=8/8` for every visit sim=4..91, then at sim=111 (the
+  `after-start` dt=0.8 leg) `clock=23 tick=4 paused=1 c/p=8/0` - its eight children are ATTACHED but all UNPLACED once the le
+  vel parks, while the reference still answers `avm1.clip._level2.childCount` 15, `width` 533.4, `height` 139.05 at probe 10, an
+  d NSR answers 0/0/0 there (debug-tmp/duel-rk-fpr.txt). `sim` also skips 92..110, i.e. the level took no walk at all during t
+  he click step.
+  RULED OUT (NEUTRAL): folding the park rebuild through the new `Avm1LoadedLevel::avm1LastBoundFrame` (`refreshBoundTimeline(t
+  ick, false, {}, true, false, foldFrom)` in the paused branch, src/session_playhead.cpp) changed NOTHING - same duel scalars,
+  same trace line `sim=111 clock=23 tick=4 paused=1 c/p=8/0`, sweep still 13 (debug-tmp/build-foldpark.txt, debug-tmp/duel-r
+  k-fp.txt); reverted with the three targeted edits and re-verified at the baseline gate above (debug-tmp/build-foldparkrever
+  t.txt).
+  NEXT RUNG (one variable): do not fold - RE-PLACE the surviving children at the park. In the paused branch of the credit walk (
+  src/session_playhead.cpp:1032) after `refreshBoundTimeline(it->session->tick, false)`, re-bind the level's children that still
+  carry `__timelinePlaced` through the place-list path (src/session_timeline.cpp:939 sets the flag, the cached-refresh sweep
+  at :551 and the absent-placement sweep at :1328 clear it - instrument neither, pick the sweep that must skip a parked level);
+  gate: `l2c` 0 -> 15, `l2w` 0 -> 533.4, `l2h` 0 -> 139.05 at probe 10 with the authored-Stop pin `_level2.width` 0 in `duel-b1.
+  probe` and `runtime-tests 2177 assertions exit 0` still green and the sweep red set equal to debug-tmp/reds-foldparkrevert.txt.
 .
