@@ -263,7 +263,7 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 
 ## Latest verified loop
 
-- Commit: `a44dce1`.
+- Commit: `9278d87`.
 - Group: warning-only cleanup for sound/action record initialization, signedness, and unused locals.
 - Clean build: passed in `strata-box` for `native-swf-runner` and `runtime-tests`, with zero compiler warnings.
 - Runtime tests: 2,173 assertions passed.
