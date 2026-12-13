@@ -278,6 +278,10 @@ class Session {
                              int keyCode = -1, AvmObjectPtr target = {});
 
   private:
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1DisplayListFallbackGroup(
+        uint8_t opcode, const QByteArray &payload, std::vector<AvmValue> &stack,
+        const std::function<AvmValue()> &pop,
+        const std::function<AvmObjectPtr(const AvmValue &, const AvmObjectPtr &)> &resolveTarget);
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1TimelineControlFallbackGroup(
         uint8_t opcode, uint64_t actionTick, bool currentActionIsRoot,
         const std::function<AvmObjectPtr()> &currentTarget,
