@@ -393,6 +393,26 @@ EXPECT = {
     # NSR matches the entry count but parks the level clock at 3 instead of wrapping and answers the
     # stopped stage's `_root.frameEntries` 0 against 2 (debug-tmp/duel-rk-regetnsr1.txt), which is
     # rabbitkiller's `_level2.currentFrame` 1 against 5 with `_level2.frameEntries` 89-91 against 4-8.
+    # `host-regeturl-wait-frame-level-demo.swf` is RabbitKiller's level-frame shape: the host re-`getURL`s and re-navigates the SAME level
+    # (`SetTarget _level3` + `GotoFrame 0` + `Play`) on every one of its four frames, and the level's frame-1 block STARTS with WaitForFrame
+    # (`wait-frame-level.swf`, the `0x8a` + Push + `Play` preamble rabbitkiller shows as `>> 48 ruf: offset=0 opcode=0x8a target=_level3`). The
+    # reference advances that level by its OWN stream, so its entries climb faster than the host's (7 against 8 host entries) and its clock
+    # wraps, while NSR re-runs the level's frame-1 block once per host nav (NSR answers 25 entries with 2 children drawn). Values are the
+    # reference worker's own answers on this fixture (probe_runner --file debug-tmp/waitframe-ref.probe --runner ruffle --tag wfsched,
+    # debug-tmp/duel-audit/waitframe/duel-wfsched.probe.txt); NSR's own answers are in debug-tmp/duel-audit/waitframe/duel-wfschednsr.probe.txt.
+    'host-regeturl-wait-frame-level-demo.swf': [
+        (4, [
+            ('=', 'avm1.clip._root.currentFrame', 1),
+            ('=', 'avm1.clip._root.frameEntries', 5),
+            ('=', 'avm1.clip._root.playing', 1),
+            ('=', 'avm1.clip._level3.currentFrame', 0),
+            ('=', 'avm1.clip._level3.frameEntries', 4),
+            ('=', 'avm1.clip._level3.playing', 1),
+            ('=', 'avm1.clip._level3.childCount', 0),
+            ('=', 'avm1.clip._level3.width', 0),
+            ('=', 'avm1.clip._level3.height', 0),
+        ]),
+    ],
     'host-regeturl-level-playing-demo.swf': [
         (1, [
             ('=', 'avm1.clip._root.currentFrame', 1),

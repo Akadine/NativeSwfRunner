@@ -5016,6 +5016,33 @@ reget_playing_root = (tag(9, bytes([17, 41, 63])) + tag(32, square(250, 30, 30))
                      doAction(reget_level_actions) + doAction(reget_level_actions) + tag(1))
 (out/'host-regeturl-level-playing-demo.swf').write_bytes(
     swf(movie(reget_playing_root, frames=5), version=4))
+# RabbitKiller's LEVEL frame shape as a gate: its `_level3` frame-1 block STARTS with WaitForFrame
+# followed by the Push actions and the SetFrame (`>> 48 ruf: offset=0 opcode=0x8a target=_level3`,
+# then `0x96` at offsets 6 and 26 and `0x1d` at 32, debug-tmp/duel-rk-navdisp.txt), so the level's OWN
+# stream decides whether that frame runs, while NSR re-runs the level's frame-1 block once per elapsed
+# host visit instead of once per host navigation (NSR repeats its `offset=0 opcode=0x81` nav pair to
+# trace index 88 with `avm1.clip._level2.frameEntries` 90 against the reference's 8). The host re-`getURL`s
+# and re-navigates the SAME level on every one of its four frames like host-regeturl-level-playing-demo,
+# and the level's frame 1 waits for a frame the level DOES have so the wait is satisfied and the level
+# advances by itself. Pins come from the reference's own sweep replay, never from NSR.
+wait_level_root = (tag(9, bytes([11, 22, 33])) +
+                   doAction(avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 2)) +
+                            avm1_long_action(0x8a, u16(1) + bytes([1])) + bytes([0x06])) +
+                   tag(32, square(shape_id=101)) +
+                   tag(26, bytes([6]) + u16(1) + u16(101) + matrix(12000, 4000)) + tag(1) +
+                   tag(32, square(red=200, shape_id=102)) +
+                   tag(26, bytes([6]) + u16(2) + u16(102) + matrix(20000, 4000)) + tag(1) +
+                   tag(1))
+(out/'wait-frame-level.swf').write_bytes(
+    swf(movie(wait_level_root, frames=3), version=4))
+wait_nav_actions = (avm1_long_action(0x8b, b'_level3\0') + avm1_long_action(0x81, u16(0)) +
+                    bytes([0x06, 0]))
+wait_host_root = (tag(9, bytes([17, 41, 63])) + tag(32, square(250, 30, 30)) +
+                  doAction(avm1_long_action(0x83, b'wait-frame-level.swf\0_level3\0') + wait_nav_actions) + tag(1) +
+                  doAction(wait_nav_actions) + tag(1) + doAction(wait_nav_actions) + tag(1) +
+                  doAction(wait_nav_actions) + tag(1))
+(out/'host-regeturl-wait-frame-level-demo.swf').write_bytes(
+    swf(movie(wait_host_root, frames=4), version=4))
 # Gate for NSR's EXTRA Stop at trace index 27: the host's DoAction block navigates a loaded level (`getU
 # RL ... _level3` + `SetTarget _level3` + `GotoFrame 0` + `Play`) and then keeps acting IN THE SAME bloc
 # k, `SetTarget _root.schild` + `GotoFrame 2` + `Play`. The reference runs that continuation (its opcode
