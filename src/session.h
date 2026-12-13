@@ -72,6 +72,19 @@ class Session {
     // the guard `avm1_frame_entries` accrues under (`movie_clip.rs:454-470`).
     bool avm1ClipPlayingAtExecPass = true;
     uint64_t avm1FrameEntries = 0;
+    /// Diagnostic only: the LAST WaitForFrame (0x8a) this session's clip answered, published under the
+    /// same keys the instrumented reference answers (waitRan, waitSatisfied, waitFrameArg, waitFramesLoaded,
+    /// waitHeaderFrames, waitSkipped), so a duel probe compares the decision and its inputs rather than
+    /// inferring them. The reference compares frames_loaded >= min(exprIndex, header_frames) with exprIndex
+    /// 1-based (docs/swf-spec-19.txt:1832-1838 names the operands UI16 and UI8, ../RuffleTrace swf/src/avm1/
+    /// read.rs:396-401 reads them, core/src/avm1/activation.rs:2381-2399 compares, runtime.rs:675-682 skips
+    /// decoded actions). These never feed emulation.
+    bool avm1WaitRan = false;
+    bool avm1WaitSatisfied = false;
+    uint64_t avm1WaitFrameArg = 0;
+    uint64_t avm1WaitFramesLoaded = 0;
+    uint64_t avm1WaitHeaderFrames = 0;
+    uint64_t avm1WaitSkipped = 0;
     uint64_t renderRevision = 0;
     /** Monotonic count of simulation frame-clock iterations for worker pacing. */
     uint64_t simulationFrameSequence = 0;

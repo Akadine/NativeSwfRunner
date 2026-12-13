@@ -84,6 +84,15 @@ QJsonObject Session::debugScalarState() const {
     // against NSR's 90 once the two engines agree on the predicate).
     result.insert(QStringLiteral("avm1.clip._root.clipPlayingAtExecPass"),
                   avm1ClipPlayingAtExecPass ? 1. : 0.);
+    // Diagnostic parity with the instrumented reference: the last WaitForFrame (0x8a) decision this
+    // clip answered plus its inputs, so the duel can compare the decision itself rather than infer it
+    // from the opcodes that happened to run.
+    result.insert(QStringLiteral("avm1.clip._root.waitRan"), avm1WaitRan ? 1. : 0.);
+    result.insert(QStringLiteral("avm1.clip._root.waitSatisfied"), avm1WaitSatisfied ? 1. : 0.);
+    result.insert(QStringLiteral("avm1.clip._root.waitFrameArg"), double(avm1WaitFrameArg));
+    result.insert(QStringLiteral("avm1.clip._root.waitFramesLoaded"), double(avm1WaitFramesLoaded));
+    result.insert(QStringLiteral("avm1.clip._root.waitHeaderFrames"), double(avm1WaitHeaderFrames));
+    result.insert(QStringLiteral("avm1.clip._root.waitSkipped"), double(avm1WaitSkipped));
     const auto rootState = avm1Root ? avm1Root->debugScalarState(256) : QJsonObject{};
     for (auto it = avm1Globals.begin(); it != avm1Globals.end(); ++it) {
         // `ACTIVATED` is this engine's compatibility flag, and a root variable is mirrored

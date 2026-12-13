@@ -1,4 +1,17 @@
 NEXT STEP (actionable)
+  DIAGNOSTIC LANDED ON BOTH ENGINES (diagnostic-only, emulation unchanged: build exit 0 with 0 ` error:` in debug-tmp/build-waitdiag.txt, runtime-tests `2177 assertions passed`, sweep `40 fixtures x 2 engines, 12 failures`
+  with the twelve reds byte-identical to debug-tmp/reds-freshdebug.txt, diff printed REDS_IDENTICAL). NSR now publishes the six wait-decision keys the instrumented reference answers: `Session` members `avm1WaitRan/avm1WaitSat
+  isfied/avm1WaitFrameArg/avm1WaitFramesLoaded/avm1WaitHeaderFrames/avm1WaitSkipped` (src/session.h after `avm1ClipPlayingAtExecPass`), set at BOTH WaitForFrame sites (the VM path at src/session_avm1_actions.cpp:1450-1459 and the action
+  -record path at :3049-3058) with the spec rule, and published as `avm1.clip._root.waitRan` .. `avm1.clip._root.waitSkipped` in src/session_debug.cpp (the `_levelN` re-key mapping carries them). Proven answering with the extended wait
+  frame duel `python3 debug-tmp/PythonTools/probe_runner.py --file debug-tmp/waitframe-ref.probe --runner both --keep-going --game tests/fixtures/host-regeturl-wait-frame-level-demo.swf --dir debug-tmp/duel-audit/waitframe --tag wd4`
+  (debug-tmp/duel-wd4.txt): NSR answers `waitRan=1 waitSatisfied=1 waitFrameArg=1 waitFramesLoaded=3 waitHeaderFrames=3 waitSkipped=0` for `_level3`, and the reference answers the same six at its second and third ticks (`waitRan=1, wait
+  Satisfied=1, waitFrameArg=1, waitFramesLoaded=3, waitHeaderFrames=3, waitSkipped=0`), so the two engines AGREE the wait is satisfied: the block after `0x8a` runs in the reference, and NSR's divergence at `first_div=48` is NOT a skipped-g
+  roup decision. The remaining gap is the visit COUNT and ORDER: the reference answers `avm1.clip._level2.frameEntries` 8 and `childCount` 15 while the kept tree answers 90 and 0, and the reorder that moved the queued level re-entry drain 
+  ahead of the host's frame script was RULED OUT above because it over-ran the level (frameEntries 25 against 7, currentFrame 2 against 0).
+  NEXT RUNG (one site): in the credit walk at src/session_playhead.cpp:907-1020, make a visited playing level run its frame block EXACTLY once per host player frame, matching `../RuffleTrace core/src/avm1/runtime.rs:510-527` (one run_fr
+  ame_avm1 per clip per processed player frame, `add_to_exec_list` prepends only while next_avm1_clip is None at runtime.rs:544) - today `credit=1` visits plus the re-entry drain and the `refreshBoundTimeline(tick, true)` re-run path 
+  each re-enter the block. Gate: build 0 errors, runtime-tests 2177, sweep still `12 failures` with the twelve reds identical to debug-tmp/reds-freshdebug.txt, and on the UNCHANGED rkshotdiag.probe `[tracecmp t1] first_div` must move pa
+  st 48 with `nsr.l2e` toward 8 and `nsr.l2c` toward 15; otherwise revert and record RULED OUT (neutral) here with the outputs.
   RULED OUT (neutral, reverted with `git restore src/session_playhead.cpp`): draining the queued level re-entry BEFORE the host's frame script - the block at src/session_playhead.cpp:827-849 moved inside the host frame loop just
   ahead of `const auto rootPlaying` (`Session::advance()`). Measured: build exit 0 with 0 ` error:` (debug-tmp/build-reorder.txt), runtime-tests `2177 assertions passed`, sweep `40 fixtures x 2 engines, 12 failures` with the twelve
   reds byte-identical to debug-tmp/reds-freshdebug.txt (diff printed REDS_IDENTICAL), `[framecmp g1]` 43,898 -> 43,727 px, and `first_div=48 -> first_div=36` (`debug-tmp/duel-rk-reorder.txt`) - but the duel's named gates did NOT
