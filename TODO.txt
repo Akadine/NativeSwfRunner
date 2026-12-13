@@ -79,7 +79,7 @@ group at a time while preserving dispatcher order and running all per-change gat
 
 ## Latest verified loop
 
-- Commit: pending.
+- Commit: `8fe125f`.
 - Group: AVM1 audio stop-all and trace runtime operations.
 - Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`).
 - Runtime tests: 2,173 assertions passed.
