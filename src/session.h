@@ -279,6 +279,9 @@ class Session {
                              int keyCode = -1, AvmObjectPtr target = {});
 
   private:
+    Session *findLoadedAvm1LevelSession(int levelId);
+    Session *findAvm1TargetSession(const AvmObjectPtr &object);
+    AvmObjectPtr currentAvm1Target();
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1HostFallbackGroup(
         const ActionRecord &record, const QByteArray &payload,
         const std::function<AvmValue()> &pop,

@@ -198,60 +198,13 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         avm1ExecutionTarget = avm1Root;
     }
     const auto avm1BaseExecutionTarget = avm1ExecutionTarget;
-    const auto findAvm1LevelSession = [this](int levelId) -> Session * {
-        Session *host = this;
-        while (host->avm1ParentSession)
-            host = host->avm1ParentSession;
-        if (levelId == 0)
-            return host;
-        const auto level = host->avm1LoadedLevels.constFind(levelId);
-        return level != host->avm1LoadedLevels.cend() && level->session
-                   ? level->session.get()
-                   : nullptr;
+    const auto findAvm1LevelSession = [this](int levelId) {
+        return findLoadedAvm1LevelSession(levelId);
     };
-    const auto findAvm1TargetSession = [this](const AvmObjectPtr &object) -> Session * {
-        if (!object)
-            return nullptr;
-        Session *host = this;
-        while (host->avm1ParentSession)
-            host = host->avm1ParentSession;
-        QSet<Session *> visited;
-        std::function<Session *(Session *)> find = [&](Session *candidate) -> Session * {
-            if (!candidate || visited.contains(candidate))
-                return nullptr;
-            visited.insert(candidate);
-            if (candidate->avm1Root == object)
-                return candidate;
-            for (auto it = candidate->avm1TimelineInstances.cbegin();
-                 it != candidate->avm1TimelineInstances.cend(); ++it)
-                if (it.value() == object)
-                    return candidate;
-            for (auto it = candidate->avm1LoadedLevels.cbegin();
-                 it != candidate->avm1LoadedLevels.cend(); ++it) {
-                if (it->levelObject == object)
-                    return it->session.get();
-                if (it->session)
-                    if (auto *owner = find(it->session.get()))
-                        return owner;
-            }
-            return nullptr;
-        };
-        return find(host);
+    const auto findAvm1TargetSession = [this](const AvmObjectPtr &object) {
+        return this->findAvm1TargetSession(object);
     };
-    const auto currentAvm1Target = [this, &findAvm1LevelSession]() {
-        static const QRegularExpression levelPath(
-            QStringLiteral("^_level([0-9]+)$"),
-            QRegularExpression::CaseInsensitiveOption);
-        const auto match = levelPath.match(avm1TargetPath);
-        if (match.hasMatch()) {
-            bool ok = false;
-            const auto levelId = match.captured(1).toInt(&ok);
-            auto *level = ok ? findAvm1LevelSession(levelId) : nullptr;
-            if (level && level->avm1Root)
-                return level->avm1Root;
-        }
-        return avm1ExecutionTarget;
-    };
+    const auto currentAvm1Target = [this] { return this->currentAvm1Target(); };
     qsizetype index = 0;
     uint8_t currentOpcode = 0;
     uint32_t currentOffset = 0;

@@ -641,6 +641,63 @@ bool executeAvm1LiteralInitializerRuntimeGroup(
 
 namespace nsr {
 
+Session *Session::findLoadedAvm1LevelSession(int levelId) {
+    Session *host = this;
+    while (host->avm1ParentSession)
+        host = host->avm1ParentSession;
+    if (levelId == 0)
+        return host;
+    const auto level = host->avm1LoadedLevels.constFind(levelId);
+    return level != host->avm1LoadedLevels.cend() && level->session
+               ? level->session.get()
+               : nullptr;
+}
+
+Session *Session::findAvm1TargetSession(const AvmObjectPtr &object) {
+    if (!object)
+        return nullptr;
+    Session *host = this;
+    while (host->avm1ParentSession)
+        host = host->avm1ParentSession;
+    QSet<Session *> visited;
+    std::function<Session *(Session *)> find = [&](Session *candidate) -> Session * {
+        if (!candidate || visited.contains(candidate))
+            return nullptr;
+        visited.insert(candidate);
+        if (candidate->avm1Root == object)
+            return candidate;
+        for (auto it = candidate->avm1TimelineInstances.cbegin();
+             it != candidate->avm1TimelineInstances.cend(); ++it)
+            if (it.value() == object)
+                return candidate;
+        for (auto it = candidate->avm1LoadedLevels.cbegin();
+             it != candidate->avm1LoadedLevels.cend(); ++it) {
+            if (it->levelObject == object)
+                return it->session.get();
+            if (it->session)
+                if (auto *owner = find(it->session.get()))
+                    return owner;
+        }
+        return nullptr;
+    };
+    return find(host);
+}
+
+AvmObjectPtr Session::currentAvm1Target() {
+    static const QRegularExpression levelPath(
+        QStringLiteral("^_level([0-9]+)$"),
+        QRegularExpression::CaseInsensitiveOption);
+    const auto match = levelPath.match(avm1TargetPath);
+    if (match.hasMatch()) {
+        bool ok = false;
+        const auto levelId = match.captured(1).toInt(&ok);
+        auto *level = ok ? findLoadedAvm1LevelSession(levelId) : nullptr;
+        if (level && level->avm1Root)
+            return level->avm1Root;
+    }
+    return avm1ExecutionTarget;
+}
+
 avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1HostFallbackGroup(
     const ActionRecord &record, const QByteArray &payload,
     const std::function<AvmValue()> &pop,
