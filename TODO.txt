@@ -179,3 +179,12 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 - Runtime tests: 2,173 assertions passed.
 - Fixture sweep: 13 expected NSR failures; Ruffle had no failures.
 - `tests/emit_assertions.py`: completed.
+
+## Latest verified loop
+
+- Commit: `5f04903`.
+- Group: AVM1 GetMember/SetMember runtime dispatch and property diagnostics.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`).
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: 13 expected NSR failures; Ruffle had no failures.
+- `tests/emit_assertions.py`: completed.
