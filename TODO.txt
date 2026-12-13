@@ -74,6 +74,6 @@ sweeps after every group change before committing the next one.
 Inventory the cases in the nested VM-instruction dispatcher and the source-opcode fallback switch.
 Extracted groups include stack/value operations, register and constant-pool storage, variable reads
 and writes, object member access, variable deletion, drag start/end actions, and GotoFrame/GotoFrame2 fallback navigation, SetTarget/SetTarget2, and GotoLabel. Commits `a54fc20`, `7d9677e`, `3ffe14e`,
-`2601e27`, and `249bee6` record these steps. Timeline controls, GotoFrame/GotoFrame2 and target navigation fallbacks, plus CloneSprite and RemoveSprite display-list operations and ActionWith scope execution are now
-extracted as groups. Continue inventorying the remaining VM and source-opcode cases, extracting one cohesive
+`2601e27`, and `249bee6` record these steps. Timeline controls, GotoFrame/GotoFrame2 and target navigation fallbacks, plus CloneSprite and RemoveSprite display-list operations and ActionWith scope execution, and DefineFunction/DefineFunction2 definition are now extracted as
+groups. Continue inventorying the remaining VM and source-opcode cases, extracting one cohesive
 group at a time while preserving dispatcher order and running all per-change gates.
