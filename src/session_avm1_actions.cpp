@@ -317,16 +317,9 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                                       const AvmValue &value) {
         this->setAvm1Member(object, name, value);
     };
-    const auto resolveActionProgram =
-        [this](const QByteArray &source, uint8_t version)
-            -> std::shared_ptr<const Avm1Program> {
-        if (movie)
-            return movie->avm1Program(source, version);
-        auto program = std::make_shared<Avm1Program>();
-        program->sourceBytes = source;
-        program->swfVersion = version ? version : uint8_t(3);
-        program->instructions = Movie::decodeActionRecords(source, program->swfVersion);
-        return program;
+    const auto resolveActionProgram = [this](const QByteArray &source,
+                                             uint8_t version) {
+        return resolveAvm1ActionProgram(source, version);
     };
     while (index < records.size()) {
         const auto &record = records[index];

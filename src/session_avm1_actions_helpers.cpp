@@ -1061,6 +1061,17 @@ void Session::setAvm1Member(const AvmObjectPtr &object, const QString &name,
         syncDisplayMatrixCache(object, transform);
 }
 
+std::shared_ptr<const Avm1Program> Session::resolveAvm1ActionProgram(
+    const QByteArray &source, uint8_t version) {
+    if (movie)
+        return movie->avm1Program(source, version);
+    auto program = std::make_shared<Avm1Program>();
+    program->sourceBytes = source;
+    program->swfVersion = version ? version : uint8_t(3);
+    program->instructions = Movie::decodeActionRecords(source, program->swfVersion);
+    return program;
+}
+
 avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1HostFallbackGroup(
     const ActionRecord &record, const QByteArray &payload,
     const std::function<AvmValue()> &pop,

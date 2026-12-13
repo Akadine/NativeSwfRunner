@@ -292,6 +292,8 @@ class Session {
     AvmValue getAvm1Member(const AvmObjectPtr &object, const QString &name);
     void setAvm1Member(const AvmObjectPtr &object, const QString &name,
                        const AvmValue &value);
+    std::shared_ptr<const Avm1Program> resolveAvm1ActionProgram(
+        const QByteArray &source, uint8_t version);
     bool navigateAvm1Root(
         const AvmValue &frameValue, const std::vector<AvmValue> &arguments,
         bool play);
