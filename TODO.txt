@@ -3,6 +3,14 @@ NEXT STEP (actionable)
   `navigatedThisVisit` (src/session_playhead.cpp:963-964, `if (navigatedThisVisit && it->levelObject) it->levelObject->set("playing", true);`). Suite 13 -> 14
   failures with the new red `host-extra-stop-after-nav-demo.swf [nsr] avm1.clip._level3.frameEntries got 3 expected 4` (debug-tmp/sweep-no-rearm.txt, reds-ax.txt),
   and rabbitkiller unchanged (`nsr.l2e=90`, `nsr.l2g=1`, `first_div=48`, debug-tmp/duel-rk-norearm.txt). Runtime-tests stayed 2173 (debug-tmp/rt-no-rearm.txt).
+  NOT-YET-LOCATED (next investigation, no code kept): the three candidate entry-credit sites are `creditLoadedLevelEntry` (src/session.cpp:1792-1802), the `runFrameScript` increment (src/session.cpp:1836-1846,
+  `levelEntryAlreadyThisHost` rule) and the host-placed `__avm1ClipFrameEntries` increment (src/session_timeline.cpp:1384-1388). Each of the three narrow guards tried against them measured
+  NEUTRAL on rabbitkiller (`nsr.l2e` stayed 90, `l2g` stayed 1): host-stopped gate on the timeline increment, skipping the level session's un-pause/re-arm in the credit==0 branch, and `credit>0 &&
+  host root clip playing==0` parking. My attempt to add an env-gated `NSR_TRACE_ENTRY_CREDIT` logger at all three sites corrupted the else-if chain in src/session_timeline.cpp (braces unbalanced, build
+  failed at the file end) and was `git restore`d instead of patched further - the next run should add the trace as a single helper called at one site at a time, or read the counters directly.
+  DECISIVE TRACE STILL VALID (debug-tmp/duel-rk-hosttrace.txt, nsr-hosttrace.worker.log): post-click visits read `hostPaused=1 hostPauseGame=1 hostRootPlaying=0.000000 credit=1 navigated=0` with the
+  level SESSION pinned (`clock=0 tick=0`) while the dumped `_level2` surface answers `currentFrame` 5 and entries 90 - so the counter that answers 90 is NOT the pinned session's playhead.
+  RULED OUT (SEVERELY REGRESSED, reverted with `git restore src/session_timeline.cpp`, never committed): adding `&& !(paused && pauseReason == PauseReason::Game)`
   RULED OUT (SEVERELY REGRESSED, reverted with `git restore src/session_timeline.cpp`, never committed): adding `&& !(paused && pauseReason == PauseReason::Game)` to the host-side placed-clip entry
   increment at src/session_timeline.cpp:1384-1388 (the `__avm1ClipFrameEntries += simulationFrameSequence - lastSequence` branch, now also gated on `playingAtExecPass`). Suite 13 -> 25 failures
   (`avm1-fresh-playhead-entry-order-demo` / `avm1-existing-parent-fresh-nested-entry-order-demo` `currentFrame` and `playing` wrong or MISSING, `_root.x` 0 instead of 21/123, debug-tmp/sweep-hostclipgate.txt
