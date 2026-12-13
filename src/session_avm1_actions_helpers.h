@@ -93,6 +93,10 @@ Avm1ActionGroupResult executeAvm1StackValueActionGroup(
     const std::vector<AvmValue> &constantPool,
     const std::function<AvmValue()> &pop,
     const std::function<uint32_t()> &randomDraw);
+Avm1ActionGroupResult executeAvm1PushValueAction(
+    const ActionRecord &record, std::vector<AvmValue> &stack,
+    std::vector<AvmValue> &registers,
+    const std::vector<AvmValue> &constantPool);
 
 Avm1ActionGroupResult executeAvm1AudioTraceRuntimeGroup(
     const VmInstruction &instruction,

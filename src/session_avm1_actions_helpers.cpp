@@ -244,6 +244,95 @@ Avm1FrameDestination resolveAvm1SpriteDestination(
     return destination;
 }
 
+Avm1ActionGroupResult executeAvm1PushValueAction(
+    const ActionRecord &record, std::vector<AvmValue> &stack,
+    std::vector<AvmValue> &registers,
+    const std::vector<AvmValue> &constantPool) {
+    // AVM1 Push payload decoding.
+    if (!record.schemaApplied && record.swfVersion && record.swfVersion < 4)
+        return Avm1ActionGroupResult::Fail;
+    qsizetype pos = 0;
+    while (pos < record.payload.size()) {
+        const auto type = uint8_t(record.payload[pos++]);
+        if (!record.schemaApplied && record.swfVersion &&
+            record.swfVersion < 5 && type >= 2)
+            return Avm1ActionGroupResult::Fail;
+        if (type == 0) {
+            const auto end = record.payload.indexOf('\0', pos);
+            if (end < 0)
+                return Avm1ActionGroupResult::Fail;
+            stack.push_back(decodeSwfText(record.payload.constData() + pos,
+                                          end - pos, record.swfVersion));
+            pos = end + 1;
+        } else if (type == 2) {
+            stack.push_back(nullptr);
+        } else if (type == 3) {
+            stack.push_back(std::monostate{});
+        } else if (type == 5) {
+            if (pos >= record.payload.size())
+                return Avm1ActionGroupResult::Fail;
+            stack.push_back(bool(record.payload[pos++] != 0));
+        } else if (type == 1) {
+            if (pos + 4 > record.payload.size())
+                return Avm1ActionGroupResult::Fail;
+            uint32_t bits = uint8_t(record.payload[pos]) |
+                            (uint32_t(uint8_t(record.payload[pos + 1])) << 8) |
+                            (uint32_t(uint8_t(record.payload[pos + 2])) << 16) |
+                            (uint32_t(uint8_t(record.payload[pos + 3])) << 24);
+            pos += 4;
+            stack.push_back(double(std::bit_cast<float>(bits)));
+        } else if (type == 7) {
+            if (pos + 4 > record.payload.size())
+                return Avm1ActionGroupResult::Fail;
+            uint32_t value = uint8_t(record.payload[pos]) |
+                             (uint32_t(uint8_t(record.payload[pos + 1])) << 8) |
+                             (uint32_t(uint8_t(record.payload[pos + 2])) << 16) |
+                             (uint32_t(uint8_t(record.payload[pos + 3])) << 24);
+            pos += 4;
+            stack.push_back(double(int32_t(value)));
+        } else if (type == 6) {
+            if (pos + 8 > record.payload.size())
+                return Avm1ActionGroupResult::Fail;
+            const auto readWord = [&record](qsizetype offset) {
+                return uint32_t(uint8_t(record.payload[offset])) |
+                       (uint32_t(uint8_t(record.payload[offset + 1])) << 8) |
+                       (uint32_t(uint8_t(record.payload[offset + 2])) << 16) |
+                       (uint32_t(uint8_t(record.payload[offset + 3])) << 24);
+            };
+            const auto lower = readWord(pos);
+            const auto upper = readWord(pos + 4);
+            pos += 8;
+            // AVM1 DOUBLE stores its high 32-bit word before its low
+            // word, with each word itself little-endian.
+            const uint64_t bits = (uint64_t(lower) << 32) | upper;
+            stack.push_back(std::bit_cast<double>(bits));
+        } else if (type == 4) {
+            if (pos >= record.payload.size())
+                return Avm1ActionGroupResult::Fail;
+            const auto registerIndex = uint8_t(record.payload[pos++]);
+            if (registerIndex >= registers.size())
+                return Avm1ActionGroupResult::Fail;
+            stack.push_back(registers[registerIndex]);
+        } else if (type == 8 || type == 9) {
+            const auto width = type == 8 ? 1 : 2;
+            if (pos + width > record.payload.size())
+                return Avm1ActionGroupResult::Fail;
+            const auto poolIndex = uint8_t(record.payload[pos]) |
+                                   (width == 2
+                                        ? uint16_t(uint8_t(record.payload[pos + 1])) << 8
+                                        : 0);
+            pos += width;
+            if (size_t(poolIndex) >= constantPool.size())
+                return Avm1ActionGroupResult::Fail;
+            stack.push_back(constantPool[poolIndex]);
+        } else {
+            return Avm1ActionGroupResult::Fail;
+        }
+    }
+    return Avm1ActionGroupResult::Continue;
+
+}
+
 Avm1ActionGroupResult executeAvm1StackValueActionGroup(
     const ActionRecord &record, uint8_t opcode, uint32_t currentOffset,
     std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,
@@ -361,89 +450,10 @@ Avm1ActionGroupResult executeAvm1StackValueActionGroup(
             throw std::runtime_error("AVM1 StackSwap needs two stack values");
         std::iter_swap(stack.end() - 1, stack.end() - 2);
         return Avm1ActionGroupResult::Continue;
-    case 0x96: { // push
-        if (!record.schemaApplied && record.swfVersion && record.swfVersion < 4)
-            return Avm1ActionGroupResult::Fail;
-        qsizetype pos = 0;
-        while (pos < record.payload.size()) {
-            const auto type = uint8_t(record.payload[pos++]);
-            if (!record.schemaApplied && record.swfVersion &&
-                record.swfVersion < 5 && type >= 2)
-                return Avm1ActionGroupResult::Fail;
-            if (type == 0) {
-                const auto end = record.payload.indexOf('\0', pos);
-                if (end < 0)
-                    return Avm1ActionGroupResult::Fail;
-                stack.push_back(decodeSwfText(record.payload.constData() + pos,
-                                              end - pos, record.swfVersion));
-                pos = end + 1;
-            } else if (type == 2) {
-                stack.push_back(nullptr);
-            } else if (type == 3) {
-                stack.push_back(std::monostate{});
-            } else if (type == 5) {
-                if (pos >= record.payload.size())
-                    return Avm1ActionGroupResult::Fail;
-                stack.push_back(bool(record.payload[pos++] != 0));
-            } else if (type == 1) {
-                if (pos + 4 > record.payload.size())
-                    return Avm1ActionGroupResult::Fail;
-                uint32_t bits = uint8_t(record.payload[pos]) |
-                                (uint32_t(uint8_t(record.payload[pos + 1])) << 8) |
-                                (uint32_t(uint8_t(record.payload[pos + 2])) << 16) |
-                                (uint32_t(uint8_t(record.payload[pos + 3])) << 24);
-                pos += 4;
-                stack.push_back(double(std::bit_cast<float>(bits)));
-            } else if (type == 7) {
-                if (pos + 4 > record.payload.size())
-                    return Avm1ActionGroupResult::Fail;
-                uint32_t value = uint8_t(record.payload[pos]) |
-                                 (uint32_t(uint8_t(record.payload[pos + 1])) << 8) |
-                                 (uint32_t(uint8_t(record.payload[pos + 2])) << 16) |
-                                 (uint32_t(uint8_t(record.payload[pos + 3])) << 24);
-                pos += 4;
-                stack.push_back(double(int32_t(value)));
-            } else if (type == 6) {
-                if (pos + 8 > record.payload.size())
-                    return Avm1ActionGroupResult::Fail;
-                const auto readWord = [&record](qsizetype offset) {
-                    return uint32_t(uint8_t(record.payload[offset])) |
-                           (uint32_t(uint8_t(record.payload[offset + 1])) << 8) |
-                           (uint32_t(uint8_t(record.payload[offset + 2])) << 16) |
-                           (uint32_t(uint8_t(record.payload[offset + 3])) << 24);
-                };
-                const auto lower = readWord(pos);
-                const auto upper = readWord(pos + 4);
-                pos += 8;
-                // AVM1 DOUBLE stores its high 32-bit word before its low
-                // word, with each word itself little-endian.
-                const uint64_t bits = (uint64_t(lower) << 32) | upper;
-                stack.push_back(std::bit_cast<double>(bits));
-            } else if (type == 4) {
-                if (pos >= record.payload.size())
-                    return Avm1ActionGroupResult::Fail;
-                const auto registerIndex = uint8_t(record.payload[pos++]);
-                if (registerIndex >= registers.size())
-                    return Avm1ActionGroupResult::Fail;
-                stack.push_back(registers[registerIndex]);
-            } else if (type == 8 || type == 9) {
-                const auto width = type == 8 ? 1 : 2;
-                if (pos + width > record.payload.size())
-                    return Avm1ActionGroupResult::Fail;
-                const auto poolIndex = uint8_t(record.payload[pos]) |
-                                       (width == 2
-                                            ? uint16_t(uint8_t(record.payload[pos + 1])) << 8
-                                            : 0);
-                pos += width;
-                if (size_t(poolIndex) >= constantPool.size())
-                    return Avm1ActionGroupResult::Fail;
-                stack.push_back(constantPool[poolIndex]);
-            } else {
-                return Avm1ActionGroupResult::Fail;
-            }
-        }
-        return Avm1ActionGroupResult::Continue;
-    }
+    case 0x96:
+        return executeAvm1PushValueAction(record, stack, registers,
+                                          constantPool);
+
     default:
         return Avm1ActionGroupResult::Unhandled;
     }
