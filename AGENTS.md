@@ -33,12 +33,20 @@ distrobox enter strata-box -- bash -lc '
 '
 ```
 
-Run fixture tooling directly from the host:
+Run fixture generation and assertion emission directly from the host:
 
 ```bash
 python3 tests/make_fixtures.py
 python3 tests/emit_assertions.py
-python3 tests/fixture_tests.py --runner both
+```
+
+Run the fixture sweep inside `strata-box`, because it launches the native and Ruffle binaries:
+
+```bash
+distrobox enter strata-box -- bash -lc '
+  cd /var/home/Spidey1980/GithubProjects/NativeSwfRunner-refactor &&
+  python3 tests/fixture_tests.py --runner both
+'
 ```
 
 `fixture_tests.py` creates its ignored reference worker config under this checkout's

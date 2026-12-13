@@ -61,12 +61,20 @@ The directory and symlink commands prepare the LLVM linker alias required by thi
 layout after installing `llvm-22-dev`. The remaining commands configure and build the runner and C++
 runtime tests, then run `runtime-tests`. The executable is `build-container/native-swf-runner`.
 
-Fixture generation, assertion emission, and the Python fixture sweep run directly from the host:
+Fixture generation and assertion emission run directly from the host:
 
 ```bash
 python3 tests/make_fixtures.py
 python3 tests/emit_assertions.py
-python3 tests/fixture_tests.py --runner both
+```
+
+The fixture sweep launches the native runner and Ruffle worker, so run it inside `strata-box` too:
+
+```bash
+distrobox enter strata-box -- bash -lc '
+  cd /var/home/Spidey1980/GithubProjects/NativeSwfRunner-refactor &&
+  python3 tests/fixture_tests.py --runner both
+'
 ```
 
 `fixture_tests.py` creates the ignored `debug-tmp/json/worker.json` in this checkout when the

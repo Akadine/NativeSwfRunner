@@ -12,8 +12,8 @@
   passed.
 - `python3 tests/make_fixtures.py`: generated 460 fixtures; validation failures: 0.
 - `python3 tests/emit_assertions.py`: emitted 47 assertion files into this fork.
-- `python3 tests/fixture_tests.py --runner both`: 40 fixtures × 2 engines, 13 failures, all on NSR;
-  Ruffle had no failures. The script creates this checkout's ignored
+- `python3 tests/fixture_tests.py --runner both` inside `strata-box`: 40 fixtures × 2 engines, 13
+  failures, all on NSR; Ruffle had no failures. The script creates this checkout's ignored
   `debug-tmp/json/worker.json` when absent.
 
 ## Baseline red set — preserve during this refactor
@@ -64,13 +64,14 @@ sweeps after every group change before committing the next one.
    in `AGENTS.md`.
 2. Run `QT_QPA_PLATFORM=offscreen ./build-container/runtime-tests tests/fixtures` inside the box;
    require 2,173 passing assertions.
-3. Run `python3 tests/fixture_tests.py --runner both` from the host; require 13 failures, with all
-   failures on NSR and no Ruffle failures.
+3. Run `python3 tests/fixture_tests.py --runner both` inside `strata-box`; require 13 failures, with
+   all failures on NSR and no Ruffle failures.
 4. Review `git diff --check` and the exact changed group. Commit each working step and emit a loop
    summary with commit ID, group moved, build result, runtime assertion count, and fixture red count.
 
 ## Next action
 
 Inventory the cases in the nested VM-instruction dispatcher and the source-opcode fallback switch.
-Choose the first small, state-contained group, extract it without changing dispatch behavior, then
-run all three per-change gates before committing.
+The stack/value fallback group is extracted and committed as `962fe79`. Next, extract one small
+neighboring group without changing dispatch behavior, then run all three per-change gates before
+committing.
