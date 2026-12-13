@@ -1,4 +1,23 @@
 NEXT STEP (actionable)
+  RULED OUT (NEUTRAL on the objective, reverted with `git restore src/session_playhead.cpp`, never committed): two gates keyed to whether the HOST clip reached its own execution-list pass,
+  `uint64_t hostRunningVisits` incremented inside `if (rootPlaying != 0.)` plus (a) `if (avm1LevelsReenterNext && hostRunningVisits > 0)` on the level re-entry queue at :831 and
+  (b) `bool hostEnteredPreviousVisit` gating the clip action dispatch in the Game-paused branch (`if (hostEnteredPreviousVisit && !dispatchAvm1TimelineClipActions(2u))` at :677
+  with `hostEnteredPreviousVisit = false` at the branch tail). Both measured `raw_nsr=3301 norm_nsr=3022 first_div=48 nsr.l2e=90` IDENTICAL to the baseline probes (debug-tmp
+  /duel-rk-navgate.txt, debug-tmp/duel-rk-navdisp.txt), suite stayed 13 reds and runtime-tests 2173 (debug-tmp/sweep-navgate.txt, debug-tmp/sweep-navdispatchgate.txt) - the gated
+  paths are not what emits the divergent lines, so the change is dead code on this title.
+  DIVERGENCE PINNED VERBATIM (debug-tmp/duel-rk-navdisp.txt, tracecmp t1 block): indices 45 `0x81/0x06 target=_level3` and 46-47 `0x81/0x06 target=_level2` MATCH, then
+  `>> 48 nsr: offset=0 opcode=0x81 target=_level3` / `>> 48 ruf: offset=0 opcode=0x8a target=_level3`, `49 nsr: offset=5 opcode=0x06` / `ruf: offset=6 opcode=0x96`,
+  `50 ruf: offset=26 opcode=0x96`, `51 ruf: offset=32 opcode=0x1d`. So the nav pair the reference emits at 45-47 is the HOST frame block's DoAction under the active `SetTarget`
+  (recorded with target=_levelN), and the reference then enters `_level3`'s OWN frame content (`0x8a` WaitForFrame then PlaceObject `0x96`s then `0x1d`). NSR re-runs the level
+  session's frame-1 DoAction block a SECOND time at 48, because its level playhead is re-pinned every elapsed visit (`runFrameScript(0)` in the drain, entry-guard lines
+  `playerFrameEntry=1 ... level=1 clock=1 tick=1` for 88 visits in debug-tmp/duel-audit/rabbitkiller/nsr-chargepin.worker.log).
+  NEXT RUNG (untried, single site, fixture-provable): make the drain's Kind::Level re-entry conditional on the level having been NAVIGATED by this host visit rather than
+  running on every queued entry - use the existing per-level marker (`it->lastNavigationEntryHostSequence == simulationFrameSequence`, set only where the host's frame block
+  actually performs `SetTarget _levelN` + `GotoFrame` + `Play`) at src/session_avm1_actions.cpp:69-84, so the level's frame-1 block runs once per HOST nav (reference) instead
+  of once per elapsed visit. Keep `host-regeturl-level-demo` (nav every host frame, `_level3.frameEntries` 5) and `menu-loop-level-reload-demo` (`frameEntries` 8) green while
+  expecting `nsr.l2e` 90 -> 8, the level's own `0x8a/0x96/0x1d` block to appear after the nav pair, `first_div` past 48 and `[framecmp g1]` at or under 44,326 px / 10.4%.
+  Add a generated fixture FIRST (`tests/make_fixtures.py`, prefer extending `host-regeturl-level-demo` with a level whose frame 1 starts with `WaitForFrame 5` + two PlaceObjects
+  + `SetFrame`, pinned from a reference sweep replay) so the rule is SWF tag semantics, not a rabbitkiller-only patch.
   RULED OUT (SEVERELY REGRESSED, reverted with `git restore src/session.h src/session_playhead.cpp src/session_avm1_actions.cpp`, never committed): suspending the PLAYER
   inside the session's elapsed-time loop on an authored stage Stop. The flag was `bool avm1PlayerSuspendedByStop = false;` in src/session.h beside avm1LevelsReenterNext,
   set in the 0x07 root branch beside `avm1LevelsReenterNext = true` (src/session_avm1_actions.cpp:1703), cleared at the top of `resumeFromAuthoredStop()` (src/session.h:213),
