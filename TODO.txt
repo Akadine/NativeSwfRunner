@@ -3506,4 +3506,27 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   true, {}, false)`, `tick`/`avm1Clock` untouched, no entry charge) on visits AFTER the load that re-pinned it, and keep the normal advance for levels whose
   goto never pinned them; gates: 0 ` error:`, `2177 assertions passed`, sweep reds equal to debug-tmp/reds-gatefinal.txt, and expect `l2f` 1 at probe 5 (not 5),
   `l2e` 4 -> 8, and `first_div` past 48.
+  RULED OUT (REGRESSED, REVERTED): Codex's alternation draft (debug-tmp/codex-patchdraft.round1.out, prompt debug-tmp/codex-prompt-patch.
+  txt) - `reaskPinnedFrame` on Avm1LoadedLevel (src/session.h:308), stamped by `markLoadedLevelSelfGoto` in rootNavigation (src/sess
+  ion_avm1_actions.cpp:455) and consumed once in the credit walk with `refreshBoundTimeline(tick, true, {}, false)` (src/session_pla
+  yhead.cpp:944). It re-asked EVERY visit because the re-ask itself re-runs the level block that carries the goto, so the flag is ste
+  pped again each visit: duel `raw_nsr=2948 norm_nsr=2761 first_div=48`, `framecmp g1 changed=115457 changed_pct=27.0` against the ba
+  seline 44605/10.4, and the sweep gained two reds, `level-empty-first-frame-demo.swf [nsr] avm1.clip._level3.frameEntries got 20 exp
+  ected 23` and `got 40 expected 47` (debug-tmp/sweep-reask.txt, debug-tmp/reds-reask.txt vs debug-tmp/reds-gatefinal.txt: 13 -> 15 f
+  ailures). Reverted with `git restore src/session.h src/session_playhead.cpp src/session_avm1_actions.cpp` and re-verified at 0 ` error:`,
+  `2177 assertions passed`, sweep `40 fixtures x 2 engines, 13 failures`, REDS_SAME_GATE, baseline duel `raw_nsr=3301 norm_nsr=3022 first_
+  div=48` (debug-tmp/build-selfnavrevert2.txt, debug-tmp/sweep-selfnavrevert2.txt, debug-tmp/reds-selfnavrevert2.txt, debug-tmp/duel-rk-base.
+  txt).
+  MEASURED NEXT FACT (debug-tmp/duel-rk-re.txt, probes at 5 and 10 host visits after the click): NSR and the reference already AGREE on
+  `avm1.clip._level2.frameEntries` 4 at probe 5 while NSR answers `currentFrame` 5 against 1; at probe 10 NSR is behind on entries (4 
+  against 8) and its clock is parked. So a level whose own goto re-pins its playhead every visit must still CREDIT that visit (the ref
+  erence's `run_frame_avm1` bump at movie_clip.rs:491 is gated on `playing()`, which the level's own `0x06 Play` re-arms, NOT on a pla
+  yhead move) while its clock stays at the goto target and its frame-1 block (the `0x8a`/`0x96`/`0x96`/`0x1d` group) runs; a level STO
+  PPED by an authored Stop stays uncharged, which is what the menu-loop and `level-empty-first-frame-demo` pins hold.
+  NEXT RUNG: in the credit walk (src/session_playhead.cpp:944-1015) add a PLAYING-and-re-pinned branch that charges `avm1FrameEntries` f
+  or the visit while re-asking the pinned frame (`refreshBoundTimeline(pinned, true, {}, false)` + `it->session->avm1FrameEntries += mi
+  n(credit, 1)`, `tick`/`avm1Clock` untouched), keyed on the level's own goto (not the host's child-navigation) and only while the le
+  vel's `playing` is truthy so the Stop-parked keepers are untouched; gates: 0 ` error:`, `2177 assertions passed`, sweep reds equal to 
+  debug-tmp/reds-gatefinal.txt (13, no new entry), duel expect `l2f` 1 at probe 5 (from 5), `l2e` 4 -> 4 at probe 5 then 8 at probe 10, 
+  and `first_div` past 48.
 .
