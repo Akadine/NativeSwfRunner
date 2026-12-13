@@ -260,3 +260,12 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 - Runtime tests: 2,173 assertions passed.
 - Fixture sweep: 13 NSR failures; Ruffle had no failures. No sweep improvement occurred in this loop.
 - `tests/emit_assertions.py`: completed; generated assertions were unchanged.
+
+## Latest verified loop
+
+- Commit: `a44dce1`.
+- Group: warning-only cleanup for sound/action record initialization, signedness, and unused locals.
+- Clean build: passed in `strata-box` for `native-swf-runner` and `runtime-tests`, with zero compiler warnings.
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: 13 NSR failures; Ruffle had no failures. No sweep improvement occurred in this loop.
+- `tests/emit_assertions.py`: completed; generated assertions were unchanged.
