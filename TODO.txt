@@ -1,4 +1,25 @@
 NEXT STEP (actionable)
+  FIXTURE ATTEMPT STARTED AND PARKED (reverted with `git restore tests/make_fixtures.py` plus `rm -f tests/fixtures/wait-frame-level.swf
+  tests/fixtures/host-regeturl-wait-frame-level-demo.swf`, nothing committed): the gate fixture for the drain rule was written into tests/make_fixtures.py after
+  `host-regeturl-level-playing-demo` (level `wait-frame-level.swf`, 3 frames, frame 1 = WaitForFrame + one push + `SetFrame 0x1d` + `Play`, host `host-regeturl-wait-frame
+  -level-demo.swf`, 4 frames each with its own `tag(1)` so the ShowFrame count matches the header). `python3 tests/make_fixtures.py` validated it (0 failures,
+  509 fixtures) but the PROBE could not read it: `probe_runner.py --file debug-tmp/waitframe-ref.probe --runner both --game .../host-regeturl-wait-frame-level-demo.swf
+  --dir debug-tmp/duel-audit/waitframe --tag wf4` failed with `nsr: worker produced no ready line` and the worker log line `AVM1 stack underflow at action 0x1d offset
+  14 in .../wait-frame-level.swf` (debug-tmp/duel-audit/waitframe/nsr-wf4.worker.log) - `SetFrame` pops the stack and the push did not land, and `WaitForFrame 0x8a`
+  takes a CONSTANT-POOL EXPRESSION INDEX (`avm1_long_action(0x8a, u16(exprIndex) + bytes([skip]))`, see the working `avm1-wait-frame-demo.swf` at make_fixtures.py:1150
+  which pushes with `0x96 bytes([7]) + struct.pack("<i", n)` before the wait), so the fixture must also define the constant pool the index reads.
+  KEEPING THE BASELINE (verified after the revert, debug-tmp/sweep-revert-waitframe.txt and the direct runtime-tests run): `python3 tests/fixture_tests.py --runner both`
+  -> `39 fixtures x 2 engines, 13 failures` identical to the pinned baseline red set, and `QT_QPA_PLATFORM=offscreen ./build-container/runtime-tests tests/fixtures` ->
+  `2173 assertions passed`; the duel is untouched at `first_div=48`.
+  NEXT RUNG (finish the fixture first, then the one-site gate): (1) in tests/make_fixtures.py add the level's DefineConstants (tag 36) with the number the frame waits
+  for, index it in the WaitForFrame payload, drop `SetFrame 0x1d` in favour of `Play 0x06`, and place two PlaceObject2 (tag 26) squares on frames 2 and 3 so the level's
+  content bounds and childCount move with its own frame; (2) read BOTH engines on it with probe_runner.py (`--runner both`, steps `tick = 4 dt=0.11`, `dump = final`, poll
+  `avm1.clip._level3.frameEntries|currentFrame|playing|childCount|clipPlayingAtExecPass` and the `_root` trio) and add the REFERENCE's own numbers to the EXPECT table in
+  tests/emit_assertions.py, then rerun `python3 tests/make_fixtures.py` and `python3 tests/fixture_tests.py --runner both`: the reference must answer every pin and NSR must
+  fail at least one (`RULED OUT (neutral)` if it does not); (3) only then gate the drain's Kind::Level re-entry on that level having been navigated by THIS host visit
+  (`it->lastNavigationEntryHostSequence == simulationFrameSequence`, src/session_avm1_actions.cpp:69-84) and require the sweep back at 13 reds plus the rabbitkiller gates:
+  `nsr.l2e` 90 -> ~8, the level's own `0x8a/0x96/0x1d` block after the nav pair, `first_div` past 48, `[framecmp g1]` at or under 44,304 px / 10.4%.
+  NO engine change is kept this round, so the objective (first_div past 48) is still open and the tree is the verified baseline.
   RULED OUT (NEUTRAL on the objective, reverted with `git restore src/session_playhead.cpp`, never committed): two gates keyed to whether the HOST clip reached its own execution-list pass,
   `uint64_t hostRunningVisits` incremented inside `if (rootPlaying != 0.)` plus (a) `if (avm1LevelsReenterNext && hostRunningVisits > 0)` on the level re-entry queue at :831 and
   (b) `bool hostEnteredPreviousVisit` gating the clip action dispatch in the Game-paused branch (`if (hostEnteredPreviousVisit && !dispatchAvm1TimelineClipActions(2u))` at :677
