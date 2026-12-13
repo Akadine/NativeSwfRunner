@@ -1393,6 +1393,25 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     }
                 } else if (advanceChildren && playingAtExecPass &&
                            simulationFrameSequence > lastSequence) {
+                    // Diagnostic only (env NSR_TRACE_ENTRY_CREDIT): the ONE host-side increment that
+                    // can charge `avm1.clip._levelN.frameEntries`, which src/session_debug.cpp:359
+                    // reads off the placed clip's own `__avm1ClipFrameEntries` property. Print the
+                    // gate inputs this visit saw so the counter's owner is named, not inferred.
+                    if (qEnvironmentVariableIsSet("NSR_TRACE_ENTRY_CREDIT"))
+                        Logger::global().scoped("avm1.entry").debug(
+                            "host-increment path=" +
+                                avmString(child->get(QStringLiteral("__timelineTargetPath"))).toStdString() +
+                                " char=" + std::to_string(id) +
+                                " total=" + std::to_string(total) +
+                                " before=" + std::to_string(avmNumber(child->get("__avm1ClipFrameEntries"))) +
+                                " delta=" + std::to_string(simulationFrameSequence - lastSequence) +
+                                " sim=" + std::to_string(simulationFrameSequence) +
+                                " lastSeq=" + std::to_string(lastSequence) +
+                                " stampSet=" + std::to_string(int(!std::holds_alternative<std::monostate>(execPassValue))) +
+                                " stampVal=" + std::to_string(int(avmTruthy(execPassValue))) +
+                                " livePlaying=" + std::to_string(int(avmTruthy(child->get("playing")))) +
+                                " current=" + std::to_string(current) +
+                                " advanceChildren=" + std::to_string(int(advanceChildren)));
                     child->set("__avm1ClipFrameEntries",
                                avmNumber(child->get("__avm1ClipFrameEntries")) +
                                    double(simulationFrameSequence - lastSequence));

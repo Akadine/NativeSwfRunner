@@ -39,28 +39,37 @@ Notes that cost a session to learn:
 
 ## 3. Build and test in the container
 
-Build into `build-container/`, which the `/build*/` rule in `.gitignore` already covers, so the
-host's `build/`, `build-debug/`, `build-sanitize/` and `build-format/` trees are untouched.
+Use `build-container/` as the **Debug** daily-driver tree. It is gitignored and currently configured
+with Unix Makefiles and `CMAKE_BUILD_TYPE=Debug`; keep the separate `build/` tree as **Release**.
+Use the container's `/usr/bin/cmake`. A generated Makefile can retain an absolute CMake path from
+another environment, so reconfigure with the current `cmake` on `PATH` before building. This
+refreshes `CMAKE_COMMAND` while preserving the Debug build:
 
 ```bash
-cmake -S . -B build-container -G Ninja -DCMAKE_BUILD_TYPE=Release \
+cd /var/home/Spidey1980/GithubProjects/NativeSwfRunner
+mkdir -p debug-tmp/cmake-stubs/lib
+ln -sfn /usr/lib/x86_64-linux-gnu/libLLVM.so.22.1 debug-tmp/cmake-stubs/lib/libLLVM.so
+cmake -S . -B build-container -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Debug \
   -DLLVM_DIR=/usr/lib/llvm-22/cmake \
   -DCMAKE_CXX_FLAGS="-L$(pwd)/debug-tmp/cmake-stubs/lib"
-cmake --build build-container -j6
-python3 tests/make_fixtures.py
-python3 tests/emit_assertions.py
-QT_QPA_PLATFORM=offscreen ctest --test-dir build-container --output-on-failure
+make -C build-container native-swf-runner runtime-tests
+QT_QPA_PLATFORM=offscreen ./build-container/runtime-tests tests/fixtures
 ```
 
-- The `-L` directory holds only a `libLLVM.so` symlink to `/usr/lib/x86_64-linux-gnu/libLLVM.so.22.1`.
+The first two commands prepare the LLVM linker alias required by this Ubuntu package layout after
+installing `llvm-22-dev`. The remaining commands configure and build the runner and C++ runtime
+tests, then run `runtime-tests`. The executable is `build-container/native-swf-runner`.
+
+Do not configure `build-container/` as Release. After a significant fix is kept in Debug, update
+the separate Release build with `cmake --build build --target native-swf-runner runtime-tests -j6`.
+`build.sh` configures and builds `build/` as Release; it is not the Debug iteration command.
+
+- The `-L` directory holds a `libLLVM.so` symlink to `/usr/lib/x86_64-linux-gnu/libLLVM.so.22.1`.
   Ubuntu names the library `libLLVM.so.22.1`, so the bare `LLVM` entry in
   `target_link_libraries(nsr_core … PRIVATE LLVM)` resolves to `-lLLVM` and needs that alias.
-- Verified result of the above on 2026-11-17: configure finds ZLIB, LibLZMA, Qt6 and LLVM, and the
-  build completes with no `error:` lines, producing `native-swf-runner`, `runtime-tests`,
-  `audio-backend-tests` and `format-tests`.
-- Run the four CTest targets with `QT_QPA_PLATFORM=offscreen`. `audio-backend` talks to host audio,
-  which the sandbox can deny; when that happens rerun it on the host and report the denial
-  (the host suite passed 4/4 with 1,716 runtime assertions on 2026-11-17).
+- Regenerate fixtures with `python3 tests/make_fixtures.py` when fixture sources change, and emit
+  assertions with `python3 tests/emit_assertions.py` when assertions change. `audio-backend` talks
+  to host audio, so run it on the host rather than counting a container audio denial as a pass.
 
 ## 4. Headless run and inspect commands
 
