@@ -278,6 +278,10 @@ class Session {
                              int keyCode = -1, AvmObjectPtr target = {});
 
   private:
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1HostFallbackGroup(
+        const ActionRecord &record, const QByteArray &payload,
+        const std::function<AvmValue()> &pop,
+        const std::function<bool(const ActionRecord &)> &branch);
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1WaitForFrameFallbackGroup(
         uint8_t opcode, const QByteArray &payload,
         const QVector<ActionRecord> &records, qsizetype &index);

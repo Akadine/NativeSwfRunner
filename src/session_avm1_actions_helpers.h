@@ -10,6 +10,7 @@ namespace nsr::avm1_action_helpers {
 enum class Avm1ActionGroupResult {
     Unhandled,
     Continue,
+    Branch,
     Fail,
 };
 

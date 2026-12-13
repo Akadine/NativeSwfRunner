@@ -2231,68 +2231,17 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         }
         if (actionCallResult == avm1_action_helpers::Avm1ActionGroupResult::Fail)
             return false;
-        switch (opcode) {
-        case 0x01: // reserved/no-op action emitted by some button records
-            break;
-        case 0x08: // ToggleQuality has no effect in the fixed-quality renderer
-            if (record.schemaDefined &&
-                record.disposition != Avm1ActionDisposition::IgnoreAndContinue)
-                return false;
-            if (!payload.isEmpty())
-                return false;
-            break;
-        case 0x09:
-            timelineSoundEvents.push_back(
-                {QStringLiteral("stopAll"), 0, 0., 1., 0.});
-            break; // stopSounds
-        case 0x89: // strictMode: the bounded runtime does not apply its flag
-            if (payload.size() != 1 ||
-                (record.schemaDefined &&
-                 record.disposition != Avm1ActionDisposition::IgnoreAndContinue))
-                return false;
-            Logger::global().scoped("avm1").debug(
-                "ignored StrictMode flag " + std::to_string(uint8_t(payload[0])));
-            break;
-        case 0x83: { // getURL: validate its strings, but preserve offline behavior
-            const auto urlEnd = payload.indexOf('\0');
-            const auto targetEnd = urlEnd >= 0 ? payload.indexOf('\0', urlEnd + 1) : -1;
-            if (urlEnd < 0 || targetEnd != payload.size() - 1)
-                return false;
-            const auto url = decodeSwfText(payload.constData(), urlEnd, record.swfVersion);
-            const auto target = decodeSwfText(payload.constData() + urlEnd + 1,
-                                              targetEnd - urlEnd - 1, record.swfVersion);
-            static const QRegularExpression levelPattern(
-                QStringLiteral("^_level([0-9]+)$"),
-                QRegularExpression::CaseInsensitiveOption);
-            const auto match = levelPattern.match(target);
-            bool ok = false;
-            const auto level = match.hasMatch() ? match.captured(1).toInt(&ok) : -1;
-            if (ok && level > 0) {
-                if (url.isEmpty())
-                    unloadAvm1Level(level);
-                else
-                    loadAvm1Level(level, url);
-                break;
-            }
-            Logger::global().scoped("avm1").debug(
-                "ignored offline GetURL url=\"" + url.toStdString() +
-                "\" target=\"" +
-                target.toStdString() + "\"");
-            break;
-        }
-        case 0x9d: // ActionIf fallback for hand-built records
-            if (payload.size() != 2)
-                return false;
-            if (avm1ConditionTruthy(pop(), record.swfVersion)) {
-                if (!branch(record))
-                    return false;
-                continue;
-            }
-            break;
-        case 0x99: // ActionJump fallback for hand-built records
-            if (!branch(record))
-                return false;
+        const auto hostResult = executeAvm1HostFallbackGroup(
+            record, payload, pop, branch);
+        if (hostResult == avm1_action_helpers::Avm1ActionGroupResult::Continue) {
+            ++index;
             continue;
+        }
+        if (hostResult == avm1_action_helpers::Avm1ActionGroupResult::Branch)
+            continue;
+        if (hostResult == avm1_action_helpers::Avm1ActionGroupResult::Fail)
+            return false;
+        switch (opcode) {
         default:
             reportUnsupportedAction();
             Logger::global().scoped("avm1").debug("unsupported frame action " +

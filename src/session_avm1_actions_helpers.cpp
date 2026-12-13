@@ -7,6 +7,7 @@
 #include "session.h"
 #include "session_helpers.h"
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -555,6 +556,73 @@ Avm1ActionGroupResult executeAvm1StorageActionGroup(
 } // namespace nsr::avm1_action_helpers
 
 namespace nsr {
+
+avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1HostFallbackGroup(
+    const ActionRecord &record, const QByteArray &payload,
+    const std::function<AvmValue()> &pop,
+    const std::function<bool(const ActionRecord &)> &branch) {
+    using avm1_action_helpers::Avm1ActionGroupResult;
+    switch (record.opcode) {
+    case 0x01: // reserved/no-op action emitted by some button records
+        return Avm1ActionGroupResult::Continue;
+    case 0x08: // ToggleQuality has no effect in the fixed-quality renderer
+        if (record.schemaDefined &&
+            record.disposition != Avm1ActionDisposition::IgnoreAndContinue)
+            return Avm1ActionGroupResult::Fail;
+        return payload.isEmpty() ? Avm1ActionGroupResult::Continue
+                                 : Avm1ActionGroupResult::Fail;
+    case 0x09: // stopSounds
+        timelineSoundEvents.push_back(
+            {QStringLiteral("stopAll"), 0, 0., 1., 0.});
+        return Avm1ActionGroupResult::Continue;
+    case 0x89: // strictMode: the bounded runtime does not apply its flag
+        if (payload.size() != 1 ||
+            (record.schemaDefined &&
+             record.disposition != Avm1ActionDisposition::IgnoreAndContinue))
+            return Avm1ActionGroupResult::Fail;
+        Logger::global().scoped("avm1").debug(
+            "ignored StrictMode flag " + std::to_string(uint8_t(payload[0])));
+        return Avm1ActionGroupResult::Continue;
+    case 0x83: { // getURL: validate its strings, but preserve offline behavior
+        const auto urlEnd = payload.indexOf('\0');
+        const auto targetEnd = urlEnd >= 0 ? payload.indexOf('\0', urlEnd + 1) : -1;
+        if (urlEnd < 0 || targetEnd != payload.size() - 1)
+            return Avm1ActionGroupResult::Fail;
+        const auto url = decodeSwfText(payload.constData(), urlEnd, record.swfVersion);
+        const auto target = decodeSwfText(payload.constData() + urlEnd + 1,
+                                          targetEnd - urlEnd - 1, record.swfVersion);
+        static const QRegularExpression levelPattern(
+            QStringLiteral("^_level([0-9]+)$"),
+            QRegularExpression::CaseInsensitiveOption);
+        const auto match = levelPattern.match(target);
+        bool ok = false;
+        const auto level = match.hasMatch() ? match.captured(1).toInt(&ok) : -1;
+        if (ok && level > 0) {
+            if (url.isEmpty())
+                unloadAvm1Level(level);
+            else
+                loadAvm1Level(level, url);
+            return Avm1ActionGroupResult::Continue;
+        }
+        Logger::global().scoped("avm1").debug(
+            "ignored offline GetURL url=\"" + url.toStdString() +
+            "\" target=\"" + target.toStdString() + "\"");
+        return Avm1ActionGroupResult::Continue;
+    }
+    case 0x9d: // ActionIf fallback for hand-built records
+        if (payload.size() != 2)
+            return Avm1ActionGroupResult::Fail;
+        if (avm1ConditionTruthy(pop(), record.swfVersion))
+            return branch(record) ? Avm1ActionGroupResult::Branch
+                                  : Avm1ActionGroupResult::Fail;
+        return Avm1ActionGroupResult::Continue;
+    case 0x99: // ActionJump fallback for hand-built records
+        return branch(record) ? Avm1ActionGroupResult::Branch
+                              : Avm1ActionGroupResult::Fail;
+    default:
+        return Avm1ActionGroupResult::Unhandled;
+    }
+}
 
 avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1WaitForFrameFallbackGroup(
     uint8_t opcode, const QByteArray &payload, const QVector<ActionRecord> &records,
