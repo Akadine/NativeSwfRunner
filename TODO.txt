@@ -1,4 +1,22 @@
 NEXT STEP (actionable)
+  RULED OUT (neutral, reverted with `git restore src/session_playhead.cpp`): draining the queued level re-entry BEFORE the host's frame script - the block at src/session_playhead.cpp:827-849 moved inside the host frame loop just
+  ahead of `const auto rootPlaying` (`Session::advance()`). Measured: build exit 0 with 0 ` error:` (debug-tmp/build-reorder.txt), runtime-tests `2177 assertions passed`, sweep `40 fixtures x 2 engines, 12 failures` with the twelve
+  reds byte-identical to debug-tmp/reds-freshdebug.txt (diff printed REDS_IDENTICAL), `[framecmp g1]` 43,898 -> 43,727 px, and `first_div=48 -> first_div=36` (`debug-tmp/duel-rk-reorder.txt`) - but the duel's named gates did NOT
+  move (`nsr.l2e=90` against 8.0 and `nsr.l2c=0` against 15.0 unchanged), and the same move regressed the gate fixture's own level playhead scalars: the extended waitframe duel now answers `avm1.clip._level3.currentFrame` 2 a
+  gainst the reference's 0 and `avm1.clip._level3.frameEntries` 25 against 7 (debug-tmp/duel-waitframe-lvl2.txt), so the level ran extra frames. Reverted; the kept tree prints `first_div=48` again (debug-tmp/sweep-revert-reor
+  der.txt shows 12 failures with the twelve reds identical).
+  DIAGNOSTIC LANDED ON THE REFERENCE SIDE (committed in the RuffleTrace fork as b02c8772, `git log -n 1` there): the six decision scalars `waitRan`, `waitSatisfied`, `waitFrameArg`, `waitFramesLoaded`, `waitHeaderFrames`, `waitSk
+  ipped` (MovieClip Cells `avm1_wait_ran/satisfied/frame_arg/frames_loaded/header_frames/skipped` plus `avm1_wait_decision`/`set_avm1_wait_decision`, recorded inside `action_wait_for_frame` with its decision expression byte-identic
+  al). Proven answering with `python3 debug-tmp/PythonTools/probe_runner.py --file debug-tmp/waitframe-ref.probe --runner both --keep-going --game tests/fixtures/host-regeturl-wait-frame-level-demo.swf --dir debug-tmp/duel-a
+  udit/waitframe --tag wd3` (debug-tmp/duel-wd3.txt): at the second and third ticks the reference answers `waitRan=1, waitSatisfied=1, waitFrameArg=1, waitFramesLoaded=3, waitHeaderFrames=3, waitSkipped=0` for `_level3`, i.e. the wai
+  t's target IS the level movie clip and its condition `frames_loaded >= min(exprIndex, header_frames)` HOLDS (`docs/swf-spec-19.txt:1832-1838` names the operands UI16/UI8, `../RuffleTrace swf/src/avm1/read.rs:396-401` reads them, 
+  `core/src/avm1/activation.rs:2381-2399` compares and `runtime.rs:675-682` skips decoded ACTIONS). NSR still answers `<missing>` for those six keys.
+  NEXT RUNG (diagnostic parity first, then the engine): publish the same six keys in NSR (`Avm1FrameState::_waitRan/_waitSatisfied/_waitFrameArg/_waitFramesLoaded/_waitHeaderFrames/_waitSkipped` set at the `case 0x8a` site, src/sess
+  ion_avm1_actions.cpp:3012-3040, published as `wait*` names in src/session_debug.cpp) and while doing that, fix the operand read there: NSR takes `want = payload[0]` and `skip = payload.size() > 1 ? payload[1]`, whereas the spec
+  reads a UI16 little-endian frame number then a UI8 skip count, and the condition is `frames_loaded >= min(exprIndex, header_frames)` with exprIndex 1-based, not `want + 1 > timeline.frames.size()`. Verify build 0 errors, runtim
+  e-tests 2177, the sweep still at 12 failures with the twelve reds identical to debug-tmp/reds-freshdebug.txt, and the six keys answering on BOTH engines (no `<missing>`) in debug-tmp/duel-audit/waitframe/. Then, with the decisions s
+  ide by side, re-attack the credit walk so a visited playing level runs its frame block EXACTLY once per host visit (the reorder over-ran it: `_level3.frameEntries` 25 against 7, `_level3.currentFrame` 2 against 0) and only keep
+  a change when `nsr.l2e` moves 90 -> ~8 and `nsr.l2c` 0 -> 15 with `first_div` past 48 on the unchanged rkshotdiag.probe; otherwise revert and record RULED OUT here.
   REFERENCE READ FOR first_div=48 (measured from the newest duel logs, no code change): the reference's per-host-visit opcode order in `debug-tmp/duel-audit/rabbitkiller/ruffle-freshdbg.worker.log` is
   `[ruffle.avm1] offset=0 opcode=0x07 target=_root`, `offset=1 opcode=0x00 target=_root` (the host frame's trailing Stop), then the ALREADY-installed levels' own frame blocks `offset=0 opcode=0x8a target=_level3` +
   `offset=6 opcode=0x96`, `offset=26 opcode=0x96`, `offset=32 opcode=0x1d`, `offset=33 opcode=0x00`, the same for `_level2`, then the host's nav PAIR `offset=0 opcode=0x81 target=_level3` + `offset=5 opcode=0x06`,
