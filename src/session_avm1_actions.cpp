@@ -2082,6 +2082,18 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
         }
         if (storageResult == avm1_action_helpers::Avm1ActionGroupResult::Fail)
             return false;
+        const auto variableResult = avm1_action_helpers::executeAvm1VariableActionGroup(
+            opcode, stack, pop,
+            [&readAvm1Variable](const QString &name) { return readAvm1Variable(name); },
+            [&storeAvm1Variable](const QString &name, const AvmValue &value) {
+                storeAvm1Variable(name, value);
+            });
+        if (variableResult == avm1_action_helpers::Avm1ActionGroupResult::Continue) {
+            ++index;
+            continue;
+        }
+        if (variableResult == avm1_action_helpers::Avm1ActionGroupResult::Fail)
+            return false;
         switch (opcode) {
         case 0x01: // reserved/no-op action emitted by some button records
             break;
@@ -2325,17 +2337,6 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             timelineSoundEvents.push_back(
                 {QStringLiteral("stopAll"), 0, 0., 1., 0.});
             break; // stopSounds
-        case 0x1c: { // getVariable
-            const auto name = avmString(pop());
-            stack.push_back(readAvm1Variable(name));
-            break;
-        }
-        case 0x1d: { // setVariable
-            const auto value = pop();
-            const auto name = avmString(pop());
-            storeAvm1Variable(name, value);
-            break;
-        }
         case 0x3b: { // delete2; supported AVM1 actions are decoded across SWF versions
             // Ruffle's AVM1 stack returns undefined on underflow. Some real
             // SWF3 button records end with Delete2 and have no stack operand.
