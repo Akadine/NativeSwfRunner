@@ -5016,6 +5016,54 @@ reget_playing_root = (tag(9, bytes([17, 41, 63])) + tag(32, square(250, 30, 30))
                      doAction(reget_level_actions) + doAction(reget_level_actions) + tag(1))
 (out/'host-regeturl-level-playing-demo.swf').write_bytes(
     swf(movie(reget_playing_root, frames=5), version=4))
+# The park must PRESENT the parked frame: rabbitkiller's `_level2` parks at its own last frame (NSR
+# answers `clock=23 tick=4 paused=1` in the credit walk) with `avm1.clip._level2.childCount` 15, `width`
+# 533.4 and `height` 139.05 in the reference against NSR's 0/0/0, and the NSR_TRACE_LEVEL_PLACEMENT
+# digest shows its root still carrying only the eight FRAME-1 children with NONE placed (debug-tmp/duel
+# -audit/rabbitkiller/nsr-fpr.worker.log, debug-tmp/duel-rk-fkr.txt) - no unplace path fires at all (deb
+# ug-tmp/duel-rk-ut.txt), so the parked frame's OWN placements are never bound. `park-place-level.swf`
+# places one square per frame at a different x extent and parks with the level's OWN Stop (0x07, docs/a
+# vm1-action-catalog.json:1313) ON the frame that places, so the parked frame is a frame with content:
+# the reference presents that frame's display list (the placements from the frames it walked stay on th
+# e list, ../RuffleTrace core/src/display_object/container.rs:582 mutated only by PlaceObject/RemoveObj
+# ect, and `stop` parks with `goto_frame` which preserves the survivors, core/src/display_object/movie_
+# clip.rs:3375-3416). Pins come from the reference worker's own answer (debug-tmp/duel-audit/park-place
+# /ruffle-park-place-p1.json).
+# Each level frame ENDS with the level's OWN `ActionGotoFrame`+`Play` pair (0x81 0x06,
+# docs/avm1-action-catalog.json:1281) exactly as rabbitkiller's `level2.swf` does (the duel trace
+# shows that pair at `offset=0 opcode=0x81`/`offset=5 opcode=0x06` for `_level2` on EVERY visit,
+# debug-tmp/duel-rk-navdisp.txt), so the level walks itself to its last real frame instead of wai
+# ting for the stage; frame 4 then places a WIDE square and stops on that same frame, which is th
+# e parked frame with content.
+park_place_level = swf(movie(tag(1) +
+                         tag(32, square(shape_id=111)) +
+                         tag(26, bytes([6]) + u16(1) + u16(111) + matrix(12000, 2000)) +
+                         doAction(avm1_long_action(0x81, u16(1)) + bytes([0x06, 0])) +
+                         tag(1) +
+                         tag(32, square(shape_id=112)) +
+                         tag(26, bytes([6]) + u16(2) + u16(112) + matrix(20000, 4000)) +
+                         doAction(avm1_long_action(0x81, u16(2)) + bytes([0x06, 0])) +
+                         tag(1) +
+                         tag(32, square(shape_id=113)) +
+                         tag(26, bytes([6]) + u16(3) + u16(113) + matrix(28000, 6000)) +
+                         doAction(avm1_long_action(0x81, u16(3)) + bytes([0x06, 0])) +
+                         tag(1) +
+                         tag(32, square(red=200, shape_id=114)) +
+                         tag(26, bytes([6]) + u16(4) + u16(114) + matrix_scale(200, 100, 12000, 2000)) +
+                         doAction(bytes([0x07])) +
+                         tag(1), frames=5), version=4)
+(out/'park-place-level.swf').write_bytes(park_place_level)
+park_host_load = (avm1_long_action(0x83, b'park-place-level.swf\0_level2\0') +
+                  avm1_long_action(0x8b, b'_level2\0') + avm1_long_action(0x81, u16(0)) +
+                  bytes([0x06, 0]))
+# ONE navigation, then host frames only: the level walks its own frames and parks at its
+# OWN Stop, exactly as rabbitkiller's `_level2` does after the menu click (NSR clock 23, tick 4, paused
+# 1). A re-navigation every frame would pin the re-arm rule `host-regeturl-level-demo` already covers.
+park_host_root = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
+                  doAction(park_host_load) + tag(1) + tag(1) + tag(1) + tag(1) + tag(1) + tag(1))
+(out/'host-park-place-level-demo.swf').write_bytes(
+    swf(movie(park_host_root, frames=5), version=4))
+
 # RabbitKiller's LEVEL frame shape as a gate: its `_level3` frame-1 block STARTS with WaitForFrame
 # followed by the Push actions and the SetFrame (`>> 48 ruf: offset=0 opcode=0x8a target=_level3`,
 # then `0x96` at offsets 6 and 26 and `0x1d` at 32, debug-tmp/duel-rk-navdisp.txt), so the level's OWN
