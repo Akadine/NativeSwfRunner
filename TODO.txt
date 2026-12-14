@@ -340,6 +340,26 @@ MEASURED (the named measurement's mechanism, no engine change): NSR's opcode=0x8
   e=0x8a` 5 -> 15 with the _level2/_level3 pairing at the reference's visit spacing, `first_div` past 48, and the sweep re
   ds still a subset of debug-tmp/reds-baseline3.txt plus the fixture-gate red.
 
+RULED OUT (neutral for the named measurement, harmful for the sweep, reverted): charging the credit only when the adva
+  nce MOVED the playhead (`const auto tickBefore = it->session->tick; const auto clockBefore = it->session->avm1Clock;`
+  then `if (!playingAtPass || (it->session->tick == tickBefore && it->session->avm1Clock == clockBefore))` for the rol
+  lback at src/session_playhead.cpp:989). It built at `0 error:` (debug-tmp/build-pincharge.txt) with `runtime-tests 2
+  189 assertions passed`, but the sweep rose to `41 fixtures x 1 engines, 14 failures`, adding `host-extra-stop-after-
+  nav-demo.swf avm1.clip._root.schild.currentFrame: got 1 expected 2` and `host-extra-stop-after-nav-demo.swf avm1.cli
+  p._level3.frameEntries: got 2 expected 4` (debug-tmp/reds-pin.txt), and the named measurement did NOT move at all: t
+  he duel stayed `raw_nsr=3277 norm_nsr=3006 norm_ruffle=24059 first_div=48` with `O8A=5 O96=1079` in nsr-pin-t1.trac
+  e.log (debug-tmp/duel-rk-pin.txt) against the reference's 15/8996. WHY IT CANNOT WORK: entry charges never change wh
+  at the walk EXECUTES, so no charge-gate variant can move `opcode=0x8a`; the emissions come from whether the level's
+  frame block RUNS at all on those visits, and NSR takes the `credit > 0` advance branch (advanceFrames at :989) on ea
+  ch rabbitkiller visit instead of the `credit == 0` block re-run at src/session_playhead.cpp:1005. Reverted (`git che
+  ckout -- src/session_playhead.cpp`, grep of the new marker = 0, debug-tmp/build-pincharge-revert.txt `0 error:`, run
+  time-tests 2189, sweep back to `41 fixtures x 2 engines, 13 failures`). NEXT RUNG: on the rabbitkiller visits the cr
+  edit walk credits, run the level's CURRENT frame block charge-free via the level session's records-only path `runFra
+  meScript(it->session->tick, false)` (src/session.cpp:1814, which charges only under playerFrameEntry or avm1ForcedF
+  rameEntry and never moves the playhead) AFTER `it->session->advanceFrames(credit)` at src/session_playhead.cpp:989, 
+  so a level pinned at its frame-1 self-loop re-emits its leading WaitForFrame every visit; gate the sweep at 13 reds 
+  plus measure `opcode=0x8a` in the nsr trace log, expecting 5 -> 15 with `first_div` past 48.
+
 NEXT STEP (actionable)
   Gate on the level clip's OWN AVM1 `playing` at its exec-list pass, not on host visit or host credit. Codex (codexloop
   round 3, debug-tmp/levelwalk-report.out.round3.out with file:line citations) confirmed from RuffleTrace: `ActionGotoFrame`
