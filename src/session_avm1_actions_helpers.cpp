@@ -2797,25 +2797,8 @@ bool Session::executeAvm1NavigationRuntimeGroup(
     case 0x8c:
         return executeAvm1GotoLabelRuntimeOperation(
             instruction, rootNavigation, childNavigation);
-    case 0x8b: {
-        if (instruction.operands.empty())
-            return false;
-        const auto target = std::get_if<QString>(
-            &instruction.operands.front().literal);
-        if (!target)
-            return false;
-        setTarget(*target);
-        if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
-            Logger::global().scoped("avm1.target").debug(
-                "SetTarget " + target->toStdString() +
-                " resolved=" + avm1TargetPath.toStdString() + " character=" +
-                std::to_string(avm1ExecutionTarget
-                    ? uint16_t(std::clamp(
-                          avmNumber(avm1ExecutionTarget->get("characterId")),
-                          0., 65535.))
-                    : 0));
-        return true;
-    }
+    case 0x8b:
+        return executeAvm1SetTargetRuntimeOperation(instruction, setTarget);
     case 0x9f:
         return executeAvm1GotoFrame2RuntimeOperation(
             instruction, payload, pop, rootNavigation, childNavigation);
@@ -2852,6 +2835,28 @@ bool Session::executeAvm1GotoLabelRuntimeOperation(
                 "unresolved child-target GotoLabel " + label->toStdString() +
                 " on " + avm1TargetPath.toStdString());
     }
+    return true;
+}
+
+bool Session::executeAvm1SetTargetRuntimeOperation(
+    const VmInstruction &instruction,
+    const std::function<void(const AvmValue &)> &setTarget) {
+    if (instruction.operands.empty())
+        return false;
+    const auto target = std::get_if<QString>(
+        &instruction.operands.front().literal);
+    if (!target)
+        return false;
+    setTarget(*target);
+    if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+        Logger::global().scoped("avm1.target").debug(
+            "SetTarget " + target->toStdString() +
+            " resolved=" + avm1TargetPath.toStdString() + " character=" +
+            std::to_string(avm1ExecutionTarget
+                ? uint16_t(std::clamp(
+                      avmNumber(avm1ExecutionTarget->get("characterId")),
+                      0., 65535.))
+                : 0));
     return true;
 }
 

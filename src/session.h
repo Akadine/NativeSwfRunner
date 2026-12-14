@@ -418,6 +418,9 @@ class Session {
         const VmInstruction &instruction,
         const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
         const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation);
+    bool executeAvm1SetTargetRuntimeOperation(
+        const VmInstruction &instruction,
+        const std::function<void(const AvmValue &)> &setTarget);
     bool executeAvm1GotoFrame2RuntimeOperation(
         const VmInstruction &instruction, const QByteArray &payload,
         const std::function<AvmValue()> &pop,
