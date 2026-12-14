@@ -3691,6 +3691,21 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   `40 fixtures x 2 engines, 12 failures` with reds still a strict subset of debug-tmp/reds-baseline2.txt (debug-tmp/reds-
   boxpin.txt), and on `debug-tmp/rkshotdiag-place.probe` the parked `avm1.clip._level2.childCount` moved NSR 8 -> 0 to
   match the reference's 0 (debug-tmp/duel-rk-foldlevel.txt) while probe 10 still answers 0 against 15.
+  MEASURED (phase, fixture added, no engine change yet): the pair `tests/fixtures/level-advances-children.swf` +
+  `host-plays-level-children.swf` (tests/make_fixtures.py, 516 fixtures) isolates rabbitkiller's ADVANCED level
+  (a level with NO action block and no goto of its own, placing named `huhn` at its frame 2 and removing it at
+  frame 4; the host loads it once with `getURL` + `SetTarget _level3` + `GotoFrame 1` + `Play`, then walks). On
+  three one-frame ticks the REFERENCE answers `avm1.clip._level3.currentFrame` 1,2,3 and `avm1.clip._level3.frame
+  Entries` 1,2,3 with `childCount` 0,1,1 and the 40x40 box only from frame 2 (debug-tmp/duel-levelchildren-adv.txt,
+  probe `debug-tmp/levelchildren-advance.probe`); NSR answers entries 1,2,3 (matching) but the clock ONE PLAYER
+  FRAME AHEAD, 2,3,4, and binds frame 2's child already at f1. Same shape as the park fixture's `avm1.clip._level3.
+  currentFrame` 1,0,1,0 against 1,1,0,1 and rabbitkiller's `_level2.currentFrame` 1 against 5 with 89-91 entries.
+  Canon: Ruffle's `action_goto_frame` (core/src/avm1/activation.rs:1480-1497) comments "The frame on the stack is
+  0-based, not 1-based" and builds `GotoInfo { frame: action.frame + 1 }`, `movie_clip.rs:931-936` clamps with
+  `goto_info.frame.max(1)` and `:966-979` only calls `run_goto` when the frame CHANGES, else `no_op_goto` (`:981-
+  994`, AVM1 no-op gotos do nothing); docs/swf-spec-19.txt:1790-1796 defines `ActionGotoFrame` as `Frame UI16`.
+  Pin the reference's phase in tests/emit_assertions.py (frames 1,2,3 with entries 1,2,3, `childCount` 0,1,1) once
+  the fix is ready, since an asserted red must not stay in the baseline.
   NEXT RUNG (the BIND is missing, not the unplace): the parked frame's own placements never get bound, so read the level's parsed `Time
   line` placement count for frameIndex 4 (src/session_timeline.cpp) and extend the digest with `bound=` (level-root children whose `__tim
   elineInstanceKey` is in that frame's placement map). Non-zero count with `bound=0` means the bind walk is skipped for a paused session, 

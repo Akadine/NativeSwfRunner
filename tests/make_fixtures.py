@@ -5174,6 +5174,28 @@ nav_level_root = (tag(9, bytes([19, 29, 39])) + tag(32, square(red=190, shape_id
                   tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))
 (out/'level-nav-continues.swf').write_bytes(
     swf(movie(nav_level_root, frames=6), version=4))
+# rabbitkiller's `_level2` is loaded ONCE and ADVANCES with the host (its clock reaches 87) and its frames carry
+# the placed children the reference shows (`avm1.clip._level2.childCount` 15, `_level2.cloner.currentFrame` 4)
+# while NSR answers 0 with no key at all (debug-tmp/duel-rk-postfix.txt, debug-tmp/rk-parked-divergence.md).
+# Codex read of the reference (debug-tmp/codex-parkpx.round2.out, VERIFY GREEN) says childCount counts the CLIP'S
+# OWN render list, `replace_with_movie` resets a re-loaded container and `run_goto` applies the placements it
+# passes, so the level's children must bind as its own clock walks forward. This pair isolates that shape: the
+# level has NO action block and no goto of its own (five frames placing `huhn` at frame 2 and removing it at
+# frame 4), and the host loads it once on its frame 1 with `getURL` + `SetTarget` + `GotoFrame 1` + `Play`.
+adv_level_root = (tag(9, bytes([13, 27, 41])) + tag(32, square(red=200, green=40, blue=40, shape_id=96)) +
+                  tag(1) +
+                  swf_builder.addPlaceObject2(2, 96, name="huhn") + tag(1) + tag(1) +
+                  swf_builder.addPlaceObject2(2, move=True) + tag(1) + tag(1))
+adv_host_actions = (avm1_long_action(0x83, b'level-advances-children.swf\x00_level3\x00') +
+                    avm1_long_action(0x8b, b'_level3\x00') + avm1_long_action(0x81, u16(1)) +
+                    swf_builder.addPlay() +
+                    avm1_long_action(0x8b, b'\x00'))
+adv_host_root = (tag(9, bytes([15, 39, 57])) + tag(32, square(red=150, shape_id=92)) +
+                 doAction(adv_host_actions) + tag(1) + tag(1) + tag(1) + tag(1))
+(out/'level-advances-children.swf').write_bytes(
+    swf(movie(adv_level_root, frames=5), version=4))
+(out/'host-plays-level-children.swf').write_bytes(
+    swf(movie(adv_host_root, frames=4), version=4))
 nav_host_actions = (avm1_long_action(0x83, b'level-nav-continues.swf\x00_level3\x00') +
                     avm1_long_action(0x8b, b'_level3\x00') + avm1_long_action(0x81, u16(0)) +
                     swf_builder.addPlay() +
