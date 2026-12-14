@@ -2884,68 +2884,9 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1MethodCallFallbac
                           avmString(arguments[argument]).toStdString();
             Logger::global().scoped("avm1.call").debug(std::move(detail));
         }
-        if (method.compare(QStringLiteral("substring"), Qt::CaseInsensitive) == 0 &&
-            std::holds_alternative<QString>(receiver)) {
-            if (arguments.empty()) {
-                stack.push_back(std::monostate{});
-                return Avm1ActionGroupResult::Continue;
-            }
-            const auto &source = std::get<QString>(receiver);
-            const auto length = source.size();
-            const auto normalizeIndex = [length](const AvmValue &value) {
-                const auto number = avmNumber(value);
-                if (!std::isfinite(number))
-                    return qsizetype(0);
-                return qsizetype(std::clamp(std::trunc(number), 0., double(length)));
-            };
-            auto start = normalizeIndex(arguments.front());
-            auto end = arguments.size() > 1 ? normalizeIndex(arguments[1]) : length;
-            if (end < start)
-                std::swap(start, end);
-            stack.push_back(source.mid(start, end - start));
-            return Avm1ActionGroupResult::Continue;
-        }
-        if (method.compare(QStringLiteral("isDown"), Qt::CaseInsensitive) == 0) {
-            const auto keyObject = std::get_if<AvmObjectPtr>(&receiver);
-            if (keyObject && *keyObject && *keyObject == avm1KeyObject) {
-                if (arguments.empty()) {
-                    stack.emplace_back(false);
-                } else {
-                    const auto code = avmNumber(arguments.front());
-                    stack.push_back(std::isfinite(code) &&
-                                    avm1Input.isDown(int(std::trunc(code))));
-                }
-            } else if (std::holds_alternative<std::monostate>(receiver) ||
-                       std::holds_alternative<std::nullptr_t>(receiver)) {
-                stack.emplace_back(std::monostate{});
-            } else {
-                Logger::global().scoped("avm1").debug(
-                    "unsupported isDown receiver " + avmString(receiver).toStdString());
-                return Avm1ActionGroupResult::Fail;
-            }
-            return Avm1ActionGroupResult::Continue;
-        }
-        if (const auto mathObject = std::get_if<AvmObjectPtr>(&receiver);
-            mathObject && *mathObject && *mathObject == avm1MathObject) {
-            const auto result = avm1MathCall(method, arguments);
-            if (!result) {
-                Logger::global().scoped("avm1").debug(
-                    "unsupported Math method " + method.toStdString());
-                return Avm1ActionGroupResult::Fail;
-            }
-            stack.push_back(*result);
-            return Avm1ActionGroupResult::Continue;
-        }
-        if (method.compare(QStringLiteral("hitTest"), Qt::CaseInsensitive) == 0)
-            return avm1_action_helpers::executeAvm1HitTestMethod(
-                receiver, arguments, stack);
-        if (std::holds_alternative<std::monostate>(receiver) ||
-            std::holds_alternative<std::nullptr_t>(receiver)) {
-            // AVM1 CallMethod on null or undefined yields undefined and
-            // continues; it does not reject the containing action block.
-            stack.emplace_back(std::monostate{});
-            return Avm1ActionGroupResult::Continue;
-        }
+        if (const auto builtinResult = executeAvm1BuiltinMethodCall(
+                method, receiver, arguments, stack))
+            return *builtinResult;
         const auto rootReceiver = std::get_if<AvmObjectPtr>(&receiver);
         const bool asksBytes =
             method.compare(QStringLiteral("getBytesTotal"), Qt::CaseInsensitive) == 0 ||
@@ -2986,10 +2927,83 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1MethodCallFallbac
             return Avm1ActionGroupResult::Fail;
         }
         return Avm1ActionGroupResult::Continue;
-        }    default:
+    }
+    default:
         return Avm1ActionGroupResult::Unhandled;
     }
 }
+
+std::optional<avm1_action_helpers::Avm1ActionGroupResult>
+Session::executeAvm1BuiltinMethodCall(
+    const QString &method, const AvmValue &receiver,
+    const std::vector<AvmValue> &arguments,
+    std::vector<AvmValue> &stack) {
+    using avm1_action_helpers::Avm1ActionGroupResult;
+    if (method.compare(QStringLiteral("substring"), Qt::CaseInsensitive) == 0 &&
+        std::holds_alternative<QString>(receiver)) {
+        if (arguments.empty()) {
+            stack.push_back(std::monostate{});
+            return Avm1ActionGroupResult::Continue;
+        }
+        const auto &source = std::get<QString>(receiver);
+        const auto length = source.size();
+        const auto normalizeIndex = [length](const AvmValue &value) {
+            const auto number = avmNumber(value);
+            if (!std::isfinite(number))
+                return qsizetype(0);
+            return qsizetype(std::clamp(std::trunc(number), 0., double(length)));
+        };
+        auto start = normalizeIndex(arguments.front());
+        auto end = arguments.size() > 1 ? normalizeIndex(arguments[1]) : length;
+        if (end < start)
+            std::swap(start, end);
+        stack.push_back(source.mid(start, end - start));
+        return Avm1ActionGroupResult::Continue;
+    }
+    if (method.compare(QStringLiteral("isDown"), Qt::CaseInsensitive) == 0) {
+        const auto keyObject = std::get_if<AvmObjectPtr>(&receiver);
+        if (keyObject && *keyObject && *keyObject == avm1KeyObject) {
+            if (arguments.empty()) {
+                stack.emplace_back(false);
+            } else {
+                const auto code = avmNumber(arguments.front());
+                stack.push_back(std::isfinite(code) &&
+                                avm1Input.isDown(int(std::trunc(code))));
+            }
+        } else if (std::holds_alternative<std::monostate>(receiver) ||
+                   std::holds_alternative<std::nullptr_t>(receiver)) {
+            stack.emplace_back(std::monostate{});
+        } else {
+            Logger::global().scoped("avm1").debug(
+                "unsupported isDown receiver " + avmString(receiver).toStdString());
+            return Avm1ActionGroupResult::Fail;
+        }
+        return Avm1ActionGroupResult::Continue;
+    }
+    if (const auto mathObject = std::get_if<AvmObjectPtr>(&receiver);
+        mathObject && *mathObject && *mathObject == avm1MathObject) {
+        const auto result = avm1MathCall(method, arguments);
+        if (!result) {
+            Logger::global().scoped("avm1").debug(
+                "unsupported Math method " + method.toStdString());
+            return Avm1ActionGroupResult::Fail;
+        }
+        stack.push_back(*result);
+        return Avm1ActionGroupResult::Continue;
+    }
+    if (method.compare(QStringLiteral("hitTest"), Qt::CaseInsensitive) == 0)
+        return avm1_action_helpers::executeAvm1HitTestMethod(
+            receiver, arguments, stack);
+    if (std::holds_alternative<std::monostate>(receiver) ||
+        std::holds_alternative<std::nullptr_t>(receiver)) {
+        // AVM1 CallMethod on null or undefined yields undefined and
+        // continues; it does not reject the containing action block.
+        stack.emplace_back(std::monostate{});
+        return Avm1ActionGroupResult::Continue;
+    }
+    return std::nullopt;
+}
+
 
 avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1FunctionCallFallbackGroup(
     uint8_t opcode, std::vector<AvmValue> &stack,
