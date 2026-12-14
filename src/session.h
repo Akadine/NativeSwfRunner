@@ -289,6 +289,12 @@ class Session {
     void setAvm1ActionTarget(const AvmValue &target,
                             const AvmObjectPtr &baseExecutionTarget);
     AvmValue getAvm1DisplayProperty(const AvmObjectPtr &object, int index);
+    AvmValue getAvm1DisplayTransformProperty(const AvmObjectPtr &object,
+                                            int index);
+    AvmValue getAvm1DisplayTimelineProperty(const AvmObjectPtr &object,
+                                           int index);
+    AvmValue getAvm1DisplayMetadataProperty(const AvmObjectPtr &object,
+                                           int index);
     void setAvm1DisplayProperty(const AvmValue &target,
                                 const AvmValue &indexValue,
                                 const AvmValue &value,
@@ -339,6 +345,12 @@ class Session {
         Session *targetSession, const AvmObjectPtr &target,
         const AvmValue &frameValue, bool play,
         const AvmObjectPtr &baseExecutionTarget, const QString &targetPath);
+    void enterAvm1SpriteDestination(
+        Session *targetSession, const Timeline &sprite,
+        const AvmObjectPtr &target, uint16_t characterId,
+        uint64_t destination, bool destinationClamped,
+        bool reuseBoundFrames, uint64_t foldFromFrame,
+        const AvmObjectPtr &baseExecutionTarget);
     bool beginAvm1SpriteFrameEntry();
     uint64_t queueAvm1SpriteDestinationScripts(
         const AvmObjectPtr &target, uint64_t destination,

@@ -1384,63 +1384,129 @@ AvmValue Session::getAvm1DisplayProperty(const AvmObjectPtr &object, int index) 
         QStringLiteral("_ymouse")};
     if (!object || index < 0 || index >= properties.size())
         return AvmValue(std::monostate{});
-    const auto rootTarget = object == avm1Root;
-    const auto member = [&object](const QString &name, const AvmValue &fallback) {
-        return object->contains(name) ? object->get(name) : fallback;
-    };
-    const auto timelineBounds = [this, &object, &member]() -> QRectF {
-        if (!movie || !object || !object->contains("__timelineOwner"))
-            return {};
-        const auto characterId = avmNumber(object->get("characterId"));
-        const auto currentFrame = avmNumber(member(QStringLiteral("currentFrame"), 1.));
-        if (!std::isfinite(characterId) || characterId <= 0. ||
-            !std::isfinite(currentFrame) || currentFrame < 1.)
-            return {};
-        return movie->characterBounds(
-            uint16_t(std::clamp(characterId, 1., 65535.)),
-            uint64_t(std::clamp(currentFrame - 1., 0., double(UINT32_MAX))));
-    };
+    if (index <= 3 || index == 10)
+        return getAvm1DisplayTransformProperty(object, index);
+    if (index == 4 || index == 5 || index == 8 || index == 9 ||
+        index == 11 || index == 12)
+        return getAvm1DisplayTimelineProperty(object, index);
+    return getAvm1DisplayMetadataProperty(object, index);
+}
+
+namespace {
+
+AvmValue avm1DisplayMember(const AvmObjectPtr &object, const QString &name,
+                           const AvmValue &fallback) {
+    return object->contains(name) ? object->get(name) : fallback;
+}
+
+} // namespace
+
+AvmValue Session::getAvm1DisplayTransformProperty(
+    const AvmObjectPtr &object, int index) {
     switch (index) {
-    case 0: return member(QStringLiteral("x"), 0.);
-    case 1: return member(QStringLiteral("y"), 0.);
-    case 2: return std::abs(avmNumber(member(QStringLiteral("scaleX"), 1.))) * 100.;
-    case 3: return std::abs(avmNumber(member(QStringLiteral("scaleY"), 1.))) * 100.;
-    case 4: return rootTarget ? member(QStringLiteral("currentFrame"), double(tick + 1))
-                              : member(QStringLiteral("currentFrame"), 1.);
-    case 5: return rootTarget && movie
-                       ? AvmValue(double(movie->timeline.frames.size()))
-                       : member(QStringLiteral("totalFrames"), 1.);
-    case 6: return avmNumber(member(QStringLiteral("alpha"), 1.)) * 100.;
-    case 7: return member(QStringLiteral("visible"), true);
+    case 0: return avm1DisplayMember(object, QStringLiteral("x"), 0.);
+    case 1: return avm1DisplayMember(object, QStringLiteral("y"), 0.);
+    case 2:
+        return std::abs(avmNumber(avm1DisplayMember(
+                   object, QStringLiteral("scaleX"), 1.))) * 100.;
+    case 3:
+        return std::abs(avmNumber(avm1DisplayMember(
+                   object, QStringLiteral("scaleY"), 1.))) * 100.;
+    case 10:
+        return avm1DisplayMember(object, QStringLiteral("rotation"), 0.);
+    default: return AvmValue(std::monostate{});
+    }
+}
+
+AvmValue Session::getAvm1DisplayTimelineProperty(
+    const AvmObjectPtr &object, int index) {
+    const auto rootTarget = object == avm1Root;
+    switch (index) {
+    case 4:
+        return rootTarget
+                   ? avm1DisplayMember(object, QStringLiteral("currentFrame"),
+                                       double(tick + 1))
+                   : avm1DisplayMember(object, QStringLiteral("currentFrame"),
+                                       1.);
+    case 5:
+        return rootTarget && movie
+                   ? AvmValue(double(movie->timeline.frames.size()))
+                   : avm1DisplayMember(object, QStringLiteral("totalFrames"),
+                                       1.);
     case 8:
     case 9: {
-        const auto bounds = timelineBounds();
+        QRectF bounds;
+        if (movie && object->contains("__timelineOwner")) {
+            const auto characterId = avmNumber(object->get("characterId"));
+            const auto currentFrame = avmNumber(avm1DisplayMember(
+                object, QStringLiteral("currentFrame"), 1.));
+            if (std::isfinite(characterId) && characterId > 0. &&
+                std::isfinite(currentFrame) && currentFrame >= 1.) {
+                bounds = movie->characterBounds(
+                    uint16_t(std::clamp(characterId, 1., 65535.)),
+                    uint64_t(std::clamp(currentFrame - 1., 0.,
+                                        double(UINT32_MAX))));
+            }
+        }
         if (!bounds.isEmpty()) {
-            const auto scaleX = avmNumber(member(QStringLiteral("scaleX"), 1.));
-            const auto scaleY = avmNumber(member(QStringLiteral("scaleY"), 1.));
-            const auto rotation = avmNumber(member(QStringLiteral("rotation"), 0.));
+            const auto scaleX = avmNumber(avm1DisplayMember(
+                object, QStringLiteral("scaleX"), 1.));
+            const auto scaleY = avmNumber(avm1DisplayMember(
+                object, QStringLiteral("scaleY"), 1.));
+            const auto rotation = avmNumber(avm1DisplayMember(
+                object, QStringLiteral("rotation"), 0.));
             QTransform transform;
             transform.rotate(rotation);
             transform.scale(scaleX, scaleY);
             const auto displayedBounds = transform.mapRect(bounds);
-            return index == 8 ? displayedBounds.width() : displayedBounds.height();
+            return index == 8 ? displayedBounds.width()
+                              : displayedBounds.height();
         }
-        return member(index == 8 ? QStringLiteral("width") : QStringLiteral("height"), 0.);
+        return avm1DisplayMember(
+            object, index == 8 ? QStringLiteral("width")
+                               : QStringLiteral("height"),
+            0.);
     }
-    case 10: return member(QStringLiteral("rotation"), 0.);
-    case 11: return member(QStringLiteral("target"), QStringLiteral("_root"));
-    case 12: return rootTarget && movie
-                        ? AvmValue(double(movie->timeline.frames.size()))
-                        : member(QStringLiteral("framesLoaded"), 1.);
-    case 13: return member(QStringLiteral("name"), QString{});
-    case 14: return member(QStringLiteral("dropTarget"), QString{});
+    case 11:
+        return avm1DisplayMember(object, QStringLiteral("target"),
+                                 QStringLiteral("_root"));
+    case 12:
+        return rootTarget && movie
+                   ? AvmValue(double(movie->timeline.frames.size()))
+                   : avm1DisplayMember(object, QStringLiteral("framesLoaded"),
+                                       1.);
+    default: return AvmValue(std::monostate{});
+    }
+}
+
+AvmValue Session::getAvm1DisplayMetadataProperty(
+    const AvmObjectPtr &object, int index) {
+    switch (index) {
+    case 6:
+        return avmNumber(avm1DisplayMember(
+                   object, QStringLiteral("alpha"), 1.)) * 100.;
+    case 7:
+        return avm1DisplayMember(object, QStringLiteral("visible"), true);
+    case 13:
+        return avm1DisplayMember(object, QStringLiteral("name"), QString{});
+    case 14:
+        return avm1DisplayMember(object, QStringLiteral("dropTarget"),
+                                 QString{});
     case 15: return movie ? AvmValue(movie->path) : AvmValue(QString{});
-    case 16: return member(QStringLiteral("highQuality"), true);
-    case 17: return member(QStringLiteral("focusRect"), true);
-    case 18: return member(QStringLiteral("soundBufferTime"), 5.);
-    case 19: return member(QStringLiteral("quality"), QStringLiteral("HIGH"));
-    case 20: return member(QStringLiteral("mouseX"), 0.);
-    case 21: return member(QStringLiteral("mouseY"), 0.);
+    case 16:
+        return avm1DisplayMember(object, QStringLiteral("highQuality"), true);
+    case 17:
+        return avm1DisplayMember(object, QStringLiteral("focusRect"), true);
+    case 18:
+        return avm1DisplayMember(object, QStringLiteral("soundBufferTime"),
+                                 5.);
+    case 19:
+        return avm1DisplayMember(object, QStringLiteral("quality"),
+                                 QStringLiteral("HIGH"));
+    case 20:
+        return avm1DisplayMember(object, QStringLiteral("mouseX"), 0.);
+    case 21:
+        return avm1DisplayMember(object, QStringLiteral("mouseY"), 0.);
     default: return AvmValue(std::monostate{});
     }
 }
@@ -2263,79 +2329,12 @@ bool Session::navigateAvm1Sprite(
     // normally (a +1 here froze one tick of every seeked clip's playback,
     // the depth-71 one-number shift behind leo56's frozen removes).
     target->set("__timelineLastSessionTick", double(targetSession->avm1Clock));
-    // A goto enters the destination frame atomically: the entry actions of
-    // that frame run in the same pass that installs its placements, before
-    // the frame can reach the renderer. Deferring them (executeFrameScripts
-    // false) leaves the raw destination placements -- a speech bubble's
-    // initial frame or another room's children -- visible for exactly one
-    // rendered frame (the one-frame "hunger" flash on leo56 rope-room nav
-    // clicks). Bound the entry chain like the root/level guards.
     if (!targetSession->beginAvm1SpriteFrameEntry())
         return false;
-    // Only the navigated instance's own destination-frame DoAction runs in
-    // this pass: the frame must never reach the renderer with its raw
-    // placements (the one-frame flashes on leo56 nav clicks). Running the
-    // whole subtree's frame scripts instead (executeFrameScripts true)
-    // additionally re-runs age-based room-manager DoActions of
-    // pre-navigation frames -- in the leo56 generator room the room
-    // manager's goto froze `_root.a.seil` (the rope) to its taken frame at
-    // room entry, hiding it forever and corrupting the puzzle glyphs.
-    // Other clips' scripts keep running on their regular refresh ticks.
-    const auto destinationScripts = sprite->frameScripts.value(*destination);
-    // A goto authored by an ANCESTOR clip only moves the child's playhead:
-    // the reference runs the destination frame's entry AFTER the seeking
-    // DoAction finishes, in the regular descent -- leo56's container frame
-    // 66 seeks its stopped `a` back to frame 1 (GotoFrame 0) and the same
-    // DoAction then seeks `bl` and Plays it; the reference's stream runs
-    // `a`'s frame-1 Stop only after the `bl` Play (ruffle-d42 lines 597-604,
-    // and the cf8 fixture reads the shared clip `c` at 3, the entry's seek
-    // running last, against our old inline 5). The earlier "hunger flash"
-    // rationale was a hack: what must not reach the renderer raw is the
-    // destination frame's PLACEMENTS (the refresh installs them below), not
-    // its entry script. A self-goto -- the navigating clip acting on ITSELF,
-    // before any SetTarget moved the execution target onto a seeked child --
-    // enters inline only when no action records are running.
-    // Script-authored self-gotos join the same deferred queue as the child
-    // seeks and root gotos, preserving their goto order.
-    const bool selfNavigation = target == baseExecutionTarget;
-    const bool selfNavigationInline =
-        selfNavigation && avm1ActionExecutionDepth == 0 && !destinationClamped;
-    // The dedup marker covers both paths: the self-goto runs the entry inline below and
-    // the ancestor seek queues it for the end of the seeking action sequence; either way
-    // the regular descent of the SAME refresh must not re-enter the destination frame.
-    target->set(QStringLiteral("__lastAvm1FrameScript"),
-                QString::number(*destination));
-    target->set(QStringLiteral("__timelineEntryMarkerSequence"),
-                QString::number(avm1ActionSequenceId));
-    if (!destinationScripts.isEmpty()
-        && qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TIMELINE_SCRIPTS"))
-        Logger::global().scoped("avm1.timeline").debug(
-            "sprite=" + std::to_string(characterId) +
-            " key=" + avmString(target->get("__timelineInstanceKey")).toStdString() +
-            " frame=" + std::to_string(*destination + 1) +
-            " scripts=" + std::to_string(destinationScripts.size()));
-    // A self-goto entered from AVM1 records is queued too: the reference's
-    // `MovieClip::goto_frame` only moves the playhead and queues the destination
-    // DoAction on the player action queue, so a button's final Play runs before
-    // the script. Running it inline here made leo56's exit click play the room's
-    // frame-112 Leo animation before `bl`'s frame-1 stops. Playhead-driven
-    // self-gotos (no action sequence) still enter inline with their placements.
-    // Queue BEFORE the display-list bind: the reference runs children first placed on
-    // intermediate frames, then the destination frame's DoAction, then children first
-    // placed ON the destination frame (movie_clip.rs run_goto). The bind queue below
-    // inserts the latter two groups around this entry by placement-frame birth.
-    const auto destinationEntryOrder =
-        targetSession->queueAvm1SpriteDestinationScripts(
-            target, *destination, destinationClamped, selfNavigationInline,
-            destinationScripts);
-    const bool timelineAuthoredSeek = avm1CurrentActionIsRoot ||
-        avm1TimelineScriptSource || avm1DeferFrameScriptDrain;
-    targetSession->bindAvm1SpriteDestinationFrame(
-        target, characterId, *destination, reuseBoundFrames, foldFromFrame,
-        timelineAuthoredSeek, destinationEntryOrder);
-    if (selfNavigationInline)
-        targetSession->executeAvm1SpriteDestinationScriptsInline(
-            destinationScripts, target);
+    targetSession->enterAvm1SpriteDestination(
+        targetSession, *sprite, target, characterId, *destination,
+        destinationClamped, reuseBoundFrames, foldFromFrame,
+        baseExecutionTarget);
     --targetSession->avm1NavigationDepth;
     if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
         Logger::global().scoped("session.timeline").debug(
@@ -2343,6 +2342,52 @@ bool Session::navigateAvm1Sprite(
             " frame " + std::to_string(*destination + 1) +
             (play ? " playing" : " stopped"));
     return true;
+}
+
+void Session::enterAvm1SpriteDestination(
+    Session *targetSession, const Timeline &sprite,
+    const AvmObjectPtr &target, uint16_t characterId,
+    uint64_t destination, bool destinationClamped,
+    bool reuseBoundFrames, uint64_t foldFromFrame,
+    const AvmObjectPtr &baseExecutionTarget) {
+    // Only the navigated instance's own destination-frame DoAction runs in
+    // this pass: the frame must never reach the renderer with its raw
+    // placements. Running the whole subtree's frame scripts instead would
+    // also re-run scripts of pre-navigation frames. Other clips' scripts keep
+    // running on their regular refresh ticks.
+    const auto destinationScripts = sprite.frameScripts.value(destination);
+    // A goto authored by an ancestor moves the child's playhead first; its
+    // destination entry runs after the seeking DoAction. Self-navigation is
+    // inline only when no action records are running. Script-authored
+    // self-gotos join the deferred queue to preserve their order.
+    const bool selfNavigation = target == baseExecutionTarget;
+    const bool selfNavigationInline =
+        selfNavigation && avm1ActionExecutionDepth == 0 && !destinationClamped;
+    target->set(QStringLiteral("__lastAvm1FrameScript"),
+                QString::number(destination));
+    target->set(QStringLiteral("__timelineEntryMarkerSequence"),
+                QString::number(avm1ActionSequenceId));
+    if (!destinationScripts.isEmpty() &&
+        qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TIMELINE_SCRIPTS"))
+        Logger::global().scoped("avm1.timeline").debug(
+            "sprite=" + std::to_string(characterId) +
+            " key=" + avmString(target->get("__timelineInstanceKey")).toStdString() +
+            " frame=" + std::to_string(destination + 1) +
+            " scripts=" + std::to_string(destinationScripts.size()));
+    // Queue before binding: intermediate-frame children run before the
+    // destination entry, while destination-frame children run after it.
+    const auto destinationEntryOrder =
+        targetSession->queueAvm1SpriteDestinationScripts(
+            target, destination, destinationClamped, selfNavigationInline,
+            destinationScripts);
+    const bool timelineAuthoredSeek = avm1CurrentActionIsRoot ||
+        avm1TimelineScriptSource || avm1DeferFrameScriptDrain;
+    targetSession->bindAvm1SpriteDestinationFrame(
+        target, characterId, destination, reuseBoundFrames, foldFromFrame,
+        timelineAuthoredSeek, destinationEntryOrder);
+    if (selfNavigationInline)
+        targetSession->executeAvm1SpriteDestinationScriptsInline(
+            destinationScripts, target);
 }
 
 bool Session::beginAvm1SpriteFrameEntry() {
