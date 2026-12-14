@@ -1,0 +1,1193 @@
+#include "session_avm1_actions_helpers.h"
+
+#include "avm1_vm_ops.h"
+#include "avm2.h"
+#include "logger.h"
+#include "reader.h"
+#include "session.h"
+#include "session_helpers.h"
+#include <QFileInfo>
+#include <QRegularExpression>
+#include <algorithm>
+#include <bit>
+#include <cmath>
+#include <cstring>
+#include <iterator>
+#include <limits>
+#include <stdexcept>
+
+
+namespace nsr {
+
+
+VmExecutionResult Session::executeAvm1VmInstruction(
+    const VmInstruction &instruction, const ActionRecord &record,
+    const QByteArray &payload, uint8_t opcode, uint32_t currentOffset,
+    const AvmObjectPtr &baseExecutionTarget,
+    const QVector<ActionRecord> &records, qsizetype &index,
+    std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,
+    std::vector<AvmValue> &constantPool) {
+    const auto currentOpcode = opcode;
+    const auto pop = [this, &stack, opcode, currentOffset]() {
+        return avm1_action_helpers::popAvm1StackValue(
+            stack, opcode, currentOffset, movie.get());
+    };
+    const auto branch = [&records, &index](const ActionRecord &action) {
+        return avm1_action_helpers::applyAvm1ActionBranch(records, index, action);
+    };
+    return executeVmInstruction(
+            instruction, stack,
+            [&registers](uint16_t registerIndex) -> std::optional<AvmValue> {
+                if (registerIndex >= registers.size())
+                    return std::nullopt;
+                return registers[registerIndex];
+            },
+            [&constantPool](uint16_t constantIndex) -> std::optional<AvmValue> {
+                if (size_t(constantIndex) >= constantPool.size())
+                    return std::nullopt;
+                return AvmValue(constantPool[constantIndex]);
+            },
+            [&branch, &record](const VmInstruction &) { return branch(record); },
+            [&](const VmInstruction &) -> std::optional<bool> {
+                if (payload.size() != 2)
+                    return std::nullopt;
+                const auto conditionValue = pop();
+                const auto condition = avm1ConditionTruthy(
+                    conditionValue, record.swfVersion);
+                if (qEnvironmentVariableIsSet(
+                        "NSR_TRACE_AVM1_LEVEL_PROPERTIES") &&
+                    avm1CurrentActionIsRoot && currentOffset < 600)
+                    Logger::global().scoped("avm1.level.branch").debug(
+                        "offset=" + std::to_string(currentOffset) +
+                        " value=" + avmString(conditionValue).toStdString() +
+                        " truthy=" + std::to_string(condition ? 1 : 0));
+                return condition;
+            },
+            [&](VmOpcode operation) {
+                if (operation == VmOpcode::Swap && opcode == 0x4d)
+                    throw std::runtime_error("AVM1 StackSwap needs two stack values");
+                throw std::runtime_error(
+                    "AVM1 stack underflow at action 0x" +
+                    QString::number(currentOpcode, 16).toStdString() + " offset " +
+                    std::to_string(currentOffset) + " in " +
+                    (movie ? movie->path.toStdString() : std::string("no movie")));
+            },
+            [&](const VmInstruction &instruction) {
+                if (!avm1vm::executeValueOperation(
+                        instruction, stack, pop,
+                        [](const AvmObjectPtr &object) {
+                            return object && object->contains("characterId");
+                        }))
+                    throw std::runtime_error("unsupported lowered AVM1 value action");
+                return true;
+            },
+            [&](const VmInstruction &runtimeInstruction) {
+                return executeAvm1VmRuntimeOperation(
+                    runtimeInstruction, payload, currentOffset,
+                    baseExecutionTarget, stack, registers, constantPool, pop);
+            });
+
+}
+
+bool Session::executeAvm1VmRuntimeOperation(
+    const VmInstruction &instruction, const QByteArray &payload,
+    uint32_t currentOffset, const AvmObjectPtr &baseExecutionTarget,
+    std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,
+    std::vector<AvmValue> &constantPool,
+    const std::function<AvmValue()> &pop) {
+    const auto rootNavigation = [this](const AvmValue &frameValue,
+                                       const std::vector<AvmValue> &arguments,
+                                       bool play) {
+        return navigateAvm1Root(frameValue, arguments, play);
+    };
+    const auto childNavigation = [this, &baseExecutionTarget](
+                                    const AvmObjectPtr &target,
+                                    const AvmValue &frameValue, bool play) {
+        return navigateAvm1Child(target, frameValue, play,
+                                 baseExecutionTarget);
+    };
+    const auto findAvm1TargetSession = [this](const AvmObjectPtr &object) {
+        return this->findAvm1TargetSession(object);
+    };
+    const auto currentAvm1Target = [this] { return this->currentAvm1Target(); };
+    const auto setAvm1Target = [this, &baseExecutionTarget](
+                                   const AvmValue &target) {
+        setAvm1ActionTarget(target, baseExecutionTarget);
+    };
+    switch (instruction.opcode) {
+    case VmOpcode::AudioOperation:
+    case VmOpcode::TraceOperation: {
+        const auto result =
+            avm1_action_helpers::executeAvm1AudioTraceRuntimeGroup(
+                instruction, pop, timelineSoundEvents);
+        return result == avm1_action_helpers::Avm1ActionGroupResult::Continue;
+    }
+    case VmOpcode::RandomNumberOperation:
+    case VmOpcode::ReadClock: {
+        const auto result =
+            avm1_action_helpers::executeAvm1RandomClockRuntimeGroup(
+                instruction, stack, pop,
+                [this] { return avm1RandomDraw(); },
+                [this] { return avm1ReadClockMilliseconds(); });
+        return result == avm1_action_helpers::Avm1ActionGroupResult::Continue;
+    }
+    case VmOpcode::WaitForFrame:
+    case VmOpcode::WaitForFrame2:
+        return executeAvm1WaitForFrameRuntimeGroup(
+            instruction, payload, pop);
+    case VmOpcode::OfflineRequest:
+        return executeAvm1OfflineRequestRuntimeGroup(
+            instruction, payload, pop);
+    case VmOpcode::NavigationOperation:
+        return executeAvm1NavigationRuntimeGroup(
+            instruction, payload, pop,
+            [&](const AvmValue &target) { setAvm1Target(target); },
+            currentAvm1Target, rootNavigation, childNavigation);
+    case VmOpcode::TimelineOperation:
+        return executeAvm1TimelineRuntimeGroup(
+            instruction, tick, currentAvm1Target,
+            findAvm1TargetSession, rootNavigation, childNavigation);
+    case VmOpcode::StoreRegister:
+        return avm1vm::executeRegisterOperation(
+            instruction, stack, registers);
+    case VmOpcode::LoadConstantPool:
+        return avm1vm::executeConstantPoolOperation(
+            instruction, constantPool);
+    case VmOpcode::LoadVariable:
+    case VmOpcode::StoreVariable:
+    case VmOpcode::DefineVariable:
+    case VmOpcode::DefineVariableIfAbsent:
+    case VmOpcode::EnumerateVariable:
+    case VmOpcode::EnumerateValue:
+        return executeAvm1VmVariableOperation(
+            instruction, stack, pop, currentOffset);
+    case VmOpcode::GetMember:
+    case VmOpcode::SetMember:
+    case VmOpcode::ReadDisplayProperty:
+    case VmOpcode::WriteDisplayProperty:
+        return executeAvm1VmObjectOperation(
+            instruction, stack, pop, currentOffset);
+    case VmOpcode::InitArray:
+    case VmOpcode::InitObject:
+        return avm1_action_helpers::
+            executeAvm1LiteralInitializerRuntimeGroup(
+                instruction, stack, pop);
+    default:
+        return false;
+    }
+}
+
+bool Session::executeAvm1VmVariableOperation(
+    const VmInstruction &instruction, std::vector<AvmValue> &stack,
+    const std::function<AvmValue()> &pop, uint32_t currentOffset) {
+    const auto storeVariable = [this](const QString &name,
+                                      const AvmValue &value) {
+        storeAvm1Variable(name, value);
+    };
+    const auto readVariable = [this](const QString &name) {
+        return readAvm1Variable(name);
+    };
+    const auto traceCollisionVariable = [](const QString &name) {
+        return avm1_action_helpers::shouldTraceAvm1CollisionVariable(name);
+    };
+    const auto traceLevelVariable = [this, currentOffset](const QString &name) {
+        return avm1_action_helpers::shouldTraceAvm1LevelVariable(
+            name, avm1CurrentActionIsRoot, currentOffset);
+    };
+    const auto traceVarMatch = [](const QString &name) {
+        return avm1_action_helpers::matchesAvm1TraceVariable(name);
+    };
+    switch (instruction.opcode) {
+    case VmOpcode::LoadVariable:
+    case VmOpcode::StoreVariable:
+        return executeAvm1VariableRuntimeGroup(
+            instruction, stack, pop, currentOffset,
+            readVariable, storeVariable, traceCollisionVariable,
+            traceLevelVariable, traceVarMatch);
+    case VmOpcode::DefineVariable:
+    case VmOpcode::DefineVariableIfAbsent:
+        return executeAvm1VariableDefinitionRuntimeGroup(
+            instruction, pop, storeVariable);
+    case VmOpcode::EnumerateVariable:
+    case VmOpcode::EnumerateValue:
+        return executeAvm1EnumerationRuntimeGroup(
+            instruction, stack, pop, readVariable);
+    default:
+        return false;
+    }
+}
+
+bool Session::executeAvm1VmObjectOperation(
+    const VmInstruction &instruction, std::vector<AvmValue> &stack,
+    const std::function<AvmValue()> &pop, uint32_t currentOffset) {
+    const auto resolveTarget = [this](const AvmValue &target,
+                                      const AvmObjectPtr &contextTarget) {
+        return resolveAvm1TargetObject(target, contextTarget);
+    };
+    const auto getDisplayProperty = [this](const AvmObjectPtr &object,
+                                           int propertyIndex) {
+        return getAvm1DisplayProperty(object, propertyIndex);
+    };
+    const auto getMember = [this](const AvmObjectPtr &object,
+                                  const QString &name) {
+        return getAvm1Member(object, name);
+    };
+    const auto setMember = [this](const AvmObjectPtr &object,
+                                  const QString &name,
+                                  const AvmValue &value) {
+        setAvm1Member(object, name, value);
+    };
+    switch (instruction.opcode) {
+    case VmOpcode::GetMember:
+    case VmOpcode::SetMember:
+        return executeAvm1MemberRuntimeGroup(
+            instruction, stack, pop, currentOffset, getMember, setMember);
+    case VmOpcode::ReadDisplayProperty:
+    case VmOpcode::WriteDisplayProperty:
+        return executeAvm1DisplayPropertyRuntimeGroup(
+            instruction, stack, pop, currentOffset, resolveTarget,
+            getDisplayProperty);
+    default:
+        return false;
+    }
+}
+
+
+Session *Session::findLoadedAvm1LevelSession(int levelId) {
+    Session *host = this;
+    while (host->avm1ParentSession)
+        host = host->avm1ParentSession;
+    if (levelId == 0)
+        return host;
+    const auto level = host->avm1LoadedLevels.constFind(levelId);
+    return level != host->avm1LoadedLevels.cend() && level->session
+               ? level->session.get()
+               : nullptr;
+}
+
+Session *Session::findAvm1TargetSession(const AvmObjectPtr &object) {
+    if (!object)
+        return nullptr;
+    Session *host = this;
+    while (host->avm1ParentSession)
+        host = host->avm1ParentSession;
+    QSet<Session *> visited;
+    std::function<Session *(Session *)> find = [&](Session *candidate) -> Session * {
+        if (!candidate || visited.contains(candidate))
+            return nullptr;
+        visited.insert(candidate);
+        if (candidate->avm1Root == object)
+            return candidate;
+        for (auto it = candidate->avm1TimelineInstances.cbegin();
+             it != candidate->avm1TimelineInstances.cend(); ++it)
+            if (it.value() == object)
+                return candidate;
+        for (auto it = candidate->avm1LoadedLevels.cbegin();
+             it != candidate->avm1LoadedLevels.cend(); ++it) {
+            if (it->levelObject == object)
+                return it->session.get();
+            if (it->session)
+                if (auto *owner = find(it->session.get()))
+                    return owner;
+        }
+        return nullptr;
+    };
+    return find(host);
+}
+
+AvmObjectPtr Session::currentAvm1Target() {
+    static const QRegularExpression levelPath(
+        QStringLiteral("^_level([0-9]+)$"),
+        QRegularExpression::CaseInsensitiveOption);
+    const auto match = levelPath.match(avm1TargetPath);
+    if (match.hasMatch()) {
+        bool ok = false;
+        const auto levelId = match.captured(1).toInt(&ok);
+        auto *level = ok ? findLoadedAvm1LevelSession(levelId) : nullptr;
+        if (level && level->avm1Root)
+            return level->avm1Root;
+    }
+    return avm1ExecutionTarget;
+}
+
+QPair<AvmObjectPtr, QString> Session::resolveAvm1PathVariable(
+    const QString &name) {
+    // Adobe SWF v19 uses ':' as the target-path/variable separator wherever
+    // ActionGetVariable exists. Dotted names remain ordinary globals.
+    const auto separator = name.lastIndexOf(QLatin1Char(':'));
+    if (separator <= 0 || separator + 1 >= name.size())
+        return {};
+    const auto targetPath = name.left(separator);
+    const auto context = avm1ExecutionTarget ? avm1ExecutionTarget : avm1Root;
+    const auto target = resolveAvm1TargetObject(targetPath, context);
+    return target ? qMakePair(target, name.mid(separator + 1))
+                  : QPair<AvmObjectPtr, QString>{};
+}
+
+QPair<Session *, QString> Session::resolveAvm1RootVariable(
+    const QString &name) {
+    if (name.startsWith(QStringLiteral("/:")))
+        return {this, name.mid(2)};
+    static const QString levelZeroPrefix = QStringLiteral("_level0/:");
+    if (name.startsWith(levelZeroPrefix, Qt::CaseInsensitive))
+        return {avm1ParentSession ? avm1ParentSession : this,
+                name.mid(levelZeroPrefix.size())};
+    return {nullptr, {}};
+}
+
+void Session::storeAvm1Variable(const QString &name, const AvmValue &value) {
+    const auto [rootSession, rootProperty] = resolveAvm1RootVariable(name);
+    if (rootSession && rootSession->avm1Root) {
+        rootSession->avm1Root->set(rootProperty, value);
+        rootSession->avm1Globals.insert(rootProperty, value);
+        return;
+    }
+    const auto [pathTarget, pathProperty] = resolveAvm1PathVariable(name);
+    if (pathTarget) {
+        pathTarget->set(pathProperty, value);
+        return;
+    }
+    for (auto it = avm1WithScopes.rbegin(); it != avm1WithScopes.rend(); ++it) {
+        if (*it && (*it)->contains(name)) {
+            (*it)->set(name, value);
+            return;
+        }
+    }
+    for (auto it = avm1LocalScopes.rbegin(); it != avm1LocalScopes.rend(); ++it) {
+        if (it->contains(name)) {
+            it->insert(name, value);
+            return;
+        }
+    }
+    if (name.startsWith(QStringLiteral("_root.")) && avm1Root) {
+        const auto property = name.mid(6);
+        avm1Root->set(property, value);
+        avm1Globals.insert(property, value);
+    } else if (avm1ExecutionTarget && avm1ExecutionTarget != avm1Root) {
+        avm1ExecutionTarget->set(name, value);
+    } else {
+        avm1Globals.insert(name, value);
+        if (avm1Root)
+            avm1Root->set(name, value);
+    }
+}
+
+AvmValue Session::readAvm1Variable(const QString &name) {
+    const auto [rootSession, rootProperty] = resolveAvm1RootVariable(name);
+    if (rootSession && rootSession->avm1Root)
+        return rootSession->avm1Root->get(rootProperty);
+    const auto [pathTarget, pathProperty] = resolveAvm1PathVariable(name);
+    if (pathTarget)
+        return pathTarget->get(pathProperty);
+    for (auto it = avm1WithScopes.rbegin(); it != avm1WithScopes.rend(); ++it)
+        if (*it && (*it)->contains(name))
+            return (*it)->get(name);
+    for (auto it = avm1LocalScopes.rbegin(); it != avm1LocalScopes.rend(); ++it)
+        if (it->contains(name))
+            return it->value(name);
+    if (name == QStringLiteral("_root"))
+        return avm1Root ? AvmValue(avm1Root) : AvmValue(std::monostate{});
+    if (name == QStringLiteral("this"))
+        return avm1ExecutionTarget ? AvmValue(avm1ExecutionTarget)
+                                   : (avm1Root ? AvmValue(avm1Root)
+                                               : AvmValue(std::monostate{}));
+    if (name.startsWith(QStringLiteral("_root.")) && avm1Root) {
+        const auto property = name.mid(6);
+        auto value = AvmValue(avm1Root);
+        for (const auto &part : property.split('.', Qt::SkipEmptyParts)) {
+            const auto object = std::get_if<AvmObjectPtr>(&value);
+            if (!object || !*object)
+                return std::monostate{};
+            value = (*object)->get(part);
+        }
+        return value;
+    }
+    if (avm1ExecutionTarget && avm1ExecutionTarget->contains(name))
+        return avm1ExecutionTarget->get(name);
+    return avm1Globals.value(name, AvmValue(std::monostate{}));
+}
+
+void Session::setAvm1ActionTarget(const AvmValue &target,
+                                  const AvmObjectPtr &baseExecutionTarget) {
+    if (std::holds_alternative<std::monostate>(target)) {
+        if (movie && movie->swf.version <= 6) {
+            avm1ExecutionTarget = baseExecutionTarget;
+            avm1TargetPath = avm1ExecutionTarget
+                                 ? avmString(avm1ExecutionTarget->get("__timelineTargetPath"))
+                                 : QString();
+        } else {
+            avm1ExecutionTarget.reset();
+            avm1TargetPath.clear();
+        }
+    } else {
+        const auto path = avmString(target).trimmed();
+        // SetTarget paths in one DoAction use its original timeline as their base.
+        const auto resolved = path.isEmpty()
+                                  ? baseExecutionTarget
+                                  : resolveAvm1TargetObject(target, baseExecutionTarget);
+        avm1ExecutionTarget = resolved;
+        auto globalPath = path;
+        if (globalPath.startsWith(QLatin1Char('/')))
+            globalPath.remove(0, 1);
+        while (globalPath.endsWith(QLatin1Char('/')))
+            globalPath.chop(1);
+        static const QRegularExpression globalLevel(
+            QStringLiteral("^_level[0-9]+(?:[/.:]|$)"),
+            QRegularExpression::CaseInsensitiveOption);
+        avm1TargetPath = globalLevel.match(globalPath).hasMatch()
+                             ? globalPath
+                             : resolved ? avmString(resolved->get("__timelineTargetPath"))
+                                        : path;
+        if (avm1TargetPath.isEmpty() && resolved == avm1Root)
+            avm1TargetPath = QStringLiteral("_root");
+    }
+    avm1CurrentActionIsRoot = avm1ExecutionTarget && avm1ExecutionTarget == avm1Root;
+    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TARGET_CONTEXT")) {
+        const auto describe = [](const AvmObjectPtr &object) {
+            if (!object)
+                return std::string("null");
+            return avmString(object->get("__timelineTargetPath")).toStdString() +
+                   "#" + std::to_string(uint16_t(std::clamp(
+                       avmNumber(object->get("characterId")), 0., 65535.)));
+        };
+        Logger::global().scoped("avm1.target").debug(
+            "SetTarget context base=" + describe(baseExecutionTarget) +
+            " selected=" + describe(avm1ExecutionTarget) +
+            " targetType=" + std::to_string(target.index()));
+    }
+}
+
+AvmValue Session::getAvm1DisplayProperty(const AvmObjectPtr &object, int index) {
+    static const QStringList properties = {
+        QStringLiteral("_x"), QStringLiteral("_y"), QStringLiteral("_xscale"),
+        QStringLiteral("_yscale"), QStringLiteral("_currentframe"),
+        QStringLiteral("_totalframes"), QStringLiteral("_alpha"),
+        QStringLiteral("_visible"), QStringLiteral("_width"),
+        QStringLiteral("_height"), QStringLiteral("_rotation"),
+        QStringLiteral("_target"), QStringLiteral("_framesloaded"),
+        QStringLiteral("_name"), QStringLiteral("_droptarget"),
+        QStringLiteral("_url"), QStringLiteral("_highquality"),
+        QStringLiteral("_focusrect"), QStringLiteral("_soundbuftime"),
+        QStringLiteral("_quality"), QStringLiteral("_xmouse"),
+        QStringLiteral("_ymouse")};
+    if (!object || index < 0 || index >= properties.size())
+        return AvmValue(std::monostate{});
+    if (index <= 3 || index == 10)
+        return getAvm1DisplayTransformProperty(object, index);
+    if (index == 4 || index == 5 || index == 8 || index == 9 ||
+        index == 11 || index == 12)
+        return getAvm1DisplayTimelineProperty(object, index);
+    return getAvm1DisplayMetadataProperty(object, index);
+}
+
+namespace {
+
+AvmValue avm1DisplayMember(const AvmObjectPtr &object, const QString &name,
+                           const AvmValue &fallback) {
+    return object->contains(name) ? object->get(name) : fallback;
+}
+
+} // namespace
+
+AvmValue Session::getAvm1DisplayTransformProperty(
+    const AvmObjectPtr &object, int index) {
+    switch (index) {
+    case 0: return avm1DisplayMember(object, QStringLiteral("x"), 0.);
+    case 1: return avm1DisplayMember(object, QStringLiteral("y"), 0.);
+    case 2:
+        return std::abs(avmNumber(avm1DisplayMember(
+                   object, QStringLiteral("scaleX"), 1.))) * 100.;
+    case 3:
+        return std::abs(avmNumber(avm1DisplayMember(
+                   object, QStringLiteral("scaleY"), 1.))) * 100.;
+    case 10:
+        return avm1DisplayMember(object, QStringLiteral("rotation"), 0.);
+    default: return AvmValue(std::monostate{});
+    }
+}
+
+AvmValue Session::getAvm1DisplayDimensionProperty(
+    const AvmObjectPtr &object, int index) {
+    QRectF bounds;
+    if (movie && object->contains("__timelineOwner")) {
+        const auto characterId = avmNumber(object->get("characterId"));
+        const auto currentFrame = avmNumber(avm1DisplayMember(
+            object, QStringLiteral("currentFrame"), 1.));
+        if (std::isfinite(characterId) && characterId > 0. &&
+            std::isfinite(currentFrame) && currentFrame >= 1.) {
+            bounds = movie->characterBounds(
+                uint16_t(std::clamp(characterId, 1., 65535.)),
+                uint64_t(std::clamp(currentFrame - 1., 0.,
+                                    double(UINT32_MAX))));
+        }
+    }
+    if (!bounds.isEmpty()) {
+        const auto scaleX = avmNumber(avm1DisplayMember(
+            object, QStringLiteral("scaleX"), 1.));
+        const auto scaleY = avmNumber(avm1DisplayMember(
+            object, QStringLiteral("scaleY"), 1.));
+        const auto rotation = avmNumber(avm1DisplayMember(
+            object, QStringLiteral("rotation"), 0.));
+        QTransform transform;
+        transform.rotate(rotation);
+        transform.scale(scaleX, scaleY);
+        const auto displayedBounds = transform.mapRect(bounds);
+        return index == 8 ? displayedBounds.width()
+                          : displayedBounds.height();
+    }
+    return avm1DisplayMember(
+        object, index == 8 ? QStringLiteral("width")
+                           : QStringLiteral("height"),
+        0.);
+}
+
+AvmValue Session::getAvm1DisplayTimelineProperty(
+    const AvmObjectPtr &object, int index) {
+    const auto rootTarget = object == avm1Root;
+    switch (index) {
+    case 4:
+        return rootTarget
+                   ? avm1DisplayMember(object, QStringLiteral("currentFrame"),
+                                       double(tick + 1))
+                   : avm1DisplayMember(object, QStringLiteral("currentFrame"),
+                                       1.);
+    case 5:
+        return rootTarget && movie
+                   ? AvmValue(double(movie->timeline.frames.size()))
+                   : avm1DisplayMember(object, QStringLiteral("totalFrames"),
+                                       1.);
+    case 8:
+    case 9:
+        return getAvm1DisplayDimensionProperty(object, index);
+    case 11:
+        return avm1DisplayMember(object, QStringLiteral("target"),
+                                 QStringLiteral("_root"));
+    case 12:
+        return rootTarget && movie
+                   ? AvmValue(double(movie->timeline.frames.size()))
+                   : avm1DisplayMember(object, QStringLiteral("framesLoaded"),
+                                       1.);
+    default: return AvmValue(std::monostate{});
+    }
+}
+
+AvmValue Session::getAvm1DisplayMetadataProperty(
+    const AvmObjectPtr &object, int index) {
+    switch (index) {
+    case 6:
+        return avmNumber(avm1DisplayMember(
+                   object, QStringLiteral("alpha"), 1.)) * 100.;
+    case 7:
+        return avm1DisplayMember(object, QStringLiteral("visible"), true);
+    case 13:
+        return avm1DisplayMember(object, QStringLiteral("name"), QString{});
+    case 14:
+        return avm1DisplayMember(object, QStringLiteral("dropTarget"),
+                                 QString{});
+    case 15: return movie ? AvmValue(movie->path) : AvmValue(QString{});
+    case 16:
+        return avm1DisplayMember(object, QStringLiteral("highQuality"), true);
+    case 17:
+        return avm1DisplayMember(object, QStringLiteral("focusRect"), true);
+    case 18:
+        return avm1DisplayMember(object, QStringLiteral("soundBufferTime"),
+                                 5.);
+    case 19:
+        return avm1DisplayMember(object, QStringLiteral("quality"),
+                                 QStringLiteral("HIGH"));
+    case 20:
+        return avm1DisplayMember(object, QStringLiteral("mouseX"), 0.);
+    case 21:
+        return avm1DisplayMember(object, QStringLiteral("mouseY"), 0.);
+    default: return AvmValue(std::monostate{});
+    }
+}
+
+namespace {
+
+QString applyAvm1DisplayPropertyValue(
+    const AvmObjectPtr &object, int index, const AvmValue &value) {
+    QString transform;
+    switch (index) {
+    case 0:
+        object->set(QStringLiteral("x"), avmNumber(value));
+        transform = QStringLiteral("x");
+        break;
+    case 1:
+        object->set(QStringLiteral("y"), avmNumber(value));
+        transform = QStringLiteral("y");
+        break;
+    case 2:
+        object->set(QStringLiteral("scaleX"),
+                    avmNumber(value) / 100.);
+        transform = QStringLiteral("scaleX");
+        break;
+    case 3:
+        object->set(QStringLiteral("scaleY"),
+                    avmNumber(value) / 100.);
+        transform = QStringLiteral("scaleY");
+        break;
+    case 6:
+        object->set(QStringLiteral("alpha"),
+                    avmNumber(value) / 100.);
+        break;
+    case 7:
+        // A display-property boolean is coerced with the
+        // reference's AVM1 `set_visible`: the value becomes
+        // a NUMBER, and Undefined/Null/NaN leave the flag
+        // untouched, so SnakeMania's `body._visible = "0"`
+        // hides the clip while `"false"` would not.
+        if (const auto visible = avm1VisibleFlag(value))
+            object->set(QStringLiteral("visible"), *visible);
+        break;
+    case 8:
+        object->set(QStringLiteral("width"), avmNumber(value));
+        break;
+    case 9:
+        object->set(QStringLiteral("height"), avmNumber(value));
+        break;
+    case 10:
+        object->set(QStringLiteral("rotation"),
+                    avmNumber(value));
+        transform = QStringLiteral("rotation");
+        break;
+    case 13:
+        object->set(QStringLiteral("name"), avmString(value));
+        break;
+    case 16:
+        object->set(QStringLiteral("highQuality"),
+                    avmTruthy(value));
+        break;
+    case 17:
+        object->set(QStringLiteral("focusRect"), value);
+        break;
+    case 18:
+        object->set(QStringLiteral("soundBufferTime"),
+                    avmNumber(value));
+        break;
+    case 19:
+        object->set(QStringLiteral("quality"),
+                    avmString(value));
+        break;
+    default:
+        Logger::global().scoped("avm1.display").debug(
+            "ignored read-only or unsupported SetProperty index " +
+            std::to_string(index));
+        break;
+    }
+    return transform;
+}
+
+} // namespace
+
+void Session::setAvm1DisplayProperty(
+    const AvmValue &target, const AvmValue &indexValue,
+    const AvmValue &value, const AvmObjectPtr &object,
+    double propertyIndex) {
+    if (!object || !std::isfinite(propertyIndex) ||
+        propertyIndex < 0. || propertyIndex >= 22.) {
+        Logger::global().scoped("avm1.display").debug(
+            "ignored SetProperty target=" +
+            avmString(target).toStdString() + " index=" +
+            avmString(indexValue).toStdString() + " resolved=" +
+            (object ? avmString(object->get("__timelineTargetPath"))
+                          .toStdString()
+                    : std::string("undefined")));
+        return;
+    }
+    const auto index = int(std::trunc(propertyIndex));
+    const auto transform = applyAvm1DisplayPropertyValue(
+        object, index, value);
+    // The reference's setters mutate the instance's one
+    // authoritative matrix, so the placement cache the bounds
+    // chain walks has to follow the write.
+    if (!transform.isEmpty())
+        syncDisplayMatrixCache(object, transform);
+    if (qEnvironmentVariableIsSet(
+            "NSR_TRACE_AVM1_DISPLAY")) {
+        const auto path = avmString(
+            object->get("__timelineTargetPath"));
+        Logger::global().scoped("avm1.display").debug(
+            "SetProperty target=" + path.toStdString() +
+            " instance=" +
+            avmString(object->get("__timelineInstanceKey"))
+                .toStdString() +
+            " index=" + std::to_string(index) +
+            " value=" + avmString(value).toStdString() +
+            " x=" + avmString(object->get("x")).toStdString() +
+            " y=" + avmString(object->get("y")).toStdString() +
+            " scaleX=" + avmString(object->get("scaleX")).toStdString() +
+            " scaleY=" + avmString(object->get("scaleY")).toStdString());
+    }
+}
+
+AvmValue Session::getAvm1Member(const AvmObjectPtr &object,
+                                const QString &name) {
+    static const QStringList names = {
+        QStringLiteral("_x"), QStringLiteral("_y"), QStringLiteral("_xscale"),
+        QStringLiteral("_yscale"), QStringLiteral("_currentframe"),
+        QStringLiteral("_totalframes"), QStringLiteral("_alpha"),
+        QStringLiteral("_visible"), QStringLiteral("_width"),
+        QStringLiteral("_height"), QStringLiteral("_rotation")};
+    const auto index = names.indexOf(name.toLower());
+    return index >= 0 ? getAvm1DisplayProperty(object, index)
+                      : (object ? object->get(name) : AvmValue(std::monostate{}));
+}
+
+void Session::setAvm1Member(const AvmObjectPtr &object, const QString &name,
+                            const AvmValue &value) {
+    if (!object)
+        return;
+    const auto lower = name.toLower();
+    QString transform;
+    if (lower == "_x") {
+        object->set("x", avmNumber(value));
+        transform = QStringLiteral("x");
+    } else if (lower == "_y") {
+        object->set("y", avmNumber(value));
+        transform = QStringLiteral("y");
+    } else if (lower == "_xscale") {
+        object->set("scaleX", avmNumber(value) / 100.);
+        transform = QStringLiteral("scaleX");
+    } else if (lower == "_yscale") {
+        object->set("scaleY", avmNumber(value) / 100.);
+        transform = QStringLiteral("scaleY");
+    } else if (lower == "_alpha") {
+        object->set("alpha", avmNumber(value) / 100.);
+    } else if (lower == "_visible") {
+        if (const auto visible = avm1VisibleFlag(value))
+            object->set("visible", *visible);
+    } else if (lower == "_rotation") {
+        object->set("rotation", avmNumber(value));
+        transform = QStringLiteral("rotation");
+    } else if (lower == "_width") {
+        object->set("width", avmNumber(value));
+    } else if (lower == "_height") {
+        object->set("height", avmNumber(value));
+    } else {
+        object->set(name, value);
+    }
+    if (!transform.isEmpty())
+        syncDisplayMatrixCache(object, transform);
+}
+
+std::shared_ptr<const Avm1Program> Session::resolveAvm1ActionProgram(
+    const QByteArray &source, uint8_t version) {
+    if (movie)
+        return movie->avm1Program(source, version);
+    auto program = std::make_shared<Avm1Program>();
+    program->sourceBytes = source;
+    program->swfVersion = version ? version : uint8_t(3);
+    program->instructions = Movie::decodeActionRecords(source, program->swfVersion);
+    return program;
+}
+
+avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1HostFallbackGroup(
+    const ActionRecord &record, const QByteArray &payload,
+    const std::function<AvmValue()> &pop,
+    const std::function<bool(const ActionRecord &)> &branch) {
+    using avm1_action_helpers::Avm1ActionGroupResult;
+    switch (record.opcode) {
+    case 0x01: // reserved/no-op action emitted by some button records
+        return Avm1ActionGroupResult::Continue;
+    case 0x08: // ToggleQuality has no effect in the fixed-quality renderer
+        if (record.schemaDefined &&
+            record.disposition != Avm1ActionDisposition::IgnoreAndContinue)
+            return Avm1ActionGroupResult::Fail;
+        return payload.isEmpty() ? Avm1ActionGroupResult::Continue
+                                 : Avm1ActionGroupResult::Fail;
+    case 0x09: // stopSounds
+        {
+            SoundEvent event;
+            event.action = QStringLiteral("stopAll");
+            timelineSoundEvents.push_back(std::move(event));
+        }
+        return Avm1ActionGroupResult::Continue;
+    case 0x89: // strictMode: the bounded runtime does not apply its flag
+        if (payload.size() != 1 ||
+            (record.schemaDefined &&
+             record.disposition != Avm1ActionDisposition::IgnoreAndContinue))
+            return Avm1ActionGroupResult::Fail;
+        Logger::global().scoped("avm1").debug(
+            "ignored StrictMode flag " + std::to_string(uint8_t(payload[0])));
+        return Avm1ActionGroupResult::Continue;
+    case 0x83:
+        return executeAvm1GetUrlFallback(record, payload);
+    case 0x9d: // ActionIf fallback for hand-built records
+        if (payload.size() != 2)
+            return Avm1ActionGroupResult::Fail;
+        if (avm1ConditionTruthy(pop(), record.swfVersion))
+            return branch(record) ? Avm1ActionGroupResult::Branch
+                                  : Avm1ActionGroupResult::Fail;
+        return Avm1ActionGroupResult::Continue;
+    case 0x99: // ActionJump fallback for hand-built records
+        return branch(record) ? Avm1ActionGroupResult::Branch
+                              : Avm1ActionGroupResult::Fail;
+    default:
+        return Avm1ActionGroupResult::Unhandled;
+    }
+}
+
+avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1GetUrlFallback(
+    const ActionRecord &record, const QByteArray &payload) {
+    using avm1_action_helpers::Avm1ActionGroupResult;
+    const auto urlEnd = payload.indexOf('\0');
+    const auto targetEnd = urlEnd >= 0 ? payload.indexOf('\0', urlEnd + 1) : -1;
+    if (urlEnd < 0 || targetEnd != payload.size() - 1)
+        return Avm1ActionGroupResult::Fail;
+    const auto url = decodeSwfText(payload.constData(), urlEnd, record.swfVersion);
+    const auto target = decodeSwfText(payload.constData() + urlEnd + 1,
+                                      targetEnd - urlEnd - 1, record.swfVersion);
+    static const QRegularExpression levelPattern(
+        QStringLiteral("^_level([0-9]+)$"),
+        QRegularExpression::CaseInsensitiveOption);
+    const auto match = levelPattern.match(target);
+    bool ok = false;
+    const auto level = match.hasMatch() ? match.captured(1).toInt(&ok) : -1;
+    if (ok && level > 0) {
+        if (url.isEmpty())
+            unloadAvm1Level(level);
+        else
+            loadAvm1Level(level, url);
+        return Avm1ActionGroupResult::Continue;
+    }
+    Logger::global().scoped("avm1").debug(
+        "ignored offline GetURL url=\"" + url.toStdString() +
+        "\" target=\"" + target.toStdString() + "\"");
+    return Avm1ActionGroupResult::Continue;
+}
+
+avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1WaitForFrameFallbackGroup(
+    uint8_t opcode, const QByteArray &payload, const QVector<ActionRecord> &records,
+    qsizetype &index) {
+    using avm1_action_helpers::Avm1ActionGroupResult;
+    switch (opcode) {
+    case 0x8a: { // waitForFrame: skip following records only if the frame is not loaded
+        // SWF spec 19 `DoAction.WaitForFrame`: Ruffle checks the requested frame against the CLIP's
+        // loaded frames (`../RuffleTrace core/src/avm1/activation.rs:2376-2398`) and, when the frame
+        // is not loaded, skips the argCount following action records and keeps going; an unsatisfied
+        // wait does NOT stop the clip and does not credit or pin the playhead by itself. rabbitkiller's
+        // `maske.swf` frame 1 (`0x8a 0x03`, debug-tmp/maske-walk.txt) and `tests/fixtures/level-nav-
+        // continues-playing.swf` both have the frame loaded by the time the block runs, so the group
+        // executes and its trailing `0x81 GotoFrame 0`/`0x06 Play` re-pins the clock - the reference
+        // emits exactly that group every visit (debug-tmp/duel-audit/rabbitkiller/ruffle-noentry-t1
+        // .normalized.log lines 44-62), which an earlier park-on-unmet version suppressed.
+        if (payload.isEmpty())
+            return Avm1ActionGroupResult::Fail;
+        const auto want = uint16_t(uint8_t(payload[0]));
+        const auto loadedFrames = movie ? movie->timeline.frames.size() : size_t(0);
+        // Diagnostic only: publish the reference's own decision for this wait, whose operand layout the
+        // spec fixes as UI16 exprIndex then UI8 skip count (docs/swf-spec-19.txt:1832-1838, read by
+        // ../RuffleTrace swf/src/avm1/read.rs:396-401) and whose test is frames_loaded >= min(exprIndex,
+        // header_frames) with exprIndex 1-based (core/src/avm1/activation.rs:2381-2399). Emulation below
+        // keeps today's rule; the keys let the duel compare the two engines' decisions side by side.
+        if (payload.size() >= 3) {
+            const auto exprIndex = uint16_t(uint8_t(payload[0]) | (uint16_t(uint8_t(payload[1])) << 8));
+            recordAvm1WaitForFrameObservation(exprIndex,
+                                              uint16_t(uint8_t(payload[2])));
+        }
+        if (size_t(want) + 1 > loadedFrames) {
+            // Frame not loaded yet: skip the action records this wait covers, then continue.
+            const auto skip = payload.size() > 1 ? uint16_t(uint8_t(payload[1])) : uint16_t(0);
+            for (uint16_t item = 0; item < skip; ++item) {
+                if (index + 1 >= records.size())
+                    break;
+                ++index;
+            }
+        }
+        return Avm1ActionGroupResult::Continue;
+    }
+    default:
+        return Avm1ActionGroupResult::Unhandled;
+    }
+}
+
+void Session::recordAvm1WaitForFrameObservation(
+    uint16_t expressionIndex, uint16_t skippedCount) {
+    const auto headerFrames = movie ? uint16_t(movie->swf.frames) : uint16_t(0);
+    const auto loadedFrames = movie ? movie->timeline.frames.size() : size_t(0);
+    const auto referenceSatisfied = expressionIndex <= 16000 &&
+        loadedFrames >= std::min<uint16_t>(expressionIndex, headerFrames);
+    avm1WaitRan = true;
+    avm1WaitSatisfied = referenceSatisfied;
+    avm1WaitFrameArg = expressionIndex;
+    avm1WaitFramesLoaded = loadedFrames;
+    avm1WaitHeaderFrames = headerFrames;
+    avm1WaitSkipped = referenceSatisfied ? 0 : skippedCount;
+}
+
+bool Session::executeAvm1DisplayPropertyRuntimeGroup(
+    const VmInstruction &instruction, std::vector<AvmValue> &stack,
+    const std::function<AvmValue()> &pop, uint32_t currentOffset,
+    const std::function<AvmObjectPtr(const AvmValue &, const AvmObjectPtr &)> &resolveTarget,
+    const std::function<AvmValue(const AvmObjectPtr &, int)> &getProperty) {
+    if (instruction.source != VmSource::Avm1)
+        return false;
+    return executeVmDisplayPropertyOperation(
+        instruction, stack, pop,
+        [&](AvmValue target, AvmValue indexValue) {
+            const auto propertyIndex = avmNumber(indexValue);
+            const auto object = resolveTarget(
+                target, avm1ExecutionTarget);
+            if (!std::isfinite(propertyIndex) ||
+                propertyIndex < 0. || propertyIndex >= 22.)
+                return AvmValue(std::monostate{});
+            const auto index = int(std::trunc(propertyIndex));
+            const auto value = getProperty(object, index);
+            const auto targetName = avmString(target);
+            if (qEnvironmentVariableIsSet(
+                    "NSR_TRACE_AVM1_LEVEL_PROPERTIES") &&
+                avm1CurrentActionIsRoot) {
+                Logger::global().scoped("avm1.level.property").debug(
+                    "offset=" + std::to_string(currentOffset) +
+                    " target=" + targetName.toStdString() +
+                    " index=" + std::to_string(index) +
+                    " resolved=" +
+                    (object ? avmString(object->get("__timelineTargetPath"))
+                                  .toStdString()
+                            : std::string("undefined")) +
+                    " value=" + avmString(value).toStdString());
+            }
+            return value;
+        },
+        [&](AvmValue target, AvmValue indexValue, AvmValue value) {
+            const auto propertyIndex = avmNumber(indexValue);
+            const auto object = resolveTarget(
+                target, avm1ExecutionTarget);
+            setAvm1DisplayProperty(target, indexValue, value, object,
+                                   propertyIndex);
+        });
+
+}
+
+bool Session::executeAvm1VariableRuntimeGroup(
+    const VmInstruction &instruction, std::vector<AvmValue> &stack,
+    const std::function<AvmValue()> &pop, uint32_t currentOffset,
+    const std::function<AvmValue(const QString &)> &readVariable,
+    const std::function<void(const QString &, const AvmValue &)> &storeVariable,
+    const std::function<bool(const QString &)> &traceCollisionVariable,
+    const std::function<bool(const QString &)> &traceLevelVariable,
+    const std::function<bool(const QString &)> &traceVarMatch) {
+    const auto traceVariableAccess = [&](const QString &name,
+                                         const AvmValue &value,
+                                         const char *operation) {
+        const auto targetPath = [&] {
+            return avm1ExecutionTarget
+                       ? avmString(avm1ExecutionTarget->get(
+                                       "__timelineTargetPath"))
+                             .toStdString()
+                       : std::string("undefined");
+        };
+        if (traceCollisionVariable(name))
+            Logger::global().scoped("avm1.collision.variable").debug(
+                "offset=" + std::to_string(currentOffset) + " " + operation +
+                "=" + name.toStdString() + " value=" +
+                avmString(value).toStdString() + " in=" + targetPath());
+        if (traceLevelVariable(name))
+            Logger::global().scoped("avm1.level.variable").debug(
+                "offset=" + std::to_string(currentOffset) + " " + operation +
+                "=" + name.toStdString() + " value=" +
+                avmString(value).toStdString());
+        if (traceVarMatch(name))
+            Logger::global().scoped("avm1.var").debug(
+                "offset=" + std::to_string(currentOffset) + " " + operation +
+                "=" + name.toStdString() + " value=" +
+                avmString(value).toStdString() + " in=" + targetPath());
+    };
+    return avm1vm::executeVariableOperation(
+        instruction, stack, pop,
+        [&](const QString &name) {
+            const auto value = readVariable(name);
+            traceVariableAccess(name, value, "read");
+            return value;
+        },
+        [&](const QString &name, const AvmValue &value) {
+            traceVariableAccess(name, value, "write");
+            storeVariable(name, value);
+        });
+}
+
+bool Session::executeAvm1VariableDefinitionRuntimeGroup(
+    const VmInstruction &instruction, const std::function<AvmValue()> &pop,
+    const std::function<void(const QString &, const AvmValue &)> &storeVariable) {
+    return executeVmLocalDefinition(
+        instruction, pop,
+        [&](AvmValue nameValue, AvmValue value) {
+            const auto name = avmString(nameValue);
+            if (!avm1LocalScopes.empty())
+                avm1LocalScopes.back().insert(name, std::move(value));
+            else
+                storeVariable(name, value);
+        },
+        [&](AvmValue nameValue) {
+            const auto name = avmString(nameValue);
+            if (!avm1LocalScopes.empty()) {
+                if (!avm1LocalScopes.back().contains(name))
+                    avm1LocalScopes.back().insert(name, std::monostate{});
+            } else {
+                const auto exists = avm1Globals.contains(name) ||
+                                    (avm1Root && avm1Root->contains(name));
+                if (!exists)
+                    storeVariable(name, std::monostate{});
+            }
+        });
+}
+
+bool Session::executeAvm1EnumerationRuntimeGroup(
+    const VmInstruction &instruction, std::vector<AvmValue> &stack,
+    const std::function<AvmValue()> &pop,
+    const std::function<AvmValue(const QString &)> &readVariable) {
+    return executeVmEnumeration(
+        instruction, pop,
+        [&](AvmValue nameValue) { return readVariable(avmString(nameValue)); },
+        [&](AvmValue value) { pushAvm1Enumeration(stack, value); });
+}
+
+void Session::pushAvm1Enumeration(std::vector<AvmValue> &stack,
+                                  const AvmValue &value) const {
+    // Ruffle's AVM1 reader uses undefined as the for-in end sentinel;
+    // Adobe's SWF v10 text instead describes a null sentinel.
+    stack.emplace_back(std::monostate{});
+    const auto object = std::get_if<AvmObjectPtr>(&value);
+    if (!object || !*object)
+        return;
+    auto names = (*object)->propertyNames();
+    const bool timelineObject = *object == avm1Root ||
+                                (*object)->contains("__timelineOwner");
+    if (timelineObject) {
+        // Keep internal timeline bookkeeping and MovieClip built-ins out of enumeration.
+        static const QSet<QString> builtInProperties = {
+            QStringLiteral("characterid"), QStringLiteral("currentframe"),
+            QStringLiteral("totalframes"), QStringLiteral("playing"),
+            QStringLiteral("framesloaded"), QStringLiteral("name"),
+            QStringLiteral("x"), QStringLiteral("y"),
+            QStringLiteral("scalex"), QStringLiteral("scaley"),
+            QStringLiteral("alpha"), QStringLiteral("visible"),
+            QStringLiteral("width"), QStringLiteral("height"),
+            QStringLiteral("rotation"), QStringLiteral("target"),
+            QStringLiteral("droptarget"), QStringLiteral("url"),
+            QStringLiteral("highquality"), QStringLiteral("focusrect"),
+            QStringLiteral("soundbuffertime"), QStringLiteral("quality"),
+            QStringLiteral("mousex"), QStringLiteral("mousey")};
+        names.erase(std::remove_if(names.begin(), names.end(),
+                                   [&](const QString &name) {
+                                       return name.startsWith(QStringLiteral("__")) ||
+                                              builtInProperties.contains(name.toLower());
+                                   }),
+                    names.end());
+    }
+    names.sort(Qt::CaseSensitive);
+    for (auto it = names.crbegin(); it != names.crend(); ++it)
+        stack.emplace_back(*it);
+}
+
+bool Session::executeAvm1MemberRuntimeGroup(
+    const VmInstruction &instruction, std::vector<AvmValue> &stack,
+    const std::function<AvmValue()> &pop, uint32_t currentOffset,
+    const std::function<AvmValue(const AvmObjectPtr &, const QString &)> &getMember,
+    const std::function<void(const AvmObjectPtr &, const QString &, const AvmValue &)> &setMember) {
+    return avm1vm::executeMemberOperation(
+        instruction, stack, pop,
+        [&](AvmValue target, const QString &name) {
+            if (const auto object = std::get_if<AvmObjectPtr>(&target);
+                object && *object) {
+                const auto value = getMember(*object, name);
+                if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_LEVEL_PROPERTIES") &&
+                    avm1CurrentActionIsRoot && currentOffset < 600)
+                    Logger::global().scoped("avm1.level.member").debug(
+                        "offset=" + std::to_string(currentOffset) + " object=" +
+                        avmString((*object)->get("__timelineTargetPath")).toStdString() +
+                        " name=" + name.toStdString() + " value=" +
+                        avmString(value).toStdString());
+                return value;
+            }
+            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_LEVEL_PROPERTIES") &&
+                avm1CurrentActionIsRoot && currentOffset < 600)
+                Logger::global().scoped("avm1.level.member").debug(
+                    "offset=" + std::to_string(currentOffset) +
+                    " object=undefined name=" + name.toStdString() +
+                    " value=undefined");
+            return AvmValue(std::monostate{});
+        },
+        [&](AvmValue target, const QString &name, AvmValue value) {
+            if (const auto object = std::get_if<AvmObjectPtr>(&target);
+                object && *object)
+                setMember(*object, name, value);
+        });
+}
+
+bool Session::executeAvm1OfflineRequestRuntimeGroup(
+    const VmInstruction &instruction, const QByteArray &payload,
+    const std::function<AvmValue()> &pop) {
+    if (instruction.source != VmSource::Avm1 || payload.size() != 1)
+        return false;
+    return executeVmOfflineRequest(
+        instruction, pop,
+        [&](const VmInstruction &, AvmValue url, AvmValue target) {
+            const auto flags = uint8_t(payload[0]);
+            const auto urlText = avmString(url);
+            const auto targetText = avmString(target);
+            if (flags & 0x40u) {
+                static const QRegularExpression levelPattern(
+                    QStringLiteral("^_level([0-9]+)$"),
+                    QRegularExpression::CaseInsensitiveOption);
+                const auto match = levelPattern.match(targetText);
+                bool ok = false;
+                const auto level = match.hasMatch()
+                                       ? match.captured(1).toInt(&ok)
+                                       : -1;
+                if (ok && level > 0) {
+                    if (urlText.isEmpty())
+                        unloadAvm1Level(level);
+                    else
+                        loadAvm1Level(level, urlText);
+                    return;
+                }
+            }
+            Logger::global().scoped("avm1").debug(
+                QStringLiteral("ignored offline GetURL2 action url=\"%1\" target=\"%2\" flags=0x%3")
+                    .arg(urlText, targetText)
+                    .arg(flags, 2, 16, QLatin1Char('0'))
+                    .toStdString());
+        });
+}
+
+bool Session::executeAvm1WaitForFrameRuntimeGroup(
+    const VmInstruction &instruction, const QByteArray &payload,
+    const std::function<AvmValue()> &pop) {
+    if (instruction.source != VmSource::Avm1 ||
+        payload.size() !=
+            (instruction.opcode == VmOpcode::WaitForFrame ? 3 : 1))
+        return false;
+    return executeVmWaitForFrame(
+        instruction, pop,
+        [&](const VmInstruction &waitInstruction) {
+            if (waitInstruction.opcode == VmOpcode::WaitForFrame) {
+                const auto frame = uint16_t(uint8_t(payload[0])) |
+                                   (uint16_t(uint8_t(payload[1])) << 8);
+                // Diagnostic only: compare the reference's decision for this wait under the same keys
+                // used by the instrumented reference (docs/swf-spec-19.txt:1832-1838 defines UI16
+                // exprIndex then UI8 skip; ../RuffleTrace core/src/avm1/activation.rs:2381-2399
+                // compares frames_loaded >= min(exprIndex, header_frames), with exprIndex 1-based).
+                // Emulation is unchanged.
+                recordAvm1WaitForFrameObservation(
+                    frame, uint16_t(uint8_t(payload[2])));
+                // Fix the documented simplification the audit found (docs/OPCODE_AUDIT_NAV.md): the reference
+                // does NOT keep going - core/src/avm1/activation.rs:2376-2399 discards the UI8 skip count of
+                // following action records from the SAME DoAction stream when frames_loaded < min(exprIndex,
+                // header_frames). Hand the count to the action-record loop, which owns the record index.
+                avm1PendingWaitSkips = avm1WaitSatisfied
+                                       ? uint16_t(0)
+                                       : avm1WaitSkipped;
+                Logger::global().scoped("avm1").debug(
+                    "waitForFrame frame=" + std::to_string(frame) +
+                    " satisfied=" + std::to_string(avm1WaitSatisfied ? 1 : 0) +
+                    " skipped=" + std::to_string(avm1WaitSkipped));
+            } else {
+                Logger::global().scoped("avm1").debug(
+                    "satisfied offline WaitForFrame2 action");
+            }
+        });
+}
+
+} // namespace nsr
