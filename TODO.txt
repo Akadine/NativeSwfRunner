@@ -3600,10 +3600,30 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   on_timeline.cpp:31) and at instantiation (src/session.cpp:556 and :827), so the eight children of `_level2` are NEVER unplaced: the parke
   d level answers `c/p=8/0` because its root still carries the eight FRAME-1 children and the parked frame's own placements are never bou
   nd at all, which is also why the two fold attempts above measured neutral.
-  NEXT RUNG (bind the parked frame, do not fold): the reference answers `avm1.clip._level2.currentFrame` 5 with `childCount` 15, `width` abo
-  ut 533-579 and `height` about 127-139 at probe 10 (debug-tmp/duel-audit/rabbitkiller/ruffle-fkr-t1.normalized.log) while NSR parks at tic
-  k=4 with eight frame-1 children and none placed (debug-tmp/duel-rk-fkr.txt). Read refreshBoundTimeline's parentVisible and refreshChildr
-  en walk in src/session_timeline.cpp plus the level `navigated` composite gate in struct Avm1LoadedLevel (src/session.h:283) and make the
-  parked rebuild bind the parked frame's placements like a normal refresh; gates: 0 ` error:`, `runtime-tests 2177 assertions passed`, swee
-  p reds equal to debug-tmp/reds-foldkeeprevert.txt, `l2c` 0 -> 15 with `l2w` and `l2h` non-zero at probe 10, `first_div` still 48.
+  MEASURED (extended placement digest, committed): the park's `_level2` line reads `id=94784207005328 sim=111 clock=23 tick=4 paused=1 c
+  /p=8/0 fresh=0 nav=0 playing=0 quiet=4 adv=1` and the SAME session id answers every visit, `sim=91` being `c/p=8/8` (debug-tmp/duel-rk-bas
+  e.txt), so the level is NOT re-instantiated and the park refresh took the QUIET-cache return (`quiet=4` is the src/session_timeline.cpp:
+  208-215 last-quiet-refresh stamp). An attributed place-flag trace names the writers: 26,682 `place flag=false session=<level session id>
+  records for that level (debug-tmp/duel-rk-fl2.txt, debug-tmp/duel-rk-fold3.txt); the eight at the park carry `fold=4 owner=<root id> pa
+  rent=root birth=4.000000` for `hase_1`, `Hadl_0`, `death_snd`, `cloner`, `LR_in`, `LR_out`, `RL_in` and `RL_out`, so the parked frame's
+  own RemoveObject entries for those depths are what clears them and the fold's birth and owner rules were already satisfied. NSR still a
+  nswers childCount 0 because it never BINDS the parked frame's new placements: `avm1Root->childCount()` stays at the eight frame-1 objec
+  ts while the reference answers 15 at `currentFrame` 5.
+  RULED OUT (NEUTRAL, all REVERTED to the committed baseline and verified back by 0 ` error:`, `runtime-tests 2181 assertions passed`, swe
+  ep `40 fixtures x 2 engines, 13 failures` with REDS=13 equal to debug-tmp/reds-foldkeeprevert.txt, duel `first_div=48` and `l2c` 0, deb
+  ug-tmp/build-baseline2.txt): (a) the park refresh asking for a fold from its own tick plus a `placementBornBeforeFold` guard on the thr
+  ee unplace guards of refreshBoundTimeline, (b) the same fold on the two level-credit refreshes (src/session_playhead.cpp:957 and :1013),
+  (c) the same fold on the two loaded-level navigation refreshes (src/session_avm1_actions.cpp:625 and :647), (d) dropping the `parent != 
+  foldTimelineOwner` check in that guard. Measured at debug-tmp/build-foldborn*.txt, debug-tmp/build-foldnav*.txt, debug-tmp/build-foldow
+  ner.txt and debug-tmp/duel-rk-born*.txt, debug-tmp/duel-rk-nav.txt, debug-tmp/duel-rk-fold*.txt, debug-tmp/duel-rk-owner.txt: every one l
+  eft `c/p=8/0`, `l2c` 0 and `first_div` 48 unchanged.
+  NEXT RUNG (the BIND is missing, not the unplace): the parked frame's own placements never get bound, so read the level's parsed `Time
+  line` placement count for frameIndex 4 (src/session_timeline.cpp) and extend the digest with `bound=` (level-root children whose `__tim
+  elineInstanceKey` is in that frame's placement map). Non-zero count with `bound=0` means the bind walk is skipped for a paused session, 
+  so the fix is in refreshBoundTimeline's parentVisible/refreshChildren gating; a zero count means the loader dropped the parked frame's
+  tags and the fix belongs in the parse. Gates: 0 ` error:`, `runtime-tests 2181 assertions passed`, sweep reds equal to debug-tmp/reds-ba
+  seline2.txt, `l2c` 0 -> 15 with `l2w` and `l2h` non-zero at probe 10, `first_div` still 48.
+  NOTE the new fixtures `park-place-level.swf` and `host-park-place-level-demo.swf` do NOT reproduce the park gap (both engines answer `a
+  vm1.clip._level2.childCount` 0 there, debug-tmp/duel-rk-parkplace4.txt); they do show a level entry-count off-by-one, NSR `frameEntries` 6
+   against the reference's 5, worth pinning on the entry-count rung.
 .

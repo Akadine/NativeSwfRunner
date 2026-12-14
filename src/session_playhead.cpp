@@ -1082,7 +1082,9 @@ void Session::advance(double seconds) {
                 return std::to_string(root->childCount()) + "/" + std::to_string(placed);
             };
             Logger::global().scoped("avm1.level").debug(
-                "level placement sim=" + std::to_string(simulationFrameSequence) +
+                "level placement id=" +
+                std::to_string(reinterpret_cast<std::uintptr_t>(it->session.get())) +
+                " sim=" + std::to_string(simulationFrameSequence) +
                 " target=" + (it->levelObject
                                     ? avmString(it->levelObject->get(QStringLiteral("__timelineTargetPath")))
                                           .toStdString()
@@ -1090,7 +1092,14 @@ void Session::advance(double seconds) {
                 " clock=" + std::to_string(it->session->avm1Clock) +
                 " tick=" + std::to_string(it->session->tick) +
                 " paused=" + std::to_string(it->session->paused) +
-                " c/p=" + placementDigest(it->session->avm1Root));
+                " c/p=" + placementDigest(it->session->avm1Root) +
+                " fresh=" + std::to_string(it->replacementFresh) +
+                " nav=" + std::to_string(navigatedThisVisit) +
+                " playing=" + std::to_string(it->levelObject
+                                                              ? avmTruthy(it->levelObject->get(QStringLiteral("playing")))
+                                                              : 1) +
+                " quiet=" + std::to_string(it->session->lastQuietRefreshFrame) +
+                " adv=" + std::to_string(it->session->quietRefreshAdvancedChildren));
         }
     }
     // One flush per advance(): the host's buffered Stop line is emitted after the child blocks this visi
