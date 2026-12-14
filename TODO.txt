@@ -14,7 +14,7 @@ Latest run (`debug-tmp/duel-audit/rabbitkiller/duel-goal-start.probe.txt`, 2026-
 
 ### Next Step
 
-Isolate why the same loaded-level visit executes frame 2's `GotoFrame(1); Play` block in NSR while Ruffle executes frame 1's `WaitForFrame` block. Trace the selected frame and action block at each loaded-level visit, then create or extend a generated fixture that reproduces this ordering and pins Ruffle's result before changing runtime behavior. Verify the fix against the fixture suite and the seed-pinned RabbitKiller duel; update the AVM1 and implementation audits with the measured result.
+Isolate why the same loaded-level visit executes a `GotoFrame`/`Play` block in NSR while Ruffle executes the `WaitForFrame` preloader block. Confirm each block’s authored frame. Trace the selected frame and action block at each loaded-level visit, then create or extend a generated fixture that reproduces this ordering and pins Ruffle's result before changing runtime behavior. Verify the fix against the fixture suite and the seed-pinned RabbitKiller duel; update the AVM1 and implementation audits with the measured result.
 
 ### Separate Parked-Level Issue
 
