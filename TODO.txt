@@ -72,11 +72,10 @@ run the NSR fixture sweep after every group change before committing the next on
 ## Next action
 
 Continue Part 2 by subdividing the largest remaining helpers. Current candidates include
-`executeAvm1DefineFunctionFallback`, `navigateAvm1Sprite`, `executeAvm1DefineFunction2Fallback`, and
-the stack/value fallback operations. Display-property reads are now split into transform, timeline,
-and metadata helpers. Keep changes behavior-preserving and run the build, runtime tests, and NSR-only
-fixture sweep after each extraction. The source-opcode fallback remains reduced to unsupported-opcode
-reporting.
+`navigateAvm1Sprite`, `executeAvm1DefineFunction2Fallback`, and the stack/value fallback operations.
+AVM1 DefineFunction metadata parsing and display-property reads are now in focused helpers. Keep
+changes behavior-preserving and run the build, runtime tests, and NSR-only fixture sweep after each
+extraction. The source-opcode fallback remains reduced to unsupported-opcode reporting.
 
 ## Latest verified loop
 
@@ -567,6 +566,15 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 - Runtime tests: 2,173 assertions passed.
 - Fixture sweep: `--runner both` checked 40 pinned fixtures; 13 existing NSR failures and no Ruffle failures. No baseline change occurred.
 - Shared-seed RandomNumber fixture: with `NSR_AVM1_RNG_SEED=12345` and `RUFFLE_AVM1_RNG_SEED=12345`, both workers returned the reference sequence 754/318/477/488/855 for `r1` through `r5`.
+- Assertion emission: skipped; fixture assertions are pinned to the reference.
+
+## Latest verified loop
+
+- Commit: `ae4b509`.
+- Group: AVM1 DefineFunction metadata decoding extracted into `parseAvm1FunctionDefinition`; body resolution, callable construction, and registration remain in the fallback handler.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) without compiler warnings.
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: `--runner nsr` checked 40 pinned fixtures; the unchanged 13 NSR baseline failures remained.
 - Assertion emission: skipped; fixture assertions are pinned to the reference.
 
 ## Latest verified loop
