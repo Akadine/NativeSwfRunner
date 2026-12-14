@@ -1,3 +1,22 @@
+RULED OUT (harmful, reverted): running the level's current-frame block per visit from the post-frame credit
+  walk (`src/session_playhead.cpp` credit==0 branch changed from `refreshBoundTimeline(tick, true)` to
+  `refreshBoundTimeline(tick, false)` + `runFrameScript(tick, false)`, the no-player-entry form at src/session.cpp:1814).
+  Commands: `make -C build-container native-swf-runner runtime-tests -j6` (debug-tmp/build-tagrun.txt, 0 ` error:`),
+  `runtime-tests tests/fixtures` 2189 assertions passed, `fixture_tests.py --runner both` 41 fixtures x 2 engines,
+  12 failures (identical red set), and `probe_runner.py --file debug-tmp/rkshotdiag-place.probe --runner both --tag
+  tagrun` (debug-tmp/duel-rk-tagrun.txt). Outputs showing it changed nothing useful: level target-line counts
+  `_level3` 295 -> 300 and `_level2` 832 -> 837 against the reference's 6825 and 15966, `avm1.clip._level2.frame
+  Entries` still 88/90 against 4/8 and `avm1.clip._level2.childCount` still 0 against 15, and `first_div` moved
+  BACKWARD 48 -> 23 (debug-tmp/dumpwindow.py on the `-tagrun` normalized logs: NSR emitted the `_level3` pre-
+  loader `0x8a`/`0x96`/`0x96`/`0x1d` at lines 23-26 where the reference has that visit's host nav pair `0x81 0x06
+  target=_level3` at 23-24 and `_level2` at 25-26). REVERTED and re-measured: 0 ` error:` (debug-tmp/build-tagrun-
+  revert.txt), 2189 assertions, 12 failures, `first_div=48` with nsr=3006/ruffle=21881 lines (debug-tmp/duel-rk-
+  revert.txt). WHY it cannot work there: the reference runs each level clip's frame tags AT THE LEVEL CLIP'S
+  POSITION in the stage's clip_exec_list DURING the visit (its lines 19-22 are `_level2`'s preamble, 23-24 the
+  host's nav pair for `_level3`, 25-26 for `_level2`, `../RuffleTrace core/src/avm1/runtime.rs:510-527` with
+  movie_clip.rs:453-470), so a post-frame walk emits the block on the wrong side of the nav pair. The tag run
+  must be bound as an exec-list member of the stage's visit loop, not appended after it.
+
 NEXT STEP (actionable)
   Gate on the level clip's OWN AVM1 `playing` at its exec-list pass, not on host visit or host credit. Codex (codexloop
   round 3, debug-tmp/levelwalk-report.out.round3.out with file:line citations) confirmed from RuffleTrace: `ActionGotoFrame`
