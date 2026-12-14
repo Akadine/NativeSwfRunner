@@ -759,3 +759,13 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 - Fixture sweep: `--runner nsr` checked 40 pinned fixtures; the unchanged 13 NSR baseline failures remained.
 - Seeded cross-engine sweep: `--runner both` checked 40 fixtures with `NSR_AVM1_RNG_SEED=12345` and `RUFFLE_AVM1_RNG_SEED=12345`; Ruffle had no failures and NSR retained the same 13 reds.
 - Assertion emission: skipped; fixture assertions are pinned to the reference.
+
+## Latest verified loop
+
+- Commit: `7bd9ddf`.
+- Group: AVM1 variable read/write tracing now shares one formatter while retaining the same trace-category check order, message contents, and store timing.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) without compiler warnings.
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: `--runner nsr` checked 40 pinned fixtures; the unchanged 13 NSR baseline failures remained.
+- Seeded cross-engine sweep: `--runner both` checked 40 fixtures with `NSR_AVM1_RNG_SEED=12345` and `RUFFLE_AVM1_RNG_SEED=12345`; Ruffle had no failures and NSR retained the same 13 reds.
+- Assertion emission: skipped; fixture assertions are pinned to the reference.
