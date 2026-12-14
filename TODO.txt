@@ -73,8 +73,8 @@ run the NSR fixture sweep after every group change before committing the next on
 
 Continue Part 2 by subdividing the largest remaining helpers. Current candidates include
 `executeAvm1VmRuntimeOperation`, `executeAvm1NavigationRuntimeGroup`, and
-`executeAvm1CloneSpriteFallback`. DefineFunction/DefineFunction2 invocation, ActionCall address
-resolution, loaded-level entry, and display-property reads now have focused helpers. Keep changes
+`executeAvm1ActionCallFallbackGroup`. DefineFunction/DefineFunction2 invocation, ActionCall address
+resolution, loaded-level entry, dynamic clone depth insertion, and display-property reads now have focused helpers. Keep changes
 behavior-preserving and run the build, runtime tests, and NSR-only fixture sweep after each
 extraction. The source-opcode fallback remains reduced to unsupported-opcode reporting.
 
@@ -655,6 +655,15 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 
 - Commit: `74c1be7`.
 - Group: DefineFunction2 register/parameter binding and body invocation extracted into `createAvm1DefinedFunction2`; frame-body resolution and callable registration remain in the fallback handler.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) without compiler warnings.
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: `--runner nsr` checked 40 pinned fixtures; the unchanged 13 NSR baseline failures remained.
+- Assertion emission: skipped; fixture assertions are pinned to the reference.
+
+## Latest verified loop
+
+- Commit: `dd279ff`.
+- Group: same-depth dynamic clone replacement, child-list ordering, and instance-name binding extracted into `insertAvm1DynamicCloneAtDepth`.
 - Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) without compiler warnings.
 - Runtime tests: 2,173 assertions passed.
 - Fixture sweep: `--runner nsr` checked 40 pinned fixtures; the unchanged 13 NSR baseline failures remained.
