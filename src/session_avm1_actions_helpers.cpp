@@ -1823,7 +1823,8 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1WaitForFrameFallb
             }
         }
         return Avm1ActionGroupResult::Continue;
-        }    default:
+    }
+    default:
         return Avm1ActionGroupResult::Unhandled;
     }
 }
@@ -2959,57 +2960,67 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1ActionCallFallbac
         auto address = resolveAvm1ActionCallAddress(
             argument, avm1ExecutionTarget ? avm1ExecutionTarget : avm1Root,
             resolveTarget);
-        auto callTarget = std::move(address.target);
-        const auto &frameText = address.frameText;
-        if (!callTarget)
-            return Avm1ActionGroupResult::Continue;
-        auto *callSession = findTargetSession(callTarget);
-        if (!callSession)
-            callSession = this;
-        if (!callSession->movie)
-            return Avm1ActionGroupResult::Continue;
-        const Timeline *timeline = nullptr;
-        if (callTarget == callSession->avm1Root) {
-            timeline = &callSession->movie->timeline;
-        } else {
-            const auto characterId = uint16_t(std::clamp(
-                avmNumber(callTarget->get("characterId")), 0., 65535.));
-            const auto sprite = callSession->movie->sprites.constFind(characterId);
-            if (sprite != callSession->movie->sprites.cend())
-                timeline = &sprite.value();
-        }
-        if (!timeline)
-            return Avm1ActionGroupResult::Continue;
-        std::optional<uint64_t> frameIndex;
-        bool numericFrame = false;
-        double frameNumber = 0.;
-        if (const auto number = std::get_if<double>(&argument)) {
-            numericFrame = true;
-            frameNumber = *number;
-        } else if (!frameText.isEmpty()) {
-            frameNumber = frameText.toDouble(&numericFrame);
-        }
-        if (numericFrame && std::isfinite(frameNumber)) {
-            const auto wrapped = uint32_t(int64_t(std::trunc(frameNumber)));
-            if (wrapped > 0 && wrapped <= timeline->frames.size())
-                frameIndex = wrapped - 1;
-        } else if (!frameText.isEmpty()) {
-            frameIndex = timeline->frameIndexForLabel(frameText);
-        }
-        if (!frameIndex)
-            return Avm1ActionGroupResult::Continue;
-        const auto scripts = timeline->frameScripts.value(*frameIndex);
-        if (scripts.isEmpty())
-            return Avm1ActionGroupResult::Continue;
-        if (traceAvm1)
-            Logger::global().scoped("avm1").debug(
-                "ActionCall frame " + std::to_string(*frameIndex + 1) +
-                " on " + avmString(callTarget->get("__timelineTargetPath")).toStdString());
-        return executeAvm1ActionCallFrameScripts(
-            *callSession, callTarget, scripts, constantPool, callDepth);
+        return executeAvm1ActionCallFrame(
+            argument, address.frameText, address.target, constantPool,
+            callDepth, traceAvm1, findTargetSession);
         }    default:
         return Avm1ActionGroupResult::Unhandled;
     }
+}
+
+avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1ActionCallFrame(
+    const AvmValue &argument, const QString &frameText,
+    const AvmObjectPtr &callTarget,
+    std::vector<AvmValue> &constantPool, unsigned callDepth,
+    bool traceAvm1,
+    const std::function<Session *(const AvmObjectPtr &)> &findTargetSession) {
+    using avm1_action_helpers::Avm1ActionGroupResult;
+    if (!callTarget)
+        return Avm1ActionGroupResult::Continue;
+    auto *callSession = findTargetSession(callTarget);
+    if (!callSession)
+        callSession = this;
+    if (!callSession->movie)
+        return Avm1ActionGroupResult::Continue;
+    const Timeline *timeline = nullptr;
+    if (callTarget == callSession->avm1Root) {
+        timeline = &callSession->movie->timeline;
+    } else {
+        const auto characterId = uint16_t(std::clamp(
+            avmNumber(callTarget->get("characterId")), 0., 65535.));
+        const auto sprite = callSession->movie->sprites.constFind(characterId);
+        if (sprite != callSession->movie->sprites.cend())
+            timeline = &sprite.value();
+    }
+    if (!timeline)
+        return Avm1ActionGroupResult::Continue;
+    std::optional<uint64_t> frameIndex;
+    bool numericFrame = false;
+    double frameNumber = 0.;
+    if (const auto number = std::get_if<double>(&argument)) {
+        numericFrame = true;
+        frameNumber = *number;
+    } else if (!frameText.isEmpty()) {
+        frameNumber = frameText.toDouble(&numericFrame);
+    }
+    if (numericFrame && std::isfinite(frameNumber)) {
+        const auto wrapped = uint32_t(int64_t(std::trunc(frameNumber)));
+        if (wrapped > 0 && wrapped <= timeline->frames.size())
+            frameIndex = wrapped - 1;
+    } else if (!frameText.isEmpty()) {
+        frameIndex = timeline->frameIndexForLabel(frameText);
+    }
+    if (!frameIndex)
+        return Avm1ActionGroupResult::Continue;
+    const auto scripts = timeline->frameScripts.value(*frameIndex);
+    if (scripts.isEmpty())
+        return Avm1ActionGroupResult::Continue;
+    if (traceAvm1)
+        Logger::global().scoped("avm1").debug(
+            "ActionCall frame " + std::to_string(*frameIndex + 1) +
+            " on " + avmString(callTarget->get("__timelineTargetPath")).toStdString());
+    return executeAvm1ActionCallFrameScripts(
+        *callSession, callTarget, scripts, constantPool, callDepth);
 }
 
 avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1ActionCallFrameScripts(
