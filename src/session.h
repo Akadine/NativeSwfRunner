@@ -291,6 +291,8 @@ class Session {
     AvmValue getAvm1DisplayProperty(const AvmObjectPtr &object, int index);
     AvmValue getAvm1DisplayTransformProperty(const AvmObjectPtr &object,
                                             int index);
+    AvmValue getAvm1DisplayDimensionProperty(const AvmObjectPtr &object,
+                                            int index);
     AvmValue getAvm1DisplayTimelineProperty(const AvmObjectPtr &object,
                                            int index);
     AvmValue getAvm1DisplayMetadataProperty(const AvmObjectPtr &object,
@@ -339,6 +341,9 @@ class Session {
         Session &loaded, int levelId, const QString &levelName,
         const QString &targetPath, const AvmObjectPtr &target,
         const AvmValue &frameValue, bool play);
+    bool enterAvm1LoadedLevelDestination(
+        Session &loaded, int levelId, const QString &levelName,
+        const AvmObjectPtr &target, uint64_t destination, bool play);
     bool navigateAvm1LoadedLevelAtCurrentFrame(
         Session &loaded, const AvmObjectPtr &target, bool play);
     bool navigateAvm1Sprite(

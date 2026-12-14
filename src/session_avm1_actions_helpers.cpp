@@ -1418,6 +1418,41 @@ AvmValue Session::getAvm1DisplayTransformProperty(
     }
 }
 
+AvmValue Session::getAvm1DisplayDimensionProperty(
+    const AvmObjectPtr &object, int index) {
+    QRectF bounds;
+    if (movie && object->contains("__timelineOwner")) {
+        const auto characterId = avmNumber(object->get("characterId"));
+        const auto currentFrame = avmNumber(avm1DisplayMember(
+            object, QStringLiteral("currentFrame"), 1.));
+        if (std::isfinite(characterId) && characterId > 0. &&
+            std::isfinite(currentFrame) && currentFrame >= 1.) {
+            bounds = movie->characterBounds(
+                uint16_t(std::clamp(characterId, 1., 65535.)),
+                uint64_t(std::clamp(currentFrame - 1., 0.,
+                                    double(UINT32_MAX))));
+        }
+    }
+    if (!bounds.isEmpty()) {
+        const auto scaleX = avmNumber(avm1DisplayMember(
+            object, QStringLiteral("scaleX"), 1.));
+        const auto scaleY = avmNumber(avm1DisplayMember(
+            object, QStringLiteral("scaleY"), 1.));
+        const auto rotation = avmNumber(avm1DisplayMember(
+            object, QStringLiteral("rotation"), 0.));
+        QTransform transform;
+        transform.rotate(rotation);
+        transform.scale(scaleX, scaleY);
+        const auto displayedBounds = transform.mapRect(bounds);
+        return index == 8 ? displayedBounds.width()
+                          : displayedBounds.height();
+    }
+    return avm1DisplayMember(
+        object, index == 8 ? QStringLiteral("width")
+                           : QStringLiteral("height"),
+        0.);
+}
+
 AvmValue Session::getAvm1DisplayTimelineProperty(
     const AvmObjectPtr &object, int index) {
     const auto rootTarget = object == avm1Root;
@@ -1434,39 +1469,8 @@ AvmValue Session::getAvm1DisplayTimelineProperty(
                    : avm1DisplayMember(object, QStringLiteral("totalFrames"),
                                        1.);
     case 8:
-    case 9: {
-        QRectF bounds;
-        if (movie && object->contains("__timelineOwner")) {
-            const auto characterId = avmNumber(object->get("characterId"));
-            const auto currentFrame = avmNumber(avm1DisplayMember(
-                object, QStringLiteral("currentFrame"), 1.));
-            if (std::isfinite(characterId) && characterId > 0. &&
-                std::isfinite(currentFrame) && currentFrame >= 1.) {
-                bounds = movie->characterBounds(
-                    uint16_t(std::clamp(characterId, 1., 65535.)),
-                    uint64_t(std::clamp(currentFrame - 1., 0.,
-                                        double(UINT32_MAX))));
-            }
-        }
-        if (!bounds.isEmpty()) {
-            const auto scaleX = avmNumber(avm1DisplayMember(
-                object, QStringLiteral("scaleX"), 1.));
-            const auto scaleY = avmNumber(avm1DisplayMember(
-                object, QStringLiteral("scaleY"), 1.));
-            const auto rotation = avmNumber(avm1DisplayMember(
-                object, QStringLiteral("rotation"), 0.));
-            QTransform transform;
-            transform.rotate(rotation);
-            transform.scale(scaleX, scaleY);
-            const auto displayedBounds = transform.mapRect(bounds);
-            return index == 8 ? displayedBounds.width()
-                              : displayedBounds.height();
-        }
-        return avm1DisplayMember(
-            object, index == 8 ? QStringLiteral("width")
-                               : QStringLiteral("height"),
-            0.);
-    }
+    case 9:
+        return getAvm1DisplayDimensionProperty(object, index);
     case 11:
         return avm1DisplayMember(object, QStringLiteral("target"),
                                  QStringLiteral("_root"));
@@ -2139,7 +2143,14 @@ bool Session::navigateAvm1LoadedLevel(
             " play=" + std::to_string(play));
     if (!loaded.movie->actionScript3 && loaded.tick == *destination)
         return navigateAvm1LoadedLevelAtCurrentFrame(loaded, target, play);
-    loaded.tick = *destination;
+    return enterAvm1LoadedLevelDestination(
+        loaded, levelId, levelName, target, *destination, play);
+}
+
+bool Session::enterAvm1LoadedLevelDestination(
+    Session &loaded, int levelId, const QString &levelName,
+    const AvmObjectPtr &target, uint64_t destination, bool play) {
+    loaded.tick = destination;
     loaded.avm1Clock = loaded.tick;
     loaded.fractional = 0;
     if (loaded.avm1Root) {
