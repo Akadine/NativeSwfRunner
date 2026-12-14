@@ -503,6 +503,14 @@ class Session {
         const QString &method, const AvmValue &receiver,
         const std::vector<AvmValue> &arguments,
         std::vector<AvmValue> &stack);
+    avm1_action_helpers::Avm1ActionGroupResult
+    executeAvm1NonBuiltinMethodCall(
+        const QString &method, const AvmValue &receiver,
+        const std::vector<AvmValue> &arguments,
+        std::vector<AvmValue> &stack,
+        const std::function<bool(const AvmValue &,
+                                 const std::vector<AvmValue> &, bool)> &rootNavigation,
+        const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation);
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1FunctionCallFallbackGroup(
         uint8_t opcode, std::vector<AvmValue> &stack,
         const std::function<AvmValue()> &pop, bool traceAvm1,

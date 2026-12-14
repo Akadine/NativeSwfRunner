@@ -2963,7 +2963,8 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1ActionCallFallbac
         return executeAvm1ActionCallFrame(
             argument, address.frameText, address.target, constantPool,
             callDepth, traceAvm1, findTargetSession);
-        }    default:
+    }
+    default:
         return Avm1ActionGroupResult::Unhandled;
     }
 }
@@ -3077,50 +3078,64 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1MethodCallFallbac
         if (const auto builtinResult = executeAvm1BuiltinMethodCall(
                 method, receiver, arguments, stack))
             return *builtinResult;
-        const auto rootReceiver = std::get_if<AvmObjectPtr>(&receiver);
-        const bool asksBytes =
-            method.compare(QStringLiteral("getBytesTotal"), Qt::CaseInsensitive) == 0 ||
-            method.compare(QStringLiteral("getBytesLoaded"), Qt::CaseInsensitive) == 0;
-        if (rootReceiver && *rootReceiver && asksBytes) {
-            const auto isTotal =
-                method.compare(QStringLiteral("getBytesTotal"), Qt::CaseInsensitive) == 0;
-            const auto size = *rootReceiver == avm1Root
-                                  ? (movie ? double(QFileInfo(movie->path).size()) : 0.)
-                                  : avmNumber((*rootReceiver)->get(
-                                        isTotal ? QStringLiteral("bytesTotal")
-                                                : QStringLiteral("bytesLoaded")));
-            stack.push_back(std::max(1., size));
-        } else if (rootReceiver && *rootReceiver && *rootReceiver == avm1Root) {
-            if (method.compare(QStringLiteral("gotoAndStop"), Qt::CaseInsensitive) == 0 ||
-                       method.compare(QStringLiteral("gotoAndPlay"), Qt::CaseInsensitive) == 0) {
-                const auto frame = arguments.empty() ? AvmValue(std::monostate{})
-                                                     : arguments.front();
-                rootNavigation(frame, arguments,
-                               method.compare(QStringLiteral("gotoAndPlay"),
-                                              Qt::CaseInsensitive) == 0);
-                stack.push_back(std::monostate{});
-            } else {
-                Logger::global().scoped("avm1").debug(
-                    "unsupported root CallMethod " + method.toStdString());
-                return Avm1ActionGroupResult::Fail;
-            }
-        } else if ((method.compare(QStringLiteral("gotoAndStop"), Qt::CaseInsensitive) == 0 ||
-                    method.compare(QStringLiteral("gotoAndPlay"), Qt::CaseInsensitive) == 0) &&
-                   rootReceiver && *rootReceiver && !arguments.empty()) {
-            const auto play = method.compare(QStringLiteral("gotoAndPlay"),
-                                             Qt::CaseInsensitive) == 0;
-            childNavigation(*rootReceiver, arguments.front(), play);
-            stack.push_back(std::monostate{});
-        } else {
-            Logger::global().scoped("avm1").debug(
-                "unsupported CallMethod " + method.toStdString());
-            return Avm1ActionGroupResult::Fail;
-        }
-        return Avm1ActionGroupResult::Continue;
+        return executeAvm1NonBuiltinMethodCall(
+            method, receiver, arguments, stack, rootNavigation,
+            childNavigation);
     }
     default:
         return Avm1ActionGroupResult::Unhandled;
     }
+}
+
+avm1_action_helpers::Avm1ActionGroupResult
+Session::executeAvm1NonBuiltinMethodCall(
+    const QString &method, const AvmValue &receiver,
+    const std::vector<AvmValue> &arguments,
+    std::vector<AvmValue> &stack,
+    const std::function<bool(const AvmValue &,
+                             const std::vector<AvmValue> &, bool)> &rootNavigation,
+    const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation) {
+    using avm1_action_helpers::Avm1ActionGroupResult;
+    const auto rootReceiver = std::get_if<AvmObjectPtr>(&receiver);
+    const bool asksBytes =
+        method.compare(QStringLiteral("getBytesTotal"), Qt::CaseInsensitive) == 0 ||
+        method.compare(QStringLiteral("getBytesLoaded"), Qt::CaseInsensitive) == 0;
+    if (rootReceiver && *rootReceiver && asksBytes) {
+        const auto isTotal =
+            method.compare(QStringLiteral("getBytesTotal"), Qt::CaseInsensitive) == 0;
+        const auto size = *rootReceiver == avm1Root
+                              ? (movie ? double(QFileInfo(movie->path).size()) : 0.)
+                              : avmNumber((*rootReceiver)->get(
+                                    isTotal ? QStringLiteral("bytesTotal")
+                                            : QStringLiteral("bytesLoaded")));
+        stack.push_back(std::max(1., size));
+    } else if (rootReceiver && *rootReceiver && *rootReceiver == avm1Root) {
+        if (method.compare(QStringLiteral("gotoAndStop"), Qt::CaseInsensitive) == 0 ||
+            method.compare(QStringLiteral("gotoAndPlay"), Qt::CaseInsensitive) == 0) {
+            const auto frame = arguments.empty() ? AvmValue(std::monostate{})
+                                                 : arguments.front();
+            rootNavigation(frame, arguments,
+                           method.compare(QStringLiteral("gotoAndPlay"),
+                                          Qt::CaseInsensitive) == 0);
+            stack.push_back(std::monostate{});
+        } else {
+            Logger::global().scoped("avm1").debug(
+                "unsupported root CallMethod " + method.toStdString());
+            return Avm1ActionGroupResult::Fail;
+        }
+    } else if ((method.compare(QStringLiteral("gotoAndStop"), Qt::CaseInsensitive) == 0 ||
+                method.compare(QStringLiteral("gotoAndPlay"), Qt::CaseInsensitive) == 0) &&
+               rootReceiver && *rootReceiver && !arguments.empty()) {
+        const auto play = method.compare(QStringLiteral("gotoAndPlay"),
+                                         Qt::CaseInsensitive) == 0;
+        childNavigation(*rootReceiver, arguments.front(), play);
+        stack.push_back(std::monostate{});
+    } else {
+        Logger::global().scoped("avm1").debug(
+            "unsupported CallMethod " + method.toStdString());
+        return Avm1ActionGroupResult::Fail;
+    }
+    return Avm1ActionGroupResult::Continue;
 }
 
 std::optional<avm1_action_helpers::Avm1ActionGroupResult>
@@ -3208,18 +3223,13 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1FunctionCallFallb
     return Avm1ActionGroupResult::Unhandled;
 }
 
-avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1CallFunctionFallback(
-    std::vector<AvmValue> &stack, const std::function<AvmValue()> &pop,
-    bool traceAvm1,
+namespace {
+
+avm1_action_helpers::Avm1ActionGroupResult executeAvm1BuiltinFunctionCall(
+    const QString &functionName, const std::vector<AvmValue> &arguments,
+    std::vector<AvmValue> &stack,
     const std::function<AvmValue(const QString &)> &readVariable) {
     using avm1_action_helpers::Avm1ActionGroupResult;
-    if (stack.size() < 2)
-        throw std::runtime_error("AVM1 CallFunction needs a name and argument count");
-    const auto functionName = avmString(pop());
-    const auto argumentCount = int(std::clamp(avmNumber(pop()), 0., 256.));
-    if (size_t(argumentCount) > stack.size())
-        throw std::runtime_error("AVM1 CallFunction argument count exceeds stack depth");
-    auto arguments = popVmArgumentsInPopOrder(uint32_t(argumentCount), pop);
     if (functionName.compare(QStringLiteral("eval"), Qt::CaseInsensitive) == 0) {
         if (arguments.empty()) {
             stack.emplace_back(std::monostate{});
@@ -3251,6 +3261,27 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1CallFunctionFallb
         stack.push_back(std::isfinite(value) ? std::trunc(value) : 0.);
         return Avm1ActionGroupResult::Continue;
     }
+    return Avm1ActionGroupResult::Unhandled;
+}
+
+} // namespace
+
+avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1CallFunctionFallback(
+    std::vector<AvmValue> &stack, const std::function<AvmValue()> &pop,
+    bool traceAvm1,
+    const std::function<AvmValue(const QString &)> &readVariable) {
+    using avm1_action_helpers::Avm1ActionGroupResult;
+    if (stack.size() < 2)
+        throw std::runtime_error("AVM1 CallFunction needs a name and argument count");
+    const auto functionName = avmString(pop());
+    const auto argumentCount = int(std::clamp(avmNumber(pop()), 0., 256.));
+    if (size_t(argumentCount) > stack.size())
+        throw std::runtime_error("AVM1 CallFunction argument count exceeds stack depth");
+    auto arguments = popVmArgumentsInPopOrder(uint32_t(argumentCount), pop);
+    const auto builtinResult = executeAvm1BuiltinFunctionCall(
+        functionName, arguments, stack, readVariable);
+    if (builtinResult != Avm1ActionGroupResult::Unhandled)
+        return builtinResult;
     const auto targetFunction = readVariable(functionName);
     if (const auto callable = std::get_if<AvmCallablePtr>(&targetFunction);
         callable && *callable) {
