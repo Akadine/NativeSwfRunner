@@ -485,3 +485,12 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 - Runtime tests: 2,173 assertions passed.
 - Fixture sweep: 13 NSR failures; no sweep improvement occurred in this loop. Ruffle was not run per current instructions.
 - Assertion emission: skipped; fixture assertions are pinned to the reference.
+
+## Latest verified loop
+
+- Commit: `e75d781`.
+- Group: hand-built AVM1 InitArray/InitObject fallback payload handling extracted from the stack/value action group.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) without compiler warnings.
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: 13 NSR failures; no sweep improvement occurred in this loop. Ruffle was not run per current instructions.
+- Assertion emission: skipped; fixture assertions are pinned to the reference.
