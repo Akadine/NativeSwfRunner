@@ -2686,21 +2686,8 @@ bool Session::executeAvm1TimelineRuntimeGroup(
         }
         return true;
     case 0x06:
-        if (avm1CurrentActionIsRoot &&
-            !isLoadedLevelTarget(currentTarget())) {
-            resumeFromAuthoredStop();
-            if (avm1Root)
-                avm1Root->set("playing", true);
-        } else if (const auto selectedTarget = currentTarget()) {
-            selectedTarget->set("playing", true);
-            if (auto *owner = findTargetSession(selectedTarget);
-                owner && owner != this && owner->avm1Root == selectedTarget) {
-                owner->resumeFromAuthoredStop();
-                owner->paused = false;
-                owner->pauseReason = PauseReason::Runner;
-            }
-        }
-        return true;
+        return executeAvm1PlayRuntimeOperation(
+            currentTarget, findTargetSession);
     case 0x07:
         return executeAvm1StopRuntimeOperation(currentTarget,
                                                findTargetSession);
@@ -2726,6 +2713,26 @@ bool Session::executeAvm1StopRuntimeOperation(
             owner && owner != this && owner->avm1Root == selectedTarget) {
             owner->paused = true;
             owner->pauseReason = PauseReason::Game;
+        }
+    }
+    return true;
+}
+
+bool Session::executeAvm1PlayRuntimeOperation(
+    const std::function<AvmObjectPtr()> &currentTarget,
+    const std::function<Session *(const AvmObjectPtr &)> &findTargetSession) {
+    if (avm1CurrentActionIsRoot &&
+        !isLoadedLevelTarget(currentTarget())) {
+        resumeFromAuthoredStop();
+        if (avm1Root)
+            avm1Root->set("playing", true);
+    } else if (const auto selectedTarget = currentTarget()) {
+        selectedTarget->set("playing", true);
+        if (auto *owner = findTargetSession(selectedTarget);
+            owner && owner != this && owner->avm1Root == selectedTarget) {
+            owner->resumeFromAuthoredStop();
+            owner->paused = false;
+            owner->pauseReason = PauseReason::Runner;
         }
     }
     return true;
