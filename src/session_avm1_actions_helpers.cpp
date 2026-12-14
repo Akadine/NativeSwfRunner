@@ -2320,7 +2320,20 @@ bool Session::navigateAvm1Sprite(
                                    ? uint64_t(1) : sourceFrame;
     const bool reuseBoundFrames = targetSession->timelineGotoBindEquivalent(
         *sprite, sourceFrame, *destination);
-    target->set("currentFrame", double(*destination + 1));
+    return targetSession->enterAvm1SpriteDestination(
+        targetSession, *sprite, target, characterId, *destination,
+        destinationClamped, reuseBoundFrames, foldFromFrame,
+        baseExecutionTarget, play, targetPath);
+}
+
+bool Session::enterAvm1SpriteDestination(
+    Session *targetSession, const Timeline &sprite,
+    const AvmObjectPtr &target, uint16_t characterId,
+    uint64_t destination, bool destinationClamped,
+    bool reuseBoundFrames, uint64_t foldFromFrame,
+    const AvmObjectPtr &baseExecutionTarget, bool play,
+    const QString &targetPath) {
+    target->set("currentFrame", double(destination + 1));
     target->set("playing", play);
     target->set("__timelineExplicitFrame", true);
     // The seek's own tick is the child's last advanced tick: the seeking
@@ -2331,25 +2344,6 @@ bool Session::navigateAvm1Sprite(
     target->set("__timelineLastSessionTick", double(targetSession->avm1Clock));
     if (!targetSession->beginAvm1SpriteFrameEntry())
         return false;
-    targetSession->enterAvm1SpriteDestination(
-        targetSession, *sprite, target, characterId, *destination,
-        destinationClamped, reuseBoundFrames, foldFromFrame,
-        baseExecutionTarget);
-    --targetSession->avm1NavigationDepth;
-    if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
-        Logger::global().scoped("session.timeline").debug(
-            "child navigation to " + targetPath.toStdString() +
-            " frame " + std::to_string(*destination + 1) +
-            (play ? " playing" : " stopped"));
-    return true;
-}
-
-void Session::enterAvm1SpriteDestination(
-    Session *targetSession, const Timeline &sprite,
-    const AvmObjectPtr &target, uint16_t characterId,
-    uint64_t destination, bool destinationClamped,
-    bool reuseBoundFrames, uint64_t foldFromFrame,
-    const AvmObjectPtr &baseExecutionTarget) {
     // Only the navigated instance's own destination-frame DoAction runs in
     // this pass: the frame must never reach the renderer with its raw
     // placements. Running the whole subtree's frame scripts instead would
@@ -2388,6 +2382,13 @@ void Session::enterAvm1SpriteDestination(
     if (selfNavigationInline)
         targetSession->executeAvm1SpriteDestinationScriptsInline(
             destinationScripts, target);
+    --targetSession->avm1NavigationDepth;
+    if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+        Logger::global().scoped("session.timeline").debug(
+            "child navigation to " + targetPath.toStdString() +
+            " frame " + std::to_string(destination + 1) +
+            (play ? " playing" : " stopped"));
+    return true;
 }
 
 bool Session::beginAvm1SpriteFrameEntry() {

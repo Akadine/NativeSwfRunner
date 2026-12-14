@@ -345,12 +345,13 @@ class Session {
         Session *targetSession, const AvmObjectPtr &target,
         const AvmValue &frameValue, bool play,
         const AvmObjectPtr &baseExecutionTarget, const QString &targetPath);
-    void enterAvm1SpriteDestination(
+    bool enterAvm1SpriteDestination(
         Session *targetSession, const Timeline &sprite,
         const AvmObjectPtr &target, uint16_t characterId,
         uint64_t destination, bool destinationClamped,
         bool reuseBoundFrames, uint64_t foldFromFrame,
-        const AvmObjectPtr &baseExecutionTarget);
+        const AvmObjectPtr &baseExecutionTarget, bool play,
+        const QString &targetPath);
     bool beginAvm1SpriteFrameEntry();
     uint64_t queueAvm1SpriteDestinationScripts(
         const AvmObjectPtr &target, uint64_t destination,
