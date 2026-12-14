@@ -302,6 +302,7 @@ class Session {
     bool navigateAvm1Root(
         const AvmValue &frameValue, const std::vector<AvmValue> &arguments,
         bool play);
+    void queueAvm1RootDestinationScript(uint64_t destination);
     std::optional<uint64_t> resolveAvm1RootDestination(
         const AvmValue &frameValue, const std::vector<AvmValue> &arguments);
     VmExecutionResult executeAvm1VmInstruction(

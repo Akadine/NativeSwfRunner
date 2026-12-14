@@ -2455,27 +2455,7 @@ bool Session::navigateAvm1Root(
     }
     bool rootEntryQueued = false;
     if (avm1ActionExecutionDepth > 0 && !levelAlreadyEnteredThisHostFrame) {
-        // Keep the last-root-goto-wins rule, but only remove the ROOT family:
-        // a child entry queued earlier in this same sequence stays ahead of it.
-        for (auto it = avm1DeferredFrameScripts.begin();
-             it != avm1DeferredFrameScripts.end();) {
-            if (it->kind == DeferredFrameScript::Kind::Root)
-                it = avm1DeferredFrameScripts.erase(it);
-            else
-                ++it;
-        }
-        DeferredFrameScript deferred;
-        deferred.kind = DeferredFrameScript::Kind::Root;
-        deferred.order = ++avm1DeferredFrameScriptOrder;
-        deferred.rootFrame = tick;
-        // Queue the root destination entry BEFORE the refresh below: the reference's
-        // goto queues the destination frame's DoAction before the frame scripts of
-        // children placed on that frame, even though the display list is built first.
-        if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
-            Logger::global().scoped("avm1.queue").debug(
-                "push order=" + std::to_string(deferred.order) +
-                " source=root-goto frame=" + std::to_string(tick + 1));
-        avm1DeferredFrameScripts.push_back(deferred);
+        queueAvm1RootDestinationScript(tick);
         rootEntryQueued = true;
     }
     const auto refreshBeforeNavigation = metrics.fullTimelineRefreshNanoseconds;
@@ -2518,6 +2498,30 @@ bool Session::navigateAvm1Root(
     }
     return true;
 
+}
+
+void Session::queueAvm1RootDestinationScript(uint64_t destination) {
+    // Keep the last-root-goto-wins rule, but only remove the ROOT family:
+    // a child entry queued earlier in this same sequence stays ahead of it.
+    for (auto it = avm1DeferredFrameScripts.begin();
+         it != avm1DeferredFrameScripts.end();) {
+        if (it->kind == DeferredFrameScript::Kind::Root)
+            it = avm1DeferredFrameScripts.erase(it);
+        else
+            ++it;
+    }
+    DeferredFrameScript deferred;
+    deferred.kind = DeferredFrameScript::Kind::Root;
+    deferred.order = ++avm1DeferredFrameScriptOrder;
+    deferred.rootFrame = destination;
+    // Queue the root destination entry BEFORE the refresh below: the reference's
+    // goto queues the destination frame's DoAction before child frame scripts,
+    // even though the destination display list is built first.
+    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+        Logger::global().scoped("avm1.queue").debug(
+            "push order=" + std::to_string(deferred.order) +
+            " source=root-goto frame=" + std::to_string(destination + 1));
+    avm1DeferredFrameScripts.push_back(deferred);
 }
 
 bool Session::executeAvm1TimelineRuntimeGroup(
