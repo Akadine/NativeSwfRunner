@@ -3592,10 +3592,18 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   e` (`refreshBoundTimeline(tick, false, {}, true, false, foldFrom)`). Both left the placement trace byte-identical (`sim=91 clock=0 tick=0
   paused=0 c/p=8/8` then `sim=111 clock=23 tick=4 paused=1 c/p=8/0`) and every duel scalar unchanged, so the unplace of those eight childr
   en happens on a path that does NOT consult the goto-fold keep at all.
-  NEXT RUNG: find the path that CLEARS the eight children. Extend the diagnostic (same env key, behavior-neutral) to log, at the end of eac
-  h refresh of a level session, whether `parent == foldTimelineOwner` and `foldFromFrame == UINT64_MAX`, plus `__timelinePlacementBirth` of
-  the first child and whether `timelineDepthRemovedOnFrame` reports the parked frame for its instance key; then read the record for t
-  he `sim=111` visit to name the branch (`unplaceTimelineNode` vs `unplaceRemovedTimelineSubtree` vs the cached-parent sweep at src/sessio
-  n_timeline.cpp:545) that unplaces them, and fix THAT with a tag-level rule. Expected movement stays `l2c` 0 -> 15, `l2w` -> ~533-579, `l2
-  h` -> ~127-139 at probe 10 with first_div still 48 and no new red.
+  MEASURED (the unplace-path diagnostic answered NOTHING, so it was REVERTED): `NSR_TRACE_UNPLACE_PATH` on the three `unplaceTimelineNode`
+  guards (src/session_timeline.cpp:651/:889/:1389) and the three `timelineDepthRemovedOnFrame` removal branches (:629/:860/:1352) gave `UNP
+  LACE=0` records for the whole rabbitkiller duel and no `parent=_level2` line at all (debug-tmp/duel-rk-ut.txt, debug-tmp/duel-rk-ut2.txt),
+  with every gate at baseline (0 ` error:`, `runtime-tests 2177 assertions passed`, sweep `40 fixtures x 2 engines, 13 failures` REDS_SAME
+  _GATE, duel `raw_nsr=3301 norm_nsr=3022 first_div=48`). `__timelinePlaced` is written false only inside `unplaceTimelineNode` (src/sessi
+  on_timeline.cpp:31) and at instantiation (src/session.cpp:556 and :827), so the eight children of `_level2` are NEVER unplaced: the parke
+  d level answers `c/p=8/0` because its root still carries the eight FRAME-1 children and the parked frame's own placements are never bou
+  nd at all, which is also why the two fold attempts above measured neutral.
+  NEXT RUNG (bind the parked frame, do not fold): the reference answers `avm1.clip._level2.currentFrame` 5 with `childCount` 15, `width` abo
+  ut 533-579 and `height` about 127-139 at probe 10 (debug-tmp/duel-audit/rabbitkiller/ruffle-fkr-t1.normalized.log) while NSR parks at tic
+  k=4 with eight frame-1 children and none placed (debug-tmp/duel-rk-fkr.txt). Read refreshBoundTimeline's parentVisible and refreshChildr
+  en walk in src/session_timeline.cpp plus the level `navigated` composite gate in struct Avm1LoadedLevel (src/session.h:283) and make the
+  parked rebuild bind the parked frame's placements like a normal refresh; gates: 0 ` error:`, `runtime-tests 2177 assertions passed`, swee
+  p reds equal to debug-tmp/reds-foldkeeprevert.txt, `l2c` 0 -> 15 with `l2w` and `l2h` non-zero at probe 10, `first_div` still 48.
 .
