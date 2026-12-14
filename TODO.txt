@@ -324,6 +324,22 @@ RULED OUT (harmful, reverted): re-running that block from the credit walk with e
   entries 1 and menu-loop-level-reload-demo.swf at entries 8 while rabbitkiller's opcode=0x8a moves 5 to 15 and firs
   t_div moves past 48.
 
+MEASURED (the named measurement's mechanism, no engine change): NSR's opcode=0x8a count is 5 against the reference's 15
+  (debug-tmp/duel-rk-cr.txt, files nsr-cr-t1.trace.log / ruffle-cr-t1.trace.log, 3280 vs 23725 raw lines). Both engines
+  emit the wait as the block's first record in the SAME early pattern - NSR line 1 target=_root, 25 _level3, 30 _level2,
+  52 _level3, 57 _level2; the reference 1, 25, 30, 52, 57, 68, 73, 84, 89, 119 ... one _level3/_level2 pair per host vis
+  it - so NSR stops re-running the level's frame-1 block after the first divergence. NSR's 0x96 count is 1079 against the
+  reference's 8996, i.e. NSR keeps executing records WITHOUT the leading wait: the reference re-presents the level's FRAME
+  1 each visit (its block ends with the self-pin 0x81 GotoFrame 0 + 0x06 Play, the tests/fixtures/level-nav-continues-play
+  ing.swf shape, `../RuffleTrace core/src/display_object/movie_clip.rs:1717 onward run_goto(1, true)` re-enters the same
+  frame), while NSR's credit-driven `it->session->advanceFrames(credit)` at src/session_playhead.cpp:989 MOVES the level's
+  tick to the next frame, whose block has no WaitForFrame record. NEXT RUNG: make the credit-driven advance honour the lev
+  el's own trailing GotoFrame self-pin (the 0x81 handler's `avm1RootGotoApplied`-equivalent for a level session at src/ses
+  sion_avm1_actions_helpers.cpp, and the published-frame rule at src/session_playhead.cpp:1046 that already cites the pin
+  nee problem) so a pinned level re-runs the SAME frame's block per visit instead of advancing; expected movement is `opcod
+  e=0x8a` 5 -> 15 with the _level2/_level3 pairing at the reference's visit spacing, `first_div` past 48, and the sweep re
+  ds still a subset of debug-tmp/reds-baseline3.txt plus the fixture-gate red.
+
 NEXT STEP (actionable)
   Gate on the level clip's OWN AVM1 `playing` at its exec-list pass, not on host visit or host credit. Codex (codexloop
   round 3, debug-tmp/levelwalk-report.out.round3.out with file:line citations) confirmed from RuffleTrace: `ActionGotoFrame`
