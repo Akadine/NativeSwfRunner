@@ -1445,22 +1445,10 @@ AvmValue Session::getAvm1DisplayProperty(const AvmObjectPtr &object, int index) 
     }
 }
 
-void Session::setAvm1DisplayProperty(
-    const AvmValue &target, const AvmValue &indexValue,
-    const AvmValue &value, const AvmObjectPtr &object,
-    double propertyIndex) {
-    if (!object || !std::isfinite(propertyIndex) ||
-        propertyIndex < 0. || propertyIndex >= 22.) {
-        Logger::global().scoped("avm1.display").debug(
-            "ignored SetProperty target=" +
-            avmString(target).toStdString() + " index=" +
-            avmString(indexValue).toStdString() + " resolved=" +
-            (object ? avmString(object->get("__timelineTargetPath"))
-                          .toStdString()
-                    : std::string("undefined")));
-        return;
-    }
-    const auto index = int(std::trunc(propertyIndex));
+namespace {
+
+QString applyAvm1DisplayPropertyValue(
+    const AvmObjectPtr &object, int index, const AvmValue &value) {
     QString transform;
     switch (index) {
     case 0:
@@ -1529,6 +1517,29 @@ void Session::setAvm1DisplayProperty(
             std::to_string(index));
         break;
     }
+    return transform;
+}
+
+} // namespace
+
+void Session::setAvm1DisplayProperty(
+    const AvmValue &target, const AvmValue &indexValue,
+    const AvmValue &value, const AvmObjectPtr &object,
+    double propertyIndex) {
+    if (!object || !std::isfinite(propertyIndex) ||
+        propertyIndex < 0. || propertyIndex >= 22.) {
+        Logger::global().scoped("avm1.display").debug(
+            "ignored SetProperty target=" +
+            avmString(target).toStdString() + " index=" +
+            avmString(indexValue).toStdString() + " resolved=" +
+            (object ? avmString(object->get("__timelineTargetPath"))
+                          .toStdString()
+                    : std::string("undefined")));
+        return;
+    }
+    const auto index = int(std::trunc(propertyIndex));
+    const auto transform = applyAvm1DisplayPropertyValue(
+        object, index, value);
     // The reference's setters mutate the instance's one
     // authoritative matrix, so the placement cache the bounds
     // chain walks has to follow the write.
