@@ -406,6 +406,7 @@ class Session {
     bool executeAvm1StopRuntimeOperation(
         const std::function<AvmObjectPtr()> &currentTarget,
         const std::function<Session *(const AvmObjectPtr &)> &findTargetSession);
+    bool stopAvm1LoadedLevelForAction();
     bool executeAvm1NavigationRuntimeGroup(
         const VmInstruction &instruction, const QByteArray &payload,
         const std::function<AvmValue()> &pop,
