@@ -2509,22 +2509,7 @@ bool Session::navigateAvm1Root(
         queueAvm1RootDestinationScript(tick);
         rootEntryQueued = true;
     }
-    const auto refreshBeforeNavigation = metrics.fullTimelineRefreshNanoseconds;
-    // Child frame entries discovered while building the destination display list
-    // belong to the same action queue as the root entry above, not to this goto.
-    if (reuseBoundFrames) {
-        ++metrics.timelineBindSkips;
-        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_BIND_SKIP"))
-            Logger::global().scoped("session.timeline").debug(
-                "root bind skipped to frame " + std::to_string(tick + 1));
-    } else {
-        refreshBoundTimeline(tick, true, {}, false, true, gotoFromTick);
-    }
-    if (metrics.enabled) {
-        metrics.rootNavigationRefreshNanoseconds +=
-            metrics.fullTimelineRefreshNanoseconds - refreshBeforeNavigation;
-        ++metrics.rootNavigationRefreshCalls;
-    }
+    bindAvm1RootDestinationFrame(tick, reuseBoundFrames, gotoFromTick);
     queueFrameSounds(tick);
     paused = !play;
     pauseReason = play ? PauseReason::Runner : PauseReason::Game;
@@ -2573,6 +2558,26 @@ void Session::queueAvm1RootDestinationScript(uint64_t destination) {
             "push order=" + std::to_string(deferred.order) +
             " source=root-goto frame=" + std::to_string(destination + 1));
     avm1DeferredFrameScripts.push_back(deferred);
+}
+
+void Session::bindAvm1RootDestinationFrame(
+    uint64_t destination, bool reuseBoundFrames, uint64_t gotoFromTick) {
+    const auto refreshBeforeNavigation = metrics.fullTimelineRefreshNanoseconds;
+    // Child frame entries discovered while building the destination display list
+    // belong to the same action queue as the root entry above, not to this goto.
+    if (reuseBoundFrames) {
+        ++metrics.timelineBindSkips;
+        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_BIND_SKIP"))
+            Logger::global().scoped("session.timeline").debug(
+                "root bind skipped to frame " + std::to_string(destination + 1));
+    } else {
+        refreshBoundTimeline(destination, true, {}, false, true, gotoFromTick);
+    }
+    if (metrics.enabled) {
+        metrics.rootNavigationRefreshNanoseconds +=
+            metrics.fullTimelineRefreshNanoseconds - refreshBeforeNavigation;
+        ++metrics.rootNavigationRefreshCalls;
+    }
 }
 
 bool Session::executeAvm1TimelineRuntimeGroup(
