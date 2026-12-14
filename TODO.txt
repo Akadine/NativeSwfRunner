@@ -841,6 +841,7 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 - Final build: passed in `strata-box` for `native-swf-runner` and `runtime-tests`.
 - Runtime tests: 2,173 assertions passed.
 - NSR fixture sweep: 40 fixtures; the same 13 pinned baseline failures remained.
+- Targeted shared-seed RandomNumber fixture check: `tests/fixture_tests.py --runner both --fixture avm1-random-number-shared-seed-demo.swf`, with `NSR_AVM1_RNG_SEED=12345` and `RUFFLE_AVM1_RNG_SEED=12345`; both workers matched `avm1.root.r1` through `r5` to `754, 318, 477, 488, 855` (1 fixture x 2 engines, 0 failures). This used a temporary check file that was removed afterward; pinned assertion files were not changed.
 - Shared-seed RabbitKiller duel: `NSR_AVM1_RNG_SEED=13` and `RUFFLE_AVM1_RNG_SEED=13`; `first_div=48`; screenshot difference 10.3% (within the previously observed ±0.5 percentage-point noise around the 10.7% baseline).
 - Temporary duel output: `debug-tmp/duel-audit/rabbitkiller/duel-extraction-final.probe.txt`.
 - Temporary path: `/tmp/NativeSwfRunner` absent; scratch output is under this checkout's `debug-tmp/`.
