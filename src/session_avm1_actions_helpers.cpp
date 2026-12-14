@@ -360,6 +360,24 @@ Avm1ActionGroupResult executeAvm1LiteralInitializerFallback(
     return Avm1ActionGroupResult::Continue;
 }
 
+double avm1RandomNumberFromMaximum(
+    double number, const std::function<uint32_t()> &randomDraw) {
+    int32_t maximum = 0;
+    if (std::isfinite(number)) {
+        if (number >= double(std::numeric_limits<int32_t>::max()))
+            maximum = std::numeric_limits<int32_t>::max();
+        else if (number <= double(std::numeric_limits<int32_t>::min()))
+            maximum = std::numeric_limits<int32_t>::min();
+        else
+            maximum = int32_t(std::trunc(number));
+    } else if (number > 0.) {
+        maximum = std::numeric_limits<int32_t>::max();
+    }
+    return maximum > 0
+               ? double(randomDraw() % uint32_t(maximum))
+               : 0.;
+}
+
 Avm1ActionGroupResult executeAvm1StackValueActionGroup(
     const ActionRecord &record, uint8_t opcode, uint32_t currentOffset,
     std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,
@@ -410,21 +428,7 @@ Avm1ActionGroupResult executeAvm1StackValueActionGroup(
     }
     case 0x30: { // randomNumber
         const auto number = avmNumber(pop());
-        int32_t maximum = 0;
-        if (std::isfinite(number)) {
-            if (number >= double(std::numeric_limits<int32_t>::max()))
-                maximum = std::numeric_limits<int32_t>::max();
-            else if (number <= double(std::numeric_limits<int32_t>::min()))
-                maximum = std::numeric_limits<int32_t>::min();
-            else
-                maximum = int32_t(std::trunc(number));
-        } else if (number > 0.) {
-            maximum = std::numeric_limits<int32_t>::max();
-        }
-        if (maximum > 0)
-            stack.push_back(double(randomDraw() % uint32_t(maximum)));
-        else
-            stack.push_back(0.);
+        stack.push_back(avm1RandomNumberFromMaximum(number, randomDraw));
         return Avm1ActionGroupResult::Continue;
     }
     case 0x4a: // toNumber
@@ -881,20 +885,7 @@ Avm1ActionGroupResult executeAvm1RandomClockRuntimeGroup(
     if (instruction.opcode == VmOpcode::RandomNumberOperation) {
         const bool executed = avm1vm::executeRandomNumberOperation(
             instruction, stack, pop, [&](double number) {
-                int32_t maximum = 0;
-                if (std::isfinite(number)) {
-                    if (number >= double(std::numeric_limits<int32_t>::max()))
-                        maximum = std::numeric_limits<int32_t>::max();
-                    else if (number <= double(std::numeric_limits<int32_t>::min()))
-                        maximum = std::numeric_limits<int32_t>::min();
-                    else
-                        maximum = int32_t(std::trunc(number));
-                } else if (number > 0.) {
-                    maximum = std::numeric_limits<int32_t>::max();
-                }
-                if (maximum <= 0)
-                    return 0.;
-                return double(randomDraw() % uint32_t(maximum));
+                return avm1RandomNumberFromMaximum(number, randomDraw);
             });
         return executed ? Avm1ActionGroupResult::Continue
                         : Avm1ActionGroupResult::Fail;
