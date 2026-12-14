@@ -3732,6 +3732,35 @@ AvmObjectPtr Session::createAvm1DynamicClone(
     return clone;
 }
 
+void Session::insertAvm1DynamicCloneAtDepth(
+    const AvmObjectPtr &parent, const AvmObjectPtr &clone,
+    const QString &instanceName, int32_t cloneDepth) {
+    QVector<AvmObjectPtr> replacedClones;
+    for (size_t index = 0; index < parent->childCount(); ++index) {
+        const auto sibling = parent->childAt(index);
+        if (sibling && avmTruthy(sibling->get("__timelineDynamicClone")) &&
+            avmNumber(sibling->get("__timelineDepth")) == cloneDepth)
+            replacedClones.push_back(sibling);
+    }
+    for (const auto &replaced : replacedClones) {
+        const auto replacedName = avmString(replaced->get("name"));
+        if (!replacedName.isEmpty())
+            parent->remove(replacedName);
+        parent->removeChild(replaced);
+    }
+    size_t childIndex = parent->childCount();
+    for (size_t index = 0; index < parent->childCount(); ++index) {
+        const auto sibling = parent->childAt(index);
+        if (sibling && avmTruthy(sibling->get("__timelineDynamicClone")) &&
+            avmNumber(sibling->get("__timelineDepth")) > cloneDepth) {
+            childIndex = index;
+            break;
+        }
+    }
+    parent->addChildAt(clone, childIndex);
+    parent->set(instanceName, clone);
+}
+
 avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1CloneSpriteFallback(
     const QByteArray &payload, std::vector<AvmValue> &stack,
     const std::function<AvmValue()> &pop,
@@ -3762,30 +3791,7 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1CloneSpriteFallba
         return Avm1ActionGroupResult::Continue;
     auto clone = createAvm1DynamicClone(
         source, parent, character, instanceName, cloneDepth);
-    QVector<AvmObjectPtr> replacedClones;
-    for (size_t index = 0; index < parent->childCount(); ++index) {
-        const auto sibling = parent->childAt(index);
-        if (sibling && avmTruthy(sibling->get("__timelineDynamicClone")) &&
-            avmNumber(sibling->get("__timelineDepth")) == cloneDepth)
-            replacedClones.push_back(sibling);
-    }
-    for (const auto &replaced : replacedClones) {
-        const auto replacedName = avmString(replaced->get("name"));
-        if (!replacedName.isEmpty())
-            parent->remove(replacedName);
-        parent->removeChild(replaced);
-    }
-    size_t childIndex = parent->childCount();
-    for (size_t index = 0; index < parent->childCount(); ++index) {
-        const auto sibling = parent->childAt(index);
-        if (sibling && avmTruthy(sibling->get("__timelineDynamicClone")) &&
-            avmNumber(sibling->get("__timelineDepth")) > cloneDepth) {
-            childIndex = index;
-            break;
-        }
-    }
-    parent->addChildAt(clone, childIndex);
-    parent->set(instanceName, clone);
+    insertAvm1DynamicCloneAtDepth(parent, clone, instanceName, cloneDepth);
     if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
         Logger::global().scoped("avm1.clone").debug(
             "cloned character=" + std::to_string(character) + " name=" +
