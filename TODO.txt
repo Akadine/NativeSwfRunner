@@ -61,6 +61,27 @@ RULED OUT (harmful, third cut, reverted): running the loaded level's CURRENT fra
   the stage the same number of frames per tick as the reference, then re-apply the exec-list pre-pass and
   expect `first_div` past 48 with NSR `opcode=0x8a` 15, `avm1.clip._level2.frameEntries` 8 and `childCount` 15.
 
+MEASURED (stage processed-frame accounting, no engine change): the STAGE's own counts match the reference on the
+  simple fixtures (`probe_runner.py --file debug-tmp/stage-frames.probe --runner both --game tests/fixtures/
+  host-extra-stop-after-nav-demo.swf --dir debug-tmp/duel-audit/stageh --tag h` -> both engines answer
+  `avm1.clip._root.currentFrame` 2,3,1 and `avm1.clip._root.frameEntries` 2,3,4; same for menu-loop-level-
+  reload-demo.swf at 2,3,1,2 / 2,3,4,5) but DIVERGE on the title: `debug-tmp/rk-rootframes.probe` (same
+  route as debug-tmp/rkshotdiag-place.probe, tag root, debug-tmp/duel-rk-rootframes.txt) answers at the
+  levels-ready dump `avm1.clip._root.currentFrame` 14 against the reference's 8 and `avm1.clip._root.
+  frameEntries` 9 against 6, both with `avm1.clip._root.playing` 0, while after the click the two engines
+  agree on the stage (14 / 9). The level side at the same probe: NSR `avm1.clip._level2.playing` 0 against
+  1, `avm1.clip._level2.cloner.currentFrame` MISSING against the reference's 5 (so the reference's `_
+  level2.childCount` 15 comes through the CLONER clip, which NSR never publishes), `avm1.clip._level3.child
+  Count` 10 against 11, `avm1.clip._level3.frameEntries` 90 against 9, `avm1.clip._level2.currentFrame` 5 vs
+  1 then 5. The sweep's stage-side reds name the SAME accounting from the other direction: `avm1.clip._root
+  .frameEntries` 1 against 2 in avm1-root-string-store-sw4-demo.swf, host-regeturl-level-demo.swf, host-
+  regeturl-level-playing-demo.swf and shape-new-styles-table-demo.swf, and `avm1.clip._root.currentFrame` 1
+  against 2 in stop-parks-placed-clip-demo.swf (pin at tests/emit_assertions.py:559-565, fixture `DoAction
+  (bytes([0x37]))` Stop at make_fixtures.py:6036) - the reference keeps processing frames AFTER a root Stop
+  (`avm1.clip._root.playing` still True there) while NSR's `if (!runFrameScript(tick)) { ... break; }` at
+  src/session_playhead.cpp:736 ends the whole advance, so the stop path is where the stage's frame count
+  must be re-derived (../RuffleTrace core/src/player.rs:559 tick loop, :579 frames_advanced_total).
+
 NEXT STEP (actionable)
   Gate on the level clip's OWN AVM1 `playing` at its exec-list pass, not on host visit or host credit. Codex (codexloop
   round 3, debug-tmp/levelwalk-report.out.round3.out with file:line citations) confirmed from RuffleTrace: `ActionGotoFrame`
