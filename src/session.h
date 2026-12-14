@@ -454,6 +454,11 @@ class Session {
         const QString &name, const std::vector<AvmValue> &constantPool,
         QStringList parameters,
         std::shared_ptr<const Avm1Program> bodyProgram);
+    AvmCallablePtr createAvm1DefinedFunction2(
+        const QString &name, const std::vector<AvmValue> &constantPool,
+        const AvmObjectPtr &target, uint8_t registerCount, uint16_t flags,
+        std::vector<QPair<uint8_t, QString>> parameters,
+        std::shared_ptr<const Avm1Program> bodyProgram);
     bool executeAvm1MemberRuntimeGroup(
         const VmInstruction &instruction, std::vector<AvmValue> &stack,
         const std::function<AvmValue()> &pop, uint32_t currentOffset,
