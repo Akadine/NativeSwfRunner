@@ -417,6 +417,14 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 
 ## Latest verified loop
 
+- Group: `executeAvm1FunctionCallFallbackGroup` now delegates CallFunction and NewObject handling to separate helpers.
+- Build: passed in `strata-box` using the serial retry after parallel archive creation failed transiently.
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: `--runner nsr` checked 40 pinned fixtures; the same 13 tracked baseline failures remained.
+- Assertion emission: skipped; fixture assertions are pinned to the reference.
+
+## Latest verified loop
+
 - Commit: `216811c`.
 - Group: inline AVM1 sprite destination-frame script execution extracted from sprite navigation.
 - Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) without compiler warnings.
@@ -618,8 +626,17 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 ## Latest verified loop
 
 - Commit: `f4391ce`.
-- Group: loaded-level destination playhead updates, navigation-depth guard, and host-frame entry handling extracted into `enterAvm1LoadedLevelDestination`; label/frame resolution and same-frame behavior remain in the caller.
+- Groups: loaded-level destination playhead updates, navigation-depth guard, and host-frame entry handling extracted into `enterAvm1LoadedLevelDestination`; computed width/height handling extracted into `getAvm1DisplayDimensionProperty`. Label/frame resolution and same-frame behavior remain in their callers.
 - Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) without compiler warnings.
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: `--runner nsr` checked 40 pinned fixtures; the unchanged 13 NSR baseline failures remained.
+- Assertion emission: skipped; fixture assertions are pinned to the reference.
+
+## Latest verified loop
+
+- Commit: `6eb7c60`.
+- Group: AVM1 `CallFunction` and `NewObject` opcode behavior split into dedicated handlers beneath the existing function-call group dispatcher.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`); no compiler warnings.
 - Runtime tests: 2,173 assertions passed.
 - Fixture sweep: `--runner nsr` checked 40 pinned fixtures; the unchanged 13 NSR baseline failures remained.
 - Assertion emission: skipped; fixture assertions are pinned to the reference.
