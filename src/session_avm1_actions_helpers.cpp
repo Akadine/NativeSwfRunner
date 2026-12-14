@@ -3247,15 +3247,18 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1FunctionDefinitio
     }
 }
 
-avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1DefineFunctionFallback(
-    const ActionRecord &record, const QByteArray &payload,
-    std::vector<AvmValue> &stack, const std::vector<AvmValue> &constantPool,
-    const std::function<std::shared_ptr<const Avm1Program>(const QByteArray &, uint8_t)> &resolveProgram,
-    const std::function<void(const QString &, const AvmValue &)> &storeVariable) {
-    using avm1_action_helpers::Avm1ActionGroupResult;
-    // DefineFunction
+namespace {
+
+struct Avm1FunctionDefinition {
+    QString name;
+    QStringList parameters;
+    QByteArray code;
+};
+
+std::optional<Avm1FunctionDefinition> parseAvm1FunctionDefinition(
+    const QByteArray &payload, uint8_t swfVersion) {
     qsizetype cursor = 0;
-    const auto readString = [&payload, &cursor, swfVersion = record.swfVersion]() {
+    const auto readString = [&payload, &cursor, swfVersion]() {
         const auto end = payload.indexOf('\0', cursor);
         if (end < 0)
             throw std::runtime_error("Malformed AVM1 function string");
@@ -3272,7 +3275,7 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1DefineFunctionFal
         cursor += 2;
         return result;
     };
-    const auto functionName = readString();
+    const auto name = readString();
     const auto parameterCount = readU16();
     QStringList parameters;
     parameters.reserve(parameterCount);
@@ -3280,11 +3283,26 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1DefineFunctionFal
         parameters.push_back(readString());
     const auto codeSize = readU16();
     if (cursor + codeSize != payload.size())
+        return std::nullopt;
+    return Avm1FunctionDefinition{name, std::move(parameters),
+                                  payload.mid(cursor, codeSize)};
+}
+
+} // namespace
+
+avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1DefineFunctionFallback(
+    const ActionRecord &record, const QByteArray &payload,
+    std::vector<AvmValue> &stack, const std::vector<AvmValue> &constantPool,
+    const std::function<std::shared_ptr<const Avm1Program>(const QByteArray &, uint8_t)> &resolveProgram,
+    const std::function<void(const QString &, const AvmValue &)> &storeVariable) {
+    using avm1_action_helpers::Avm1ActionGroupResult;
+    // DefineFunction
+    auto definition = parseAvm1FunctionDefinition(payload, record.swfVersion);
+    if (!definition)
         return Avm1ActionGroupResult::Fail;
     std::shared_ptr<const Avm1Program> bodyProgram;
     try {
-        bodyProgram = resolveProgram(payload.mid(cursor, codeSize),
-                                           record.swfVersion);
+        bodyProgram = resolveProgram(definition->code, record.swfVersion);
     } catch (const std::exception &error) {
         Logger::global().scoped("avm1.function").debug(
             std::string("rejected DefineFunction body: ") + error.what());
@@ -3292,13 +3310,15 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1DefineFunctionFal
     }
     if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1"))
         Logger::global().scoped("avm1.function").debug(
-            "defined " + functionName.toStdString() + " parameters=" +
-            std::to_string(parameters.size()) + " actions=" +
+            "defined " + definition->name.toStdString() + " parameters=" +
+            std::to_string(definition->parameters.size()) + " actions=" +
             std::to_string(bodyProgram->instructions.size()) + " constants=" +
             std::to_string(constantPool.size()));
+    const auto functionName = definition->name;
     const auto invokeFunction =
         [this, functionName, functionConstantPool = constantPool,
-         parameters = std::move(parameters), bodyProgram = std::move(bodyProgram)](
+         parameters = std::move(definition->parameters),
+         bodyProgram = std::move(bodyProgram)](
             const std::vector<AvmValue> &arguments,
             const AvmObjectPtr &constructedThis) -> AvmValue {
             if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1"))
