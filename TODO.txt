@@ -599,14 +599,6 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 
 ## Latest verified loop
 
-- Group: DefineFunction and DefineFunction2 share callable construction and registration helpers.
-- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`).
-- Runtime tests: 2,173 assertions passed.
-- Fixture sweep: `--runner nsr` checked 40 pinned fixtures; all 13 tracked baseline failures remained unchanged.
-- Assertion emission: skipped; fixture assertions are pinned to the reference.
-
-## Latest verified loop
-
 - Commit: `21d41bf`.
 - Group: DefineFunction and DefineFunction2 now share constructible callable creation and function registration.
 - Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) after rerunning the generated targets following CMake regeneration; no compiler warnings.
