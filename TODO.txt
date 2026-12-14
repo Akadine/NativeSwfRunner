@@ -72,9 +72,10 @@ run the NSR fixture sweep after every group change before committing the next on
 ## Next action
 
 Continue Part 2 by subdividing the largest remaining helpers. Current candidates include
-`navigateAvm1Sprite`, `executeAvm1DefineFunction2Fallback`, and the stack/value fallback operations.
-AVM1 DefineFunction metadata parsing and display-property reads are now in focused helpers. Keep
-changes behavior-preserving and run the build, runtime tests, and NSR-only fixture sweep after each
+`navigateAvm1Sprite`, `getAvm1DisplayTimelineProperty`, and the stack/value fallback operations.
+DefineFunction and DefineFunction2 now share callable construction and registration; DefineFunction
+metadata parsing and display-property reads are also in focused helpers. Keep changes
+behavior-preserving and run the build, runtime tests, and NSR-only fixture sweep after each
 extraction. The source-opcode fallback remains reduced to unsupported-opcode reporting.
 
 ## Latest verified loop
@@ -592,6 +593,23 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 - Commit: `6ee7665`.
 - Group: sprite destination frame state, recursion guard, frame-script entry, and navigation trace are handled together by `enterAvm1SpriteDestination`.
 - Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) without compiler warnings.
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: `--runner nsr` checked 40 pinned fixtures; the unchanged 13 NSR baseline failures remained.
+- Assertion emission: skipped; fixture assertions are pinned to the reference.
+
+## Latest verified loop
+
+- Group: DefineFunction and DefineFunction2 share callable construction and registration helpers.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`).
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: `--runner nsr` checked 40 pinned fixtures; all 13 tracked baseline failures remained unchanged.
+- Assertion emission: skipped; fixture assertions are pinned to the reference.
+
+## Latest verified loop
+
+- Commit: `21d41bf`.
+- Group: DefineFunction and DefineFunction2 now share constructible callable creation and function registration.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) after rerunning the generated targets following CMake regeneration; no compiler warnings.
 - Runtime tests: 2,173 assertions passed.
 - Fixture sweep: `--runner nsr` checked 40 pinned fixtures; the unchanged 13 NSR baseline failures remained.
 - Assertion emission: skipped; fixture assertions are pinned to the reference.
