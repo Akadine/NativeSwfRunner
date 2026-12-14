@@ -339,6 +339,7 @@ class Session {
         Session *targetSession, const AvmObjectPtr &target,
         const AvmValue &frameValue, bool play,
         const AvmObjectPtr &baseExecutionTarget, const QString &targetPath);
+    bool beginAvm1SpriteFrameEntry();
     uint64_t queueAvm1SpriteDestinationScripts(
         const AvmObjectPtr &target, uint64_t destination,
         bool destinationClamped, bool selfNavigationInline,

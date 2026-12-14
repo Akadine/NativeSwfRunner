@@ -2270,14 +2270,8 @@ bool Session::navigateAvm1Sprite(
     // initial frame or another room's children -- visible for exactly one
     // rendered frame (the one-frame "hunger" flash on leo56 rope-room nav
     // clicks). Bound the entry chain like the root/level guards.
-    if (++targetSession->avm1NavigationDepth > 16) {
-        --targetSession->avm1NavigationDepth;
-        targetSession->paused = true;
-        targetSession->pauseReason = PauseReason::Unsupported;
-        Logger::global().scoped("session.timeline").debug(
-            "stopped recursive clip frame entry after 16 navigation levels");
+    if (!targetSession->beginAvm1SpriteFrameEntry())
         return false;
-    }
     // Only the navigated instance's own destination-frame DoAction runs in
     // this pass: the frame must never reach the renderer with its raw
     // placements (the one-frame flashes on leo56 nav clicks). Running the
@@ -2348,6 +2342,18 @@ bool Session::navigateAvm1Sprite(
             "child navigation to " + targetPath.toStdString() +
             " frame " + std::to_string(*destination + 1) +
             (play ? " playing" : " stopped"));
+    return true;
+}
+
+bool Session::beginAvm1SpriteFrameEntry() {
+    if (++avm1NavigationDepth > 16) {
+        --avm1NavigationDepth;
+        paused = true;
+        pauseReason = PauseReason::Unsupported;
+        Logger::global().scoped("session.timeline").debug(
+            "stopped recursive clip frame entry after 16 navigation levels");
+        return false;
+    }
     return true;
 }
 
