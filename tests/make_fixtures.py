@@ -5116,14 +5116,17 @@ wait_operand_root = (tag(9, bytes([12, 34, 56])) +
 # navigation (src/session_avm1_actions_helpers.cpp:585), so the sprite never moves and its counter answers the
 # authored progression instead. Sprite 90 frame 1 pushes 3 and jumps ITSELF to frame 3, so the reference's
 # `avm1.clip._root.ball.currentFrame` leads the sprite's own playhead while NSR trails it (debug-tmp/duel-goto-frame2.txt).
+# The jump goes BACKWARDS (frame 4 pushes 2) so a stream that never navigated can only keep
+                 #counting to 5 and stay clamped there, while the reference loops 2,3,4,5 and lands elsewhere:
+                 #a forward jump to 3 is indistinguishable from ordinary playhead advance at the same tick.
 frame2_sprite = (u16(90) + u16(5) +
-                 doAction(avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 3)) +
-                          avm1_long_action(0x9f, bytes([1]))) +
                  tag(1) +
                  tag(32, square(red=210, green=40, blue=40, shape_id=2)) + tag(1) +
                  tag(32, square(red=40, green=210, blue=40, shape_id=3)) + tag(1) +
-                 tag(32, square(red=40, green=40, blue=210, shape_id=4)) + tag(1) +
-                 tag(1) + tag(0))
+                 doAction(avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 2)) +
+                          avm1_long_action(0x9f, bytes([1]))) +
+                 tag(1) +
+                 tag(32, square(red=40, green=40, blue=210, shape_id=4)) + tag(1) + tag(0))
 frame2_host_root = (tag(9, bytes([11, 23, 37])) +
                     tag(39, frame2_sprite) +
                     tag(26, bytes([0x26]) + u16(1) + u16(90) + matrix(0, 0) + b'ball\0') +

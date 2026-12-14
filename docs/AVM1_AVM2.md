@@ -515,7 +515,12 @@ and the entry count is bounded by the payload size. That rule is what let a load
 pre-fix the validator had no branch for a shape with no `kind`, so every `0x96` in a level's `DoAction` reported
 `action 150 violates its resolved operand shape` (`src/session_avm1_actions.cpp:1208`) and the block stopped. The gate is
 the existing keeper `level-goto-lvl3-demo.swf` (SWF 4, loaded as `_level3` by `level-empty-first-frame-demo.swf`) whose
-frame 1 now writes root `_x` with `SetProperty` (0x23) after its `Push` sequence plus a `WaitForFrame` (0x8A); the
+frame 1 now writes root `_x` with `SetProperty` (0x23) after its `Push` sequence plus a `WaitForFrame` (0x8A);
+  `WaitForFrame` now honours its UI8 skip count (`docs/swf-spec-19.txt:1837-1838` fixes Frame UI16 then SkipCount UI8
+  and the reference discards that many following records when `framesLoaded < min(Frame, headerFrames)`,
+  `../RuffleTrace core/src/avm1/activation.rs:2376-2399`): an unsatisfied wait reports the count through `avm1PendingWaitSkips`
+  and the action-record loop advances past the skipped records, so `tests/fixtures/wait-frame-operand-shape.swf`
+  answers `avm1.clip._root.playing` 1 on both engines instead of NSR's earlier 0 (commit `bf0fd4d`); the
 reference answers `avm1.clip._level3.currentFrame` 7, `avm1.clip._level3.width` 290 and `avm1.clip._level3.x` 77 three
 host frames in while its display list at the instantiation frame stays empty (`avm1.clip._level2.width` 0 stays pinned),
 and the sweep goes to `fixture_tests: 51 fixtures x 2 engines, 0 failures`. Ordering landed on the existing keeper too:

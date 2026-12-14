@@ -2128,7 +2128,7 @@
       "name": "WaitForFrame",
       "swfVersion": 3,
       "status": "implemented",
-      "behavior": "when a host frame instantiates a loaded level, that level's frame-1 action block, whose movie-control entry is usually this WaitForFrame, runs in the SAME host frame after the records that performed the load, newest instantiated level first, and inside the host's opcode stream rather than at load time (DeferredFrameScript::Kind::Level FIFO in src/session.h, src/session.cpp and src/session_avm1_actions.cpp)",
+      "behavior": "when a host frame instantiates a loaded level, that level's frame-1 action block, whose movie-control entry is usually this WaitForFrame, runs in the SAME host frame after the records that performed the load, newest instantiated level first, and inside the host's opcode stream rather than at load time (DeferredFrameScript::Kind::Level FIFO in src/session.h, src/session.cpp and src/session_avm1_actions.cpp). When the waited frame is NOT loaded the action DISCARDS the following skipCount records of the same stream, never earlier than the stream's own end (docs/swf-spec-19.txt:1837-1838, ../RuffleTrace core/src/avm1/activation.rs:2376-2399); src/session.h `avm1PendingWaitSkips` carries the count from src/session_avm1_actions_helpers.cpp:2095 into the record loop at src/session_avm1_actions.cpp. Proven by tests/fixtures/wait-frame-operand-shape.swf, whose single trailing ActionStop is skipped so avm1.clip._root.playing answers 1 on both engines (commit bf0fd4d).",
       "payload": [
         "U16LE frame",
         "U8 skipCount"

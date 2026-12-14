@@ -3617,6 +3617,27 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   foldTimelineOwner` check in that guard. Measured at debug-tmp/build-foldborn*.txt, debug-tmp/build-foldnav*.txt, debug-tmp/build-foldow
   ner.txt and debug-tmp/duel-rk-born*.txt, debug-tmp/duel-rk-nav.txt, debug-tmp/duel-rk-fold*.txt, debug-tmp/duel-rk-owner.txt: every one l
   eft `c/p=8/0`, `l2c` 0 and `first_div` 48 unchanged.
+  LANDED (commit bf0fd4d, docs/OPCODE_AUDIT_NAV.md): the `0x8A` WaitForFrame hack the audit flagged is FIXED - the
+  runtime path at src/session_avm1_actions_helpers.cpp:2095 used to log the words satisfied offline WaitForFrame and
+  always continue, and now hands the UI8 skip count to the action-record loop (src/session.h `avm1PendingWaitSkips`,
+  consumed at src/session_avm1_actions.cpp after `VmExecutionResult::Executed`). Measured on the new
+  `tests/fixtures/wait-frame-operand-shape.swf` (wait for frame 260 over a single `ActionStop` 0x07, skip 1): `avm1.clip.
+  _root.playing` moved NSR 0 -> 1 to match the reference's 1 and `frameEntries` 1 -> 7 against the reference's 6 (debug-
+  tmp/duel-waitoperand-stop.txt before, debug-tmp/duel-waitoperand-fixed.txt after); gates stayed 0 ` error:`, 2183 ->
+  2185 `runtime-tests` assertions (the fixture pair raised the count), sweep `40 fixtures x 2 engines, 13 failures` with
+  reds equal to debug-tmp/reds-baseline2.txt (debug-tmp/sweep-waitstop.txt, debug-tmp/reds-waitstop.txt).
+  RULED OUT (neutral) ATTEMPT - `0x9F` GotoFrame2 target navigation: making the UNLOWERED fallback (src/session_avm1_
+  actions_helpers.cpp:574) navigate the executing clip with the 1-based frame plus SceneBias instead of logging
+  `ignored target-frame navigation`, and adding the bias to the lowered runtime branch at :2943. Build 0 ` error:`, 2185
+  assertions, sweep 13 reds equal (debug-tmp/build-goto2b.txt, debug-tmp/sweep-goto2.txt, debug-tmp/reds-goto2.txt), and
+  the rabbitkiller duel measured BYTE-IDENTICAL to the previous run: `tracecmp t1 ... first_div=48`, `framecmp g1 ...
+  changed=44216` (debug-tmp/duel-rk-g2.txt against debug-tmp/duel-rk-ws2.txt), with NSR still answering 2 `opcode=0x9f`
+  lines against the reference's 3 and the target paths still `_root.Huhn`/`_root.eier_snd` vs `_level3.Huhn`. The fixture
+  `tests/fixtures/goto-frame2-target-sprite.swf` (both the forward and the backward-jump shapes) only shows the pre-
+  existing sprite `frameEntries` off-by-one (NSR 13 against 12, 22 against 21, debug-tmp/duel-goto-frame2-b.txt), so it
+  cannot separate a jump from ordinary advance. The real discriminator stays the TARGET-PATH divergence: NSR runs the
+  level's `Huhn.swf` block with `target=_root.Huhn` while the reference has `_level3.Huhn`, i.e. the loaded level's clip
+  is not the execution target for its own movies.
   AUDIT (docs/OPCODE_AUDIT_NAV.md, three sources: docs/swf-spec-19.txt, ../RuffleTrace, NSR): the opcode reading that
   drove the last rungs was WRONG - `0x1d` is SetVariable, not SetFrame (docs/swf-spec-19.txt:1742-1845), so the
   reference's `opcode=0x1d target=_level2.hase_3` lines are variable writes INSIDE the level's child clips: the level's
