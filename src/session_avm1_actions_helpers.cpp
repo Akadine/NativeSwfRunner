@@ -2870,30 +2870,39 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1ActionCallFallbac
             Logger::global().scoped("avm1").debug(
                 "ActionCall frame " + std::to_string(*frameIndex + 1) +
                 " on " + avmString(callTarget->get("__timelineTargetPath")).toStdString());
-        struct TimelineSourceGuard {
-            bool &flag;
-            bool previous;
-            ~TimelineSourceGuard() { flag = previous; }
-        } timelineSource{avm1TimelineScriptSource, avm1TimelineScriptSource};
-        avm1TimelineScriptSource = true;
-        for (const auto &bytes : scripts) {
-            std::shared_ptr<const Avm1Program> program;
-            try {
-                program = callSession->movie->avm1Program(bytes);
-            } catch (const std::exception &error) {
-                Logger::global().scoped("avm1").debug(
-                    std::string("rejected ActionCall frame script: ") + error.what());
-                return Avm1ActionGroupResult::Fail;
-            }
-            if (!callSession->executeActionRecords(program->instructions, {}, callTarget,
-                                                   nullptr, nullptr, &constantPool,
-                                                   callDepth + 1))
-                return Avm1ActionGroupResult::Fail;
-        }
-        return Avm1ActionGroupResult::Continue;
+        return executeAvm1ActionCallFrameScripts(
+            *callSession, callTarget, scripts, constantPool, callDepth);
         }    default:
         return Avm1ActionGroupResult::Unhandled;
     }
+}
+
+avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1ActionCallFrameScripts(
+    Session &callSession, const AvmObjectPtr &callTarget,
+    const QVector<QByteArray> &scripts,
+    std::vector<AvmValue> &constantPool, unsigned callDepth) {
+    using avm1_action_helpers::Avm1ActionGroupResult;
+    struct TimelineSourceGuard {
+        bool &flag;
+        bool previous;
+        ~TimelineSourceGuard() { flag = previous; }
+    } timelineSource{avm1TimelineScriptSource, avm1TimelineScriptSource};
+    avm1TimelineScriptSource = true;
+    for (const auto &bytes : scripts) {
+        std::shared_ptr<const Avm1Program> program;
+        try {
+            program = callSession.movie->avm1Program(bytes);
+        } catch (const std::exception &error) {
+            Logger::global().scoped("avm1").debug(
+                std::string("rejected ActionCall frame script: ") + error.what());
+            return Avm1ActionGroupResult::Fail;
+        }
+        if (!callSession.executeActionRecords(program->instructions, {}, callTarget,
+                                              nullptr, nullptr, &constantPool,
+                                              callDepth + 1))
+            return Avm1ActionGroupResult::Fail;
+    }
+    return Avm1ActionGroupResult::Continue;
 }
 
 avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1MethodCallFallbackGroup(

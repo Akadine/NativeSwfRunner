@@ -434,6 +434,10 @@ class Session {
         const std::function<AvmValue()> &pop,
         const std::function<AvmObjectPtr(const QString &, const AvmObjectPtr &)> &resolveTarget,
         const std::function<Session *(const AvmObjectPtr &)> &findTargetSession);
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1ActionCallFrameScripts(
+        Session &callSession, const AvmObjectPtr &callTarget,
+        const QVector<QByteArray> &scripts,
+        std::vector<AvmValue> &constantPool, unsigned callDepth);
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1MethodCallFallbackGroup(
         uint8_t opcode, std::vector<AvmValue> &stack,
         const std::function<AvmValue()> &pop, bool traceAvm1,
