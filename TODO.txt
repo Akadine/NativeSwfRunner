@@ -779,3 +779,13 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 - Fixture sweep: `--runner nsr` checked 40 pinned fixtures; the unchanged 13 NSR baseline failures remained.
 - Seeded cross-engine sweep: `--runner both` checked 40 fixtures with `NSR_AVM1_RNG_SEED=12345` and `RUFFLE_AVM1_RNG_SEED=12345`; Ruffle had no failures and NSR retained the same 13 reds.
 - Assertion emission: skipped; fixture assertions are pinned to the reference.
+
+## Latest verified loop
+
+- Commit: `ffc06df`.
+- Group: the reference-decision diagnostic state for WaitForFrame is now recorded by one shared helper used by both legacy fallback and lowered runtime paths; execution and skip behavior remain separate.
+- Build: passed in `strata-box` after rebuilding the archive serially following a damaged archive; both `native-swf-runner` and `runtime-tests` linked.
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: `--runner nsr` checked 40 pinned fixtures; the unchanged 13 NSR baseline failures remained.
+- Seeded cross-engine sweep: `--runner both` checked 40 fixtures with `NSR_AVM1_RNG_SEED=12345` and `RUFFLE_AVM1_RNG_SEED=12345`; Ruffle had no failures and NSR retained the same 13 reds.
+- Assertion emission: skipped; fixture assertions are pinned to the reference.
