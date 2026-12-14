@@ -640,3 +640,11 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 - Runtime tests: 2,173 assertions passed.
 - Fixture sweep: `--runner nsr` checked 40 pinned fixtures; the unchanged 13 NSR baseline failures remained.
 - Assertion emission: skipped; fixture assertions are pinned to the reference.
+
+## Latest verified loop
+
+- Group: AVM1 value-operation fallback cases separated from stack and literal fallback handling.
+- Build: passed in `strata-box` using a serial retry after the parallel archive step intermittently failed.
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: `--runner nsr` checked 40 pinned fixtures; the same 13 tracked baseline failures remained.
+- Assertion emission: skipped; fixture assertions are pinned to the reference.

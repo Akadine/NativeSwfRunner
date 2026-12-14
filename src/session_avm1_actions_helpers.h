@@ -97,6 +97,11 @@ Avm1ActionGroupResult executeAvm1PushValueAction(
     const ActionRecord &record, std::vector<AvmValue> &stack,
     std::vector<AvmValue> &registers,
     const std::vector<AvmValue> &constantPool);
+Avm1ActionGroupResult executeAvm1ValueOperationFallbackGroup(
+    const ActionRecord &record, uint8_t opcode, uint32_t currentOffset,
+    std::vector<AvmValue> &stack,
+    const std::function<AvmValue()> &pop,
+    const std::function<uint32_t()> &randomDraw);
 Avm1ActionGroupResult executeAvm1HitTestMethod(
     const AvmValue &receiver, const std::vector<AvmValue> &arguments,
     std::vector<AvmValue> &stack);

@@ -378,16 +378,12 @@ double avm1RandomNumberFromMaximum(
                : 0.;
 }
 
-Avm1ActionGroupResult executeAvm1StackValueActionGroup(
+Avm1ActionGroupResult executeAvm1ValueOperationFallbackGroup(
     const ActionRecord &record, uint8_t opcode, uint32_t currentOffset,
-    std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,
-    const std::vector<AvmValue> &constantPool,
+    std::vector<AvmValue> &stack,
     const std::function<AvmValue()> &pop,
     const std::function<uint32_t()> &randomDraw) {
     switch (opcode) {
-    case 0x17: // Preserve hand-built ActionRecord vectors that have not been lowered.
-        pop();
-        return Avm1ActionGroupResult::Continue;
     case 0x0a: // add: numeric-only legacy addition
     case 0x0b: // subtract
     case 0x0c: // multiply
@@ -408,24 +404,16 @@ Avm1ActionGroupResult executeAvm1StackValueActionGroup(
     case 0x66: // strictEquals: same-type equality
     case 0x67: // greater: reverse abstract less-than
     case 0x68: // stringGreater: string comparison
-        if (!avm1vm::executeValueOperation(opcode, record.swfVersion, currentOffset,
-                                           stack, pop))
-            throw std::runtime_error("unsupported AVM1 value-operation fallback");
+        if (!avm1vm::executeValueOperation(opcode, record.swfVersion,
+                                           currentOffset, stack, pop))
+            throw std::runtime_error(
+                "unsupported AVM1 value-operation fallback");
         return Avm1ActionGroupResult::Continue;
-    case 0x26: { // trace: consume one value and expose it through the AVM1 trace log
-        const auto value = pop();
-        Logger::global().scoped("avm1.trace").info(avmString(value).toStdString());
-        return Avm1ActionGroupResult::Continue;
-    }
-    case 0x42: // initArray
-    case 0x43: // initObject
-        return executeAvm1LiteralInitializerFallback(opcode, stack, pop);
-    case 0x12: { // not
-        if (!avm1vm::executeValueOperation(opcode, record.swfVersion, currentOffset,
-                                           stack, pop))
+    case 0x12: // not
+        if (!avm1vm::executeValueOperation(opcode, record.swfVersion,
+                                           currentOffset, stack, pop))
             throw std::runtime_error("unsupported AVM1 Not fallback");
         return Avm1ActionGroupResult::Continue;
-    }
     case 0x30: { // randomNumber
         const auto number = avmNumber(pop());
         stack.push_back(avm1RandomNumberFromMaximum(number, randomDraw));
@@ -446,8 +434,32 @@ Avm1ActionGroupResult executeAvm1StackValueActionGroup(
                 [](const AvmObjectPtr &object) {
                     return object && object->contains("characterId");
                 }))
-            throw std::runtime_error("unsupported AVM1 value-operation fallback");
+            throw std::runtime_error(
+                "unsupported AVM1 value-operation fallback");
         return Avm1ActionGroupResult::Continue;
+    default:
+        return Avm1ActionGroupResult::Unhandled;
+    }
+}
+
+Avm1ActionGroupResult executeAvm1StackValueActionGroup(
+    const ActionRecord &record, uint8_t opcode, uint32_t currentOffset,
+    std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,
+    const std::vector<AvmValue> &constantPool,
+    const std::function<AvmValue()> &pop,
+    const std::function<uint32_t()> &randomDraw) {
+    switch (opcode) {
+    case 0x17: // Preserve hand-built ActionRecord vectors that have not been lowered.
+        pop();
+        return Avm1ActionGroupResult::Continue;
+    case 0x26: { // trace: consume one value and expose it through the AVM1 trace log
+        const auto value = pop();
+        Logger::global().scoped("avm1.trace").info(avmString(value).toStdString());
+        return Avm1ActionGroupResult::Continue;
+    }
+    case 0x42: // initArray
+    case 0x43: // initObject
+        return executeAvm1LiteralInitializerFallback(opcode, stack, pop);
     case 0x4c: { // PushDuplicate fallback for hand-built records
         const auto value = pop();
         stack.push_back(value);
@@ -464,7 +476,8 @@ Avm1ActionGroupResult executeAvm1StackValueActionGroup(
                                           constantPool);
 
     default:
-        return Avm1ActionGroupResult::Unhandled;
+        return executeAvm1ValueOperationFallbackGroup(
+            record, opcode, currentOffset, stack, pop, randomDraw);
     }
 }
 
@@ -2864,6 +2877,37 @@ bool Session::executeAvm1GotoFrame2RuntimeOperation(
         });
 }
 
+namespace {
+
+struct Avm1ActionCallAddress {
+    AvmObjectPtr target;
+    QString frameText;
+};
+
+Avm1ActionCallAddress resolveAvm1ActionCallAddress(
+    const AvmValue &argument, const AvmObjectPtr &initialTarget,
+    const std::function<AvmObjectPtr(const QString &, const AvmObjectPtr &)> &resolveTarget) {
+    Avm1ActionCallAddress address{initialTarget, {}};
+    const auto text = std::get_if<QString>(&argument);
+    if (!text)
+        return address;
+    // The optional clip path precedes the frame number/label, separated by
+    // the right-most ':' or '.', matching AVM1 variable paths.
+    const auto separator = std::max(text->lastIndexOf(QLatin1Char(':')),
+                                    text->lastIndexOf(QLatin1Char('.')));
+    if (separator < 0) {
+        address.frameText = *text;
+        return address;
+    }
+    address.frameText = text->mid(separator + 1);
+    const auto targetPath = text->left(separator);
+    if (!targetPath.isEmpty())
+        address.target = resolveTarget(targetPath, address.target);
+    return address;
+}
+
+} // namespace
+
 avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1ActionCallFallbackGroup(
     uint8_t opcode, const QByteArray &payload, std::vector<AvmValue> &constantPool, unsigned callDepth, bool traceAvm1,
     const std::function<AvmValue()> &pop,
@@ -2884,22 +2928,11 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1ActionCallFallbac
             return Avm1ActionGroupResult::Continue;
         }
         const auto argument = pop();
-        AvmObjectPtr callTarget = avm1ExecutionTarget ? avm1ExecutionTarget : avm1Root;
-        QString frameText;
-        if (const auto text = std::get_if<QString>(&argument)) {
-            // The optional clip path precedes the frame number/label, separated
-            // by the right-most ':' or '.', matching AVM1 variable paths.
-            const auto separator = std::max(text->lastIndexOf(QLatin1Char(':')),
-                                            text->lastIndexOf(QLatin1Char('.')));
-            if (separator >= 0) {
-                frameText = text->mid(separator + 1);
-                const auto targetPath = text->left(separator);
-                if (!targetPath.isEmpty())
-                    callTarget = resolveTarget(targetPath, callTarget);
-            } else {
-                frameText = *text;
-            }
-        }
+        auto address = resolveAvm1ActionCallAddress(
+            argument, avm1ExecutionTarget ? avm1ExecutionTarget : avm1Root,
+            resolveTarget);
+        auto callTarget = std::move(address.target);
+        const auto &frameText = address.frameText;
         if (!callTarget)
             return Avm1ActionGroupResult::Continue;
         auto *callSession = findTargetSession(callTarget);
