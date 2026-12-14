@@ -275,6 +275,30 @@ MEASURED (writer instrumentation run, then reverted): env-gated `credit seed wri
   x8a` 5 -> 15, `opcode=0x7 target=_level2` 1 -> 12, `target=_level3` 0 -> 9, `target=_root` 20 -> 8 with `firs
   t_div` past 48, at `0 error:` and `runtime-tests >=2189`.
 
+RULED OUT (neutral, reverted): bypassing the per-host-frame dedup for a level RELOAD (new field `avm1LevelRelo
+  adedThisVisit` in src/session.h:601, set at src/session.cpp beside `levelState.replacementFresh = reloadLevelIn
+  place;`, and `(!levelEntryAlreadyThisHost || avm1LevelReloadedThisVisit)` in the `Session::runFrameScript` ent
+  ry guard at src/session.cpp:1858 with the marker cleared after charging). `make_rc=0` with `0 error:` (debug-t
+  mp/build-reloadentry.txt), `runtime-tests 2189 assertions passed`, and `stop-after-placed-child-demo.swf [nsr]
+  avm1.clip._level3.frameEntries: got 4 expected 6` UNCHANGED with `--runner ruffle` at `0 failures`. WHY (meas
+  ured, debug-tmp/stopchild5.probe with `NSR_TRACE_LEVEL_CREDIT=1 NSR_TRACE_TIMELINE=1`, lines in debug-tmp/duel
+  -audit/stopchild5/nsr-sc5.worker.log): the level's entry guard DOES run and charge on every load visit - the
+  `level=1 forced=1` lines read `entries=0`, then `entries=1`, then `entries=2`, i.e. the initial load and both
+  reloads already charge, so the dedup was never the suppression. The two entries the fixture is still short of
+  (4 against the reference's 6 over six processed host frames) are instead (a) the `sim=5` visit, where `credit=
+  1` was rolled back because `clipPlaying=0.000000 rootPlaying=0.000000` at credit time while the reference's i
+  ncrement sits under the flag read BEFORE that visit's records (`movie_clip.rs:459-466 avm1_playing_at_exec_pa
+  ss.set(self.playing())`), and (b) the multi-frame call at `sim=7` with `executed=2 prev=7`, which credited zer
+  o. Cut A (using `avm1ClipPlayingAtExecPass` for the rollback) plus stamping on the Game-pause branch already
+  measured neutral, so the stamp value itself is stale there: the next rung must stamp the level clip's playin
+  g INSIDE the credit walk immediately before `it->session->advanceFrames(credit)` at src/session_playhead.cpp:
+  989 (that is the reference's pass point for a level advanced by the host, not by the host's frame script) and
+  charge `executedFrames` when the walk's own `credit` is bounded below by the frames the call processed, kee
+  ping the `stopped-clip` re-run branch at src/session_playhead.cpp:971 that must not charge when the stamp is
+  0. Gate: `stop-after-placed-child-demo.swf` green at 6 with `--runner ruffle` at `0 failures`, then on rabbit
+  killer `opcode=0x8a` 5 -> 15, `opcode=0x7 target=_level2` 1 -> 12, `target=_level3` 0 -> 9, `target=_root` 20
+  -> 8 and `first_div` past 48, at `0 error:` and `runtime-tests >=2189`.
+
 NEXT STEP (actionable)
   Gate on the level clip's OWN AVM1 `playing` at its exec-list pass, not on host visit or host credit. Codex (codexloop
   round 3, debug-tmp/levelwalk-report.out.round3.out with file:line citations) confirmed from RuffleTrace: `ActionGotoFrame`
