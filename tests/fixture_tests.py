@@ -99,11 +99,11 @@ def run_engine(kind, fixture, stages):
         worker_json = ROOT / 'debug-tmp/json/worker.json'
         # The probe harness owns this config file, so it can be missing on a clean tree; a
         # missing file must not fail every fixture, only the keys the worker needs.
+        worker_json.parent.mkdir(parents=True, exist_ok=True)
         try:
             config = json.loads(worker_json.read_text())
         except (FileNotFoundError, json.JSONDecodeError):
             config = {}
-        config['swf'] = str(game.relative_to(ROOT))
         config['swf'] = str(game.relative_to(ROOT))
         worker_json.write_text(json.dumps(config))
         argv = [str(REFERENCE_WORKER), str(ROOT), str((ROOT / "debug-tmp/json/worker.json").resolve())]

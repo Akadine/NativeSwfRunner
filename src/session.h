@@ -13,9 +13,12 @@
 #include <array>
 #include <chrono>
 #include <deque>
+#include <functional>
 #include <optional>
 #include <vector>
 namespace nsr {
+namespace avm1_action_helpers { enum class Avm1ActionGroupResult; }
+struct VmInstruction;
 struct InputEvent {
     QString type;
     // Movie-space pointer coordinates are fractional (SWF twips are 1/20 px,
@@ -276,6 +279,312 @@ class Session {
                              int keyCode = -1, AvmObjectPtr target = {});
 
   private:
+    Session *findLoadedAvm1LevelSession(int levelId);
+    Session *findAvm1TargetSession(const AvmObjectPtr &object);
+    AvmObjectPtr currentAvm1Target();
+    QPair<AvmObjectPtr, QString> resolveAvm1PathVariable(const QString &name);
+    QPair<Session *, QString> resolveAvm1RootVariable(const QString &name);
+    void storeAvm1Variable(const QString &name, const AvmValue &value);
+    AvmValue readAvm1Variable(const QString &name);
+    void setAvm1ActionTarget(const AvmValue &target,
+                            const AvmObjectPtr &baseExecutionTarget);
+    AvmValue getAvm1DisplayProperty(const AvmObjectPtr &object, int index);
+    AvmValue getAvm1DisplayTransformProperty(const AvmObjectPtr &object,
+                                            int index);
+    AvmValue getAvm1DisplayDimensionProperty(const AvmObjectPtr &object,
+                                            int index);
+    AvmValue getAvm1DisplayTimelineProperty(const AvmObjectPtr &object,
+                                           int index);
+    AvmValue getAvm1DisplayMetadataProperty(const AvmObjectPtr &object,
+                                           int index);
+    void setAvm1DisplayProperty(const AvmValue &target,
+                                const AvmValue &indexValue,
+                                const AvmValue &value,
+                                const AvmObjectPtr &object,
+                                double propertyIndex);
+    AvmValue getAvm1Member(const AvmObjectPtr &object, const QString &name);
+    void setAvm1Member(const AvmObjectPtr &object, const QString &name,
+                       const AvmValue &value);
+    std::shared_ptr<const Avm1Program> resolveAvm1ActionProgram(
+        const QByteArray &source, uint8_t version);
+    bool navigateAvm1Root(
+        const AvmValue &frameValue, const std::vector<AvmValue> &arguments,
+        bool play);
+    void queueAvm1RootDestinationScript(uint64_t destination);
+    void bindAvm1RootDestinationFrame(
+        uint64_t destination, bool reuseBoundFrames, uint64_t gotoFromTick);
+    std::optional<uint64_t> resolveAvm1RootDestination(
+        const AvmValue &frameValue, const std::vector<AvmValue> &arguments);
+    VmExecutionResult executeAvm1VmInstruction(
+        const VmInstruction &instruction, const ActionRecord &record,
+        const QByteArray &payload, uint8_t opcode, uint32_t currentOffset,
+        const AvmObjectPtr &baseExecutionTarget,
+        const QVector<ActionRecord> &records, qsizetype &index,
+        std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,
+        std::vector<AvmValue> &constantPool);
+    bool executeAvm1VmRuntimeOperation(
+        const VmInstruction &instruction, const QByteArray &payload,
+        uint32_t currentOffset, const AvmObjectPtr &baseExecutionTarget,
+        std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,
+        std::vector<AvmValue> &constantPool,
+        const std::function<AvmValue()> &pop);
+    bool executeAvm1VmVariableOperation(
+        const VmInstruction &instruction, std::vector<AvmValue> &stack,
+        const std::function<AvmValue()> &pop, uint32_t currentOffset);
+    bool executeAvm1VmObjectOperation(
+        const VmInstruction &instruction, std::vector<AvmValue> &stack,
+        const std::function<AvmValue()> &pop, uint32_t currentOffset);
+    bool navigateAvm1Child(const AvmObjectPtr &target,
+                           const AvmValue &frameValue, bool play,
+                           const AvmObjectPtr &baseExecutionTarget);
+    bool navigateAvm1LoadedLevel(
+        Session &loaded, int levelId, const QString &levelName,
+        const QString &targetPath, const AvmObjectPtr &target,
+        const AvmValue &frameValue, bool play);
+    bool enterAvm1LoadedLevelDestination(
+        Session &loaded, int levelId, const QString &levelName,
+        const AvmObjectPtr &target, uint64_t destination, bool play);
+    bool navigateAvm1LoadedLevelAtCurrentFrame(
+        Session &loaded, const AvmObjectPtr &target, bool play);
+    bool avm1LoadedLevelAlreadyEnteredThisHostFrame() const;
+    bool navigateAvm1Sprite(
+        Session *targetSession, const AvmObjectPtr &target,
+        const AvmValue &frameValue, bool play,
+        const AvmObjectPtr &baseExecutionTarget, const QString &targetPath);
+    bool enterAvm1SpriteDestination(
+        Session *targetSession, const Timeline &sprite,
+        const AvmObjectPtr &target, uint16_t characterId,
+        uint64_t destination, bool destinationClamped,
+        bool reuseBoundFrames, uint64_t foldFromFrame,
+        const AvmObjectPtr &baseExecutionTarget, bool play,
+        const QString &targetPath);
+    bool beginAvm1SpriteFrameEntry();
+    uint64_t queueAvm1SpriteDestinationScripts(
+        const AvmObjectPtr &target, uint64_t destination,
+        bool destinationClamped, bool selfNavigationInline,
+        const QVector<QByteArray> &destinationScripts);
+    void bindAvm1SpriteDestinationFrame(
+        const AvmObjectPtr &target, uint16_t characterId,
+        uint64_t destination, bool reuseBoundFrames, uint64_t foldFromFrame,
+        bool timelineAuthoredSeek, uint64_t destinationEntryOrder);
+    void executeAvm1SpriteDestinationScriptsInline(
+        const QVector<QByteArray> &destinationScripts,
+        const AvmObjectPtr &target);
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1HostFallbackGroup(
+        const ActionRecord &record, const QByteArray &payload,
+        const std::function<AvmValue()> &pop,
+        const std::function<bool(const ActionRecord &)> &branch);
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1GetUrlFallback(
+        const ActionRecord &record, const QByteArray &payload);
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1WaitForFrameFallbackGroup(
+        uint8_t opcode, const QByteArray &payload,
+        const QVector<ActionRecord> &records, qsizetype &index);
+    void recordAvm1WaitForFrameObservation(uint16_t expressionIndex,
+                                           uint16_t skippedCount);
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1DefineFunctionFallback(
+        const ActionRecord &record, const QByteArray &payload,
+        std::vector<AvmValue> &stack,
+        const std::vector<AvmValue> &constantPool,
+        const std::function<std::shared_ptr<const Avm1Program>(
+            const QByteArray &, uint8_t)> &resolveProgram,
+        const std::function<void(const QString &, const AvmValue &)> &storeVariable);
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1DefineFunction2Fallback(
+        const ActionRecord &record, const QByteArray &payload,
+        std::vector<AvmValue> &stack,
+        const std::vector<AvmValue> &constantPool,
+        const AvmObjectPtr &executionTarget,
+        const std::function<std::shared_ptr<const Avm1Program>(
+            const QByteArray &, uint8_t)> &resolveProgram,
+        const std::function<void(const QString &, const AvmValue &)> &storeVariable);
+    bool executeAvm1OfflineRequestRuntimeGroup(
+        const VmInstruction &instruction, const QByteArray &payload,
+        const std::function<AvmValue()> &pop);
+    bool executeAvm1WaitForFrameRuntimeGroup(
+        const VmInstruction &instruction, const QByteArray &payload,
+        const std::function<AvmValue()> &pop);
+    bool executeAvm1TimelineRuntimeGroup(
+        const VmInstruction &instruction, uint64_t actionTick,
+        const std::function<AvmObjectPtr()> &currentTarget,
+        const std::function<Session *(const AvmObjectPtr &)> &findTargetSession,
+        const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
+        const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation);
+    bool executeAvm1StopRuntimeOperation(
+        const std::function<AvmObjectPtr()> &currentTarget,
+        const std::function<Session *(const AvmObjectPtr &)> &findTargetSession);
+    bool executeAvm1PlayRuntimeOperation(
+        const std::function<AvmObjectPtr()> &currentTarget,
+        const std::function<Session *(const AvmObjectPtr &)> &findTargetSession);
+    bool executeAvm1FrameStepRuntimeOperation(
+        uint8_t sourceOpcode, uint64_t actionTick,
+        const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
+        const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation);
+    bool stopAvm1LoadedLevelForAction();
+    bool executeAvm1NavigationRuntimeGroup(
+        const VmInstruction &instruction, const QByteArray &payload,
+        const std::function<AvmValue()> &pop,
+        const std::function<void(const AvmValue &)> &setTarget,
+        const std::function<AvmObjectPtr()> &currentTarget,
+        const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
+        const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation);
+    bool executeAvm1GotoLabelRuntimeOperation(
+        const VmInstruction &instruction,
+        const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
+        const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation);
+    bool executeAvm1SetTargetRuntimeOperation(
+        const VmInstruction &instruction,
+        const std::function<void(const AvmValue &)> &setTarget);
+    bool executeAvm1GotoFrameRuntimeOperation(
+        const VmInstruction &instruction,
+        const std::function<AvmObjectPtr()> &currentTarget,
+        const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
+        const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation);
+    bool executeAvm1GotoFrame2RuntimeOperation(
+        const VmInstruction &instruction, const QByteArray &payload,
+        const std::function<AvmValue()> &pop,
+        const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
+        const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation);
+    bool executeAvm1DisplayPropertyRuntimeGroup(
+        const VmInstruction &instruction, std::vector<AvmValue> &stack,
+        const std::function<AvmValue()> &pop, uint32_t currentOffset,
+        const std::function<AvmObjectPtr(const AvmValue &, const AvmObjectPtr &)> &resolveTarget,
+        const std::function<AvmValue(const AvmObjectPtr &, int)> &getProperty);
+    bool executeAvm1VariableRuntimeGroup(
+        const VmInstruction &instruction, std::vector<AvmValue> &stack,
+        const std::function<AvmValue()> &pop, uint32_t currentOffset,
+        const std::function<AvmValue(const QString &)> &readVariable,
+        const std::function<void(const QString &, const AvmValue &)> &storeVariable,
+        const std::function<bool(const QString &)> &traceCollisionVariable,
+        const std::function<bool(const QString &)> &traceLevelVariable,
+        const std::function<bool(const QString &)> &traceVarMatch);
+    bool executeAvm1VariableDefinitionRuntimeGroup(
+        const VmInstruction &instruction, const std::function<AvmValue()> &pop,
+        const std::function<void(const QString &, const AvmValue &)> &storeVariable);
+    bool executeAvm1EnumerationRuntimeGroup(
+        const VmInstruction &instruction, std::vector<AvmValue> &stack,
+        const std::function<AvmValue()> &pop,
+        const std::function<AvmValue(const QString &)> &readVariable);
+    void pushAvm1Enumeration(std::vector<AvmValue> &stack,
+                             const AvmValue &value) const;
+    AvmValue executeAvm1FunctionBody(
+        const std::shared_ptr<const Avm1Program> &program,
+        const std::vector<AvmValue> &constantPool,
+        const AvmObjectPtr &target, std::vector<AvmValue> *registers,
+        const AvmObjectPtr &constructedThis,
+        const std::function<void()> &bindParameters);
+    void registerAvm1Function(
+        const QString &name, const AvmCallablePtr &callable,
+        std::vector<AvmValue> &stack,
+        const std::function<void(const QString &, const AvmValue &)> &storeVariable);
+    AvmCallablePtr createAvm1DefinedFunction(
+        const QString &name, const std::vector<AvmValue> &constantPool,
+        QStringList parameters,
+        std::shared_ptr<const Avm1Program> bodyProgram);
+    AvmCallablePtr createAvm1DefinedFunction2(
+        const QString &name, const std::vector<AvmValue> &constantPool,
+        const AvmObjectPtr &target, uint8_t registerCount, uint16_t flags,
+        std::vector<QPair<uint8_t, QString>> parameters,
+        std::shared_ptr<const Avm1Program> bodyProgram);
+    bool executeAvm1MemberRuntimeGroup(
+        const VmInstruction &instruction, std::vector<AvmValue> &stack,
+        const std::function<AvmValue()> &pop, uint32_t currentOffset,
+        const std::function<AvmValue(const AvmObjectPtr &, const QString &)> &getMember,
+        const std::function<void(const AvmObjectPtr &, const QString &, const AvmValue &)> &setMember);
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1ActionCallFallbackGroup(
+        uint8_t opcode, const QByteArray &payload,
+        std::vector<AvmValue> &constantPool, unsigned callDepth, bool traceAvm1,
+        const std::function<AvmValue()> &pop,
+        const std::function<AvmObjectPtr(const QString &, const AvmObjectPtr &)> &resolveTarget,
+        const std::function<Session *(const AvmObjectPtr &)> &findTargetSession);
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1ActionCallFrameScripts(
+        Session &callSession, const AvmObjectPtr &callTarget,
+        const QVector<QByteArray> &scripts,
+        std::vector<AvmValue> &constantPool, unsigned callDepth);
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1ActionCallFrame(
+        const AvmValue &argument, const QString &frameText,
+        const AvmObjectPtr &callTarget,
+        std::vector<AvmValue> &constantPool, unsigned callDepth,
+        bool traceAvm1,
+        const std::function<Session *(const AvmObjectPtr &)> &findTargetSession);
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1MethodCallFallbackGroup(
+        uint8_t opcode, std::vector<AvmValue> &stack,
+        const std::function<AvmValue()> &pop, bool traceAvm1,
+        const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
+        const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation);
+    std::optional<avm1_action_helpers::Avm1ActionGroupResult>
+    executeAvm1BuiltinMethodCall(
+        const QString &method, const AvmValue &receiver,
+        const std::vector<AvmValue> &arguments,
+        std::vector<AvmValue> &stack);
+    std::optional<avm1_action_helpers::Avm1ActionGroupResult>
+    executeAvm1KeyIsDownMethodCall(
+        const QString &method, const AvmValue &receiver,
+        const std::vector<AvmValue> &arguments,
+        std::vector<AvmValue> &stack);
+    std::optional<avm1_action_helpers::Avm1ActionGroupResult>
+    executeAvm1MathMethodCall(
+        const QString &method, const AvmValue &receiver,
+        const std::vector<AvmValue> &arguments,
+        std::vector<AvmValue> &stack);
+    avm1_action_helpers::Avm1ActionGroupResult
+    executeAvm1NonBuiltinMethodCall(
+        const QString &method, const AvmValue &receiver,
+        const std::vector<AvmValue> &arguments,
+        std::vector<AvmValue> &stack,
+        const std::function<bool(const AvmValue &,
+                                 const std::vector<AvmValue> &, bool)> &rootNavigation,
+        const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation);
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1FunctionCallFallbackGroup(
+        uint8_t opcode, std::vector<AvmValue> &stack,
+        const std::function<AvmValue()> &pop, bool traceAvm1,
+        const std::function<AvmValue(const QString &)> &readVariable);
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1CallFunctionFallback(
+        std::vector<AvmValue> &stack,
+        const std::function<AvmValue()> &pop, bool traceAvm1,
+        const std::function<AvmValue(const QString &)> &readVariable);
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1NewObjectFallback(
+        std::vector<AvmValue> &stack,
+        const std::function<AvmValue()> &pop,
+        const std::function<AvmValue(const QString &)> &readVariable);
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1FunctionDefinitionFallbackGroup(
+        const ActionRecord &record, const QByteArray &payload,
+        std::vector<AvmValue> &stack, const std::vector<AvmValue> &constantPool,
+        const AvmObjectPtr &executionTarget,
+        const std::function<std::shared_ptr<const Avm1Program>(const QByteArray &, uint8_t)> &resolveProgram,
+        const std::function<void(const QString &, const AvmValue &)> &storeVariable);
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1WithFallbackGroup(
+        const ActionRecord &record, const QByteArray &payload,
+        std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,
+        std::vector<AvmValue> &constantPool, const AvmObjectPtr &executionTarget,
+        const std::function<AvmValue()> &pop,
+        const std::function<std::shared_ptr<const Avm1Program>(const QByteArray &, uint8_t)> &resolveProgram);
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1DisplayListFallbackGroup(
+        uint8_t opcode, const QByteArray &payload, std::vector<AvmValue> &stack,
+        const std::function<AvmValue()> &pop,
+        const std::function<AvmObjectPtr(const AvmValue &, const AvmObjectPtr &)> &resolveTarget);
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1CloneSpriteFallback(
+        const QByteArray &payload, std::vector<AvmValue> &stack,
+        const std::function<AvmValue()> &pop,
+        const std::function<AvmObjectPtr(const AvmValue &,
+                                         const AvmObjectPtr &)> &resolveTarget);
+    AvmObjectPtr createAvm1DynamicClone(
+        const AvmObjectPtr &source, const AvmObjectPtr &parent,
+        uint16_t character, const QString &instanceName, int32_t cloneDepth);
+    void insertAvm1DynamicCloneAtDepth(
+        const AvmObjectPtr &parent, const AvmObjectPtr &clone,
+        const QString &instanceName, int32_t cloneDepth);
+    void queueAvm1DynamicCloneInitialFrameScript(
+        const AvmObjectPtr &clone, uint16_t character);
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1RemoveSpriteFallback(
+        const QByteArray &payload, std::vector<AvmValue> &stack,
+        const std::function<AvmValue()> &pop,
+        const std::function<AvmObjectPtr(const AvmValue &,
+                                         const AvmObjectPtr &)> &resolveTarget);
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1TimelineControlFallbackGroup(
+        uint8_t opcode, uint64_t actionTick, bool currentActionIsRoot,
+        const std::function<AvmObjectPtr()> &currentTarget,
+        const std::function<Session *(const AvmObjectPtr &)> &findTargetSession,
+        const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
+        const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation);
     // Set on a session created by a local level load: its reported playhead counts the
     // player frames it ran (0 before its first frame) and its placement list lags that frame by
     // one, because the loading frame's clip execution list snapshot had not reached the clip.
@@ -420,6 +729,9 @@ class Session {
         AvmObjectPtr placementOwner;
         bool hasPlacementBirth = false;
     };
+    static void reorderAvm1GotoBindEntries(
+        QVector<DeferredFrameScript> &queue, uint64_t destinationEntryOrder,
+        uint64_t destinationFrame, const AvmObjectPtr &target);
     bool avm1DrainingDeferredFrameScripts = false;
     /** Holds the frame-script queue until this refresh binds its newly placed children. */
     bool avm1DeferFrameScriptDrain = false;

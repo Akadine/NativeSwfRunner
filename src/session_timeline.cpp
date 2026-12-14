@@ -1901,11 +1901,6 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
     // `_root` answers 789.1 px of content against a 400 px RECT; two 40 px boxes at
     // x=0 and x=100 union to 140 px; an all-empty display answers 0).
     if (rootObject == avm1Root) {
-        qint64 minX = 0;
-        qint64 minY = 0;
-        qint64 maxX = 0;
-        qint64 maxY = 0;
-        bool stageSet = false;
         // The reference's node.bounds(BoundsMode::Script) recurses through the
         // display list, composing each child's 16.16 matrix into the chain
         // (`*matrix * child.base().matrix()`) and mapping each node's SELF

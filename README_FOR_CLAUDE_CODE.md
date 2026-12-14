@@ -18,7 +18,7 @@ Nothing in the container needs the host runtime mount, so the Podman sticky-bit 
 ```bash
 distrobox enter strata-box -- sudo apt-get update
 distrobox enter strata-box -- sudo apt-get install -y --fix-missing \
-  git cmake ninja-build g++ pkg-config python3 \
+  cmake ninja-build g++ pkg-config \
   zlib1g-dev liblzma-dev qt6-base-dev qt6-multimedia-dev qt6-declarative-dev
 distrobox enter strata-box -- sudo apt-get install -y llvm-22-dev
 ```
@@ -35,7 +35,7 @@ Notes that cost a session to learn:
   linked `libLLVM.so.22.1`, so `llvm-22-dev` is the matching choice in the container: headers at
   `/usr/include/llvm-22`, CMake config at `/usr/lib/llvm-22/cmake`. Older `llvm-*-dev` versions also
   exist; 22 matches the host best.
-- SwfWalker, CodexMiniHarness, and other PythonTools in debug-tmp have already been made, check those folders before handrolling a new tool. 
+- SwfWalker and other PythonTools in debug-tmp have already been made; check those folders before handrolling a new tool.
 
 ## 3. Build and test in the container
 
@@ -46,7 +46,7 @@ the CMake executable available there. The command block below can be run from th
 
 ```bash
 distrobox enter strata-box -- bash -lc '
-  cd /var/home/Spidey1980/GithubProjects/NativeSwfRunner &&
+  cd /var/home/Spidey1980/GithubProjects/NativeSwfRunner-refactor &&
   mkdir -p debug-tmp/cmake-stubs/lib &&
   ln -sfn /usr/lib/x86_64-linux-gnu/libLLVM.so.22.1 debug-tmp/cmake-stubs/lib/libLLVM.so &&
   cmake -S . -B build-container -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Debug \
@@ -60,6 +60,28 @@ distrobox enter strata-box -- bash -lc '
 The directory and symlink commands prepare the LLVM linker alias required by this Ubuntu package
 layout after installing `llvm-22-dev`. The remaining commands configure and build the runner and C++
 runtime tests, then run `runtime-tests`. The executable is `build-container/native-swf-runner`.
+
+Fixture generation and assertion emission run directly from the host:
+
+```bash
+python3 tests/make_fixtures.py
+python3 tests/emit_assertions.py
+```
+
+For the behavior-preserving AVM1 refactor loop, run only the NSR fixture sweep inside `strata-box`:
+
+```bash
+distrobox enter strata-box -- bash -lc '
+  cd /var/home/Spidey1980/GithubProjects/NativeSwfRunner-refactor &&
+  python3 tests/fixture_tests.py --runner nsr
+'
+```
+
+The fixture assertions are pinned to the reference. Ruffle comparison and assertion emission are not
+needed for refactor loops that do not change fixture definitions.
+
+`fixture_tests.py` creates the ignored `debug-tmp/json/worker.json` in this checkout when the
+reference worker needs it; no manual copy from another worktree is required.
 
 Do not configure `build-container/` as Release. After a significant fix is kept in Debug, update
 the separate Release build with `cmake --build build --target native-swf-runner runtime-tests -j6`.
@@ -275,42 +297,3 @@ filters are trace aids, not behavior, and are worth pruning later.
 ## 12. Python Tools
 
 Scan the entire repo for existing python tools. Prefer to use/extend an existing tool before handrolling a new one.
-
-## 13. External Agent: verified invocation (codex-cli 0.172.0, verified 2026-12-02)
-
-The working command form, run from the repository whose sources the agent should read so that relative paths resolve:
-
-```bash
-cd <repo-being-researched>
-# the request lives in an ignored file so shell quoting cannot break it
-codex --no-daemon exec --skip-git-repo-check \
-  --sandbox workspace-write \
-  "$(cat debug-tmp/codex-prompt-<topic>.txt)" \
-  > debug-tmp/<topic>.out 2> debug-tmp/<topic>.err
-```
-
---OR--
-
-```bash
-debug-tmp/PythonTools/CodexMiniHarness/codexloop.py --prompt prompt_file.txt --sentinel "STRING TO EMIT WHEN TASK COMPLETE" --verify "file_to_verify_completion.py --OR-- python3 command to verify completion (either must exit 0 for completion)" --rounds 3 --out debug-tmp/<folder-to-output-to> > debug-tmp/file_name.out 2> debug-tmp/codex-loop.err & echo started $!
-```
-read debug-tmp/PythonTools/CodexMiniHarness/codexloop.md for more info. The loop takes three markers:
-the completion --sentinel (its own whole line, and --verify must exit 0 too), --blocked (default
-BLOCKED:, stops the loop with exit 2), and --more-work (default NEEDS MORE WORK, the middle state:
-real progress but the goal clause not met yet, which keeps the loop running and grants one extra
-round per request up to --extra-rounds beyond --rounds). Put the marker contract you want into the prompt itself, and pass the same phrases to the loop.
-One codex run is cut off after `--codex-timeout` seconds (default 900) and recorded as exit 124 with an empty report, which counts against the round budget; raise it for rounds that rebuild the reference worker.
-For an engine rung (fixture first, then the engine, then the full sweep) budget more rounds up front: --rounds 4 --extra-rounds 5 is enough for the fixture-plus-engine rungs recorded so far, while --rounds 1-2 only ever reaches the fixture step and stops at NEEDS MORE WORK.
-
-Verified behavior of that command:
-
-- `stdout` carries ONLY the final message; `stderr` carries the read/reasoning transcript and the
-  `tokens used` count. Redirect both to files under `debug-tmp/`, never to the system temp folder,
-- Codex is really fast. If the request is unusually large you may want background the process so it does not take the single agent thread.
-- Codex should be ALWAYS doing something in the background for you; if Codex is not running you are not micromanaging resources effectively.
-- Put the request in a file and pass it as the single argument `"$(cat <file>)"`. Composing the request inline with `printf` and parentheses fails in bash (`syntax error near unexpected token '('`, exit 127) and silently launches nothing.
-- One request does a whole-file job.
-- Make sure to give it NON-COMPETING work.
-- `codexloop.py` takes a steering note from `debug-tmp/PythonTools/CodexMiniHarness/codex-steer.txt`, which must contain exactly `NONE` while the loop is left alone. If the file holds anything else, the loop folds it into the NEXT round's request verbatim and resets the file to `NONE`, so it applies once. Write your answer to a question the running loop asked (its last report line) into that file between rounds; the running round does not see it, and a loop started after the edit picks it up from its first round onward.
-- Use codexloop.py to coax it to complete the full tasklist and not just the first part of the list. A 20 part list with out the loop produced only the 6 easiest items on the list, the next request dropped the 14 remaining to 7. A following request using codexloop.py ran 7 loops autonomously and produced the remaining 7 large items complete and in working order.
-- DO NOT use nohup (detached), it blocks you from seeing when codex finishes. Give it a very large respectable timeout, like 18 or 20 minutes.

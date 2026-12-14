@@ -398,7 +398,7 @@ QVector<ActionRecord> Movie::decodeActionRecords(const QByteArray &bytes, uint8_
         }
         ActionRecord record{opcode, bytes.mid(pos, totalLength), offset, effectiveVersion,
                             definition.disposition, definition.defined,
-                            definition.available, bool(schema)};
+                            definition.available, bool(schema), true, {}, {}};
         record.vmInstruction = lowerAvm1Action(opcode, effectiveVersion, offset);
         if (opcode == 0x87 && record.payload.size() == 1)
             record.vmInstruction.immediate = uint8_t(record.payload[0]);

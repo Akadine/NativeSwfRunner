@@ -1383,7 +1383,7 @@ bool Session::loadAvm1Level(int level, const QString &url) {
         std::to_string(levelState.soundIds.size()) + " streams=" +
         std::to_string(levelState.streamIds.size()) +
         " playable=" + std::to_string(levelState.session->playable ? 1 : 0));
-    auto inserted = avm1LoadedLevels.insert(level, std::move(levelState));
+    avm1LoadedLevels.insert(level, std::move(levelState));
     if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
         Logger::global().scoped("avm1.queue").debug(
             "push order=" + std::to_string(avm1DeferredFrameScriptOrder + 1) +
