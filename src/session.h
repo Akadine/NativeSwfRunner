@@ -414,6 +414,10 @@ class Session {
     bool executeAvm1PlayRuntimeOperation(
         const std::function<AvmObjectPtr()> &currentTarget,
         const std::function<Session *(const AvmObjectPtr &)> &findTargetSession);
+    bool executeAvm1FrameStepRuntimeOperation(
+        uint8_t sourceOpcode, uint64_t actionTick,
+        const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
+        const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation);
     bool stopAvm1LoadedLevelForAction();
     bool executeAvm1NavigationRuntimeGroup(
         const VmInstruction &instruction, const QByteArray &payload,

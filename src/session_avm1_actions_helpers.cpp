@@ -2658,7 +2658,27 @@ bool Session::executeAvm1TimelineRuntimeGroup(
     if (instruction.opcode != VmOpcode::TimelineOperation)
         return false;
     switch (instruction.sourceOpcode) {
-    case 0x04: {
+    case 0x04:
+    case 0x05:
+        return executeAvm1FrameStepRuntimeOperation(
+            instruction.sourceOpcode, actionTick, rootNavigation,
+            childNavigation);
+    case 0x06:
+        return executeAvm1PlayRuntimeOperation(
+            currentTarget, findTargetSession);
+    case 0x07:
+        return executeAvm1StopRuntimeOperation(currentTarget,
+                                               findTargetSession);
+    default:
+        return false;
+    }
+}
+
+bool Session::executeAvm1FrameStepRuntimeOperation(
+    uint8_t sourceOpcode, uint64_t actionTick,
+    const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
+    const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation) {
+    if (sourceOpcode == 0x04) {
         if (avm1CurrentActionIsRoot) {
             const auto total = movie ? movie->timeline.frames.size() : 0;
             if (actionTick + 1 < total)
@@ -2674,7 +2694,7 @@ bool Session::executeAvm1TimelineRuntimeGroup(
         }
         return true;
     }
-    case 0x05:
+    if (sourceOpcode == 0x05) {
         if (avm1CurrentActionIsRoot) {
             if (actionTick > 0)
                 rootNavigation(double(actionTick), {}, false);
@@ -2685,15 +2705,8 @@ bool Session::executeAvm1TimelineRuntimeGroup(
                 childNavigation(avm1ExecutionTarget, current - 1., false);
         }
         return true;
-    case 0x06:
-        return executeAvm1PlayRuntimeOperation(
-            currentTarget, findTargetSession);
-    case 0x07:
-        return executeAvm1StopRuntimeOperation(currentTarget,
-                                               findTargetSession);
-    default:
-        return false;
     }
+    return false;
 }
 
 bool Session::executeAvm1StopRuntimeOperation(
