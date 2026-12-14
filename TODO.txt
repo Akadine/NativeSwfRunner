@@ -17,6 +17,24 @@ RULED OUT (harmful, reverted): running the level's current-frame block per visit
   movie_clip.rs:453-470), so a post-frame walk emits the block on the wrong side of the nav pair. The tag run
   must be bound as an exec-list member of the stage's visit loop, not appended after it.
 
+FIXTURE GATE for the per-visit level tag run (measured, no engine change): over four host ticks of
+  tests/fixtures/host-extra-stop-after-nav-demo.swf the REFERENCE ran the level's `0x8a` WaitForFrame and its
+  offset=32 `0x1d` SetVariable FOUR times each while NSR ran each ONE time, so the level's frame-1 block is not
+  re-run per visit (`probe_runner.py --file debug-tmp/preload-op.probe --runner both --game tests/fixtures/
+  host-extra-stop-after-nav-demo.swf --dir debug-tmp/duel-audit/preloop5 --tag p5` -> debug-tmp/duel-preload-
+  p5.txt: nsr wait=1 set=1, ruffle wait=4 set=4; the same cut re-measured with the per-visit run added gave
+  nsr wait=2 set=2, debug-tmp/duel-preload-p6.txt). Rejected observables: a `pre = pre + 1` counter written in
+  rabbitkiller's spelling (Push name, Push value, operandless 0x1d) published NO key on either engine - the
+  reference worker exposes only clip properties, not level-root variables (debug-tmp/duel-audit/preloop4/*-
+  state.*.json, `avm1.clip._level3.pre` absent on both) - so the run COUNT is measured from the opcode stream,
+  not a state key. RULED OUT (harmful, second attempt, reverted): adding `runFrameScript(tick, false)` to the
+  credit-walk branch moves the fixture count the right way (1 -> 2 toward 4) but pulls the duel BACKWARD,
+  `first_div` 48 -> 23 (debug-tmp/duel-rk-pervisit.txt, debug-tmp/duel-audit/rabbitkiller/*-pervisit-t1.no
+  rmalized.log: NSR emits its `_level3` preamble at 23-26 where the reference has that visit's host nav pair
+  `0x81 0x06 target=_level3` at 23-24), so the tag run must be emitted at the LEVEL CLIP'S exec-list slot
+  BEFORE the stage's DoAction records, i.e. as an ordered member of the stage's visit loop, not in the post-
+  frame walk. Reverted with `git checkout -- src/session_playhead.cpp` (debug-tmp/build-revert3.txt, 0 ` error:
+  
 NEXT STEP (actionable)
   Gate on the level clip's OWN AVM1 `playing` at its exec-list pass, not on host visit or host credit. Codex (codexloop
   round 3, debug-tmp/levelwalk-report.out.round3.out with file:line citations) confirmed from RuffleTrace: `ActionGotoFrame`

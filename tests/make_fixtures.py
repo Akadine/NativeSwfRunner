@@ -5152,6 +5152,18 @@ nav_continues_sprite = tag(39, u16(91) + u16(3) +
 # hile NSR has no AVM1 `case 0x8a` (src/session_avm1_actions.cpp:2917 handles 0x8b only) so execution
 # stops at the level's first action and the credit loop walks the level to frame 2 - the fixture's l
 # evel previously had no frame-1 block at all, so it could not express the shape.
+# rabbitkiller's level frame-1 block OPENS with this WaitForFrame preamble (0x8a + Push + Play, seen as
+# `>> 48 ruf: offset=0 opcode=0x8a target=_level3` in debug-tmp/duel-rk-revert.txt), and its frame stays
+# pinned by the host's re-navigation, so the reference re-runs the WHOLE block on every processed player
+# frame (../RuffleTrace core/src/avm1/runtime.rs:510-527 iterating clip_exec_list, with core/src/display_
+# object/movie_clip.rs:453-470 running the tags under the clip's own playing flag). Measured over four host
+# ticks of tests/fixtures/host-extra-stop-after-nav-demo.swf: the reference ran the level's 0x8a and its
+# offset=32 0x1d FOUR times each while NSR ran each ONE time (debug-tmp/duel-preload-p5.txt and the
+# offset=32 opcode=0x1d target=_level3 counts in debug-tmp/duel-audit/preloop5/{nsr,ruffle}-p5.worker.log),
+# and on rabbitkiller NSR emitted that preamble 5 times against the reference's 15 with target=_level3
+# lines 295 against 6825 (debug-tmp/duel-rk-revert.txt). The block's own records never advance its clock,
+# so re-running it must not charge a player-frame entry (movie_clip.rs:491 charges only on the exec-list
+# pass, and a goto-driven re-run goes through run_goto outside that increment).
 nav_level_preload = bytes([
     0x8a, 0x03, 0x00, 0x02, 0x00, 0x03, 0x96, 0x11, 0x00, 0x00,
     0x5f, 0x6c, 0x65, 0x76, 0x65, 0x6c, 0x30, 0x2f, 0x3a, 0x6c,
