@@ -3653,7 +3653,20 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   NSR answers `loadedFrames = movie->timeline.frames.size()` while the reference compares a progressively loaded count
   (`../RuffleTrace core/src/avm1/activation.rs:2381-2399`), which is why the new `tests/fixtures/wait-frame-operand-
   shape.swf` still answers `avm1.clip._root.currentFrame` 2 and `frameEntries` 7 against the reference's 1 and 6
-  (debug-tmp/duel-waitoperand2.txt).  NEXT RUNG (the BIND is missing, not the unplace): the parked frame's own placements never get bound, so read the level's parsed `Time
+  (debug-tmp/duel-waitoperand2.txt).  MEASURED STATE DIGEST (debug-tmp/rk-parked-divergence.md, from debug-tmp/duel-rk-tp2.txt at the parked step, `avm1.clip.
+  _level10.currentFrame` 23 against 11, `_level10.frameEntries` 159 against 11, `_level2.frameEntries` 3 against 11 and
+  `_level3.frameEntries` 3 against 11, `_level2.width` 53.2 with `height` 84.4 and `childCount` 8 against the reference's
+  0,0,0 while `_level3.width` 888.55 with `height` 660.6 and `childCount` 10 against its 0,0,0): the loaded LEVEL clips
+  disagree in BOTH directions - NSR over-credits `_level10` and leaves `_level2`/`_level3` at 3 entries with a NONZERO
+  box, while the reference has 11 entries and a ZERO box for the same two levels. Only-in-reference subtrees are the
+  menu's `_root.Hilfe#54.tafel#1` (25 keys) and `_root.instance9#115.@1` (17); only-in-NSR subtrees are the re-placed
+  instance names `_root.schild#2.Schädel#13` (54 keys) and `_root.schild#2.instance2#3` (36), so NSR's instance-key
+  numbering (`__timelineInstanceKey`) drifts once a child is removed and re-placed, and on the shared path `Hilfe#54.
+  tafel#1` the reference publishes 25 properties against NSR's 6 (the reference has no `childCount` for a leaf `@14`
+  while NSR does). Next rungs split there: (i) the level entry credit and the level BOX (a stopped level keeps a ZERO
+  box in the reference while NSR reports the placed size), and (ii) the instance-key numbering for a removed-then-
+  replaced child, each pinned by its own generated fixture (prefer extending `level-nav-continues.swf` for (i)).
+  NEXT RUNG (the BIND is missing, not the unplace): the parked frame's own placements never get bound, so read the level's parsed `Time
   line` placement count for frameIndex 4 (src/session_timeline.cpp) and extend the digest with `bound=` (level-root children whose `__tim
   elineInstanceKey` is in that frame's placement map). Non-zero count with `bound=0` means the bind walk is skipped for a paused session, 
   so the fix is in refreshBoundTimeline's parentVisible/refreshChildren gating; a zero count means the loader dropped the parked frame's
