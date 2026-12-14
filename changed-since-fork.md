@@ -123,3 +123,28 @@ python3 debug-tmp/PythonTools/probe_runner.py --file debug-tmp/rkshotdiag-place.
 ```
 
 Red set file for this side: `debug-tmp/reds-baseline2.txt` (13 lines, equal to `debug-tmp/reds-foldkeeprevert.txt`).
+
+## Merged the refactor fork into main (the PR the web fork would have carried)
+
+Pushing to GitHub is unavailable here (no `gh`, no credentials: `git ls-remote origin` answers
+`Invalid username or token`), so the same merge was done locally against the fork checkout:
+`git remote add fork /var/home/Spidey1980/GithubProjects/NativeSwfRunner-refactor`, `git fetch fork`,
+then `git merge -X ours -m "Merge the AVM1 action-dispatch refactor from the fork (188 commits since 74f9aa8)"
+`fork/refactor/avm1-action-dispatch` -> merge commit `7aaca60`. `-X ours` was needed only for files main owns:
+`TODO.txt` keeps main's records (the fork's own TODO is complete and is ignored on this side per the fork's
+instructions). The merge-base is exactly the fork point `74f9aa8`, so the fork's 188 commits landed whole:
+`src/session_avm1_actions.cpp` 2,499 -> 549 lines with the new `src/session_avm1_actions_helpers.cpp` (4,060
+lines) and `src/session_avm1_actions_helpers.h` (124 lines), plus the fork's `src/session.h` (+312),
+`src/avm2.cpp`, `src/movie_avm1_lower.cpp`, `src/session.cpp`, `src/session_timeline.cpp`, `CMakeLists.txt`,
+`tests/emit_assertions.py`, `tests/fixture_tests.py`, `AGENTS.md` and `README_FOR_CLAUDE_CODE.md`. After the merge
+only the two main-side files differ from the fork branch (`git diff --name-only fork/refactor/avm1-action-dispatch
+HEAD -- src tests lib CMakeLists.txt` -> `src/session_playhead.cpp`, `tests/make_fixtures.py`), which is the
+re-implementation this document describes: the placement digest (2 `NSR_TRACE_LEVEL_PLACEMENT` hits) and the
+park-place fixture pair (4 `park-place-level` hits) are back in the tree unchanged, so nothing from this side
+had to be re-typed.
+
+Verified after the merge (container, `debug-tmp/build-merge.txt`, `debug-tmp/sweep-merge.txt`, `debug-tmp/reds-merge.txt`,
+`debug-tmp/duel-rk-merged.txt`): build 0 ` error:`, `runtime-tests 2181 assertions passed`, sweep `40 fixtures x 2
+engines, 13 failures` with the red set byte-equal to `debug-tmp/reds-baseline2.txt`, duel `first_div=48` and
+`framecmp g1 changed=44266 (10.3%)` with NSR still `l2c=0 l2w=0 l2h=0` against the reference's `15 / 535.25 / 139.4` -
+the refactor preserved behavior, and the rabbitkiller level bind gap is unchanged.
