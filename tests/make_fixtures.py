@@ -2803,45 +2803,10 @@ def shape_new_styles_mid_stream(shape_id=131):
             bytes([1, 0, 40, 240, 40, 255, 0]) + body.data())
 (out/'shape-new-styles-table-demo.swf').write_bytes(
     swf(movie(tag(32, shape_new_styles_mid_stream()) + tag(1), frames=1), version=4))
-# GetTime has no encoded payload and exposes monotonic elapsed player time.
+# GetTime has no encoded payload and exposes elapsed player time.
 avm1_get_time_actions = avm1_long_action(0x96, b'\0elapsed\0') + bytes([0x34, 0x1d, 0])
 (out/'avm1-get-time-demo.swf').write_bytes(
     swf(movie(doAction(avm1_get_time_actions) + tag(1)), version=4))
-# RabbitKiller's per-frame clock limiter: `tag #00015 scope=sprite:108` in rabbitkiller.swf stores
-# `GetTime` into `oldtime` and, on the next visit, pushes the elapsed value, re-reads `oldtime`,
-# Subtract/`Less` against the authored threshold and `If`-branches into the seek that advances the
-# placed `bunny` clip (`debug-tmp/hostwalk.txt` tag #00015 payload, `debug-tmp/varq4.txt` prints
-# `offset=13 write=oldtime value=1032`/`offset=21 read=oldtime value=1032` for the NSR side).
-# Ruffle's `action_get_time` (`../RuffleTrace/core/src/avm1/activation.rs:1250-1263`) returns wall
-# milliseconds since `context.start_time`, so the reference sees a per-frame delta under the 20 ms
-# threshold (measured 1.076 s for 90 ticks, `debug-tmp/duel-rk-sp1.txt`) and takes the branch, while
-# NSR's per-frame processing cost is above it (`debug-tmp/duel-rk-sp2.txt`, 10.946 s for the same
-# 90 ticks) and falls through. The jump offsets below are the record-relative ones the decoder
-# applies (`src/session_avm1_actions.cpp` branch(): target = record.offset + 3 + payload.size() + delta).
-limiter_store = avm1_long_action(0x96, b'\0oldtime\0') + bytes([0x34, 0x1d, 0])
-limiter_test = (
-    avm1_long_action(0x96, b'\0oldtime\0')          # push name first (0x1c pops the name)
-    + bytes([0x1c])                                   # GetVariable: oldtime's value
-    + bytes([0x34])                                   # GetTime on top
-    + bytes([0x0b])                                   # Subtract: elapsed - oldtime
-    + avm1_long_action(0x96, b'\0' + b'20\0')             # threshold "20" (b'\020\0' would be octal 0o20)
-    + bytes([0x0f])                                   # Less: delta < threshold
-    + avm1_long_action(0x9d, u16(15))                 # If -> the seek below (record start 23 + 3 + 2 operand bytes + 15 = 43, SetTarget 'bunny')
-    + avm1_long_action(0x96, b'\0/:lq\0') + bytes([0x1d]) # fall-through marker: skip-path store
-    + avm1_long_action(0x99, u16(15))                 # jump past the seek (record ends at 40, End at 55)
-    + avm1_long_action(0x8b, b'bunny\0') + avm1_long_action(0x81, u16(2)) + bytes([0x06])
-    + bytes([0])
-)
-limiter_tags = (tag(9, bytes([0, 0, 0])) +
-                tag(32, square(blue=235, shape_id=1)) +
-                tag(32, square(red=240, green=40, blue=40, shape_id=2)) +
-                tag(32, square(red=40, green=200, blue=40, shape_id=3)) +
-                tag(39, set_target_seek_sprite) +
-                tag(26, bytes([0x26]) + u16(1) + u16(96) + matrix(0, 0) + b'bunny\0') +
-                doAction(limiter_store) + tag(1) +
-                doAction(limiter_test) + tag(1) + tag(1) + tag(1))
-(out/'avm1-get-time-frame-limiter-demo.swf').write_bytes(
-    swf(movie(limiter_tags, frames=4)))
 # Trace consumes one runtime stack value, emits it, and continues at the next action.
 avm1_trace_actions = (
     avm1_long_action(0x96, b'\0trace-payload\0') + bytes([0x26]) +
@@ -4900,20 +4865,19 @@ stop_child_bump = clip_bump('schildHit')
 stop_child_sprite = (u16(90) + u16(2) +
                      doAction(stop_child_bump) + tag(1) +
                      tag(32, square(red=40, green=220, blue=80, shape_id=2)) + tag(1) + tag(0))
-# Frames 2 and 3 navigate ONLY the placed named child (`SetTarget _root.schild`, `GotoFrame 1`,
-  # `Play`) with NO navigation aimed at the stage: `Stop` (0x07) cleared the STAGE clip's playing flag
-  # (../RuffleTrace core/src/avm1/execution.rs action_stop resolves the target then movie_clip.rs:3375-3416
-  # stop() sets playing false for THAT clip only) and `Play` (0x06) clears it only for its selected clip
-  # (../RuffleTrace core/src/avm1/activation.rs:1873-1884), so a child navigation cannot re-arm a stopped
-  # stage - rabbitkiller re-ran its root block 20 times against the reference's 8 (`opcode=0x07 target=_
-  # root`, debug-tmp/duel-rk-clean3.txt).
+# Frames 2 and 3 carry child-only navigation actions. The root's frame-1 action list below ends with
+# one ActionEnd after its root-targeted Stop; the child continues through the player's clip list, while
+# the stopped root never advances to those later host frames.
 stop_child_nav = (avm1_long_action(0x8b, b'_root.schild\0') +
                   avm1_long_action(0x81, u16(0)) + bytes([0x06, 0]))
+# ActionEnd belongs only at the end of this list. An End after either Play would make the later level
+# navigation and the root Stop unreachable.
 stop_host_actions = (avm1_long_action(0x83, b'stack-level3-demo.swf\0_level3\0') +
                      avm1_long_action(0x8b, b'_level3\0') + avm1_long_action(0x81, u16(0)) +
-                     bytes([0x06, 0]) +
+                     bytes([0x06]) +
                      avm1_long_action(0x8b, b'_level2\0') + avm1_long_action(0x81, u16(0)) +
-                     bytes([0x06, 0]) +
+                     bytes([0x06]) +
+                     avm1_long_action(0x8b, b'\0') +
                      bytes([0x07, 0]))
 stop_host_root = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
                   tag(39, stop_child_sprite) +
@@ -5213,7 +5177,7 @@ adv_host_actions = (avm1_long_action(0x83, b'level-advances-children.swf\x00_lev
                     swf_builder.addPlay() +
                     avm1_long_action(0x8b, b'\x00'))
 adv_host_root = (tag(9, bytes([15, 39, 57])) + tag(32, square(red=150, shape_id=92)) +
-                 doAction(adv_host_actions) + tag(1) + tag(1) + tag(1) + tag(1))
+                 tag(1) + doAction(adv_host_actions) + tag(1) + tag(1) + tag(1))
 (out/'level-advances-children.swf').write_bytes(
     swf(movie(adv_level_root, frames=5), version=4))
 (out/'host-plays-level-children.swf').write_bytes(

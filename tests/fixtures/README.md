@@ -89,7 +89,7 @@ tests/make_fixtures.py` to regenerate them.
 - `avm1-set-target2-demo.swf` checks the operandless stack-based target switch, sibling resolution from the action block base, base-target restoration, and next-action alignment.
 - `avm1-set-target2-undefined-swf6-demo.swf` and `avm1-set-target2-undefined-swf7-demo.swf` check the undefined-target reset behavior across the SWF 6/7 version boundary.
 - `avm1-stop-sounds-demo.swf` checks SWF 3 `StopSounds` emits a global stop event and leaves the following operandless `Stop` action aligned and executable.
-- `avm1-get-time-demo.swf` checks ActionGetTime's operandless record and increasing millisecond result.
+- `avm1-get-time-demo.swf` checks ActionGetTime's operandless record and elapsed millisecond result.
 - `avm1-random-number-demo.swf` checks ActionRandomNumber's stack maximum and integer range.
 - `event-display-demo.swf` combines button metadata with a rendered display target.
 - `clipped-bitmap-demo.swf` checks bitmap placement under a display-list clip depth.

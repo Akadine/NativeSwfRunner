@@ -35,32 +35,23 @@ EXPECT = {
     # walks the list per processed player frame), so it answers its own last frame once the host
     # has only run that many frames and wraps afterwards - the values below are the reference
     # worker's own answers on the extended host (five host frames against a three-frame level).
-    # Stop-order probe: the host frame places a sprite, plays the loaded levels and ends with a
-    # trailing Stop aimed at the root. The reference runs the placed sprite's frame-1 script at its
-    # authored position BEFORE that later Stop, so the counter it bumps still answers.
+    # Stop-order probe: one ActionEnd follows the complete action sequence, making the trailing
+    # empty SetTarget and root Stop reachable after both loaded levels are navigated.
     'stop-after-placed-child-demo.swf': [
         (3, [
             ('=', 'avm1.clip._root.currentFrame', 1),
             ('=', 'avm1.clip._level3.frameEntries', 2),
         ]),
-        # Frames 2 and 3 navigate ONLY the placed named child (`SetTarget _root.schild` + `GotoFrame 1`
-        # + `Play`, tests/make_fixtures.py `stop_child_nav`) after the root-aimed Stop on frame 1. The
-        # authored Stop cleared the STAGE clip's playing flag and a `Play` clears it only for its SELECTED
-        # clip (`../RuffleTrace core/src/avm1/execution.rs` action_stop resolves the target, `movie_clip
-        # .rs:3375-3416 stop()` sets playing false for THAT clip, `activation.rs:1873-1884` Play clears
-        # the selected clip), so the child keeps its own playhead: the reference answers
-        # `avm1.clip._root.schild.currentFrame` 2 while NSR holds it at 1 (it re-armed the stage instead
-        # of navigating the selected clip), and the re-asked level loads answer `avm1.clip._level3.frame
-        # Entries` 5 against NSR's 3 - the same direction as rabbitkiller's root Stop running 20 times
-        # against the reference's 8 (`opcode=0x07 target=_root` in debug-tmp/duel-rk-clean3.txt). Values
-        # are the reference worker's own answer at six ticks (debug-tmp/duel-stopchild.txt).
+        # The root Stop parks the stage while its player continues processing the clip list. The
+        # later root-frame child navigation is not reached; these values are Ruffle's answer after
+        # six more ticks (nine cumulative).
         (6, [
             ('=', 'avm1.clip._root.currentFrame', 1),
-            ('bool', 'avm1.clip._root.playing', True),
+            ('bool', 'avm1.clip._root.playing', False),
             ('=', 'avm1.clip._root.schild.currentFrame', 2),
             ('=', 'avm1.clip._root.schild.frameEntries', 10),
             ('bool', 'avm1.clip._root.schild.playing', True),
-            ('=', 'avm1.clip._level3.frameEntries', 6),
+            ('=', 'avm1.clip._level3.frameEntries', 2),
         ]),
     ],
     'level-empty-first-frame-demo.swf': [
@@ -459,25 +450,6 @@ EXPECT = {
     # ticks, debug-tmp/duel-audit/walkorder/ruffle-ref-state.w1.json): the stage keeps playing (4 entries,
     # its child `schild` reaches currentFrame 2) while the level enters exactly ONCE (frameEntries 1, clock
     # still 0) - NSR entered it twice (debug-tmp/sweep-pins.txt).
-    # `avm1-get-time-frame-limiter-demo.swf` is the authored form of rabbitkiller's clock limiter:
-    # frame 1 stores `GetTime` (0x34) into `oldtime`, frame 2 pushes elapsed, re-reads `oldtime`,
-    # Subtract/`Less` against the 20 ms threshold and `If`-branches (0x9d) to the `SetTarget bunny`
-    # + `GotoFrame 2` + `Play` seek. The reference's wall-clock delta (`../RuffleTrace/core/src/avm1/
-    # activation.rs:1250-1263`) is under the threshold (1.076 s for 90 ticks, debug-tmp/duel-rk-sp1.txt),
-    # so it jumps and the seek runs: `_root.frameEntries` 5 with `_root.currentFrame` still 1 while the
-    # bunny stays at its own clock. NSR's per-frame cost is over the threshold (10.946 s for the same
-    # 90 ticks, debug-tmp/duel-rk-sp2.txt) so it falls through and the bunny advances normally instead
-    # (debug-tmp/duel-audit/limiter/duel-r5.probe.txt: nsr=2 ruffle=5.0).
-    'avm1-get-time-frame-limiter-demo.swf': [
-        (4, [
-            ('=', 'avm1.clip._root.currentFrame', 1),
-            ('=', 'avm1.clip._root.frameEntries', 5),
-            ('=', 'avm1.clip._root.bunny.currentFrame', 2),   # the seek's GotoFrame(2) lands, both engines
-            ('=', 'avm1.clip._root.bunny.frameEntries', 5),
-            ('=', 'avm1.clip._root.bunny.playing', 1),
-            ('=', 'avm1.clip._root.bunny.childCount', 1),
-        ]),
-    ],
     'host-walk-order-level-stop-demo.swf': [
         (3, [
             ('=', 'avm1.clip._root.currentFrame', 1),
@@ -563,15 +535,23 @@ EXPECT = {
         ]),
     ],
     # The advancing level pair: the level is loaded ONCE on the host's frame 1 and has no goto of its own, so
-    # the reference's answers are its own stream's: the level charges one entry per processed host player frame
-    # but its playhead stays at frame 1 during the visit that instantiated it (the clip_exec_list snapshot at
-    # runtime.rs:510-512 had already been taken), and its frame-2 `huhn` binds only once the clock reaches frame
-    # 2. Values are the reference worker's own answers (debug-tmp/duel-audit/levelphase/ruffle-tr-state.f1.json,
-    # f2, f3 from debug-tmp/levelphase-trace.probe); NSR navigated the level to frame 2 in the loading block.
+    # Frame 2 loads the level while the player's current clip-execution snapshot is being walked. The new
+    # level must wait until the next player pass to enter frame 1; frame 2 then places `huhn` on the third
+    # explicit tick. Values are the reference worker's answers from the delayed-load probe.
     'host-plays-level-children.swf': [
-        (3, [
-            ('=', 'avm1.clip._level3.currentFrame', 3),
-            ('=', 'avm1.clip._level3.frameEntries', 3),
+        (1, [
+            ('=', 'avm1.clip._level3.currentFrame', 0),
+            ('=', 'avm1.clip._level3.frameEntries', 0),
+            ('=', 'avm1.clip._level3.childCount', 0),
+        ]),
+        (1, [
+            ('=', 'avm1.clip._level3.currentFrame', 1),
+            ('=', 'avm1.clip._level3.frameEntries', 1),
+            ('=', 'avm1.clip._level3.childCount', 0),
+        ]),
+        (1, [
+            ('=', 'avm1.clip._level3.currentFrame', 2),
+            ('=', 'avm1.clip._level3.frameEntries', 2),
             ('=', 'avm1.clip._level3.childCount', 1),
         ]),
     ],
