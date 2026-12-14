@@ -73,7 +73,7 @@ run the NSR fixture sweep after every group change before committing the next on
 
 Continue Part 2 by subdividing the largest remaining helpers. Current candidates include sprite
 navigation, DefineFunction2 setup, stack/value fallback operations, display-property writes, and
-ActionCall frame-script execution. Keep changes behavior-preserving and run the build, runtime tests,
+loaded-level navigation. Keep changes behavior-preserving and run the build, runtime tests,
 and NSR-only fixture sweep after each extraction. The source-opcode fallback remains reduced to
 unsupported-opcode reporting.
 
@@ -499,6 +499,15 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 
 - Commit: `b25c3bc`.
 - Group: AVM1 VM member access and display-property read/write cases extracted from the runtime opcode dispatcher.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) without compiler warnings.
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: 13 NSR failures; no sweep improvement occurred in this loop. Ruffle was not run per current instructions.
+- Assertion emission: skipped; fixture assertions are pinned to the reference.
+
+## Latest verified loop
+
+- Commit: `acb7ab2`.
+- Group: ActionCall frame-script program loading and execution extracted with its timeline-source guard.
 - Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) without compiler warnings.
 - Runtime tests: 2,173 assertions passed.
 - Fixture sweep: 13 NSR failures; no sweep improvement occurred in this loop. Ruffle was not run per current instructions.
