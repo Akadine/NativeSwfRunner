@@ -2780,20 +2780,9 @@ bool Session::executeAvm1NavigationRuntimeGroup(
     case 0x8a:
         // The action stream continues; this opcode has no navigation runtime effect here.
         return false;
-    case 0x81: {
-        const auto frame = instruction.immediate;
-        // A goto/Play targets the selected clip, including a loaded level's root clip.
-        if (avm1CurrentActionIsRoot &&
-            !isLoadedLevelTarget(currentTarget())) {
-            if (!rootNavigation(double(frame + 1), {}, false))
-                Logger::global().scoped("avm1.timeline").debug(
-                    "ignored unresolved root GotoFrame target " +
-                    std::to_string(frame));
-        } else if (const auto selectedTarget = currentTarget()) {
-            childNavigation(selectedTarget, double(frame + 1), false);
-        }
-        return true;
-    }
+    case 0x81:
+        return executeAvm1GotoFrameRuntimeOperation(
+            instruction, currentTarget, rootNavigation, childNavigation);
     case 0x8c:
         return executeAvm1GotoLabelRuntimeOperation(
             instruction, rootNavigation, childNavigation);
@@ -2857,6 +2846,25 @@ bool Session::executeAvm1SetTargetRuntimeOperation(
                       avmNumber(avm1ExecutionTarget->get("characterId")),
                       0., 65535.))
                 : 0));
+    return true;
+}
+
+bool Session::executeAvm1GotoFrameRuntimeOperation(
+    const VmInstruction &instruction,
+    const std::function<AvmObjectPtr()> &currentTarget,
+    const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
+    const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation) {
+    const auto frame = instruction.immediate;
+    // A goto/Play targets the selected clip, including a loaded level's root clip.
+    if (avm1CurrentActionIsRoot &&
+        !isLoadedLevelTarget(currentTarget())) {
+        if (!rootNavigation(double(frame + 1), {}, false))
+            Logger::global().scoped("avm1.timeline").debug(
+                "ignored unresolved root GotoFrame target " +
+                std::to_string(frame));
+    } else if (const auto selectedTarget = currentTarget()) {
+        childNavigation(selectedTarget, double(frame + 1), false);
+    }
     return true;
 }
 
