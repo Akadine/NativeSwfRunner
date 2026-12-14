@@ -250,6 +250,31 @@ RULED OUT (harmful, reverted): replacing the credit bound with the call's whole 
   src/session.cpp:1345; readers src/session_avm1_actions_helpers.cpp:2200, :2618) and print the value each wri
   ter stored with the host `sim` around it, then gate the exclusion so it cannot skip a later visit.
 
+MEASURED (writer instrumentation run, then reverted): env-gated `credit seed writer=` traces at the three `lastHos
+  tSequence` writers (src/session_playhead.cpp:917 stopped-skip, :951 walk, src/session.cpp:1345 load) built at
+  `0 error:` with `runtime-tests 2189 assertions passed` (debug-tmp/build-creditseed.txt) and printed, on debug-
+  tmp/stopchild2.probe against `stop-after-placed-child-demo.swf` (debug-tmp/duel-audit/stopchild4/nsr-sc4.work
+  er.log, `SEED=9`): `load stored=1 sim=0 reload=0`, `walk stored=1 sim=1 executed=1`, `walk stored=2 sim=2 ex
+  ecuted=1`, `load stored=4 sim=3 reload=1`, `walk stored=3 sim=3 executed=1`, `walk stored=4 sim=4 executed=1
+  `, `walk stored=5 sim=5 executed=1 clock=1`, `load stored=7 sim=6 reload=1`, `walk stored=7 sim=7 executed=2`. 
+  So the fixture's host frame WRAPS back to its getURL frame twice in six ticks and each of those visits RELOAD
+  S the level (`reload=1`), and the load seed `sim + 1` is what pushes `prev` ahead of `sim` (`prev=4` at `sim=3
+  `, `prev=7` at `sim=7`): the skipped visits are exactly the two reload visits, the 2 entries NSR is short of
+  the reference's 6. The `stopped-skip` writer never fired there. `git checkout` reverted the traces (grep = 0).
+  NEXT RUNG (precise): a RELOAD that replaces an occupied level must still charge that visit's entry, because t
+  he reference's replacement is a fresh clip whose exec-list pass runs in the SAME host frame it was created i
+  n (`../RuffleTrace core/src/avm1/loader.rs:1791-1800` replace_with_movie plus `movie_clip.rs:391-404` setting
+  current_frame 0 and the PLAYING flag, `runtime.rs:501-527` list walk) - i.e. the `+ 1` load exclusion models
+  the FIRST instantiation only (`movie_clip.rs:2835-2846 post_instantiation`, which the load comment already qu
+  otes). The entry must be charged at the level's deferred Level drain (`src/session_avm1_actions.cpp:73,79` se
+  tting `avm1ForcedFrameEntry` then `runFrameScript(0)`) through the guard at src/session.cpp:1858, whose `le
+  velEntryAlreadyThisHost` dedup (`avm1LevelEntryCreditedThisHost` + `avm1LevelEntryHostSequence == host->simu
+  lationFrameSequence`) is what suppresses it on those reload visits; gate the dedup so a reload's forced entr
+  y is not deduped against the visit the walk already charged. Expect `stop-after-placed-child-demo.swf` green
+  (`avm1.clip._level3.frameEntries` 4 -> 6 with `--runner ruffle` at `0 failures`) and on rabbitkiller `opcode=0
+  x8a` 5 -> 15, `opcode=0x7 target=_level2` 1 -> 12, `target=_level3` 0 -> 9, `target=_root` 20 -> 8 with `firs
+  t_div` past 48, at `0 error:` and `runtime-tests >=2189`.
+
 NEXT STEP (actionable)
   Gate on the level clip's OWN AVM1 `playing` at its exec-list pass, not on host visit or host credit. Codex (codexloop
   round 3, debug-tmp/levelwalk-report.out.round3.out with file:line citations) confirmed from RuffleTrace: `ActionGotoFrame`
