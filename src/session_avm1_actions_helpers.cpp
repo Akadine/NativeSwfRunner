@@ -333,6 +333,33 @@ Avm1ActionGroupResult executeAvm1PushValueAction(
 
 }
 
+Avm1ActionGroupResult executeAvm1LiteralInitializerFallback(
+    uint8_t opcode, std::vector<AvmValue> &stack,
+    const std::function<AvmValue()> &pop) {
+    const auto countValue = avmNumber(pop());
+    if (!std::isfinite(countValue) || countValue < 0. || countValue > 4096.) {
+        stack.emplace_back(std::monostate{});
+        return Avm1ActionGroupResult::Continue;
+    }
+    const auto count = size_t(std::trunc(countValue));
+    if ((opcode == 0x42 && count > stack.size()) ||
+        (opcode == 0x43 && count > stack.size() / 2))
+        throw std::runtime_error("AVM1 literal initializer stack underflow");
+    auto object = std::make_shared<AvmObject>();
+    if (opcode == 0x42) {
+        for (size_t element = 0; element < count; ++element)
+            object->set(QString::number(qulonglong(element)), pop());
+        object->set(QStringLiteral("length"), double(count));
+    } else {
+        for (size_t property = 0; property < count; ++property) {
+            const auto value = pop();
+            object->set(avmString(pop()), value);
+        }
+    }
+    stack.emplace_back(std::move(object));
+    return Avm1ActionGroupResult::Continue;
+}
+
 Avm1ActionGroupResult executeAvm1StackValueActionGroup(
     const ActionRecord &record, uint8_t opcode, uint32_t currentOffset,
     std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,
@@ -373,30 +400,8 @@ Avm1ActionGroupResult executeAvm1StackValueActionGroup(
         return Avm1ActionGroupResult::Continue;
     }
     case 0x42: // initArray
-    case 0x43: { // initObject
-        const auto countValue = avmNumber(pop());
-        if (!std::isfinite(countValue) || countValue < 0. || countValue > 4096.) {
-            stack.emplace_back(std::monostate{});
-            return Avm1ActionGroupResult::Continue;
-        }
-        const auto count = size_t(std::trunc(countValue));
-        if ((opcode == 0x42 && count > stack.size()) ||
-            (opcode == 0x43 && count > stack.size() / 2))
-            throw std::runtime_error("AVM1 literal initializer stack underflow");
-        auto object = std::make_shared<AvmObject>();
-        if (opcode == 0x42) {
-            for (size_t element = 0; element < count; ++element)
-                object->set(QString::number(qulonglong(element)), pop());
-            object->set(QStringLiteral("length"), double(count));
-        } else {
-            for (size_t property = 0; property < count; ++property) {
-                const auto value = pop();
-                object->set(avmString(pop()), value);
-            }
-        }
-        stack.emplace_back(std::move(object));
-        return Avm1ActionGroupResult::Continue;
-    }
+    case 0x43: // initObject
+        return executeAvm1LiteralInitializerFallback(opcode, stack, pop);
     case 0x12: { // not
         if (!avm1vm::executeValueOperation(opcode, record.swfVersion, currentOffset,
                                            stack, pop))
