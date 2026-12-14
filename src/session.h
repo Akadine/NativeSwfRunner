@@ -441,6 +441,10 @@ class Session {
         const AvmObjectPtr &target, std::vector<AvmValue> *registers,
         const AvmObjectPtr &constructedThis,
         const std::function<void()> &bindParameters);
+    void registerAvm1Function(
+        const QString &name, const AvmCallablePtr &callable,
+        std::vector<AvmValue> &stack,
+        const std::function<void(const QString &, const AvmValue &)> &storeVariable);
     bool executeAvm1MemberRuntimeGroup(
         const VmInstruction &instruction, std::vector<AvmValue> &stack,
         const std::function<AvmValue()> &pop, uint32_t currentOffset,

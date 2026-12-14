@@ -3227,6 +3227,19 @@ AvmValue Session::executeAvm1FunctionBody(
     return result;
 }
 
+void Session::registerAvm1Function(
+    const QString &name, const AvmCallablePtr &callable,
+    std::vector<AvmValue> &stack,
+    const std::function<void(const QString &, const AvmValue &)> &storeVariable) {
+    if (name.isEmpty()) {
+        stack.emplace_back(callable);
+    } else if (!avm1LocalScopes.empty()) {
+        avm1LocalScopes.back().insert(name, callable);
+    } else {
+        storeVariable(name, callable);
+    }
+}
+
 avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1FunctionDefinitionFallbackGroup(
     const ActionRecord &record, const QByteArray &payload,
     std::vector<AvmValue> &stack, const std::vector<AvmValue> &constantPool,
@@ -3255,6 +3268,21 @@ struct Avm1FunctionDefinition {
     QStringList parameters;
     QByteArray code;
 };
+
+using Avm1FunctionInvoker = std::function<AvmValue(
+    const std::vector<AvmValue> &, const AvmObjectPtr &)>;
+
+AvmCallablePtr makeAvm1FunctionCallable(Avm1FunctionInvoker invokeFunction) {
+    return std::make_shared<AvmCallable>(
+        [invokeFunction](const std::vector<AvmValue> &arguments) {
+            return invokeFunction(arguments, {});
+        },
+        [invokeFunction](const std::vector<AvmValue> &arguments,
+                         const AvmObjectPtr &constructedThis) {
+            (void)invokeFunction(arguments, constructedThis);
+            return AvmValue(constructedThis);
+        });
+}
 
 std::optional<Avm1FunctionDefinition> parseAvm1FunctionDefinition(
     const QByteArray &payload, uint8_t swfVersion) {
@@ -3337,22 +3365,8 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1DefineFunctionFal
                                                    : AvmValue(std::monostate{}));
                 });
         };
-    const auto callable = std::make_shared<AvmCallable>(
-        [invokeFunction](const std::vector<AvmValue> &arguments) {
-            return invokeFunction(arguments, {});
-        },
-        [invokeFunction](const std::vector<AvmValue> &arguments,
-                         const AvmObjectPtr &constructedThis) {
-            (void)invokeFunction(arguments, constructedThis);
-            return AvmValue(constructedThis);
-        });
-    if (functionName.isEmpty()) {
-        stack.emplace_back(callable);
-    } else if (!avm1LocalScopes.empty()) {
-        avm1LocalScopes.back().insert(functionName, callable);
-    } else {
-        storeVariable(functionName, callable);
-    }
+    const auto callable = makeAvm1FunctionCallable(invokeFunction);
+    registerAvm1Function(functionName, callable, stack, storeVariable);
     return Avm1ActionGroupResult::Continue;
 }
 
@@ -3491,22 +3505,8 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1DefineFunction2Fa
                     std::to_string(bodyProgram->instructions.size()));
             return result;
         };
-    const auto callable = std::make_shared<AvmCallable>(
-        [invokeFunction](const std::vector<AvmValue> &arguments) {
-            return invokeFunction(arguments, {});
-        },
-        [invokeFunction](const std::vector<AvmValue> &arguments,
-                         const AvmObjectPtr &constructedThis) {
-            (void)invokeFunction(arguments, constructedThis);
-            return AvmValue(constructedThis);
-        });
-    if (functionName.isEmpty()) {
-        stack.emplace_back(callable);
-    } else if (!avm1LocalScopes.empty()) {
-        avm1LocalScopes.back().insert(functionName, callable);
-    } else {
-        storeVariable(functionName, callable);
-    }
+    const auto callable = makeAvm1FunctionCallable(invokeFunction);
+    registerAvm1Function(functionName, callable, stack, storeVariable);
     return Avm1ActionGroupResult::Continue;
 
 }
