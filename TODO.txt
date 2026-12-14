@@ -120,6 +120,30 @@ RULED OUT (neutral, reverted): appending the authored Stop to the extended level
   exec-list pass must move those counts while leaving the fixture's park pins (`_level3.currentFrame` 1,
   `frameEntries` 4, `childCount` 0) green.
 
+RULED OUT (neutral, reverted): recording the explicit level navigation in the host's level state, tried at
+  BOTH navigation sites - `enterAvm1LoadedLevelDestination` (after the already-entered test) and `navigateAvm1Loa
+  dedLevel` beside `levelIt->navigated = true` (the new `navState->lastNavigationEntryHostSequence = navHost->
+  simulationFrameSequence` line) - changed NOTHING: build `make_rc=0` with `0 error:` (debug-tmp/build-navrec.
+  txt, debug-tmp/build-navrec2.txt), `runtime-tests 2189 assertions passed`, `fixture_tests: 41 fixtures x 2
+  engines, 12 failures` with the identical red set, and the duel stayed byte-identical at `raw_nsr=3277 norm_
+  nsr=3006` with `opcode=0x7 target=_level2` 1, `target=_level3` 0, `target=_root` 20 and `opcode=0x8a` 5 (debug-
+  tmp/duel-rk-navrec.txt, debug-tmp/duel-rk-navrec2.txt). WHY: rabbitkiller's nav pairs in NSR's stream come from
+  the LEVEL's own self-loop block, not from a host seek, so neither navigation site runs on those visits.
+  MEASURED instead from the credit walk itself (`NSR_TRACE_LEVEL_CREDIT` lines in debug-tmp/duel-audit/rabbit
+  killer/nsr-navrec2.worker.log): NSR DOES visit `_level2` and `_level3` NINETY times each (`credit visit sim=
+  ... credit=0 paused=0 navigated=0 level=1 clipPlaying=1.000000 rootPlaying=1.000000 target=_level2 clock=0
+  tick=0`), with the level's `playing` already 1 and `credit` 0 - so the walk reaches the `credit == 0` branch,
+  whose `refreshBoundTimeline(tick, true)` does NOT run the level's AVM1 frame block (it rebuilt the display
+  list only), which is why only 5 preambles ever emitted against the reference's 15. The blocker is therefore
+  NOT navigation or the clip's `playing` stamp: the block must be run by an explicit `runFrameScript(tick,false)
+  ` in that branch, but the reference emits only 15 preambles across NINETY host visits because ITS root only
+  PROCESSED 8 player frames (`avm1.clip._root.currentFrame` 8 against NSR's 14) - the root processed-frame cou
+  nt still has to move 90 -> 15 visits before the per-visit block run can match, so the host's Stop-parked visi
+  t loop (src/session_playhead.cpp's per-tick `frames` computation at :653 `fractional += gameSeconds * movie
+  ->swf.fps` and the Game-pause re-entry at :736) is the next thing to pin, not the level side. Reverted with
+  `git checkout -- src/session_avm1_actions_helpers.cpp` (grep of the new markers = 0, debug-tmp/build-navrec-
+  revert.txt `0 error:`, runtime-tests 2189, sweep 12).
+
 NEXT STEP (actionable)
   Gate on the level clip's OWN AVM1 `playing` at its exec-list pass, not on host visit or host credit. Codex (codexloop
   round 3, debug-tmp/levelwalk-report.out.round3.out with file:line citations) confirmed from RuffleTrace: `ActionGotoFrame`
