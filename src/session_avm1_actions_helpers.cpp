@@ -1034,13 +1034,6 @@ bool Session::executeAvm1VmRuntimeOperation(
                                    const AvmValue &target) {
         setAvm1ActionTarget(target, baseExecutionTarget);
     };
-    const auto storeAvm1Variable = [this](const QString &name,
-                                          const AvmValue &value) {
-        this->storeAvm1Variable(name, value);
-    };
-    const auto readAvm1Variable = [this](const QString &name) {
-        return this->readAvm1Variable(name);
-    };
     const auto getAvm1DisplayProperty = [this](const AvmObjectPtr &object,
                                                int propertyIndex) {
         return this->getAvm1DisplayProperty(object, propertyIndex);
@@ -1053,16 +1046,6 @@ bool Session::executeAvm1VmRuntimeOperation(
                                       const QString &name,
                                       const AvmValue &value) {
         this->setAvm1Member(object, name, value);
-    };
-    const auto traceLevelVariable = [this, currentOffset](const QString &name) {
-        return avm1_action_helpers::shouldTraceAvm1LevelVariable(
-            name, avm1CurrentActionIsRoot, currentOffset);
-    };
-    const auto traceCollisionVariable = [](const QString &name) {
-        return avm1_action_helpers::shouldTraceAvm1CollisionVariable(name);
-    };
-    const auto traceVarMatch = [](const QString &name) {
-        return avm1_action_helpers::matchesAvm1TraceVariable(name);
     };
     switch (instruction.opcode) {
     case VmOpcode::AudioOperation:
@@ -1115,24 +1098,57 @@ bool Session::executeAvm1VmRuntimeOperation(
             resolveAvm1Target, getAvm1DisplayProperty);
     case VmOpcode::LoadVariable:
     case VmOpcode::StoreVariable:
-        return executeAvm1VariableRuntimeGroup(
-            instruction, stack, pop, currentOffset,
-            readAvm1Variable, storeAvm1Variable,
-            traceCollisionVariable, traceLevelVariable,
-            traceVarMatch);
     case VmOpcode::DefineVariable:
     case VmOpcode::DefineVariableIfAbsent:
-        return executeAvm1VariableDefinitionRuntimeGroup(
-            instruction, pop, storeAvm1Variable);
     case VmOpcode::EnumerateVariable:
     case VmOpcode::EnumerateValue:
-        return executeAvm1EnumerationRuntimeGroup(
-            instruction, stack, pop, readAvm1Variable);
+        return executeAvm1VmVariableOperation(
+            instruction, stack, pop, currentOffset);
     case VmOpcode::InitArray:
     case VmOpcode::InitObject:
         return avm1_action_helpers::
             executeAvm1LiteralInitializerRuntimeGroup(
                 instruction, stack, pop);
+    default:
+        return false;
+    }
+}
+
+bool Session::executeAvm1VmVariableOperation(
+    const VmInstruction &instruction, std::vector<AvmValue> &stack,
+    const std::function<AvmValue()> &pop, uint32_t currentOffset) {
+    const auto storeVariable = [this](const QString &name,
+                                      const AvmValue &value) {
+        storeAvm1Variable(name, value);
+    };
+    const auto readVariable = [this](const QString &name) {
+        return readAvm1Variable(name);
+    };
+    const auto traceCollisionVariable = [](const QString &name) {
+        return avm1_action_helpers::shouldTraceAvm1CollisionVariable(name);
+    };
+    const auto traceLevelVariable = [this, currentOffset](const QString &name) {
+        return avm1_action_helpers::shouldTraceAvm1LevelVariable(
+            name, avm1CurrentActionIsRoot, currentOffset);
+    };
+    const auto traceVarMatch = [](const QString &name) {
+        return avm1_action_helpers::matchesAvm1TraceVariable(name);
+    };
+    switch (instruction.opcode) {
+    case VmOpcode::LoadVariable:
+    case VmOpcode::StoreVariable:
+        return executeAvm1VariableRuntimeGroup(
+            instruction, stack, pop, currentOffset,
+            readVariable, storeVariable, traceCollisionVariable,
+            traceLevelVariable, traceVarMatch);
+    case VmOpcode::DefineVariable:
+    case VmOpcode::DefineVariableIfAbsent:
+        return executeAvm1VariableDefinitionRuntimeGroup(
+            instruction, pop, storeVariable);
+    case VmOpcode::EnumerateVariable:
+    case VmOpcode::EnumerateValue:
+        return executeAvm1EnumerationRuntimeGroup(
+            instruction, stack, pop, readVariable);
     default:
         return false;
     }

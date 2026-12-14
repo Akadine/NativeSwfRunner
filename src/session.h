@@ -318,6 +318,9 @@ class Session {
         std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,
         std::vector<AvmValue> &constantPool,
         const std::function<AvmValue()> &pop);
+    bool executeAvm1VmVariableOperation(
+        const VmInstruction &instruction, std::vector<AvmValue> &stack,
+        const std::function<AvmValue()> &pop, uint32_t currentOffset);
     bool navigateAvm1Child(const AvmObjectPtr &target,
                            const AvmValue &frameValue, bool play,
                            const AvmObjectPtr &baseExecutionTarget);
