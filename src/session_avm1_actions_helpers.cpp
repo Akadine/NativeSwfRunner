@@ -3146,33 +3146,47 @@ Session::executeAvm1NonBuiltinMethodCall(
     return Avm1ActionGroupResult::Continue;
 }
 
+namespace {
+
+std::optional<avm1_action_helpers::Avm1ActionGroupResult>
+executeAvm1StringBuiltinMethodCall(
+    const QString &method, const AvmValue &receiver,
+    const std::vector<AvmValue> &arguments, std::vector<AvmValue> &stack) {
+    using avm1_action_helpers::Avm1ActionGroupResult;
+    if (method.compare(QStringLiteral("substring"), Qt::CaseInsensitive) != 0 ||
+        !std::holds_alternative<QString>(receiver))
+        return std::nullopt;
+    if (arguments.empty()) {
+        stack.push_back(std::monostate{});
+        return Avm1ActionGroupResult::Continue;
+    }
+    const auto &source = std::get<QString>(receiver);
+    const auto length = source.size();
+    const auto normalizeIndex = [length](const AvmValue &value) {
+        const auto number = avmNumber(value);
+        if (!std::isfinite(number))
+            return qsizetype(0);
+        return qsizetype(std::clamp(std::trunc(number), 0., double(length)));
+    };
+    auto start = normalizeIndex(arguments.front());
+    auto end = arguments.size() > 1 ? normalizeIndex(arguments[1]) : length;
+    if (end < start)
+        std::swap(start, end);
+    stack.push_back(source.mid(start, end - start));
+    return Avm1ActionGroupResult::Continue;
+}
+
+} // namespace
+
 std::optional<avm1_action_helpers::Avm1ActionGroupResult>
 Session::executeAvm1BuiltinMethodCall(
     const QString &method, const AvmValue &receiver,
     const std::vector<AvmValue> &arguments,
     std::vector<AvmValue> &stack) {
     using avm1_action_helpers::Avm1ActionGroupResult;
-    if (method.compare(QStringLiteral("substring"), Qt::CaseInsensitive) == 0 &&
-        std::holds_alternative<QString>(receiver)) {
-        if (arguments.empty()) {
-            stack.push_back(std::monostate{});
-            return Avm1ActionGroupResult::Continue;
-        }
-        const auto &source = std::get<QString>(receiver);
-        const auto length = source.size();
-        const auto normalizeIndex = [length](const AvmValue &value) {
-            const auto number = avmNumber(value);
-            if (!std::isfinite(number))
-                return qsizetype(0);
-            return qsizetype(std::clamp(std::trunc(number), 0., double(length)));
-        };
-        auto start = normalizeIndex(arguments.front());
-        auto end = arguments.size() > 1 ? normalizeIndex(arguments[1]) : length;
-        if (end < start)
-            std::swap(start, end);
-        stack.push_back(source.mid(start, end - start));
-        return Avm1ActionGroupResult::Continue;
-    }
+    if (const auto result = executeAvm1StringBuiltinMethodCall(
+            method, receiver, arguments, stack))
+        return result;
     if (method.compare(QStringLiteral("isDown"), Qt::CaseInsensitive) == 0) {
         const auto keyObject = std::get_if<AvmObjectPtr>(&receiver);
         if (keyObject && *keyObject && *keyObject == avm1KeyObject) {
@@ -3734,29 +3748,17 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1DisplayListFallba
     }
 }
 
-AvmObjectPtr Session::createAvm1DynamicClone(
-    const AvmObjectPtr &source, const AvmObjectPtr &parent,
-    uint16_t character, const QString &instanceName, int32_t cloneDepth) {
-    // CloneSprite inserts a new instance beside the source, copying
-    // its character and current display properties. RabbitKiller's
-    // SWF4 spawner relies on this to create its moving targets.
-    auto clone = std::make_shared<AvmObject>();
+namespace {
+
+void initializeAvm1DynamicCloneFrameAndDisplayState(
+    const AvmObjectPtr &source, const AvmObjectPtr &clone) {
     const auto sourceProperty = [&source](const QString &name,
-                                          AvmValue fallback) {
+                                           AvmValue fallback) {
         const auto value = source->get(name);
         return std::holds_alternative<std::monostate>(value)
                    ? std::move(fallback)
                    : value;
     };
-    clone->set(QStringLiteral("characterId"), double(character));
-    clone->set(QStringLiteral("name"), instanceName);
-    clone->set(QStringLiteral("__timelineInstanceName"), instanceName);
-    clone->set(QStringLiteral("__timelineTargetPath"),
-               parent == avm1Root
-                   ? QStringLiteral("_root.") + instanceName
-                   : avmString(parent->get("__timelineTargetPath")) +
-                         QLatin1Char('.') + instanceName);
-    clone->set(QStringLiteral("currentFrame"), 1.);
     clone->set(QStringLiteral("totalFrames"),
                sourceProperty(QStringLiteral("totalFrames"), 1.));
     // CloneSprite creates a fresh clip instance with an active
@@ -3793,6 +3795,27 @@ AvmObjectPtr Session::createAvm1DynamicClone(
                sourceProperty(QStringLiteral("__timelineColorAddG"), 0.));
     clone->set(QStringLiteral("__timelineColorAddB"),
                sourceProperty(QStringLiteral("__timelineColorAddB"), 0.));
+}
+
+} // namespace
+
+AvmObjectPtr Session::createAvm1DynamicClone(
+    const AvmObjectPtr &source, const AvmObjectPtr &parent,
+    uint16_t character, const QString &instanceName, int32_t cloneDepth) {
+    // CloneSprite inserts a new instance beside the source, copying
+    // its character and current display properties. RabbitKiller's
+    // SWF4 spawner relies on this to create its moving targets.
+    auto clone = std::make_shared<AvmObject>();
+    clone->set(QStringLiteral("characterId"), double(character));
+    clone->set(QStringLiteral("name"), instanceName);
+    clone->set(QStringLiteral("__timelineInstanceName"), instanceName);
+    clone->set(QStringLiteral("__timelineTargetPath"),
+               parent == avm1Root
+                   ? QStringLiteral("_root.") + instanceName
+                   : avmString(parent->get("__timelineTargetPath")) +
+                         QLatin1Char('.') + instanceName);
+    clone->set(QStringLiteral("currentFrame"), 1.);
+    initializeAvm1DynamicCloneFrameAndDisplayState(source, clone);
     clone->set(QStringLiteral("__runtimeCreatedDisplayObject"), true);
     clone->set(QStringLiteral("__timelineDynamicClone"), true);
     clone->set(QStringLiteral("__timelineDepth"), double(cloneDepth));
