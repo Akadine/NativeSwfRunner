@@ -212,6 +212,24 @@ RULED OUT (neutral, reverted): charging the credit rollback from the STAMP inste
   es` 4 -> 6 with `--runner ruffle` at `0 failures`, then the rabbitkiller movement `opcode=0x8a` 5 -> 15, `o
   percode=0x7 target=_level2` 1 -> 12, `target=_level3` 0 -> 9 and `first_div` past 48.
 
+RULED OUT (neutral, reverted): seeding a REPLACING level load (`reloadLevelInPlace`) at the current host
+  sequence instead of one ahead (`levelState.lastHostSequence = reloadLevelInPlace ? simulationFrameSequence
+  : simulationFrameSequence + 1;` at src/session.cpp:1345) moved NOTHING: `0 error:` (debug-tmp/build-reload
+  seed.txt), `runtime-tests 2189`, `--runner nsr` still fails ONLY `stop-after-placed-child-demo.swf avm1.cli
+  p._level3.frameEntries: got 4 expected 6`, `--runner ruffle 0 failures`, duel unchanged. That fixture re-`getU
+  RL`s its level on frame 1 ONLY, so the lost credits at its sim=3 (`navigated=1`, `prev=4`) and sim=7 (`execu
+  ted=2`, `prev=7`) come from the walk itself, not from a load seed. REVERTED (`git checkout -- src/session.cp
+  p`, grep of the new ternary = 0, debug-tmp/build-reloadseed-revert.txt `0 error:`, runtime-tests 2189, sweep
+  `41 fixtures x 2 engines, 13 failures`, duel `raw_nsr=3277 norm_nsr=3006 norm_ruffle=24059 first_div=48` in
+  debug-tmp/duel-rk-final.txt). NEXT RUNG: read the credit walk's OWN sequencing - the trace's `prev` sits AHEA
+  D of `sim` on those visits, which only happens if another site wrote `lastHostSequence` later in the same ad
+  vance call (the writer sites are src/session_playhead.cpp:917 and :951 plus src/session.cpp:1345, and the re
+  aders are src/session_avm1_actions_helpers.cpp:2200 and :2618), so first print `sim` at the walk's ENTRY and
+  EXIT for one multi-frame command on `stop-after-placed-child-demo.swf` (an env-gated trace line, allowed by
+  the diagnostic-only landing rule: it must not alter emulation), then make `credit` cover every PROCESSED host
+  frame inside the call - not just the call's final sequence - expecting `avm1.clip._level3.frameEntries` 4 -> 6
+  and on the duel `opcode=0x8a` 5 -> 15 with `first_div` past 48.
+
 NEXT STEP (actionable)
   Gate on the level clip's OWN AVM1 `playing` at its exec-list pass, not on host visit or host credit. Codex (codexloop
   round 3, debug-tmp/levelwalk-report.out.round3.out with file:line citations) confirmed from RuffleTrace: `ActionGotoFrame`
