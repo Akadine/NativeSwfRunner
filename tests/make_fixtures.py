@@ -4900,6 +4900,15 @@ stop_child_bump = clip_bump('schildHit')
 stop_child_sprite = (u16(90) + u16(2) +
                      doAction(stop_child_bump) + tag(1) +
                      tag(32, square(red=40, green=220, blue=80, shape_id=2)) + tag(1) + tag(0))
+# Frames 2 and 3 navigate ONLY the placed named child (`SetTarget _root.schild`, `GotoFrame 1`,
+  # `Play`) with NO navigation aimed at the stage: `Stop` (0x07) cleared the STAGE clip's playing flag
+  # (../RuffleTrace core/src/avm1/execution.rs action_stop resolves the target then movie_clip.rs:3375-3416
+  # stop() sets playing false for THAT clip only) and `Play` (0x06) clears it only for its selected clip
+  # (../RuffleTrace core/src/avm1/activation.rs:1873-1884), so a child navigation cannot re-arm a stopped
+  # stage - rabbitkiller re-ran its root block 20 times against the reference's 8 (`opcode=0x07 target=_
+  # root`, debug-tmp/duel-rk-clean3.txt).
+stop_child_nav = (avm1_long_action(0x8b, b'_root.schild\0') +
+                  avm1_long_action(0x81, u16(0)) + bytes([0x06, 0]))
 stop_host_actions = (avm1_long_action(0x83, b'stack-level3-demo.swf\0_level3\0') +
                      avm1_long_action(0x8b, b'_level3\0') + avm1_long_action(0x81, u16(0)) +
                      bytes([0x06, 0]) +
@@ -4909,7 +4918,8 @@ stop_host_actions = (avm1_long_action(0x83, b'stack-level3-demo.swf\0_level3\0')
 stop_host_root = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
                   tag(39, stop_child_sprite) +
                   tag(26, bytes([0x26]) + u16(1) + u16(90) + matrix(2000, 2000) + b'schild\0') +
-                  doAction(stop_host_actions) + tag(1) + tag(1) + tag(1))
+                  doAction(stop_host_actions) + tag(1) +
+                  doAction(stop_child_nav) + tag(1) + doAction(stop_child_nav) + tag(1))
 (out/'stop-after-placed-child-demo.swf').write_bytes(
     swf(movie(stop_host_root, frames=3), version=4))
 # RabbitKiller's menu loop: EVERY host frame's action block re-`getURL`s the same level and then navigates it

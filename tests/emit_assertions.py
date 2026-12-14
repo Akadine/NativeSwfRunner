@@ -43,6 +43,25 @@ EXPECT = {
             ('=', 'avm1.clip._root.currentFrame', 1),
             ('=', 'avm1.clip._level3.frameEntries', 2),
         ]),
+        # Frames 2 and 3 navigate ONLY the placed named child (`SetTarget _root.schild` + `GotoFrame 1`
+        # + `Play`, tests/make_fixtures.py `stop_child_nav`) after the root-aimed Stop on frame 1. The
+        # authored Stop cleared the STAGE clip's playing flag and a `Play` clears it only for its SELECTED
+        # clip (`../RuffleTrace core/src/avm1/execution.rs` action_stop resolves the target, `movie_clip
+        # .rs:3375-3416 stop()` sets playing false for THAT clip, `activation.rs:1873-1884` Play clears
+        # the selected clip), so the child keeps its own playhead: the reference answers
+        # `avm1.clip._root.schild.currentFrame` 2 while NSR holds it at 1 (it re-armed the stage instead
+        # of navigating the selected clip), and the re-asked level loads answer `avm1.clip._level3.frame
+        # Entries` 5 against NSR's 3 - the same direction as rabbitkiller's root Stop running 20 times
+        # against the reference's 8 (`opcode=0x07 target=_root` in debug-tmp/duel-rk-clean3.txt). Values
+        # are the reference worker's own answer at six ticks (debug-tmp/duel-stopchild.txt).
+        (6, [
+            ('=', 'avm1.clip._root.currentFrame', 1),
+            ('bool', 'avm1.clip._root.playing', True),
+            ('=', 'avm1.clip._root.schild.currentFrame', 2),
+            ('=', 'avm1.clip._root.schild.frameEntries', 10),
+            ('bool', 'avm1.clip._root.schild.playing', True),
+            ('=', 'avm1.clip._level3.frameEntries', 6),
+        ]),
     ],
     'level-empty-first-frame-demo.swf': [
         (3, [

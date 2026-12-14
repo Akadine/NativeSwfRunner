@@ -1495,3 +1495,17 @@ d walk) measured no behaviour change, so either those ids are not keyed in `movi
 536 QMap<uint16_t, QVector<ButtonRecord>> buttonRecords`) or the bind walk never reaches those placements. Next:
 print the button id map (the loader already logs `[swf.buttons]`) and match it against chars 48, 140, 115 before
 touching the recursion again.
+
+## The authored Stop and the selected clip
+
+An authored `Stop` (SWF 4 action `0x37`, record byte `0x07 0`) resolves its target the way every other
+action does and clears the playing flag of THAT clip only (`docs/swf-spec-19.txt` ActionStop, `../RuffleTrace
+core/src/avm1/execution.rs` action_stop resolving the target then `core/src/display_object/movie_clip.rs:3375-3416
+stop()`), and `Play` (`0x06`) clears it only for its SELECTED clip (`../RuffleTrace core/src/avm1/activation.rs:1873-1884`).
+So a host whose next frames navigate a NAMED placed child (`SetTarget _root.schild`, `GotoFrame 1`, `Play`) with no
+navigation aimed at the stage keeps the stage stopped while the child runs its own playhead, and the loaded levels
+keep their per-processed-frame visits: `tests/fixtures/stop-after-placed-child-demo.swf` (frames 2 and 3 carry
+`stop_child_nav` in `tests/make_fixtures.py`) answers `avm1.clip._root.currentFrame` 1, `avm1.clip._root.playing`
+true, `avm1.clip._root.schild.currentFrame` 2, `avm1.clip._root.schild.frameEntries` 10 and `avm1.clip._level3.frameEntries`
+6 at six ticks (`tests/emit_assertions.py`, `python3 tests/fixture_tests.py --runner ruffle` -> `0 failures`), while NSR
+under-credits the level at 4 and held the child's playhead at 1 on the probe schedule (debug-tmp/duel-stopchild.txt).

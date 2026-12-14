@@ -167,6 +167,27 @@ RULED OUT (harmful, reverted): ending the host's frame loop on the Game-pause re
   ed-clip rule and expect `_root` Stop 20 -> 8, `avm1.clip._root.currentFrame` 14 -> 8 and `avm1.clip._root.fram
   eEntries` 9 -> 6 with the sweep's `avm1.clip._root.frameEntries` 1-against-2 reds unchanged.
 
+FIXTURE GATE LANDED (fixture first, engine untouched): extended tests/fixtures/stop-after-placed-child-
+  demo.swf so host frames 2 and 3 navigate ONLY the placed NAMED child (`stop_child_nav = SetTarget _root.schild
+  + GotoFrame 1 + Play` in tests/make_fixtures.py, after the root-aimed Stop `bytes([0x07, 0])` on frame 1, no
+  navigation aimed at the stage) and pinned its reference answers at six ticks in tests/emit_assertions.py. Mea-
+  sured: `python3 tests/make_fixtures.py` -> `Positive fixture validation failures: 0`, `Generated 517 fixtures`;
+  SWFWalker shows the root's three DoAction tags (lengths 71, 23, 23 = stop_host_actions then two child navs); 
+  `python3 tests/fixture_tests.py --runner ruffle` -> `41 fixtures x 1 engines, 0 failures` (the pins ARE the re-
+  ference's answers: `avm1.clip._root.currentFrame` 1, `_root.playing` true, `_root.schild.currentFrame` 2, `_roo
+  t.schild.frameEntries` 10, `_root.schild.playing` true, `_level3.frameEntries` 6) while `--runner nsr` fails ON-
+  LY `avm1.clip._level3.frameEntries: got 4 expected 6`, so `--runner both` reads `41 fixtures x 2 engines, 13
+  failures` = the 13-red baseline plus exactly this one new NSR-only red. Duel probe at the fixture (debug-tmp/s
+  topchild.probe, debug-tmp/duel-stopchild.txt) shows the same shape earlier: at tick 1 the reference answers `_
+  root.schild.currentFrame` 2 against NSR's 1, and by tick 6 `_level3.frameEntries` 5 against 3. So the next en-
+  gine change is gated by this red: a `Play` (0x06) whose SELECTED clip is a placed child must navigate THAT clip
+  (its own playhead and entry) and must not re-arm the stopped stage, and the level credit walk must still visit
+  and re-run the loaded level on the host's stopped-but-child-navigated visits (`../RuffleTrace core/src/avm1/
+  execution.rs` action_stop resolves the target and `movie_clip.rs:3375-3416 stop()` clears playing only for THAT
+  clip; `activation.rs:1873-1884` Play clears the SELECTED clip). Expect the same movement on rabbitkiller: `ope
+  code=0x07 target=_root` 20 -> 8, `avm1.clip._root.currentFrame` 14 -> 8, `avm1.clip._root.frameEntries` 9 -> 6
+  and `avm1.clip._level2.frameEntries` toward 8 with `opcode=0x8a` 5 -> 15.
+
 NEXT STEP (actionable)
   Gate on the level clip's OWN AVM1 `playing` at its exec-list pass, not on host visit or host credit. Codex (codexloop
   round 3, debug-tmp/levelwalk-report.out.round3.out with file:line citations) confirmed from RuffleTrace: `ActionGotoFrame`
