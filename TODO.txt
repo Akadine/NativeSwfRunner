@@ -557,3 +557,13 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 - Runtime tests: 2,173 assertions passed.
 - Fixture sweep: 13 NSR failures; no sweep improvement occurred in this loop. Ruffle was not run per current instructions.
 - Assertion emission: skipped; fixture assertions are pinned to the reference.
+
+## Latest verified loop
+
+- Commit: `5135528`.
+- Group: recursive AVM1 sprite frame-entry depth guard extracted from sprite navigation.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) without compiler warnings.
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: `--runner both` checked 40 pinned fixtures; 13 existing NSR failures and no Ruffle failures. No baseline change occurred.
+- Shared-seed RandomNumber fixture: with `NSR_AVM1_RNG_SEED=12345` and `RUFFLE_AVM1_RNG_SEED=12345`, both workers returned the reference sequence 754/318/477/488/855 for `r1` through `r5`.
+- Assertion emission: skipped; fixture assertions are pinned to the reference.
