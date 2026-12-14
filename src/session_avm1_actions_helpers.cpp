@@ -3789,6 +3789,31 @@ void Session::insertAvm1DynamicCloneAtDepth(
     parent->set(instanceName, clone);
 }
 
+void Session::queueAvm1DynamicCloneInitialFrameScript(
+    const AvmObjectPtr &clone, uint16_t character) {
+    if (const auto sprite = movie->sprites.constFind(character);
+        sprite != movie->sprites.cend() && !sprite->frames.empty()) {
+        const auto scripts = sprite->frameScripts.value(0);
+        if (!scripts.isEmpty()) {
+            DeferredFrameScript deferred;
+            deferred.kind = DeferredFrameScript::Kind::Clip;
+            deferred.order = ++avm1DeferredFrameScriptOrder;
+            deferred.targetSession = this;
+            deferred.target = clone;
+            deferred.frameIndex = 0;
+            deferred.hasPlacementBirth = false;
+            deferred.placementOwner = nullptr;
+            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+                Logger::global().scoped("avm1.queue").debug(
+                    "push order=" + std::to_string(deferred.order) +
+                    " source=clone key=" +
+                    avmString(clone->get("__timelineInstanceKey")).toStdString() +
+                    " frame=1");
+            avm1DeferredFrameScripts.push_back(deferred);
+        }
+    }
+}
+
 avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1CloneSpriteFallback(
     const QByteArray &payload, std::vector<AvmValue> &stack,
     const std::function<AvmValue()> &pop,
@@ -3826,27 +3851,7 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1CloneSpriteFallba
             instanceName.toStdString() + " depth=" + std::to_string(cloneDepth) +
             " parent=" + avmString(parent->get("__timelineTargetPath")).toStdString() +
             " seq=" + std::to_string(simulationFrameSequence));
-    if (const auto sprite = movie->sprites.constFind(character);
-        sprite != movie->sprites.cend() && !sprite->frames.empty()) {
-        const auto scripts = sprite->frameScripts.value(0);
-        if (!scripts.isEmpty()) {
-            DeferredFrameScript deferred;
-            deferred.kind = DeferredFrameScript::Kind::Clip;
-            deferred.order = ++avm1DeferredFrameScriptOrder;
-            deferred.targetSession = this;
-            deferred.target = clone;
-            deferred.frameIndex = 0;
-            deferred.hasPlacementBirth = false;
-            deferred.placementOwner = nullptr;
-            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
-                Logger::global().scoped("avm1.queue").debug(
-                    "push order=" + std::to_string(deferred.order) +
-                    " source=clone key=" +
-                    avmString(clone->get("__timelineInstanceKey")).toStdString() +
-                    " frame=1");
-            avm1DeferredFrameScripts.push_back(deferred);
-        }
-    }
+    queueAvm1DynamicCloneInitialFrameScript(clone, character);
     return Avm1ActionGroupResult::Continue;
 
 }

@@ -705,3 +705,19 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 - Runtime tests: 2,173 assertions passed, including the shared-seed RandomNumber reference sequence.
 - Fixture sweep: `--runner both` checked 40 fixtures with `NSR_AVM1_RNG_SEED=12345` and `RUFFLE_AVM1_RNG_SEED=12345`; Ruffle had no failures and the unchanged 13 NSR baseline failures remained.
 - Assertion emission: skipped; fixture assertions are pinned to the reference.
+
+## Latest verified loop
+
+- Group: CloneSprite fallback initial frame-script queueing extracted into `queueAvm1DynamicCloneInitialFrameScript`.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`).
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: `--runner nsr` checked 40 pinned fixtures; the same 13 tracked baseline failures remained.
+- Assertion emission: skipped; fixture assertions are pinned to the reference.
+
+## Latest verified loop
+
+- Group: dynamic clone initial-frame script queueing extracted into `queueAvm1DynamicCloneInitialFrameScript`.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) without compiler warnings.
+- Runtime tests: 2,173 assertions passed, including the shared-seed RandomNumber reference sequence.
+- Fixture sweep: `--runner both` checked 40 fixtures with `NSR_AVM1_RNG_SEED=12345` and `RUFFLE_AVM1_RNG_SEED=12345`; Ruffle had no failures and the unchanged 13 NSR baseline failures remained.
+- Assertion emission: skipped; fixture assertions are pinned to the reference.
