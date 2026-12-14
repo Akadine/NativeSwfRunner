@@ -3195,26 +3195,9 @@ Session::executeAvm1BuiltinMethodCall(
     if (const auto result = executeAvm1StringBuiltinMethodCall(
             method, receiver, arguments, stack))
         return result;
-    if (method.compare(QStringLiteral("isDown"), Qt::CaseInsensitive) == 0) {
-        const auto keyObject = std::get_if<AvmObjectPtr>(&receiver);
-        if (keyObject && *keyObject && *keyObject == avm1KeyObject) {
-            if (arguments.empty()) {
-                stack.emplace_back(false);
-            } else {
-                const auto code = avmNumber(arguments.front());
-                stack.push_back(std::isfinite(code) &&
-                                avm1Input.isDown(int(std::trunc(code))));
-            }
-        } else if (std::holds_alternative<std::monostate>(receiver) ||
-                   std::holds_alternative<std::nullptr_t>(receiver)) {
-            stack.emplace_back(std::monostate{});
-        } else {
-            Logger::global().scoped("avm1").debug(
-                "unsupported isDown receiver " + avmString(receiver).toStdString());
-            return Avm1ActionGroupResult::Fail;
-        }
-        return Avm1ActionGroupResult::Continue;
-    }
+    if (const auto result = executeAvm1KeyIsDownMethodCall(
+            method, receiver, arguments, stack))
+        return result;
     if (const auto mathObject = std::get_if<AvmObjectPtr>(&receiver);
         mathObject && *mathObject && *mathObject == avm1MathObject) {
         const auto result = avm1MathCall(method, arguments);
@@ -3237,6 +3220,34 @@ Session::executeAvm1BuiltinMethodCall(
         return Avm1ActionGroupResult::Continue;
     }
     return std::nullopt;
+}
+
+std::optional<avm1_action_helpers::Avm1ActionGroupResult>
+Session::executeAvm1KeyIsDownMethodCall(
+    const QString &method, const AvmValue &receiver,
+    const std::vector<AvmValue> &arguments,
+    std::vector<AvmValue> &stack) {
+    using avm1_action_helpers::Avm1ActionGroupResult;
+    if (method.compare(QStringLiteral("isDown"), Qt::CaseInsensitive) != 0)
+        return std::nullopt;
+    const auto keyObject = std::get_if<AvmObjectPtr>(&receiver);
+    if (keyObject && *keyObject && *keyObject == avm1KeyObject) {
+        if (arguments.empty()) {
+            stack.emplace_back(false);
+        } else {
+            const auto code = avmNumber(arguments.front());
+            stack.push_back(std::isfinite(code) &&
+                            avm1Input.isDown(int(std::trunc(code))));
+        }
+    } else if (std::holds_alternative<std::monostate>(receiver) ||
+               std::holds_alternative<std::nullptr_t>(receiver)) {
+        stack.emplace_back(std::monostate{});
+    } else {
+        Logger::global().scoped("avm1").debug(
+            "unsupported isDown receiver " + avmString(receiver).toStdString());
+        return Avm1ActionGroupResult::Fail;
+    }
+    return Avm1ActionGroupResult::Continue;
 }
 
 
