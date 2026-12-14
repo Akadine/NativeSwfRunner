@@ -530,3 +530,12 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 - Runtime tests: 2,173 assertions passed.
 - Fixture sweep: 13 NSR failures; no sweep improvement occurred in this loop. Ruffle was not run per current instructions.
 - Assertion emission: skipped; fixture assertions are pinned to the reference.
+
+## Latest verified loop
+
+- Commit: `04654be`.
+- Group: root destination-frame bind/reuse handling and root-navigation refresh metrics extracted into a helper.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) without compiler warnings.
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: 13 NSR failures; no sweep improvement occurred in this loop. Ruffle was not run per current instructions.
+- Assertion emission: skipped; fixture assertions are pinned to the reference.
