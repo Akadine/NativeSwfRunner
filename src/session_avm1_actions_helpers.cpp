@@ -3198,17 +3198,9 @@ Session::executeAvm1BuiltinMethodCall(
     if (const auto result = executeAvm1KeyIsDownMethodCall(
             method, receiver, arguments, stack))
         return result;
-    if (const auto mathObject = std::get_if<AvmObjectPtr>(&receiver);
-        mathObject && *mathObject && *mathObject == avm1MathObject) {
-        const auto result = avm1MathCall(method, arguments);
-        if (!result) {
-            Logger::global().scoped("avm1").debug(
-                "unsupported Math method " + method.toStdString());
-            return Avm1ActionGroupResult::Fail;
-        }
-        stack.push_back(*result);
-        return Avm1ActionGroupResult::Continue;
-    }
+    if (const auto result = executeAvm1MathMethodCall(
+            method, receiver, arguments, stack))
+        return result;
     if (method.compare(QStringLiteral("hitTest"), Qt::CaseInsensitive) == 0)
         return avm1_action_helpers::executeAvm1HitTestMethod(
             receiver, arguments, stack);
@@ -3247,6 +3239,25 @@ Session::executeAvm1KeyIsDownMethodCall(
             "unsupported isDown receiver " + avmString(receiver).toStdString());
         return Avm1ActionGroupResult::Fail;
     }
+    return Avm1ActionGroupResult::Continue;
+}
+
+std::optional<avm1_action_helpers::Avm1ActionGroupResult>
+Session::executeAvm1MathMethodCall(
+    const QString &method, const AvmValue &receiver,
+    const std::vector<AvmValue> &arguments,
+    std::vector<AvmValue> &stack) {
+    using avm1_action_helpers::Avm1ActionGroupResult;
+    const auto mathObject = std::get_if<AvmObjectPtr>(&receiver);
+    if (!mathObject || !*mathObject || *mathObject != avm1MathObject)
+        return std::nullopt;
+    const auto result = avm1MathCall(method, arguments);
+    if (!result) {
+        Logger::global().scoped("avm1").debug(
+            "unsupported Math method " + method.toStdString());
+        return Avm1ActionGroupResult::Fail;
+    }
+    stack.push_back(*result);
     return Avm1ActionGroupResult::Continue;
 }
 

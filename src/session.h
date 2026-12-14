@@ -516,6 +516,11 @@ class Session {
         const QString &method, const AvmValue &receiver,
         const std::vector<AvmValue> &arguments,
         std::vector<AvmValue> &stack);
+    std::optional<avm1_action_helpers::Avm1ActionGroupResult>
+    executeAvm1MathMethodCall(
+        const QString &method, const AvmValue &receiver,
+        const std::vector<AvmValue> &arguments,
+        std::vector<AvmValue> &stack);
     avm1_action_helpers::Avm1ActionGroupResult
     executeAvm1NonBuiltinMethodCall(
         const QString &method, const AvmValue &receiver,
