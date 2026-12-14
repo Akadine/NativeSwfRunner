@@ -740,3 +740,12 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 - Runtime tests: 2,173 assertions passed.
 - Fixture sweep: `--runner nsr` checked 40 pinned fixtures; the unchanged 13 NSR baseline failures remained.
 - Assertion emission: skipped; fixture assertions are pinned to the reference.
+
+## Latest verified loop
+
+- Commit: `acb7b12`.
+- Groups: legacy GetURL payload handling extracted into `executeAvm1GetUrlFallback`; loaded-level host-frame entry detection extracted into `avm1LoadedLevelAlreadyEnteredThisHostFrame`.
+- Build: passed in `strata-box` after a serial retry following the known parallel archive truncation race.
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: `--runner nsr` checked 40 pinned fixtures; the unchanged 13 NSR baseline failures remained.
+- Assertion emission: skipped; fixture assertions are pinned to the reference.
