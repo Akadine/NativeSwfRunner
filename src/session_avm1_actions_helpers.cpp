@@ -2794,33 +2794,9 @@ bool Session::executeAvm1NavigationRuntimeGroup(
         }
         return true;
     }
-    case 0x8c: {
-        if (instruction.operands.empty())
-            return false;
-        const auto label = std::get_if<QString>(
-            &instruction.operands.front().literal);
-        if (!label)
-            return false;
-        if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TARGET_CONTEXT"))
-            Logger::global().scoped("avm1.target").debug(
-                "GotoLabel context root=" +
-                std::to_string(avm1CurrentActionIsRoot) + " target=" +
-                avm1TargetPath.toStdString() + " label=" + label->toStdString());
-        if (avm1CurrentActionIsRoot && movie && !label->isEmpty()) {
-            const auto navigated = rootNavigation(*label, {}, false);
-            if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
-                Logger::global().scoped("avm1.timeline").debug(
-                    "root GotoLabel " + label->toStdString() +
-                    (navigated ? " applied" : " unresolved"));
-        } else if (!avm1CurrentActionIsRoot && avm1ExecutionTarget &&
-                   !label->isEmpty()) {
-            if (!childNavigation(avm1ExecutionTarget, *label, false))
-                Logger::global().scoped("avm1.timeline").debug(
-                    "unresolved child-target GotoLabel " + label->toStdString() +
-                    " on " + avm1TargetPath.toStdString());
-        }
-        return true;
-    }
+    case 0x8c:
+        return executeAvm1GotoLabelRuntimeOperation(
+            instruction, rootNavigation, childNavigation);
     case 0x8b: {
         if (instruction.operands.empty())
             return false;
@@ -2846,6 +2822,37 @@ bool Session::executeAvm1NavigationRuntimeGroup(
     default:
         return false;
     }
+}
+
+bool Session::executeAvm1GotoLabelRuntimeOperation(
+    const VmInstruction &instruction,
+    const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
+    const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation) {
+    if (instruction.operands.empty())
+        return false;
+    const auto label = std::get_if<QString>(
+        &instruction.operands.front().literal);
+    if (!label)
+        return false;
+    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TARGET_CONTEXT"))
+        Logger::global().scoped("avm1.target").debug(
+            "GotoLabel context root=" +
+            std::to_string(avm1CurrentActionIsRoot) + " target=" +
+            avm1TargetPath.toStdString() + " label=" + label->toStdString());
+    if (avm1CurrentActionIsRoot && movie && !label->isEmpty()) {
+        const auto navigated = rootNavigation(*label, {}, false);
+        if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+            Logger::global().scoped("avm1.timeline").debug(
+                "root GotoLabel " + label->toStdString() +
+                (navigated ? " applied" : " unresolved"));
+    } else if (!avm1CurrentActionIsRoot && avm1ExecutionTarget &&
+               !label->isEmpty()) {
+        if (!childNavigation(avm1ExecutionTarget, *label, false))
+            Logger::global().scoped("avm1.timeline").debug(
+                "unresolved child-target GotoLabel " + label->toStdString() +
+                " on " + avm1TargetPath.toStdString());
+    }
+    return true;
 }
 
 bool Session::executeAvm1GotoFrame2RuntimeOperation(
