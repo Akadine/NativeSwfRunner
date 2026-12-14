@@ -1031,26 +1031,9 @@ bool Session::executeAvm1VmRuntimeOperation(
         return this->findAvm1TargetSession(object);
     };
     const auto currentAvm1Target = [this] { return this->currentAvm1Target(); };
-    const auto resolveAvm1Target = [this](const AvmValue &target,
-                                          const AvmObjectPtr &contextTarget) {
-        return resolveAvm1TargetObject(target, contextTarget);
-    };
     const auto setAvm1Target = [this, &baseExecutionTarget](
                                    const AvmValue &target) {
         setAvm1ActionTarget(target, baseExecutionTarget);
-    };
-    const auto getAvm1DisplayProperty = [this](const AvmObjectPtr &object,
-                                               int propertyIndex) {
-        return this->getAvm1DisplayProperty(object, propertyIndex);
-    };
-    const auto getAvm1Member = [this](const AvmObjectPtr &object,
-                                      const QString &name) {
-        return this->getAvm1Member(object, name);
-    };
-    const auto setAvm1Member = [this](const AvmObjectPtr &object,
-                                      const QString &name,
-                                      const AvmValue &value) {
-        this->setAvm1Member(object, name, value);
     };
     switch (instruction.opcode) {
     case VmOpcode::AudioOperation:
@@ -1091,16 +1074,6 @@ bool Session::executeAvm1VmRuntimeOperation(
     case VmOpcode::LoadConstantPool:
         return avm1vm::executeConstantPoolOperation(
             instruction, constantPool);
-    case VmOpcode::GetMember:
-    case VmOpcode::SetMember:
-        return executeAvm1MemberRuntimeGroup(
-            instruction, stack, pop, currentOffset,
-            getAvm1Member, setAvm1Member);
-    case VmOpcode::ReadDisplayProperty:
-    case VmOpcode::WriteDisplayProperty:
-        return executeAvm1DisplayPropertyRuntimeGroup(
-            instruction, stack, pop, currentOffset,
-            resolveAvm1Target, getAvm1DisplayProperty);
     case VmOpcode::LoadVariable:
     case VmOpcode::StoreVariable:
     case VmOpcode::DefineVariable:
@@ -1108,6 +1081,12 @@ bool Session::executeAvm1VmRuntimeOperation(
     case VmOpcode::EnumerateVariable:
     case VmOpcode::EnumerateValue:
         return executeAvm1VmVariableOperation(
+            instruction, stack, pop, currentOffset);
+    case VmOpcode::GetMember:
+    case VmOpcode::SetMember:
+    case VmOpcode::ReadDisplayProperty:
+    case VmOpcode::WriteDisplayProperty:
+        return executeAvm1VmObjectOperation(
             instruction, stack, pop, currentOffset);
     case VmOpcode::InitArray:
     case VmOpcode::InitObject:
@@ -1154,6 +1133,41 @@ bool Session::executeAvm1VmVariableOperation(
     case VmOpcode::EnumerateValue:
         return executeAvm1EnumerationRuntimeGroup(
             instruction, stack, pop, readVariable);
+    default:
+        return false;
+    }
+}
+
+bool Session::executeAvm1VmObjectOperation(
+    const VmInstruction &instruction, std::vector<AvmValue> &stack,
+    const std::function<AvmValue()> &pop, uint32_t currentOffset) {
+    const auto resolveTarget = [this](const AvmValue &target,
+                                      const AvmObjectPtr &contextTarget) {
+        return resolveAvm1TargetObject(target, contextTarget);
+    };
+    const auto getDisplayProperty = [this](const AvmObjectPtr &object,
+                                           int propertyIndex) {
+        return getAvm1DisplayProperty(object, propertyIndex);
+    };
+    const auto getMember = [this](const AvmObjectPtr &object,
+                                  const QString &name) {
+        return getAvm1Member(object, name);
+    };
+    const auto setMember = [this](const AvmObjectPtr &object,
+                                  const QString &name,
+                                  const AvmValue &value) {
+        setAvm1Member(object, name, value);
+    };
+    switch (instruction.opcode) {
+    case VmOpcode::GetMember:
+    case VmOpcode::SetMember:
+        return executeAvm1MemberRuntimeGroup(
+            instruction, stack, pop, currentOffset, getMember, setMember);
+    case VmOpcode::ReadDisplayProperty:
+    case VmOpcode::WriteDisplayProperty:
+        return executeAvm1DisplayPropertyRuntimeGroup(
+            instruction, stack, pop, currentOffset, resolveTarget,
+            getDisplayProperty);
     default:
         return false;
     }
