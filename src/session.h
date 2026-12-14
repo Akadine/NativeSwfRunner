@@ -312,6 +312,12 @@ class Session {
         const QVector<ActionRecord> &records, qsizetype &index,
         std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,
         std::vector<AvmValue> &constantPool);
+    bool executeAvm1VmRuntimeOperation(
+        const VmInstruction &instruction, const QByteArray &payload,
+        uint32_t currentOffset, const AvmObjectPtr &baseExecutionTarget,
+        std::vector<AvmValue> &stack, std::vector<AvmValue> &registers,
+        std::vector<AvmValue> &constantPool,
+        const std::function<AvmValue()> &pop);
     bool navigateAvm1Child(const AvmObjectPtr &target,
                            const AvmValue &frameValue, bool play,
                            const AvmObjectPtr &baseExecutionTarget);
