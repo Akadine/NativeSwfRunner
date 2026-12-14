@@ -144,6 +144,29 @@ RULED OUT (neutral, reverted): recording the explicit level navigation in the ho
   `git checkout -- src/session_avm1_actions_helpers.cpp` (grep of the new markers = 0, debug-tmp/build-navrec-
   revert.txt `0 error:`, runtime-tests 2189, sweep 12).
 
+RULED OUT (harmful, reverted): ending the host's frame loop on the Game-pause re-entry path (changing the
+  `continue` at the end of the `if (paused && pauseReason == PauseReason::Game)` branch in src/session_playhead.cpp
+  to `break`, so a stopped host consumes ONE player frame per advance command instead of one per elapsed frame).
+  `runtime-tests` fell from `2189 assertions passed` to `886 assertions passed` (same build with `make_rc=0` and
+  `0 error:`, debug-tmp/build-stopbreak.txt), so a large set of the C++ runtime pins that model a stopped root
+  still burning player frames per command broke at once; the sweep stayed at `41 fixtures x 2 engines, 12 failu
+  res`, but the runtime collapse alone fails the gate. REVERTED with `git checkout -- src/session_playhead.cpp`
+  (grep of the new comment = 0, debug-tmp/build-stopbreak-revert.txt `0 error:`, runtime-tests 2189, sweep 12, d
+  uel back to `raw_nsr=3277 norm_nsr=3006 norm_ruffle=22418 first_div=48` in debug-tmp/duel-rk-clean3.txt).
+  WHAT THIS RULES OUT: the reference does NOT stop asking for player frames while the root is stopped - both its
+  pins and our C++ suite require the per-elapsed-frame budget - so the 8-against-14 root difference is NOT the
+  per-tick frame budget but how often the root's OWN frame block re-runs after its authored Stop: the reference
+  re-armed and re-ran it 8 times across the route while NSR re-ran it 20 (`opcode=0x07 target=_root` counts in
+  debug-tmp/duel-rk-clean3.txt). NEXT RUNG: gate the root's re-arm, not the frame budget - NSR re-arms through
+  `resumeFromAuthoredStop` (src/session.h:229, called from the 0x06 and 0x81 handlers at src/session_avm1_actio
+  ns_helpers.cpp:2755,2762,4045,4052) and the credit walk re-arms the LEVEL clip's `playing` at src/session_pla
+  yhead.cpp:913; the reference clears and sets `playing` ONLY on the SELECTED clip (`../RuffleTrace core/src/avm1
+  /activation.rs:1873-1884` Play plus `core/src/display_object/movie_clip.rs:3375-3416` stop). Pin a fixture wher
+  e the host's `Play` targets a NAMED child rather than the root and expect the root's `playing` to stay cleared
+  (reference `avm1.clip._root.playing` 0 with root Stop 8 against NSR's 20), then gate the re-arm on the select
+  ed-clip rule and expect `_root` Stop 20 -> 8, `avm1.clip._root.currentFrame` 14 -> 8 and `avm1.clip._root.fram
+  eEntries` 9 -> 6 with the sweep's `avm1.clip._root.frameEntries` 1-against-2 reds unchanged.
+
 NEXT STEP (actionable)
   Gate on the level clip's OWN AVM1 `playing` at its exec-list pass, not on host visit or host credit. Codex (codexloop
   round 3, debug-tmp/levelwalk-report.out.round3.out with file:line citations) confirmed from RuffleTrace: `ActionGotoFrame`
