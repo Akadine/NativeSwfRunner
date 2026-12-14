@@ -68,14 +68,17 @@ python3 tests/make_fixtures.py
 python3 tests/emit_assertions.py
 ```
 
-The fixture sweep launches the native runner and Ruffle worker, so run it inside `strata-box` too:
+For the behavior-preserving AVM1 refactor loop, run only the NSR fixture sweep inside `strata-box`:
 
 ```bash
 distrobox enter strata-box -- bash -lc '
   cd /var/home/Spidey1980/GithubProjects/NativeSwfRunner-refactor &&
-  python3 tests/fixture_tests.py --runner both
+  python3 tests/fixture_tests.py --runner nsr
 '
 ```
+
+The fixture assertions are pinned to the reference. Ruffle comparison and assertion emission are not
+needed for refactor loops that do not change fixture definitions.
 
 `fixture_tests.py` creates the ignored `debug-tmp/json/worker.json` in this checkout when the
 reference worker needs it; no manual copy from another worktree is required.

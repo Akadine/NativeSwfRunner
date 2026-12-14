@@ -55,8 +55,8 @@ Do not broaden this stage into semantic changes or unrelated file moves.
 ## Part 2 — move and subdivide groups
 
 After Part 1 is complete and the ordered dispatcher is stable, take one group function at a time and
-break its implementation into focused helpers or translation units. Build and run both verification
-sweeps after every group change before committing the next one.
+break its implementation into focused helpers or translation units. Build, run `runtime-tests`, and
+run the NSR fixture sweep after every group change before committing the next one.
 
 ## Per-change gates
 
@@ -64,18 +64,18 @@ sweeps after every group change before committing the next one.
    in `AGENTS.md`.
 2. Run `QT_QPA_PLATFORM=offscreen ./build-container/runtime-tests tests/fixtures` inside the box;
    require 2,173 passing assertions.
-3. Run `python3 tests/fixture_tests.py --runner both` inside `strata-box`; require 13 failures, with
-   all failures on NSR and no Ruffle failures.
+3. Run `python3 tests/fixture_tests.py --runner nsr` inside `strata-box`; require the unchanged 13
+   baseline failures.
 4. Review `git diff --check` and the exact changed group. Commit each working step and emit a loop
    summary with commit ID, group moved, build result, runtime assertion count, and fixture red count.
 
 ## Next action
 
-Inventory the cases in the nested VM-instruction dispatcher and the source-opcode fallback switch.
-Extracted groups include stack/value operations, register and constant-pool storage, variable reads
-and writes, object member access, variable deletion, drag start/end actions, and GotoFrame/GotoFrame2 fallback navigation, SetTarget/SetTarget2, and GotoLabel. Commits `a54fc20`, `7d9677e`, `3ffe14e`,
-`2601e27`, and `249bee6` record these steps. Timeline controls, GotoFrame/GotoFrame2 and target navigation fallbacks, plus CloneSprite and RemoveSprite display-list operations and ActionWith scope execution, and DefineFunction/DefineFunction2 definition and CallFunction/NewObject invocation and CallMethod dispatch ActionCall frame-script execution, WaitForFrame skipping, and host/offline/branch fallbacks are now extracted as groups; the source-opcode switch is reduced to unsupported-opcode reporting. Continue inventorying the remaining VM and source-opcode cases, extracting one cohesive
-group at a time while preserving dispatcher order and running all per-change gates.
+Continue Part 2 by subdividing the largest remaining helpers. Current candidates include sprite
+navigation, DefineFunction2 setup, stack/value fallback operations, display-property writes, and
+ActionCall frame-script execution. Keep changes behavior-preserving and run the build, runtime tests,
+and NSR-only fixture sweep after each extraction. The source-opcode fallback remains reduced to
+unsupported-opcode reporting.
 
 ## Latest verified loop
 
@@ -490,6 +490,15 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 
 - Commit: `e75d781`.
 - Group: hand-built AVM1 InitArray/InitObject fallback payload handling extracted from the stack/value action group.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) without compiler warnings.
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: 13 NSR failures; no sweep improvement occurred in this loop. Ruffle was not run per current instructions.
+- Assertion emission: skipped; fixture assertions are pinned to the reference.
+
+## Latest verified loop
+
+- Commit: `b25c3bc`.
+- Group: AVM1 VM member access and display-property read/write cases extracted from the runtime opcode dispatcher.
 - Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) without compiler warnings.
 - Runtime tests: 2,173 assertions passed.
 - Fixture sweep: 13 NSR failures; no sweep improvement occurred in this loop. Ruffle was not run per current instructions.

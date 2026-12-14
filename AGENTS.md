@@ -33,19 +33,21 @@ distrobox enter strata-box -- bash -lc '
 '
 ```
 
-Run fixture generation and assertion emission directly from the host:
+Fixture generation and assertion emission run directly from the host when fixture definitions need
+changes. Assertion JSON is pinned to the reference; do not regenerate it during a behavior-preserving
+refactor loop.
 
 ```bash
 python3 tests/make_fixtures.py
 python3 tests/emit_assertions.py
 ```
 
-Run the fixture sweep inside `strata-box`, because it launches the native and Ruffle binaries:
+Run the NSR fixture sweep inside `strata-box`:
 
 ```bash
 distrobox enter strata-box -- bash -lc '
   cd /var/home/Spidey1980/GithubProjects/NativeSwfRunner-refactor &&
-  python3 tests/fixture_tests.py --runner both
+  python3 tests/fixture_tests.py --runner nsr
 '
 ```
 
@@ -56,8 +58,10 @@ distrobox enter strata-box -- bash -lc '
 
 - Before changing code, record the current measurement. The clean baseline is 2,173 passing
   `runtime-tests` assertions and 13 `fixture_tests.py --runner nsr` failures.
-- After each refactor change, build in `strata-box`, run `runtime-tests`, then run the Python fixture
-  sweep. Keep the same 13 baseline failures and add no new ones. Do not attempt to reduce the red set.
+- After each refactor change, build in `strata-box`, run `runtime-tests`, then run
+  `python3 tests/fixture_tests.py --runner nsr` inside the box. Keep the same 13 baseline failures
+  and add no new ones. Ruffle and assertion emission are not needed for these unchanged,
+  reference-pinned fixtures. Do not attempt to reduce the red set.
 - Commit each working refactor step and provide a brief loop summary with the commit, changed group,
   build result, runtime assertion count, and fixture red count.
 - Group helpers must preserve action ordering, stack/register/constant-pool state, target context,
@@ -72,7 +76,8 @@ distrobox enter strata-box -- bash -lc '
   logging, worker protocol, and artifact handling.
 - `lib/flashlite/` is portable SWF parsing code and must not depend on Qt or runner logging.
 - `tests/` contains generated SWF fixtures and C++/Python verification tools. Generate fixtures with
-  `tests/make_fixtures.py`; emit assertion JSON with `tests/emit_assertions.py`.
+  `tests/make_fixtures.py` and emit assertion JSON with `tests/emit_assertions.py` only when their
+  definitions need updating.
 - Use C++20, four-space indentation, braces on the same line, and descriptive names. Keep helpers
   focused and preserve scoped logger diagnostics.
 - Use `debug-tmp/` for local logs and scratch data. Keep SWF GAMES, archives, generated local game
