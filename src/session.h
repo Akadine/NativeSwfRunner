@@ -331,6 +331,8 @@ class Session {
         Session &loaded, int levelId, const QString &levelName,
         const QString &targetPath, const AvmObjectPtr &target,
         const AvmValue &frameValue, bool play);
+    bool navigateAvm1LoadedLevelAtCurrentFrame(
+        Session &loaded, const AvmObjectPtr &target, bool play);
     bool navigateAvm1Sprite(
         Session *targetSession, const AvmObjectPtr &target,
         const AvmValue &frameValue, bool play,

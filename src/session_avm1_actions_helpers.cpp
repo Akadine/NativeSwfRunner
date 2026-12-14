@@ -2069,24 +2069,8 @@ bool Session::navigateAvm1LoadedLevel(
             " from=" + std::to_string(loaded.tick + 1) +
             " to=" + std::to_string(*destination + 1) +
             " play=" + std::to_string(play));
-    if (!loaded.movie->actionScript3 && loaded.tick == *destination) {
-        // A seek whose destination IS the level's stored tick is still a RESOLVED navigation:
-        // the reference's goto path runs that frame's placement commands even when the playhead
-        // does not move (`../RuffleTrace core/src/avm1/activation.rs:1480-1496 ActionGotoFrame`
-        // -> `core/src/display_object/movie_clip.rs:903-950` goto runs the placements), so the
-        // level's display list binds here and its content answers in this host frame -
-        // `host-regeturl-level-playing-demo.swf` answers `avm1.clip._level3.width`/`height` 40
-        // with `_level3.currentFrame` 1 at the first host tick while NSR answered 0/0 (debug-tmp
-        // /sweep-levelids4.txt). Only the display list binds: the frame's ACTIONS stay in the
-        // deferred Level entry queued by `loadAvm1Level`, which is that level's sole entry.
-        loaded.refreshBoundTimeline(loaded.tick, false);
-        if (loaded.avm1Root)
-            loaded.avm1Root->set("playing", play);
-        target->set("playing", play);
-        loaded.paused = !play;
-        loaded.pauseReason = play ? PauseReason::Runner : PauseReason::Game;
-        return true;
-    }
+    if (!loaded.movie->actionScript3 && loaded.tick == *destination)
+        return navigateAvm1LoadedLevelAtCurrentFrame(loaded, target, play);
     loaded.tick = *destination;
     loaded.avm1Clock = loaded.tick;
     loaded.fractional = 0;
@@ -2136,6 +2120,26 @@ bool Session::navigateAvm1LoadedLevel(
         " frame=" + std::to_string(loaded.tick + 1) +
         (play ? " playing" : " stopped"));
     return entered;
+}
+
+bool Session::navigateAvm1LoadedLevelAtCurrentFrame(
+    Session &loaded, const AvmObjectPtr &target, bool play) {
+    // A seek whose destination IS the level's stored tick is still a RESOLVED navigation:
+    // the reference's goto path runs that frame's placement commands even when the playhead
+    // does not move (`../RuffleTrace core/src/avm1/activation.rs:1480-1496 ActionGotoFrame`
+    // -> `core/src/display_object/movie_clip.rs:903-950` goto runs the placements), so the
+    // level's display list binds here and its content answers in this host frame -
+    // `host-regeturl-level-playing-demo.swf` answers `avm1.clip._level3.width`/`height` 40
+    // with `_level3.currentFrame` 1 at the first host tick while NSR answered 0/0 (debug-tmp
+    // /sweep-levelids4.txt). Only the display list binds: the frame's ACTIONS stay in the
+    // deferred Level entry queued by `loadAvm1Level`, which is that level's sole entry.
+    loaded.refreshBoundTimeline(loaded.tick, false);
+    if (loaded.avm1Root)
+        loaded.avm1Root->set("playing", play);
+    target->set("playing", play);
+    loaded.paused = !play;
+    loaded.pauseReason = play ? PauseReason::Runner : PauseReason::Game;
+    return true;
 }
 
 bool Session::navigateAvm1Child(
