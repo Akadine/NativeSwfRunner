@@ -35,6 +35,32 @@ FIXTURE GATE for the per-visit level tag run (measured, no engine change): over 
   BEFORE the stage's DoAction records, i.e. as an ordered member of the stage's visit loop, not in the post-
   frame walk. Reverted with `git checkout -- src/session_playhead.cpp` (debug-tmp/build-revert3.txt, 0 ` error:
   
+RULED OUT (harmful, third cut, reverted): running the loaded level's CURRENT frame block at the stage's
+  exec-list point (a pre-pass just above the stage's own `runFrameScript(tick)` in src/session_playhead.cpp,
+  descending level id, gated on the `avm1ClipPlayingAtExecPass` stamp, charging no entry via `runFrameScript
+  (tick,false)`, plus a `avm1LevelTagsRanThisVisit` flag in src/session.h that made Session::runFrameScript
+  return early for a loaded level whose tags already ran, and the credit-walk's re-ask switched to
+  refreshBoundTimeline(tick,false)). Measured: the fixture's per-visit block runs moved the right way, NSR
+  ran the level's `0x8a` and offset=32 `0x1d` TWICE over four host ticks against the reference's four
+  (debug-tmp/duel-preload-p8.txt, debug-tmp/duel-preload-p9.txt: nsr wait=2 set=2, ruffle wait=4 set=4),
+  and the duel moved toward the reference on every named count - NSR `opcode=0x8a` 5 -> 11 against 15,
+  target=_level3 lines 295 -> 310 against 7168, target=_level2 832 -> 847 against 16769 (debug-tmp/duel-
+  rk-execpass2.txt, debug-tmp/duel-rk-execpass3.txt) - but `first_div` pulled BACK 48 -> 23: NSR now emits
+  a SECOND preamble group for `_level3` and `_level2` at its lines 23-30 where the reference has that visit's
+  host nav pair `0x81 0x06` at 23-26 (debug-tmp/dumpwindow.py on the *-execpass3-t1.normalized.log). REVERTED
+  with `git checkout -- src/session.h src/session.cpp src/session_playhead.cpp` (grep of avm1LevelTagsRanThis
+  Visit = 0 in all three, debug-tmp/build-revert5.txt 0 ` error:`, runtime-tests 2189, sweep 12 failures).
+  WHY the exec-list cut cannot land yet: NSR processes an EXTRA stage player frame per host visit. The
+  reference emits ONE preamble group AND one nav pair per processed frame (its lines 15-34 are preamble _level3
+  15-18, preamble _level2 19-22, nav pair _level3 23-24, nav pair _level2 25-26, the stage's `_root.schild`
+  block 27-34, the authored root Stop `0x07` at 35), while NSR emitted the preambles in BOTH of its loop
+  iterations but the stage's nav pair only in the second (31-34) - so the stage's processed-frame count is the
+  thing to pin first (../RuffleTrace core/src/player.rs:559 tick loop, :579 frames_advanced_total). NEXT RUNG:
+  pin `avm1.clip._root.frameEntries` and `avm1.clip._root.currentFrame` per processed tick for
+  tests/fixtures/host-extra-stop-after-nav-demo.swf and the menu-loop fixture, make the credit walk advance
+  the stage the same number of frames per tick as the reference, then re-apply the exec-list pre-pass and
+  expect `first_div` past 48 with NSR `opcode=0x8a` 15, `avm1.clip._level2.frameEntries` 8 and `childCount` 15.
+
 NEXT STEP (actionable)
   Gate on the level clip's OWN AVM1 `playing` at its exec-list pass, not on host visit or host credit. Codex (codexloop
   round 3, debug-tmp/levelwalk-report.out.round3.out with file:line citations) confirmed from RuffleTrace: `ActionGotoFrame`
