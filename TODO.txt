@@ -188,6 +188,30 @@ FIXTURE GATE LANDED (fixture first, engine untouched): extended tests/fixtures/s
   code=0x07 target=_root` 20 -> 8, `avm1.clip._root.currentFrame` 14 -> 8, `avm1.clip._root.frameEntries` 9 -> 6
   and `avm1.clip._level2.frameEntries` toward 8 with `opcode=0x8a` 5 -> 15.
 
+RULED OUT (neutral, reverted): charging the credit rollback from the STAMP instead of the live key (`cons
+  t auto playingAtPass = it->session->avm1ClipPlayingAtExecPass;` at src/session_playhead.cpp:986) together with
+  stamping the loaded levels' `playing` on the Game-pause re-entry branch as well (the loop copied under `++avm
+  1Clock;` at src/session_playhead.cpp:671). `make_rc=0`, `0 error:` (debug-tmp/build-stampcredit.txt, debug-
+  tmp/build-stampcredit2.txt), `runtime-tests 2189 assertions passed`, `fixture_tests: 41 fixtures x 1 engines
+  , 13 failures` with `stop-after-placed-child-demo.swf [nsr] avm1.clip._level3.frameEntries: got 4 expected 6`
+  STILL failing, `--runner ruffle` still `0 failures`, and the duel unchanged at `raw_nsr=3277 norm_nsr=3006 fi
+  rst_div=48` (debug-tmp/duel-rk-stampc.txt): the playing predicate is not what loses the credits. REVERTED (`git
+  checkout -- src/session_playhead.cpp`, grep of the new comment = 0, debug-tmp/build-stampcredit-revert.txt `0
+  error:`, runtime-tests 2189, sweep 13 with that one gate red). WHAT THE CREDIT TRACE ACTUALLY SHOWS (debug-tmp
+  /stopchild2.probe, debug-tmp/duel-stopchild2.txt, `NSR_TRACE_LEVEL_CREDIT=1`): the visits run `sim=1 credit=0`
+  `, `sim=2 credit=1`, `sim=3 credit=0 navigated=1 prev=4`, `sim=4 credit=1`, `sim=5 credit=1 clipPlaying=0` (ro
+  lled back), `sim=7 credit=0 prev=7 executed=2` - `prev` is AHEAD of `sim` because the LOAD site seeds `levelSt
+  ate.lastHostSequence = simulationFrameSequence + 1;` at src/session.cpp:1345, so every visit that RELOADED the
+  level (rabbitkiller's menu loop re-`getURL`s the same level on EVERY host frame, tests/make_fixtures.py `menu_
+  level_actions` and `stop_host_actions`) drops that visit's credit. NEXT RUNG: make the load-site exclusion ap
+  ply only to the visit that FIRST instantiated the clip, not to a reload that REPLACES it (`../RuffleTrace core/
+  src/avm1/activation.rs:1298 get_or_create_level plus load_movie_into_clip`, `loader.rs:1794 replace_with_movi
+  e`, which resets `current_frame` to 0 and sets the PLAYING flag at `movie_clip.rs:391-404`): gate src/sessio
+  n.cpp:1345's `+ 1` on the first-load case (the `avm1LevelInstantiatedThisVisit` flag at src/session.h:599 is a
+  lready the per-visit marker), expecting `stop-after-placed-child-demo.swf [nsr] avm1.clip._level3.frameEntri
+  es` 4 -> 6 with `--runner ruffle` at `0 failures`, then the rabbitkiller movement `opcode=0x8a` 5 -> 15, `o
+  percode=0x7 target=_level2` 1 -> 12, `target=_level3` 0 -> 9 and `first_div` past 48.
+
 NEXT STEP (actionable)
   Gate on the level clip's OWN AVM1 `playing` at its exec-list pass, not on host visit or host credit. Codex (codexloop
   round 3, debug-tmp/levelwalk-report.out.round3.out with file:line citations) confirmed from RuffleTrace: `ActionGotoFrame`
