@@ -299,6 +299,31 @@ RULED OUT (neutral, reverted): bypassing the per-host-frame dedup for a level RE
   killer `opcode=0x8a` 5 -> 15, `opcode=0x7 target=_level2` 1 -> 12, `target=_level3` 0 -> 9, `target=_root` 20
   -> 8 and `first_div` past 48, at `0 error:` and `runtime-tests >=2189`.
 
+MEASURED (the duel's own divergence line): at index 48 of the normalized rabbitkiller logs (debug-tmp/duel-rk-div.txt,
+  logs nsr-div-t1.normalized.log and ruffle-div-t1.normalized.log) both engines match through offset=32 opcode=0x1d
+  stack=2 target=_level2, then the REFERENCE emits the level's frame block again (offset=0 opcode=0x8a target=_level3,
+  then the 0x96/0x96/0x1d triple, then the _level2 triple) while NSR emits only its host navigation pair offset=0 o
+  pcode=0x81 then offset=5 opcode=0x06 for _level3 and _level2. So the reference re-runs each loaded level's CURRENT
+  frame block (its WaitForFrame 0x8a and the getURL pair) on every processed host frame, which is exactly why it car
+  ries opcode=0x8a 15 times against NSR's 5 and _level2.frameEntries 12 against 1.
+RULED OUT (harmful, reverted): re-running that block from the credit walk with else if (credit == 0 && navigatedThi
+  sVisit) it->session->refreshBoundTimeline(it->session->tick, true, {}, false); at src/session_playhead.cpp:965. It
+  built at 0 error: (debug-tmp/build-navreplay.txt) but the sweep went to 41 fixtures x 1 engines, 15 failures, addi
+  ng host-walk-order-level-stop-demo.swf avm1.clip._level3.currentFrame got 1 expected 0, that fixture's avm1.clip._
+  level3.frameEntries got 2 expected 1, menu-loop-level-reload-demo.swf avm1.clip._level3.frameEntries got 9 expecte
+  d 8 and that fixture's currentFrame got 1 expected 0 (debug-tmp/reds-nav.txt), while the gate stayed at got 4 ex
+  pected 6 and the duel stayed raw_nsr=3277 norm_nsr=3006 first_div=48 (debug-tmp/duel-rk-nav.txt). A full refreshBo
+  undTimeline pass restamps currentFrame and collects frame entries, i.e. it MOVES the playhead, which the referen
+  ce's charge-free block re-run does not. Reverted (git checkout -- src/session_playhead.cpp, grep of the new branc
+  h = 0, debug-tmp/build-navreplay-revert.txt 0 error:, runtime-tests 2189, sweep back to 41 fixtures x 2 engines, 13
+  failures). NEXT RUNG: re-run the level's current frame block through a RECORDS-only path that leaves the playhead,
+  the published currentFrame and the entry counter untouched - the level session's own runFrameScript(it->session->t
+  ick, false) at src/session.cpp:1814, whose entry guard already charges only under playerFrameEntry or avm1ForcedFr
+  ameEntry, or the clip-action dispatch at src/session_playhead.cpp:762-771 - called from the credit walk on the nav
+  igated visits, never refreshBoundTimeline. Success keeps host-walk-order-level-stop-demo.swf at currentFrame 0 and
+  entries 1 and menu-loop-level-reload-demo.swf at entries 8 while rabbitkiller's opcode=0x8a moves 5 to 15 and firs
+  t_div moves past 48.
+
 NEXT STEP (actionable)
   Gate on the level clip's OWN AVM1 `playing` at its exec-list pass, not on host visit or host credit. Codex (codexloop
   round 3, debug-tmp/levelwalk-report.out.round3.out with file:line citations) confirmed from RuffleTrace: `ActionGotoFrame`
