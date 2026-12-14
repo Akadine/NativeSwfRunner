@@ -72,10 +72,10 @@ run the NSR fixture sweep after every group change before committing the next on
 ## Next action
 
 Continue Part 2 by subdividing the largest remaining helpers. Current candidates include
-`executeAvm1VmRuntimeOperation`, `executeAvm1NavigationRuntimeGroup`, and
-`executeAvm1ActionCallFallbackGroup`. DefineFunction/DefineFunction2 invocation, ActionCall address
-resolution, GotoLabel runtime handling, loaded-level entry/Stop handling, dynamic clone depth
-insertion, SetTarget runtime handling, and display-property reads now have focused helpers. Keep changes behavior-preserving and
+`executeAvm1VmRuntimeOperation`, `executeAvm1ActionCallFallbackGroup`, and
+`executeAvm1CloneSpriteFallback`. DefineFunction/DefineFunction2 invocation, ActionCall address
+resolution, GotoLabel/GotoFrame/SetTarget runtime handling, loaded-level entry/Stop handling, dynamic
+clone depth insertion, and display-property reads now have focused helpers. Keep changes behavior-preserving and
 run the build, runtime tests, and NSR-only fixture sweep after each
 extraction. The source-opcode fallback remains reduced to unsupported-opcode reporting.
 
@@ -695,4 +695,13 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 - Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) after rerunning the generated targets; no compiler warnings.
 - Runtime tests: 2,173 assertions passed.
 - Fixture sweep: `--runner nsr` checked 40 pinned fixtures; the unchanged 13 NSR baseline failures remained.
+- Assertion emission: skipped; fixture assertions are pinned to the reference.
+
+## Latest verified loop
+
+- Commit: `9b809fe`.
+- Group: GotoFrame operand validation, frame routing, and root/child navigation extracted into `executeAvm1GotoFrameRuntimeOperation`.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) without compiler warnings.
+- Runtime tests: 2,173 assertions passed, including the shared-seed RandomNumber reference sequence.
+- Fixture sweep: `--runner both` checked 40 fixtures with `NSR_AVM1_RNG_SEED=12345` and `RUFFLE_AVM1_RNG_SEED=12345`; Ruffle had no failures and the unchanged 13 NSR baseline failures remained.
 - Assertion emission: skipped; fixture assertions are pinned to the reference.
