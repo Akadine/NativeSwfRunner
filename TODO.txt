@@ -600,6 +600,15 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 
 ## Latest verified loop
 
+- Commit: `02facd4`.
+- Groups: CallFunction `eval`/`int` built-ins extracted into `executeAvm1BuiltinFunctionCall`; non-built-in CallMethod byte-count queries and root/child navigation extracted into `executeAvm1NonBuiltinMethodCall`.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) without compiler warnings; one post-link `Text file busy` was resolved by retrying the runtime suite.
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: `--runner both` checked 40 fixtures with `NSR_AVM1_RNG_SEED=12345` and `RUFFLE_AVM1_RNG_SEED=12345`; Ruffle had no failures and the same 13 NSR baseline failures remained.
+- Assertion emission: skipped; fixture assertions are pinned to the reference.
+
+## Latest verified loop
+
 - Commit: `6ee7665`.
 - Group: sprite destination frame state, recursion guard, frame-script entry, and navigation trace are handled together by `enterAvm1SpriteDestination`.
 - Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) without compiler warnings.
