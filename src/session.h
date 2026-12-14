@@ -374,6 +374,9 @@ class Session {
         const std::function<Session *(const AvmObjectPtr &)> &findTargetSession,
         const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
         const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation);
+    bool executeAvm1StopRuntimeOperation(
+        const std::function<AvmObjectPtr()> &currentTarget,
+        const std::function<Session *(const AvmObjectPtr &)> &findTargetSession);
     bool executeAvm1NavigationRuntimeGroup(
         const VmInstruction &instruction, const QByteArray &payload,
         const std::function<AvmValue()> &pop,
