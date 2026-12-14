@@ -927,9 +927,7 @@ void Session::open(const QString &path, bool compileNative) {
         movie->warnings << "Unsupported initialize ClipAction";
     if (allowed && !dispatchClipActions(0x40000u) && !movie->warnings.contains("Unsupported construct ClipAction"))
         movie->warnings << "Unsupported construct ClipAction";
-    // A loaded level clip is its own clip in the host's clip_exec_list, whose first frame the
-    // reference also runs through run_frame_avm1 under the same playing guard, so the load visit
-    // credits an entry for loaded levels as well as the host movie.
+    // A loaded level's deferred frame-1 script is this host frame's one level entry.
     if (allowed) {
         if (avm1ParentSession) {
             if (!avm1LevelReloadSkipCredit)

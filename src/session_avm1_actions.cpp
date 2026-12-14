@@ -71,10 +71,6 @@ void Session::drainDeferredFrameScripts() {
             const auto levelEntryFromLoad = entry.fromLoad;
             if (levelEntryFromLoad)
                 loaded->lastNavigationEntryHostSequence = simulationFrameSequence;
-            // The navigation itself records the level's entry (`movie_clip.rs:1427` runs the destination
-            // frame through run_goto), so it counts even if a Stop later in the same host block cleared
-            // the level's `playing` flag (`activation.rs:336-341 target_clip()` resolves that Stop to t
-            // he level; `debug-tmp/lvl-audit/` and `debug-tmp/extra-nav-audit4` measure 1 vs NSR's 0).
             if (levelEntryFromLoad)
                 loaded->session->avm1ForcedFrameEntry = true;
             if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
@@ -154,10 +150,6 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                                   unsigned callDepth) {
     if (avm1ActionExecutionDepth == 0) {
         ++avm1ActionSequenceId;
-        // Per action-block state: a level seek anywhere in this block (the `0x8b SetTarget` + `0x81 GotoFrame`
-        // + `0x06 Play` group) changes what a later `Stop` in the SAME block acts on, so the flag resets once
-        // per top-level block, not per record (`host-extra-stop-after-nav-demo`, tests/make_fixtures.py:4986).
-        avm1LevelNavigatedInBlock = false;
     }
     ++avm1ActionExecutionDepth;
     struct ActionExecutionGuard {

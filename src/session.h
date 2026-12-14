@@ -266,8 +266,6 @@ class Session {
     QPointF quietRefreshPointerStagePosition;
     bool quietRefreshHasPointerStagePosition = false;
 
-    bool avm1LevelNavigatedInBlock = false;
-    bool avm1LevelsReenterNext = false;
     // The frame the last script-free full re-bind painted, plus whether it advanced
     // children: a stopped playhead re-asks for the SAME visited frame every command, and the
     // reference rebuilds its display list once per frame entry, not once per visit (`../RuffleTrace
@@ -419,7 +417,6 @@ class Session {
         uint8_t sourceOpcode, uint64_t actionTick,
         const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
         const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation);
-    bool stopAvm1LoadedLevelForAction();
     bool executeAvm1NavigationRuntimeGroup(
         const VmInstruction &instruction, const QByteArray &payload,
         const std::function<AvmValue()> &pop,
@@ -609,9 +606,9 @@ class Session {
         // action script seeks that level. Mirror that gate: composite only after the
         // host timeline navigated into the level at least once.
         bool navigated = false;
+        bool avm1ReloadReentryTaken = false;
         // One forced re-entry per level: the reference re-runs a stopped level's entry once, not on every
         // later Stop visit (queueing on each Stop over-fired, `raw_nsr=71` vs 65, debug-tmp/duel-rk-nq3.txt).
-        bool avm1ReloadReentryTaken = false;
         // The clip a level load instantiates joins the clip execution list mid-frame
         // (`core/src/avm1/loader.rs:1791` -> `core/src/display_object/movie_clip.rs:2767 post_instantiation`),
         // and `core/src/avm1/runtime.rs:512` already iterated a snapshot without it, so the
@@ -675,7 +672,6 @@ class Session {
                               bool queueFrameScripts = false,
                               uint64_t foldFromFrame = UINT64_MAX);
     bool runFrameScript(uint64_t frame, bool playerFrameEntry = true);
-    void creditLoadedLevelEntry();
     bool dispatchAvm1TimelineClipActions(uint32_t mask, int keyCode = -1);
     uint64_t avm1ElapsedMilliseconds() const;
     /// Next AVM1 random draw in AVM reference form: a non-negative 31-bit value.
@@ -754,13 +750,12 @@ class Session {
     // one host command after the block: `host-extra-stop-after-nav-demo` answers `avm1.clip._level3.
     // frameEntries` 1 against NSR's 0 (`debug-tmp/lvl-audit`, `debug-tmp/extra-nav-audit4`), while
     // `host-walk-order-level-stop-demo` answers 1 and `host-regeturl-level-demo` answers 1.
+    bool avm1LevelsReenterNext = false;
     bool avm1ForcedFrameEntry = false;
     // A `GetURL` that REPLACES an occupied `_levelN` swaps that clip without giving it another
     // frame entry in the loading pass: the reference schedules the load (activation.rs:1284-1310) and
     // this host frame's clip execution-list snapshot had already passed the new clip (runtime.rs:512),
-    // and its deferred frame-1 action is that level's sole entry for the frame - which is what holds
-    // `host-regeturl-level-demo.swf` at `avm1.clip._level3.frameEntries` 1 across five host frames that
-    // re-getURL the same file, while NSR credited once per re-load and answered 4 (debug-tmp/sweep-revert-defer.txt).
+    // and its deferred frame-1 action is that level's sole entry for the frame.
     bool avm1LevelReloadSkipCredit = false;
     // A loaded level clip is one entry per HOST player frame while its own `playing` flag holds:
     // `menu-loop-level-reload-demo.swf` answers `avm1.clip._level3.frameEntries` 8 over eight host ticks
@@ -770,6 +765,7 @@ class Session {
     // remembers the host sequence that already credited the level so extra credits in the same host frame
     bool avm1LevelEntryCreditedThisHost = false;
     uint64_t avm1LevelEntryHostSequence = 0;
+    void creditLoadedLevelEntry();
     /** Queues first-frame entries of children whose playheads start during a goto bind. */
     bool avm1GotoBindEntryQueue = false;
     QVector<DeferredFrameScript> avm1DeferredFrameScripts;

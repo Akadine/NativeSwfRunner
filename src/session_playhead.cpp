@@ -731,6 +731,28 @@ void Session::advance(double seconds) {
             if (stampClip)
                 levelIt->session->avm1ClipPlayingAtExecPass = avmTruthy(stampClip->get("playing"));
         }
+        // Root Stop parks the stage playhead but does not stop the player's clip list.
+        // Run one pending level re-entry before this visit's root frame actions can re-navigate it.
+        if (avm1LevelsReenterNext) {
+            avm1LevelsReenterNext = false;
+            QList<int> reenterLevelIds = avm1LoadedLevels.keys();
+            std::sort(reenterLevelIds.begin(), reenterLevelIds.end(), std::greater<int>());
+            for (const auto reenterLevelId : reenterLevelIds) {
+                auto levelIt = avm1LoadedLevels.find(reenterLevelId);
+                if (levelIt == avm1LoadedLevels.end())
+                    continue;
+                if (!levelIt->session || !levelIt->session->avm1Root || levelIt->avm1ReloadReentryTaken)
+                    continue;
+                levelIt->avm1ReloadReentryTaken = true;
+                DeferredFrameScript reentry;
+                reentry.kind = DeferredFrameScript::Kind::Level;
+                reentry.order = ++avm1DeferredFrameScriptOrder;
+                reentry.levelId = levelIt.key();
+                reentry.rootFrame = levelIt->session->tick;
+                avm1DeferredFrameScripts.push_back(reentry);
+            }
+            drainDeferredFrameScripts();
+        }
         const auto rootPlaying = avm1Root ? avmNumber(avm1Root->get("playing")) : 1.;
         if (rootPlaying != 0.) {
             if (!runFrameScript(tick)) {
@@ -747,7 +769,8 @@ void Session::advance(double seconds) {
         // Diagnostic-only: flush a Stop buffered by this visit right after the level clip blocks
         // exist, where the reference's ActionStop line lands (rabbitkiller `_root 0x07` at index 39,
         // before the `_level3 0x8a` getURL lines; flush at advance end lands it at 43).
-        flushDeferredTraceLines();        // A frame script can jump the playhead and stop it. `frames` was
+        flushDeferredTraceLines();
+        // A frame script can jump the playhead and stop it. `frames` was
         // computed from the elapsed wall time before this loop, so consuming
         // another iteration here would advance past that stop even though
         // the movie is paused. Honor navigation immediately at the frame
@@ -824,31 +847,6 @@ void Session::advance(double seconds) {
                 "AVM1 opcode costs " + costs.join(',').toStdString());
         }
     }
-    // Moved AHEAD of the loaded-level credit walk: the reference emits each level clip's rewound frame block
-    // BEFORE the clock block that the level's own crediting advance runs (`_level3` block 0 then `_level2` block
-    // 0 then the `_level3 0x81`/`0x06` and `_level2` pairs, debug-tmp/duel-audit/rabbitkiller/ruffle-skipadv-t1.normalized.log:20-27;
-    // the old position after the walk emitted the pairs first, debug-tmp/duel-audit/rabbitkiller/nsr-navtick-t1.normalized.log:41-44).
-    if (avm1LevelsReenterNext) {
-        avm1LevelsReenterNext = false;
-        QList<int> reenterLevelIds = avm1LoadedLevels.keys();
-        std::sort(reenterLevelIds.begin(), reenterLevelIds.end(), std::greater<int>());
-        for (const auto reenterLevelId : reenterLevelIds) {
-            auto levelIt = avm1LoadedLevels.find(reenterLevelId);
-            if (levelIt == avm1LoadedLevels.end())
-                continue;
-            if (!levelIt->session || !levelIt->session->avm1Root || levelIt->avm1ReloadReentryTaken)
-                continue;
-            levelIt->avm1ReloadReentryTaken = true;
-            DeferredFrameScript reentry;
-            reentry.kind = DeferredFrameScript::Kind::Level;
-            reentry.order = ++avm1DeferredFrameScriptOrder;
-            reentry.levelId = levelIt.key();
-            reentry.rootFrame = levelIt->session->tick;
-            avm1DeferredFrameScripts.push_back(reentry);
-        }
-        drainDeferredFrameScripts();
-    }
-
     auto loadedLevelIds = avm1LoadedLevels.keys();
     std::sort(loadedLevelIds.begin(), loadedLevelIds.end(), std::greater<int>());
     for (const auto levelId : loadedLevelIds) {

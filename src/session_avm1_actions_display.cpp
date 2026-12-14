@@ -253,33 +253,31 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1TimelineControlFa
         return Avm1ActionGroupResult::Continue;
     }
     if (opcode == 0x06) {
-        if (currentActionIsRoot) {
-            resumeFromAuthoredStop();
-            if (avm1Root)
-                avm1Root->set("playing", true);
-        } else if (const auto selectedTarget = currentTarget()) {
+        const auto selectedTarget = currentTarget();
+        if (selectedTarget) {
             selectedTarget->set("playing", true);
             if (auto *owner = findTargetSession(selectedTarget);
-                owner && owner != this && owner->avm1Root == selectedTarget)
+                owner && owner->avm1Root == selectedTarget) {
                 owner->resumeFromAuthoredStop();
+                owner->paused = false;
+                owner->pauseReason = PauseReason::Runner;
+            }
+        } else if (currentActionIsRoot) {
+            // A movie-less session has no root target, but Play still clears its authored pause.
+            resumeFromAuthoredStop();
         }
         return Avm1ActionGroupResult::Continue;
     }
     if (opcode != 0x07)
         return Avm1ActionGroupResult::Unhandled;
-    if (stopAvm1LoadedLevelForAction())
-        return Avm1ActionGroupResult::Continue;
-    if (currentActionIsRoot) {
-        paused = true;
-        pauseReason = PauseReason::Game;
-        if (avm1Root)
-            avm1Root->set("playing", false);
-    } else if (const auto selectedTarget = currentTarget()) {
+    if (const auto selectedTarget = currentTarget()) {
         selectedTarget->set("playing", false);
         if (auto *owner = findTargetSession(selectedTarget);
-            owner && owner != this && owner->avm1Root == selectedTarget) {
+            owner && owner->avm1Root == selectedTarget) {
             owner->paused = true;
             owner->pauseReason = PauseReason::Game;
+            if (owner == this)
+                avm1LevelsReenterNext = true;
         }
     }
     return Avm1ActionGroupResult::Continue;

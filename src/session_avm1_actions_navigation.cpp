@@ -47,7 +47,6 @@ bool Session::navigateAvm1LoadedLevel(
     // loaded level at frame 0 until such a navigation).
     if (auto levelIt = avm1LoadedLevels.find(levelId); levelIt != avm1LoadedLevels.end())
         levelIt->navigated = true;
-    avm1LevelNavigatedInBlock = true;
     if (qEnvironmentVariableIsSet("NSR_PROFILE_AVM1_OPCODE_COSTS"))
         Logger::global().scoped("avm1.navigation.profile").debug(
             "level target=" + targetPath.toStdString() +
@@ -632,20 +631,14 @@ bool Session::executeAvm1FrameStepRuntimeOperation(
 bool Session::executeAvm1StopRuntimeOperation(
     const std::function<AvmObjectPtr()> &currentTarget,
     const std::function<Session *(const AvmObjectPtr &)> &findTargetSession) {
-    if (stopAvm1LoadedLevelForAction())
-        return true;
-    if (avm1CurrentActionIsRoot && !avm1LevelNavigatedInBlock) {
-        paused = true;
-        pauseReason = PauseReason::Game;
-        if (avm1Root)
-            avm1Root->set("playing", false);
-        avm1LevelsReenterNext = true;
-    } else if (const auto selectedTarget = currentTarget()) {
+    if (const auto selectedTarget = currentTarget()) {
         selectedTarget->set("playing", false);
-        if (auto *owner = findTargetSession(selectedTarget);
-            owner && owner != this && owner->avm1Root == selectedTarget) {
+        auto *owner = findTargetSession(selectedTarget);
+        if (owner && owner->avm1Root == selectedTarget) {
             owner->paused = true;
             owner->pauseReason = PauseReason::Game;
+            if (owner == this)
+                avm1LevelsReenterNext = true;
         }
     }
     return true;
@@ -654,44 +647,20 @@ bool Session::executeAvm1StopRuntimeOperation(
 bool Session::executeAvm1PlayRuntimeOperation(
     const std::function<AvmObjectPtr()> &currentTarget,
     const std::function<Session *(const AvmObjectPtr &)> &findTargetSession) {
-    if (avm1CurrentActionIsRoot &&
-        !isLoadedLevelTarget(currentTarget())) {
-        resumeFromAuthoredStop();
-        if (avm1Root)
-            avm1Root->set("playing", true);
-    } else if (const auto selectedTarget = currentTarget()) {
+    const auto selectedTarget = currentTarget();
+    if (selectedTarget) {
         selectedTarget->set("playing", true);
         if (auto *owner = findTargetSession(selectedTarget);
-            owner && owner != this && owner->avm1Root == selectedTarget) {
+            owner && owner->avm1Root == selectedTarget) {
             owner->resumeFromAuthoredStop();
             owner->paused = false;
             owner->pauseReason = PauseReason::Runner;
         }
+    } else if (avm1CurrentActionIsRoot) {
+        // A movie-less session has no root target, but Play still clears its authored pause.
+        resumeFromAuthoredStop();
     }
     return true;
-}
-
-bool Session::stopAvm1LoadedLevelForAction() {
-    // Stop resolves against the running stream's current target clip (RuffleTrace
-    // core/src/avm1/activation.rs:2131-2142), which may be a loaded level rather than stage.
-    auto *stopHost = this;
-    while (stopHost->avm1ParentSession)
-        stopHost = stopHost->avm1ParentSession;
-    auto stopLevel = stopHost->avm1LoadedLevels.end();
-    for (auto stopIt = stopHost->avm1LoadedLevels.begin();
-         stopIt != stopHost->avm1LoadedLevels.end(); ++stopIt)
-        if (stopIt->session.get() == this)
-            stopLevel = stopIt;
-    if (stopLevel != stopHost->avm1LoadedLevels.end()) {
-        if (stopLevel->session->avm1Root)
-            stopLevel->session->avm1Root->set("playing", false);
-        stopLevel->session->paused = true;
-        stopLevel->session->pauseReason = PauseReason::Game;
-        stopLevel->lastNavigationEntryHostSequence =
-            stopHost->simulationFrameSequence;
-        return true;
-    }
-    return false;
 }
 
 bool Session::executeAvm1NavigationRuntimeGroup(

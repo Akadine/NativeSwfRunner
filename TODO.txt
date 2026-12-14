@@ -10,11 +10,13 @@
 
 Seed-pinned dual probe: `debug-tmp/rkshotdiag-place.probe`, game `SWF GAMES/RabbitKiller/rabbitkiller.swf`, seed 13.
 
-Latest run (`debug-tmp/duel-audit/rabbitkiller/duel-goal-start.probe.txt`, 2026-12-14): both workers advance 90 startup ticks and 20 post-click ticks. The normalized opcode streams first differ at index 48: NSR executes `offset=0 opcode=0x81 target=_level3`; Ruffle executes `offset=0 opcode=0x8a target=_level3`. The streams agree through the preceding `_level3` and `_level2` `GotoFrame`/`Play` pairs. At the later dump, both report `_level2.currentFrame=5`, but NSR reports 90 frame entries and no bound children while Ruffle reports 8 entries and 15 children. The screenshot difference is 10.3%.
+Latest seed-13 dual probe (`debug-tmp/rkshotdiag-place.probe`, 90 startup ticks, 20 post-click ticks): the single re-entry-before-root experiment moves `first_div` from 48 to 36. At 36, NSR runs `maske.swf` frame 2 (`GotoFrame`/`Play`); Ruffle runs frame 1 (`WaitForFrame`). The later state remains apart: NSR `_level2.frameEntries=88`, `childCount=0`; Ruffle `frameEntries=4`, `childCount=0` at levels-ready. Screenshot difference: 9.0%.
 
 ### Next Step
 
-Isolate why the same loaded-level visit executes a `GotoFrame`/`Play` block in NSR while Ruffle executes the `WaitForFrame` preloader block. Confirm each block’s authored frame. Trace the selected frame and action block at each loaded-level visit, then create or extend a generated fixture that reproduces this ordering and pins Ruffle's result before changing runtime behavior. Verify the fix against the fixture suite and the seed-pinned RabbitKiller duel; update the AVM1 and implementation audits with the measured result.
+Explain why the loaded-level visit at index 36 uses different frames: `maske.swf` frame 1 starts with `WaitForFrame` (`0x8a`), and frame 2 starts with `GotoFrame`/`Play` (`0x81`/`0x06`); Ruffle runs frame 1 while NSR runs frame 2. Audit how host `Stop`, same-frame level navigation, and the post-frame `advanceFrames(credit)` interact before changing this schedule. Preserve the `75d7529` entry rule: count a loaded-level visit from its own `playing` state at the clip-list pass, even when changing that gate would improve one fixture.
+
+The current full fixture sweep is 41 fixtures × 2 engines, 13 failures. The 13th pin is `stop-after-placed-child-demo.swf` (`_level3.frameEntries=4`, expected 6); it isolates selected-clip navigation while loaded levels continue their host-frame passes. Keep it as a discriminator, not a reason to discard the canonical ordering correction. The historical 12-to-13 experiment was the `avm1GotoDrivenThisVisit` re-ask gate: it made `host-regeturl-wait-frame-level-demo.swf` answer 3 instead of 4 while RabbitKiller stayed at `first_div=48`; that wait-frame pin is green in the current narrow experiment.
 
 ### Separate Parked-Level Issue
 
