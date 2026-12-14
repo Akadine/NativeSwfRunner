@@ -82,6 +82,22 @@ MEASURED (stage processed-frame accounting, no engine change): the STAGE's own c
   src/session_playhead.cpp:736 ends the whole advance, so the stop path is where the stage's frame count
   must be re-derived (../RuffleTrace core/src/player.rs:559 tick loop, :579 frames_advanced_total).
 
+MEASURED (Stop-count audit, no engine change): the same duel counts the authored Stop per target: NSR emits `offset=0 opcode=0x7 stack=0 functionDepth=0
+  target=_root` 20 times against the reference's `opcode=0x07` 8 times, while for the loaded levels NSR
+  emits `_level2` ONCE against the reference's 12 and `_level3` ZERO times against 9 (all 90-tick levels-
+  ready route, `debug-tmp/rk-rootframes.probe` tag root, logs debug-tmp/duel-audit/rabbitkiller/{nsr-
+  root,ruffle-root}.worker.log; totals NSR 22 against the reference's 29). The reference's Stop count IS
+  its per-target block-run count (each rabbitkiller level block ends with the Stop), so the 20-vs-8 root
+  over-run and the 0/1-vs-9/12 level under-run are the SAME knob: how many times a clip's frame block runs
+  per processed player frame, with the root re-entering its parked block on visits the reference does not
+  (NSR's `resumeFromAuthoredStop` re-arm in `case 0x06`/`case 0x81`, src/session_avm1_actions.cpp, plus the
+  `rootPlaying != 0.` gate at src/session_playhead.cpp:736) and the levels never re-entering on visits the
+  reference does. Pin both sides with one fixture pair before touching either rule: extend tests/fixtures/
+  stop-pinned-host-frame.swf (root Stop parked, host `Play` on later frames) and extend the level fixture
+  so the level's OWN block ends with the Stop, pin `avm1.clip._root.frameEntries`/`_levelN.frameEntries`
+  from the reference's answers, and keep the existing park pins (`stop-pinned-host-*`, `_root.currentFrame
+  1 expected 2` for stop-parks-placed-clip-demo.swf at tests/emit_assertions.py:559-565) green.
+
 NEXT STEP (actionable)
   Gate on the level clip's OWN AVM1 `playing` at its exec-list pass, not on host visit or host credit. Codex (codexloop
   round 3, debug-tmp/levelwalk-report.out.round3.out with file:line citations) confirmed from RuffleTrace: `ActionGotoFrame`
