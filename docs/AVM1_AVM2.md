@@ -167,8 +167,15 @@ value within one millisecond; Adobe specifies elapsed milliseconds, not a
 per-read increment.
 Do not use a fixed branch outcome or `first_div` from a traced run as a
 `GetTime` conformance pin; opcode tracing changes player cost. Adobe's
-definition is at `docs/swf-spec-19.txt:2422-2429`; RuffleTrace reads an
-`Instant` delta in `core/src/avm1/activation.rs:1259-1263`.
+definition is at `docs/swf-spec-19.txt:2422-2429`. RuffleTrace also measures
+an `Instant` delta, but its AVM1 handler adds one millisecond to a fake-time
+offset every fifth call after the twentieth (`core/src/avm1/activation.rs:1250-1263`)
+to advance delay loops. Adobe specifies elapsed integer milliseconds and no
+call-count adjustment, so NSR deliberately does not copy that heuristic or
+special-case RabbitKiller. The seed-13 RabbitKiller probe currently agrees on
+the `GetTime` action before its first divergence at record 27; the mismatch is
+the host-root Stop running before `_root.schild` in NSR, while Ruffle runs the
+child stream first.
 
 The `WaitForFrame` (0x8A) unlowered fallback had a title-derived operand
 interpretation: it used only the low byte of the UI16 frame and read the high

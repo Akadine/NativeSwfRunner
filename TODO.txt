@@ -10,11 +10,11 @@
 
 Seed-pinned dual probe: `debug-tmp/rkshotdiag-place.probe`, game `SWF GAMES/RabbitKiller/rabbitkiller.swf`, seed 13.
 
-With elapsed wall-clock `GetTime`, the seed-13 duel differs by 9.1% pixels; levels-ready `_level2.frameEntries` are 87/4 and `_root.schild.currentFrame` 35/6. Traced `first_div` varies (23/36) because tracing changes the timed branch. The phase experiment matches the delayed-entry fixture, but the 40-fixture sweep still has 10 failures, including `_level3.frameEntries` 1/4 on `host-extra-stop-after-nav-demo.swf`.
+With elapsed wall-clock `GetTime`, the current seed-13 duel differs by 9.1% pixels; levels-ready `_level2.frameEntries` are 87/4 and `_root.schild.currentFrame` 35/6. This run has `first_div=27`: NSR executes `_root` Stop before `_root.schild`, while Ruffle runs the child stream first. The `GetTime` action agrees before that point. The 40-fixture sweep has 9 failures; remaining frame-entry and playhead pins need root-cause review before changing canonical scheduling.
 
 ### Next Step
 
-Resolve the startup-versus-mid-frame loaded-level ordering against Ruffle's execution-list behavior before keeping the phase experiment. Keep `GetTime` as elapsed player wall time with no title-specific normalization and preserve canonical `75d7529`.
+Resolve the child-versus-root action order at `first_div=27` against Ruffle's execution-list behavior and trace the 9 remaining pin regressions to their responsible rule. Keep `GetTime` as elapsed player wall time with no call-count or title-specific adjustment.
 
 ### Separate Parked-Level Issue
 
