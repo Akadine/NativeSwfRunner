@@ -5094,16 +5094,16 @@ wait_host_root = (tag(9, bytes([17, 41, 63])) + tag(32, square(250, 30, 30)) +
 
 # WaitForFrame operand SHAPE gate: docs/swf-spec-19.txt:1832-1838 fixes the action as UI16 `Frame` then UI8
   #`SkipCount` with Length always 3, so in a six-frame movie a wait on frame 260 is UNSATISFIED and the two
-  #following records (the `ActionGotoFrame 5` + `ActionPlay` pair) must be SKIPPED, leaving `avm1.clip._root.
-  #currentFrame` at 1. NSR had decoded the frame from payload[0] only (260 reads as 4) and the skip count from
-  #payload[1] (the frame's high byte), so its wait was SATISFIED and the goto jumped the playhead to 6; the
-  #reference never jumps (../RuffleTrace core/src/avm1/activation.rs:2381-2399 tests frames_loaded against
-  #min(exprIndex, header_frames) with a 1-based exprIndex). Pins are the reference worker's own answers
-  #(debug-tmp/duel-audit/wait-operand/ruffle-wait-operand-p1.json).
+  #following record (the single `ActionStop` 0x07) must be SKIPPED, so the root KEEPS playing: `avm1.clip._root.
+  #playing` stays 1 and its clock keeps crediting. NSR treats EVERY wait as satisfied (its runtime path logs
+  #the words satisfied offline WaitForFrame action and never reads the skip count, src/session_avm1_actions_
+  #helpers.cpp:2095-2115), so its Stop ran and the root answers `playing` 0. The reference skips it (
+  #../RuffleTrace core/src/avm1/activation.rs:2376-2399 discards num_actions_to_skip when frames_loaded <
+  #min(exprIndex, header_frames); docs/swf-spec-19.txt:1832-1838 fixes UI16 Frame + UI8 SkipCount). Pins are
+  #the reference worker's own answers (debug-tmp/duel-waitoperand-stop.txt).
 wait_operand_root = (tag(9, bytes([12, 34, 56])) +
                      tag(32, square(60, 30, 30)) +
-                     doAction(avm1_long_action(0x8a, u16(260) + bytes([2])) +
-                              avm1_long_action(0x81, u16(5)) + bytes([0x06, 0])) +
+                     doAction(avm1_long_action(0x8a, u16(260) + bytes([1])) + bytes([0x07, 0])) +
                      tag(1) + tag(1) + tag(1) + tag(1) + tag(1))
 (out/'wait-frame-operand-shape.swf').write_bytes(
     swf(movie(wait_operand_root, frames=6), version=4))

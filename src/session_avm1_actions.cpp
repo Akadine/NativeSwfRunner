@@ -327,6 +327,16 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             switch (vmResult) {
             case VmExecutionResult::Executed:
                 ++index;
+                // `ActionWaitForFrame` whose frame is not loaded discards its UI8 skip count of FOLLOWING
+                // records from the same DoAction stream (docs/swf-spec-19.txt:1832-1838, applied by the
+                // reference at ../RuffleTrace core/src/avm1/activation.rs:2376-2399). The handler cannot
+                // move the cursor itself, so it reported the count and this loop owns the advance.
+                for (uint16_t item = 0; item < avm1PendingWaitSkips; ++item) {
+                    if (index >= records.size())
+                        break;
+                    ++index;
+                }
+                avm1PendingWaitSkips = 0;
                 continue;
             case VmExecutionResult::ControlFlow:
                 continue;

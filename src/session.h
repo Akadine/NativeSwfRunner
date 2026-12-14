@@ -258,6 +258,7 @@ class Session {
     void flushDeferredTraceLines();
     QVector<QString> avm1DeferredTraceLines;
     bool avm1DeferStopTrace = false;
+    uint16_t avm1PendingWaitSkips = 0;
     uint64_t lastQuietRefreshFrame = UINT64_MAX;
     bool quietRefreshAdvancedChildren = false;
     bool quietRefreshPointerPressed = false;

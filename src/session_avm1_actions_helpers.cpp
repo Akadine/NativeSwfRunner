@@ -2097,9 +2097,17 @@ bool Session::executeAvm1WaitForFrameRuntimeGroup(
                 // Emulation is unchanged.
                 recordAvm1WaitForFrameObservation(
                     frame, uint16_t(uint8_t(payload[2])));
+                // Fix the documented simplification the audit found (docs/OPCODE_AUDIT_NAV.md): the reference
+                // does NOT keep going - core/src/avm1/activation.rs:2376-2399 discards the UI8 skip count of
+                // following action records from the SAME DoAction stream when frames_loaded < min(exprIndex,
+                // header_frames). Hand the count to the action-record loop, which owns the record index.
+                avm1PendingWaitSkips = avm1WaitSatisfied
+                                       ? uint16_t(0)
+                                       : avm1WaitSkipped;
                 Logger::global().scoped("avm1").debug(
-                    "satisfied offline WaitForFrame action for frame " +
-                    std::to_string(frame));
+                    "waitForFrame frame=" + std::to_string(frame) +
+                    " satisfied=" + std::to_string(avm1WaitSatisfied ? 1 : 0) +
+                    " skipped=" + std::to_string(avm1WaitSkipped));
             } else {
                 Logger::global().scoped("avm1").debug(
                     "satisfied offline WaitForFrame2 action");
