@@ -72,8 +72,8 @@ run the NSR fixture sweep after every group change before committing the next on
 ## Next action
 
 Continue Part 2 by subdividing the largest remaining helpers. Current candidates include sprite
-navigation, DefineFunction2 setup, stack/value fallback operations, display-property writes, and
-loaded-level navigation. Keep changes behavior-preserving and run the build, runtime tests,
+navigation, DefineFunction2 invocation/registration, stack/value fallback operations, display-property
+writes, and loaded-level navigation. Keep changes behavior-preserving and run the build, runtime tests,
 and NSR-only fixture sweep after each extraction. The source-opcode fallback remains reduced to
 unsupported-opcode reporting.
 
@@ -517,6 +517,15 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 
 - Commit: `96581e9`.
 - Group: resolved loaded-level navigation to the current frame extracted into a dedicated bind-and-play helper.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) without compiler warnings.
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: 13 NSR failures; no sweep improvement occurred in this loop. Ruffle was not run per current instructions.
+- Assertion emission: skipped; fixture assertions are pinned to the reference.
+
+## Latest verified loop
+
+- Commit: `5d0710b`.
+- Group: DefineFunction2 metadata decoding and validation extracted into a dedicated parser.
 - Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) without compiler warnings.
 - Runtime tests: 2,173 assertions passed.
 - Fixture sweep: 13 NSR failures; no sweep improvement occurred in this loop. Ruffle was not run per current instructions.
