@@ -3678,6 +3678,19 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   reds-charge.txt) and no new reds; rabbitkiller duel `framecmp g1 changed` moved 44216 -> 43931 toward the reference with
   `first_div` still 48 (debug-tmp/duel-rk-charge.txt). Env-gated `NSR_TRACE_LEVEL_CREDIT` gained an `entries=` column for the
   read (debug-tmp/duel-credit-diag.txt), behavior untouched.
+  LANDED (parked-clip binding, commit pending): a clip binds EXACTLY the frame its playhead names, so a loaded level
+  parked at a frame with no authored placements shows an EMPTY list. The `frameIndex` helper in src/session_timeline.cpp:399
+  had a skip-to-first-populated-frame shortcut for every session ROOT timeline, which folded frame 2's placements into a
+  level parked at frame 1; it is now limited to the STAGE session (`stageSession = !levelSession`, the session's own flag at
+  src/session.h:592). Fixture-first: `tests/make_fixtures.py` extends `level-nav-continues.swf` with rabbitkiller's named
+  placements (`huhn` at its frame 2, `tafel` at frame 3, `huhn` removed at frame 4), and the duel probe shows the reference
+  answering `avm1.clip._level3.childCount` 0 with `width`/`height` 0 while NSR answered 1 with a 40x40 box
+  (debug-tmp/duel-levelbox-named.txt), pinned in tests/emit_assertions.py for `host-extra-stop-after-nav-demo.swf`.
+  Measured: build 0 ` error:`, `runtime-tests 2185 assertions passed` (dropping the skip for EVERY session, including the
+  stage, broke it down to 567 - debug-tmp/build-foldskip.txt - which is why the skip stays for the stage), sweep unchanged
+  `40 fixtures x 2 engines, 12 failures` with reds still a strict subset of debug-tmp/reds-baseline2.txt (debug-tmp/reds-
+  boxpin.txt), and on `debug-tmp/rkshotdiag-place.probe` the parked `avm1.clip._level2.childCount` moved NSR 8 -> 0 to
+  match the reference's 0 (debug-tmp/duel-rk-foldlevel.txt) while probe 10 still answers 0 against 15.
   NEXT RUNG (the BIND is missing, not the unplace): the parked frame's own placements never get bound, so read the level's parsed `Time
   line` placement count for frameIndex 4 (src/session_timeline.cpp) and extend the digest with `bound=` (level-root children whose `__tim
   elineInstanceKey` is in that frame's placement map). Non-zero count with `bound=0` means the bind walk is skipped for a paused session, 

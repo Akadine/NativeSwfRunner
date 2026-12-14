@@ -5158,9 +5158,18 @@ nav_level_preload = bytes([
     0x65, 0x76, 0x65, 0x6c, 0x33, 0x00, 0x96, 0x03, 0x00, 0x00,
     0x31, 0x00, 0x1d, 0x00])
 nav_level_selfloop = bytes([0x81, 0x02, 0x00, 0x00, 0x00, 0x06, 0x00])
+# rabbitkiller's loaded levels (`maske.swf`, `Huhn.swf`) place NAMED children on their own frames, which is
+# what makes the park/box divergence visible at all: a parked level answers `avm1.clip._levelN.width`/`height`/
+# `childCount` 0/0/0 in the reference while NSR kept the placed box, and after the host re-navigates the level
+# the reference reports the children again (its `_level2.childCount` 15 against NSR's 0, debug-tmp/rk-parked-
+# divergence.md, debug-tmp/duel-rk-charge.txt). Frame 2 places `huhn`, frame 3 places `tafel`, frame 4 removes
+# `huhn`, so a park inside the level and a re-navigation answer with different child counts.
 nav_level_root = (tag(9, bytes([19, 29, 39])) + tag(32, square(red=190, shape_id=93)) +
                   doAction(nav_level_preload) + tag(1) +
-                  doAction(nav_level_selfloop) + tag(1) + tag(1) + tag(1) +
+                  swf_builder.addPlaceObject2(2, 93, name="huhn") +
+                  doAction(nav_level_selfloop) + tag(1) +
+                  swf_builder.addPlaceObject2(3, 93, name="tafel") + tag(1) +
+                  swf_builder.addPlaceObject2(2, move=True) + tag(1) +
                   tag(32, square(red=90, shape_id=94)) +
                   tag(26, bytes([6]) + u16(1) + u16(1) + matrix(2000, 2000)) + tag(1))
 (out/'level-nav-continues.swf').write_bytes(

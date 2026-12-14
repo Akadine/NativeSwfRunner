@@ -483,6 +483,16 @@ EXPECT = {
             # reference sweep enters it four times over these four host frames, not three.
             ('=', 'avm1.clip._level3.frameEntries', 4),
             ('=', 'avm1.clip._level3.playing', 1),
+            # The extended level places NAMED children at its own frames 2 and 3 (rabbitkiller's `maske.swf`
+            # and `Huhn.swf` shape), so a level parked at frame 1 must show NOTHING: a movie clip binds
+            # exactly the frame its playhead names (docs/swf-spec-19.txt:1157-1163, ../RuffleTrace
+            # core/src/display_object/movie_clip.rs:453 indexes frames[current_frame - 1]), so the
+            # reference answers childCount 0 with width/height 0 at the park (debug-tmp/duel-levelbox-
+            # named.txt ruffle lines) while NSR had folded frame 2's named `huhn` into the parked frame
+            # (childCount 1, a 40x40 box).
+            ('=', 'avm1.clip._level3.childCount', 0),
+            ('=', 'avm1.clip._level3.width', 0),
+            ('=', 'avm1.clip._level3.height', 0),
         ]),
     ],
     # RabbitKiller's menu loop: three host frames each carry `getURL(stack-level3-demo.swf,_level3)`,

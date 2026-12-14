@@ -396,11 +396,20 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
     } else {
         timelineFrameOverrides.clear();
     }
-    const auto frameIndex = [](const Timeline &timeline, uint64_t tick, bool rootTimeline) {
+    const bool stageSession = !levelSession;
+    const auto frameIndex = [stageSession](const Timeline &timeline, uint64_t tick, bool rootTimeline) {
         if (timeline.frames.empty())
             return size_t(0);
         auto index = size_t(tick % timeline.frames.size());
-        if (rootTimeline && index == 0 && timeline.frames.front().isEmpty()) {
+        // The skip only models the STAGE's first player frame: a loaded level clip sits on exactly the
+        // frame its playhead names (`../RuffleTrace core/src/display_object/movie_clip.rs:453` indexes
+        // `frames[current_frame - 1]` and never searches for the next populated frame), so the extended
+        // tests/fixtures/host-extra-stop-after-nav-demo.swf answers `avm1.clip._level3.childCount` 0 with
+        // `width`/`height` 0 at its frame-1 park while NSR folded frame 2's named `huhn` in (debug-tmp/
+        // duel-levelbox-named.txt). Skipping for a level session too also broke 1,618 of the 2,185 C++
+        // assertions when the skip was dropped everywhere (debug-tmp/build-foldskip.txt), so it stays for
+        // the stage's own timeline.
+        if (rootTimeline && stageSession && index == 0 && timeline.frames.front().isEmpty()) {
             const auto populated = std::find_if(
                 timeline.frames.cbegin(), timeline.frames.cend(),
                 [](const Frame &candidate) { return !candidate.isEmpty(); });

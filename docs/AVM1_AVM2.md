@@ -522,6 +522,17 @@ frame 1 now writes root `_x` with `SetProperty` (0x23) after its `Push` sequence
   `if self.playing()`), and the charge does NOT depend on the playhead moving: `tests/fixtures/host-extra-stop-
   after-nav-demo.swf` re-`GetURL`s its level on every host frame yet the reference answers
   `avm1.clip._level3.frameEntries` 1,2,3,4 (NSR answered 1,1,2,3 under the old playhead-moved test, debug-tmp/
+  duel-credit-route.txt against debug-tmp/duel-credit-charge.txt). The clip also binds ONLY the frame its playhead
+  names: `docs/swf-spec-19.txt:1157-1163` and `../RuffleTrace core/src/display_object/movie_clip.rs:453` index
+  `frames[current_frame - 1]` with no search for the next populated frame, so a level parked at a frame with no
+  authored placements answers `childCount` 0 and a ZERO box (the extended fixture pins that in
+  tests/emit_assertions.py; the stage's own first-frame skip stays, and removing it everywhere broke 1,618 of the
+  2,185 C++ assertions, debug-tmp/build-foldskip.txt).
+  BEFORE that frame's tags run (`../RuffleTrace core/src/display_object/movie_clip.rs:459-466`, which sets
+  `avm1_playing_at_exec_pass` and then increments `avm1_frame_entries` and runs `run_frame_internal` inside
+  `if self.playing()`), and the charge does NOT depend on the playhead moving: `tests/fixtures/host-extra-stop-
+  after-nav-demo.swf` re-`GetURL`s its level on every host frame yet the reference answers
+  `avm1.clip._level3.frameEntries` 1,2,3,4 (NSR answered 1,1,2,3 under the old playhead-moved test, debug-tmp/
   duel-credit-route.txt against debug-tmp/duel-credit-charge.txt).
   `WaitForFrame` now honours its UI8 skip count (`docs/swf-spec-19.txt:1837-1838` fixes Frame UI16 then SkipCount UI8
   and the reference discards that many following records when `framesLoaded < min(Frame, headerFrames)`,
