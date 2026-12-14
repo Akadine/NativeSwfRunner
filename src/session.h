@@ -346,6 +346,7 @@ class Session {
         const AvmObjectPtr &target, uint64_t destination, bool play);
     bool navigateAvm1LoadedLevelAtCurrentFrame(
         Session &loaded, const AvmObjectPtr &target, bool play);
+    bool avm1LoadedLevelAlreadyEnteredThisHostFrame() const;
     bool navigateAvm1Sprite(
         Session *targetSession, const AvmObjectPtr &target,
         const AvmValue &frameValue, bool play,
@@ -373,6 +374,8 @@ class Session {
         const ActionRecord &record, const QByteArray &payload,
         const std::function<AvmValue()> &pop,
         const std::function<bool(const ActionRecord &)> &branch);
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1GetUrlFallback(
+        const ActionRecord &record, const QByteArray &payload);
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1WaitForFrameFallbackGroup(
         uint8_t opcode, const QByteArray &payload,
         const QVector<ActionRecord> &records, qsizetype &index);
