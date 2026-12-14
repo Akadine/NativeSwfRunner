@@ -863,32 +863,20 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1WaitForFrameFallb
     using avm1_action_helpers::Avm1ActionGroupResult;
     switch (opcode) {
     case 0x8a: { // waitForFrame: skip following records only if the frame is not loaded
-        // SWF spec 19 `DoAction.WaitForFrame`: Ruffle checks the requested frame against the CLIP's
-        // loaded frames (`../RuffleTrace core/src/avm1/activation.rs:2376-2398`) and, when the frame
-        // is not loaded, skips the argCount following action records and keeps going; an unsatisfied
-        // wait does NOT stop the clip and does not credit or pin the playhead by itself. rabbitkiller's
-        // `maske.swf` frame 1 (`0x8a 0x03`, debug-tmp/maske-walk.txt) and `tests/fixtures/level-nav-
-        // continues-playing.swf` both have the frame loaded by the time the block runs, so the group
-        // executes and its trailing `0x81 GotoFrame 0`/`0x06 Play` re-pins the clock - the reference
-        // emits exactly that group every visit (debug-tmp/duel-audit/rabbitkiller/ruffle-noentry-t1
-        // .normalized.log lines 44-62), which an earlier park-on-unmet version suppressed.
-        if (payload.isEmpty())
+        // Adobe defines a UI16 1-based frame index followed by the UI8 skip
+        // count. Ruffle checks it against the CLIP's loaded frame count.
+        if (payload.size() != 3)
             return Avm1ActionGroupResult::Fail;
-        const auto want = uint16_t(uint8_t(payload[0]));
-        const auto loadedFrames = movie ? movie->timeline.frames.size() : size_t(0);
+        const auto frame = uint16_t(uint8_t(payload[0])) |
+                           (uint16_t(uint8_t(payload[1])) << 8);
+        const auto skip = uint16_t(uint8_t(payload[2]));
         // Diagnostic only: publish the reference's own decision for this wait, whose operand layout the
         // spec fixes as UI16 exprIndex then UI8 skip count (docs/swf-spec-19.txt:1832-1838, read by
         // ../RuffleTrace swf/src/avm1/read.rs:396-401) and whose test is frames_loaded >= min(exprIndex,
-        // header_frames) with exprIndex 1-based (core/src/avm1/activation.rs:2381-2399). Emulation below
-        // keeps today's rule; the keys let the duel compare the two engines' decisions side by side.
-        if (payload.size() >= 3) {
-            const auto exprIndex = uint16_t(uint8_t(payload[0]) | (uint16_t(uint8_t(payload[1])) << 8));
-            recordAvm1WaitForFrameObservation(exprIndex,
-                                              uint16_t(uint8_t(payload[2])));
-        }
-        if (size_t(want) + 1 > loadedFrames) {
+        // header_frames) with exprIndex 1-based (core/src/avm1/activation.rs:2381-2399).
+        recordAvm1WaitForFrameObservation(frame, skip);
+        if (!avm1WaitSatisfied) {
             // Frame not loaded yet: skip the action records this wait covers, then continue.
-            const auto skip = payload.size() > 1 ? uint16_t(uint8_t(payload[1])) : uint16_t(0);
             for (uint16_t item = 0; item < skip; ++item) {
                 if (index + 1 >= records.size())
                     break;
@@ -1165,17 +1153,14 @@ bool Session::executeAvm1WaitForFrameRuntimeGroup(
             if (waitInstruction.opcode == VmOpcode::WaitForFrame) {
                 const auto frame = uint16_t(uint8_t(payload[0])) |
                                    (uint16_t(uint8_t(payload[1])) << 8);
-                // Diagnostic only: compare the reference's decision for this wait under the same keys
-                // used by the instrumented reference (docs/swf-spec-19.txt:1832-1838 defines UI16
-                // exprIndex then UI8 skip; ../RuffleTrace core/src/avm1/activation.rs:2381-2399
-                // compares frames_loaded >= min(exprIndex, header_frames), with exprIndex 1-based).
-                // Emulation is unchanged.
+                // Adobe's Frame is 1-based. The shared observation helper
+                // applies the loaded-frame predicate and records its skip
+                // count for the action-record dispatcher.
                 recordAvm1WaitForFrameObservation(
                     frame, uint16_t(uint8_t(payload[2])));
-                // Fix the documented simplification the audit found (docs/OPCODE_AUDIT_NAV.md): the reference
-                // does NOT keep going - core/src/avm1/activation.rs:2376-2399 discards the UI8 skip count of
-                // following action records from the SAME DoAction stream when frames_loaded < min(exprIndex,
-                // header_frames). Hand the count to the action-record loop, which owns the record index.
+                // The action-record loop owns the cursor and consumes the
+                // following-record skip count when the requested frame is not
+                // loaded.
                 avm1PendingWaitSkips = avm1WaitSatisfied
                                        ? uint16_t(0)
                                        : avm1WaitSkipped;

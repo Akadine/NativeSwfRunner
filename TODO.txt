@@ -10,14 +10,12 @@
 
 Seed-pinned dual probe: `debug-tmp/rkshotdiag-place.probe`, game `SWF GAMES/RabbitKiller/rabbitkiller.swf`, seed 13.
 
-Latest seed-13 dual probe (`debug-tmp/rkshotdiag-place.probe`, 90 startup ticks, 20 post-click ticks): the single re-entry-before-root experiment moves `first_div` from 48 to 36. At 36, NSR runs `maske.swf` frame 2 (`GotoFrame`/`Play`); Ruffle runs frame 1 (`WaitForFrame`). The later state remains apart: NSR `_level2.frameEntries=88`, `childCount=0`; Ruffle `frameEntries=4`, `childCount=0` at levels-ready. Screenshot difference: 9.0%.
+With elapsed wall-clock `GetTime`, the seed-13 duel differs by 9.1% pixels; levels-ready `_level2.frameEntries` are 87/4 and `_root.schild.currentFrame` 35/6. Traced `first_div` varies (23/36) because tracing changes the timed branch. The phase experiment matches the delayed-entry fixture, but the 40-fixture sweep still has 10 failures, including `_level3.frameEntries` 1/4 on `host-extra-stop-after-nav-demo.swf`.
 
 ### Next Step
 
-Explain why the loaded-level visit at index 36 uses different frames: `maske.swf` frame 1 starts with `WaitForFrame` (`0x8a`), and frame 2 starts with `GotoFrame`/`Play` (`0x81`/`0x06`); Ruffle runs frame 1 while NSR runs frame 2. Audit how host `Stop`, same-frame level navigation, and the post-frame `advanceFrames(credit)` interact before changing this schedule. Preserve the `75d7529` entry rule: count a loaded-level visit from its own `playing` state at the clip-list pass, even when changing that gate would improve one fixture.
-
-The current full fixture sweep is 41 fixtures × 2 engines, 13 failures. The 13th pin is `stop-after-placed-child-demo.swf` (`_level3.frameEntries=4`, expected 6); it isolates selected-clip navigation while loaded levels continue their host-frame passes. Keep it as a discriminator, not a reason to discard the canonical ordering correction. The historical 12-to-13 experiment was the `avm1GotoDrivenThisVisit` re-ask gate: it made `host-regeturl-wait-frame-level-demo.swf` answer 3 instead of 4 while RabbitKiller stayed at `first_div=48`; that wait-frame pin is green in the current narrow experiment.
+Resolve the startup-versus-mid-frame loaded-level ordering against Ruffle's execution-list behavior before keeping the phase experiment. Keep `GetTime` as elapsed player wall time with no title-specific normalization and preserve canonical `75d7529`.
 
 ### Separate Parked-Level Issue
 
-The latest diagnostic at the parked point (`sim=111`, `_level2`, tick 4) reports 8 parsed placements, 8 root children, and 0 children marked placed (`plc=8`, `c/p=8/0`, `quiet=4`). The parked refresh appears to hit the quiet-refresh cache and skip binding. Keep this separate from the index-48 frame-script ordering investigation until a fixture proves the relationship.
+The latest diagnostic at the parked point (`sim=111`, `_level2`, tick 4) reports 8 parsed placements, 8 root children, and 0 children marked placed (`plc=8`, `c/p=8/0`, `quiet=4`). The parked refresh appears to hit the quiet-refresh cache and skip binding. Keep this separate from the loaded-level scheduling investigation until a fixture proves the relationship.

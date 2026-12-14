@@ -38,34 +38,20 @@ QString Session::capabilityState() const {
     return "unsupported";
 }
 
-/**
- * The player's emulated clock, not the wall clock: each processed host player frame advances
- * it by one host-frame budget, which is the clock's source of truth in this engine, so an
- * authored `GetTime - oldtime < N` limiter cannot depend on how fast this engine happens to
- * run. rabbitkiller's limiter (`debug-tmp/hostwalk.txt` tag #00015) stores `oldtime`, then
- * compares that delta against 20 and `If`-branches into the seek that advances the placed
- * `bunny` clip and the loaded levels; NSR's ~27 ms per frame WALL cost (10.946 s for the same
- * 90 ticks, `debug-tmp/duel-rk-sp2.txt`) made that test fail and froze every level animation
- * while the reference's faster worker (1.076 s, `debug-tmp/duel-rk-sp1.txt`) took the branch.
- */
+/** Return elapsed real time since this AVM1 player session began or was restored. */
 uint64_t Session::avm1ElapsedMilliseconds() const {
-    // Sixty host-frame budgets per second, rounded to whole milliseconds.
-    return (simulationFrameSequence * 1000ULL + 30ULL) / 60ULL;
+    if (avm1ParentSession)
+        return avm1ParentSession->avm1ElapsedMilliseconds();
+    if (avm1ClockStart == std::chrono::steady_clock::time_point{})
+        return avm1ElapsedBaseMs;
+    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - avm1ClockStart).count();
+    return avm1ElapsedBaseMs + uint64_t(std::max<int64_t>(0, elapsed));
 }
 
-/** Read AVM1 `GetTime` (0x34) once: the emulated player clock, kept MONOTONIC per read. The
- * reference's clock never answers the same value twice in a row - its own busy-loop fake time
- * pushes a one-millisecond advance (`../RuffleTrace core/src/avm1/activation.rs:1250-1257`
- * `times_get_time_called`/`time_offset`) so a delay loop still progresses without waiting for a
- * player frame, and `tests/runtime_tests.cpp` pins that two reads in one frame must increase
- * ("AVM1 GetTime did not push advancing monotonic milliseconds"). The floor is the processed
- * host-frame budget, so a game's authored `GetTime - oldtime < N` limiter (rabbitkiller uses
- * 20 ms, `debug-tmp/hostwalk.txt` tag #00015) sees the emulated cadence rather than this
- * engine's wall cost per frame (27 ms, `debug-tmp/duel-rk-sp2.txt`). */
+/** Read AVM1 `GetTime` as elapsed milliseconds since Player startup. */
 uint64_t Session::avm1ReadClockMilliseconds() {
-    ++avm1TimesGetTimeCalled;
-    avm1GetTimeOffsetMs = std::max<uint64_t>(avm1GetTimeOffsetMs + 1, avm1ElapsedMilliseconds());
-    return avm1GetTimeOffsetMs;
+    return uint32_t(avm1ElapsedMilliseconds());
 }
 
 /**
@@ -106,7 +92,8 @@ uint32_t Session::avm1RandomDraw() {
 void Session::open(const QString &path, bool compileNative) {
     auto logger = Logger::global().scoped("session");
     executionStart = std::chrono::steady_clock::now();
-    avm1GetTimeOffsetMs = 0;
+    avm1ClockStart = executionStart;
+    avm1ElapsedBaseMs = 0;
     // Opt-in shared seed (`NSR_AVM1_RNG_SEED`): the reference player seeds its AVM1
     // generator from the clock, so a dual-engine probe pins both sides to the same
     // start value to compare RNG-driven behaviour without drift.

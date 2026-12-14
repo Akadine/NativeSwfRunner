@@ -153,6 +153,59 @@ Explicit special cases also validate-and-ignore `StrictMode` (0x89); `Call`
 semantics described below. This checks dispatch classification only; it does
 not establish complete semantics for each action.
 
+### Runtime semantic audit findings (2026-12-14)
+
+The source-to-catalog inventory is not a proof that all 81 dispatched
+opcodes match Adobe and Ruffle. The focused timing/navigation pass found and
+removed two non-canonical behaviors. `GetTime` (0x34) had been synthesized
+from processed host frames and forced to increase on every read to make a
+RabbitKiller 20 ms branch pass despite NSR's slower execution. It now returns
+elapsed monotonic milliseconds from `Session::open`, wraps to the reference's
+unsigned 32-bit result, loaded-level sessions share the host player's clock,
+and save/restore carries the elapsed base. Repeated reads may return the same
+value within one millisecond; Adobe specifies elapsed milliseconds, not a
+per-read increment.
+Do not use a fixed branch outcome or `first_div` from a traced run as a
+`GetTime` conformance pin; opcode tracing changes player cost. Adobe's
+definition is at `docs/swf-spec-19.txt:2422-2429`; RuffleTrace reads an
+`Instant` delta in `core/src/avm1/activation.rs:1259-1263`.
+
+The `WaitForFrame` (0x8A) unlowered fallback had a title-derived operand
+interpretation: it used only the low byte of the UI16 frame and read the high
+byte as the skip count. It now validates UI16 frame + UI8 skip count and uses
+the same readiness decision as the normal VM path. The remaining known
+compatibility gap is progressive loading: NSR currently treats all parsed
+timeline frames as loaded, while Ruffle compares against its live
+`frames_loaded` count (`core/src/avm1/activation.rs:2381-2399`). `WaitForFrame2`
+(0x8D) also currently treats an offline wait as satisfied without comparing
+the dynamic target's loaded frame count; its target/count semantics need a
+separate fixture and audit. These gaps must not be papered over with
+title-specific operand or scheduling rules.
+
+The navigation audit still has two unverified behavior gaps: `GotoFrame`
+(0x81) must replay the selected clip's frame delta as the reference does, and
+`GotoFrame2` (0x9F) must apply both its dynamic target and play flag to that
+clip. These are semantic audit items, not established regressions; pin each
+with a generated multi-frame/multi-target fixture before changing timeline
+scheduling. `CloneSprite`/`RemoveSprite` (0x24/0x25) have known limits around
+collisions with authored children and clone property copying; their current
+fixtures cover runtime-created clone replacement and removal only. Other
+intentional limits are recorded at the opcode entries and must not be
+reclassified as canonical support based only on the dispatch inventory.
+
+The 81 dispatched rows were checked against their Adobe operand/semantic
+references and the pinned Ruffle AVM1 decoder/runtime evidence recorded in
+`avm1-action-catalog.json`. No movie-name or title-name condition was found in
+the AVM1 action execution paths. RabbitKiller names in source are comments or
+filters behind opt-in trace switches. Remaining known partial areas include
+legacy multibyte string indexing (0x14/0x15/0x31/0x35), incomplete
+`SetProperty` IDs (0x23), clone/remove edge cases (0x24/0x25),
+`CallFunction`/`CallMethod`/`NewObject` function and method coverage
+(0x3D/0x40/0x52), and progressive frame readiness for `WaitForFrame` and
+`WaitForFrame2` (0x8A/0x8D). `GetURL`/`GetURL2` navigation remains deliberately
+offline under the repository's security boundary. These are open coverage
+items, not reasons to add title-specific behavior.
+
 The earlier 2026-11-12 AVM1-focused scan found 337 unsupported-action stops
 across 142 movies. After adding `StringAdd`, the count fell to 272 across 118
 movies; adding user-defined `NewObject` construction reduced it to 107
@@ -190,10 +243,11 @@ Adobe SWF v10 tables define `NewObject`,
 and results use the runtime stack, so their former stop status was a semantic
 gap rather than a missing bytecode operand. RuffleTrace `99182b51` likewise
 decodes these actions as operandless variants. `ActionGetTime` (`0x34`) now
-pushes monotonic elapsed milliseconds since `Session::open`, narrowed modulo
+pushes elapsed real milliseconds since AVM1 player startup, narrowed modulo
 2^32 and independent of frame advancement. Adobe specifies integer
 milliseconds since Player start; RuffleTrace uses a monotonic `Instant` and
-u32 result, plus a fake-time busy-loop heuristic for tests. Lightspark
+u32 result, with a separate busy-loop offset heuristic. NSR does not synthesize
+time per read, and save states preserve elapsed AVM1 time across restore. Lightspark
 `c24acca` and JPEXS `cde1cc2` were cross-checked for action classification,
 but their runtime timing behavior was not reverified in this pass. The new
 runtime fixture checks that the observed value increases; the shared
@@ -1008,7 +1062,7 @@ in `post_instantiation`, and while `movie_clip.rs:2765` and `avm1_button.rs:275`
 - Move-tween attempt notes (both reverted): (1) baking component-wise matrix blends into parsed frame snapshots for every Move+Matrix re-key, window-bounded by a matrix-equality walk-back from the instance birth, blended whole constant runs and regressed leo56 live; (2) re-scoping the window to the previous authored place/remove keyframe per depth (same-matrix re-keys counted as keyframes) still regressed the live title — the generator prop inside the room disappeared and the full remote floated into the air where the generator opening was rather than sitting on the teleporter pad at Leo's feet in the hub until acquired. Neither symptom appears in the route-probe screenshots, so probe frames are not live evidence. Do not bake blends into parsed snapshots for this title; the remaining holo-on-screen symptom tracks the playhead/nav side (holo frozen at frame 1, `hol` at 15, `0x06` JumpAlways suspect) rather than tween interpolation. - The debug-state surface is WIDENED on both engines
   rather than narrowed: every placed instance answers a per-instance key whose path segment carries the placement depth — `name#depth` for a named placement, `@depth` for a nameless one — because placement depths are unique among siblings, so several placements authored with the same name (leo56's container 234 carries `a` at depths 5, 8 and 45) each answer their own scalars instead of colliding on one key where the last writer wins. The collapsed path key is kept for the AVM1 name lookup's benefit and written ONLY by the placement that lookup resolves to: `child_by_name`/`get_name` take the LOWEST-depth same-named child (`../RuffleTrace/core/src/container.rs:841-869`), and a nameless placement has no name for a path to reach, so it never overwrites its parent's own key. NSR carries the widened path in `__timelineUniquePath` (`src/session.cpp`, set at the bind site and at the first-placement site, so a clip that has just taken `instanceN` answers `instanceN#depth`); the reference
   worker's `emit_clips` threads the same rule through its recursion with a per-parent `seenNames` list, the render list being depth-ordered so its first named occurrence is the lowest depth. `avm1-duplicate-name-depth-keys-demo.swf` pins the rule (one container placing `twin` at depths 1 and 5 with characters 91 and 92: `twin#1` 91, `twin#5` 92, collapsed `twin` 91, the nameless shape inside the depth-1 twin answering `twin#1.@1`). The per-instance FIELD set landed beside that key on the same day: `Session::debugScalarState` answers the reference worker's canon set rather than every property the AVM object carries — the eight transform/display fields for every placed instance, the playhead pair (`currentFrame`, `playing`) ONLY for movie clips (`movie->sprites` membership, matching the reference's `movie_clip.rs` playhead against the graphic variants that carry none), never `name` (the widened key already carries the authored identity), and script `width`/`height` from the ACTIVE
-  timeline frame bounds, the same `movie->characterBounds(characterId, currentFrame-1)` read the `_width` built-in uses, with a cached property only as the fallback when those bounds are empty. The fixture pins the negatives (the nameless shape inside `twin#1` answers no playhead pair, no `name` key appears) and the positive (`twin#1.width`/`height` answer from frame bounds although no script ever read `_width`). Placed sprites now publish `frameEntries` from private `__avm1ClipFrameEntries`: it starts on the placement frame when playing and accrues each later monotonic player-frame interval while playing. `avm1-get-time-frame-limiter-demo.swf` pins the five-entry bunny loop (`currentFrame` 2, `playing` 1) after four host ticks; its seek executes `Play` (0x06) after `GotoFrame` (0x81). What still differs is VALUE coverage, not field set: the reference answers `width`/`height` for `ausg#3`, `bl#67`, `buch#1`, `display#83`, `es#7`, `grr#97` where our sprite-bounds walk returns EMPTY at those instances' current frames, and the per-instance x/y still drift 0.08–1.23 px on `instance3#1.@13/@14/@15/@16/@66`. - The clip load pair (`framesLoaded`, `totalFrames`) belongs to movie clips only (2026-12-06, `sprite-frames-loaded-pair-demo.swf`):
+  timeline frame bounds, the same `movie->characterBounds(characterId, currentFrame-1)` read the `_width` built-in uses, with a cached property only as the fallback when those bounds are empty. The fixture pins the negatives (the nameless shape inside `twin#1` answers no playhead pair, no `name` key appears) and the positive (`twin#1.width`/`height` answer from frame bounds although no script ever read `_width`). Placed sprites now publish `frameEntries` from private `__avm1ClipFrameEntries`: it starts on the placement frame when playing and accrues each later monotonic player-frame interval while playing. The former GetTime threshold fixture was removed because its branch pin depended on execution speed rather than opcode semantics. What still differs is VALUE coverage, not field set: the reference answers `width`/`height` for `ausg#3`, `bl#67`, `buch#1`, `display#83`, `es#7`, `grr#97` where our sprite-bounds walk returns EMPTY at those instances' current frames, and the per-instance x/y still drift 0.08–1.23 px on `instance3#1.@13/@14/@15/@16/@66`. - The clip load pair (`framesLoaded`, `totalFrames`) belongs to movie clips only (2026-12-06, `sprite-frames-loaded-pair-demo.swf`):
   the reference's debug worker inserts the pair for every `as_movie_clip` node
   (`core/examples/avm1_debug_worker.rs:361 ("framesLoaded", clip.frames_loaded())`,
   `:362 ("totalFrames", clip.header_frames())`) and not for shapes or texts, so the root

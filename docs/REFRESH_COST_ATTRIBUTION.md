@@ -34,21 +34,15 @@ The loaded level (`maske.swf`, 2000 shapes, 625 sprites) is most of the per-fram
 | Skip both bounds folds (`stampInstanceBounds`'s `walk(child, local, …)` and the identity-chain debug pair, scratch `NSR_SCRATCH_SKIP_*` gate) | 10.946 s → 10.069 s (8 %) | not the cost, scratch only |
 | Bounded `getTimer` clock (`avm1ElapsedMilliseconds()` capped at 16 ms/call) | `first_div` 35 → 48 but `raw_nsr` 1056 → 1117 and shot `changed_pct` 9.8 → 96.8 | regression, reverted |
 
-## Why it blocks the animations
+## Wall-clock behavior in timed scripts
 
-rabbitkiller's `tag #00015 scope=sprite:108` DoAction stores `GetTime` into `oldtime` and next visit compares the delta
-against 20 ms (`push threshold`, `GetVariable`, `Subtract`, `Less`, `If 0x9d` → `SetTarget` + `GotoFrame` + `Play`).
-Ruffle measures its own wall clock (`../RuffleTrace/core/src/avm1/activation.rs:1250-1263`) at ~12 ms per processed frame
-(90 ticks in 1.076 s, `debug-tmp/duel-rk-sp1.txt`), so it jumps; NSR's own cost is ~89 ms per frame (10.9 s for the same
-90 ticks, plus `read=oldtime value=1032`/`write=oldtime value=1121` in `debug-tmp/duel-audit/rabbitkiller/nsr-var*.worker.log`)
-so the branch falls through and the rabbit, sling-hand and crosshair clips never seek. `avm1-get-time-frame-limiter-demo.swf
-` (tests/make_fixtures.py, pins from tests/emit_assertions.py) pins that shape: the reference answers `_root.frameEntries` 5
-with `_root.currentFrame` 1, NSR answers 2 and 2.
+RabbitKiller's `tag #00015 scope=sprite:108` compares elapsed `GetTime` against an authored 20 ms threshold before seeking its rabbit and level clips. Adobe defines `GetTime` as milliseconds since Player startup, and Ruffle reads a monotonic wall clock. NSR now does the same; it no longer advances a synthetic 60 Hz clock or forces time forward on every read. Therefore, two independently timed runs can take different branches when their execution costs differ (the earlier 90-tick runs measured 1.076 s in Ruffle and 10.946 s in NSR). The old threshold fixture and its branch assertion were removed because they pinned a timing outcome, not an opcode rule. Do not normalize `GetTime` to a title, frame count, or desired branch.
 
 ## Next rung
 
 Make the level's binding cheap: pre-resolve per-frame placement lists and cache instance keys per (sprite, frame, parent key)
 in `Session::refreshBoundTimeline` (`src/session.cpp:2393-`), or restrict the level refresh to changed subtrees using the
-existing `onlySubtree`/`withinSubtree` parameters. Target: `speedq.txt` 90 ticks from 10.946 s toward ~1.1 s, which brings the
-`getTimer - oldtime` delta inside the 20 ms threshold; then re-measure the limiter pins, `clickplayq.txt` (expect `first_div` past
-35, `raw_nsr` toward 112) and `g1shotq.txt` under the ≤15 % `changed_pct` gate.
+existing `onlySubtree`/`withinSubtree` parameters. Target: reduce the 90-tick `speedq.txt` runtime from 10.946 s toward
+1.1 s, then re-run the RabbitKiller duel and compare its actual elapsed-time decisions and rendered state. Do not use a fixed
+`first_div` or the old threshold fixture as a gate: `GetTime` now follows elapsed wall time, so timing-sensitive branches can
+differ between independently scheduled runs.

@@ -1189,10 +1189,7 @@ void Session::save(const QString &path) const {
                       {"pressedButtonTarget", int(pressedButtonTarget)},
                       {"pressedButtonParentPath", pressedButtonParentPath},
                       {"paused", paused}};
-    // Persist the MONOTONIC clock, not the budget floor: a save state must not let a later
-    // `GetTime` read answer below the value the session already published (`tests/runtime_tests.cpp`
-    // "AVM1 GetTime moved backward after restoring a save state").
-    state.insert("avm1ElapsedMs", QString::number(avm1GetTimeOffsetMs));
+    state.insert("avm1ElapsedMs", QString::number(avm1ElapsedMilliseconds()));
     state.insert("avm1RandomState", QString::number(avm1RandomState));
     QJsonArray inputState;
     for (const auto &event : input)
@@ -1291,7 +1288,8 @@ void Session::restore(const QString &path) {
                                              &avm1ElapsedOk);
     if (!avm1ElapsedOk)
         fail("Invalid AVM1 elapsed-time save-state field");
-    restored.avm1GetTimeOffsetMs = avm1ElapsedOffset;
+    restored.avm1ElapsedBaseMs = avm1ElapsedOffset;
+    restored.avm1ClockStart = std::chrono::steady_clock::now();
     bool avm1RandomStateOk = true;
     if (!o.value("avm1RandomState").isUndefined()) {
         const auto restoredRandomState = o.value("avm1RandomState").toString().toULongLong(

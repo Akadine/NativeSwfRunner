@@ -1,7 +1,7 @@
 # AVM1 opcode audit - navigation family (three sources)
 
-Audited on the merged tree (the fork's AVM1 action refactor: `src/session_avm1_actions.cpp` 549-line dispatcher
-plus `src/session_avm1_actions_helpers.cpp` 4,060 lines) against Adobe canon (`docs/swf-spec-19.txt`,
+Audited on the current tree (AVM1 action dispatch split across
+`src/session_avm1_actions*.cpp`) against Adobe canon (`docs/swf-spec-19.txt`,
 `docs/avm2overview.txt`) and the instrumented reference (`../RuffleTrace`). Every claim carries file:line.
 
 ## Numbering corrections (Adobe canon)
@@ -20,11 +20,11 @@ missing or 1-valued keys in NSR, debug-tmp/duel-rk-child.txt and debug-tmp/duel-
 | Tag | Verdict | Evidence |
 | --- | --- | --- |
 | `0x8A` WaitForFrame | DEVIATED -> **FIXED** in `bf0fd4d` (skip count now applied; pin `avm1.clip._root.playing` moved 0 -> 1 on `tests/fixtures/wait-frame-operand-shape.swf`, debug-tmp/duel-waitoperand-fixed.txt) | Adobe fixes UI16 `Frame` + UI8 `SkipCount`, Length 3 (`docs/swf-spec-19.txt:1832-1838`). NSR lowers it spec-shaped (`src/movie_avm1_lower.cpp:213-232`) but the runtime path never applies the skip: `executeAvm1WaitForFrameRuntimeGroup` (`src/session_avm1_actions_helpers.cpp:2095-2115`) logs "satisfied offline WaitForFrame action for frame N" and always continues. The reference tests `frames_loaded >= min(exprIndex, header_frames)` with a 1-based `exprIndex` and SKIPS `SkipCount` following records when that fails (`../RuffleTrace core/src/avm1/activation.rs:2376-2399`). |
-| `0x8A` WaitForFrame (unlowered fallback) | PIN-FIT | `src/session_avm1_actions_helpers.cpp:1785-1829` decodes only `payload[0]` as the frame and reads `payload[1]` as the skip count (the frame's HIGH byte), and its comment cites rabbitkiller `maske.swf` and says the trailing `GotoFrame`/`Play` "re-pins the clock" - a title-derived rule, not a spec rule. |
-| `0x81` GotoFrame | DEVIATES (placement rebuild unproven) | Adobe: go to the specified frame (`docs/swf-spec-19.txt:1790`). Reference: `action_goto_frame` (`../RuffleTrace core/src/avm1/activation.rs:1480`) then `run_goto` (`core/src/display_object/movie_clip.rs:1717`) replays frame deltas and rebuilds placements. NSR navigates with `play=false` (`src/session_avm1_actions_helpers.cpp:546`); its rebuild was not shown equivalent. |
-| `0x9F` GotoFrame2 | DEVIATES | Adobe allows a target path plus a play flag (`docs/swf-spec-19.txt:2284`); the reference navigates that target clip and applies the flag (`../RuffleTrace core/src/avm1/activation.rs:1499`); NSR honors the flag only on its root path and logs/ignores the target-frame navigation (`src/session_avm1_actions_helpers.cpp:560`). |
+| `0x8A` WaitForFrame (unlowered fallback) | FIXED | The fallback now requires the Adobe UI16 Frame + UI8 SkipCount layout and calls the same readiness check as the regular VM path (`src/session_avm1_actions_runtime.cpp`). The regular path's remaining gap is progressive loading: it treats all parsed frames as loaded, while Ruffle checks the target clip's live `frames_loaded` count. |
+| `0x81` GotoFrame | DEVIATES (placement rebuild unproven) | Adobe: go to the specified frame (`docs/swf-spec-19.txt:1790`). Reference: `action_goto_frame` (`../RuffleTrace core/src/avm1/activation.rs:1480`) then `run_goto` (`core/src/display_object/movie_clip.rs:1717`) replays frame deltas and rebuilds placements. NSR routes root and selected-child navigation through different session paths; exact placement rebuild parity still needs a multi-frame fixture. |
+| `0x9F` GotoFrame2 | PARTIAL | The normal lowered path supports the selected target clip and Play flag (`src/session_avm1_actions_navigation.cpp`). The unlowered fallback applies target navigation only for root/current targets and drops other target paths (`src/session_avm1_actions_helpers.cpp`); the fallback is not evidence of the normal path's semantics. |
 | `0x06` Play / `0x07` Stop | FAITHFUL so far | Handlers at `src/session_avm1_actions_helpers.cpp:2661`, `2712`, `2734`; the Stop bookkeeping for loaded levels is state NSR must represent; no reference mismatch measured yet. |
-| `0x8B` SetTarget | FAITHFUL | Lowers to a name operand and re-targets the following records (`src/movie_avm1_lower.cpp:233-240`). |
+| `0x8B` SetTarget | FAITHFUL SO FAR | Lowers to a name operand and re-targets following records (`src/movie_avm1_lower.cpp`). Empty target handling is pinned by the fixture correction in `tests/make_fixtures.py`. |
 
 ## Measured RULED OUT (neutral) attempts (all REVERTED to the committed tree)
 
