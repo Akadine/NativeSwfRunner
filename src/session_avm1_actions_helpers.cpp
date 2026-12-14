@@ -1808,15 +1808,8 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1WaitForFrameFallb
         // keeps today's rule; the keys let the duel compare the two engines' decisions side by side.
         if (payload.size() >= 3) {
             const auto exprIndex = uint16_t(uint8_t(payload[0]) | (uint16_t(uint8_t(payload[1])) << 8));
-            const auto headerFrames = movie ? uint16_t(movie->swf.frames) : uint16_t(0);
-            const auto referenceSatisfied = exprIndex <= 16000 &&
-                loadedFrames >= std::min<uint16_t>(exprIndex, headerFrames);
-            avm1WaitRan = true;
-            avm1WaitSatisfied = referenceSatisfied;
-            avm1WaitFrameArg = exprIndex;
-            avm1WaitFramesLoaded = loadedFrames;
-            avm1WaitHeaderFrames = headerFrames;
-            avm1WaitSkipped = referenceSatisfied ? 0 : uint16_t(uint8_t(payload[2]));
+            recordAvm1WaitForFrameObservation(exprIndex,
+                                              uint16_t(uint8_t(payload[2])));
         }
         if (size_t(want) + 1 > loadedFrames) {
             // Frame not loaded yet: skip the action records this wait covers, then continue.
@@ -1832,6 +1825,20 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1WaitForFrameFallb
     default:
         return Avm1ActionGroupResult::Unhandled;
     }
+}
+
+void Session::recordAvm1WaitForFrameObservation(
+    uint16_t expressionIndex, uint16_t skippedCount) {
+    const auto headerFrames = movie ? uint16_t(movie->swf.frames) : uint16_t(0);
+    const auto loadedFrames = movie ? movie->timeline.frames.size() : size_t(0);
+    const auto referenceSatisfied = expressionIndex <= 16000 &&
+        loadedFrames >= std::min<uint16_t>(expressionIndex, headerFrames);
+    avm1WaitRan = true;
+    avm1WaitSatisfied = referenceSatisfied;
+    avm1WaitFrameArg = expressionIndex;
+    avm1WaitFramesLoaded = loadedFrames;
+    avm1WaitHeaderFrames = headerFrames;
+    avm1WaitSkipped = referenceSatisfied ? 0 : skippedCount;
 }
 
 bool Session::executeAvm1DisplayPropertyRuntimeGroup(
@@ -2088,15 +2095,8 @@ bool Session::executeAvm1WaitForFrameRuntimeGroup(
                 // exprIndex then UI8 skip; ../RuffleTrace core/src/avm1/activation.rs:2381-2399
                 // compares frames_loaded >= min(exprIndex, header_frames), with exprIndex 1-based).
                 // Emulation is unchanged.
-                const auto headerFrames = movie ? uint16_t(movie->swf.frames) : uint16_t(0);
-                const auto loadedFrames = movie ? movie->timeline.frames.size() : size_t(0);
-                avm1WaitRan = true;
-                avm1WaitSatisfied = frame <= 16000 &&
-                    loadedFrames >= std::min<uint16_t>(frame, headerFrames);
-                avm1WaitFrameArg = frame;
-                avm1WaitFramesLoaded = loadedFrames;
-                avm1WaitHeaderFrames = headerFrames;
-                avm1WaitSkipped = avm1WaitSatisfied ? 0 : uint16_t(uint8_t(payload[2]));
+                recordAvm1WaitForFrameObservation(
+                    frame, uint16_t(uint8_t(payload[2])));
                 Logger::global().scoped("avm1").debug(
                     "satisfied offline WaitForFrame action for frame " +
                     std::to_string(frame));

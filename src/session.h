@@ -379,6 +379,8 @@ class Session {
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1WaitForFrameFallbackGroup(
         uint8_t opcode, const QByteArray &payload,
         const QVector<ActionRecord> &records, qsizetype &index);
+    void recordAvm1WaitForFrameObservation(uint16_t expressionIndex,
+                                           uint16_t skippedCount);
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1DefineFunctionFallback(
         const ActionRecord &record, const QByteArray &payload,
         std::vector<AvmValue> &stack,
