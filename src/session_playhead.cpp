@@ -931,6 +931,7 @@ void Session::advance(double seconds) {
         if (qEnvironmentVariableIsSet("NSR_TRACE_LEVEL_CREDIT"))
             Logger::global().scoped("avm1.level").debug(
                 "credit visit sim=" + std::to_string(simulationFrameSequence) +
+                " entries=" + std::to_string(it->session->avm1FrameEntries) +
                 " prev=" + std::to_string(it->lastHostSequence) +
                 " executed=" + std::to_string(executedFrames) +
                 " credit=" + std::to_string(credit) +
@@ -970,23 +971,21 @@ void Session::advance(double seconds) {
             // worker.log), while `_level10`, whose playhead does advance, reads `clock=87 tick=87`. Advancing
             // first and rolling the counter back on a non-advancing visit keeps the frame's tags and display
             // list running, so opcode volume stays comparable (raw_nsr 3301 in both forms).
-            const auto tickBefore = it->session->tick;
-            const auto frameBefore = it->levelObject ? avmNumber(it->levelObject->get("currentFrame")) : -1.;
+            // The reference charges ONE entry per exec-list pass under the clip's playing flag read
+            // BEFORE the frame's own tags run (`../RuffleTrace core/src/display_object/movie_clip.rs:459-466`
+            // `avm1_playing_at_exec_pass.set(self.playing())` then `if self.playing() { avm1_frame_entries +=
+            // 1; run_frame_internal(...) }`), so the charge never depends on whether the playhead moved:
+            // a level the host re-pins every visit (`GotoFrame 0` + `Play`, `0x81 0x00 0x00 00 06 00`) still
+            // pays once per processed player frame while the flag stays set. The old playhead-moved test
+            // left `tests/fixtures/host-extra-stop-after-nav-demo.swf` at `avm1.clip._level3.frameEntries`
+            // 3 against the reference's 4 (debug-tmp/duel-credit-route.txt, `entries=` column in the
+            // NSR_TRACE_LEVEL_CREDIT log, debug-tmp/duel-credit-diag.txt).
+            const auto playingAtPass = it->levelObject
+                                        ? avmTruthy(it->levelObject->get("playing"))
+                                        : false;
             const auto entriesBefore = it->session->avm1FrameEntries;
             it->session->advanceFrames(credit);
-            const auto frameAfter = it->levelObject ? avmNumber(it->levelObject->get("currentFrame")) : -1.;
-            // Roll back only a visit that moved NEITHER the playhead nor the published frame AND did
-            // not re-instantiate the level: that is the goto's re-presentation of the frame the clip already
-            // sits on (run_goto, movie_clip.rs:1717 onward), which the reference counts as nothing. A visit
-            // that lands the clip on a new frame, or one right after an AVM1 `GetURL` replacement of the occu
-            // pied `_levelN` (a fresh `post_instantiation` add to the clip execution list, movie_clip.rs:2826-
-            // 2842), is a real exec-list pass and keeps its charge: `host-extra-stop-after-nav-demo.swf` re-
-            // `GetURL`s `level-nav-continues.swf` into `_level3` on every host frame yet keeps its clock at 1,
-            // and answers `avm1.clip._level3.frameEntries` 4 (tests/emit_assertions.py:488). rabbitkiller's
-            // `_level2`/`_level3` are loaded ONCE, then only re-navigated by `SetTarget`/`GotoFrame`/`Play`, s
-            // o their ~90 re-pins stay uncharged (reference `avm1.clip._level2.frameEntries` 8, debug-tmp/duel-
-            // rk-restore.txt).
-            if (it->session->tick == tickBefore && frameAfter == frameBefore)
+            if (!playingAtPass)
                 it->session->avm1FrameEntries = entriesBefore;
         }
 

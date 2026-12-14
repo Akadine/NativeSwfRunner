@@ -3666,6 +3666,18 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   while NSR does). Next rungs split there: (i) the level entry credit and the level BOX (a stopped level keeps a ZERO
   box in the reference while NSR reports the placed size), and (ii) the instance-key numbering for a removed-then-
   replaced child, each pinned by its own generated fixture (prefer extending `level-nav-continues.swf` for (i)).
+  LANDED (entry-credit gate): the loaded-level charge no longer depends on the playhead moving. src/session_playhead.cpp's
+  `credit > 0` branch now rolls back only when the level clip's OWN `playing` flag was clear at the exec-list pass (`../Ruffle-
+  Trace core/src/display_object/movie_clip.rs:459-466` sets `avm1_playing_at_exec_pass` then charges `avm1_frame_entries += 1`
+  and runs the tags INSIDE `if self.playing()`), which is the rule the reference states; the playhead-moved test that made
+  `tests/fixtures/host-extra-stop-after-nav-demo.swf` answer `avm1.clip._level3.frameEntries` 1,1,2,3 against the reference's
+  1,2,3,4 is gone (debug-tmp/duel-credit-route.txt before, debug-tmp/duel-credit-charge.txt after: entries and `currentFrame`
+  agree at t1..t4). Measured: build 0 ` error:`, `runtime-tests 2185 assertions passed`, sweep improved `40 fixtures x 2
+  engines, 12 failures` (debug-tmp/sweep-charge.txt), reds a strict SUBSET of debug-tmp/reds-baseline2.txt - `diff` shows only
+  the removed line `host-extra-stop-after-nav-demo.swf [nsr] avm1.clip._level3.frameEntries ... got 3 expected 4` (debug-tmp/
+  reds-charge.txt) and no new reds; rabbitkiller duel `framecmp g1 changed` moved 44216 -> 43931 toward the reference with
+  `first_div` still 48 (debug-tmp/duel-rk-charge.txt). Env-gated `NSR_TRACE_LEVEL_CREDIT` gained an `entries=` column for the
+  read (debug-tmp/duel-credit-diag.txt), behavior untouched.
   NEXT RUNG (the BIND is missing, not the unplace): the parked frame's own placements never get bound, so read the level's parsed `Time
   line` placement count for frameIndex 4 (src/session_timeline.cpp) and extend the digest with `bound=` (level-root children whose `__tim
   elineInstanceKey` is in that frame's placement map). Non-zero count with `bound=0` means the bind walk is skipped for a paused session, 

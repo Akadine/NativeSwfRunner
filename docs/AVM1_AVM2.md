@@ -516,6 +516,13 @@ pre-fix the validator had no branch for a shape with no `kind`, so every `0x96` 
 `action 150 violates its resolved operand shape` (`src/session_avm1_actions.cpp:1208`) and the block stopped. The gate is
 the existing keeper `level-goto-lvl3-demo.swf` (SWF 4, loaded as `_level3` by `level-empty-first-frame-demo.swf`) whose
 frame 1 now writes root `_x` with `SetProperty` (0x23) after its `Push` sequence plus a `WaitForFrame` (0x8A);
+  A loaded level clip charges ONE `frameEntries` per processed host player frame under its OWN playing flag read
+  BEFORE that frame's tags run (`../RuffleTrace core/src/display_object/movie_clip.rs:459-466`, which sets
+  `avm1_playing_at_exec_pass` and then increments `avm1_frame_entries` and runs `run_frame_internal` inside
+  `if self.playing()`), and the charge does NOT depend on the playhead moving: `tests/fixtures/host-extra-stop-
+  after-nav-demo.swf` re-`GetURL`s its level on every host frame yet the reference answers
+  `avm1.clip._level3.frameEntries` 1,2,3,4 (NSR answered 1,1,2,3 under the old playhead-moved test, debug-tmp/
+  duel-credit-route.txt against debug-tmp/duel-credit-charge.txt).
   `WaitForFrame` now honours its UI8 skip count (`docs/swf-spec-19.txt:1837-1838` fixes Frame UI16 then SkipCount UI8
   and the reference discards that many following records when `framesLoaded < min(Frame, headerFrames)`,
   `../RuffleTrace core/src/avm1/activation.rs:2376-2399`): an unsatisfied wait reports the count through `avm1PendingWaitSkips`
