@@ -230,6 +230,26 @@ RULED OUT (neutral, reverted): seeding a REPLACING level load (`reloadLevelInPla
   frame inside the call - not just the call's final sequence - expecting `avm1.clip._level3.frameEntries` 4 -> 6
   and on the duel `opcode=0x8a` 5 -> 15 with `first_div` past 48.
 
+RULED OUT (harmful, reverted): replacing the credit bound with the call's whole budget (`const auto credit =
+  executedFrames;` for the `min(executedFrames, simulationFrameSequence - lastHostSequence)` at src/session_pla
+  yhead.cpp:921, plus the env-gated walk-entry trace and its counter field). `runtime-tests` fell from `2189 as
+  sertions passed` to `552 assertions passed` and the sweep jumped to `41 fixtures x 1 engines, 40 failures` (de
+  bug-tmp/build-creditfull.txt) while `--runner ruffle` stayed `0 failures` and the gate red stayed at 4, so th
+  e sequence bound is load-bearing for many C++ pins AND the credit arithmetic is not what the fixture is missi
+  ng. Reverted with `git checkout -- src/session_playhead.cpp src/session.h` (grep of both new markers = 0, deb
+  ug-tmp/build-creditfull-revert.txt `0 error:`, runtime-tests 2189, sweep `41 fixtures x 2 engines, 13 failure
+  s`, duel back to `raw_nsr=3277 norm_nsr=3006 norm_ruffle=24059 first_div=48` in debug-tmp/duel-rk-base.txt).
+  WHAT THE WALK-ENTRY DIAGNOSTIC DID PIN (it built at `0 error:`, runtime 2189, sweep unchanged, and printed a
+  new sub-key per call in debug-tmp/duel-audit/stopchild3/nsr-sc3.worker.log): the walk runs ONCE per advance
+  CALL (`calls=1..6` at `sim=1,2,3,4,5,7` with `executed=1,1,1,1,1,2`) and two of those walks belong to the LEV
+  EL's own session with `levels=0`, so `prev` ahead of `sim` (4 at 3, 7 at 7) comes from a site inside the cal
+  l, and the fixture's `_level3` credit stays 4 with ANY of these credit formulas - the missing two entries ar
+  e not a credit-count bug but the two VISITS the walk never reaches: the level's own `credit visit` lines stop
+  at six while the reference walks the clip_exec_list for every processed host frame, so the next rung must fi
+  nd the `lastHostSequence` writer that runs inside a call (writers are src/session_playhead.cpp:917, :951 and
+  src/session.cpp:1345; readers src/session_avm1_actions_helpers.cpp:2200, :2618) and print the value each wri
+  ter stored with the host `sim` around it, then gate the exclusion so it cannot skip a later visit.
+
 NEXT STEP (actionable)
   Gate on the level clip's OWN AVM1 `playing` at its exec-list pass, not on host visit or host credit. Codex (codexloop
   round 3, debug-tmp/levelwalk-report.out.round3.out with file:line citations) confirmed from RuffleTrace: `ActionGotoFrame`
