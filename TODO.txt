@@ -30,9 +30,10 @@ The expected 13 NSR assertion failures are:
 - `shape-new-styles-table-demo.swf`: 1 failure.
 - `stop-parks-placed-clip-demo.swf`: 1 failure.
 
-One failure is the extra keeper that exposes a separate hack/regression. Finding and removing it to
-return the engine to 12 reds is Qwen's task, not this refactor. Do not edit `src/session_playhead.cpp`
-or alter semantics to reduce the baseline reds here.
+These 13 known failures were added while tracking down the `first_div=48` issue and were still
+unresolved when this refactor fork was created. They are the pinned baseline for this work; preserve
+all 13 throughout extraction. Do not edit `src/session_playhead.cpp` or alter semantics to change
+the baseline reds here.
 
 ## Part 1 — split the dispatch groups
 
@@ -720,4 +721,13 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 - Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) without compiler warnings.
 - Runtime tests: 2,173 assertions passed, including the shared-seed RandomNumber reference sequence.
 - Fixture sweep: `--runner both` checked 40 fixtures with `NSR_AVM1_RNG_SEED=12345` and `RUFFLE_AVM1_RNG_SEED=12345`; Ruffle had no failures and the unchanged 13 NSR baseline failures remained.
+- Assertion emission: skipped; fixture assertions are pinned to the reference.
+
+## Latest verified loop
+
+- Commit: `d74f6bb`.
+- Group: ActionCall frame target/session lookup, timeline/frame resolution, tracing, and frame-script dispatch extracted into `executeAvm1ActionCallFrame`.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`).
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: `--runner nsr` checked 40 pinned fixtures; the unchanged 13 NSR baseline failures remained.
 - Assertion emission: skipped; fixture assertions are pinned to the reference.

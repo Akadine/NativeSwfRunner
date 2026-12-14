@@ -7,9 +7,10 @@ This fork is for a behavior-preserving refactor of `Session::executeActionRecord
 master dispatcher call those groups in the existing order. After that, move and subdivide one group
 at a time. Keep behavior unchanged throughout this refactor.
 
-Do not edit `src/session_playhead.cpp` or attempt to remove the 13th fixture regression. That is
-Qwen's separate task. Preserve the clean starting point at commit `74f9aa8` and the baseline red set
-recorded in `TODO.txt`.
+Do not edit `src/session_playhead.cpp` or attempt to remove any of the 13 known fixture failures.
+They were added while tracking down the `first_div=48` issue and remained unresolved at the refactor
+fork. Preserve the clean starting point at commit `74f9aa8` and the baseline red set recorded in
+`TODO.txt`.
 
 ## Environment and commands
 
@@ -23,6 +24,7 @@ the C++ runtime tests with:
 ```bash
 distrobox enter strata-box -- bash -lc '
   cd /var/home/Spidey1980/GithubProjects/NativeSwfRunner-refactor &&
+  export TMPDIR="$PWD/debug-tmp" &&
   mkdir -p debug-tmp/cmake-stubs/lib &&
   ln -sfn /usr/lib/x86_64-linux-gnu/libLLVM.so.22.1 debug-tmp/cmake-stubs/lib/libLLVM.so &&
   cmake -S . -B build-container -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Debug \
@@ -47,6 +49,7 @@ Run the NSR fixture sweep inside `strata-box`:
 ```bash
 distrobox enter strata-box -- bash -lc '
   cd /var/home/Spidey1980/GithubProjects/NativeSwfRunner-refactor &&
+  export TMPDIR="$PWD/debug-tmp" &&
   python3 tests/fixture_tests.py --runner nsr
 '
 ```
