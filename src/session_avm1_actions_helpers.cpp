@@ -3128,63 +3128,78 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1FunctionCallFallb
     const std::function<AvmValue()> &pop, bool traceAvm1,
     const std::function<AvmValue(const QString &)> &readVariable) {
     using avm1_action_helpers::Avm1ActionGroupResult;
-    if (opcode == 0x3d) {
-        if (stack.size() < 2)
-            throw std::runtime_error("AVM1 CallFunction needs a name and argument count");
-        const auto functionName = avmString(pop());
-        const auto argumentCount = int(std::clamp(avmNumber(pop()), 0., 256.));
-        if (size_t(argumentCount) > stack.size())
-            throw std::runtime_error("AVM1 CallFunction argument count exceeds stack depth");
-        auto arguments = popVmArgumentsInPopOrder(uint32_t(argumentCount), pop);
-        if (functionName.compare(QStringLiteral("eval"), Qt::CaseInsensitive) == 0) {
-            if (arguments.empty()) {
-                stack.emplace_back(std::monostate{});
-                return Avm1ActionGroupResult::Continue;
-            }
-            const auto expression = avmString(arguments.front()).trimmed();
-            bool numeric = false;
-            const auto number = expression.toDouble(&numeric);
-            if (numeric) {
-                stack.push_back(number);
-                return Avm1ActionGroupResult::Continue;
-            }
-            bool simplePath = !expression.isEmpty();
-            for (const auto character : expression)
-                simplePath = simplePath &&
-                             (character.isLetterOrNumber() || character == '_' ||
-                              character == '$' || character == '.' || character == '/');
-            if (!simplePath) {
-                Logger::global().scoped("avm1").debug(
-                    "unsupported eval expression " + expression.toStdString());
-                stack.emplace_back(std::monostate{});
-                return Avm1ActionGroupResult::Continue;
-            }
-            stack.push_back(readVariable(expression));
+    if (opcode == 0x3d)
+        return executeAvm1CallFunctionFallback(stack, pop, traceAvm1,
+                                               readVariable);
+    if (opcode == 0x40)
+        return executeAvm1NewObjectFallback(stack, pop, readVariable);
+    return Avm1ActionGroupResult::Unhandled;
+}
+
+avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1CallFunctionFallback(
+    std::vector<AvmValue> &stack, const std::function<AvmValue()> &pop,
+    bool traceAvm1,
+    const std::function<AvmValue(const QString &)> &readVariable) {
+    using avm1_action_helpers::Avm1ActionGroupResult;
+    if (stack.size() < 2)
+        throw std::runtime_error("AVM1 CallFunction needs a name and argument count");
+    const auto functionName = avmString(pop());
+    const auto argumentCount = int(std::clamp(avmNumber(pop()), 0., 256.));
+    if (size_t(argumentCount) > stack.size())
+        throw std::runtime_error("AVM1 CallFunction argument count exceeds stack depth");
+    auto arguments = popVmArgumentsInPopOrder(uint32_t(argumentCount), pop);
+    if (functionName.compare(QStringLiteral("eval"), Qt::CaseInsensitive) == 0) {
+        if (arguments.empty()) {
+            stack.emplace_back(std::monostate{});
             return Avm1ActionGroupResult::Continue;
         }
-        if (functionName.compare(QStringLiteral("int"), Qt::CaseInsensitive) == 0) {
-            const auto value = arguments.empty() ? 0. : avmNumber(arguments.front());
-            stack.push_back(std::isfinite(value) ? std::trunc(value) : 0.);
+        const auto expression = avmString(arguments.front()).trimmed();
+        bool numeric = false;
+        const auto number = expression.toDouble(&numeric);
+        if (numeric) {
+            stack.push_back(number);
             return Avm1ActionGroupResult::Continue;
         }
-        const auto targetFunction = readVariable(functionName);
-        if (const auto callable = std::get_if<AvmCallablePtr>(&targetFunction);
-            callable && *callable) {
-            avm1FunctionCallSucceeded = true;
-            if (traceAvm1)
-                Logger::global().scoped("avm1.function").debug(
-                    "call " + functionName.toStdString() + " arguments=" +
-                    std::to_string(arguments.size()));
-            stack.push_back((**callable)(arguments));
-            return avm1FunctionCallSucceeded ? Avm1ActionGroupResult::Continue
-                                             : Avm1ActionGroupResult::Fail;
+        bool simplePath = !expression.isEmpty();
+        for (const auto character : expression)
+            simplePath = simplePath &&
+                         (character.isLetterOrNumber() || character == '_' ||
+                          character == '$' || character == '.' || character == '/');
+        if (!simplePath) {
+            Logger::global().scoped("avm1").debug(
+                "unsupported eval expression " + expression.toStdString());
+            stack.emplace_back(std::monostate{});
+            return Avm1ActionGroupResult::Continue;
         }
-        Logger::global().scoped("avm1").debug(
-            "unsupported CallFunction " + functionName.toStdString());
-        return Avm1ActionGroupResult::Fail;
+        stack.push_back(readVariable(expression));
+        return Avm1ActionGroupResult::Continue;
     }
-    if (opcode != 0x40)
-        return Avm1ActionGroupResult::Unhandled;
+    if (functionName.compare(QStringLiteral("int"), Qt::CaseInsensitive) == 0) {
+        const auto value = arguments.empty() ? 0. : avmNumber(arguments.front());
+        stack.push_back(std::isfinite(value) ? std::trunc(value) : 0.);
+        return Avm1ActionGroupResult::Continue;
+    }
+    const auto targetFunction = readVariable(functionName);
+    if (const auto callable = std::get_if<AvmCallablePtr>(&targetFunction);
+        callable && *callable) {
+        avm1FunctionCallSucceeded = true;
+        if (traceAvm1)
+            Logger::global().scoped("avm1.function").debug(
+                "call " + functionName.toStdString() + " arguments=" +
+                std::to_string(arguments.size()));
+        stack.push_back((**callable)(arguments));
+        return avm1FunctionCallSucceeded ? Avm1ActionGroupResult::Continue
+                                         : Avm1ActionGroupResult::Fail;
+    }
+    Logger::global().scoped("avm1").debug(
+        "unsupported CallFunction " + functionName.toStdString());
+    return Avm1ActionGroupResult::Fail;
+}
+
+avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1NewObjectFallback(
+    std::vector<AvmValue> &stack, const std::function<AvmValue()> &pop,
+    const std::function<AvmValue(const QString &)> &readVariable) {
+    using avm1_action_helpers::Avm1ActionGroupResult;
     const auto functionName = avmString(pop());
     const auto rawArgumentCount = avmNumber(pop());
     if (!std::isfinite(rawArgumentCount) || rawArgumentCount < 0. ||

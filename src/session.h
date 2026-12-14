@@ -483,6 +483,14 @@ class Session {
         uint8_t opcode, std::vector<AvmValue> &stack,
         const std::function<AvmValue()> &pop, bool traceAvm1,
         const std::function<AvmValue(const QString &)> &readVariable);
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1CallFunctionFallback(
+        std::vector<AvmValue> &stack,
+        const std::function<AvmValue()> &pop, bool traceAvm1,
+        const std::function<AvmValue(const QString &)> &readVariable);
+    avm1_action_helpers::Avm1ActionGroupResult executeAvm1NewObjectFallback(
+        std::vector<AvmValue> &stack,
+        const std::function<AvmValue()> &pop,
+        const std::function<AvmValue(const QString &)> &readVariable);
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1FunctionDefinitionFallbackGroup(
         const ActionRecord &record, const QByteArray &payload,
         std::vector<AvmValue> &stack, const std::vector<AvmValue> &constantPool,
