@@ -2150,6 +2150,14 @@ bool Session::navigateAvm1LoadedLevel(
             " from=" + std::to_string(loaded.tick + 1) +
             " to=" + std::to_string(*destination + 1) +
             " play=" + std::to_string(play));
+    // The visit that INSTANTIATED the level already passed it in the clip_exec_list snapshot, so a
+    // `GotoFrame` in that same block cannot move the new clip's playhead: it is the current-frame case
+    // (which still sets `playing` and binds the frame the clip IS on), and the level advances from its
+    // next processed player frame - `tests/fixtures/host-plays-level-children.swf` answers `avm1.clip.
+    // _level3.currentFrame` 1 and `avm1.clip._level3.childCount` 0 at host tick 1 (debug-tmp/duel-level-
+    // phase-trace.txt), rabbitkiller's `_level2.currentFrame` 1 at its `0x8a` first_div line.
+    if (loaded.avm1LevelInstantiatedThisVisit)
+        return navigateAvm1LoadedLevelAtCurrentFrame(loaded, target, play);
     if (!loaded.movie->actionScript3 && loaded.tick == *destination)
         return navigateAvm1LoadedLevelAtCurrentFrame(loaded, target, play);
     return enterAvm1LoadedLevelDestination(

@@ -858,6 +858,9 @@ void Session::advance(double seconds) {
         if (!it->session)
             continue;
         it->session->speed = speed;
+        // The instantiating visit is over once this host frame's post-frame walk runs, so a later
+        // `GotoFrame` aimed at the level navigates it normally again.
+        it->session->avm1LevelInstantiatedThisVisit = false;
         // A loaded level is a clip in the host's clip_exec_list, and the reference runs that list
         // for every player frame it PROCESSES (`../RuffleTrace/core/src/player.rs:559` tick loop,
         // `:579` frames_advanced_total, `../RuffleTrace/core/src/avm1/runtime.rs:510` walk),

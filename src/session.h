@@ -589,6 +589,14 @@ class Session {
     // Set on a session created by a local level load: its reported playhead counts the
     // player frames it ran (0 before its first frame) and its placement list lags that frame by
     // one, because the loading frame's clip execution list snapshot had not reached the clip.
+    // Set on a level session during the host visit that INSTANTIATED it: the reference took that
+    // frame's clip_exec_list snapshot BEFORE the new clip (runtime.rs:510-512), so an AVM1 `GotoFrame` +
+    // `Play` aimed at the level in the SAME block leaves its playhead where instantiation left it and the
+    // level only advances from its next processed player frame; `tests/fixtures/host-plays-level-
+    // children.swf` pins `avm1.clip._level3.currentFrame` 1 at host tick 1 with `playing` 1 and `childCount`
+    // 0 while NSR navigated it straight to 2 and bound its frame-2 child (debug-tmp/duel-levelphase-
+    // trace.txt compare f1).
+    bool avm1LevelInstantiatedThisVisit = false;
     bool levelSession = false;
     struct Avm1LoadedLevel {
         std::shared_ptr<Session> session;

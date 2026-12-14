@@ -543,6 +543,19 @@ EXPECT = {
             ('=', 'avm1.clip._root.totalFrames', 3),
         ]),
     ],
+    # The advancing level pair: the level is loaded ONCE on the host's frame 1 and has no goto of its own, so
+    # the reference's answers are its own stream's: the level charges one entry per processed host player frame
+    # but its playhead stays at frame 1 during the visit that instantiated it (the clip_exec_list snapshot at
+    # runtime.rs:510-512 had already been taken), and its frame-2 `huhn` binds only once the clock reaches frame
+    # 2. Values are the reference worker's own answers (debug-tmp/duel-audit/levelphase/ruffle-tr-state.f1.json,
+    # f2, f3 from debug-tmp/levelphase-trace.probe); NSR navigated the level to frame 2 in the loading block.
+    'host-plays-level-children.swf': [
+        (3, [
+            ('=', 'avm1.clip._level3.currentFrame', 3),
+            ('=', 'avm1.clip._level3.frameEntries', 3),
+            ('=', 'avm1.clip._level3.childCount', 1),
+        ]),
+    ],
     'stop-parks-placed-clip-demo.swf': [
         (4, [
             ('=', 'avm1.clip._root.currentFrame', 2),

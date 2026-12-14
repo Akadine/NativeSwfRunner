@@ -516,6 +516,17 @@ pre-fix the validator had no branch for a shape with no `kind`, so every `0x96` 
 `action 150 violates its resolved operand shape` (`src/session_avm1_actions.cpp:1208`) and the block stopped. The gate is
 the existing keeper `level-goto-lvl3-demo.swf` (SWF 4, loaded as `_level3` by `level-empty-first-frame-demo.swf`) whose
 frame 1 now writes root `_x` with `SetProperty` (0x23) after its `Push` sequence plus a `WaitForFrame` (0x8A);
+  A level INSTANTIATED during a host visit does not move its playhead in that visit even if the same block
+  aims a `GotoFrame` + `Play` at it, and its debug `currentFrame` starts at 1 for a first load (0 only for a
+  `GetURL` REPLACEMENT): the reference took that frame's clip_exec_list snapshot before the new clip (`../RuffleTrace
+  core/src/avm1/runtime.rs:510-512`) and `post_instantiation` leaves `current_frame` at 1 (`../RuffleTrace core/src
+  /display_object/movie_clip.rs:2835-2846`), so src/session_avm1_actions_helpers.cpp's `navigateAvm1LoadedLevel`
+  routes such a goto through the current-frame path (guarded by src/session.h's `avm1LevelInstantiatedThisVisit`,
+  set at src/session.cpp's level-load site and cleared in src/session_playhead.cpp's post-frame walk) and the load
+  site publishes `currentFrame` 1 unless the level replaced an occupant. `tests/fixtures/host-plays-level-children.swf
+  ` pins the pair (frames/entries/children 3,3,1 at stage 3 for BOTH engines, and the probe route agrees at f2 and
+  f3, debug-tmp/duel-levelphase-fix2.txt and debug-tmp/duel-audit/levelphase/ruffle-tr-state.f1.json); before the
+  fix NSR answered the clock one player frame ahead (2,3,4 against 1,2,3, debug-tmp/duel-levelchildren-adv.txt).
   A loaded level clip charges ONE `frameEntries` per processed host player frame under its OWN playing flag read
   BEFORE that frame's tags run (`../RuffleTrace core/src/display_object/movie_clip.rs:459-466`, which sets
   `avm1_playing_at_exec_pass` and then increments `avm1_frame_entries` and runs `run_frame_internal` inside

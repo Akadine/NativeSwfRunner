@@ -1328,6 +1328,7 @@ bool Session::loadAvm1Level(int level, const QString &url) {
     // that instantiated it did not run its display list (`core/src/avm1/runtime.rs:512` iterated a
     // snapshot the instantiation did not join).
     loaded->levelSession = true;
+    loaded->avm1LevelInstantiatedThisVisit = true;
     Avm1LoadedLevel levelState;
     levelState.session = std::move(loaded);
     if (!appendLoadedMovieSounds(*movie, *levelState.session->movie,
@@ -1363,7 +1364,13 @@ bool Session::loadAvm1Level(int level, const QString &url) {
     // (`core/src/display_object/movie_clip.rs:1356 determine_next_frame` starts from 0 and the
     // loading frame's clip_exec_list snapshot already passed it), so the debug surface answers
     // 0 here rather than 1; the loading host frame must not advance it either.
-    levelState.levelObject->set("currentFrame", 0.);
+    // A FIRST load's clip starts its playhead ON frame 1: `../RuffleTrace core/src/display_object
+    // /movie_clip.rs:2835-2846 post_instantiation` runs the new movie's first frame and leaves `current_
+    // frame` at 1, so the reference answers `avm1.clip._level3.currentFrame` 1 at the host tick that loaded
+    // `tests/fixtures/host-plays-level-children.swf` (debug-tmp/duel-audit/levelphase/ruffle-tr-state.f1.
+    // json). A REPLACEMENT starts at 0 - `replace_with_movie` (movie_clip.rs:391-404) resets that clip's
+    // frame - which is what `host-regeturl-wait-frame-level-demo.swf` pins with `childCount` 0.
+    levelState.levelObject->set("currentFrame", reloadLevelInPlace ? 0. : 1.);
     levelState.levelObject->set("_currentframe", 0.);
     levelState.advanceSkip = 0;
     levelState.levelObject->set("totalFrames", frames);

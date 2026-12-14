@@ -3706,6 +3706,23 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   994`, AVM1 no-op gotos do nothing); docs/swf-spec-19.txt:1790-1796 defines `ActionGotoFrame` as `Frame UI16`.
   Pin the reference's phase in tests/emit_assertions.py (frames 1,2,3 with entries 1,2,3, `childCount` 0,1,1) once
   the fix is ready, since an asserted red must not stay in the baseline.
+  LANDED (level phase, commit pending): the visit that INSTANTIATES a level no longer moves its playhead. src/session.h gains
+  `avm1LevelInstantiatedThisVisit`, src/session.cpp's level-load site sets it on the created session and publishes `currentFrame`
+  1 for a FIRST load (0 stays for a `GetURL` REPLACEMENT, whose clip `replace_with_movie` resets at ../RuffleTrace core/src/display_object
+  /movie_clip.rs:391-404), src/session_playhead.cpp's post-frame walk clears it, and src/session_avm1_actions_helpers.cpp's
+  `navigateAvm1LoadedLevel` routes a goto aimed at that level through the current-frame path (`navigateAvm1LoadedLevelAtCurrentFrame`),
+  which still sets `playing` and binds the frame the clip IS on. Canon: the loading frame's clip_exec_list snapshot had already been
+  taken (`../RuffleTrace core/src/avm1/runtime.rs:510-512`) and `post_instantiation` leaves `current_frame` at 1 (`../RuffleTrace
+  core/src/display_object/movie_clip.rs:2835-2846`). Fixture-first: `tests/fixtures/host-plays-level-children.swf` + `level-advances-
+  children.swf` (already in 81bc490) pinned in tests/emit_assertions.py at stage (3) with the REFERENCE's own sweep-route answers
+  `avm1.clip._level3.currentFrame` 3, `frameEntries` 3, `childCount` 1; the multi-stage pins I first tried used my probe's schedule,
+  which the sweep does not reproduce (it answered `got 3 expected 2` on BOTH engines, debug-tmp/sweep-phase.txt), so the single sweep-
+  route stage is the pin. Measured: build 0 ` error:` (debug-tmp/build-phasefix2.txt), `runtime-tests 2189 assertions passed`, sweep
+  `41 fixtures x 2 engines, 12 failures` with reds a strict SUBSET of debug-tmp/reds-baseline2.txt (`comm -13` empty, only the earlier
+  `_level3.frameEntries` line fixed, debug-tmp/reds-phasegate.txt), and the duel probe's f1/f2/f3 for the fixture now agree at f2 and
+  f3 with only the load-visit `currentFrame` line differing before this last publish fix (debug-tmp/duel-levelphase-fix.txt against
+  debug-tmp/duel-levelphase-fix2.txt). rabbitkiller's `first_div` is still 48 (debug-tmp/duel-rk-phase.txt) and `avm1.clip._level2.child
+  Count` still 0 against 15 at probe 10.
   NEXT RUNG (the BIND is missing, not the unplace): the parked frame's own placements never get bound, so read the level's parsed `Time
   line` placement count for frameIndex 4 (src/session_timeline.cpp) and extend the digest with `bound=` (level-root children whose `__tim
   elineInstanceKey` is in that frame's placement map). Non-zero count with `bound=0` means the bind walk is skipped for a paused session, 
