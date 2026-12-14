@@ -789,3 +789,13 @@ navigation/timeline controls, wait/offline operations, and object/property/varia
 - Fixture sweep: `--runner nsr` checked 40 pinned fixtures; the unchanged 13 NSR baseline failures remained.
 - Seeded cross-engine sweep: `--runner both` checked 40 fixtures with `NSR_AVM1_RNG_SEED=12345` and `RUFFLE_AVM1_RNG_SEED=12345`; Ruffle had no failures and NSR retained the same 13 reds.
 - Assertion emission: skipped; fixture assertions are pinned to the reference.
+
+## Latest verified loop
+
+- Commit: `14a4f35`.
+- Group: AVM1 Play root/child state updates and loaded-level resume behavior extracted into `executeAvm1PlayRuntimeOperation`; NextFrame, PreviousFrame, and Stop remain separate cases/handlers.
+- Build: passed in `strata-box` (`native-swf-runner` and `runtime-tests`) without compiler warnings.
+- Runtime tests: 2,173 assertions passed.
+- Fixture sweep: `--runner nsr` checked 40 pinned fixtures; the unchanged 13 NSR baseline failures remained.
+- Seeded cross-engine sweep: `--runner both` checked 40 fixtures with `NSR_AVM1_RNG_SEED=12345` and `RUFFLE_AVM1_RNG_SEED=12345`; Ruffle had no failures and NSR retained the same 13 reds.
+- Assertion emission: skipped; fixture assertions are pinned to the reference.
