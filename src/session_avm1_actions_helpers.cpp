@@ -3227,6 +3227,25 @@ AvmValue Session::executeAvm1FunctionBody(
     return result;
 }
 
+namespace {
+
+using Avm1FunctionInvoker = std::function<AvmValue(
+    const std::vector<AvmValue> &, const AvmObjectPtr &)>;
+
+AvmCallablePtr makeAvm1FunctionCallable(Avm1FunctionInvoker invokeFunction) {
+    return std::make_shared<AvmCallable>(
+        [invokeFunction](const std::vector<AvmValue> &arguments) {
+            return invokeFunction(arguments, {});
+        },
+        [invokeFunction](const std::vector<AvmValue> &arguments,
+                         const AvmObjectPtr &constructedThis) {
+            (void)invokeFunction(arguments, constructedThis);
+            return AvmValue(constructedThis);
+        });
+}
+
+} // namespace
+
 void Session::registerAvm1Function(
     const QString &name, const AvmCallablePtr &callable,
     std::vector<AvmValue> &stack,
@@ -3238,6 +3257,33 @@ void Session::registerAvm1Function(
     } else {
         storeVariable(name, callable);
     }
+}
+
+AvmCallablePtr Session::createAvm1DefinedFunction(
+    const QString &name, const std::vector<AvmValue> &constantPool,
+    QStringList parameters,
+    std::shared_ptr<const Avm1Program> bodyProgram) {
+    const auto invokeFunction =
+        [this, functionName = name, functionConstantPool = constantPool,
+         parameters = std::move(parameters), bodyProgram = std::move(bodyProgram)](
+            const std::vector<AvmValue> &arguments,
+            const AvmObjectPtr &constructedThis) -> AvmValue {
+            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1"))
+                Logger::global().scoped("avm1.function").debug(
+                    "enter " + functionName.toStdString() + " arguments=" +
+                    std::to_string(arguments.size()) + " actions=" +
+                    std::to_string(bodyProgram->instructions.size()));
+            return executeAvm1FunctionBody(
+                bodyProgram, functionConstantPool, {}, nullptr, constructedThis,
+                [&] {
+                    for (qsizetype index = 0; index < parameters.size(); ++index)
+                        avm1LocalScopes.back().insert(
+                            parameters[index], size_t(index) < arguments.size()
+                                                   ? arguments[size_t(index)]
+                                                   : AvmValue(std::monostate{}));
+                });
+        };
+    return makeAvm1FunctionCallable(invokeFunction);
 }
 
 avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1FunctionDefinitionFallbackGroup(
@@ -3268,21 +3314,6 @@ struct Avm1FunctionDefinition {
     QStringList parameters;
     QByteArray code;
 };
-
-using Avm1FunctionInvoker = std::function<AvmValue(
-    const std::vector<AvmValue> &, const AvmObjectPtr &)>;
-
-AvmCallablePtr makeAvm1FunctionCallable(Avm1FunctionInvoker invokeFunction) {
-    return std::make_shared<AvmCallable>(
-        [invokeFunction](const std::vector<AvmValue> &arguments) {
-            return invokeFunction(arguments, {});
-        },
-        [invokeFunction](const std::vector<AvmValue> &arguments,
-                         const AvmObjectPtr &constructedThis) {
-            (void)invokeFunction(arguments, constructedThis);
-            return AvmValue(constructedThis);
-        });
-}
 
 std::optional<Avm1FunctionDefinition> parseAvm1FunctionDefinition(
     const QByteArray &payload, uint8_t swfVersion) {
@@ -3344,28 +3375,9 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1DefineFunctionFal
             std::to_string(bodyProgram->instructions.size()) + " constants=" +
             std::to_string(constantPool.size()));
     const auto functionName = definition->name;
-    const auto invokeFunction =
-        [this, functionName, functionConstantPool = constantPool,
-         parameters = std::move(definition->parameters),
-         bodyProgram = std::move(bodyProgram)](
-            const std::vector<AvmValue> &arguments,
-            const AvmObjectPtr &constructedThis) -> AvmValue {
-            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1"))
-                Logger::global().scoped("avm1.function").debug(
-                    "enter " + functionName.toStdString() + " arguments=" +
-                    std::to_string(arguments.size()) + " actions=" +
-                    std::to_string(bodyProgram->instructions.size()));
-            return executeAvm1FunctionBody(
-                bodyProgram, functionConstantPool, {}, nullptr, constructedThis,
-                [&] {
-                    for (qsizetype index = 0; index < parameters.size(); ++index)
-                        avm1LocalScopes.back().insert(
-                            parameters[index], size_t(index) < arguments.size()
-                                                   ? arguments[size_t(index)]
-                                                   : AvmValue(std::monostate{}));
-                });
-        };
-    const auto callable = makeAvm1FunctionCallable(invokeFunction);
+    const auto callable = createAvm1DefinedFunction(
+        functionName, constantPool, std::move(definition->parameters),
+        std::move(bodyProgram));
     registerAvm1Function(functionName, callable, stack, storeVariable);
     return Avm1ActionGroupResult::Continue;
 }
