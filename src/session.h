@@ -381,6 +381,11 @@ class Session {
         const std::function<AvmObjectPtr()> &currentTarget,
         const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
         const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation);
+    bool executeAvm1GotoFrame2RuntimeOperation(
+        const VmInstruction &instruction, const QByteArray &payload,
+        const std::function<AvmValue()> &pop,
+        const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
+        const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation);
     bool executeAvm1DisplayPropertyRuntimeGroup(
         const VmInstruction &instruction, std::vector<AvmValue> &stack,
         const std::function<AvmValue()> &pop, uint32_t currentOffset,

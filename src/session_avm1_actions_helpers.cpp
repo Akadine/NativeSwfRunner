@@ -2704,41 +2704,49 @@ bool Session::executeAvm1NavigationRuntimeGroup(
                     : 0));
         return true;
     }
-    case 0x9f: {
-        if (payload.size() != 1 && payload.size() != 3)
-            return false;
-        const auto flags = uint8_t(payload[0]);
-        if (flags & ~uint8_t(3))
-            return false;
-        uint16_t sceneOffset = 0;
-        if (flags & 2) {
-            if (payload.size() != 3)
-                return false;
-            sceneOffset = uint16_t(uint8_t(payload[1])) |
-                          (uint16_t(uint8_t(payload[2])) << 8);
-        } else if (payload.size() != 1) {
-            return false;
-        }
-        return executeVmNavigationOperand(
-            instruction, pop,
-            [&](const VmInstruction &, AvmValue frame) {
-                if (avm1TargetPath.isEmpty() ||
-                    avm1TargetPath == QStringLiteral("_root")) {
-                    const auto number = int64_t(std::trunc(avmNumber(frame)));
-                    if (number > 0 && avm1CurrentActionIsRoot)
-                        rootNavigation(double(number + sceneOffset), {}, flags & 1);
-                } else if (avm1ExecutionTarget) {
-                    childNavigation(avm1ExecutionTarget, frame, flags & 1);
-                } else {
-                    Logger::global().scoped("avm1.timeline").debug(
-                        "ignored target-frame navigation on " +
-                        avm1TargetPath.toStdString());
-                }
-            });
-    }
+    case 0x9f:
+        return executeAvm1GotoFrame2RuntimeOperation(
+            instruction, payload, pop, rootNavigation, childNavigation);
     default:
         return false;
     }
+}
+
+bool Session::executeAvm1GotoFrame2RuntimeOperation(
+    const VmInstruction &instruction, const QByteArray &payload,
+    const std::function<AvmValue()> &pop,
+    const std::function<bool(const AvmValue &, const std::vector<AvmValue> &, bool)> &rootNavigation,
+    const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation) {
+    if (payload.size() != 1 && payload.size() != 3)
+        return false;
+    const auto flags = uint8_t(payload[0]);
+    if (flags & ~uint8_t(3))
+        return false;
+    uint16_t sceneOffset = 0;
+    if (flags & 2) {
+        if (payload.size() != 3)
+            return false;
+        sceneOffset = uint16_t(uint8_t(payload[1])) |
+                      (uint16_t(uint8_t(payload[2])) << 8);
+    } else if (payload.size() != 1) {
+        return false;
+    }
+    return executeVmNavigationOperand(
+        instruction, pop,
+        [&](const VmInstruction &, AvmValue frame) {
+            if (avm1TargetPath.isEmpty() ||
+                avm1TargetPath == QStringLiteral("_root")) {
+                const auto number = int64_t(std::trunc(avmNumber(frame)));
+                if (number > 0 && avm1CurrentActionIsRoot)
+                    rootNavigation(double(number + sceneOffset), {}, flags & 1);
+            } else if (avm1ExecutionTarget) {
+                childNavigation(avm1ExecutionTarget, frame, flags & 1);
+            } else {
+                Logger::global().scoped("avm1.timeline").debug(
+                    "ignored target-frame navigation on " +
+                    avm1TargetPath.toStdString());
+            }
+        });
 }
 
 avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1ActionCallFallbackGroup(
