@@ -5107,6 +5107,29 @@ wait_operand_root = (tag(9, bytes([12, 34, 56])) +
                      tag(1) + tag(1) + tag(1) + tag(1) + tag(1))
 (out/'wait-frame-operand-shape.swf').write_bytes(
     swf(movie(wait_operand_root, frames=6), version=4))
+# GotoFrame2 (0x9F) authored INSIDE a placed sprite's own frame-1 stream. docs/swf-spec-19.txt:2284-2300 fixes
+# ActionGotoFrame2 as UI8 flags (bit 1 = frame from stack, bit 2 = scene offset from stack) plus an optional UI16
+# scene offset, and the action belongs to the CLIP whose stream runs it, not to the stage. ../RuffleTrace
+# core/src/avm1/activation.rs:1499 action_goto_frame_2 navigates THAT clip to (stack frame + sceneOffset) with the
+# play flag. rabbitkiller authors it three times in `Huhn.swf` at `offset=16` inside `_level3.Huhn` (debug-tmp/duel-
+# audit/rabbitkiller/ruffle-ws-t1.normalized.log) while NSR's non-root branch only logs the words ignored target-frame
+# navigation (src/session_avm1_actions_helpers.cpp:585), so the sprite never moves and its counter answers the
+# authored progression instead. Sprite 90 frame 1 pushes 3 and jumps ITSELF to frame 3, so the reference's
+# `avm1.clip._root.ball.currentFrame` leads the sprite's own playhead while NSR trails it (debug-tmp/duel-goto-frame2.txt).
+frame2_sprite = (u16(90) + u16(5) +
+                 doAction(avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 3)) +
+                          avm1_long_action(0x9f, bytes([1]))) +
+                 tag(1) +
+                 tag(32, square(red=210, green=40, blue=40, shape_id=2)) + tag(1) +
+                 tag(32, square(red=40, green=210, blue=40, shape_id=3)) + tag(1) +
+                 tag(32, square(red=40, green=40, blue=210, shape_id=4)) + tag(1) +
+                 tag(1) + tag(0))
+frame2_host_root = (tag(9, bytes([11, 23, 37])) +
+                    tag(39, frame2_sprite) +
+                    tag(26, bytes([0x26]) + u16(1) + u16(90) + matrix(0, 0) + b'ball\0') +
+                    tag(1) + tag(1) + tag(1) + tag(1))
+(out/'goto-frame2-target-sprite.swf').write_bytes(
+    swf(movie(frame2_host_root, frames=4), version=4))
 # Gate for NSR's EXTRA Stop at trace index 27: the host's DoAction block navigates a loaded level (`getU
 # RL ... _level3` + `SetTarget _level3` + `GotoFrame 0` + `Play`) and then keeps acting IN THE SAME bloc
 # k, `SetTarget _root.schild` + `GotoFrame 2` + `Play`. The reference runs that continuation (its opcode
