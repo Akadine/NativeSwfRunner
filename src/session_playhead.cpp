@@ -938,6 +938,9 @@ void Session::advance(double seconds) {
                 " navigated=" + std::to_string(navigatedThisVisit) +
                 " level=" + std::to_string(it->levelObject ? 1 : 0) +
                 " clipPlaying=" + std::to_string(it->levelObject ? avmNumber(it->levelObject->get("playing")) : -1.) +
+                " rootPlaying=" + std::to_string(it->session->avm1Root
+                                                        ? avmNumber(it->session->avm1Root->get("playing"))
+                                                        : -1.) +
                 " target=" + (it->levelObject ? avmString(it->levelObject->get(QStringLiteral("__timelineTargetPath"))).toStdString() : std::string("-")) +
                 " clock=" + std::to_string(it->session->avm1Clock) +
                 " tick=" + std::to_string(it->session->tick));
@@ -1099,7 +1102,15 @@ void Session::advance(double seconds) {
                                                               ? avmTruthy(it->levelObject->get(QStringLiteral("playing")))
                                                               : 1) +
                 " quiet=" + std::to_string(it->session->lastQuietRefreshFrame) +
-                " adv=" + std::to_string(it->session->quietRefreshAdvancedChildren));
+                " adv=" + std::to_string(it->session->quietRefreshAdvancedChildren) +
+                // How many PLACEMENTS the level's parsed timeline has AT its current tick: non-zero
+                // with `c/p=n/0` means the bind walk skipped the parked frame while a zero count means
+                // the loader dropped that frame's tags (src/session_timeline.cpp:462 reads the same map).
+                " plc=" + std::to_string(!it->session->movie || it->session->movie->timeline.frames.empty()
+                    ? -1
+                    : int(it->session->movie->timeline
+                          .frames[std::min<size_t>(size_t(it->session->tick),
+                              it->session->movie->timeline.frames.size() - 1)].size())));
         }
     }
     // One flush per advance(): the host's buffered Stop line is emitted after the child blocks this visi

@@ -5091,6 +5091,22 @@ wait_host_root = (tag(9, bytes([17, 41, 63])) + tag(32, square(250, 30, 30)) +
                   doAction(wait_nav_actions) + tag(1))
 (out/'host-regeturl-wait-frame-level-demo.swf').write_bytes(
     swf(movie(wait_host_root, frames=4), version=4))
+
+# WaitForFrame operand SHAPE gate: docs/swf-spec-19.txt:1832-1838 fixes the action as UI16 `Frame` then UI8
+  #`SkipCount` with Length always 3, so in a six-frame movie a wait on frame 260 is UNSATISFIED and the two
+  #following records (the `ActionGotoFrame 5` + `ActionPlay` pair) must be SKIPPED, leaving `avm1.clip._root.
+  #currentFrame` at 1. NSR had decoded the frame from payload[0] only (260 reads as 4) and the skip count from
+  #payload[1] (the frame's high byte), so its wait was SATISFIED and the goto jumped the playhead to 6; the
+  #reference never jumps (../RuffleTrace core/src/avm1/activation.rs:2381-2399 tests frames_loaded against
+  #min(exprIndex, header_frames) with a 1-based exprIndex). Pins are the reference worker's own answers
+  #(debug-tmp/duel-audit/wait-operand/ruffle-wait-operand-p1.json).
+wait_operand_root = (tag(9, bytes([12, 34, 56])) +
+                     tag(32, square(60, 30, 30)) +
+                     doAction(avm1_long_action(0x8a, u16(260) + bytes([2])) +
+                              avm1_long_action(0x81, u16(5)) + bytes([0x06, 0])) +
+                     tag(1) + tag(1) + tag(1) + tag(1) + tag(1))
+(out/'wait-frame-operand-shape.swf').write_bytes(
+    swf(movie(wait_operand_root, frames=6), version=4))
 # Gate for NSR's EXTRA Stop at trace index 27: the host's DoAction block navigates a loaded level (`getU
 # RL ... _level3` + `SetTarget _level3` + `GotoFrame 0` + `Play`) and then keeps acting IN THE SAME bloc
 # k, `SetTarget _root.schild` + `GotoFrame 2` + `Play`. The reference runs that continuation (its opcode

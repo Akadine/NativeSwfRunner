@@ -3617,7 +3617,22 @@ Verified LANDED `f08f56a fix(core): monotonic emulated GetTime clock and placed-
   foldTimelineOwner` check in that guard. Measured at debug-tmp/build-foldborn*.txt, debug-tmp/build-foldnav*.txt, debug-tmp/build-foldow
   ner.txt and debug-tmp/duel-rk-born*.txt, debug-tmp/duel-rk-nav.txt, debug-tmp/duel-rk-fold*.txt, debug-tmp/duel-rk-owner.txt: every one l
   eft `c/p=8/0`, `l2c` 0 and `first_div` 48 unchanged.
-  NEXT RUNG (the BIND is missing, not the unplace): the parked frame's own placements never get bound, so read the level's parsed `Time
+  AUDIT (docs/OPCODE_AUDIT_NAV.md, three sources: docs/swf-spec-19.txt, ../RuffleTrace, NSR): the opcode reading that
+  drove the last rungs was WRONG - `0x1d` is SetVariable, not SetFrame (docs/swf-spec-19.txt:1742-1845), so the
+  reference's `opcode=0x1d target=_level2.hase_3` lines are variable writes INSIDE the level's child clips: the level's
+  CHILDREN run no frame block in NSR at all (`avm1.clip._level2.cloner`, `_level2.hase_3` and `_level3.timer` answer in
+  the reference against missing keys in NSR, debug-tmp/duel-rk-child.txt, debug-tmp/duel-rk-ws.txt). The audit also
+  flags two non-faithful handlers, `0x8A` WaitForFrame (`src/session_avm1_actions_helpers.cpp:2095-2115` always treats
+  the wait as satisfied and never applies the UI8 SkipCount that docs/swf-spec-19.txt:1832-1838 fixes) and `0x9F`
+  GotoFrame2 (`src/session_avm1_actions_helpers.cpp:560` ignores the target-frame navigation), plus one PIN-FIT comment
+  at `src/session_avm1_actions_helpers.cpp:1794` that cites rabbitkiller's "re-pins the clock". Three bind attempts
+  measured NEUTRAL and are REVERTED (details with commands in the doc's RULED OUT list): the same-frame replacement rule
+  in `timelineDepthRemovedOnFrame`, the extra current-frame re-entry after `advanceFrames(credit)`, and the WaitForFrame
+  skip counter consumed by the dispatcher. The measured discriminator for the next rung is the FRAMES-LOADED model:
+  NSR answers `loadedFrames = movie->timeline.frames.size()` while the reference compares a progressively loaded count
+  (`../RuffleTrace core/src/avm1/activation.rs:2381-2399`), which is why the new `tests/fixtures/wait-frame-operand-
+  shape.swf` still answers `avm1.clip._root.currentFrame` 2 and `frameEntries` 7 against the reference's 1 and 6
+  (debug-tmp/duel-waitoperand2.txt).  NEXT RUNG (the BIND is missing, not the unplace): the parked frame's own placements never get bound, so read the level's parsed `Time
   line` placement count for frameIndex 4 (src/session_timeline.cpp) and extend the digest with `bound=` (level-root children whose `__tim
   elineInstanceKey` is in that frame's placement map). Non-zero count with `bound=0` means the bind walk is skipped for a paused session, 
   so the fix is in refreshBoundTimeline's parentVisible/refreshChildren gating; a zero count means the loader dropped the parked frame's
