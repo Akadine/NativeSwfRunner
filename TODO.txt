@@ -98,6 +98,28 @@ MEASURED (Stop-count audit, no engine change): the same duel counts the authored
   from the reference's answers, and keep the existing park pins (`stop-pinned-host-*`, `_root.currentFrame
   1 expected 2` for stop-parks-placed-clip-demo.swf at tests/emit_assertions.py:559-565) green.
 
+RULED OUT (neutral, reverted): appending the authored Stop to the extended level's frame-1 preloader block
+  (`nav_level_preload` in tests/make_fixtures.py became `bytes([...]) + bytes([0x37])`, the same spelling
+  `stop-parks-placed-clip-demo.swf` uses at make_fixtures.py:6036) moved NOTHING observable: the level's
+  DoAction payload ends `... 1d 00 37` per SWFWalker (`payload+00000020: 1d 00 37` at debug-tmp/levelop
+  walk), `python3 tests/make_fixtures.py` rebuilt 517 fixtures, `fixture_tests: 41 fixtures x 2 engines,
+  12 failures` with the SAME red set as debug-tmp/reds-baseline3.txt, and `probe_runner.py --file debug-
+  tmp/preload-op.probe --runner both --game tests/fixtures/host-extra-stop-after-nav-demo.swf --dir debug-
+  tmp/duel-audit/levelop --tag lop` (debug-tmp/duel-levelop.txt) answered NSR `opcode=0x8a` 1 / `0x1d` 1 /
+  `opcode=0x7` 1 and the reference `opcode=0x8a` 4 / `0x1d` 4 / `opcode=0x07` ONE (its histogram in debug-
+  tmp/duel-audit/levelop/ruffle-lop.worker.log: 0x96 x8, 0x8a x4, 0x81 x4, 0x1d x4, 0x06 x4, 0x8b x2, 0x83
+  x1, 0x07 x1, 0x00 x7). So the Stop is NOT a state observable at the sweep's stage (the pin `_level3.fr
+  ameEntries` 4 with `_level3.currentFrame` 1 and `childCount` 0 stayed green on NSR), and the block-run
+  difference stays observable ONLY in the opcode stream. MEANING: the reference ran the level block FOUR
+  times but executed the trailing Stop only ONCE, because the WaitForFrame `0x8a` skip-3 skips the three
+  records after it when the requested frame is not available (docs/swf-spec-19.txt ActionWaitForFrame,
+  NSR's own handling at src/session_avm1_actions_helpers.cpp:1790 `case 0x8a` and :2807) - the per-visit
+  difference is WHICH records the skip suppresses, not whether the block enters. Use the Stop count on the
+  DUEL as the gate for the next engine change instead: rabbitkiller answers NSR `opcode=0x7 target=_level2
+  ` 1 against 12 and `target=_level3` 0 against 9 (debug-tmp/duel-rk-rootframes.txt), so a correct per-visit
+  exec-list pass must move those counts while leaving the fixture's park pins (`_level3.currentFrame` 1,
+  `frameEntries` 4, `childCount` 0) green.
+
 NEXT STEP (actionable)
   Gate on the level clip's OWN AVM1 `playing` at its exec-list pass, not on host visit or host credit. Codex (codexloop
   round 3, debug-tmp/levelwalk-report.out.round3.out with file:line citations) confirmed from RuffleTrace: `ActionGotoFrame`
