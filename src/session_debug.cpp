@@ -76,6 +76,14 @@ QByteArray Session::debugStateDigest() const {
 /** Return bounded scalar values from AVM1 globals, the root, and named clips. */
 QJsonObject Session::debugScalarState() const {
     QJsonObject result;
+    const auto childTimelineDepth = [](const AvmObjectPtr &child) {
+        const auto instanceKey = avmString(child->get(QStringLiteral("__timelineInstanceKey")));
+        bool hasDepth = false;
+        const auto keyDepth = instanceKey.section(QLatin1Char('/'), -1)
+                                 .section(QLatin1Char(':'), 0, 0)
+                                 .toDouble(&hasDepth);
+        return hasDepth ? keyDepth : avmNumber(child->get(QStringLiteral("__timelineDepth")));
+    };
     result.insert(QStringLiteral("avm1.clip._root.frameEntries"),
                   static_cast<double>(avm1FrameEntries));
     // The entry predicate the reference publishes under the same name, so a duel probe compares
@@ -291,6 +299,9 @@ QJsonObject Session::debugScalarState() const {
             const auto atField = QStringLiteral("childAt%1").arg(childIndex);
             if (state.contains(atField))
                 result.insert(prefix + atField, state.value(atField));
+            const auto depthField = QStringLiteral("childDepthAt%1").arg(childIndex);
+            if (state.contains(depthField))
+                result.insert(prefix + depthField, state.value(depthField));
         }
         for (const auto &field : displayFields) {
             if (!state.contains(field))
@@ -485,6 +496,9 @@ QJsonObject Session::debugScalarState() const {
                 if (placedChildren < 16)
                     result.insert(rootPrefix + QStringLiteral("childAt%1").arg(placedChildren),
                                   avmNumber(child->get(QStringLiteral("characterId"))));
+                if (placedChildren < 16)
+                    result.insert(rootPrefix + QStringLiteral("childDepthAt%1").arg(placedChildren),
+                                  childTimelineDepth(child));
                 ++placedChildren;
             }
             result.insert(rootPrefix + QStringLiteral("childCount"), double(placedChildren));
@@ -522,7 +536,18 @@ QJsonObject Session::debugScalarState() const {
         const auto path = avmString(instance->get("__timelineTargetPath"));
         const auto uniquePath = avmString(instance->get("__timelineUniquePath"));
         const auto depthField = key.section(QLatin1Char('/'), -1).section(QLatin1Char(':'), 0, 0);
-        const auto state = instance->debugScalarState(256);
+        auto state = instance->debugScalarState(256);
+        int childDepthIndex = 0;
+        for (size_t childIndex = 0; childIndex < instance->childCount(); ++childIndex) {
+            const auto child = instance->childAt(childIndex);
+            if (!child || (child->contains(QStringLiteral("__timelineOwner")) &&
+                           !avmTruthy(child->get(QStringLiteral("__timelinePlaced")))))
+                continue;
+            if (childDepthIndex < 16)
+                state.insert(QStringLiteral("childDepthAt%1").arg(childDepthIndex),
+                             childTimelineDepth(child));
+            ++childDepthIndex;
+        }
         const auto uniquePrefix = QStringLiteral("avm1.clip.") +
                                   (uniquePath.isEmpty() ? path + QLatin1Char('#') + depthField
                                                         : uniquePath) + QLatin1Char('.');
@@ -545,10 +570,12 @@ QJsonObject Session::debugScalarState() const {
     // `@depth` for nameless nodes) and answer both surfaces for every runtime node.
     std::function<void(const AvmObjectPtr &, const QString &, const QString &, unsigned, bool)>
         emitRuntimeTree;
-    const auto stampRuntimeChildSurface = [](const AvmObjectPtr &object,
-                                             QJsonObject state) {
-        for (int index = 0; index < 16; ++index)
+    const auto stampRuntimeChildSurface = [&childTimelineDepth](const AvmObjectPtr &object,
+                                                                QJsonObject state) {
+        for (int index = 0; index < 16; ++index) {
             state.remove(QStringLiteral("childAt%1").arg(index));
+            state.remove(QStringLiteral("childDepthAt%1").arg(index));
+        }
         int placed = 0;
         for (size_t index = 0; index < object->childCount(); ++index) {
             const auto child = object->childAt(index);
@@ -558,6 +585,9 @@ QJsonObject Session::debugScalarState() const {
             if (placed < 16)
                 state.insert(QStringLiteral("childAt%1").arg(placed),
                              std::clamp(avmNumber(child->get("characterId")), 0., 65535.));
+            if (placed < 16)
+                state.insert(QStringLiteral("childDepthAt%1").arg(placed),
+                             childTimelineDepth(child));
             ++placed;
         }
         state.insert(QStringLiteral("childCount"), placed);
@@ -600,6 +630,9 @@ QJsonObject Session::debugScalarState() const {
                         const auto field = QStringLiteral("childAt%1").arg(childIndex);
                         if (childState.contains(field))
                             result.insert(prefix + field, childState.value(field));
+                        const auto depthField = QStringLiteral("childDepthAt%1").arg(childIndex);
+                        if (childState.contains(depthField))
+                            result.insert(prefix + depthField, childState.value(depthField));
                     }
                     if (childState.contains(QStringLiteral("childCount")))
                         result.insert(prefix + QStringLiteral("childCount"),
