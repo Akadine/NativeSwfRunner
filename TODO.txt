@@ -10,8 +10,8 @@
 
 Seed-pinned dual probe: `debug-tmp/rkshotdiag-place.probe`, game `SWF GAMES/RabbitKiller/rabbitkiller.swf`, seed 13.
 
-The frame-aligned seed-13 duel reaches `first_div=40` with a 9.1% pixel diff. Both workers report 91 level-2 entries and 92 level-3 entries after start, but NSR has no level-2 children while Ruffle has 15. The trace first differs when NSR runs level-3 `GotoFrame` where Ruffle runs `WaitForFrame`. Level loads are awaited at the outer `Session::advance()` boundary. The fixture sweep remains at its baseline three NSR mismatches; `GetTime` reads elapsed monotonic Player time.
+The seed-13 duel still reaches `first_div=40` before Start: NSR enters level 3's `GotoFrame` while Ruffle enters `WaitForFrame`. After loaded-level playhead refresh was corrected, level-2 entries align (91) and NSR binds 13 children versus Ruffle's 15; the remaining display difference is still visible. The focused loaded-level binding fixture passes on both workers, and the full sweep retains its three known NSR mismatches. Level loads are awaited at the outer `Session::advance()` boundary; `GetTime` reads elapsed monotonic Player time.
 
 ### Next Step
 
-Trace the `first_div=40` action-order mismatch and level-2 child loss against Ruffle's timeline behavior. Review the three remaining fixture mismatches before changing pins, then continue the Adobe/Ruffle audit of dispatched AVM1 opcodes.
+Trace why the loaded-level frame-1 `WaitForFrame` is skipped after its frame-2 `GotoFrame 0` against Ruffle's `run_goto` and execution-list order. Review the three remaining fixture mismatches before changing pins, then continue the Adobe/Ruffle audit of dispatched AVM1 opcodes.
