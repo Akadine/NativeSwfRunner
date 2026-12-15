@@ -5498,10 +5498,14 @@ clone_nested_host_root = (
     swf(movie(clone_nested_host_root, frames=3), version=4))
 
 # Keep the child/parent entry-order check independent of loaded-level path
-# resolution: the nested child writes root _x, then the cloned parent copies
-# that value to _y. The root resets _x immediately before CloneSprite.
+# resolution: the nested child increments root _x, then the cloned parent copies
+# that value to _y. The root resets _x immediately before CloneSprite, so the
+# marker also detects duplicate child-frame entry.
 clone_root_child = swf_builder.addDefineSprite(
-    202, 1, doAction(clone_order_set_property('/', 0, 1) + bytes([0])) +
+    202, 1,
+    doAction(avm1_push_string('/') + clone_order_property_index(0) +
+             avm1_push_string('/') + clone_order_property_index(0) +
+             bytes([0x22]) + avm1_push_s32(1) + bytes([0x0a, 0x23, 0])) +
     tag(1) + tag(0))
 clone_root_parent_actions = (
     avm1_push_string('') + clone_order_property_index(1) +
