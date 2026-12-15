@@ -154,10 +154,18 @@ QJsonObject Session::debugScalarState() const {
         const auto sourcePrefix = QStringLiteral("avm1.clip._root.");
         const auto levelNumber = QString::number(it.key());
         const auto targetPrefix = QStringLiteral("avm1.clip._level") + levelNumber + QLatin1Char('.');
+        // Loaded sessions publish their own root's children using the host-visible
+        // `_levelN` target path. Copy those child keys as-is alongside the root
+        // scalars remapped below; otherwise the level root appears to have a child
+        // count while none of its rabbit, UI, or gameplay clips are inspectable.
         for (auto sit = levelState.constBegin(); sit != levelState.constEnd(); ++sit) {
-            if (!sit.key().startsWith(sourcePrefix))
+            const bool rootScalar = sit.key().startsWith(sourcePrefix);
+            const bool levelChildScalar = sit.key().startsWith(targetPrefix) &&
+                                          sit.key().size() > targetPrefix.size();
+            if (!rootScalar && !levelChildScalar)
                 continue;
-            const auto suffix = sit.key().mid(sourcePrefix.size());
+            const auto suffix = sit.key().mid(rootScalar ? sourcePrefix.size()
+                                                        : targetPrefix.size());
             // The level clip is not a stage child NSR placed: the reference keeps a
             // loaded level at the stage depth equal to its level ID (`../RuffleTrace/core/src/avm1/
             // activation.rs:2975 level.set_depth(level_id)` and `:2978 replace_at_depth(..., level_id)`
