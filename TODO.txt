@@ -8,8 +8,8 @@
 
 ## Active Investigation: RabbitKiller `first_div`
 
-The seed-13 pre-click streams match across 1,076 normalized actions. The 25-fps exact-frame route keeps the first two post-click action slices aligned; the baseline diverges on slice two and the current build on slice three. The `1/30` route also has fractional zero-frame ticks, so use actual frame counts. The stopped-level child-order fixture pins Ruffle's host/level action order, but RabbitKiller's rabbit and sling state still differs. A gameplay hit test must lead the rabbit by the egg's flight frames; aiming farther up takes longer.
+The seed-13 pre-click streams match across 1,076 normalized actions. The 25-fps exact-frame route keeps the first two post-click action slices aligned; the baseline diverges on slice two and the current build on slice three. The `1/30` route also has fractional zero-frame ticks, so use actual frame counts. A refined fixture shows Ruffle runs the host child, loaded-level child, then loaded-level root action; NSR answers `_level3.x=10` instead of 30. RabbitKiller's rabbit/sling state still differs, so missed shots are not yet an aiming diagnosis. Lead the rabbit by the egg's flight frames; aiming farther up takes longer.
 
 ### Next Step
 
-Trace the first unmatched loaded-level child pass after the stopped root, check existing level pins and known red assertions, then rerun RabbitKiller with equal player-frame counts and verify a hit at the predicted landing point.
+Trace the loaded-level root action's position in the shared player pass, check existing level pins and known red assertions, then rerun RabbitKiller with equal player-frame counts and verify a hit at the predicted landing point.

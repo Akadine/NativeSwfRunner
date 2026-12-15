@@ -5345,7 +5345,7 @@ order_host_root = (
     tag(1) +
     swf_builder.addPlaceObject2(1, 192, name='hostChild') +
     tag(1) + tag(1))
-(out/'entry-order-level.swf').write_bytes(swf(movie(order_level_root, frames=1), version=4))
+(out/'entry-order-level.swf').write_bytes(swf(movie(order_level_root, frames=2), version=4))
 (out/'host-loaded-level-entry-order-demo.swf').write_bytes(
     swf(movie(order_host_root, frames=3), version=4))
 

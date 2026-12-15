@@ -30,11 +30,12 @@ retains the same three known NSR mismatches. NSR still binds 13 `_level2` childr
 ## 2026-12-15: loaded-level frame-script ordering
 
 The host and loaded-level frame-script queues now retain their shared player-pass order. The
-`host-loaded-level-entry-order-demo.swf` fixture has a host-root frame-2 action and two child
-frame-2 actions write `_level3._x`; Ruffle's execution order leaves the level at 10. NSR now
-answers 10, while the previous implementation answered 20. The focused fixture passes in both
-engines. The full fixture suite still has only its three known NSR assertion failures, and
-runtime-tests passes 2,219 assertions.
+`host-loaded-level-entry-order-demo.swf` pins host and loaded-level child order. A refinement adds
+a frame-2 DoAction to the loaded-level root and removes a competing host-root write: Ruffle runs
+the host child, loaded-level child, then loaded-level root, leaving `_level3.x=30`. The current
+NSR build answers 10, so the focused fixture now reproduces a loaded-level root ordering gap.
+The earlier child-only form passed both engines. Runtime-tests passes 2,219 assertions; the full
+fixture run before this refinement had the same three known NSR assertion failures.
 
 This delays but does not resolve RabbitKiller's first post-click divergence. The seed-13 pre-click
 opcode streams match across 1,076 normalized actions. With exact 1/25-second steps, both engines
