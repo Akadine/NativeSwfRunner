@@ -5499,11 +5499,15 @@ clone_nested_host_root = (
 
 # Keep the repeated parent goto clock check inside an asynchronously loaded
 # level, where RabbitKiller creates its cloned rabbits.
+loaded_clone_nav_leaf = swf_builder.addDefineSprite(222, 1, tag(1) + tag(0))
 loaded_clone_nav_child = swf_builder.addDefineSprite(
     220, 4,
-    doAction(clone_order_set_property('', 0, 11)) + tag(1) +
+    doAction(clone_order_set_property('', 0, 11) +
+             avm1_long_action(0x81, u16(3)) + bytes([0x06, 0])) + tag(1) +
     doAction(clone_order_set_property('', 0, 22)) + tag(1) +
     doAction(clone_order_set_property('', 0, 33)) + tag(1) +
+    b''.join(swf_builder.addPlaceObject2(depth, 222, name=f'leaf{depth}')
+             for depth in range(1, 9)) +
     doAction(clone_order_set_property('', 0, 44)) + tag(1) + tag(0))
 loaded_clone_nav_parent = swf_builder.addDefineSprite(
     221, 1,
@@ -5511,7 +5515,7 @@ loaded_clone_nav_parent = swf_builder.addDefineSprite(
     doAction(avm1_long_action(0x81, u16(0)) + bytes([0x06, 0])) +
     tag(1) + tag(0))
 loaded_clone_nav_level = (
-    loaded_clone_nav_child + loaded_clone_nav_parent +
+    loaded_clone_nav_leaf + loaded_clone_nav_child + loaded_clone_nav_parent +
     swf_builder.addPlaceObject2(1, 221, name='source') + tag(1) +
     doAction(avm1_push_string('/source') + avm1_push_string('clone') +
              avm1_push_s32(16384) + bytes([0x24, 0])) +

@@ -7932,10 +7932,12 @@ int main(int argc, char **argv) {
         s.advance(frameSecondsAt30Fps);
         const auto loadedCloneNavState = s.debugScalarState();
         check(loadedCloneNavState.value(
-                  "avm1.clip._level3.clone.nested.currentFrame").toDouble(-1.) == 1. &&
+                  "avm1.clip._level3.clone.nested.currentFrame").toDouble(-1.) == 4. &&
                   loadedCloneNavState.value(
-                  "avm1.clip._level3.clone.nested.frameEntries").toDouble(-1.) == 1.,
-              ("Loaded-level CloneSprite did not enter the cloned nested clip's first frame; frame=" +
+                  "avm1.clip._level3.clone.nested.childCount").toDouble(-1.) == 8. &&
+                  loadedCloneNavState.value(
+                  "avm1.clip._level3.clone.nested.childAt0").toDouble(-1.) == 222.,
+              ("Loaded-level CloneSprite did not enter the cloned nested clip's frame 4 display list; frame=" +
                std::to_string(loadedCloneNavState.value(
                    "avm1.clip._level3.clone.nested.currentFrame").toDouble(-1.)) +
                " entries=" + std::to_string(loadedCloneNavState.value(
@@ -7947,9 +7949,9 @@ int main(int argc, char **argv) {
         s.advance(frameSecondsAt30Fps);
         const auto loadedCloneNavNextState = s.debugScalarState();
         check(loadedCloneNavNextState.value(
-                  "avm1.clip._level3.clone.nested.currentFrame").toDouble(-1.) == 2. &&
+                  "avm1.clip._level3.clone.nested.currentFrame").toDouble(-1.) == 4. &&
                   loadedCloneNavNextState.value(
-                  "avm1.clip._level3.clone.nested.frameEntries").toDouble(-1.) == 2.,
+                  "avm1.clip._level3.clone.nested.childCount").toDouble(-1.) == 8.,
               "Loaded-level CloneSprite parent goto suppressed its nested frame entry");
         s.open(dir + "/avm1-clone-depth-replacement-swf4-demo.swf");
         const auto cloneDepthRootValue = s.avm1GlobalProperty("_root");

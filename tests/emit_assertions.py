@@ -723,19 +723,17 @@ EXPECT = {
     ],
     'loaded-clone-parent-goto-child-clock-demo.swf': [
         (2, [
-            ('=', 'avm1.clip._level3.clone.nested.currentFrame', 1),
-            ('=', 'avm1.clip._level3.clone.nested.frameEntries', 1),
-            ('=', 'avm1.clip._level3.clone.nested.x', 11),
+            ('=', 'avm1.clip._level3.clone.nested.currentFrame', 4),
+            ('=', 'avm1.clip._level3.clone.nested.childCount', 8),
+            ('=', 'avm1.clip._level3.clone.nested.childAt0', 222),
         ]),
         (1, [
-            ('=', 'avm1.clip._level3.clone.nested.currentFrame', 2),
-            ('=', 'avm1.clip._level3.clone.nested.frameEntries', 2),
-            ('=', 'avm1.clip._level3.clone.nested.x', 22),
+            ('=', 'avm1.clip._level3.clone.nested.currentFrame', 4),
+            ('=', 'avm1.clip._level3.clone.nested.childCount', 8),
         ]),
         (1, [
-            ('=', 'avm1.clip._level3.clone.nested.currentFrame', 3),
-            ('=', 'avm1.clip._level3.clone.nested.frameEntries', 3),
-            ('=', 'avm1.clip._level3.clone.nested.x', 33),
+            ('=', 'avm1.clip._level3.clone.nested.currentFrame', 4),
+            ('=', 'avm1.clip._level3.clone.nested.childCount', 8),
         ]),
     ],
     'avm1-clone-nested-first-entry-swf4-demo.swf': [
