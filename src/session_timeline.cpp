@@ -268,49 +268,6 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                           raw(QStringLiteral("__matrixTx")) / 65536. / 20.,
                           raw(QStringLiteral("__matrixTy")) / 65536. / 20.);
     };
-    // A runtime-created clone's authored SUBTREE (the sprite placements inside
-    // the duplicated character) has no AVM child objects the refresh can bind,
-    // so its playhead is published as render overrides keyed under the clone's
-    // unique render-path prefix (`runtime:characterId:depth`, the prefix the
-    // collect pass writes into RuntimeRenderItem::renderPath). Age counts from
-    // THIS creation: a fresh `cloneSprite` registers a fresh clip in the
-    // reference's execution list, which starts its walk at frame 1 (SnakeMania
-    // duplicates its body clip every frame and each duplicate's segment
-    // restarts), and the subtree advances on the PLAYER clock because the
-    // reference's clip_exec_list runs every registered clip's `run_frame_avm1`
-    // once per enter_frame regardless of the stage's own
-    // clock (../RuffleTrace/core/src/avm1/runtime.rs:510-524 gates only on the
-    // clip's own `playing`, so a clip parked by its one-frame Stop still runs).
-    const auto publishRuntimeSubtreePlayhead = [&](const AvmObjectPtr &clone) {
-        if (!avmTruthy(clone->get(QStringLiteral("__timelineDynamicClone"))))
-            return;
-        const auto characterId = uint16_t(std::clamp(
-            avmNumber(clone->get(QStringLiteral("characterId"))), 0., 65535.));
-        if (!characterId)
-            return;
-        const auto sprite = movie->sprites.constFind(characterId);
-        if (sprite == movie->sprites.cend() || sprite->frames.empty())
-            return;
-        const auto total = sprite->frames.size();
-        const auto current = std::clamp(avmNumber(clone->get("currentFrame")), 1., double(total));
-        const auto birthSequence =
-            avmNumber(clone->get(QStringLiteral("__runtimeSubtreeSequence")));
-        const auto subtreeAge = uint64_t(std::max(
-            0., double(simulationFrameSequence) - birthSequence));
-        const auto runtimePrefix = QStringLiteral("runtime:%1:%2")
-                                       .arg(characterId)
-                                       .arg(qint64(avmNumber(clone->get(
-                                           QStringLiteral("__timelineDepth")))));
-        const auto &placements = sprite->frames.at(size_t(uint64_t(current - 1.) % total));
-        for (auto placementIt = placements.cbegin();
-             placementIt != placements.cend(); ++placementIt) {
-            TimelineRenderOverride subtreeOverride;
-            subtreeOverride.frame = subtreeAge;
-            timelineFrameOverrides.insert(
-                timelineInstanceKey(runtimePrefix, placementIt.key(), placementIt.value()),
-                subtreeOverride);
-        }
-    };
     struct RefreshProfile {
         SessionExecutionMetrics *metrics = nullptr;
         bool subtree = false;
@@ -906,9 +863,25 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         0., avmNumber(child->get("__timelineLastFrameSequence"))));
                     const auto previous = current;
                     if (advanceChildren && avmTruthy(child->get("playing")) &&
-                        simulationFrameSequence > lastSequence)
+                        simulationFrameSequence > lastSequence) {
+                        const auto frameDelta = simulationFrameSequence - lastSequence;
                         current = double((uint64_t(current - 1.) +
-                                         simulationFrameSequence - lastSequence) % total + 1);
+                                         frameDelta) % total + 1);
+                        child->set("__avm1ClipFrameEntries",
+                                   avmNumber(child->get("__avm1ClipFrameEntries")) +
+                                       double(frameDelta));
+                        if (collectRegularFrameEntries) {
+                            const auto frameIndex = uint32_t(current - 1.);
+                            const auto frameScripts = sprite->frameScripts.value(frameIndex);
+                            if (!frameScripts.isEmpty()) {
+                                regularFrameEntries.push_back({
+                                    child, frameIndex,
+                                    uint64_t(std::max(0., avmNumber(child->get(
+                                        "__avm1ClipExecutionSequence")))),
+                                    ++regularFrameEntryOrder, false});
+                            }
+                        }
+                    }
                     child->set("currentFrame", current);
                     // Only an advance that actually ran consumes the Player-frame clock:
                     // a bind-only navigation refresh (advanceChildren=false) must not
@@ -1913,6 +1886,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 deferred.targetSession = this;
                 deferred.target = entry.clip;
                 deferred.frameIndex = entry.frameIndex;
+                deferred.countPlayerFrameEntry = !avmTruthy(
+                    entry.clip->get(QStringLiteral("__timelineDynamicClone")));
                 AvmObjectPtr rootPlacement = entry.clip;
                 auto entryParentValue = rootPlacement->get(QStringLiteral("parent"));
                 auto entryParent = std::get_if<AvmObjectPtr>(&entryParentValue);
@@ -2172,21 +2147,11 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         const auto cached = cacheMatrix(entry.instance);
         overrideIt->matrix = cached ? *cached : *refreshed.matrix;
     }
-    // Live runtime clones publish their authored subtree's playhead LAST, after
-    // this refresh's frame scripts and deferred entries drained: a `cloneSprite`
-    // running in a same-frame script registers a fresh clip the reference renders
-    // at that clip's frame 1 on the SAME player tick, so publishing before the
-    // drain would show every duplicate one frame late. Publication is driven
-    // from the Session's own clone list rather than the placement recursion
-    // above, which only descends while the stage keeps advancing its
-    // placements: the reference's `clip_exec_list` runs every registered
-    // clip's `run_frame_avm1` once per enter_frame regardless of the stage's
-    // own clock (`../RuffleTrace/core/src/avm1/runtime.rs:510-544` gates only
-    // on the clip's own `playing`), so SnakeMania's body duplicates keep
-    // walking after the stage parks. A clone detached by `RemoveObject` or a
-    // depth replacement answers a null `parent` property (AvmObject::removeChild
-    // at src/avm2.cpp:607-616 clears it), which is how dead entries leave the
-    // list; creation order lets a later duplicate at the same depth win.
+    // Keep the runtime clone list free of detached clips. Active clone playheads
+    // and frame actions are handled in the same regular frame-entry collection
+    // as authored clips; this list only retains live clones between refreshes.
+    // A clone detached by RemoveSprite or a depth replacement answers a null
+    // parent property (AvmObject::removeChild clears it), so it can be discarded.
     if ((advanceChildren || publishDynamicClones) && !onlySubtree) {
         for (auto cloneIt = avm1DynamicClones.begin(); cloneIt != avm1DynamicClones.end();) {
             const auto clone = cloneIt->lock();
@@ -2204,7 +2169,6 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         " birth=" + std::to_string(avmNumber(clone->get(
                             QStringLiteral("__runtimeSubtreeSequence")))) +
                         " seq=" + std::to_string(simulationFrameSequence));
-                publishRuntimeSubtreePlayhead(clone);
                 ++cloneIt;
             }
         }

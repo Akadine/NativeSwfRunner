@@ -26,6 +26,7 @@ tests/make_fixtures.py` to regenerate them.
 - `avm1-drag-start-end-demo.swf` checks AVM1 `StartDrag` grab offset around a circular pointer path and `EndDrag` release behavior; horizontal and vertical fixtures check each axis constraint independently.
 - `avm1-dynamic-display-width-demo.swf` checks AVM1 `_width` follows a MovieClip whose timeline bounds widen after its first frame.
 - `avm1-clone-playhead-swf4-demo.swf` checks SWF4 `CloneSprite` playhead advance and `RemoveSprite` cleanup.
+- `avm1-clone-frame-entry-swf4-demo.swf` checks per-player clone frame actions and their x updates.
 - `avm1-clone-depth-replacement-swf4-demo.swf` checks that a later clone replaces a runtime clone already occupying the requested depth.
 - `bad-abc-demo.swf` checks graceful rejection of malformed AVM2 bytecode.
 - `avm1-demo.swf` checks explicit handling of legacy DoAction bytecode.

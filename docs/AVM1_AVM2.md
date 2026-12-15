@@ -246,12 +246,20 @@ target, then source. Ruffle also decodes it without payload and creates a fresh
 movie clip beside the source at the requested depth. NativeSwfRunner now creates
 a depth-ordered sibling dynamic clip, replaces a prior runtime clone at an
 occupied depth, starts the replacement at frame 1, advances its timeline, and
-removes it through `RemoveSprite`. The generated
+removes it through `RemoveSprite`. Active clones now enter the regular AVM1
+player-frame list: each pass advances the clone's own frame, records its entry,
+and queues the DoAction tags on the frame it enters. The old render-only
+subtree-age override has been removed because it advanced nested artwork without
+following the clone's authored frame actions. The generated
 `avm1-clone-playhead-swf4-demo.swf` verifies creation, first-frame start,
 advancement, wraparound, and removal; `avm1-clone-depth-replacement-swf4-demo.swf`
-checks replacement and fresh playhead state. Current limits: collisions with
-statically authored children at the requested depth, copied properties, and
-invalid source/depth values remain to be cross-checked against Ruffle;
+checks replacement and fresh playhead state. The new
+`avm1-clone-frame-entry-swf4-demo.swf` verifies that successive clone frame
+actions change the clone's x property on the same player passes as Ruffle. The
+nested child-art timeline still needs a dedicated rendered fixture and RabbitKiller
+validation. Current limits: collisions with statically authored children at the
+requested depth, copied properties, and invalid source/depth values remain to be
+cross-checked against Ruffle;
 `RemoveSprite` deliberately removes only runtime-created clones, not statically
 authored timeline instances. JPEXS
 recognizes both SWF 4 action classes; the pinned Lightspark snapshot does not

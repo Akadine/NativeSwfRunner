@@ -2844,6 +2844,25 @@ avm1_clone_playhead_movie = (
     doAction(avm1_clone_playhead_remove_actions) + tag(1) + tag(1))
 (out/'avm1-clone-playhead-swf4-demo.swf').write_bytes(
     swf(movie(avm1_clone_playhead_movie, frames=4), version=4))
+# A runtime clone remains on the AVM1 clip execution list after creation.
+# Its two-frame timeline writes a different x value on each frame entry; this
+# distinguishes real frame-action execution from render-only playhead aging.
+avm1_clone_frame_one_action = (
+    avm1_push_string('') + avm1_push_s32(0) + avm1_push_s32(17) + bytes([0x23, 0]))
+avm1_clone_frame_two_action = (
+    avm1_push_string('') + avm1_push_s32(0) + avm1_push_s32(29) + bytes([0x23, 0]))
+avm1_clone_frame_entry_sprite = (
+    u16(92) + u16(2) +
+    doAction(avm1_clone_frame_one_action) + tag(1) +
+    doAction(avm1_clone_frame_two_action) + tag(1) + tag(0))
+avm1_clone_frame_entry_root = (
+    tag(39, avm1_clone_frame_entry_sprite) +
+    tag(26, bytes([0x26]) + u16(1) + u16(92) + matrix(0, 0) + b'source\0') +
+    doAction(avm1_push_string('/source') + avm1_push_string('clone') +
+             avm1_push_s32(2) + bytes([0x24, 0])) +
+    tag(1) + tag(1) + tag(1))
+(out/'avm1-clone-frame-entry-swf4-demo.swf').write_bytes(
+    swf(movie(avm1_clone_frame_entry_root, frames=3), version=4))
 avm1_clone_depth_actions = (
     avm1_push_string('/source') + avm1_push_string('firstClone') +
     avm1_push_s32(2) + bytes([0x24]) +

@@ -652,6 +652,12 @@ EXPECT = {
             ('=', 'avm1.clip._root.body.currentFrame', 1),
         ]),
     ],
+    'avm1-clone-frame-entry-swf4-demo.swf': [
+        (1, [('=', 'avm1.clip._root.clone.frameEntries', 2),
+             ('=', 'avm1.clip._root.clone.x', 29)]),
+        (1, [('=', 'avm1.clip._root.clone.frameEntries', 3),
+             ('=', 'avm1.clip._root.clone.x', 17)]),
+    ],
 }
 
 # A stage is (ticks, checks) or ([inputs], ticks, checks), where each input is

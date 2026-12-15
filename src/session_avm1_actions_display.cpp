@@ -92,12 +92,14 @@ AvmObjectPtr Session::createAvm1DynamicClone(
     clone->set(QStringLiteral("__timelineDepth"), double(cloneDepth));
     clone->set(QStringLiteral("__timelineLastSessionTick"), double(avm1Clock));
     clone->set(QStringLiteral("__timelinePlayheadStarted"), true);
-    // The clone's authored SUBTREE (its sprite's placements) is not an AVM
-    // child list NSR can bind, so refresh publishes its playhead as frame
-    // overrides keyed under the clone's render-path prefix; the age since
-    // THIS creation is what the reference's clip list advances for a fresh
-    // instantiation - SnakeMania duplicates its body every frame and each
-    // duplicate's segment starts its own walk at frame 1.
+    clone->set(QStringLiteral("__avm1ClipExecutionSequence"),
+               double(++avm1ClipExecutionSequence));
+    clone->set(QStringLiteral("__avm1ClipFrameEntries"), 1.);
+    clone->set(QStringLiteral("__timelineLastFrameSequence"),
+               double(simulationFrameSequence));
+    // Register the fresh clip at its creation sequence. Its first frame is
+    // already entered; later player passes advance it from this point and
+    // enqueue the authored frame actions for the frame it enters.
     clone->set(QStringLiteral("__runtimeSubtreeSequence"),
                double(simulationFrameSequence));
     avm1DynamicClones.push_back(clone);

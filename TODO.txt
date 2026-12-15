@@ -8,8 +8,8 @@
 
 ## Active Investigation: RabbitKiller `first_div`
 
-On the seed-13 exact 25-fps route, pre-click first-div is 23 and the click target alias differs. The shared player-pass fix makes post-click slices 1–2 match. Shared player-wide RNG moves slice 3 first-div from 581 to 610 and aligns Level 2's random `HadL_` placements; clone frame-action order remains different. `host-loaded-level-entry-order-demo.swf` pins a loaded root action between existing and newly placed children. Rabbit/sling animation state still differs, so a miss does not diagnose aiming. Lead by egg flight frames; higher aim takes longer.
+On the seed-13 route, pre-click first-div remains 23. Shared player-pass scheduling and player-wide RNG align the first two post-click slices and Level 2 random placements. Runtime clones now execute their entered-frame actions; the new SWF4 pin passes, and `hase_3` matches Ruffle at frame 1 with 38 entries. The 40-frame screenshot still differs by 8.0%; Level 3 sling/chicken state and click-time clip order remain mismatched, so aim results are not yet diagnostic.
 
 ### Next Step
 
-Resolve the remaining Level 2 clone/action order and rabbit animation differences, preserving existing level pins and auditing every red assertion. Then run the gameplay route with equal player-frame counts: click Play, launch an egg, wait for impact, drag left to reload, and test a lead point based on measured flight frames.
+Resolve loaded-level click/frame-entry ordering and Level 3 sling/chicken animation, while checking the remaining nested clone artwork and existing red pins. Then verify the full gameplay route: Play, launch, impact, drag left to reload, and lead a moving rabbit by the measured egg flight frames.
