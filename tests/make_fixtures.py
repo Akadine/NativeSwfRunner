@@ -5339,6 +5339,18 @@ rng_loop_host_root = (
 (out/'loaded-level-rng-loop-demo.swf').write_bytes(
     swf(movie(rng_loop_host_root, frames=1), version=4))
 
+# RabbitKiller runs the stage root while its loaded gameplay level has stopped.
+# Keep the same looping child and level, but leave the host player running on a
+# 30-frame timeline so it does not loop back to the one-time load action during
+# the 20-tick observation. This separates stopped-host level scheduling from
+# running-host level scheduling.
+rng_loop_running_host_root = (
+    tag(9, bytes([15, 39, 57])) + tag(32, square(red=150, shape_id=231)) +
+    doAction(avm1_long_action(
+        0x83, b'loaded-level-rng-loop.swf\0_level3\0')) + tag(1) + tag(1) * 29)
+(out/'loaded-level-rng-loop-running-host-demo.swf').write_bytes(
+    swf(movie(rng_loop_running_host_root, frames=30), version=4))
+
 # A loaded level's explicit goto must move its display list and frame-action
 # cursor together on later player passes. The host loads the level on frame 1,
 # then seeks it to frame 1 on frame 3. On the next pass, the level advances to

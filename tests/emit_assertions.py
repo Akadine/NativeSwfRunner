@@ -627,6 +627,16 @@ EXPECT = {
             ('=', 'avm1.clip._level3.frameEntries', 1),
         ]),
     ],
+    # With the host still playing, the stopped loaded-level root is visited
+    # once while its placed child advances on every subsequent player frame.
+    # The child's frame-6 goto re-enters frame 1 on the sixth tick.
+    'loaded-level-rng-loop-running-host-demo.swf': [
+        (6, [
+            ('=', 'avm1.player.rng_draw_count', 2),
+            ('=', 'avm1.clip._root.currentFrame', 7),
+            ('=', 'avm1.clip._level3.frameEntries', 1),
+        ]),
+    ],
     # The loaded level's root stops on its first frame, but its placed three-frame
     # child remains on Ruffle's global AVM1 clip execution list. The child adds a
     # second 40px square on its next player pass, widening the level's live bounds
