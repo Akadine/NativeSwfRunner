@@ -4019,6 +4019,25 @@ button2_hover_demo = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
                       tag(26, bytes([6]) + u16(1) + u16(100) + matrix(2000, 2000)) +
                       tag(1) + tag(1))
 (out/'button2-hover-actions-demo.swf').write_bytes(swf(movie(button2_hover_demo, 2)))
+# One action can list more than one ButtonCondAction transition. After a pointer
+# hover the button is OverUp, so clicking must not replay an action that only
+# lists IdleToOverUp and IdleToOverDown; the first condition has already fired.
+button2_hover_or_idle_press_actions = (
+    avm1_long_action(0x96, b'\0hitCount\0') +
+    avm1_long_action(0x96, b'\0hitCount\0') + bytes([0x1c]) +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) +
+    bytes([0x47, 0x1d, 0]))
+button2_hover_or_idle_press = (
+    tag(9, bytes([24, 34, 52])) + tag(32, square()) +
+    tag(12, avm1_long_action(0x96, b'\0hitCount\0') +
+        avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 0)) +
+        bytes([0x1d, 0])) +
+    button2_tag(101, button2_state_record[:-1],
+                [(0x0081, button2_hover_or_idle_press_actions)]) +
+    tag(26, bytes([6]) + u16(1) + u16(101) + matrix(2000, 2000) +
+        b'hitButton\0') + tag(1))
+(out/'button2-exact-transition-match-demo.swf').write_bytes(
+    swf(movie(button2_hover_or_idle_press, 1)))
 # PlaceObject2 clip-action payload preservation. The payload is intentionally
 # opaque here; execution is a later runtime feature.
 clip_action = tag(9, bytes([24, 34, 52])) + tag(26, bytes([128]) + u16(1) + bytes([6, 0])) + tag(1)

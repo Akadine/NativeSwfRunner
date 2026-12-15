@@ -213,6 +213,10 @@ EXPECT = {
              ('has', 'avm1.clip._root.x', None),
              ('=', 'avm1.clip._root.depth', 0)]),
     ],
+    'button2-exact-transition-match-demo.swf': [
+        ([['mousemove', 110, 110, False], ['mouse', 110, 110, True]], 0,
+         [('=', 'avm1.root.hitCount', 1)]),
+    ],
     'avm1-named-parent-subtree-instance-order-swf4-demo.swf': [
         (1, [('=', 'avm1.clip._root.box#1.characterId', 95),
              ('=', 'avm1.clip._root.box#1.instance1#1.characterId', 96),
