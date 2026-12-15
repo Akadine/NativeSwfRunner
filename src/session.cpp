@@ -2008,8 +2008,15 @@ bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry,
             " path=" + (avm1Root ? avmString(avm1Root->get("__timelineTargetPath")).toStdString()
                                   : std::string("n/a")));
     avm1DeferFrameScriptDrain = previousDefer;
-    if (!previousDefer && !avm1DrainingDeferredFrameScripts)
-        drainDeferredFrameScripts(false, !avm1ParentSession);
+    if (!previousDefer && !avm1DrainingDeferredFrameScripts) {
+        // A loaded-level destination can be entered from the host's deferred
+        // player action queue, after the normal clip pass. Finish its tag-scan
+        // placements before returning to that queue, matching the inline
+        // frame-1 entry performed when Ruffle instantiates a placed child.
+        const bool finishLoadedLevelPlacements =
+            avm1ParentSession && avm1ParentSession->avm1DrainingDeferredFrameScripts;
+        drainDeferredFrameScripts(finishLoadedLevelPlacements, !avm1ParentSession);
+    }
     return complete;
 }
 bool Session::dispatchClipActions(uint32_t mask, int keyCode) {
