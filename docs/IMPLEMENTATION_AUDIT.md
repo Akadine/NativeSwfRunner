@@ -31,20 +31,20 @@ retains the same three known NSR mismatches. NSR still binds 13 `_level2` childr
 
 The host and loaded-level frame-script queues now retain their shared player-pass order. The
 `host-loaded-level-entry-order-demo.swf` pins a frame-2 loaded-level root DoAction alongside the
-child actions: Ruffle runs host child, loaded-level child, then loaded-level root, leaving
-`_level3.x=30`. The generic scheduler change now passes this focused fixture in both engines.
-Runtime-tests passes 2,219 assertions; the full 48-fixture sweep has only the same three known
+child actions: Ruffle runs the host child and existing loaded-level child before the root, then
+runs a child placed after the root's DoAction. The resulting `_level3.x=40` passes in both engines.
+Runtime ctest passes all four targets; the full 48-fixture sweep has only the same three known
 NSR failures (`host-extra-stop-after-nav-demo.swf` and two assertions in
 `stop-after-placed-child-demo.swf`).
 
 On the seed-13 exact 1/25-second route, pre-click first-div is 23, and the click slice has a
 `_level0`/`_root` target alias difference. The shared player-pass change aligns post-click slices
-1–2; slice 3 first-div is 27, between loaded-level root and `wanze` child actions. An attempted
-birth-based reorder did not resolve it and was removed. The `1/30` route has fractional
-zero-frame ticks for this 25-fps movie. At the rabbits-visible checkpoint, rabbit/sling state
-still differs, so misses do not yet diagnose aiming. The gameplay check must lead by egg flight
-frames; higher aim takes longer. Ruffle walks `clip_exec_list` each player frame and each clip
-gates its own timeline work on `playing` (`../RuffleTrace/core/src/avm1/runtime.rs:510-527`,
+1–2. Interleaving a loaded root action with newly placed children by root-frame tag order, while
+keeping loaded-session navigation behind the child pass, moves slice 3 first-div from 27 to 581.
+The remaining mismatch is later in Level 2 actions; rabbit/sling state still differs, so misses do
+not yet diagnose aiming. The gameplay check must lead by egg flight frames; higher aim takes longer.
+Ruffle walks `clip_exec_list` each player frame and each clip gates its own timeline work on
+`playing` (`../RuffleTrace/core/src/avm1/runtime.rs:510-527`,
 `../RuffleTrace/core/src/display_object/movie_clip.rs:453-498`).
 
 ## 2026-12-05: morph decoding and rendering status

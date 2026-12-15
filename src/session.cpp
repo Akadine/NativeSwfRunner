@@ -1958,10 +1958,9 @@ bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry,
                              : movie->timeline.frameScripts.value(
                                    frame % movie->timeline.frames.size());
     // A loaded level's root frame action is part of the same player execution
-    // pass as its placed clips. Keep it behind that pass by handing it to the
-    // host's shared queue, after the loaded child entries collected during the
-    // level refresh. Navigation entries remain separate and retain their own
-    // queue phase.
+    // pass as its placed clips. Hand it to the host's shared queue so existing
+    // child entries can run first and newly placed children can be interleaved
+    // by their root-frame tag order. Navigation entries retain their own phase.
     if (!scripts.isEmpty() && playerFrameEntry && avm1ParentSession &&
         avm1DeferLoadedLevelFrameScriptsToHostPass &&
         !avm1ExecutingDeferredLoadedLevelRootFrame) {
@@ -1972,14 +1971,18 @@ bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry,
             DeferredFrameScript deferred;
             deferred.kind = DeferredFrameScript::Kind::Level;
             deferred.order = ++avm1ParentSession->avm1DeferredFrameScriptOrder;
-            deferred.rootFrame = frame;
+            const auto frameIndex = frame % movie->timeline.frames.size();
+            deferred.rootFrame = frameIndex;
             deferred.levelId = level.key();
             deferred.afterPlayerPass = true;
             deferred.countPlayerFrameEntry = false;
+            const auto scriptOrders = movie->timeline.frameScriptTagOrders.value(frameIndex);
+            deferred.frameTagOrder = scriptOrders.isEmpty() ? 0 : scriptOrders.front();
             if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
                 Logger::global().scoped("avm1.queue").debug(
                     "defer loaded root level=" + std::to_string(level.key()) +
-                    " frame=" + std::to_string(frame + 1));
+                    " frame=" + std::to_string(frame + 1) +
+                    " tagOrder=" + std::to_string(deferred.frameTagOrder));
             avm1DeferredFrameScripts.push_back(deferred);
             return true;
         }

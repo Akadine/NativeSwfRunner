@@ -8,8 +8,8 @@
 
 ## Active Investigation: RabbitKiller `first_div`
 
-On the seed-13 exact 25-fps route, pre-click first-div is 23 and the click target alias differs. The shared player-pass fix makes post-click slices 1–2 match; slice 3 first-div is 27, where loaded root and `wanze` child action order differs. `host-loaded-level-entry-order-demo.swf` now passes both engines and pins host child → loaded child → loaded root. Rabbit/sling state still differs, so a miss does not diagnose aiming. Lead by egg flight frames; higher aim takes longer.
+On the seed-13 exact 25-fps route, pre-click first-div is 23 and the click target alias differs. The shared player-pass fix makes post-click slices 1–2 match. A tag-order interleave plus loaded-session navigation phase change moves slice 3 first-div to 581; a Level 2 action-order difference remains. `host-loaded-level-entry-order-demo.swf` pins a loaded root action between existing and newly placed children. Rabbit/sling state still differs, so a miss does not diagnose aiming. Lead by egg flight frames; higher aim takes longer.
 
 ### Next Step
 
-Resolve the slice-three loaded-root/`wanze` ordering and rabbit-state differences, preserving existing level pins and auditing every red assertion. Then run the gameplay route with equal player-frame counts: click Play, launch an egg, wait for impact, drag left to reload, and test a lead point based on measured flight frames.
+Resolve the remaining Level 2 order and rabbit-state differences, preserving existing level pins and auditing every red assertion. Then run the gameplay route with equal player-frame counts: click Play, launch an egg, wait for impact, drag left to reload, and test a lead point based on measured flight frames.

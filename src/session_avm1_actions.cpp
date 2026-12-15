@@ -53,28 +53,68 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
     // not queued frame scripts). Real titles can queue well over a thousand leaf
     // child entries from one display-list rebuild, so do not truncate the FIFO.
     while (!avm1DeferredFrameScripts.isEmpty()) {
-        const auto nextEntry = std::find_if(
+        auto nextEntry = std::find_if(
             avm1DeferredFrameScripts.begin(), avm1DeferredFrameScripts.end(),
             [this, includePostPlayerEntries, includeAfterChildPassEntries,
              beforeRootTagOrder, loadedLevelEntriesOnly](
                 const DeferredFrameScript &entry) {
-                if (includePostPlayerEntries)
-                    return (!loadedLevelEntriesOnly ||
-                            (entry.afterPlayerPass &&
-                             (entry.kind == DeferredFrameScript::Kind::Level ||
-                              (entry.kind == DeferredFrameScript::Kind::Clip &&
-                               entry.targetSession && entry.targetSession != this)))) &&
-                           !(avm1DeferLoadedLevelFrameScriptsToHostPass &&
-                             entry.afterChildPass && entry.kind ==
-                                 DeferredFrameScript::Kind::Clip &&
-                             entry.target && entry.target != avm1Root) &&
-                           (includeAfterChildPassEntries || !entry.afterChildPass) &&
-                           (beforeRootTagOrder == UINT64_MAX ||
-                            (entry.frameTagOrder != 0 &&
-                             entry.frameTagOrder < beforeRootTagOrder));
-                return !entry.afterPlayerPass &&
-                       (includeAfterChildPassEntries || !entry.afterChildPass);
+                const bool eligible = includePostPlayerEntries
+                    ? (!loadedLevelEntriesOnly ||
+                       (entry.afterPlayerPass &&
+                        (entry.kind == DeferredFrameScript::Kind::Level ||
+                         (entry.kind == DeferredFrameScript::Kind::Clip &&
+                          entry.targetSession && entry.targetSession != this)))) &&
+                          !(avm1DeferLoadedLevelFrameScriptsToHostPass &&
+                            entry.afterChildPass && entry.kind ==
+                                DeferredFrameScript::Kind::Clip &&
+                            entry.target && entry.target != avm1Root) &&
+                          (includeAfterChildPassEntries || !entry.afterChildPass) &&
+                          (beforeRootTagOrder == UINT64_MAX ||
+                           (entry.frameTagOrder != 0 &&
+                            entry.frameTagOrder < beforeRootTagOrder))
+                    : !entry.afterPlayerPass &&
+                          (includeAfterChildPassEntries || !entry.afterChildPass);
+                if (!eligible)
+                    return false;
+                if (includeAfterChildPassEntries && entry.afterChildPass)
+                    return std::none_of(
+                        avm1DeferredFrameScripts.cbegin(), avm1DeferredFrameScripts.cend(),
+                        [this](const DeferredFrameScript &candidate) {
+                            return candidate.afterPlayerPass && !candidate.afterChildPass &&
+                                   (candidate.kind == DeferredFrameScript::Kind::Level ||
+                                    (candidate.kind == DeferredFrameScript::Kind::Clip &&
+                                     candidate.targetSession &&
+                                     candidate.targetSession != this));
+                        });
+                return true;
             });
+        // A loaded root's DoAction is interleaved with children instantiated by
+        // that root frame. Existing child entries stay ahead in the queue; when
+        // the next child was placed after the root's DoAction tag, run the root
+        // entry first so the child's frame-1 action follows it.
+        if (nextEntry != avm1DeferredFrameScripts.end() && nextEntry->afterPlayerPass &&
+            nextEntry->kind == DeferredFrameScript::Kind::Clip && nextEntry->target &&
+            nextEntry->targetSession && nextEntry->targetSession != this &&
+            nextEntry->frameTagOrder != 0) {
+            const auto childBirth = uint64_t(std::max(
+                0., avmNumber(nextEntry->target->get("__timelinePlacementBirth"))));
+            const auto childTagOrder = nextEntry->frameTagOrder;
+            const auto childSession = nextEntry->targetSession;
+            const auto rootEntry = std::find_if(
+                avm1DeferredFrameScripts.begin(), avm1DeferredFrameScripts.end(),
+                [this, childBirth, childTagOrder, childSession](
+                    const DeferredFrameScript &entry) {
+                    if (!entry.afterPlayerPass ||
+                        entry.kind != DeferredFrameScript::Kind::Level ||
+                        entry.frameTagOrder == 0 || entry.rootFrame != childBirth ||
+                        entry.frameTagOrder >= childTagOrder)
+                        return false;
+                    const auto loaded = avm1LoadedLevels.constFind(entry.levelId);
+                    return loaded != avm1LoadedLevels.cend() && loaded->session.get() == childSession;
+                });
+            if (rootEntry != avm1DeferredFrameScripts.end())
+                nextEntry = rootEntry;
+        }
         if (nextEntry == avm1DeferredFrameScripts.end())
             break;
         const auto entry = *nextEntry;
@@ -118,7 +158,6 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
                 childEntry->targetSession = &loadedSession;
                 childEntry->order = ++avm1DeferredFrameScriptOrder;
                 childEntry->afterPlayerPass = true;
-                childEntry->afterChildPass = false;
                 avm1DeferredFrameScripts.push_back(*childEntry);
                 childEntry = loadedSession.avm1DeferredFrameScripts.erase(childEntry);
             }

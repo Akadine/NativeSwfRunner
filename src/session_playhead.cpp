@@ -743,10 +743,10 @@ void Session::advance(double seconds) {
         // pass before the root action block so a child frame action cannot be
         // delayed behind a root Stop or navigation action.
         refreshBoundTimeline(tick);
-        // Loaded levels share this player's clip execution pass. Their current
-        // frame scripts follow the placed-child pass and precede the host root;
-        // loaded-level navigation destinations remain queued for the post-root
-        // drain below.
+        // Loaded levels share this player's clip execution pass. Existing level
+        // children enter before their root, while current-frame placements are
+        // interleaved with the root action by SWF tag order. Navigation
+        // destinations remain queued for the post-root drain below.
         appendDeferredLoadedLevelFrameScripts();
         drainDeferredFrameScripts(true, false, UINT64_MAX, true);
         // Root actions can load or navigate clips after that execution-list

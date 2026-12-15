@@ -1946,6 +1946,9 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         " source=regular key=" +
                         avmString(entry.clip->get("__timelineInstanceKey")).toStdString() +
                         " frame=" + std::to_string(entry.frameIndex + 1) +
+                        " birth=" + std::to_string(uint64_t(std::max(
+                            0., avmNumber(entry.clip->get("__timelinePlacementBirth"))))) +
+                        " tagOrder=" + std::to_string(deferred.frameTagOrder) +
                         " afterChild=" + std::to_string(deferred.afterChildPass) +
                         " afterPlayer=" + std::to_string(deferred.afterPlayerPass));
                 avm1DeferredFrameScripts.push_back(deferred);

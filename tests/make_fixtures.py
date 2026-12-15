@@ -4052,7 +4052,7 @@ button2_hover_or_idle_press = (
         bytes([0x1d, 0])) +
     button2_tag(101, button2_state_record[:-1],
                 [(0x0081, button2_hover_or_idle_press_actions)]) +
-    tag(26, bytes([6]) + u16(1) + u16(101) + matrix(2000, 2000) +
+    tag(26, bytes([0x26]) + u16(1) + u16(101) + matrix(2000, 2000) +
         b'hitButton\0') + tag(1))
 (out/'button2-exact-transition-match-demo.swf').write_bytes(
     swf(movie(button2_hover_or_idle_press, 1)))
@@ -5324,8 +5324,8 @@ reentry_host_root = (tag(9, bytes([15, 39, 57])) +
     swf(movie(reentry_host_root, frames=6), version=4))
 
 # The host's frame-2 placement is newer than a loaded-level child. The host
-# child, level child, and level root all write `_level3._x`; Ruffle runs the
-# loaded-level root action last, so the final transform pins root/child order.
+# child, existing level child, level root, and a newly placed level child all
+# write `_level3._x`; this pins the root action between existing and new clips.
 def set_level_x(value):
     return (avm1_long_action(0x96, b'\0_level3\0') +
             avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 0)) +
@@ -5334,9 +5334,12 @@ def set_level_x(value):
 
 order_level_child = swf_builder.addDefineSprite(
     191, 2, tag(1) + doAction(set_level_x(10)) + tag(1) + tag(0))
-order_level_root = (order_level_child +
+order_level_late_child = swf_builder.addDefineSprite(
+    193, 1, doAction(set_level_x(40)) + tag(1) + tag(0))
+order_level_root = (order_level_child + order_level_late_child +
                     swf_builder.addPlaceObject2(1, 191, name='levelChild') +
-                    tag(1) + doAction(set_level_x(30)) + tag(1))
+                    tag(1) + doAction(set_level_x(30)) +
+                    swf_builder.addPlaceObject2(2, 193, name='newChild') + tag(1))
 order_host_child = swf_builder.addDefineSprite(
     192, 2, tag(1) + doAction(set_level_x(20)) + tag(1) + tag(0))
 order_host_root = (
