@@ -5497,6 +5497,30 @@ clone_nested_host_root = (
 (out/'loaded-clone-nested-entry-demo.swf').write_bytes(
     swf(movie(clone_nested_host_root, frames=3), version=4))
 
+# Keep the child/parent entry-order check independent of loaded-level path
+# resolution: the nested child writes root _x, then the cloned parent copies
+# that value to _y. The root resets _x immediately before CloneSprite.
+clone_root_child = swf_builder.addDefineSprite(
+    202, 1, doAction(clone_order_set_property('/', 0, 1) + bytes([0])) +
+    tag(1) + tag(0))
+clone_root_parent_actions = (
+    avm1_push_string('') + clone_order_property_index(1) +
+    avm1_push_string('/') + clone_order_property_index(0) +
+    bytes([0x22, 0x23, 0]))
+clone_root_parent = swf_builder.addDefineSprite(
+    203, 1,
+    swf_builder.addPlaceObject2(1, 202, name='nested') +
+    doAction(clone_root_parent_actions) + tag(1) + tag(0))
+clone_root_tags = (
+    clone_root_child + clone_root_parent +
+    swf_builder.addPlaceObject2(1, 203, name='source') +
+    doAction(clone_order_set_property('', 0, 0) +
+             avm1_push_string('/source') + avm1_push_string('clone') +
+             avm1_push_s32(3) + bytes([0x24, 0])) +
+    tag(1))
+(out/'avm1-clone-nested-first-entry-swf4-demo.swf').write_bytes(
+    swf(movie(clone_root_tags, frames=1), version=4))
+
 # A clip already on the host's execution list precedes a level loaded later in
 # the same movie. The player's global AVM1 list prepends newly instantiated
 # clips, so on subsequent player frames the loaded-level root runs before this
