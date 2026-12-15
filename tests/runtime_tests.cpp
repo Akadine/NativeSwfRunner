@@ -7892,6 +7892,56 @@ int main(int argc, char **argv) {
         check(cloneClockNested && cloneClockFrameThreeChildren == 2,
               ("SWF4 CloneSprite did not replace nested timeline placements on frame 3; children=" +
                std::to_string(cloneClockFrameThreeChildren)).c_str());
+        s.open(dir + "/avm1-clone-parent-goto-child-clock-swf4-demo.swf");
+        s.advance(frameSecondsAt30Fps);
+        const auto cloneNavRootValue = s.avm1GlobalProperty("_root");
+        const auto cloneNavRoot = std::get_if<nsr::AvmObjectPtr>(&cloneNavRootValue);
+        const auto cloneNavCloneValue = cloneNavRoot && *cloneNavRoot
+                                            ? (*cloneNavRoot)->get("clone")
+                                            : nsr::AvmValue(std::monostate{});
+        const auto cloneNavClone = std::get_if<nsr::AvmObjectPtr>(&cloneNavCloneValue);
+        const auto cloneNavNested = cloneNavClone && *cloneNavClone
+                                        ? (*cloneNavClone)->childAt(0)
+                                        : nsr::AvmObjectPtr{};
+        const auto cloneNavFrame = [&cloneNavNested]() {
+            return cloneNavNested
+                       ? nsr::avmNumber(cloneNavNested->get("currentFrame"))
+                       : 0.;
+        };
+        const auto cloneNavEntries = [&cloneNavNested]() {
+            return cloneNavNested
+                       ? nsr::avmNumber(cloneNavNested->get("__avm1ClipFrameEntries"))
+                       : 0.;
+        };
+        check(cloneNavNested && cloneNavFrame() == 1. && cloneNavEntries() == 1.,
+              "SWF4 CloneSprite repeated-goto fixture did not enter nested frame 1");
+        s.advance(frameSecondsAt30Fps);
+        check(cloneNavFrame() == 2. && cloneNavEntries() == 2.,
+              ("SWF4 CloneSprite parent goto suppressed a nested frame entry; frame=" +
+               std::to_string(cloneNavFrame()) + " entries=" +
+               std::to_string(cloneNavEntries())).c_str());
+        s.advance(frameSecondsAt30Fps);
+        check(cloneNavFrame() == 3. && cloneNavEntries() == 3.,
+              ("SWF4 CloneSprite parent goto left the nested clip behind; frame=" +
+               std::to_string(cloneNavFrame()) + " entries=" +
+               std::to_string(cloneNavEntries())).c_str());
+        s.open(dir + "/loaded-clone-parent-goto-child-clock-demo.swf");
+        s.resume();
+        s.advance(frameSecondsAt30Fps);
+        s.advance(frameSecondsAt30Fps);
+        const auto loadedCloneNavState = s.debugScalarState();
+        check(loadedCloneNavState.value(
+                  "avm1.clip._level3.clone.nested.currentFrame").toDouble(-1.) == 1. &&
+                  loadedCloneNavState.value(
+                  "avm1.clip._level3.clone.nested.frameEntries").toDouble(-1.) == 1.,
+              "Loaded-level CloneSprite did not enter the cloned nested clip's first frame");
+        s.advance(frameSecondsAt30Fps);
+        const auto loadedCloneNavNextState = s.debugScalarState();
+        check(loadedCloneNavNextState.value(
+                  "avm1.clip._level3.clone.nested.currentFrame").toDouble(-1.) == 2. &&
+                  loadedCloneNavNextState.value(
+                  "avm1.clip._level3.clone.nested.frameEntries").toDouble(-1.) == 2.,
+              "Loaded-level CloneSprite parent goto suppressed its nested frame entry");
         s.open(dir + "/avm1-clone-depth-replacement-swf4-demo.swf");
         const auto cloneDepthRootValue = s.avm1GlobalProperty("_root");
         const auto cloneDepthRoot = std::get_if<nsr::AvmObjectPtr>(&cloneDepthRootValue);

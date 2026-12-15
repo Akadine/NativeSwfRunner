@@ -5497,6 +5497,34 @@ clone_nested_host_root = (
 (out/'loaded-clone-nested-entry-demo.swf').write_bytes(
     swf(movie(clone_nested_host_root, frames=3), version=4))
 
+# Keep the repeated parent goto clock check inside an asynchronously loaded
+# level, where RabbitKiller creates its cloned rabbits.
+loaded_clone_nav_child = swf_builder.addDefineSprite(
+    220, 4,
+    doAction(clone_order_set_property('', 0, 11)) + tag(1) +
+    doAction(clone_order_set_property('', 0, 22)) + tag(1) +
+    doAction(clone_order_set_property('', 0, 33)) + tag(1) +
+    doAction(clone_order_set_property('', 0, 44)) + tag(1) + tag(0))
+loaded_clone_nav_parent = swf_builder.addDefineSprite(
+    221, 1,
+    swf_builder.addPlaceObject2(1, 220, name='nested') +
+    doAction(avm1_long_action(0x81, u16(0)) + bytes([0x06, 0])) +
+    tag(1) + tag(0))
+loaded_clone_nav_level = (
+    loaded_clone_nav_child + loaded_clone_nav_parent +
+    swf_builder.addPlaceObject2(1, 221, name='source') + tag(1) +
+    doAction(avm1_push_string('/source') + avm1_push_string('clone') +
+             avm1_push_s32(16384) + bytes([0x24, 0])) +
+    tag(1) + tag(1) + tag(1))
+(out/'loaded-clone-parent-goto-child-clock-level.swf').write_bytes(
+    swf(movie(loaded_clone_nav_level, frames=4), version=4))
+loaded_clone_nav_host = (
+    doAction(avm1_long_action(
+        0x83, b'loaded-clone-parent-goto-child-clock-level.swf\0_level3\0')) +
+    tag(1) + tag(1) + tag(1) + tag(1) + tag(1))
+(out/'loaded-clone-parent-goto-child-clock-demo.swf').write_bytes(
+    swf(movie(loaded_clone_nav_host, frames=5), version=4))
+
 # Keep the child/parent entry-order check independent of loaded-level path
 # resolution: the nested child increments root _x, then the cloned parent copies
 # that value to _y. The root resets _x immediately before CloneSprite, so the
@@ -5553,6 +5581,31 @@ clone_clock_root = (
     tag(1) + tag(1))
 (out/'avm1-clone-nested-clock-swf4-demo.swf').write_bytes(
     swf(movie(clone_clock_root, frames=3), version=4))
+
+# A cloned parent that navigates to its current frame and resumes on every
+# player pass must not suppress its nested clip's independent frame entry.
+# RabbitKiller's one-frame hase_3 follows this pattern while its nested hase
+# continues advancing.
+clone_nav_clock_child = swf_builder.addDefineSprite(
+    218, 4,
+    doAction(clone_order_set_property('', 0, 11)) + tag(1) +
+    doAction(clone_order_set_property('', 0, 22)) + tag(1) +
+    doAction(clone_order_set_property('', 0, 33)) + tag(1) +
+    doAction(clone_order_set_property('', 0, 44)) + tag(1) + tag(0))
+clone_nav_clock_parent = swf_builder.addDefineSprite(
+    219, 1,
+    swf_builder.addPlaceObject2(1, 218, name='nested') +
+    doAction(avm1_long_action(0x81, u16(0)) + bytes([0x06, 0])) +
+    tag(1) + tag(0))
+clone_nav_clock_root = (
+    clone_nav_clock_child + clone_nav_clock_parent +
+    swf_builder.addPlaceObject2(1, 219, name='source') +
+    tag(1) +
+    doAction(avm1_push_string('/source') + avm1_push_string('clone') +
+             avm1_push_s32(16384) + bytes([0x24, 0])) +
+    tag(1) + tag(1) + tag(1))
+(out/'avm1-clone-parent-goto-child-clock-swf4-demo.swf').write_bytes(
+    swf(movie(clone_nav_clock_root, frames=4), version=4))
 
 # CloneSprite's nested first-frame action joins a player pass after sibling
 # clips whose frame actions were already queued earlier in that pass.
