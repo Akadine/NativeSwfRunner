@@ -5435,6 +5435,29 @@ fresh_order_host_root = (
 (out/'fresh-level-child-order-demo.swf').write_bytes(
     swf(movie(fresh_order_host_root, frames=3), version=4))
 
+# CloneSprite appends its fresh frame action to the active player action queue.
+# A child placed after the level root's DoAction has already queued its own
+# entry by the time that DoAction runs; therefore the clone's frame-1 action is
+# ordered after that child. This isolates FIFO preservation across the loaded
+# level boundary (the clone must be the final writer, x=99).
+loaded_clone_source = swf_builder.addDefineSprite(
+    196, 1, doAction(set_level_x(99)) + tag(1) + swf_builder.addEnd())
+loaded_clone_late_child = swf_builder.addDefineSprite(
+    197, 1, doAction(set_level_x(30)) + tag(1) + swf_builder.addEnd())
+loaded_clone_level_root = (
+    loaded_clone_source + loaded_clone_late_child +
+    swf_builder.addPlaceObject2(1, 196, name='source') + tag(1) +
+    doAction(avm1_push_string('/source') + avm1_push_string('clone') +
+             avm1_push_s32(3) + bytes([0x24])) +
+    swf_builder.addPlaceObject2(2, 197, name='lateChild') + tag(1) + tag(1))
+(out/'loaded-clone-order-level.swf').write_bytes(
+    swf(movie(loaded_clone_level_root, frames=3), version=4))
+loaded_clone_order_host = (
+    doAction(avm1_long_action(0x83, b'loaded-clone-order-level.swf\0_level3\0')) +
+    tag(1) + tag(1) + tag(1))
+(out/'loaded-level-clone-entry-order-demo.swf').write_bytes(
+    swf(movie(loaded_clone_order_host, frames=3), version=4))
+
 # A clip already on the host's execution list precedes a level loaded later in
 # the same movie. The player's global AVM1 list prepends newly instantiated
 # clips, so on subsequent player frames the loaded-level root runs before this
