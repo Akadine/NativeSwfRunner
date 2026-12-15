@@ -78,6 +78,7 @@ tests/make_fixtures.py` to regenerate them.
 - `edit-text-demo.swf` checks printable DefineEditText content extraction.
 - `avm1-unicode-string-actions-demo.swf` checks all four SWF 6 AVM1 string length/extraction actions on UTF-8 text.
 - `avm1-if-string-zero-swf4-demo.swf`, `avm1-if-string-zero-swf6-demo.swf`, and `avm1-if-string-zero-swf7-demo.swf` check the ActionIf string condition version split.
+- `avm1-undefined-less-not-branch-swf4-demo.swf` pins RabbitKiller's SWF 4 undefined-value `GetProperty` → `Less` → `Not` → `If` guard against Adobe's numeric coercion rules.
 - `avm1-goto-frame-action-stops-demo.swf` checks that SWF3 ActionGotoFrame stops at a destination without a Stop frame script.
 - `avm1-child-goto-frame-demo.swf` checks a child MovieClip's ActionGotoFrame redirect and stops that child timeline.
 - `avm1-startup-seek-clock-demo.swf` checks that the initial frame-zero display refresh preserves root and child playhead clocks after a startup GotoFrame.

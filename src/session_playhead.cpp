@@ -661,6 +661,7 @@ void Session::advance(double seconds) {
         ++simulationFrameSequence;
         if (metrics.enabled)
             ++metrics.simulationTicks;
+        advanceAvm1RootPreload();
         movie->advanceButtonVisualStates();
         // Snapshot loaded clips at the start of this processed player frame,
         // before the host's frame actions can change their playing state.
@@ -703,7 +704,8 @@ void Session::advance(double seconds) {
             queueFrameSounds(avm1Clock, false);
             continue;
         }
-        if (avm1FirstLevelFramePending)
+        const bool enteringInitialLevelFrame = avm1FirstLevelFramePending;
+        if (enteringInitialLevelFrame)
             avm1FirstLevelFramePending = false;
         else
             ++tick;
@@ -784,7 +786,8 @@ void Session::advance(double seconds) {
             // stops a fully loaded one-frame clip (movie_clip.rs:1429-1471).
             // Apply the root's NextFrame::Same result after its frame actions,
             // not during the initial display-list bind.
-            if (movie->timeline.frames.size() <= 1 && avm1Root &&
+            if (!enteringInitialLevelFrame &&
+                movie->timeline.frames.size() <= 1 && avm1Root &&
                 avmNumber(avm1Root->get("playing")) != 0.)
                 avm1Root->set("playing", false);
         }
@@ -1093,7 +1096,7 @@ void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
                                 double(it->session->tick % uint64_t(levelFrames > 0 ? levelFrames : 1) + 1));
         if (it->levelObject) {
             const auto loadedFrames = it->session->movie
-                                          ? double(it->session->movie->timeline.frames.size())
+                                          ? double(it->session->avm1RootFramesLoaded())
                                           : 0.;
             it->levelObject->set("framesLoaded", loadedFrames);
             it->levelObject->set("_framesloaded", loadedFrames);

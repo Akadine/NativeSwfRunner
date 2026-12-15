@@ -28,6 +28,29 @@
 #include <QJsonArray>
 #include "session_helpers.h"
 namespace nsr {
+namespace {
+constexpr uint64_t kAvm1PreloadChunkBytes = 64 * 1024;
+}
+
+uint64_t Session::avm1RootFramesLoaded() const {
+    if (!movie)
+        return 0;
+    const auto &ends = movie->timeline.frameByteEnds;
+    if (ends.empty())
+        return movie->timeline.frames.size();
+    const auto loadedEnd = std::upper_bound(
+        ends.cbegin(), ends.cend(), avm1PreloadedRootBytes);
+    return std::min<uint64_t>(movie->timeline.frames.size(),
+                              std::distance(ends.cbegin(), loadedEnd));
+}
+
+void Session::advanceAvm1RootPreload() {
+    if (!movie || movie->timeline.frameByteEnds.empty())
+        return;
+    const auto lastFrameEnd = movie->timeline.frameByteEnds.back();
+    avm1PreloadedRootBytes = std::min(
+        lastFrameEnd, avm1PreloadedRootBytes + kAvm1PreloadChunkBytes);
+}
 
 QString Session::capabilityState() const {
     if (!movie)
@@ -727,6 +750,11 @@ void Session::openPreparedMovie(
     compilationPlanLoaded = loadedPlan;
     tick = 0;
     simulationFrameSequence = 0;
+    avm1PreloadedRootBytes = std::min(
+        movie->timeline.frameByteEnds.empty()
+            ? uint64_t(0)
+            : movie->timeline.frameByteEnds.back(),
+        kAvm1PreloadChunkBytes);
     avm1StartupRootFrameActionsRun = false;
     metrics.simulationTicks = 0;
     metrics.avm1ActionDispatches = 0;
@@ -1513,8 +1541,9 @@ void Session::completeAvm1LevelLoads() {
         it->advanceSkip = 0;
         it->levelObject->set("totalFrames", frames);
         it->levelObject->set("_totalframes", frames);
-        it->levelObject->set("framesLoaded", frames);
-        it->levelObject->set("_framesloaded", frames);
+        const auto loadedFrames = double(it->session->avm1RootFramesLoaded());
+        it->levelObject->set("framesLoaded", loadedFrames);
+        it->levelObject->set("_framesloaded", loadedFrames);
         it->levelObject->set("playing", true);
         const auto levelBytes = double(QFileInfo(pending->sourcePath).size());
         it->levelObject->set("bytesLoaded", levelBytes);
@@ -1677,10 +1706,16 @@ AvmObjectPtr Session::resolveAvm1TargetObject(const AvmValue &target,
     auto path = avmString(target).trimmed();
     if (path.isEmpty())
         return contextTarget;
+    const bool swf5PathSyntax = movie && movie->swf.version >= 5;
     const bool slashPath = path.contains(QLatin1Char('/'));
     const bool absolute = path.startsWith(QLatin1Char('/'));
-    QStringList pathParts = path.split(slashPath ? QLatin1Char('/') : QLatin1Char('.'),
-                                       Qt::KeepEmptyParts);
+    QStringList pathParts;
+    if (slashPath)
+        pathParts = path.split(QLatin1Char('/'), Qt::KeepEmptyParts);
+    else if (swf5PathSyntax)
+        pathParts = path.split(QLatin1Char('.'), Qt::KeepEmptyParts);
+    else
+        pathParts = {path};
 
     auto current = absolute ? avm1Root : contextTarget ? contextTarget : avm1Root;
     const auto parentTarget = [this](const AvmObjectPtr &object) {
@@ -1761,18 +1796,26 @@ AvmObjectPtr Session::resolveAvm1TargetObject(const AvmValue &target,
             firstComponent = false;
             continue;
         }
-        if (firstComponent && (part == QStringLiteral("_root") ||
-                               part == QStringLiteral("_level0"))) {
+        if (swf5PathSyntax && firstComponent &&
+            (part == QStringLiteral("_root") ||
+             part == QStringLiteral("_level0"))) {
             current = avm1Root;
             firstComponent = false;
             continue;
         }
         firstComponent = false;
         auto dottedPath = part;
-        dottedPath.replace(QLatin1Char(':'), QLatin1Char('.'));
-        const auto dottedNames = dottedPath.split(QLatin1Char('.'), Qt::SkipEmptyParts);
+        QStringList dottedNames{dottedPath};
+        if (swf5PathSyntax && slashPath) {
+            dottedNames = dottedPath.split(QLatin1Char(':'), Qt::SkipEmptyParts);
+        } else if (swf5PathSyntax) {
+            dottedPath.replace(QLatin1Char(':'), QLatin1Char('.'));
+            dottedNames = dottedPath.split(QLatin1Char('.'), Qt::SkipEmptyParts);
+        }
         for (const auto &name : dottedNames) {
-            if (name == QStringLiteral("_root") || name == QStringLiteral("_level0")) {
+            if (swf5PathSyntax &&
+                (name == QStringLiteral("_root") ||
+                 name == QStringLiteral("_level0"))) {
                 current = avm1Root;
                 continue;
             }

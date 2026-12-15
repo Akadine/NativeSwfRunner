@@ -3320,6 +3320,14 @@ int main(int argc, char **argv) {
                " entries=" +
                std::to_string(levelGotoReentryState.value("avm1.clip._level3.frameEntries").toDouble(-1.)) +
                " x=" + std::to_string(levelGotoReentryState.value("avm1.clip._level3.x").toDouble(-1.))).c_str());
+        s.open(dir + "/loaded-level-clone-entry-order-demo.swf");
+        s.resume();
+        for (int cloneOrderTick = 0; cloneOrderTick < 2; ++cloneOrderTick)
+            s.advance(frameSecondsAt30Fps);
+        const auto loadedCloneOrderState = s.debugScalarState();
+        check(loadedCloneOrderState.value("avm1.clip._level3.x").toDouble(-1.) == 99.,
+              ("A loaded-level CloneSprite frame action overtook an already queued child entry: x=" +
+               std::to_string(loadedCloneOrderState.value("avm1.clip._level3.x").toDouble(-1.))).c_str());
         s.speed = levelTestSpeed;
         s.speed = 1.;
         s.open(dir + "/host-stopped-level-self-goto-demo.swf");

@@ -98,6 +98,8 @@ class Session {
     uint64_t renderRevision = 0;
     /** Monotonic count of simulation frame-clock iterations for worker pacing. */
     uint64_t simulationFrameSequence = 0;
+    /** Root tag-stream bytes made available by incremental AVM1 preloading. */
+    uint64_t avm1PreloadedRootBytes = 0;
     bool avm1StartupRootFrameActionsRun = false;
     /** Live runtime-created clones (AVM1 `cloneSprite`), in creation order. The
         reference registers every placed clip in `clip_exec_list` and runs
@@ -397,6 +399,8 @@ class Session {
         const QVector<ActionRecord> &records, qsizetype &index);
     void recordAvm1WaitForFrameObservation(uint16_t expressionIndex,
                                            uint16_t skippedCount);
+    uint64_t avm1RootFramesLoaded() const;
+    void advanceAvm1RootPreload();
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1DefineFunctionFallback(
         const ActionRecord &record, const QByteArray &payload,
         std::vector<AvmValue> &stack,
@@ -767,6 +771,9 @@ class Session {
         bool hasPlacementBirth = false;
         /// Loaded-level goto entries follow the player's full clip execution pass.
         bool afterPlayerPass = false;
+        /// A loaded-level dynamic clone's first-frame action belongs to the
+        /// host player's shared action queue, not the level-local queue.
+        bool deferToHostPlayerQueue = false;
         /// A loaded clip's goto destination runs after the host's ordinary child pass,
         /// but before the host root's frame actions.
         bool afterChildPass = false;

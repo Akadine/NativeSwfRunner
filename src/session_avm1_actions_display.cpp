@@ -161,6 +161,13 @@ void Session::queueAvm1DynamicCloneInitialFrameScript(
             deferred.targetSession = this;
             deferred.target = clone;
             deferred.frameIndex = 0;
+            // A loaded level participates in the host player's action queue.
+            // Keep CloneSprite's first-frame action there too: draining it in
+            // the level Session would let it overtake child entries already
+            // queued by the same player pass.
+            deferred.afterPlayerPass = avm1DeferLoadedLevelFrameScriptsToHostPass;
+            deferred.deferToHostPlayerQueue = avm1ParentSession &&
+                                               avm1DeferLoadedLevelFrameScriptsToHostPass;
             deferred.hasPlacementBirth = false;
             deferred.placementOwner = nullptr;
             if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))

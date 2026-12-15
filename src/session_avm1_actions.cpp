@@ -58,6 +58,8 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
             [this, includePostPlayerEntries, includeAfterChildPassEntries,
              beforeRootTagOrder, loadedLevelEntriesOnly, playerExecutionPass](
                 const DeferredFrameScript &entry) {
+                if (entry.deferToHostPlayerQueue && avm1ParentSession)
+                    return false;
                 if (playerExecutionPass) {
                     if (!entry.playerExecutionPass || entry.afterChildPass)
                         return false;

@@ -9,6 +9,12 @@ This document records bytecode framing and operand widths that matter when readi
 - Open Flash, [AVM1 representation notes](https://open-flash.github.io/documentation/avm1/), for the limitations of treating AVM1 as a simple linear list of actions.
 - Jindra Petrik, [AVM2 instruction list](https://jindrapetrik.github.io/as3_pcode_instructions.en.html), a useful secondary index that labels undocumented and non-Flash-Player opcodes. Treat it as a lead, not a normative source.
 
+## Ruffle gap-marker audit
+
+The local Ruffle checkout was scanned with `rg -n 'known_failure|FIXME|TODO|HACK|avm1_stub!|avm2_stub!' core tests tools` on 2026-12-15. The scan returned 1,955 matching lines; the overlapping marker counts were 521 `known_failure`, 181 `FIXME`, 1,137 `TODO`, 2 `HACK`, 115 `avm1_stub!`, and 0 `avm2_stub!`. These are triage leads, not 1,955 confirmed runtime defects: many matches are test metadata, comments, or intentionally unsupported APIs.
+
+For AVM1, Ruffle is the strongest and most complete known behavior comparison; use its implementation, tests, and observed outputs as the primary runtime reference. Cross-check Adobe's SWF/AVM documentation and focused fixtures where they can expose a Ruffle defect or clarify intent, then add an NSR regression pin. Do not treat any single implementation as infallible. For AVM2, Adobe's AVMPlus may provide a closer behavioral reference. Relevant to the current red keeper, Ruffle's `Player::run_frame` uses bounded streaming preloads and `MovieClip::frames_loaded()` feeds `WaitForFrame`; NSR currently parses the complete timeline at open, so its readiness result is not progressive. The NSR fix must model incremental availability generically without hard-coding Ruffle's per-host timing budget.
+
 ## AVM1 action records
 
 AVM1 is the ActionScript 1/2 virtual machine. Its bytecode appears in SWF action blocks and is not AVM2 ABC bytecode. A SWF action stream consists of action records:

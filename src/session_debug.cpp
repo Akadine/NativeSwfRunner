@@ -238,7 +238,7 @@ QJsonObject Session::debugScalarState() const {
         // stage child: `core/examples/avm1_debug_worker.rs:361 framesLoaded`, `:362 totalFrames`).
         if (it->session->movie) {
             result.insert(targetPrefix + QStringLiteral("framesLoaded"),
-                          double(it->session->movie->timeline.frames.size()));
+                          double(it->session->avm1RootFramesLoaded()));
             result.insert(targetPrefix + QStringLiteral("totalFrames"),
                           double(it->session->movie->swf.frames));
         }
@@ -462,7 +462,8 @@ QJsonObject Session::debugScalarState() const {
         // (`core/examples/avm1_debug_worker.rs:361 framesLoaded`, `:362 totalFrames`):
         // rabbitkiller's root answers 16/16 while NSR omitted both keys.
         if (movie) {
-            result.insert(rootPrefix + QStringLiteral("framesLoaded"), double(movie->timeline.frames.size()));
+            result.insert(rootPrefix + QStringLiteral("framesLoaded"),
+                          double(avm1RootFramesLoaded()));
             result.insert(rootPrefix + QStringLiteral("totalFrames"), double(movie->swf.frames));
         }
         // The placement surface: `childCount` counts the children ON the display list (a

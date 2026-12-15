@@ -467,6 +467,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
     if (recursion > 64)
         fail("Sprite nesting limit exceeded");
     Timeline timeline;
+    const auto timelineStartPosition = r.pos;
     Frame frame;
     // What stands at each depth when the tags of the frame being decoded run, i.e.
     // this timeline's display list carried across frame boundaries. The reference
@@ -521,6 +522,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             if (placements > 2000000 || timeline.frames.size() >= 65535)
                 fail("Timeline resource limit exceeded");
             timeline.frames.push_back(frame);
+            timeline.frameByteEnds.push_back(
+                uint64_t(std::max<qsizetype>(0, r.pos - timelineStartPosition)));
             for (auto it = frame.begin(); it != frame.end(); ++it)
                 it->frameTagOrder = 0;
             frameTagOrder = 0;

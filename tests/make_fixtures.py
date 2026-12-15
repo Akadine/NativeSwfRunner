@@ -1758,19 +1758,19 @@ avm1_property_actions = (
 (out/'avm1-property-demo.swf').write_bytes(
     swf(movie(doAction(avm1_property_actions) + tag(1))))
 avm1_signed_scale_property_actions = (
-    avm1_long_action(0x96, b'\0_root\0') +
+    avm1_long_action(0x96, b'\0/\0') +
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 2)) +
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', -50)) +
     bytes([0x23]) +
     avm1_long_action(0x96, b'\0observedXScale\0') +
-    avm1_long_action(0x96, b'\0_root\0') +
+    avm1_long_action(0x96, b'\0/\0') +
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 2)) +
     bytes([0x22, 0x1d]) +
-    avm1_long_action(0x96, b'\0_root\0') +
+    avm1_long_action(0x96, b'\0/\0') +
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 3)) +
     avm1_long_action(0x96, b'\0observedXScale\0') + bytes([0x1c, 0x23]) +
     avm1_long_action(0x96, b'\0observedYScale\0') +
-    avm1_long_action(0x96, b'\0_root\0') +
+    avm1_long_action(0x96, b'\0/\0') +
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 3)) +
     bytes([0x22, 0x1d, 0]))
 (out/'avm1-signed-scale-property-swf4-demo.swf').write_bytes(
@@ -2929,7 +2929,7 @@ stopped_root_tags = (tag(9, bytes([0, 0, 0])) +
 (out/'avm1-stopped-root-child-clock-demo.swf').write_bytes(
     swf(movie(stopped_root_tags)))
 # GotoLabel stops the root playhead too, but placed child clips still clock.
-goto_label_root_actions = (avm1_long_action(0x8b, b'_root\0') +
+goto_label_root_actions = (avm1_long_action(0x8b, b'\0') +
                            avm1_long_action(0x8c, b'dead\0') + bytes([0]))
 goto_label_root_tags = (tag(9, bytes([0, 0, 0])) +
                         tag(32, square(blue=235, shape_id=1)) +
@@ -5849,7 +5849,7 @@ def rng_draw(index, maximum):
             bytes([0x30, 0x1d]))
 
 def rng_property_draw(property_index, maximum):
-    return order_property_set('_root', property_index,
+    return order_property_set('/', property_index,
                               order_number(maximum) + bytes([0x30]))
 
 rng_root_actions = (b''.join(rng_draw(k, 1000) for k in range(1, 6)) +
@@ -6393,6 +6393,33 @@ frames_pair_tags = (tag(32, square(red=240, shape_id=1)) + tag(32, square(blue=2
                     tag(1))
 (out / 'sprite-frames-loaded-pair-demo.swf').write_bytes(
     swf(movie(frames_pair_tags, frames=3), version=4))
+
+# RabbitKiller's `_level2.hase_1` guard reads two variables, dereferences a
+# property, then applies SWF 4 Less -> Not -> If. For SWF 4, an undefined
+# target coerces to the empty path and ActionGetProperty reads the current
+# target's _x. With _x=10, ActionLess compares 0 < 10, Not yields zero, and
+# ActionIf falls through. This pins the canonical value/path behavior without
+# depending on RabbitKiller's loaded-level scheduling.
+undefined_less_branch = (
+    avm1_push_string('missingLimit') + bytes([0x1c]) +
+    avm1_push_string('missingName') + bytes([0x1c]) +
+    avm1_push_s32(0) + bytes([0x22, 0x0f, 0x12])
+)
+undefined_branch_taken = (avm1_push_string('branchWasTaken') +
+                          avm1_push_s32(1) + bytes([0x1d]))
+undefined_branch_not_taken = (avm1_push_string('branchWasTaken') +
+                              avm1_push_s32(0) + bytes([0x1d]))
+undefined_if = avm1_long_action(
+    0x9d, struct.pack('<h', len(undefined_branch_not_taken) +
+                      len(avm1_long_action(0x99, b'\0\0'))))
+undefined_jump = avm1_long_action(0x99,
+                                  struct.pack('<h', len(undefined_branch_taken)))
+undefined_less_actions = (avm1_set_property('', 0, 10) +
+                          undefined_less_branch + undefined_if +
+                          undefined_branch_not_taken + undefined_jump +
+                          undefined_branch_taken + bytes([0x07, 0]))
+(out / 'avm1-undefined-less-not-branch-swf4-demo.swf').write_bytes(
+    swf(movie(doAction(undefined_less_actions) + tag(1)), version=4))
 NEGATIVE_FIXTURES=frozenset({
     'asset-placeholder-demo','interactive-placeholder-demo','exportassets-demo',
     'text-placeholder-demo','oversize','unsupported-tag-matrix','opaque-tag-demo',

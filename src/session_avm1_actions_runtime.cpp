@@ -220,8 +220,14 @@ bool Session::executeAvm1VmVariableOperation(
 bool Session::executeAvm1VmObjectOperation(
     const VmInstruction &instruction, std::vector<AvmValue> &stack,
     const std::function<AvmValue()> &pop, uint32_t currentOffset) {
-    const auto resolveTarget = [this](const AvmValue &target,
-                                      const AvmObjectPtr &contextTarget) {
+    const auto resolveTarget = [this, &instruction](
+                                   const AvmValue &target,
+                                   const AvmObjectPtr &contextTarget) {
+        if (!std::holds_alternative<AvmObjectPtr>(target)) {
+            const auto targetPath = avm1vm::legacyString(
+                target, instruction.sourceVersion);
+            return resolveAvm1TargetObject(targetPath, contextTarget);
+        }
         return resolveAvm1TargetObject(target, contextTarget);
     };
     const auto getDisplayProperty = [this](const AvmObjectPtr &object,
@@ -564,7 +570,7 @@ AvmValue Session::getAvm1DisplayTimelineProperty(
                                  QStringLiteral("_root"));
     case 12:
         return rootTarget && movie
-                   ? AvmValue(double(movie->timeline.frames.size()))
+                   ? AvmValue(double(avm1RootFramesLoaded()))
                    : avm1DisplayMember(object, QStringLiteral("framesLoaded"),
                                        1.);
     default: return AvmValue(std::monostate{});
@@ -893,7 +899,7 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1WaitForFrameFallb
 void Session::recordAvm1WaitForFrameObservation(
     uint16_t expressionIndex, uint16_t skippedCount) {
     const auto headerFrames = movie ? uint16_t(movie->swf.frames) : uint16_t(0);
-    const auto loadedFrames = movie ? movie->timeline.frames.size() : size_t(0);
+    const auto loadedFrames = avm1RootFramesLoaded();
     const auto referenceSatisfied = expressionIndex <= 16000 &&
         loadedFrames >= std::min<uint16_t>(expressionIndex, headerFrames);
     avm1WaitRan = true;
