@@ -192,7 +192,7 @@ bool Session::timelineGotoBindEquivalent(const Timeline &timeline, uint64_t from
 void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                    const AvmObjectPtr &onlySubtree, bool advanceChildren,
                                    bool queueFrameScripts, uint64_t foldFromFrame,
-                                   bool publishDynamicClones) {
+                                   bool publishDynamicClones, bool deferFrameScriptDrain) {
     if (!movie)
         return;
     // A script-free re-ask of a frame whose bindings already are bound: the playhead stayed put,
@@ -997,6 +997,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                    double(++avm1ClipExecutionSequence));
                     child->set("__timelinePlaced", true);
                     child->set("__timelinePlacementBirth", double(placement.birth));
+                    child->set("__timelinePlacementTagOrder", double(placement.frameTagOrder));
                     child->set(QStringLiteral("__timelineGotoFoldedPlacement"),
                                foldFromFrame != UINT64_MAX &&
                                    parent == foldTimelineOwner &&
@@ -1182,7 +1183,9 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         // path may only exist once the parent is placed: parents place before
                         // their children in this top-down walk.
                         const auto parentTargetPath = parent == rootObject
-                                                          ? QStringLiteral("_root")
+                                                          ? (avm1ParentSession
+                                                                 ? avm1TargetPath
+                                                                 : QStringLiteral("_root"))
                                                           : avmString(parent->get("__timelineTargetPath"));
                         const auto pathHandle = avmString(child->get("__timelineInstanceHandle"));
                         child->set("__timelineTargetPath",
@@ -1193,10 +1196,15 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         // `handle#depth`, nameless segment `@depth`, so a nameless child keeps
                         // its own key instead of collapsing onto the parent's.
                         const auto parentUniquePath = parent == rootObject
-                                                          ? QStringLiteral("_root")
+                                                          ? (avm1ParentSession
+                                                                 ? avm1TargetPath
+                                                                 : QStringLiteral("_root"))
                                                           : avmString(parent->get("__timelineUniquePath"));
                         child->set("__timelineUniquePath",
-                                   (parentUniquePath.isEmpty() ? QStringLiteral("_root") : parentUniquePath) +
+                                   (parentUniquePath.isEmpty()
+                                        ? (avm1ParentSession ? avm1TargetPath
+                                                             : QStringLiteral("_root"))
+                                        : parentUniquePath) +
                                    QLatin1Char('.') +
                                    (pathHandle.isEmpty()
                                         ? QStringLiteral("@%1").arg(placementDepth)
@@ -1892,16 +1900,45 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 deferred.targetSession = this;
                 deferred.target = entry.clip;
                 deferred.frameIndex = entry.frameIndex;
+                AvmObjectPtr rootPlacement = entry.clip;
+                auto entryParentValue = rootPlacement->get(QStringLiteral("parent"));
+                auto entryParent = std::get_if<AvmObjectPtr>(&entryParentValue);
+                while (entryParent && *entryParent && *entryParent != rootObject) {
+                    rootPlacement = *entryParent;
+                    entryParentValue = rootPlacement->get(QStringLiteral("parent"));
+                    entryParent = std::get_if<AvmObjectPtr>(&entryParentValue);
+                }
+                const auto rootFrameIndex = frame %
+                    std::max<size_t>(1, movie->timeline.frames.size());
+                const auto rootScriptOrders = movie->timeline.frameScriptTagOrders.value(
+                    rootFrameIndex);
+                const auto rootPlacementBirth = uint64_t(std::max(
+                    0., avmNumber(rootPlacement->get("__timelinePlacementBirth"))));
+                const auto rootPlacementTagOrder = uint64_t(std::max(
+                    0., avmNumber(rootPlacement->get("__timelinePlacementTagOrder"))));
+                if (entryParent && *entryParent == rootObject &&
+                    rootPlacementBirth == rootFrameIndex && rootPlacementTagOrder != 0 &&
+                    !rootScriptOrders.isEmpty()) {
+                    deferred.afterPlayerPass = true;
+                    deferred.frameTagOrder = rootPlacementTagOrder;
+                }
+                // Entries discovered while a deferred destination is being
+                // bound were outside the player's clip-list snapshot.
+                deferred.afterPlayerPass = deferred.afterPlayerPass ||
+                                           avm1DrainingDeferredFrameScripts;
                 if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
                     Logger::global().scoped("avm1.queue").debug(
                         "push order=" + std::to_string(deferred.order) +
                         " source=regular key=" +
                         avmString(entry.clip->get("__timelineInstanceKey")).toStdString() +
-                        " frame=" + std::to_string(entry.frameIndex + 1));
+                        " frame=" + std::to_string(entry.frameIndex + 1) +
+                        " afterChild=" + std::to_string(deferred.afterChildPass) +
+                        " afterPlayer=" + std::to_string(deferred.afterPlayerPass));
                 avm1DeferredFrameScripts.push_back(deferred);
             }
         }
-        drainDeferredFrameScripts();
+        if (!deferFrameScriptDrain && !avm1DeferFrameScriptDrain)
+            drainDeferredFrameScripts();
     }
     // The stage's bounds pair answers its current display list, not the header RECT:
     // the reference's node.bounds(BoundsMode::Script) for a movie clip unions the

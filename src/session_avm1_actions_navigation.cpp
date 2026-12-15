@@ -92,7 +92,7 @@ bool Session::enterAvm1LoadedLevelDestination(
         deferred.order = ++avm1DeferredFrameScriptOrder;
         deferred.rootFrame = destination;
         deferred.levelId = levelId;
-        deferred.afterPlayerPass = true;
+        deferred.afterChildPass = true;
         if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
             Logger::global().scoped("avm1.queue").debug(
                 "push source=level-target level=" + std::to_string(levelId) +
@@ -100,7 +100,10 @@ bool Session::enterAvm1LoadedLevelDestination(
                 " sequence=" + std::to_string(simulationFrameSequence));
         avm1DeferredFrameScripts.push_back(deferred);
     }
-    loaded.refreshBoundTimeline(loaded.tick);
+    // Bind the destination display list now, but leave its clip entries queued:
+    // the loaded level's destination DoAction is already in the host action FIFO
+    // and must run before newly bound child clips from that destination.
+    loaded.refreshBoundTimeline(loaded.tick, true, {}, true, false, UINT64_MAX, false, true);
     loaded.queueFrameSounds(loaded.tick);
     loaded.paused = !play;
     loaded.pauseReason = play ? PauseReason::Runner : PauseReason::Game;
@@ -528,7 +531,11 @@ bool Session::navigateAvm1Root(
                 deferred.order = ++avm1ParentSession->avm1DeferredFrameScriptOrder;
                 deferred.rootFrame = tick;
                 deferred.levelId = level.key();
-                deferred.afterPlayerPass = true;
+                // Ruffle queues a loaded clip's destination DoAction while walking
+                // clip_exec_list, then drains it after the host's frame actions.
+                // Draining this self-navigation after only the child pass lets the
+                // level's WaitForFrame run ahead of the host root Stop.
+                deferred.afterChildPass = true;
                 if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
                     Logger::global().scoped("avm1.queue").debug(
                         "push source=level-root level=" + std::to_string(level.key()) +
@@ -620,7 +627,8 @@ void Session::bindAvm1RootDestinationFrame(
             Logger::global().scoped("session.timeline").debug(
                 "root bind skipped to frame " + std::to_string(destination + 1));
     } else {
-        refreshBoundTimeline(destination, true, {}, false, true, gotoFromTick);
+        refreshBoundTimeline(destination, true, {}, false, true, gotoFromTick,
+                             true, true);
     }
     if (metrics.enabled) {
         metrics.rootNavigationRefreshNanoseconds +=

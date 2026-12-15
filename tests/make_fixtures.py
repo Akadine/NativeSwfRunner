@@ -3912,6 +3912,12 @@ ordered_place_root_tags = (
     tag(1))
 (out/'avm1-root-action-before-placement-demo.swf').write_bytes(
     swf(movie(ordered_place_root_tags, frames=2)))
+ordered_action_root_tags = (
+    order_shapes + ordered_place_child_sprite + tag(1) +
+    tag(26, bytes([38]) + u16(0) + u16(532) + matrix(0, 0) + b'late\0') +
+    doAction(append_root_x(1)) + tag(1))
+(out/'avm1-placement-before-root-action-demo.swf').write_bytes(
+    swf(movie(ordered_action_root_tags, frames=2)))
 # An EXISTING clip's regular frame places a fresh child whose own first frame places a
 # grandchild. The reference queues the three scripts in execution-list order: the existing
 # parent's DoAction first, then the newly instantiated child's frame-1 entry, then the

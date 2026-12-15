@@ -8,8 +8,8 @@
 
 ## Active Investigation: RabbitKiller `first_div`
 
-Seed-pinned dual probe: `debug-tmp/duel-audit/rabbitkiller/firstdiv-started-exact.probe`, RabbitKiller, seed 13. Exact Button2 transition matching removes the repeated play-button handler. Raw `first_div=1085` is the `_level0`/`_root` alias; after alias normalization and removal of the one-shot stopped-level re-entry workaround, the first semantic mismatch is at 1135. Runtime-tests passes 2,201 assertions and the full fixture sweep retains the same three known NSR failures.
+The seed-13 dual probe now matches all 1,076 normalized pre-click actions. With the loaded self-navigation queued after its child pass, the first post-click mismatch moves to normalized index 72: NSR `_level3.Leine` Stop vs Ruffle `_level3.counter` Stop. By Play+3, NSR `_level3` is at frame 2 and Ruffle at frame 3. Gameplay remains divergent: Rabbit clips advance in Ruffle but NSR's matching clips have no frame entries, so shot leading cannot yet be compared. User's gameplay note: lower aim means a nearer, faster egg; lead each rabbit by its flight frames.
 
 ### Next Step
 
-Trace the index-1135 ordering difference (`_root` `GetURL` versus `_level3` `WaitForFrame`) and the two missing `_level2` children. Preserve Adobe/Ruffle Button2 transition semantics and selected-level Stop behavior while checking any new pin failures.
+Trace `_level3` frame 3 entry and clip execution ordering after Play. Preserve the pre-click match and review any fixture regression for a pin-fit workaround before changing loaded-level rules.

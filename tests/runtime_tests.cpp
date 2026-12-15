@@ -6674,13 +6674,6 @@ int main(int argc, char **argv) {
         check(s.playable && replK && *replK && replC && *replC &&
                   nsr::avmNumber(replCFrame) == 1. && !nsr::avmTruthy(replCPlaying),
               "A fresh placement outside any sequence left its frame-1 entry unrun at the placement refresh");
-        s.open(dir + "/avm1-root-action-before-placement-demo.swf");
-        s.advance(2. / s.movie->swf.fps);
-        const auto rootActionOrderValue = s.avm1GlobalProperty("_root");
-        const auto rootActionOrder = std::get_if<nsr::AvmObjectPtr>(&rootActionOrderValue);
-        check(s.playable && rootActionOrder && *rootActionOrder &&
-                  nsr::avmNumber((*rootActionOrder)->get("x")) == 12.,
-              "A root DoAction authored before PlaceObject ran after the placed clip's first-frame entry");
         for (int tick = 0; tick < 1; ++tick)
             s.advance(1. / s.movie->swf.fps);
         for (int tick = 0; tick < 3; ++tick)
@@ -6702,6 +6695,24 @@ int main(int argc, char **argv) {
         check(s.playable && replC3 && *replC3 &&
                   nsr::avmNumber(replC3Frame) == 2. && !nsr::avmTruthy(replC3Playing),
               "The seek re-placement of the removed grandchild left its seeked entry unrun at the seek");
+        const auto rootActionOrderSpeed = s.speed;
+        s.speed = 1.;
+        s.open(dir + "/avm1-root-action-before-placement-demo.swf");
+        s.advance(2. / s.movie->swf.fps);
+        const auto rootActionOrderValue = s.avm1GlobalProperty("_root");
+        const auto rootActionOrder = std::get_if<nsr::AvmObjectPtr>(&rootActionOrderValue);
+        check(s.playable && rootActionOrder && *rootActionOrder &&
+                  nsr::avmNumber((*rootActionOrder)->get("x")) == 12.,
+              "A root DoAction authored before PlaceObject ran after the placed clip's first-frame entry");
+        s.open(dir + "/avm1-placement-before-root-action-demo.swf");
+        s.advance(2. / s.movie->swf.fps);
+        const auto placementActionOrderValue = s.avm1GlobalProperty("_root");
+        const auto placementActionOrder =
+            std::get_if<nsr::AvmObjectPtr>(&placementActionOrderValue);
+        check(s.playable && placementActionOrder && *placementActionOrder &&
+                  nsr::avmNumber((*placementActionOrder)->get("x")) == 21.,
+              "A placed clip's frame-1 entry authored before a root DoAction ran after the root action");
+        s.speed = rootActionOrderSpeed;
         // The restart leg (cf17): the container unplaces `c` at its frame 2, and the loop's
         // next pass re-places `c` FRESH -- a new instantiation at frame 1 that re-runs the
         // frame-1 Stop, so `c` sits stopped at 1 on every loop pass. A goto's explicit-frame

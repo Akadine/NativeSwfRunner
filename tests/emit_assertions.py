@@ -261,6 +261,9 @@ EXPECT = {
     'avm1-root-action-before-placement-demo.swf': [
         (2, [('=', 'avm1.clip._root.x', 12.0)]),
     ],
+    'avm1-placement-before-root-action-demo.swf': [
+        (2, [('=', 'avm1.clip._root.x', 21.0)]),
+    ],
     'avm1-existing-parent-fresh-nested-entry-order-demo.swf': [
         (4, [('=', 'avm1.clip._root.x', 123.0),
              ('=', 'avm1.clip._root.p.currentFrame', 2.0),

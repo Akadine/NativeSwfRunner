@@ -774,7 +774,9 @@ void Session::openPreparedMovie(
     avm1DynamicClones.clear();
     avm1Globals.insert(QStringLiteral("ACTIVATED"), true);
     avm1Root = std::make_shared<AvmObject>();
-    avm1Root->set(QStringLiteral("__timelineTargetPath"), QStringLiteral("_root"));
+    const auto rootTimelinePath = avm1ParentSession ? avm1TargetPath
+                                                    : QStringLiteral("_root");
+    avm1Root->set(QStringLiteral("__timelineTargetPath"), rootTimelinePath);
     avm1Root->set("currentFrame", 1.);
     avm1Root->set("playing", true);
     avm1Root->set("__timelineLastSessionTick", 0.);
@@ -789,7 +791,7 @@ void Session::openPreparedMovie(
     avm1Globals.insert(QStringLiteral("Key"), avm1KeyObject);
     avm1MathObject = std::make_shared<AvmObject>();
     avm1Globals.insert(QStringLiteral("Math"), avm1MathObject);
-    avm1TargetPath = QStringLiteral("_root");
+    avm1TargetPath = rootTimelinePath;
     if (avm2Runtimes.empty() && !movie->timeline.frames.empty()) {
         size_t boundInstances = 0;
         std::function<void(const AvmObjectPtr &, const Timeline &, uint16_t,
@@ -885,7 +887,7 @@ void Session::openPreparedMovie(
                         child->set("__timelineInstanceKey", key);
                         child->set("__timelineParentInstanceKey", parentKey);
                         const auto targetPath = parent == avm1Root
-                                                    ? QStringLiteral("_root")
+                                                    ? rootTimelinePath
                                                     : avmString(parent->get("__timelineTargetPath"));
                         child->set("__timelineTargetPath",
                                    instanceHandle.isEmpty()
@@ -896,10 +898,10 @@ void Session::openPreparedMovie(
                         // carries only `@depth`, so a nameless child never shares a key with
                         // the parent it collapses onto under the target-path rule.
                         const auto bindUniquePath = parent == avm1Root
-                                                        ? QStringLiteral("_root")
+                                                        ? rootTimelinePath
                                                         : avmString(parent->get("__timelineUniquePath"));
                         child->set("__timelineUniquePath",
-                                   (bindUniquePath.isEmpty() ? QStringLiteral("_root") : bindUniquePath) +
+                                   (bindUniquePath.isEmpty() ? rootTimelinePath : bindUniquePath) +
                                    QLatin1Char('.') +
                                    (instanceHandle.isEmpty()
                                         ? QStringLiteral("@%1").arg(placementIt.key())
@@ -1374,8 +1376,10 @@ bool Session::loadAvm1Level(int level, const QString &url) {
     const auto levelName = QStringLiteral("_level%1").arg(level);
     levelObject->set("__timelineOwner", true);
     levelObject->set("__timelineTargetPath", levelName);
-    levelObject->set("name", levelName);
-    levelObject->set("_name", levelName);
+    // AVM1 level roots have an empty display-list name; keep the synthetic
+    // level identifier in __timelineTargetPath for resolution and diagnostics.
+    levelObject->set("name", QString());
+    levelObject->set("_name", QString());
     levelObject->set("url", sourcePath);
     levelObject->set("_url", sourcePath);
     levelObject->set("currentFrame", 0.);
@@ -1453,13 +1457,14 @@ void Session::completeAvm1LevelLoads() {
 
         auto loaded = std::make_shared<Session>();
         loaded->levelSession = true;
+        loaded->avm1ParentSession = this;
+        loaded->avm1TargetPath = QStringLiteral("_level%1").arg(levelId);
         loaded->avm1FirstLevelFramePending = true;
         loaded->avm1ClockStart = pending->clockStart;
         loaded->avm1ElapsedBaseMs = pending->elapsedBaseMs;
         loaded->avm1TraceOpcodesRuntime = pending->traceOpcodes;
         loaded->openPreparedMovie(pending->sourcePath, false,
                                   std::move(preparedMovie));
-        loaded->avm1ParentSession = this;
         loaded->speed = speed;
         loaded->avm1FrameEntries = pending->carriedFrameEntries;
         loaded->levelSession = true;
@@ -1480,8 +1485,8 @@ void Session::completeAvm1LevelLoads() {
         it->levelObject->set("__timelineOwner", true);
         it->session->avm1TargetPath = levelName;
         it->levelObject->set("__timelineTargetPath", levelName);
-        it->levelObject->set("name", levelName);
-        it->levelObject->set("_name", levelName);
+        it->levelObject->set("name", QString());
+        it->levelObject->set("_name", QString());
         it->levelObject->set("url", pending->sourcePath);
         it->levelObject->set("_url", pending->sourcePath);
         it->levelObject->set("currentFrame", 0.);
@@ -1961,7 +1966,12 @@ bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry,
     const bool previousDefer = avm1DeferFrameScriptDrain;
     avm1DeferFrameScriptDrain = true;
     bool complete = true;
-    for (const auto &bytes : scripts) {
+    const auto scriptTagOrders = movie->timeline.frameScriptTagOrders.value(
+        frame % std::max<size_t>(1, movie->timeline.frames.size()));
+    for (qsizetype scriptIndex = 0; scriptIndex < scripts.size(); ++scriptIndex) {
+        const auto &bytes = scripts[scriptIndex];
+        if (scriptIndex < scriptTagOrders.size())
+            drainDeferredFrameScripts(true, false, scriptTagOrders[scriptIndex]);
         const auto previousRootContext = avm1CurrentActionIsRoot;
         avm1CurrentActionIsRoot = true;
         std::shared_ptr<const Avm1Program> program;
@@ -1999,7 +2009,7 @@ bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry,
                                   : std::string("n/a")));
     avm1DeferFrameScriptDrain = previousDefer;
     if (!previousDefer && !avm1DrainingDeferredFrameScripts)
-        drainDeferredFrameScripts();
+        drainDeferredFrameScripts(false, !avm1ParentSession);
     return complete;
 }
 bool Session::dispatchClipActions(uint32_t mask, int keyCode) {

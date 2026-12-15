@@ -261,6 +261,8 @@ struct Placement {
     // depth-keyed Frame) is sorted by depth. `alcohol&ammo.swf` opens with depth 44
     // before depth 42; a depth-sorted name walk swapped `instance1`/`instance2`.
     uint64_t authoredOrder = 0;
+    // Relative order of this placement tag within its authored frame.
+    uint64_t frameTagOrder = 0;
     QVector<ClipActionSet> clipActions;
 };
 inline QString timelineInstanceKey(const QString &parentPath, uint16_t depth,
@@ -320,6 +322,7 @@ struct Timeline {
     QMap<uint64_t, QColor> backgroundFrames;
     QSet<uint64_t> anchors;
     QMap<uint64_t, QVector<QByteArray>> frameScripts;
+    QMap<uint64_t, QVector<uint64_t>> frameScriptTagOrders;
     std::optional<uint16_t> streamSoundIndex;
     /** @return Zero-based frame index for a label, used by timeline indexing. */
     std::optional<uint64_t> frameIndexForLabel(const QString &label,

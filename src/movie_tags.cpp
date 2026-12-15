@@ -477,6 +477,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
     Frame standing;
     std::optional<Sound> streamSound;
     uint64_t authoredOrderCounter = 0;
+    uint64_t frameTagOrder = 0;
     bool end = false;
     // A movie-level refusal (as opposed to a per-tag warning) collected during
     // the tag walk; it is raised after the walk so the catch-all per-tag
@@ -520,6 +521,9 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             if (placements > 2000000 || timeline.frames.size() >= 65535)
                 fail("Timeline resource limit exceeded");
             timeline.frames.push_back(frame);
+            for (auto it = frame.begin(); it != frame.end(); ++it)
+                it->frameTagOrder = 0;
+            frameTagOrder = 0;
             continue;
         }
         if (code == 9) {
@@ -577,6 +581,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
         if (code == 12 || code == 59) {
             scripts = true;
             if (code == 12) {
+                const auto tagOrder = ++frameTagOrder;
                 // A branch target before the action block start underflows the
                 // reference's seek and crashes it (activation.rs:545 domain);
                 // refuse the movie gracefully with a reason instead. Malformed
@@ -594,6 +599,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 if (branchBeforeStart)
                     branchDomainRefusal = "Branch before the action block start: the movie was refused";
                 timeline.frameScripts[uint64_t(timeline.frames.size())].push_back(t.data);
+                timeline.frameScriptTagOrders[uint64_t(timeline.frames.size())].push_back(tagOrder);
                 if (!recursion)
                     frameScripts[uint64_t(timeline.frames.size())].push_back(t.data);
             } else {
@@ -701,6 +707,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             continue;
         }
         if (code == 4 || code == 26 || code == 70) {
+            const auto framePlacementTagOrder = ++frameTagOrder;
             bool move = false;
             unsigned flags = 0;
             uint8_t extendedFlags = 0;
@@ -767,6 +774,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             // even when the Replace tag carries a Name of its own.
             if (!modifyOnly && !replace)
                 p.authoredOrder = ++authoredOrderCounter;
+            p.frameTagOrder = framePlacementTagOrder;
             p.className = className;
             if (flags & 2) {
                 p.id = id;

@@ -37,7 +37,9 @@
 
 namespace nsr {
 
-void Session::drainDeferredFrameScripts(bool includePostPlayerEntries) {
+void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
+                                        bool includeAfterChildPassEntries,
+                                        uint64_t beforeRootTagOrder) {
     if (avm1DrainingDeferredFrameScripts)
         return;
     avm1DrainingDeferredFrameScripts = true;
@@ -52,8 +54,15 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries) {
     while (!avm1DeferredFrameScripts.isEmpty()) {
         const auto nextEntry = std::find_if(
             avm1DeferredFrameScripts.begin(), avm1DeferredFrameScripts.end(),
-            [includePostPlayerEntries](const DeferredFrameScript &entry) {
-                return includePostPlayerEntries || !entry.afterPlayerPass;
+            [includePostPlayerEntries, includeAfterChildPassEntries,
+             beforeRootTagOrder](
+                const DeferredFrameScript &entry) {
+                if (includePostPlayerEntries)
+                    return beforeRootTagOrder == UINT64_MAX ||
+                           (entry.frameTagOrder != 0 &&
+                            entry.frameTagOrder < beforeRootTagOrder);
+                return !entry.afterPlayerPass &&
+                       (includeAfterChildPassEntries || !entry.afterChildPass);
             });
         if (nextEntry == avm1DeferredFrameScripts.end())
             break;
@@ -63,6 +72,8 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries) {
             Logger::global().scoped("avm1.queue").debug(
                 "drain order=" + std::to_string(entry.order) +
                 " frame=" + std::to_string(entry.frameIndex + 1) +
+                " afterChild=" + std::to_string(entry.afterChildPass) +
+                " afterPlayer=" + std::to_string(entry.afterPlayerPass) +
                 " key=" + avmString(entry.target->get("__timelineInstanceKey")).toStdString());
         if (entry.kind == DeferredFrameScript::Kind::Level) {
             auto loaded = avm1LoadedLevels.find(entry.levelId);
@@ -70,7 +81,9 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries) {
                 continue;
             if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
                 Logger::global().scoped("avm1.queue").debug(
-                    "drain source=level level=" + std::to_string(entry.levelId));
+                    "drain source=level level=" + std::to_string(entry.levelId) +
+                    " afterChild=" + std::to_string(entry.afterChildPass) +
+                    " afterPlayer=" + std::to_string(entry.afterPlayerPass));
             loaded->session->runFrameScript(entry.rootFrame);
             continue;
         }

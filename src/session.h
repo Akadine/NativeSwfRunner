@@ -268,7 +268,9 @@ class Session {
                               std::vector<AvmValue> *sharedRegisters = nullptr,
                               std::vector<AvmValue> *sharedConstantPool = nullptr,
                               unsigned callDepth = 0);
-    void drainDeferredFrameScripts(bool includePostPlayerEntries = false);
+    void drainDeferredFrameScripts(bool includePostPlayerEntries = false,
+                                   bool includeAfterChildPassEntries = false,
+                                   uint64_t beforeRootTagOrder = UINT64_MAX);
     uint16_t avm1PendingWaitSkips = 0;
     uint64_t lastQuietRefreshFrame = UINT64_MAX;
     bool quietRefreshAdvancedChildren = false;
@@ -693,7 +695,8 @@ class Session {
                               bool advanceChildren = true,
                               bool queueFrameScripts = false,
                               uint64_t foldFromFrame = UINT64_MAX,
-                              bool publishDynamicClones = false);
+                              bool publishDynamicClones = false,
+                              bool deferFrameScriptDrain = false);
     bool runFrameScript(uint64_t frame, bool playerFrameEntry = true,
                         bool executeFrameActions = true);
     bool dispatchAvm1TimelineClipActions(uint32_t mask, int keyCode = -1);
@@ -752,6 +755,10 @@ class Session {
         bool hasPlacementBirth = false;
         /// Loaded-level goto entries follow the player's full clip execution pass.
         bool afterPlayerPass = false;
+        /// A loaded clip's goto destination runs after the host's ordinary child pass,
+        /// but before the host root's frame actions.
+        bool afterChildPass = false;
+        uint64_t frameTagOrder = 0;
     };
     static void reorderAvm1GotoBindEntries(
         QVector<DeferredFrameScript> &queue, uint64_t destinationEntryOrder,
