@@ -740,6 +740,14 @@ EXPECT = {
     'loaded-level-clone-entry-order-demo.swf': [
         (2, [('=', 'avm1.clip._level3.x', 99)]),
     ],
+    # The level-2 CloneSprite is created before its DoAction loads level 3.
+    # Ruffle's player execution list visits the newer level-3 child first,
+    # followed by the older source and clone; the older clone's write wins.
+    'loaded-level-clone-player-order-demo.swf': [
+        (4, [
+            ('=', 'avm1.clip._level2.x', 99),
+        ]),
+    ],
     'loaded-clone-nested-entry-demo.swf': [
         (2, [('=', 'avm1.clip._level3.clone.y', 1)]),
     ],

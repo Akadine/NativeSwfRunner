@@ -5497,6 +5497,45 @@ loaded_clone_order_host = (
 (out/'loaded-level-clone-entry-order-demo.swf').write_bytes(
     swf(movie(loaded_clone_order_host, frames=3), version=4))
 
+# A level-2 clone created before level 3 is loaded must retain its older
+# player-list position. On each subsequent pass, the newer level-3 child writes
+# first and the older clone writes last. This models RabbitKiller's cross-level
+# order between its loaded mask clips and previously created rabbit clones.
+def set_level2_x(value):
+    return (avm1_long_action(0x96, b'\0_level2\0') +
+            avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 0)) +
+            avm1_long_action(0x96, bytes([7]) + struct.pack('<i', value)) +
+            bytes([0x23]))
+
+ordered_clone_source = swf_builder.addDefineSprite(
+    280, 2, tag(1) + doAction(set_level2_x(99)) + tag(1) +
+    swf_builder.addEnd())
+ordered_level3_child = swf_builder.addDefineSprite(
+    281, 2, doAction(set_level2_x(30)) + tag(1) +
+    doAction(set_level2_x(30)) + tag(1) + swf_builder.addEnd())
+ordered_clone_level2_root = (
+    ordered_clone_source +
+    swf_builder.addPlaceObject2(1, 280, name='source') +
+    doAction(avm1_long_action(0x8b, b'/source\0') + swf_builder.addStop() +
+             avm1_long_action(0x8b, b'\0') +
+             avm1_push_string('/source') + avm1_push_string('oldClone') +
+             avm1_push_s32(3) + bytes([0x24]) +
+             avm1_long_action(0x83, b'ordered-clone-level3.swf\0_level3\0') +
+             swf_builder.addStop()) + tag(1) + tag(1))
+ordered_clone_level3_root = (
+    ordered_level3_child +
+    swf_builder.addPlaceObject2(1, 281, name='newChild') +
+    doAction(swf_builder.addStop()) + tag(1) + tag(1))
+(out/'ordered-clone-level2.swf').write_bytes(
+    swf(movie(ordered_clone_level2_root, frames=2), version=4))
+(out/'ordered-clone-level3.swf').write_bytes(
+    swf(movie(ordered_clone_level3_root, frames=2), version=4))
+ordered_clone_host_root = (
+    doAction(avm1_long_action(0x83, b'ordered-clone-level2.swf\0_level2\0')) +
+    tag(1) + tag(1) + tag(1) * 29)
+(out/'loaded-level-clone-player-order-demo.swf').write_bytes(
+    swf(movie(ordered_clone_host_root, frames=30), version=4))
+
 # CloneSprite must synchronously enter a cloned clip's nested first-frame
 # actions before the cloned parent's first-frame action. The nested child sets
 # its parent's _x; the parent copies _x to _y on entry. Resetting the source's
