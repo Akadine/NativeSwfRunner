@@ -71,6 +71,11 @@ uint64_t Session::avm1ReadClockMilliseconds() {
  * signed right shifts keep the sign, exactly as the reference generator does.
  */
 uint32_t Session::avm1RandomDraw() {
+    // Loaded levels are part of the same AVM1 player (and Ruffle's Player owns
+    // one AvmRng for every level), so their actions consume the host stream.
+    if (avm1ParentSession)
+        return avm1ParentSession->avm1RandomDraw();
+
     const auto arithmeticShift = [](uint32_t value, unsigned shift) {
         return uint32_t(int32_t(value) >> shift);
     };

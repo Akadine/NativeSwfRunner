@@ -40,9 +40,14 @@ NSR failures (`host-extra-stop-after-nav-demo.swf` and two assertions in
 On the seed-13 exact 1/25-second route, pre-click first-div is 23, and the click slice has a
 `_level0`/`_root` target alias difference. The shared player-pass change aligns post-click slices
 1–2. Interleaving a loaded root action with newly placed children by root-frame tag order, while
-keeping loaded-session navigation behind the child pass, moves slice 3 first-div from 27 to 581.
-The remaining mismatch is later in Level 2 actions; rabbit/sling state still differs, so misses do
-not yet diagnose aiming. The gameplay check must lead by egg flight frames; higher aim takes longer.
+keeping loaded-session navigation behind the child pass, moved slice 3 first-div from 27 to 581.
+Tracing the branch at that point showed Level 2's `RandomNumber` had diverged: NSR gave loaded
+level sessions independent time-seeded generators, while Ruffle stores AVM1's RNG on the player
+context shared by every level (`../RuffleTrace/core/src/context.rs:129` and
+`../RuffleTrace/core/src/avm_rng.rs:68`). Loaded sessions now draw from their parent player's
+stream. With seed 13, the `HadL_` depths and positions match, and slice 3 first-div moves to 610.
+The remaining difference is clone frame-action order and rabbit playhead state; the gameplay check
+must wait for that state to align before measuring egg flight and leading the target.
 Ruffle walks `clip_exec_list` each player frame and each clip gates its own timeline work on
 `playing` (`../RuffleTrace/core/src/avm1/runtime.rs:510-527`,
 `../RuffleTrace/core/src/display_object/movie_clip.rs:453-498`).
