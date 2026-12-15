@@ -919,12 +919,10 @@ void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
             it->lastNavigationEntryHostSequence == simulationFrameSequence;
         if (navigatedThisVisit && it->levelObject)
             it->levelObject->set("playing", true);
-        if (!avm1ParentSession && paused && pauseReason == PauseReason::Game &&
-            !navigatedThisVisit && it->levelObject &&
-            !avmTruthy(it->levelObject->get("playing"))) {
-            it->lastHostSequence = simulationFrameSequence;
-            continue;
-        }
+        // A stopped loaded-level root still owns playing child clips in the
+        // player's execution list. Let advanceFrames enter its stopped-root
+        // path so those children take their frame passes; that path leaves the
+        // level root's own playhead and frame-entry count parked.
         // Credit only the host player frames this clip has not already run, as WHOLE frames.
         auto credit = it->lastHostSequence < simulationFrameSequence
                           ? std::min<uint64_t>(hostFrames,
@@ -960,13 +958,15 @@ void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
                 " tick=" + std::to_string(it->session->tick));
         it->lastHostSequence = simulationFrameSequence;
         const bool playingAtPass = it->session->avm1ClipPlayingAtExecPass;
-        if (credit > 0 && playingAtPass) {
+        if (credit > 0) {
             // Ruffle's MovieClip::run_frame_avm1 increments the entry count and applies the
-            // current frame's tags only when this clip is playing. A stopped level therefore
-            // keeps its parked display list until navigation or Play resumes it.
+            // current frame's tags only when this clip is playing. Still run the Session frame
+            // pass for a stopped level: its own stopped-root path advances any playing child
+            // clips in the global execution list while leaving this root's timeline parked.
             const auto entriesBefore = it->session->avm1FrameEntries;
             it->session->advanceFrames(credit);
-            it->session->avm1FrameEntries = entriesBefore + credit;
+            if (playingAtPass)
+                it->session->avm1FrameEntries = entriesBefore + credit;
             if (qEnvironmentVariableIsSet("NSR_TRACE_LEVEL_CREDIT"))
                 Logger::global().scoped("avm1.level").debug(
                     "credit result sim=" + std::to_string(simulationFrameSequence) +

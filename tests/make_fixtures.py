@@ -4988,6 +4988,30 @@ stopped_level_host = (doAction(stopped_level_host_actions) + tag(1) +
                       doAction(swf_builder.addStop()) + tag(1) + tag(1) + tag(1))
 (out/'stopped-loaded-level-child-clock-demo.swf').write_bytes(
     swf(movie(stopped_level_host, frames=4), version=4))
+
+# A host can navigate a loaded level to a frame that places a child after that
+# level has already had its player-frame pass. Ruffle runs the child's frame-1
+# actions from the placement during the same player frame; the host root's Stop
+# does not defer the newly placed child's entry to the next pass.
+reentered_level_child = tag(
+    39, u16(180) + u16(1) + swf_builder.addPlaceObject2(1, 181) +
+    doAction(swf_builder.addStop()) + tag(1) + tag(0))
+reentered_level_tags = (
+    tag(32, square(shape_id=181)) + reentered_level_child + tag(1) +
+    swf_builder.addPlaceObject2(1, 180, name="newChild") + tag(1))
+(out/'reentered-level-child-stop.swf').write_bytes(
+    swf(movie(reentered_level_tags, frames=2), version=4))
+reentered_level_load = avm1_long_action(
+    0x83, b'reentered-level-child-stop.swf\x00_level3\x00')
+reentered_level_nav = (
+    avm1_long_action(0x8b, b'_level3\x00') +
+    avm1_long_action(0x81, u16(1)) + swf_builder.addPlay() +
+    avm1_long_action(0x8b, b'\x00'))
+reentered_level_host = (
+    doAction(reentered_level_load) + tag(1) +
+    doAction(reentered_level_nav + swf_builder.addStop()) + tag(1) + tag(1))
+(out/'host-reenter-level-child-entry-demo.swf').write_bytes(
+    swf(movie(reentered_level_host, frames=3), version=4))
 # The keeper for rabbitkiller's menu frame: a host frame places a sprite and THEN runs a DoAction that
 # loads a level and navigates it, and the STOP belongs to the LEVEL's own stream, not the host's (`../Ru
 # ffleTrace core/src/avm1/display_object/movie_clip.rs:1574-1580` instantiates a placed child and runs i

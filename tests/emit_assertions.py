@@ -587,6 +587,19 @@ EXPECT = {
             ('=', 'avm1.clip._level3.width', 40),
         ]),
     ],
+    # A level already present in the player's clip list can be navigated by the
+    # host and place a child during that same player frame. Ruffle applies the
+    # child's frame-1 Stop before the frame returns.
+    'host-reenter-level-child-entry-demo.swf': [
+        (1, [
+            ('=', 'avm1.clip._level3.currentFrame', 2),
+            ('=', 'avm1.clip._level3.frameEntries', 1),
+            ('=', 'avm1.clip._level3.childCount', 1),
+            ('=', 'avm1.clip._level3.newChild.characterId', 180),
+            ('=', 'avm1.clip._level3.newChild.frameEntries', 1),
+            ('bool', 'avm1.clip._level3.newChild.playing', False),
+        ]),
+    ],
     # After an already-instantiated level is explicitly sent back to frame 1,
     # its next player pass advances to frame 2 as one operation: the frame-2
     # placement is present when its Stop runs. Values are from the Ruffle side
