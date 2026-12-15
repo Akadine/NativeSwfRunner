@@ -5529,12 +5529,12 @@ clone_root_tags = (
 # clips whose frame actions were already queued earlier in that pass.
 clone_queue_sibling = swf_builder.addDefineSprite(
     207, 2,
-    tag(1) + doAction(clone_order_set_property('/', 0, 1) +
+    tag(1) + doAction(clone_order_set_property('../source', 0, 1) +
                       bytes([0x07, 0])) + tag(1) + tag(0))
 clone_queue_nested = swf_builder.addDefineSprite(
     208, 1,
     doAction(avm1_push_string('../') + clone_order_property_index(1) +
-             avm1_push_string('/') + clone_order_property_index(0) +
+             avm1_push_string('../../source') + clone_order_property_index(0) +
              bytes([0x22, 0x23, 0x07, 0])) + tag(1) + tag(0))
 clone_queue_source = swf_builder.addDefineSprite(
     209, 1,
