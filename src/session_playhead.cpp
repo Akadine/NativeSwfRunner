@@ -688,10 +688,10 @@ void Session::advance(double seconds) {
             }
             if (avm1ParentSession && avm1DeferLoadedLevelFrameScriptsToHostPass) {
                 refreshBoundTimeline(avm1Clock);
-                appendDeferredLoadedLevelFrameScripts();
+                appendDeferredLoadedLevelFrameScripts(false);
                 drainDeferredFrameScripts(false, true);
             } else {
-                appendDeferredLoadedLevelFrameScripts();
+                appendDeferredLoadedLevelFrameScripts(false);
                 refreshBoundTimeline(avm1Clock, true, {}, true, false, UINT64_MAX,
                                      false, true);
                 drainDeferredFrameScripts(true, false, UINT64_MAX, false, true);
@@ -1151,10 +1151,10 @@ void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
     }
 }
 
-void Session::appendDeferredLoadedLevelFrameScripts() {
+void Session::appendDeferredLoadedLevelFrameScripts(bool afterPlayerPass) {
     for (auto &entry : avm1DeferredLoadedLevelFrameScripts) {
         entry.order = ++avm1DeferredFrameScriptOrder;
-        entry.afterPlayerPass = true;
+        entry.afterPlayerPass = afterPlayerPass;
         avm1DeferredFrameScripts.push_back(std::move(entry));
     }
     avm1DeferredLoadedLevelFrameScripts.clear();

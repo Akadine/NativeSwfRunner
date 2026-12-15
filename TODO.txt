@@ -8,9 +8,9 @@
 
 ## Active Investigation: RabbitKiller `first_div`
 
-On the seed-13 route, all 1,076 normalized pre-click opcodes match Ruffle. The SWF 4 `GetProperty` target-coercion fix moved the first post-Play divergence from 807 to 1,044. A committed nested-clone fixture exposed that loaded-level clone actions drained ahead of sibling entries already queued by the host player. Routing clone subtree entries through that player queue moved the first post-Play divergence to 1,048; the next mismatch is NSR `_root.hase_3` versus Ruffle `_level3.wanze`. RabbitKiller gameplay parity remains open.
+On the seed-13 route, all 1,076 normalized pre-click opcodes match Ruffle; the play-click slice differs only at the `_level0`/`_root` target alias. After Play, the first divergence is 1,048. NSR has 14 live `_level2` children against Ruffle's 15, and the cloned `cloner` is at frame 2 / 13 entries against frame 4 / 14. A focused loaded-level self-goto fixture now passes on both engines and does not change this running-host trace. RabbitKiller gameplay parity remains open.
 
-All 59 dual-engine fixtures and all 2,265 C++ assertions pass.
+The 64-fixture dual-engine sweep and all 2,288 C++ runtime assertions pass.
 
 ### Next Step
 

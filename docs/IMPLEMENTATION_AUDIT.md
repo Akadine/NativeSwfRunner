@@ -52,6 +52,14 @@ Ruffle walks `clip_exec_list` each player frame and each clip gates its own time
 `playing` (`../RuffleTrace/core/src/avm1/runtime.rs:510-527`,
 `../RuffleTrace/core/src/display_object/movie_clip.rs:453-498`).
 
+The stopped-root path also has to drain loaded-level child self-gotos in that player visit. The
+committed `loaded-level-rng-loop-demo.swf` exposed that deferred child destinations stayed marked
+for a later host root pass, which never occurs while the root is stopped. Appending loaded-level
+entries with `afterPlayerPass=false` only in the stopped-root path lets its after-child drain
+execute them; the Ruffle-first pin expects four RNG draws after 20 ticks. This phase change leaves
+the running RabbitKiller route at `first_div=1048`. Validation: 64 dual-engine fixtures and 2,288
+C++ runtime assertions pass.
+
 ## 2026-12-05: morph decoding and rendering status
 
 Two high-priority findings from the original review are resolved in the current tree. The shape and morph readers consume curve deltas in field order before constructing points, so their results no longer depend on C++ argument evaluation order. Morph EndEdges now preserve the StartEdges fill orientation for unstyled contours, and matching quadratic control points are interpolated directly and tessellated after the placement transform. Morph hairlines also follow the reference's one-shape-pixel floor; transparent zero-width line colors use the interpolated fill color in the fill draw. These changes are pinned by `morph-curved-gradient-demo.swf` and `morph-color-transform-swf3-demo.swf`, including SnakeMania's verbatim morph payload. Remaining pixel differences on that path are rasterizer edge/tie behavior and a few scorebar scanlines, not the former coordinate, winding, or missing-hairline defects. See [AVM1 and AVM2 audit](AVM1_AVM2.md) and [SWF tag audit](SWF_TAG_AUDIT.md) for

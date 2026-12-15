@@ -175,7 +175,7 @@ class Session {
      * the reference's 4). Presets the accumulator and lets the shared frame loop consume it. */
     void advanceFrames(uint64_t frames);
     void advanceAvm1LoadedLevels(uint64_t hostFrames);
-    void appendDeferredLoadedLevelFrameScripts();
+    void appendDeferredLoadedLevelFrameScripts(bool afterPlayerPass = true);
     void finalizeAvm1LevelInstantiations();
     bool gotoLabel(const QString &label, bool play = false);
     void enqueueInput(InputEvent event) {
