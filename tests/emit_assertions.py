@@ -714,6 +714,9 @@ EXPECT = {
     'loaded-level-clone-entry-order-demo.swf': [
         (2, [('=', 'avm1.clip._level3.x', 99)]),
     ],
+    'loaded-clone-nested-entry-demo.swf': [
+        (2, [('=', 'avm1.clip._level3.clone.y', 1)]),
+    ],
     # The host child was instantiated before _level3, so Ruffle's player-wide
     # AVM1 execution list visits the newer loaded level first and the host child
     # last. Both write _level3.x; the host child's value must win on each pass.

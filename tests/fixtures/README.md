@@ -29,6 +29,7 @@ tests/make_fixtures.py` to regenerate them.
 - `avm1-clone-frame-entry-swf4-demo.swf` checks per-player clone frame actions and their x updates.
 - `avm1-clone-depth-replacement-swf4-demo.swf` checks that a later clone replaces a runtime clone already occupying the requested depth.
 - `loaded-level-sibling-exec-order-demo.swf` checks the global AVM1 frame-action order of sibling clips inside a loaded level.
+- `loaded-clone-nested-entry-demo.swf` checks that a cloned nested clip's first-frame action runs before its cloned parent reads the updated transform.
 - `bad-abc-demo.swf` checks graceful rejection of malformed AVM2 bytecode.
 - `avm1-demo.swf` checks explicit handling of legacy DoAction bytecode.
 - `empty-timeline-demo.swf` checks valid background-only movies.
