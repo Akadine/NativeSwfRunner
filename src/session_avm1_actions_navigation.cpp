@@ -379,6 +379,9 @@ uint64_t Session::queueAvm1SpriteDestinationScripts(
     deferred.targetSession = this;
     deferred.target = target;
     deferred.frameIndex = uint32_t(destination);
+    deferred.afterPlayerPass = avm1DeferLoadedLevelFrameScriptsToHostPass ||
+                               avm1ParentSession != nullptr;
+    deferred.afterChildPass = avm1DeferLoadedLevelFrameScriptsToHostPass;
     if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
         Logger::global().scoped("avm1.queue").debug(
             "push order=" + std::to_string(deferred.order) +

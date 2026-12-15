@@ -54,13 +54,17 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
     while (!avm1DeferredFrameScripts.isEmpty()) {
         const auto nextEntry = std::find_if(
             avm1DeferredFrameScripts.begin(), avm1DeferredFrameScripts.end(),
-            [includePostPlayerEntries, includeAfterChildPassEntries,
+            [this, includePostPlayerEntries, includeAfterChildPassEntries,
              beforeRootTagOrder](
                 const DeferredFrameScript &entry) {
                 if (includePostPlayerEntries)
-                    return beforeRootTagOrder == UINT64_MAX ||
-                           (entry.frameTagOrder != 0 &&
-                            entry.frameTagOrder < beforeRootTagOrder);
+                    return !(avm1DeferLoadedLevelFrameScriptsToHostPass &&
+                             entry.afterChildPass && entry.kind ==
+                                 DeferredFrameScript::Kind::Clip &&
+                             entry.target && entry.target != avm1Root) &&
+                           (beforeRootTagOrder == UINT64_MAX ||
+                            (entry.frameTagOrder != 0 &&
+                             entry.frameTagOrder < beforeRootTagOrder));
                 return !entry.afterPlayerPass &&
                        (includeAfterChildPassEntries || !entry.afterChildPass);
             });
@@ -84,7 +88,27 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
                     "drain source=level level=" + std::to_string(entry.levelId) +
                     " afterChild=" + std::to_string(entry.afterChildPass) +
                     " afterPlayer=" + std::to_string(entry.afterPlayerPass));
-            loaded->session->runFrameScript(entry.rootFrame);
+            auto &loadedSession = *loaded->session;
+            const auto previousDeferLoadedEntries =
+                loadedSession.avm1DeferLoadedLevelFrameScriptsToHostPass;
+            loadedSession.avm1DeferLoadedLevelFrameScriptsToHostPass = true;
+            loadedSession.runFrameScript(entry.rootFrame);
+            loadedSession.avm1DeferLoadedLevelFrameScriptsToHostPass =
+                previousDeferLoadedEntries;
+            for (auto childEntry = loadedSession.avm1DeferredFrameScripts.begin();
+                 childEntry != loadedSession.avm1DeferredFrameScripts.end();) {
+                if (childEntry->kind != DeferredFrameScript::Kind::Clip ||
+                    (!childEntry->afterPlayerPass && !childEntry->afterChildPass)) {
+                    ++childEntry;
+                    continue;
+                }
+                childEntry->targetSession = &loadedSession;
+                childEntry->order = ++avm1DeferredFrameScriptOrder;
+                childEntry->afterPlayerPass = true;
+                childEntry->afterChildPass = false;
+                avm1DeferredFrameScripts.push_back(*childEntry);
+                childEntry = loadedSession.avm1DeferredFrameScripts.erase(childEntry);
+            }
             continue;
         }
         if (entry.kind == DeferredFrameScript::Kind::Root) {

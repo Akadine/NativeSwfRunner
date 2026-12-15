@@ -27,6 +27,26 @@ of the one-shot stopped-level re-entry workaround, the first semantic mismatch i
 `GetURL` versus `_level3` `WaitForFrame`). Runtime-tests passes 2,201 assertions; the full fixture sweep
 retains the same three known NSR mismatches. NSR still binds 13 `_level2` children against Ruffle's 15.
 
+## 2026-12-15: loaded-level frame-script ordering
+
+The host and loaded-level frame-script queues now retain their shared player-pass order. The
+`host-loaded-level-entry-order-demo.swf` fixture has a host-root frame-2 action and two child
+frame-2 actions write `_level3._x`; Ruffle's execution order leaves the level at 10. NSR now
+answers 10, while the previous implementation answered 20. The focused fixture passes in both
+engines. The full fixture suite still has only its three known NSR assertion failures, and
+runtime-tests passes 2,219 assertions.
+
+This delays but does not resolve RabbitKiller's first post-click divergence. The seed-13 pre-click
+opcode streams match across 1,076 normalized actions. With exact 1/25-second steps, both engines
+advance equally; the baseline's second post-click action slice diverges, while the current build
+keeps it aligned and first differs in slice three. A 1/30-second route
+has fractional zero-frame ticks because the movie is 25 fps. At the rabbits-visible checkpoint,
+NSR's rabbit/sling state still differs substantially from Ruffle's, so misses do not yet diagnose
+aiming. A gameplay hit test must lead the rabbit by the egg's flight frames; aiming farther up
+increases that flight time. Ruffle walks `clip_exec_list` each player frame and each clip gates its
+own timeline work on its `playing` flag (`../RuffleTrace/core/src/avm1/runtime.rs:510-527`,
+`../RuffleTrace/core/src/display_object/movie_clip.rs:453-498`).
+
 ## 2026-12-05: morph decoding and rendering status
 
 Two high-priority findings from the original review are resolved in the current tree. The shape and morph readers consume curve deltas in field order before constructing points, so their results no longer depend on C++ argument evaluation order. Morph EndEdges now preserve the StartEdges fill orientation for unstyled contours, and matching quadratic control points are interpolated directly and tessellated after the placement transform. Morph hairlines also follow the reference's one-shape-pixel floor; transparent zero-width line colors use the interpolated fill color in the fill draw. These changes are pinned by `morph-curved-gradient-demo.swf` and `morph-color-transform-swf3-demo.swf`, including SnakeMania's verbatim morph payload. Remaining pixel differences on that path are rasterizer edge/tie behavior and a few scorebar scanlines, not the former coordinate, winding, or missing-hairline defects. See [AVM1 and AVM2 audit](AVM1_AVM2.md) and [SWF tag audit](SWF_TAG_AUDIT.md) for

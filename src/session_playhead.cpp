@@ -686,7 +686,8 @@ void Session::advance(double seconds) {
                 break;
             }
             refreshBoundTimeline(avm1Clock);
-            drainDeferredFrameScripts(true);
+            appendDeferredLoadedLevelFrameScripts();
+            drainDeferredFrameScripts(!avm1DeferLoadedLevelFrameScriptsToHostPass);
             // A stopped root freezes only its own playhead: the reference's
             // clip_exec_list runs every placed clip's run_frame_avm1 regardless
             // of the stage's stop flag, so placed clips keep advancing (and
@@ -773,7 +774,8 @@ void Session::advance(double seconds) {
         // would select the preceding frame and discard the frame that ran Stop.
         if (!(avm1ParentSession && paused && pauseReason == PauseReason::Game))
             refreshBoundTimeline(tick, false, {}, false, false, UINT64_MAX, true);
-        drainDeferredFrameScripts(true);
+        appendDeferredLoadedLevelFrameScripts();
+        drainDeferredFrameScripts(!avm1DeferLoadedLevelFrameScriptsToHostPass);
         // A frame script can jump the playhead and stop it. `frames` was
         // computed from the elapsed wall time before this loop, so consuming
         // another iteration here would advance past that stop even though
@@ -857,6 +859,19 @@ void Session::advance(double seconds) {
     pollAvm1LevelLoads();
 }
 void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
+    const auto deferLevelEntries = [this](Session &loaded) {
+        for (auto entry = loaded.avm1DeferredFrameScripts.begin();
+             entry != loaded.avm1DeferredFrameScripts.end();) {
+            if (entry->kind != DeferredFrameScript::Kind::Clip ||
+                !entry->afterPlayerPass) {
+                ++entry;
+                continue;
+            }
+            entry->targetSession = &loaded;
+            avm1DeferredLoadedLevelFrameScripts.push_back(*entry);
+            entry = loaded.avm1DeferredFrameScripts.erase(entry);
+        }
+    };
     auto loadedLevelIds = avm1LoadedLevels.keys();
     std::sort(loadedLevelIds.begin(), loadedLevelIds.end(), std::greater<int>());
     for (const auto levelId : loadedLevelIds) {
@@ -964,7 +979,13 @@ void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
             // pass for a stopped level: its own stopped-root path advances any playing child
             // clips in the global execution list while leaving this root's timeline parked.
             const auto entriesBefore = it->session->avm1FrameEntries;
+            const auto previousDeferLoadedEntries =
+                it->session->avm1DeferLoadedLevelFrameScriptsToHostPass;
+            it->session->avm1DeferLoadedLevelFrameScriptsToHostPass = true;
             it->session->advanceFrames(credit);
+            it->session->avm1DeferLoadedLevelFrameScriptsToHostPass =
+                previousDeferLoadedEntries;
+            deferLevelEntries(*it->session);
             if (playingAtPass)
                 it->session->avm1FrameEntries = entriesBefore + credit;
             if (qEnvironmentVariableIsSet("NSR_TRACE_LEVEL_CREDIT"))
@@ -1000,7 +1021,13 @@ void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
             // so a visited level re-runs its current frame without moving that frame's playhead.
             it->session->paused = false;
             it->session->pauseReason = PauseReason::Runner;
+            const auto previousDeferLoadedEntries =
+                it->session->avm1DeferLoadedLevelFrameScriptsToHostPass;
+            it->session->avm1DeferLoadedLevelFrameScriptsToHostPass = true;
             it->session->refreshBoundTimeline(it->session->tick, true);
+            it->session->avm1DeferLoadedLevelFrameScriptsToHostPass =
+                previousDeferLoadedEntries;
+            deferLevelEntries(*it->session);
             if (it->levelObject)
                 it->levelObject->set("playing", true);
             continue;
@@ -1096,6 +1123,15 @@ void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
                               it->session->movie->timeline.frames.size() - 1)].size())));
         }
     }
+}
+
+void Session::appendDeferredLoadedLevelFrameScripts() {
+    for (auto &entry : avm1DeferredLoadedLevelFrameScripts) {
+        entry.order = ++avm1DeferredFrameScriptOrder;
+        entry.afterPlayerPass = true;
+        avm1DeferredFrameScripts.push_back(std::move(entry));
+    }
+    avm1DeferredLoadedLevelFrameScripts.clear();
 }
 
 void Session::finalizeAvm1LevelInstantiations() {

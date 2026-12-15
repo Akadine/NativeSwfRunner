@@ -1116,6 +1116,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                             deferred.targetSession = this;
                             deferred.target = child;
                             deferred.frameIndex = 0;
+                            deferred.afterPlayerPass =
+                                avm1DeferLoadedLevelFrameScriptsToHostPass;
                             deferred.placementBirth = placement.birth;
                             deferred.placementOwner = parent;
                             deferred.hasPlacementBirth = true;
@@ -1637,6 +1639,10 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         deferred.targetSession = this;
                         deferred.target = parent;
                         deferred.frameIndex = uint32_t(scriptFrame);
+                        deferred.afterPlayerPass =
+                            avm1DeferLoadedLevelFrameScriptsToHostPass;
+                        deferred.afterChildPass =
+                            avm1DeferLoadedLevelFrameScriptsToHostPass;
                         // A goto refresh queues the entries of the children it binds. Their
                         // placement birth is the reference's goto-command frame: entries born
                         // before the destination precede the destination's own DoAction, while
@@ -1932,7 +1938,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 // Entries discovered while a deferred destination is being
                 // bound were outside the player's clip-list snapshot.
                 deferred.afterPlayerPass = deferred.afterPlayerPass ||
-                                           avm1DrainingDeferredFrameScripts;
+                                           avm1DrainingDeferredFrameScripts ||
+                                           avm1DeferLoadedLevelFrameScriptsToHostPass;
                 if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
                     Logger::global().scoped("avm1.queue").debug(
                         "push order=" + std::to_string(deferred.order) +

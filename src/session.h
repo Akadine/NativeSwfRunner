@@ -173,6 +173,7 @@ class Session {
      * the reference's 4). Presets the accumulator and lets the shared frame loop consume it. */
     void advanceFrames(uint64_t frames);
     void advanceAvm1LoadedLevels(uint64_t hostFrames);
+    void appendDeferredLoadedLevelFrameScripts();
     void finalizeAvm1LevelInstantiations();
     bool gotoLabel(const QString &label, bool play = false);
     void enqueueInput(InputEvent event) {
@@ -760,12 +761,16 @@ class Session {
         bool afterChildPass = false;
         uint64_t frameTagOrder = 0;
     };
+    /** Holds loaded-level clip entries until the host's clip pass has been queued. */
+    QVector<DeferredFrameScript> avm1DeferredLoadedLevelFrameScripts;
     static void reorderAvm1GotoBindEntries(
         QVector<DeferredFrameScript> &queue, uint64_t destinationEntryOrder,
         uint64_t destinationFrame, const AvmObjectPtr &target);
     bool avm1DrainingDeferredFrameScripts = false;
     /** Holds the frame-script queue until this refresh binds its newly placed children. */
     bool avm1DeferFrameScriptDrain = false;
+    /** Queues loaded-level clip entries for the host's shared frame-entry drain. */
+    bool avm1DeferLoadedLevelFrameScriptsToHostPass = false;
     /** Queues this refresh's frame entry instead of running it inline. */
     bool avm1ForceQueueFrameEntry = false;
     // A navigation-driven run counts its frame entry even when the SAME host block's Stop already

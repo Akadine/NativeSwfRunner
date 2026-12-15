@@ -8,8 +8,8 @@
 
 ## Active Investigation: RabbitKiller `first_div`
 
-The seed-13 dual probe matches all 1,076 normalized pre-click actions; the first post-click divergence is at index 72. A focused fixture now reproduces the loaded-level timing gap: Ruffle keeps the stopped level root at one entry while its placed child advances, but NSR leaves the level width at 40 instead of 80. RabbitKiller likewise has stale level-2 rabbits and a lagging `cloner`. The aim route is not a valid hit test until these timelines agree. Lower aim means a nearer, faster egg; lead each rabbit by its flight frames.
+The seed-13 pre-click streams match across 1,076 normalized actions. The 25-fps exact-frame route keeps the first two post-click action slices aligned; the baseline diverges on slice two and the current build on slice three. The `1/30` route also has fractional zero-frame ticks, so use actual frame counts. The stopped-level child-order fixture pins Ruffle's host/level action order, but RabbitKiller's rabbit and sling state still differs. A gameplay hit test must lead the rabbit by the egg's flight frames; aiming farther up takes longer.
 
 ### Next Step
 
-Let placed children of a stopped loaded level take their player-frame passes without advancing the stopped root. Check existing level pins and the fixture red set, then rerun the RabbitKiller duel and gameplay route.
+Trace the first unmatched loaded-level child pass after the stopped root, check existing level pins and known red assertions, then rerun RabbitKiller with equal player-frame counts and verify a hit at the predicted landing point.
