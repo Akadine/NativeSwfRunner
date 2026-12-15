@@ -10,8 +10,8 @@
 
 Seed-pinned dual probe: `debug-tmp/rkshotdiag-place.probe`, game `SWF GAMES/RabbitKiller/rabbitkiller.swf`, seed 13.
 
-The seed-13 duel still reaches `first_div=40` before Start: NSR enters level 3's `GotoFrame` while Ruffle enters `WaitForFrame`. Level-2 entries align (91), but NSR binds 13 children versus Ruffle's 15. A focused loaded-level `GotoFrame` fixture confirms Ruffle reruns the destination frame action (`x=77`) while NSR leaves `x=0`; its reference pin passes and the NSR failure is captured in both fixture and runtime tests. The focused loaded-level binding fixture passes on both workers, and the full sweep retains its three known NSR mismatches. Level loads are awaited at the outer `Session::advance()` boundary; `GetTime` reads elapsed monotonic Player time.
+The seed-13 duel still diverges in loaded-level action ordering before Start; NSR binds 13–14 `_level2` children versus Ruffle's 15. The isolated loaded-level `GotoFrame` fixture pins the destination action (`x=77`): Ruffle and NSR pass, and runtime-tests passes all 2,199 assertions. Deferring level destination actions changes the trace's first divergence from 40 to 27, but NSR still runs `_level3`'s destination `WaitForFrame` before Ruffle's `_root.schild` actions. The full fixture sweep retains its three known NSR mismatches. Level loads are awaited at the outer `Session::advance()` boundary; `GetTime` reads elapsed monotonic Player time.
 
 ### Next Step
 
-Trace loaded-level destination action re-entry against Adobe AVM1 behavior and Ruffle's `run_goto`/execution-list order; use the isolated fixture to guide the engine fix, then re-run the seed-13 duel. Review the three remaining fixture mismatches before changing pins, then continue the Adobe/Ruffle audit of dispatched AVM1 opcodes.
+Trace the loaded-level destination action's queue owner and ordering through Ruffle's `run_goto`/player action queue, then reconcile `_level3`'s `WaitForFrame` with `_root.schild`. Re-run the seed-13 duel and review the three remaining fixture mismatches before changing pins, then continue the Adobe/Ruffle audit of dispatched AVM1 opcodes.

@@ -683,6 +683,7 @@ void Session::advance(double seconds) {
                 break;
             }
             refreshBoundTimeline(avm1Clock);
+            drainDeferredFrameScripts();
             // A stopped root freezes only its own playhead: the reference's
             // clip_exec_list runs every placed clip's run_frame_avm1 regardless
             // of the stage's stop flag, so placed clips keep advancing (and
@@ -791,6 +792,7 @@ void Session::advance(double seconds) {
         // would select the preceding frame and discard the frame that ran Stop.
         if (!(avm1ParentSession && paused && pauseReason == PauseReason::Game))
             refreshBoundTimeline(tick, false, {}, false, false, UINT64_MAX, true);
+        drainDeferredFrameScripts();
         // A frame script can jump the playhead and stop it. `frames` was
         // computed from the elapsed wall time before this loop, so consuming
         // another iteration here would advance past that stop even though

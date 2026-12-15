@@ -86,6 +86,14 @@ bool Session::enterAvm1LoadedLevelDestination(
     target->set("playing", play);
     target->set("__timelineExplicitFrame", true);
     target->set("__timelineLastSessionTick", double(loaded.tick));
+    if (avm1ActionExecutionDepth > 0) {
+        DeferredFrameScript deferred;
+        deferred.kind = DeferredFrameScript::Kind::Level;
+        deferred.order = ++avm1DeferredFrameScriptOrder;
+        deferred.rootFrame = destination;
+        deferred.levelId = levelId;
+        avm1DeferredFrameScripts.push_back(deferred);
+    }
     loaded.refreshBoundTimeline(loaded.tick);
     loaded.queueFrameSounds(loaded.tick);
     loaded.paused = !play;
@@ -495,9 +503,34 @@ bool Session::navigateAvm1Root(
         avm1Root->set("__timelineLastSessionTick", double(tick));
     }
     bool rootEntryQueued = false;
-    if (avm1ActionExecutionDepth > 0 && !levelAlreadyEnteredThisHostFrame) {
-        queueAvm1RootDestinationScript(tick);
-        rootEntryQueued = true;
+    if (avm1ActionExecutionDepth > 0) {
+        if (avm1ParentSession) {
+            for (auto level = avm1ParentSession->avm1LoadedLevels.begin();
+                 level != avm1ParentSession->avm1LoadedLevels.end(); ++level) {
+                if (level->session.get() != this)
+                    continue;
+                auto &entries = avm1ParentSession->avm1DeferredFrameScripts;
+                for (auto queued = entries.begin(); queued != entries.end();) {
+                    if (queued->kind == DeferredFrameScript::Kind::Level &&
+                        queued->levelId == level.key())
+                        queued = entries.erase(queued);
+                    else
+                        ++queued;
+                }
+                DeferredFrameScript deferred;
+                deferred.kind = DeferredFrameScript::Kind::Level;
+                deferred.order = ++avm1ParentSession->avm1DeferredFrameScriptOrder;
+                deferred.rootFrame = tick;
+                deferred.levelId = level.key();
+                entries.push_back(deferred);
+                rootEntryQueued = true;
+                break;
+            }
+        }
+        if (!rootEntryQueued) {
+            queueAvm1RootDestinationScript(tick);
+            rootEntryQueued = true;
+        }
     }
     bindAvm1RootDestinationFrame(tick, reuseBoundFrames, gotoFromTick);
     queueFrameSounds(tick);

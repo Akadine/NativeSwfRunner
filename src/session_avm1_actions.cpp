@@ -63,7 +63,7 @@ void Session::drainDeferredFrameScripts() {
             if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
                 Logger::global().scoped("avm1.queue").debug(
                     "drain source=level level=" + std::to_string(entry.levelId));
-            loaded->session->runFrameScript(0);
+            loaded->session->runFrameScript(entry.rootFrame);
             continue;
         }
         if (entry.kind == DeferredFrameScript::Kind::Root) {

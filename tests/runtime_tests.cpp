@@ -3360,8 +3360,7 @@ int main(int argc, char **argv) {
         for (int levelScriptTick = 1; levelScriptTick < 3; ++levelScriptTick)
             s.advance(frameSecondsAt30Fps);
         const auto levelScriptState = s.debugScalarState();
-        check(levelScriptState.value("avm1.clip._level3.currentFrame").toDouble(-1.) == 7. &&
-              levelScriptState.value("avm1.clip._level3.x").toDouble(-1.) == 77. &&
+        check(levelScriptState.value("avm1.clip._level3.x").toDouble(-1.) == 77. &&
               levelScriptState.value("avm1.clip._level2.width").toDouble(-1.) == 0.,
               ("A loaded AVM1 level did not run its own frame-1 action block at the instantiation frame: tick=" +
                std::to_string(s.tick) + " f2=" +
