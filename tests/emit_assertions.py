@@ -727,6 +727,29 @@ EXPECT = {
             ('=', 'avm1.clip._root.clone.y', 1),
         ]),
     ],
+    'avm1-clone-nested-clock-swf4-demo.swf': [
+        (0, [
+            ('no', 'avm1.clip._root.clone.currentFrame', None),
+        ]),
+        (1, [
+            ('=', 'avm1.clip._root.clone.nested.currentFrame', 1),
+            ('=', 'avm1.clip._root.clone.nested.frameEntries', 1),
+            ('=', 'avm1.clip._root.clone.nested.childCount', 1),
+            ('=', 'avm1.clip._root.clone.nested.x', 11),
+        ]),
+        (1, [
+            ('=', 'avm1.clip._root.clone.nested.currentFrame', 2),
+            ('=', 'avm1.clip._root.clone.nested.frameEntries', 2),
+            ('=', 'avm1.clip._root.clone.nested.childCount', 2),
+            ('=', 'avm1.clip._root.clone.nested.x', 22),
+        ]),
+        (1, [
+            ('=', 'avm1.clip._root.clone.nested.currentFrame', 3),
+            ('=', 'avm1.clip._root.clone.nested.frameEntries', 3),
+            ('=', 'avm1.clip._root.clone.nested.childCount', 2),
+            ('=', 'avm1.clip._root.clone.nested.x', 33),
+        ]),
+    ],
     'avm1-clone-nested-queue-swf4-demo.swf': [
         (6, [('=', 'avm1.clip._level3.clone.y', 1)]),
     ],

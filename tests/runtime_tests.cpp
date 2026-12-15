@@ -7856,6 +7856,42 @@ int main(int argc, char **argv) {
         check(nsr::avmNumber((*clonePlayhead)->get("currentFrame")) == 1. &&
                   std::holds_alternative<std::monostate>((*clonePlayheadRoot)->get("clone")),
               "SWF4 RemoveSprite did not remove the clone at its authored depth");
+        s.open(dir + "/avm1-clone-nested-clock-swf4-demo.swf");
+        s.advance(frameSecondsAt30Fps);
+        const auto cloneClockRootValue = s.avm1GlobalProperty("_root");
+        const auto cloneClockRoot = std::get_if<nsr::AvmObjectPtr>(&cloneClockRootValue);
+        const auto cloneClockValue = cloneClockRoot && *cloneClockRoot
+                                         ? (*cloneClockRoot)->get("clone")
+                                         : nsr::AvmValue(std::monostate{});
+        const auto cloneClock = std::get_if<nsr::AvmObjectPtr>(&cloneClockValue);
+        const auto cloneClockNested = cloneClock && *cloneClock
+                                          ? (*cloneClock)->childAt(0)
+                                          : nsr::AvmObjectPtr{};
+        const auto countPlacedCloneClockChildren = [&cloneClockNested]() {
+            size_t count = 0;
+            if (!cloneClockNested)
+                return count;
+            for (size_t index = 0; index < cloneClockNested->childCount(); ++index) {
+                const auto child = cloneClockNested->childAt(index);
+                if (child && nsr::avmTruthy(child->get("__timelinePlaced")))
+                    ++count;
+            }
+            return count;
+        };
+        const auto cloneClockFrameOneChildren = countPlacedCloneClockChildren();
+        check(cloneClockNested && cloneClockFrameOneChildren == 1,
+              ("SWF4 CloneSprite did not bind the nested timeline's initial child; children=" +
+               std::to_string(cloneClockFrameOneChildren)).c_str());
+        s.advance(frameSecondsAt30Fps);
+        const auto cloneClockFrameTwoChildren = countPlacedCloneClockChildren();
+        check(cloneClockNested && cloneClockFrameTwoChildren == 2,
+              ("SWF4 CloneSprite did not update nested timeline placements on frame 2; children=" +
+               std::to_string(cloneClockFrameTwoChildren)).c_str());
+        s.advance(frameSecondsAt30Fps);
+        const auto cloneClockFrameThreeChildren = countPlacedCloneClockChildren();
+        check(cloneClockNested && cloneClockFrameThreeChildren == 2,
+              ("SWF4 CloneSprite did not replace nested timeline placements on frame 3; children=" +
+               std::to_string(cloneClockFrameThreeChildren)).c_str());
         s.open(dir + "/avm1-clone-depth-replacement-swf4-demo.swf");
         const auto cloneDepthRootValue = s.avm1GlobalProperty("_root");
         const auto cloneDepthRoot = std::get_if<nsr::AvmObjectPtr>(&cloneDepthRootValue);

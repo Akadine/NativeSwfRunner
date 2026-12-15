@@ -5525,6 +5525,35 @@ clone_root_tags = (
 (out/'avm1-clone-nested-first-entry-swf4-demo.swf').write_bytes(
     swf(movie(clone_root_tags, frames=1), version=4))
 
+# A cloned parent registers its nested clips as independent player timelines.
+# Pin the nested clip's playhead on each host frame, including after the source
+# and clone share the same authored subtree.
+clone_clock_leaf_a = swf_builder.addDefineSprite(215, 1, tag(1) + tag(0))
+clone_clock_leaf_b = swf_builder.addDefineSprite(216, 1, tag(1) + tag(0))
+clone_clock_leaf_c = swf_builder.addDefineSprite(217, 1, tag(1) + tag(0))
+clone_clock_child = swf_builder.addDefineSprite(
+    213, 3,
+    swf_builder.addPlaceObject2(1, 215, name='leafA') +
+    doAction(clone_order_set_property('', 0, 11)) + tag(1) +
+    swf_builder.addPlaceObject2(2, 216, name='leafB') +
+    doAction(clone_order_set_property('', 0, 22)) + tag(1) +
+    tag(28, u16(1)) +
+    swf_builder.addPlaceObject2(3, 217, name='leafC') +
+    doAction(clone_order_set_property('', 0, 33)) + tag(1) + tag(0))
+clone_clock_parent = swf_builder.addDefineSprite(
+    214, 1,
+    swf_builder.addPlaceObject2(1, 213, name='nested') + tag(1) + tag(0))
+clone_clock_root = (
+    clone_clock_leaf_a + clone_clock_leaf_b + clone_clock_leaf_c +
+    clone_clock_child + clone_clock_parent +
+    swf_builder.addPlaceObject2(1, 214, name='source') +
+    tag(1) +
+    doAction(avm1_push_string('/source') + avm1_push_string('clone') +
+             avm1_push_s32(16384) + bytes([0x24, 0])) +
+    tag(1) + tag(1))
+(out/'avm1-clone-nested-clock-swf4-demo.swf').write_bytes(
+    swf(movie(clone_clock_root, frames=3), version=4))
+
 # CloneSprite's nested first-frame action joins a player pass after sibling
 # clips whose frame actions were already queued earlier in that pass.
 clone_queue_sibling = swf_builder.addDefineSprite(
