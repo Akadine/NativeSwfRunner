@@ -3346,6 +3346,15 @@ int main(int argc, char **argv) {
               ("A CloneSprite frame-1 action overtook the loaded level's later child action: x=" +
                std::to_string(inlineCloneOrderState.value(
                    "avm1.clip._level2.x").toDouble(-1.))).c_str());
+        s.open(dir + "/loaded-level-queued-clone-order-demo.swf");
+        for (int queuedCloneOrderTick = 0; queuedCloneOrderTick < 4;
+             ++queuedCloneOrderTick)
+            s.advance(frameSecondsAt30Fps);
+        const auto queuedCloneOrderState = s.debugScalarState();
+        check(queuedCloneOrderState.value("avm1.clip._level2.x").toDouble(-1.) == 30.,
+              ("A newly queued CloneSprite frame action overtook the already queued sibling: x=" +
+               std::to_string(queuedCloneOrderState.value(
+                   "avm1.clip._level2.x").toDouble(-1.))).c_str());
         s.open(dir + "/avm1-clone-nested-queue-swf4-demo.swf");
         s.resume();
         for (int cloneNestedQueueTick = 0; cloneNestedQueueTick < 6; ++cloneNestedQueueTick)

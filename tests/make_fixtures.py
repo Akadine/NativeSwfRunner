@@ -5571,6 +5571,36 @@ inline_clone_host_root = (
 (out/'loaded-level-inline-clone-order-demo.swf').write_bytes(
     swf(movie(inline_clone_host_root, frames=30), version=4))
 
+# A CloneSprite action creates a new frame entry while a sibling frame action
+# is already waiting in the player's FIFO. Ruffle leaves the existing sibling
+# ahead of the clone's newly appended entry, so the sibling's x=30 is final.
+queued_clone_source = swf_builder.addDefineSprite(
+    285, 1,
+    doAction(avm1_push_string('_name') + bytes([0x1c]) +
+             avm1_push_string('lateClone') + bytes([0x13]) +
+             avm1_long_action(0x9d, struct.pack('<h', len(set_level2_x(99)))) +
+             set_level2_x(99)) + tag(1) + swf_builder.addEnd())
+queued_clone_maker = swf_builder.addDefineSprite(
+    286, 1,
+    doAction(avm1_push_string('/source') + avm1_push_string('lateClone') +
+             avm1_push_s32(4) + bytes([0x24]) + swf_builder.addStop()) +
+    tag(1) + swf_builder.addEnd())
+queued_clone_sibling = swf_builder.addDefineSprite(
+    287, 1, doAction(set_level2_x(30)) + tag(1) + swf_builder.addEnd())
+queued_clone_level_root = (
+    queued_clone_source + queued_clone_maker + queued_clone_sibling +
+    swf_builder.addPlaceObject2(1, 285, name='source') +
+    swf_builder.addPlaceObject2(2, 287, name='queuedSibling') +
+    swf_builder.addPlaceObject2(3, 286, name='cloneMaker') +
+    tag(1) + tag(1))
+(out/'queued-clone-level.swf').write_bytes(
+    swf(movie(queued_clone_level_root, frames=2), version=4))
+queued_clone_host_root = (
+    doAction(avm1_long_action(0x83, b'queued-clone-level.swf\0_level2\0')) +
+    tag(1) + tag(1) + tag(1) * 4)
+(out/'loaded-level-queued-clone-order-demo.swf').write_bytes(
+    swf(movie(queued_clone_host_root, frames=6), version=4))
+
 # CloneSprite must synchronously enter a cloned clip's nested first-frame
 # actions before the cloned parent's first-frame action. The nested child sets
 # its parent's _x; the parent copies _x to _y on entry. Resetting the source's

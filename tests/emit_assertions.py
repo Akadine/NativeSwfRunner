@@ -755,6 +755,12 @@ EXPECT = {
             ('=', 'avm1.clip._level2.x', 30),
         ]),
     ],
+    # Ruffle keeps the already queued sibling ahead of the new clone entry.
+    'loaded-level-queued-clone-order-demo.swf': [
+        (4, [
+            ('=', 'avm1.clip._level2.x', 30),
+        ]),
+    ],
     'loaded-clone-nested-entry-demo.swf': [
         (2, [('=', 'avm1.clip._level3.clone.y', 1)]),
     ],
