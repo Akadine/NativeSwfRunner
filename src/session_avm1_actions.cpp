@@ -45,6 +45,27 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
     if (avm1DrainingDeferredFrameScripts)
         return;
     avm1DrainingDeferredFrameScripts = true;
+    const auto collectLoadedSessionEntries = [this](Session &loadedSession,
+                                                     bool afterPlayerPass) {
+        for (auto childEntry = loadedSession.avm1DeferredFrameScripts.begin();
+             childEntry != loadedSession.avm1DeferredFrameScripts.end();) {
+            if (childEntry->kind != DeferredFrameScript::Kind::Clip &&
+                childEntry->kind != DeferredFrameScript::Kind::Level) {
+                ++childEntry;
+                continue;
+            }
+            if (!childEntry->afterPlayerPass && !childEntry->afterChildPass) {
+                ++childEntry;
+                continue;
+            }
+            if (childEntry->kind == DeferredFrameScript::Kind::Clip)
+                childEntry->targetSession = &loadedSession;
+            childEntry->order = ++avm1DeferredFrameScriptOrder;
+            childEntry->afterPlayerPass = afterPlayerPass;
+            avm1DeferredFrameScripts.push_back(*childEntry);
+            childEntry = loadedSession.avm1DeferredFrameScripts.erase(childEntry);
+        }
+    };
     // Both families run at the END of the seeking action-record sequence, in the
     // order their gotos were authored. A single shared FIFO fixes leo56's exit
     // click: the child `bl` goto is queued before the root goto, so its frame-1
@@ -203,19 +224,7 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
                 previousDeferredRootFrame;
             loadedSession.avm1DeferLoadedLevelFrameScriptsToHostPass =
                 previousDeferLoadedEntries;
-            for (auto childEntry = loadedSession.avm1DeferredFrameScripts.begin();
-                 childEntry != loadedSession.avm1DeferredFrameScripts.end();) {
-                if (childEntry->kind != DeferredFrameScript::Kind::Clip ||
-                    (!childEntry->afterPlayerPass && !childEntry->afterChildPass)) {
-                    ++childEntry;
-                    continue;
-                }
-                childEntry->targetSession = &loadedSession;
-                childEntry->order = ++avm1DeferredFrameScriptOrder;
-                childEntry->afterPlayerPass = true;
-                avm1DeferredFrameScripts.push_back(*childEntry);
-                childEntry = loadedSession.avm1DeferredFrameScripts.erase(childEntry);
-            }
+            collectLoadedSessionEntries(loadedSession, true);
             continue;
         }
         if (entry.kind == DeferredFrameScript::Kind::Root) {
@@ -275,6 +284,9 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
             }
         }
         avm1TimelineScriptSource = previousDrainSource;
+        if (entry.targetSession != this)
+            collectLoadedSessionEntries(*entry.targetSession,
+                                        !(paused && pauseReason == PauseReason::Game));
     }
     avm1DrainingDeferredFrameScripts = false;
 }

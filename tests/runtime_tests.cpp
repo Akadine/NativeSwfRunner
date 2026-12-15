@@ -3412,7 +3412,7 @@ int main(int argc, char **argv) {
                    "avm1.player.rng_draw_count").toDouble(-1.))).c_str());
         s.open(dir + "/loaded-level-rng-loop-running-host-demo.swf");
         s.speed = 1.;
-        for (int runningHostTick = 0; runningHostTick < 6; ++runningHostTick)
+        for (int runningHostTick = 0; runningHostTick < 7; ++runningHostTick)
             s.advance(frameSecondsAt30Fps);
         const auto runningHostRngLoopState = s.debugScalarState();
         check(runningHostRngLoopState.value("avm1.player.rng_draw_count").toDouble(-1.) == 2.,
