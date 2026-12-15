@@ -687,7 +687,8 @@ void Session::advance(double seconds) {
             }
             refreshBoundTimeline(avm1Clock);
             appendDeferredLoadedLevelFrameScripts();
-            drainDeferredFrameScripts(!avm1DeferLoadedLevelFrameScriptsToHostPass);
+            drainDeferredFrameScripts(
+                !avm1DeferLoadedLevelFrameScriptsToHostPass, true);
             // A stopped root freezes only its own playhead: the reference's
             // clip_exec_list runs every placed clip's run_frame_avm1 regardless
             // of the stage's stop flag, so placed clips keep advancing (and
@@ -742,6 +743,12 @@ void Session::advance(double seconds) {
         // pass before the root action block so a child frame action cannot be
         // delayed behind a root Stop or navigation action.
         refreshBoundTimeline(tick);
+        // Loaded levels share this player's clip execution pass. Their current
+        // frame scripts follow the placed-child pass and precede the host root;
+        // loaded-level navigation destinations remain queued for the post-root
+        // drain below.
+        appendDeferredLoadedLevelFrameScripts();
+        drainDeferredFrameScripts(true, false, UINT64_MAX, true);
         // Root actions can load or navigate clips after that execution-list
         // pass. Those display-list changes are bound below without running a
         // second set of frame actions in this player frame.
@@ -775,7 +782,8 @@ void Session::advance(double seconds) {
         if (!(avm1ParentSession && paused && pauseReason == PauseReason::Game))
             refreshBoundTimeline(tick, false, {}, false, false, UINT64_MAX, true);
         appendDeferredLoadedLevelFrameScripts();
-        drainDeferredFrameScripts(!avm1DeferLoadedLevelFrameScriptsToHostPass);
+        drainDeferredFrameScripts(
+            !avm1DeferLoadedLevelFrameScriptsToHostPass, true);
         // A frame script can jump the playhead and stop it. `frames` was
         // computed from the elapsed wall time before this loop, so consuming
         // another iteration here would advance past that stop even though
@@ -862,12 +870,14 @@ void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
     const auto deferLevelEntries = [this](Session &loaded) {
         for (auto entry = loaded.avm1DeferredFrameScripts.begin();
              entry != loaded.avm1DeferredFrameScripts.end();) {
-            if (entry->kind != DeferredFrameScript::Kind::Clip ||
-                !entry->afterPlayerPass) {
+            if (!entry->afterPlayerPass ||
+                (entry->kind != DeferredFrameScript::Kind::Clip &&
+                 entry->kind != DeferredFrameScript::Kind::Level)) {
                 ++entry;
                 continue;
             }
-            entry->targetSession = &loaded;
+            if (entry->kind == DeferredFrameScript::Kind::Clip)
+                entry->targetSession = &loaded;
             avm1DeferredLoadedLevelFrameScripts.push_back(*entry);
             entry = loaded.avm1DeferredFrameScripts.erase(entry);
         }

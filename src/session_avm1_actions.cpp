@@ -39,7 +39,8 @@ namespace nsr {
 
 void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
                                         bool includeAfterChildPassEntries,
-                                        uint64_t beforeRootTagOrder) {
+                                        uint64_t beforeRootTagOrder,
+                                        bool loadedLevelEntriesOnly) {
     if (avm1DrainingDeferredFrameScripts)
         return;
     avm1DrainingDeferredFrameScripts = true;
@@ -55,13 +56,19 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
         const auto nextEntry = std::find_if(
             avm1DeferredFrameScripts.begin(), avm1DeferredFrameScripts.end(),
             [this, includePostPlayerEntries, includeAfterChildPassEntries,
-             beforeRootTagOrder](
+             beforeRootTagOrder, loadedLevelEntriesOnly](
                 const DeferredFrameScript &entry) {
                 if (includePostPlayerEntries)
-                    return !(avm1DeferLoadedLevelFrameScriptsToHostPass &&
+                    return (!loadedLevelEntriesOnly ||
+                            (entry.afterPlayerPass &&
+                             (entry.kind == DeferredFrameScript::Kind::Level ||
+                              (entry.kind == DeferredFrameScript::Kind::Clip &&
+                               entry.targetSession && entry.targetSession != this)))) &&
+                           !(avm1DeferLoadedLevelFrameScriptsToHostPass &&
                              entry.afterChildPass && entry.kind ==
                                  DeferredFrameScript::Kind::Clip &&
                              entry.target && entry.target != avm1Root) &&
+                           (includeAfterChildPassEntries || !entry.afterChildPass) &&
                            (beforeRootTagOrder == UINT64_MAX ||
                             (entry.frameTagOrder != 0 &&
                              entry.frameTagOrder < beforeRootTagOrder));
@@ -91,8 +98,14 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
             auto &loadedSession = *loaded->session;
             const auto previousDeferLoadedEntries =
                 loadedSession.avm1DeferLoadedLevelFrameScriptsToHostPass;
+            const auto previousDeferredRootFrame =
+                loadedSession.avm1ExecutingDeferredLoadedLevelRootFrame;
             loadedSession.avm1DeferLoadedLevelFrameScriptsToHostPass = true;
-            loadedSession.runFrameScript(entry.rootFrame);
+            loadedSession.avm1ExecutingDeferredLoadedLevelRootFrame = true;
+            loadedSession.runFrameScript(entry.rootFrame,
+                                         entry.countPlayerFrameEntry);
+            loadedSession.avm1ExecutingDeferredLoadedLevelRootFrame =
+                previousDeferredRootFrame;
             loadedSession.avm1DeferLoadedLevelFrameScriptsToHostPass =
                 previousDeferLoadedEntries;
             for (auto childEntry = loadedSession.avm1DeferredFrameScripts.begin();

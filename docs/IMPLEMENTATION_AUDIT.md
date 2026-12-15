@@ -30,22 +30,21 @@ retains the same three known NSR mismatches. NSR still binds 13 `_level2` childr
 ## 2026-12-15: loaded-level frame-script ordering
 
 The host and loaded-level frame-script queues now retain their shared player-pass order. The
-`host-loaded-level-entry-order-demo.swf` pins host and loaded-level child order. A refinement adds
-a frame-2 DoAction to the loaded-level root and removes a competing host-root write: Ruffle runs
-the host child, loaded-level child, then loaded-level root, leaving `_level3.x=30`. The current
-NSR build answers 10, so the focused fixture now reproduces a loaded-level root ordering gap.
-The earlier child-only form passed both engines. Runtime-tests passes 2,219 assertions; the full
-fixture run before this refinement had the same three known NSR assertion failures.
+`host-loaded-level-entry-order-demo.swf` pins a frame-2 loaded-level root DoAction alongside the
+child actions: Ruffle runs host child, loaded-level child, then loaded-level root, leaving
+`_level3.x=30`. The generic scheduler change now passes this focused fixture in both engines.
+Runtime-tests passes 2,219 assertions; the full 48-fixture sweep has only the same three known
+NSR failures (`host-extra-stop-after-nav-demo.swf` and two assertions in
+`stop-after-placed-child-demo.swf`).
 
-This delays but does not resolve RabbitKiller's first post-click divergence. The seed-13 pre-click
-opcode streams match across 1,076 normalized actions. With exact 1/25-second steps, both engines
-advance equally; the baseline's second post-click action slice diverges, while the current build
-keeps it aligned and first differs in slice three. A 1/30-second route
-has fractional zero-frame ticks because the movie is 25 fps. At the rabbits-visible checkpoint,
-NSR's rabbit/sling state still differs substantially from Ruffle's, so misses do not yet diagnose
-aiming. A gameplay hit test must lead the rabbit by the egg's flight frames; aiming farther up
-increases that flight time. Ruffle walks `clip_exec_list` each player frame and each clip gates its
-own timeline work on its `playing` flag (`../RuffleTrace/core/src/avm1/runtime.rs:510-527`,
+On the seed-13 exact 1/25-second route, pre-click first-div is 23, and the click slice has a
+`_level0`/`_root` target alias difference. The shared player-pass change aligns post-click slices
+1–2; slice 3 first-div is 27, between loaded-level root and `wanze` child actions. An attempted
+birth-based reorder did not resolve it and was removed. The `1/30` route has fractional
+zero-frame ticks for this 25-fps movie. At the rabbits-visible checkpoint, rabbit/sling state
+still differs, so misses do not yet diagnose aiming. The gameplay check must lead by egg flight
+frames; higher aim takes longer. Ruffle walks `clip_exec_list` each player frame and each clip
+gates its own timeline work on `playing` (`../RuffleTrace/core/src/avm1/runtime.rs:510-527`,
 `../RuffleTrace/core/src/display_object/movie_clip.rs:453-498`).
 
 ## 2026-12-05: morph decoding and rendering status

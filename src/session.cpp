@@ -1957,6 +1957,33 @@ bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry,
                              ? QVector<QByteArray>{}
                              : movie->timeline.frameScripts.value(
                                    frame % movie->timeline.frames.size());
+    // A loaded level's root frame action is part of the same player execution
+    // pass as its placed clips. Keep it behind that pass by handing it to the
+    // host's shared queue, after the loaded child entries collected during the
+    // level refresh. Navigation entries remain separate and retain their own
+    // queue phase.
+    if (!scripts.isEmpty() && playerFrameEntry && avm1ParentSession &&
+        avm1DeferLoadedLevelFrameScriptsToHostPass &&
+        !avm1ExecutingDeferredLoadedLevelRootFrame) {
+        for (auto level = avm1ParentSession->avm1LoadedLevels.begin();
+             level != avm1ParentSession->avm1LoadedLevels.end(); ++level) {
+            if (level->session.get() != this)
+                continue;
+            DeferredFrameScript deferred;
+            deferred.kind = DeferredFrameScript::Kind::Level;
+            deferred.order = ++avm1ParentSession->avm1DeferredFrameScriptOrder;
+            deferred.rootFrame = frame;
+            deferred.levelId = level.key();
+            deferred.afterPlayerPass = true;
+            deferred.countPlayerFrameEntry = false;
+            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+                Logger::global().scoped("avm1.queue").debug(
+                    "defer loaded root level=" + std::to_string(level.key()) +
+                    " frame=" + std::to_string(frame + 1));
+            avm1DeferredFrameScripts.push_back(deferred);
+            return true;
+        }
+    }
     if (!scripts.isEmpty() && qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
         Logger::global().scoped("session.timeline").debug(
             "executing " + std::to_string(scripts.size()) + " AVM1 frame scripts at frame " +

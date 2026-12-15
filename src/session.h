@@ -271,7 +271,8 @@ class Session {
                               unsigned callDepth = 0);
     void drainDeferredFrameScripts(bool includePostPlayerEntries = false,
                                    bool includeAfterChildPassEntries = false,
-                                   uint64_t beforeRootTagOrder = UINT64_MAX);
+                                   uint64_t beforeRootTagOrder = UINT64_MAX,
+                                   bool loadedLevelEntriesOnly = false);
     uint16_t avm1PendingWaitSkips = 0;
     uint64_t lastQuietRefreshFrame = UINT64_MAX;
     bool quietRefreshAdvancedChildren = false;
@@ -759,6 +760,9 @@ class Session {
         /// A loaded clip's goto destination runs after the host's ordinary child pass,
         /// but before the host root's frame actions.
         bool afterChildPass = false;
+        /// Some level-root scripts are deferred after their player entry was already
+        /// credited in the loaded session's frame pass.
+        bool countPlayerFrameEntry = true;
         uint64_t frameTagOrder = 0;
     };
     /** Holds loaded-level clip entries until the host's clip pass has been queued. */
@@ -767,6 +771,7 @@ class Session {
         QVector<DeferredFrameScript> &queue, uint64_t destinationEntryOrder,
         uint64_t destinationFrame, const AvmObjectPtr &target);
     bool avm1DrainingDeferredFrameScripts = false;
+    bool avm1ExecutingDeferredLoadedLevelRootFrame = false;
     /** Holds the frame-script queue until this refresh binds its newly placed children. */
     bool avm1DeferFrameScriptDrain = false;
     /** Queues loaded-level clip entries for the host's shared frame-entry drain. */

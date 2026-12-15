@@ -8,8 +8,8 @@
 
 ## Active Investigation: RabbitKiller `first_div`
 
-The seed-13 pre-click streams match across 1,076 normalized actions. The 25-fps exact-frame route keeps the first two post-click action slices aligned; the baseline diverges on slice two and the current build on slice three. The `1/30` route also has fractional zero-frame ticks, so use actual frame counts. A refined fixture shows Ruffle runs the host child, loaded-level child, then loaded-level root action; NSR answers `_level3.x=10` instead of 30. RabbitKiller's rabbit/sling state still differs, so missed shots are not yet an aiming diagnosis. Lead the rabbit by the egg's flight frames; aiming farther up takes longer.
+On the seed-13 exact 25-fps route, pre-click first-div is 23 and the click target alias differs. The shared player-pass fix makes post-click slices 1–2 match; slice 3 first-div is 27, where loaded root and `wanze` child action order differs. `host-loaded-level-entry-order-demo.swf` now passes both engines and pins host child → loaded child → loaded root. Rabbit/sling state still differs, so a miss does not diagnose aiming. Lead by egg flight frames; higher aim takes longer.
 
 ### Next Step
 
-Trace the loaded-level root action's position in the shared player pass, check existing level pins and known red assertions, then rerun RabbitKiller with equal player-frame counts and verify a hit at the predicted landing point.
+Resolve the slice-three loaded-root/`wanze` ordering and rabbit-state differences, preserving existing level pins and auditing every red assertion. Then run the gameplay route with equal player-frame counts: click Play, launch an egg, wait for impact, drag left to reload, and test a lead point based on measured flight frames.
