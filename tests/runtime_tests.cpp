@@ -3328,6 +3328,14 @@ int main(int argc, char **argv) {
         check(loadedCloneOrderState.value("avm1.clip._level3.x").toDouble(-1.) == 99.,
               ("A loaded-level CloneSprite frame action overtook an already queued child entry: x=" +
                std::to_string(loadedCloneOrderState.value("avm1.clip._level3.x").toDouble(-1.))).c_str());
+        s.open(dir + "/avm1-clone-nested-queue-swf4-demo.swf");
+        s.resume();
+        for (int cloneNestedQueueTick = 0; cloneNestedQueueTick < 6; ++cloneNestedQueueTick)
+            s.advance(frameSecondsAt30Fps);
+        const auto cloneNestedQueueState = s.debugScalarState();
+        check(cloneNestedQueueState.value("avm1.clip._level3.clone.y").toDouble(-1.) == 1.,
+              ("A CloneSprite nested entry overtook a sibling frame action queued earlier in the player pass: y=" +
+               std::to_string(cloneNestedQueueState.value("avm1.clip._level3.clone.y").toDouble(-1.))).c_str());
         s.speed = levelTestSpeed;
         s.speed = 1.;
         s.open(dir + "/host-stopped-level-self-goto-demo.swf");

@@ -5525,6 +5525,39 @@ clone_root_tags = (
 (out/'avm1-clone-nested-first-entry-swf4-demo.swf').write_bytes(
     swf(movie(clone_root_tags, frames=1), version=4))
 
+# CloneSprite's nested first-frame action joins a player pass after sibling
+# clips whose frame actions were already queued earlier in that pass.
+clone_queue_sibling = swf_builder.addDefineSprite(
+    207, 2,
+    tag(1) + doAction(clone_order_set_property('/', 0, 1) +
+                      bytes([0x07, 0])) + tag(1) + tag(0))
+clone_queue_nested = swf_builder.addDefineSprite(
+    208, 1,
+    doAction(avm1_push_string('../') + clone_order_property_index(1) +
+             avm1_push_string('/') + clone_order_property_index(0) +
+             bytes([0x22, 0x23, 0x07, 0])) + tag(1) + tag(0))
+clone_queue_source = swf_builder.addDefineSprite(
+    209, 1,
+    swf_builder.addPlaceObject2(1, 208, name='nested') +
+    doAction(bytes([0x07, 0])) + tag(1) + tag(0))
+clone_queue_cloner = swf_builder.addDefineSprite(
+    210, 2,
+    tag(1) + doAction(avm1_push_string('/source') + avm1_push_string('clone') +
+                      avm1_push_s32(16384) + bytes([0x24, 0x07, 0])) +
+    tag(1) + tag(0))
+clone_queue_level_root = (
+    clone_queue_sibling + clone_queue_nested + clone_queue_source + clone_queue_cloner +
+    swf_builder.addPlaceObject2(1, 209, name='source') +
+    swf_builder.addPlaceObject2(2, 207, name='sibling') +
+    swf_builder.addPlaceObject2(3, 210, name='cloner') + tag(1) + tag(0))
+(out/'avm1-clone-nested-queue-level.swf').write_bytes(
+    swf(movie(clone_queue_level_root, frames=1), version=4))
+clone_queue_host_root = (
+    doAction(avm1_long_action(
+        0x83, b'avm1-clone-nested-queue-level.swf\0_level3\0')) + tag(1) * 12)
+(out/'avm1-clone-nested-queue-swf4-demo.swf').write_bytes(
+    swf(movie(clone_queue_host_root, frames=12), version=4))
+
 # A clip already on the host's execution list precedes a level loaded later in
 # the same movie. The player's global AVM1 list prepends newly instantiated
 # clips, so on subsequent player frames the loaded-level root runs before this
