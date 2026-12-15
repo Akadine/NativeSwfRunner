@@ -543,10 +543,28 @@ QJsonObject Session::debugScalarState() const {
     // `__timelinePlaced` bindings. Walk the AVM child lists under the same grammar the
     // reference worker emits (`name#depth` unique keys, plain `name` collapsed keys, and
     // `@depth` for nameless nodes) and answer both surfaces for every runtime node.
-    std::function<void(const AvmObjectPtr &, const QString &, const QString &, unsigned)>
+    std::function<void(const AvmObjectPtr &, const QString &, const QString &, unsigned, bool)>
         emitRuntimeTree;
+    const auto stampRuntimeChildSurface = [](const AvmObjectPtr &object,
+                                             QJsonObject state) {
+        for (int index = 0; index < 16; ++index)
+            state.remove(QStringLiteral("childAt%1").arg(index));
+        int placed = 0;
+        for (size_t index = 0; index < object->childCount(); ++index) {
+            const auto child = object->childAt(index);
+            if (!child || (child->contains(QStringLiteral("__timelineOwner")) &&
+                           !avmTruthy(child->get(QStringLiteral("__timelinePlaced")))))
+                continue;
+            if (placed < 16)
+                state.insert(QStringLiteral("childAt%1").arg(placed),
+                             std::clamp(avmNumber(child->get("characterId")), 0., 65535.));
+            ++placed;
+        }
+        state.insert(QStringLiteral("childCount"), placed);
+        return state;
+    };
     emitRuntimeTree = [&](const AvmObjectPtr &parent, const QString &uniquePath,
-                          const QString &path, unsigned level) {
+                          const QString &path, unsigned level, bool inRuntimeSubtree) {
         if (!parent || level >= 12)
             return;
         for (size_t i = 0; i < parent->childCount(); ++i) {
@@ -554,6 +572,7 @@ QJsonObject Session::debugScalarState() const {
             if (!child)
                 continue;
             const auto runtime = avmTruthy(child->get(QStringLiteral("__runtimeCreatedDisplayObject")));
+            const bool trackRuntimeSubtree = inRuntimeSubtree || runtime;
             const auto name = avmString(child->get(QStringLiteral("name")));
             const auto depthValue = avmNumber(child->get(QStringLiteral("__timelineDepth")));
             const auto depthText = QString::number(qint64(depthValue));
@@ -565,20 +584,40 @@ QJsonObject Session::debugScalarState() const {
                 ? path
                 : (path.isEmpty() ? name : path + QLatin1Char('.') + name);
             // Descend through authored placements too - a runtime clone hangs off
-            // one (SnakeMania's `body1` sits under the placed `snake#1`) - but do
-            // not re-emit them: the `__timelinePlaced` loop above already answers
-            // those with the collapsed-winner rule. For the recursion path, the
-            // stored authored grammar wins where it exists.
+            // one (SnakeMania's `body1` sits under the placed `snake#1`). Within
+            // that subtree, publish the same live child-list scalars Ruffle emits
+            // for every MovieClip, including authored descendants that are not
+            // runtime-created objects themselves.
+            const auto storedUnique = avmString(child->get(QStringLiteral("__timelineUniquePath")));
+            const auto storedPath = avmString(child->get(QStringLiteral("__timelineTargetPath")));
+            const auto resolvedUnique = storedUnique.isEmpty() ? childUniquePath : storedUnique;
+            const auto resolvedPath = storedPath.isEmpty() ? childPath : storedPath;
+            if (trackRuntimeSubtree) {
+                const auto childState = stampRuntimeChildSurface(
+                    child, child->debugScalarState(256));
+                const auto insertChildList = [&result, &childState](const QString &prefix) {
+                    for (int childIndex = 0; childIndex < 16; ++childIndex) {
+                        const auto field = QStringLiteral("childAt%1").arg(childIndex);
+                        if (childState.contains(field))
+                            result.insert(prefix + field, childState.value(field));
+                    }
+                    if (childState.contains(QStringLiteral("childCount")))
+                        result.insert(prefix + QStringLiteral("childCount"),
+                                      childState.value(QStringLiteral("childCount")));
+                };
+                insertChildList(QStringLiteral("avm1.clip.") + resolvedUnique +
+                                QLatin1Char('.'));
+                if (!resolvedPath.isEmpty())
+                    insertChildList(QStringLiteral("avm1.clip.") + resolvedPath +
+                                    QLatin1Char('.'));
+            }
             if (!runtime) {
-                const auto storedUnique = avmString(child->get(QStringLiteral("__timelineUniquePath")));
-                const auto storedPath = avmString(child->get(QStringLiteral("__timelineTargetPath")));
-                emitRuntimeTree(child,
-                                storedUnique.isEmpty() ? childUniquePath : storedUnique,
-                                storedPath.isEmpty() ? childPath : storedPath,
-                                level + 1);
+                emitRuntimeTree(child, resolvedUnique, resolvedPath, level + 1,
+                                trackRuntimeSubtree);
                 continue;
             }
-            const auto state = child->debugScalarState(256);
+            const auto state = stampRuntimeChildSurface(
+                child, child->debugScalarState(256));
             const auto uniquePrefix = QStringLiteral("avm1.clip.") + childUniquePath + QLatin1Char('.');
             insertInstanceScalars(uniquePrefix, state);
             result.insert(uniquePrefix + QStringLiteral("depth"), depthValue);
@@ -587,11 +626,13 @@ QJsonObject Session::debugScalarState() const {
                 insertInstanceScalars(collapsedPrefix, state);
                 result.insert(collapsedPrefix + QStringLiteral("depth"), depthValue);
             }
-            emitRuntimeTree(child, childUniquePath, childPath, level + 1);
+            emitRuntimeTree(child, childUniquePath, childPath, level + 1,
+                            trackRuntimeSubtree);
         }
     };
     if (avm1Root)
-        emitRuntimeTree(avm1Root, QStringLiteral("_root"), QStringLiteral("_root"), 0);
+        emitRuntimeTree(avm1Root, QStringLiteral("_root"), QStringLiteral("_root"), 0,
+                        false);
     if (movie && movie->swf.fps > 0.)
         result.insert(QStringLiteral("avm1.player.frame_rate"), double(movie->swf.fps));
     result.insert(QStringLiteral("avm1.player.frames_advanced_total"),
