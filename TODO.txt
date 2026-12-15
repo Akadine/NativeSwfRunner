@@ -8,8 +8,11 @@
 
 ## Active Investigation: RabbitKiller `first_div`
 
-On the seed-13 route, pre-click first-div remains 23. Shared player-pass scheduling and player-wide RNG align the first two post-click slices and Level 2 random placements. Runtime clones now execute their entered-frame actions; the new SWF4 pin passes, and `hase_3` matches Ruffle at frame 1 with 38 entries. The 40-frame screenshot still differs by 8.0%; Level 3 sling/chicken state and click-time clip order remain mismatched, so aim results are not yet diagnostic.
+On the seed-13 route, the pre-click opcode trace now matches Ruffle exactly. After Play, the first divergence is at normalized opcode 199: NSR runs `_level2` while Ruffle runs the newly placed `_level3.Eiertreiber`. The 40-frame screenshot still differs by 8.0%; Level 3 sling/chicken state and click-time clip order remain mismatched, so aim results are not yet diagnostic.
 
 ### Next Step
 
-Resolve loaded-level click/frame-entry ordering and Level 3 sling/chicken animation, while checking the remaining nested clone artwork and existing red pins. Then verify the full gameplay route: Play, launch, impact, drag left to reload, and lead a moving rabbit by the measured egg flight frames.
+Investigate fresh child frame-entry ordering at the post-Play divergence against Adobe behavior and Ruffle, preserving the existing seek/re-placement pins. Then resolve Level 3 sling/chicken animation and verify the full gameplay route: Play, launch, impact, drag left to reload, and lead a moving rabbit by the measured egg flight frames.
+
+- Evaluate a retained renderer that keeps AVM/timeline updates running each tick, caches rendered display parts, and redraws only parts invalidated by state changes. Measure the gain and cover transform, mask, blend, filter, and ancestor invalidation.
+- Add compile-time Debug gates for diagnostic tracing and probe instrumentation so optimized builds eliminate their runtime cost.
