@@ -6674,6 +6674,13 @@ int main(int argc, char **argv) {
         check(s.playable && replK && *replK && replC && *replC &&
                   nsr::avmNumber(replCFrame) == 1. && !nsr::avmTruthy(replCPlaying),
               "A fresh placement outside any sequence left its frame-1 entry unrun at the placement refresh");
+        s.open(dir + "/avm1-root-action-before-placement-demo.swf");
+        s.advance(2. / s.movie->swf.fps);
+        const auto rootActionOrderValue = s.avm1GlobalProperty("_root");
+        const auto rootActionOrder = std::get_if<nsr::AvmObjectPtr>(&rootActionOrderValue);
+        check(s.playable && rootActionOrder && *rootActionOrder &&
+                  nsr::avmNumber((*rootActionOrder)->get("x")) == 12.,
+              "A root DoAction authored before PlaceObject ran after the placed clip's first-frame entry");
         for (int tick = 0; tick < 1; ++tick)
             s.advance(1. / s.movie->swf.fps);
         for (int tick = 0; tick < 3; ++tick)
