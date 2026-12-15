@@ -5421,7 +5421,7 @@ fresh_order_level2_root = (
 fresh_order_level3_child = swf_builder.addDefineSprite(
     194, 1, doAction(set_level_x(30)) + tag(1) + swf_builder.addEnd())
 fresh_order_level3_root = (
-    fresh_order_level3_child + tag(1) +
+    fresh_order_level3_child + tag(1) + doAction(set_level_x(20)) +
     swf_builder.addPlaceObject2(1, 194, name='freshChild') + tag(1) + tag(1))
 (out/'fresh-order-level2.swf').write_bytes(
     swf(movie(fresh_order_level2_root, frames=3), version=4))
