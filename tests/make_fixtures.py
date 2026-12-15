@@ -5411,6 +5411,30 @@ order_host_root = (
 (out/'host-loaded-level-entry-order-demo.swf').write_bytes(
     swf(movie(order_host_root, frames=3), version=4))
 
+# A newly placed clip in a later-loaded level runs its first frame while that
+# level processes the placement. The player's global AVM1 clip list then
+# continues to the older level. Ruffle performs the child's first frame from
+# MovieClip::place_object before returning to the list walk, so the older level
+# action is the final writer (`../RuffleTrace/core/src/display_object/movie_clip.rs`).
+fresh_order_level2_root = (
+    tag(1) + doAction(set_level_x(10)) + tag(1) + tag(1))
+fresh_order_level3_child = swf_builder.addDefineSprite(
+    194, 1, doAction(set_level_x(30)) + tag(1) + swf_builder.addEnd())
+fresh_order_level3_root = (
+    fresh_order_level3_child + tag(1) +
+    swf_builder.addPlaceObject2(1, 194, name='freshChild') + tag(1) + tag(1))
+(out/'fresh-order-level2.swf').write_bytes(
+    swf(movie(fresh_order_level2_root, frames=3), version=4))
+(out/'fresh-order-level3.swf').write_bytes(
+    swf(movie(fresh_order_level3_root, frames=3), version=4))
+fresh_order_host_root = (
+    tag(9, bytes([10, 24, 38])) + tag(32, square(240, 40, 40)) +
+    doAction(avm1_long_action(0x83, b'fresh-order-level2.swf\0_level2\0') +
+             avm1_long_action(0x83, b'fresh-order-level3.swf\0_level3\0')) +
+    tag(1) + tag(1) + tag(1))
+(out/'fresh-level-child-order-demo.swf').write_bytes(
+    swf(movie(fresh_order_host_root, frames=3), version=4))
+
 # A clip already on the host's execution list precedes a level loaded later in
 # the same movie. The player's global AVM1 list prepends newly instantiated
 # clips, so on subsequent player frames the loaded-level root runs before this

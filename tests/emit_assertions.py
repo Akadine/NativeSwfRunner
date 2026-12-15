@@ -706,6 +706,11 @@ EXPECT = {
             ('=', 'avm1.clip._level3.newChild.frameEntries', 1),
         ]),
     ],
+    # A fresh level child runs at placement before the player-list walk resumes
+    # at the older level. The older level's frame action must therefore win.
+    'fresh-level-child-order-demo.swf': [
+        (2, [('=', 'avm1.clip._level3.x', 10)]),
+    ],
     # The host child was instantiated before _level3, so Ruffle's player-wide
     # AVM1 execution list visits the newer loaded level first and the host child
     # last. Both write _level3.x; the host child's value must win on each pass.
