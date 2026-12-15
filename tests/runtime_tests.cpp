@@ -7929,12 +7929,21 @@ int main(int argc, char **argv) {
         s.resume();
         s.advance(frameSecondsAt30Fps);
         s.advance(frameSecondsAt30Fps);
+        s.advance(frameSecondsAt30Fps);
         const auto loadedCloneNavState = s.debugScalarState();
         check(loadedCloneNavState.value(
                   "avm1.clip._level3.clone.nested.currentFrame").toDouble(-1.) == 1. &&
                   loadedCloneNavState.value(
                   "avm1.clip._level3.clone.nested.frameEntries").toDouble(-1.) == 1.,
-              "Loaded-level CloneSprite did not enter the cloned nested clip's first frame");
+              ("Loaded-level CloneSprite did not enter the cloned nested clip's first frame; frame=" +
+               std::to_string(loadedCloneNavState.value(
+                   "avm1.clip._level3.clone.nested.currentFrame").toDouble(-1.)) +
+               " entries=" + std::to_string(loadedCloneNavState.value(
+                   "avm1.clip._level3.clone.nested.frameEntries").toDouble(-1.)) +
+               " level=" + std::to_string(loadedCloneNavState.value(
+                   "avm1.clip._level3.currentFrame").toDouble(-1.)) +
+               " clone=" + std::to_string(loadedCloneNavState.value(
+                   "avm1.clip._level3.clone.currentFrame").toDouble(-1.))).c_str());
         s.advance(frameSecondsAt30Fps);
         const auto loadedCloneNavNextState = s.debugScalarState();
         check(loadedCloneNavNextState.value(

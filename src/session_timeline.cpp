@@ -192,7 +192,8 @@ bool Session::timelineGotoBindEquivalent(const Timeline &timeline, uint64_t from
 void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                    const AvmObjectPtr &onlySubtree, bool advanceChildren,
                                    bool queueFrameScripts, uint64_t foldFromFrame,
-                                   bool publishDynamicClones, bool deferFrameScriptDrain) {
+                                   bool publishDynamicClones, bool deferFrameScriptDrain,
+                                   bool suppressPlacedEntryQueue) {
     if (!movie)
         return;
     // A script-free re-ask of a frame whose bindings already are bound: the playhead stayed put,
@@ -1077,7 +1078,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                             " actionDepth=" + std::to_string(avm1ActionExecutionDepth) +
                             " timelineSource=" + std::to_string(avm1TimelineScriptSource));
                     if (!wasPlaced || playheadStartsNow) {
-                        if (onlySubtree && withinSubtree && child != onlySubtree &&
+                        if (!suppressPlacedEntryQueue && onlySubtree && withinSubtree &&
+                            child != onlySubtree &&
                             avm1ActionExecutionDepth > 0 &&
                             (avm1TimelineScriptSource || removedByTag || removedBeforePlacement ||
                              (!wasPlaced && localTick == placement.birth &&

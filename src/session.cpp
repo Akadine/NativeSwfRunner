@@ -1694,6 +1694,13 @@ void Session::instantiateAvm1DynamicCloneSubtree(const AvmObjectPtr &clone,
     };
     const auto parentKey = avmString(clone->get("__timelineInstanceKey"));
     bind(clone, characterId, parentKey, 0);
+    // Ruffle's CloneSprite post-instantiation runs frame 1 immediately, and an
+    // AVM1 child placed by that frame is itself entered before CloneSprite
+    // returns (movie_clip.rs:1033, 1640-1648). Bind only this fresh clone's
+    // current display list now so its frame-1 children are live in the same
+    // player pass; their actions remain on the existing child-first queue.
+    refreshBoundTimeline(0, false, clone, false, false,
+                         UINT64_MAX, false, true, true);
     std::function<void(const AvmObjectPtr &, uint16_t, const QString &, unsigned)> queueEntries;
     queueEntries = [&](const AvmObjectPtr &parent, uint16_t ownerId,
                        const QString &parentInstanceKey, unsigned depth) {

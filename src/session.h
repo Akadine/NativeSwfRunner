@@ -708,7 +708,8 @@ class Session {
                               bool queueFrameScripts = false,
                               uint64_t foldFromFrame = UINT64_MAX,
                               bool publishDynamicClones = false,
-                              bool deferFrameScriptDrain = false);
+                              bool deferFrameScriptDrain = false,
+                              bool suppressPlacedEntryQueue = false);
     bool runFrameScript(uint64_t frame, bool playerFrameEntry = true,
                         bool executeFrameActions = true);
     bool dispatchAvm1TimelineClipActions(uint32_t mask, int keyCode = -1);
