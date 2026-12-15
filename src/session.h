@@ -838,6 +838,8 @@ class Session {
     /// AVM1 generator state: the avmplus 32-bit `u_value` halved with an XOR mask
     /// once per draw. Zero means "not seeded yet", matching the reference.
     uint32_t avm1RandomState = 0;
+    /// Number of draws from the Player-wide AVM1 generator.
+    uint64_t avm1RandomDrawCount = 0;
     AvmObjectPtr avm1Root;
     AvmObjectPtr avm1ExecutionTarget;
     QHash<QString, AvmObjectPtr> avm1TimelineInstances;

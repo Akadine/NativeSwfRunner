@@ -113,6 +113,7 @@ uint32_t Session::avm1RandomDraw() {
         avm1RandomState = (avm1RandomState >> 1) ^ 0x48000000u;
     else
         avm1RandomState >>= 1;
+    ++avm1RandomDrawCount;
 
     auto seed = uint32_t(avm1RandomState * 71u);
     seed = ((seed << 13) ^ seed) - arithmeticShift(seed, 21);
@@ -135,6 +136,7 @@ void Session::open(const QString &path, bool compileNative) {
     executionStart = std::chrono::steady_clock::now();
     avm1ClockStart = executionStart;
     avm1ElapsedBaseMs = 0;
+    avm1RandomDrawCount = 0;
     // Opt-in shared seed (`NSR_AVM1_RNG_SEED`): the reference player seeds its AVM1
     // generator from the clock, so a dual-engine probe pins both sides to the same
     // start value to compare RNG-driven behaviour without drift.

@@ -670,6 +670,10 @@ QJsonObject Session::debugScalarState() const {
         result.insert(QStringLiteral("avm1.player.frame_rate"), double(movie->swf.fps));
     result.insert(QStringLiteral("avm1.player.frames_advanced_total"),
                   double(simulationFrameSequence));
+    result.insert(QStringLiteral("avm1.player.rng_draw_count"),
+                  double(avm1RandomDrawCount));
+    if (avm1RandomDrawCount > 0)
+        result.insert(QStringLiteral("avm1.player.rng_state"), double(avm1RandomState));
     // The parsed shape style TABLE, the reference worker's one-time scan of the tag stream:
     // the tessellated layers have already folded the stops into vertices, so the table is the
     // only place the authored style matrix, spread, interpolation and stop ratios survive,
