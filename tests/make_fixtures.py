@@ -5207,6 +5207,30 @@ goto_bind_host_root = (tag(9, bytes([15, 39, 57])) +
 (out/'host-level-goto-frame-binding-demo.swf').write_bytes(
     swf(movie(goto_bind_host_root, frames=4), version=4))
 
+def reentry_set_x(value):
+    push_target = avm1_long_action(0x96, b'\0\0')
+    push_index = avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 0))
+    push_value = avm1_long_action(0x96, bytes([7]) + struct.pack('<i', value))
+    return push_target + push_index + push_value + bytes([0x23])
+
+# Frame 2 resets `_x` and jumps back to frame 1. Ruffle's frame-entry trace
+# reveals whether the destination frame-1 action executes in the same player
+# pass; NSR must bind the same observable property.
+reentry_level_frame2 = (reentry_set_x(0) + avm1_long_action(0x81, u16(0)) +
+                        swf_builder.addPlay())
+reentry_level_root = (tag(9, bytes([13, 27, 41])) +
+                      doAction(reentry_set_x(77)) + tag(1) +
+                      doAction(reentry_level_frame2) + tag(1))
+reentry_host_load = avm1_long_action(
+    0x83, b'level-goto-action-reentry.swf\x00_level3\x00')
+reentry_host_root = (tag(9, bytes([15, 39, 57])) +
+                     doAction(reentry_host_load) + tag(1) +
+                     tag(1) + tag(1) + tag(1) + tag(1) + tag(1))
+(out/'level-goto-action-reentry.swf').write_bytes(
+    swf(movie(reentry_level_root, frames=2), version=4))
+(out/'host-level-goto-action-reentry-demo.swf').write_bytes(
+    swf(movie(reentry_host_root, frames=6), version=4))
+
 nav_host_actions = (avm1_long_action(0x83, b'level-nav-continues.swf\x00_level3\x00') +
                     avm1_long_action(0x8b, b'_level3\x00') + avm1_long_action(0x81, u16(0)) +
                     swf_builder.addPlay() +

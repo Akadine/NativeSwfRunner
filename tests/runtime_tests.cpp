@@ -3306,6 +3306,21 @@ int main(int argc, char **argv) {
         }
         const auto levelTestSpeed = s.speed;
         s.speed = 1.;
+        s.open(dir + "/host-level-goto-action-reentry-demo.swf");
+        s.resume();
+        s.advance(frameSecondsAt30Fps);
+        s.advance(frameSecondsAt30Fps);
+        s.advance(frameSecondsAt30Fps);
+        const auto levelGotoReentryState = s.debugScalarState();
+        check(levelGotoReentryState.value("avm1.clip._level3.currentFrame").toDouble(-1.) == 1. &&
+                  levelGotoReentryState.value("avm1.clip._level3.frameEntries").toDouble(-1.) == 2. &&
+                  levelGotoReentryState.value("avm1.clip._level3.x").toDouble(-1.) == 77.,
+              ("A loaded-level GotoFrame did not enter the destination frame action: frame=" +
+               std::to_string(levelGotoReentryState.value("avm1.clip._level3.currentFrame").toDouble(-1.)) +
+               " entries=" +
+               std::to_string(levelGotoReentryState.value("avm1.clip._level3.frameEntries").toDouble(-1.)) +
+               " x=" + std::to_string(levelGotoReentryState.value("avm1.clip._level3.x").toDouble(-1.))).c_str());
+        s.speed = levelTestSpeed;
         s.open(dir + "/level-stack-root-demo.swf");
         const auto levelStackImage = s.renderFrame({650, 550});
         check(levelStackImage.pixelColor(110, 110) == QColor(240, 40, 40),

@@ -10,8 +10,8 @@
 
 Seed-pinned dual probe: `debug-tmp/rkshotdiag-place.probe`, game `SWF GAMES/RabbitKiller/rabbitkiller.swf`, seed 13.
 
-The seed-13 duel still reaches `first_div=40` before Start: NSR enters level 3's `GotoFrame` while Ruffle enters `WaitForFrame`. After loaded-level playhead refresh was corrected, level-2 entries align (91) and NSR binds 13 children versus Ruffle's 15; the remaining display difference is still visible. The focused loaded-level binding fixture passes on both workers, and the full sweep retains its three known NSR mismatches. Level loads are awaited at the outer `Session::advance()` boundary; `GetTime` reads elapsed monotonic Player time.
+The seed-13 duel still reaches `first_div=40` before Start: NSR enters level 3's `GotoFrame` while Ruffle enters `WaitForFrame`. Level-2 entries align (91), but NSR binds 13 children versus Ruffle's 15. A focused loaded-level `GotoFrame` fixture confirms Ruffle reruns the destination frame action (`x=77`) while NSR leaves `x=0`; its reference pin passes and the NSR failure is captured in both fixture and runtime tests. The focused loaded-level binding fixture passes on both workers, and the full sweep retains its three known NSR mismatches. Level loads are awaited at the outer `Session::advance()` boundary; `GetTime` reads elapsed monotonic Player time.
 
 ### Next Step
 
-Trace why the loaded-level frame-1 `WaitForFrame` is skipped after its frame-2 `GotoFrame 0` against Ruffle's `run_goto` and execution-list order. Review the three remaining fixture mismatches before changing pins, then continue the Adobe/Ruffle audit of dispatched AVM1 opcodes.
+Trace loaded-level destination action re-entry against Adobe AVM1 behavior and Ruffle's `run_goto`/execution-list order; use the isolated fixture to guide the engine fix, then re-run the seed-13 duel. Review the three remaining fixture mismatches before changing pins, then continue the Adobe/Ruffle audit of dispatched AVM1 opcodes.

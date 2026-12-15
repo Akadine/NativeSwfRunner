@@ -578,6 +578,17 @@ EXPECT = {
             ('=', 'avm1.clip._level3.width', 40),
         ]),
     ],
+    'host-level-goto-action-reentry-demo.swf': [
+        (1, [
+            ('=', 'avm1.clip._level3.currentFrame', 1),
+            ('=', 'avm1.clip._level3.x', 77),
+        ]),
+        (1, [
+            ('=', 'avm1.clip._level3.currentFrame', 1),
+            ('=', 'avm1.clip._level3.frameEntries', 2),
+            ('=', 'avm1.clip._level3.x', 77),
+        ]),
+    ],
     'stop-parks-placed-clip-demo.swf': [
         (4, [
             ('=', 'avm1.clip._root.currentFrame', 3),
