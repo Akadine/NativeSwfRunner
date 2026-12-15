@@ -268,7 +268,7 @@ class Session {
                               std::vector<AvmValue> *sharedRegisters = nullptr,
                               std::vector<AvmValue> *sharedConstantPool = nullptr,
                               unsigned callDepth = 0);
-    void drainDeferredFrameScripts();
+    void drainDeferredFrameScripts(bool includePostPlayerEntries = false);
     uint16_t avm1PendingWaitSkips = 0;
     uint64_t lastQuietRefreshFrame = UINT64_MAX;
     bool quietRefreshAdvancedChildren = false;
@@ -753,6 +753,8 @@ class Session {
         /// its own parent sprite and must not be compared with a seek on an ancestor.
         AvmObjectPtr placementOwner;
         bool hasPlacementBirth = false;
+        /// Loaded-level goto entries follow the player's full clip execution pass.
+        bool afterPlayerPass = false;
     };
     static void reorderAvm1GotoBindEntries(
         QVector<DeferredFrameScript> &queue, uint64_t destinationEntryOrder,

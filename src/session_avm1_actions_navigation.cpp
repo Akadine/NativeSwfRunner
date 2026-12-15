@@ -92,6 +92,12 @@ bool Session::enterAvm1LoadedLevelDestination(
         deferred.order = ++avm1DeferredFrameScriptOrder;
         deferred.rootFrame = destination;
         deferred.levelId = levelId;
+        deferred.afterPlayerPass = true;
+        if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+            Logger::global().scoped("avm1.queue").debug(
+                "push source=level-target level=" + std::to_string(levelId) +
+                " frame=" + std::to_string(destination + 1) +
+                " sequence=" + std::to_string(simulationFrameSequence));
         avm1DeferredFrameScripts.push_back(deferred);
     }
     loaded.refreshBoundTimeline(loaded.tick);
@@ -522,6 +528,13 @@ bool Session::navigateAvm1Root(
                 deferred.order = ++avm1ParentSession->avm1DeferredFrameScriptOrder;
                 deferred.rootFrame = tick;
                 deferred.levelId = level.key();
+                deferred.afterPlayerPass = true;
+                if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+                    Logger::global().scoped("avm1.queue").debug(
+                        "push source=level-root level=" + std::to_string(level.key()) +
+                        " frame=" + std::to_string(tick + 1) +
+                        " sequence=" + std::to_string(
+                            avm1ParentSession->simulationFrameSequence));
                 entries.push_back(deferred);
                 rootEntryQueued = true;
                 break;

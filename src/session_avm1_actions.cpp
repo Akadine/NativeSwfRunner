@@ -37,7 +37,7 @@
 
 namespace nsr {
 
-void Session::drainDeferredFrameScripts() {
+void Session::drainDeferredFrameScripts(bool includePostPlayerEntries) {
     if (avm1DrainingDeferredFrameScripts)
         return;
     avm1DrainingDeferredFrameScripts = true;
@@ -50,7 +50,15 @@ void Session::drainDeferredFrameScripts() {
     // not queued frame scripts). Real titles can queue well over a thousand leaf
     // child entries from one display-list rebuild, so do not truncate the FIFO.
     while (!avm1DeferredFrameScripts.isEmpty()) {
-        const auto entry = avm1DeferredFrameScripts.takeFirst();
+        const auto nextEntry = std::find_if(
+            avm1DeferredFrameScripts.begin(), avm1DeferredFrameScripts.end(),
+            [includePostPlayerEntries](const DeferredFrameScript &entry) {
+                return includePostPlayerEntries || !entry.afterPlayerPass;
+            });
+        if (nextEntry == avm1DeferredFrameScripts.end())
+            break;
+        const auto entry = *nextEntry;
+        avm1DeferredFrameScripts.erase(nextEntry);
         if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE") && entry.kind == DeferredFrameScript::Kind::Clip)
             Logger::global().scoped("avm1.queue").debug(
                 "drain order=" + std::to_string(entry.order) +

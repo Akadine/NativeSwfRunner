@@ -18,12 +18,12 @@ intact (`avm1.clip._level2.width` 0). Pinned by the sweep and by a new `runtime_
 fixture. Validation: `fixture_tests: 51 fixtures x 2 engines, 0 failures`, `runtime-tests` 2146 assertions,
 `ctest -E audio` 3/3 (`audio-backend` denied in this container, rerun on the host).
 
-Open half: the block runs while LOADING the level, so the seed-pinned rabbitkiller duel's first opcode
-difference is still trace index 15 (`duel-opGate.probe.txt`: `nsr offset=0 opcode=0x07 target=_root` against
-`ruf offset=0 opcode=0x8a target=_level3`, `0x8a` = ActionWaitForFrame). The reference joins the loaded level
-to the mid-frame clip execution list (`../RuffleTrace/core/src/avm1/runtime.rs:510`, `post_instantiation`) so
-the level's frame-1 `DoAction` runs AFTER the host's records for that same host frame; until NSR matches that
-order the playfield shot stays at 205,328 px of 428,000 (48%) on the pinned g1 leg.
+Open half: loaded-level destination root actions now remain queued until the host player's clip-entry pass is
+drained. The isolated `host-level-goto-action-reentry-demo.swf` passes on both engines with `_level3.x=77`.
+On the seed-13 RabbitKiller route, the first opcode divergence moved from index 40 to 1,084; the next mismatch
+is inside `_root.schild.instance2`, and NSR still binds 13 `_level2` children against Ruffle's 15. The action
+queue follows Ruffle's `MovieClip::run_goto` destination `DoAction` enqueue and the player's `ActionQueue` FIFO;
+this does not yet establish the remaining placement or child-frame behavior.
 
 ## 2026-12-05: morph decoding and rendering status
 
