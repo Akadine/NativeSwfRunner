@@ -1811,28 +1811,33 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         }
     };
     auto rootTick = frame;
+    const auto explicitlyNavigated = avmTruthy(rootObject->get("__timelineExplicitFrame"));
+    const auto lastTick = uint64_t(std::max(
+        0., avmNumber(rootObject->get("__timelineLastSessionTick"))));
+    const bool hasLastTick = rootObject->contains("__timelineLastSessionTick");
+    const bool playing = avmTruthy(rootObject->get("playing"));
+    // A loaded clip's goto sets the destination immediately. Once a later player frame
+    // arrives, resume its ordinary playhead clock so its display-list refresh and frame
+    // action entry advance together.
+    if (levelSession && explicitlyNavigated && hasLastTick && playing && frame > lastTick) {
+        rootObject->set("__timelineExplicitFrame", false);
+        rootObject->set("__timelineLastSessionTick", double(frame));
+    }
     if (avmTruthy(rootObject->get("__timelineExplicitFrame"))) {
         const auto total = std::max<size_t>(1, movie->timeline.frames.size());
         auto current = std::clamp(avmNumber(rootObject->get("currentFrame")), 1., double(total));
-        const auto lastTick = uint64_t(std::max(
-            0., avmNumber(rootObject->get("__timelineLastSessionTick"))));
-        const bool hasLastTick = rootObject->contains("__timelineLastSessionTick");
         if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE") && frame != lastTick)
             Logger::global().scoped("session.timeline").debug(
                 "root refresh sessionFrame=" + std::to_string(frame) +
                 " current=" + std::to_string(current) +
                 " lastSessionFrame=" + std::to_string(lastTick) +
                 " playing=" + (avmTruthy(rootObject->get("playing")) ? "1" : "0"));
-        // The drift applies to the STAGE: its own `gotoAndPlay` parks the session tick at the
-        // destination every frame while the reference's Player still runs one enter_frame per host
-        // frame, so the stage oscillates (cf14). A LOADED LEVEL is different: the host's `SetTarget
-        // _levelN` + `GotoFrame` + `Play` block re-arms the level every host frame and the reference's
-        // clip execution list re-enters that destination frame each time (rabbitkiller re-runs the
-        // level's frame-1 preloader `0x8a WaitForFrame`/`0x96 Push _level0/:levelN`/`0x1d Less` on
-        // every host frame, `debug-tmp/duel-rk-wrap1.txt` index 48 onward, where NSR repeated only
-        // the frame-2 `0x81 0x06` self loop and pinned `_level2.currentFrame` at 1 against 5), so the
-        // explicit destination wins over the drift for a level session.
-        if (!levelSession && hasLastTick && avmTruthy(rootObject->get("playing")) && frame > lastTick)
+        // A goto sets the clip's playhead immediately. On each later player frame, a playing clip
+        // advances from that destination; its display-list refresh and frame-action entry must use
+        // the same resulting frame. Loaded levels are MovieClips too, so holding their display
+        // refresh at the explicit destination while `tick` advances runs actions against a stale
+        // display list.
+        if (hasLastTick && playing && frame > lastTick)
             current = double((uint64_t(current - 1.) + frame - lastTick) % total + 1);
         rootObject->set("currentFrame", current);
         // Startup frame scripts can navigate before the initial frame-zero

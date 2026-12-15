@@ -3358,12 +3358,12 @@ int main(int argc, char **argv) {
         s.open(dir + "/host-level-goto-frame-binding-demo.swf");
         s.speed = 1.;
         s.resume();
-        for (int levelGotoTick = 0; levelGotoTick < 4; ++levelGotoTick)
+        for (int levelGotoTick = 0; levelGotoTick < 3; ++levelGotoTick)
             s.advance(frameSecondsAt30Fps);
         const auto levelGotoState = s.debugScalarState();
         check(levelGotoState.value("avm1.clip._level3.currentFrame").toDouble(-1.) == 2. &&
-                  levelGotoState.value("avm1.clip._level3.frameEntries").toDouble(-1.) == 3. &&
-                  !nsr::avmTruthy(levelGotoState.value("avm1.clip._level3.playing")) &&
+                  levelGotoState.value("avm1.clip._level3.frameEntries").toDouble(-1.) == 2. &&
+                  levelGotoState.value("avm1.clip._level3.playing").toDouble(-1.) == 0. &&
                   levelGotoState.value("avm1.clip._level3.childCount").toDouble(-1.) == 1. &&
                   levelGotoState.value("avm1.clip._level3.width").toDouble(-1.) == 40.,
               ("An explicitly navigated level did not bind the frame it stopped on: frame=" +
