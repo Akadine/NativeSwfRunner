@@ -685,10 +685,17 @@ void Session::advance(double seconds) {
                 pauseReason = PauseReason::Unsupported;
                 break;
             }
-            refreshBoundTimeline(avm1Clock);
-            appendDeferredLoadedLevelFrameScripts();
-            drainDeferredFrameScripts(
-                !avm1DeferLoadedLevelFrameScriptsToHostPass, true);
+            if (avm1ParentSession && avm1DeferLoadedLevelFrameScriptsToHostPass) {
+                refreshBoundTimeline(avm1Clock);
+                appendDeferredLoadedLevelFrameScripts();
+                drainDeferredFrameScripts(false, true);
+            } else {
+                appendDeferredLoadedLevelFrameScripts();
+                refreshBoundTimeline(avm1Clock, true, {}, true, false, UINT64_MAX,
+                                     false, true);
+                drainDeferredFrameScripts(true, false, UINT64_MAX, false, true);
+                drainDeferredFrameScripts(false, true);
+            }
             // A stopped root freezes only its own playhead: the reference's
             // clip_exec_list runs every placed clip's run_frame_avm1 regardless
             // of the stage's stop flag, so placed clips keep advancing (and
@@ -742,13 +749,19 @@ void Session::advance(double seconds) {
         // root when they were instantiated later. Process the regular child
         // pass before the root action block so a child frame action cannot be
         // delayed behind a root Stop or navigation action.
-        refreshBoundTimeline(tick);
-        // Loaded levels share this player's clip execution pass. Existing level
-        // children enter before their root, while current-frame placements are
-        // interleaved with the root action by SWF tag order. Navigation
-        // destinations remain queued for the post-root drain below.
-        appendDeferredLoadedLevelFrameScripts();
-        drainDeferredFrameScripts(true, false, UINT64_MAX, true);
+        // Defer the existing host children until the loaded-level entries from
+        // this same Player pass are available. The reference's clip_exec_list
+        // is player-wide and prepends newer clips, so execution order follows
+        // global instantiation sequence even when clips belong to loaded levels.
+        if (avm1ParentSession && avm1DeferLoadedLevelFrameScriptsToHostPass) {
+            refreshBoundTimeline(tick);
+            appendDeferredLoadedLevelFrameScripts();
+            drainDeferredFrameScripts(true, false, UINT64_MAX, true);
+        } else {
+            appendDeferredLoadedLevelFrameScripts();
+            refreshBoundTimeline(tick, true, {}, true, false, UINT64_MAX, false, true);
+            drainDeferredFrameScripts(true, false, UINT64_MAX, false, true);
+        }
         // Root actions can load or navigate clips after that execution-list
         // pass. Those display-list changes are bound below without running a
         // second set of frame actions in this player frame.

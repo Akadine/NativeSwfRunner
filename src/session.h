@@ -272,7 +272,9 @@ class Session {
     void drainDeferredFrameScripts(bool includePostPlayerEntries = false,
                                    bool includeAfterChildPassEntries = false,
                                    uint64_t beforeRootTagOrder = UINT64_MAX,
-                                   bool loadedLevelEntriesOnly = false);
+                                   bool loadedLevelEntriesOnly = false,
+                                   bool playerExecutionPass = false);
+    uint64_t nextAvm1ClipExecutionSequence();
     uint16_t avm1PendingWaitSkips = 0;
     uint64_t lastQuietRefreshFrame = UINT64_MAX;
     bool quietRefreshAdvancedChildren = false;
@@ -654,6 +656,8 @@ class Session {
         // first_div=48. A FIRST load leaves this false, which is what lets host-regeturl-level-playing-demo answer
         // _level3.width/_level3.height 40 at its first host tick (debug-tmp/sweep-levelids4.txt).
         bool replacementFresh = false;
+        /// Player-wide execution-list position assigned when GetURL creates this level clip.
+        uint64_t executionSequence = 0;
     };
     struct TimelineParentCache {
         std::weak_ptr<AvmObject> parent;
@@ -743,6 +747,10 @@ class Session {
         };
         Kind kind = Kind::Root;
         uint64_t order = 0;
+        /** Player-wide AVM1 clip-list position; newer entries run first. */
+        uint64_t executionSequence = 0;
+        /** Entry emitted by an ordinary AVM1 player-frame pass. */
+        bool playerExecutionPass = false;
         uint64_t rootFrame = 0;
         int levelId = 0;
         Session *targetSession = nullptr;
@@ -810,6 +818,8 @@ class Session {
     QVector<uint64_t> avm1PendingLabelGotoFrames;
     /** Monotonic AVM1 clip-instantiation order; the reference prepends new clips to its execution list. */
     uint64_t avm1ClipExecutionSequence = 0;
+    /// Preserved execution-list position of the placeholder replaced by a loaded level movie.
+    uint64_t avm1PendingLevelExecutionSequence = 0;
     uint64_t avm1Clock = 0;
     uint64_t avm1ElapsedBaseMs = 0;
     /// AVM1 GetTime clock, restored as elapsed time plus time since restore.

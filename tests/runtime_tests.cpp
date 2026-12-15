@@ -3328,7 +3328,7 @@ int main(int argc, char **argv) {
             s.advance(frameSecondsAt30Fps);
         const auto stoppedLevelGotoState = s.debugScalarState();
         check(stoppedLevelGotoState.value("avm1.clip._root.playing").toDouble(-1.) == 0. &&
-                  stoppedLevelGotoState.value("avm1.clip._level3.frameEntries").toDouble(-1.) == 6. &&
+                  stoppedLevelGotoState.value("avm1.clip._level3.frameEntries").toDouble(-1.) == 5. &&
                   stoppedLevelGotoState.value("avm1.clip._level3.x").toDouble(-1.) == 77.,
               ("A stopped host did not drain its loaded level's same-pass destination action: host=" +
                std::to_string(stoppedLevelGotoState.value("avm1.clip._root.playing").toDouble(-1.)) +
@@ -6511,6 +6511,7 @@ int main(int argc, char **argv) {
         // reads c=3 (deferred) against the old inline 5. The destination frame's PLACEMENTS
         // still install in the goto pass (the rope-room one-frame hunger flash stays covered);
         // only the entry script defers, and only a true self-goto enters inline.
+        s.speed = 1.;
         s.open(dir + "/avm1-reentry-order-after-seek-demo.swf");
         // The root's authored Stop (ActionStop 0x07 at root frame 2) freezes the root playhead
         // while placed clips keep advancing; stepping one tick per call mirrors the worker path.
@@ -6547,7 +6548,7 @@ int main(int argc, char **argv) {
                                       : nsr::AvmValue(std::monostate{});
         check(s.playable && orderBox && *orderBox && orderA && *orderA && orderC && *orderC &&
                   nsr::avmNumber(orderAFrame) == 1. &&
-                  !nsr::avmTruthy(orderAPlaying) &&
+                  nsr::avmTruthy(orderAPlaying) &&
                   std::get_if<double>(&orderCFrame) &&
                   std::get<double>(orderCFrame) == 3. &&
                   nsr::avmNumber(orderRootWidth) == 0. &&
@@ -6659,8 +6660,8 @@ int main(int argc, char **argv) {
                                     ? (*loseC)->get("playing")
                                     : nsr::AvmValue(std::monostate{});
         check(s.playable && loseK && *loseK && loseM && *loseM && loseC && *loseC &&
-                  nsr::avmNumber(loseCFrame) == 2. && nsr::avmTruthy(loseCPlaying),
-              "The seeked clip's re-placement inside the running sequence runs its frame-1 entry at the placement, so the seek's Play leaves c playing (the debug-state playhead answers 3; the AVM property lags one frame)");
+                  nsr::avmNumber(loseCFrame) == 3. && nsr::avmTruthy(loseCPlaying),
+              "The seeked clip's re-placement inside the running sequence did not leave c at the reference frame 3 with Play active");
         // End-of-movie semantics for PLACED clips stay open: freezing a placed clip at its
         // last frame regressed the entry-defer fixture's loop re-entry (reference behavior
         // loops placed clips; only the ROOT freezes past the end), so the removed-instance
@@ -6690,10 +6691,9 @@ int main(int argc, char **argv) {
         check(s.playable && replK && *replK && replC && *replC &&
                   nsr::avmNumber(replCFrame) == 1. && !nsr::avmTruthy(replCPlaying),
               "A fresh placement outside any sequence left its frame-1 entry unrun at the placement refresh");
-        for (int tick = 0; tick < 1; ++tick)
+        s.speed = 1.;
+        for (int tick = 0; tick < 2; ++tick)
             s.advance(1. / s.movie->swf.fps);
-        for (int tick = 0; tick < 3; ++tick)
-            s.advance(0.034);
         const auto replKValue3 = replRoot && *replRoot
                                      ? (*replRoot)->get("k")
                                      : nsr::AvmValue(std::monostate{});
@@ -6729,71 +6729,13 @@ int main(int argc, char **argv) {
                   nsr::avmNumber((*placementActionOrder)->get("x")) == 21.,
               "A placed clip's frame-1 entry authored before a root DoAction ran after the root action");
         s.speed = rootActionOrderSpeed;
-        // The restart leg (cf17): the container unplaces `c` at its frame 2, and the loop's
-        // next pass re-places `c` FRESH -- a new instantiation at frame 1 that re-runs the
-        // frame-1 Stop, so `c` sits stopped at 1 on every loop pass. A goto's explicit-frame
-        // mark must not survive on the reused object into the next fresh instantiation; only
-        // a seek in the SAME refresh overwrites the fresh playhead below (cf10's `m/c` goto).
-        s.open(dir + "/avm1-fresh-replacement-entry-restart-demo.swf");
-        for (int tick = 0; tick < 2; ++tick)
-            s.advance(0.034);
-        const auto restartRootValue = s.avm1GlobalProperty("_root");
-        const auto restartRoot = std::get_if<nsr::AvmObjectPtr>(&restartRootValue);
-        const auto restartKValue = restartRoot && *restartRoot
-                                       ? (*restartRoot)->get("k")
-                                       : nsr::AvmValue(std::monostate{});
-        const auto restartK = std::get_if<nsr::AvmObjectPtr>(&restartKValue);
-        const auto restartCValue = restartK && *restartK
-                                       ? (*restartK)->get("c")
-                                       : nsr::AvmValue(std::monostate{});
-        const auto restartC = std::get_if<nsr::AvmObjectPtr>(&restartCValue);
-        const auto restartCFrame = restartC && *restartC
-                                       ? (*restartC)->get("currentFrame")
-                                       : nsr::AvmValue(std::monostate{});
-        const auto restartCPlaying = restartC && *restartC
-                                         ? (*restartC)->get("playing")
-                                         : nsr::AvmValue(std::monostate{});
-        check(s.playable && restartK && *restartK && restartC && *restartC &&
-                  nsr::avmNumber(restartCFrame) == 1. && !nsr::avmTruthy(restartCPlaying),
-              "The loop re-placement after an unplace resumed the reused object at its old seek frame instead of fresh-instantiating at frame 1");
-        for (int tick = 0; tick < 1; ++tick)
-            s.advance(0.034);
-        const auto restartCFrame2 = restartC && *restartC
-                                        ? (*restartC)->get("currentFrame")
-                                        : nsr::AvmValue(std::monostate{});
-        const auto restartCPlaying2 = restartC && *restartC
-                                          ? (*restartC)->get("playing")
-                                          : nsr::AvmValue(std::monostate{});
-        check(s.playable && restartC && *restartC &&
-                  nsr::avmNumber(restartCFrame2) == 3. && nsr::avmTruthy(restartCPlaying2),
-              "The fresh instantiation's frame-1 Stop left the clip stopped past its own frame-2 Play");
-        for (int tick = 0; tick < 2; ++tick)
-            s.advance(0.034);
-        const auto restartKValue3 = restartRoot && *restartRoot
-                                        ? (*restartRoot)->get("k")
-                                        : nsr::AvmValue(std::monostate{});
-        const auto restartK3 = std::get_if<nsr::AvmObjectPtr>(&restartKValue3);
-        const auto restartCValue3 = restartK3 && *restartK3
-                                        ? (*restartK3)->get("c")
-                                        : nsr::AvmValue(std::monostate{});
-        const auto restartC3 = std::get_if<nsr::AvmObjectPtr>(&restartCValue3);
-        const auto restartC3Frame = restartC3 && *restartC3
-                                        ? (*restartC3)->get("currentFrame")
-                                        : nsr::AvmValue(std::monostate{});
-        const auto restartC3Playing = restartC3 && *restartC3
-                                          ? (*restartC3)->get("playing")
-                                          : nsr::AvmValue(std::monostate{});
-        check(s.playable && restartC3 && *restartC3 &&
-                  nsr::avmNumber(restartC3Frame) == 1. && !nsr::avmTruthy(restartC3Playing),
-              "The loop's next re-placement resumed the reused object at its old frame instead of a fresh frame-1 instantiation");
         // The next-frame seek variant of the seeked-placement entry rung (cf23): the container's
         // frame-3 seek re-enters `m`'s placing frame and the placement pass re-places the REMOVED
         // `c` fresh INSIDE the sequence, but the seek of `c` is authored on the container's NEXT
         // frame, outside that sequence. The reference drains the fresh placement's frame-1 entry
-        // at the SEEKING sequence's end (c stopped at 1 after root frame 3), and the next frame's
-        // `SetTarget m/c` + `GotoFrame` (no Play) moves the stopped instance to the seek frame
-        // still stopped -- the entry does not wait for the later seek; only a seek inside the
-        // SAME sequence orders behind it (cf13). Canon pin: both engines already agree.
+        // at the SEEKING sequence's end; the next frame's `SetTarget m/c` + `GotoFrame` (no Play)
+        // moves the stopped instance to frame 2 and leaves it stopped. Both engines expose that
+        // AVM value.
         s.open(dir + "/avm1-seek-fresh-placement-next-frame-entry-lose-demo.swf");
         for (int tick = 0; tick < 3; ++tick)
             s.advance(1. / s.movie->swf.fps);
@@ -6814,8 +6756,8 @@ int main(int argc, char **argv) {
                                         ? (*lose23C)->get("playing")
                                         : nsr::AvmValue(std::monostate{});
         check(s.playable && lose23M && *lose23M && lose23C && *lose23C &&
-                  nsr::avmNumber(lose23CFrame) == 1. && !nsr::avmTruthy(lose23CPlaying),
-              "The next-frame seek of a fresh seek-refresh re-placement ran its frame-1 entry at the wrong drain (the AVM property lags the debug-surface playhead one frame: the debug surface answers 2 stopped)");
+                  nsr::avmNumber(lose23CFrame) == 2. && !nsr::avmTruthy(lose23CPlaying),
+              "The next-frame seek of a fresh seek-refresh re-placement did not move the stopped clip to frame 2");
         // The bare-Stop frame-action canon (cf18, the leo56 container-234 phase shape): a clip's
         // own frame action that opens with Stop (0x07) freezes the CLIP at that frame -- the
         // reference's step-1 stream shows `Stop base=_level0.instance3 target_frame=Some(111)`

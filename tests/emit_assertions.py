@@ -174,6 +174,30 @@ EXPECT = {
         (5, [('=', 'avm1.clip._root.k.m.c.currentFrame', 3),
              ('bool', 'avm1.clip._root.k.m.c.playing', False)]),
     ],
+    # A seek re-places a grandchild removed on the preceding frame. The reference
+    # runs its fresh frame-1 Stop at the end of the seeking sequence, after the
+    # container has navigated it to frame 2.
+    'avm1-seek-replacement-after-remove-entry-demo.swf': [
+        (2, [('=', 'avm1.clip._root.k.c.currentFrame', 2),
+             ('bool', 'avm1.clip._root.k.c.playing', False)]),
+    ],
+    # A child placed on the clip's second frame runs its frame-1 Stop there;
+    # the next frame's GotoFrame2-style action seeks it to frame 3 and plays it.
+    # When the containing timeline loops, the removed child is instantiated again
+    # and its frame-1 Stop runs before the same seek/play sequence.
+    'avm1-fresh-replacement-entry-restart-demo.swf': [
+        (1, [('=', 'avm1.clip._root.currentFrame', 2),
+             ('=', 'avm1.clip._root.k.c.currentFrame', 1),
+             ('bool', 'avm1.clip._root.k.c.playing', False)]),
+        (1, [('=', 'avm1.clip._root.currentFrame', 3),
+             ('=', 'avm1.clip._root.k.c.currentFrame', 3),
+             ('bool', 'avm1.clip._root.k.c.playing', True)]),
+        (1, [('=', 'avm1.clip._root.currentFrame', 1),
+             ('no', 'avm1.clip._root.k.c.currentFrame', None)]),
+        (1, [('=', 'avm1.clip._root.currentFrame', 2),
+             ('=', 'avm1.clip._root.k.c.currentFrame', 1),
+             ('bool', 'avm1.clip._root.k.c.playing', False)]),
+    ],
     'avm1-seek-fresh-placement-entry-lose-demo.swf': [
         (5, [('=', 'avm1.clip._root.k.m.c.currentFrame', 3),
              ('bool', 'avm1.clip._root.k.m.c.playing', True)]),

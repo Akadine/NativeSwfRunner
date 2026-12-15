@@ -782,6 +782,11 @@ void Session::openPreparedMovie(
     const auto rootTimelinePath = avm1ParentSession ? avm1TargetPath
                                                     : QStringLiteral("_root");
     avm1Root->set(QStringLiteral("__timelineTargetPath"), rootTimelinePath);
+    const auto rootExecutionSequence = avm1PendingLevelExecutionSequence != 0
+        ? avm1PendingLevelExecutionSequence
+        : nextAvm1ClipExecutionSequence();
+    avm1Root->set(QStringLiteral("__avm1ClipExecutionSequence"),
+                  double(rootExecutionSequence));
     avm1Root->set("currentFrame", 1.);
     avm1Root->set("playing", true);
     avm1Root->set("__timelineLastSessionTick", 0.);
@@ -1396,12 +1401,15 @@ bool Session::loadAvm1Level(int level, const QString &url) {
     levelObject->set("bytesLoaded", double(resolved.data.size()));
     levelObject->set("bytesTotal", double(resolved.data.size()));
     levelObject->set("playing", false);
+    const auto executionSequence = nextAvm1ClipExecutionSequence();
+    levelObject->set("__avm1ClipExecutionSequence", double(executionSequence));
 
     Avm1LoadedLevel levelState;
     levelState.pending = pending;
     levelState.levelObject = levelObject;
     levelState.lastHostSequence = simulationFrameSequence;
     levelState.replacementFresh = replacement;
+    levelState.executionSequence = executionSequence;
     avm1Globals.insert(levelName, levelObject);
     if (avm1Root)
         avm1Root->set(levelName, levelObject);
@@ -1468,6 +1476,7 @@ void Session::completeAvm1LevelLoads() {
         loaded->avm1ClockStart = pending->clockStart;
         loaded->avm1ElapsedBaseMs = pending->elapsedBaseMs;
         loaded->avm1TraceOpcodesRuntime = pending->traceOpcodes;
+        loaded->avm1PendingLevelExecutionSequence = it->executionSequence;
         loaded->openPreparedMovie(pending->sourcePath, false,
                                   std::move(preparedMovie));
         loaded->speed = speed;
@@ -1695,6 +1704,13 @@ AvmObjectPtr Session::resolveAvm1TargetObject(const AvmValue &target,
                                 avmTruthy(current->get("__timelineDynamicClone"))))
                ? current
                : AvmObjectPtr{};
+}
+
+uint64_t Session::nextAvm1ClipExecutionSequence() {
+    auto *player = this;
+    while (player->avm1ParentSession)
+        player = player->avm1ParentSession;
+    return ++player->avm1ClipExecutionSequence;
 }
 
 QPair<AvmObjectPtr, QString> Session::resolveAvm1TextFieldBinding(
@@ -1976,6 +1992,9 @@ bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry,
             DeferredFrameScript deferred;
             deferred.kind = DeferredFrameScript::Kind::Level;
             deferred.order = ++avm1ParentSession->avm1DeferredFrameScriptOrder;
+            deferred.executionSequence = uint64_t(std::max(
+                0., avmNumber(avm1Root->get("__avm1ClipExecutionSequence"))));
+            deferred.playerExecutionPass = true;
             const auto frameIndex = frame % movie->timeline.frames.size();
             deferred.rootFrame = frameIndex;
             deferred.levelId = level.key();
@@ -1987,6 +2006,7 @@ bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry,
                 Logger::global().scoped("avm1.queue").debug(
                     "defer loaded root level=" + std::to_string(level.key()) +
                     " frame=" + std::to_string(frame + 1) +
+                " execSequence=" + std::to_string(deferred.executionSequence) +
                     " tagOrder=" + std::to_string(deferred.frameTagOrder));
             avm1DeferredFrameScripts.push_back(deferred);
             return true;

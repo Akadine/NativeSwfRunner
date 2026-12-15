@@ -40,7 +40,8 @@ namespace nsr {
 void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
                                         bool includeAfterChildPassEntries,
                                         uint64_t beforeRootTagOrder,
-                                        bool loadedLevelEntriesOnly) {
+                                        bool loadedLevelEntriesOnly,
+                                        bool playerExecutionPass) {
     if (avm1DrainingDeferredFrameScripts)
         return;
     avm1DrainingDeferredFrameScripts = true;
@@ -53,11 +54,17 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
     // not queued frame scripts). Real titles can queue well over a thousand leaf
     // child entries from one display-list rebuild, so do not truncate the FIFO.
     while (!avm1DeferredFrameScripts.isEmpty()) {
-        auto nextEntry = std::find_if(
-            avm1DeferredFrameScripts.begin(), avm1DeferredFrameScripts.end(),
+        const auto eligibleEntry =
             [this, includePostPlayerEntries, includeAfterChildPassEntries,
-             beforeRootTagOrder, loadedLevelEntriesOnly](
+             beforeRootTagOrder, loadedLevelEntriesOnly, playerExecutionPass](
                 const DeferredFrameScript &entry) {
+                if (playerExecutionPass) {
+                    if (!entry.playerExecutionPass || entry.afterChildPass)
+                        return false;
+                    return entry.kind == DeferredFrameScript::Kind::Level ||
+                           (entry.kind == DeferredFrameScript::Kind::Clip &&
+                            entry.targetSession);
+                }
                 const bool eligible = includePostPlayerEntries
                     ? (!loadedLevelEntriesOnly ||
                        (entry.afterPlayerPass &&
@@ -87,7 +94,23 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
                                      candidate.targetSession != this));
                         });
                 return true;
-            });
+            };
+        auto nextEntry = avm1DeferredFrameScripts.end();
+        if (playerExecutionPass) {
+            for (auto it = avm1DeferredFrameScripts.begin();
+                 it != avm1DeferredFrameScripts.end(); ++it) {
+                if (!eligibleEntry(*it))
+                    continue;
+                if (nextEntry == avm1DeferredFrameScripts.end() ||
+                    it->executionSequence > nextEntry->executionSequence ||
+                    (it->executionSequence == nextEntry->executionSequence &&
+                     it->order < nextEntry->order))
+                    nextEntry = it;
+            }
+        } else {
+            nextEntry = std::find_if(avm1DeferredFrameScripts.begin(),
+                                     avm1DeferredFrameScripts.end(), eligibleEntry);
+        }
         // A loaded root's DoAction is interleaved with children instantiated by
         // that root frame. Existing child entries stay ahead in the queue; when
         // the next child was placed after the root's DoAction tag, run the root
@@ -125,6 +148,9 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
                 " frame=" + std::to_string(entry.frameIndex + 1) +
                 " afterChild=" + std::to_string(entry.afterChildPass) +
                 " afterPlayer=" + std::to_string(entry.afterPlayerPass) +
+                " execSequence=" + std::to_string(entry.executionSequence) +
+                " clipSequence=" + std::to_string(uint64_t(std::max(
+                    0., avmNumber(entry.target->get("__avm1ClipExecutionSequence"))))) +
                 " key=" + avmString(entry.target->get("__timelineInstanceKey")).toStdString());
         if (entry.kind == DeferredFrameScript::Kind::Level) {
             auto loaded = avm1LoadedLevels.find(entry.levelId);
@@ -134,7 +160,8 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
                 Logger::global().scoped("avm1.queue").debug(
                     "drain source=level level=" + std::to_string(entry.levelId) +
                     " afterChild=" + std::to_string(entry.afterChildPass) +
-                    " afterPlayer=" + std::to_string(entry.afterPlayerPass));
+                    " afterPlayer=" + std::to_string(entry.afterPlayerPass) +
+                    " execSequence=" + std::to_string(entry.executionSequence));
             auto &loadedSession = *loaded->session;
             const auto previousDeferLoadedEntries =
                 loadedSession.avm1DeferLoadedLevelFrameScriptsToHostPass;

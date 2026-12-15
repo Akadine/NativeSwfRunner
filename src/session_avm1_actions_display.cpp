@@ -93,7 +93,7 @@ AvmObjectPtr Session::createAvm1DynamicClone(
     clone->set(QStringLiteral("__timelineLastSessionTick"), double(avm1Clock));
     clone->set(QStringLiteral("__timelinePlayheadStarted"), true);
     clone->set(QStringLiteral("__avm1ClipExecutionSequence"),
-               double(++avm1ClipExecutionSequence));
+               double(nextAvm1ClipExecutionSequence()));
     clone->set(QStringLiteral("__avm1ClipFrameEntries"), 1.);
     clone->set(QStringLiteral("__timelineLastFrameSequence"),
                double(simulationFrameSequence));

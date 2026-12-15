@@ -965,9 +965,6 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     logAvm1DisplayPlace(displayTraced, displayRecords, parentOwner, parentPath,
                                         parentFrameIndex, placementDepth, placement,
                                         wasPlaced);
-                    if (!wasPlaced)
-                        child->set("__avm1ClipExecutionSequence",
-                                   double(++avm1ClipExecutionSequence));
                     child->set("__timelinePlaced", true);
                     child->set("__timelinePlacementBirth", double(placement.birth));
                     child->set("__timelinePlacementTagOrder", double(placement.frameTagOrder));
@@ -1060,6 +1057,13 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     const bool playheadStartsNow =
                         !avmTruthy(child->get("__timelinePlayheadStarted")) &&
                         localTick >= placement.birth;
+                    // A timeline cache may create a future child before its PlaceObject
+                    // is reached. It joins the AVM1 execution list only when its playhead
+                    // starts at the authored placement, so take its player-wide position
+                    // at that point rather than when the cache first allocates it.
+                    if (localTick >= placement.birth && (!wasPlaced || playheadStartsNow))
+                        child->set("__avm1ClipExecutionSequence",
+                                   double(nextAvm1ClipExecutionSequence()));
                     if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
                         Logger::global().scoped("avm1.entry").debug(
                             "bind key=" + instanceKey.toStdString() +
@@ -1886,6 +1890,13 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 deferred.targetSession = this;
                 deferred.target = entry.clip;
                 deferred.frameIndex = entry.frameIndex;
+                deferred.executionSequence = entry.sequence;
+                const auto entryOwnerValue = entry.clip->get("parent");
+                const auto entryOwner = std::get_if<AvmObjectPtr>(&entryOwnerValue);
+                const bool freshRootPlacement = entry.childEntry && entryOwner &&
+                                                *entryOwner == rootObject;
+                deferred.playerExecutionPass = collectRegularFrameEntries &&
+                                               !freshRootPlacement;
                 deferred.countPlayerFrameEntry = !avmTruthy(
                     entry.clip->get(QStringLiteral("__timelineDynamicClone")));
                 AvmObjectPtr rootPlacement = entry.clip;
@@ -1923,6 +1934,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         " frame=" + std::to_string(entry.frameIndex + 1) +
                         " birth=" + std::to_string(uint64_t(std::max(
                             0., avmNumber(entry.clip->get("__timelinePlacementBirth"))))) +
+                                " execSequence=" + std::to_string(entry.sequence) +
                         " tagOrder=" + std::to_string(deferred.frameTagOrder) +
                         " afterChild=" + std::to_string(deferred.afterChildPass) +
                         " afterPlayer=" + std::to_string(deferred.afterPlayerPass));
