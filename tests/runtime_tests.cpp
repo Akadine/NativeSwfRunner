@@ -3355,6 +3355,27 @@ int main(int argc, char **argv) {
                std::to_string(levelScriptState.value("avm1.clip._level3.currentFrame").toDouble(-1.)) +
                " x3=" + std::to_string(levelScriptState.value("avm1.clip._level3.x").toDouble(-1.)) +
                " w2=" + std::to_string(levelScriptState.value("avm1.clip._level2.width").toDouble(-1.))).c_str());
+        s.open(dir + "/host-level-goto-frame-binding-demo.swf");
+        s.speed = 1.;
+        s.resume();
+        for (int levelGotoTick = 0; levelGotoTick < 4; ++levelGotoTick)
+            s.advance(frameSecondsAt30Fps);
+        const auto levelGotoState = s.debugScalarState();
+        check(levelGotoState.value("avm1.clip._level3.currentFrame").toDouble(-1.) == 2. &&
+                  levelGotoState.value("avm1.clip._level3.frameEntries").toDouble(-1.) == 3. &&
+                  !nsr::avmTruthy(levelGotoState.value("avm1.clip._level3.playing")) &&
+                  levelGotoState.value("avm1.clip._level3.childCount").toDouble(-1.) == 1. &&
+                  levelGotoState.value("avm1.clip._level3.width").toDouble(-1.) == 40.,
+              ("An explicitly navigated level did not bind the frame it stopped on: frame=" +
+               std::to_string(levelGotoState.value("avm1.clip._level3.currentFrame").toDouble(-1.)) +
+               " entries=" +
+               std::to_string(levelGotoState.value("avm1.clip._level3.frameEntries").toDouble(-1.)) +
+               " playing=" +
+               std::to_string(levelGotoState.value("avm1.clip._level3.playing").toDouble(-1.)) +
+               " children=" +
+               std::to_string(levelGotoState.value("avm1.clip._level3.childCount").toDouble(-1.)) +
+               " width=" +
+               std::to_string(levelGotoState.value("avm1.clip._level3.width").toDouble(-1.))).c_str());
         s.speed = levelTestSpeed;
         s.open(dir + "/avm1-drag-start-end-demo.swf");
         s.resume();

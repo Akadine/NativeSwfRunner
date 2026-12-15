@@ -5182,6 +5182,31 @@ adv_host_root = (tag(9, bytes([15, 39, 57])) + tag(32, square(red=150, shape_id=
     swf(movie(adv_level_root, frames=5), version=4))
 (out/'host-plays-level-children.swf').write_bytes(
     swf(movie(adv_host_root, frames=4), version=4))
+
+# A loaded level's explicit goto must move its display list and frame-action
+# cursor together on later player passes. The host loads the level on frame 1,
+# then seeks it to frame 1 on frame 3. On the next pass, the level advances to
+# frame 2, places `late`, and stops. A level-only explicit-frame hold can run
+# frame 2's Stop while still binding frame 1's empty display list.
+goto_bind_level_root = (tag(9, bytes([13, 27, 41])) +
+                        tag(32, square(red=200, green=40, blue=40, shape_id=110)) +
+                        tag(1) +
+                        swf_builder.addPlaceObject2(1, 110, name="late") +
+                        doAction(swf_builder.addStop()) + tag(1))
+(out/'level-goto-frame-binding.swf').write_bytes(
+    swf(movie(goto_bind_level_root, frames=2), version=4))
+goto_bind_load = avm1_long_action(
+    0x83, b'level-goto-frame-binding.swf\x00_level3\x00')
+goto_bind_nav = (avm1_long_action(0x8b, b'_level3\x00') +
+                 avm1_long_action(0x81, u16(0)) + swf_builder.addPlay() +
+                 avm1_long_action(0x8b, b'\x00'))
+goto_bind_host_root = (tag(9, bytes([15, 39, 57])) +
+                       tag(32, square(red=150, shape_id=111)) +
+                       doAction(goto_bind_load) + tag(1) + tag(1) +
+                       doAction(goto_bind_nav) + tag(1) + tag(1))
+(out/'host-level-goto-frame-binding-demo.swf').write_bytes(
+    swf(movie(goto_bind_host_root, frames=4), version=4))
+
 nav_host_actions = (avm1_long_action(0x83, b'level-nav-continues.swf\x00_level3\x00') +
                     avm1_long_action(0x8b, b'_level3\x00') + avm1_long_action(0x81, u16(0)) +
                     swf_builder.addPlay() +

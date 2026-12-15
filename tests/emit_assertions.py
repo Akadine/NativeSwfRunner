@@ -555,6 +555,29 @@ EXPECT = {
             ('=', 'avm1.clip._level3.childCount', 1),
         ]),
     ],
+    # After an already-instantiated level is explicitly sent back to frame 1,
+    # its next player pass advances to frame 2 as one operation: the frame-2
+    # placement is present when its Stop runs. Values are from the Ruffle side
+    # of debug-tmp/duel-audit/level-goto-binding/duel-baseline2.probe.txt.
+    'host-level-goto-frame-binding-demo.swf': [
+        (1, [
+            ('=', 'avm1.clip._level3.currentFrame', 1),
+            ('=', 'avm1.clip._level3.frameEntries', 1),
+            ('=', 'avm1.clip._level3.childCount', 0),
+        ]),
+        (1, [
+            ('=', 'avm1.clip._level3.currentFrame', 1),
+            ('=', 'avm1.clip._level3.frameEntries', 2),
+            ('=', 'avm1.clip._level3.childCount', 0),
+        ]),
+        (1, [
+            ('=', 'avm1.clip._level3.currentFrame', 2),
+            ('=', 'avm1.clip._level3.frameEntries', 3),
+            ('bool', 'avm1.clip._level3.playing', False),
+            ('=', 'avm1.clip._level3.childCount', 1),
+            ('=', 'avm1.clip._level3.width', 40),
+        ]),
+    ],
     'stop-parks-placed-clip-demo.swf': [
         (4, [
             ('=', 'avm1.clip._root.currentFrame', 3),
