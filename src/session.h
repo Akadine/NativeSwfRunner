@@ -628,9 +628,6 @@ class Session {
         // action script seeks that level. Mirror that gate: composite only after the
         // host timeline navigated into the level at least once.
         bool navigated = false;
-        bool avm1ReloadReentryTaken = false;
-        // One forced re-entry per level: the reference re-runs a stopped level's entry once, not on every
-        // later Stop visit (queueing on each Stop over-fired, `raw_nsr=71` vs 65, debug-tmp/duel-rk-nq3.txt).
         // The clip a level load instantiates joins the clip execution list mid-frame
         // (`core/src/avm1/loader.rs:1791` -> `core/src/display_object/movie_clip.rs:2767 post_instantiation`),
         // and `core/src/avm1/runtime.rs:512` already iterated a snapshot without it, so the
@@ -772,7 +769,6 @@ class Session {
     // one host command after the block: `host-extra-stop-after-nav-demo` answers `avm1.clip._level3.
     // frameEntries` 1 against NSR's 0 (`debug-tmp/lvl-audit`, `debug-tmp/extra-nav-audit4`), while
     // `host-walk-order-level-stop-demo` answers 1 and `host-regeturl-level-demo` answers 1.
-    bool avm1LevelsReenterNext = false;
     bool avm1ForcedFrameEntry = false;
     // A `GetURL` that REPLACES an occupied `_levelN` swaps that clip without giving it another
     // frame entry in the loading pass: the reference schedules the load (activation.rs:1284-1310) and

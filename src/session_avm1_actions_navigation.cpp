@@ -698,8 +698,6 @@ bool Session::executeAvm1StopRuntimeOperation(
         if (owner && owner->avm1Root == selectedTarget) {
             owner->paused = true;
             owner->pauseReason = PauseReason::Game;
-            if (owner == this)
-                avm1LevelsReenterNext = true;
         }
     }
     return true;

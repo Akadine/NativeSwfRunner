@@ -20,10 +20,12 @@ fixture. Validation: `fixture_tests: 51 fixtures x 2 engines, 0 failures`, `runt
 
 Open half: loaded-level destination root actions now remain queued until the host player's clip-entry pass is
 drained. The isolated `host-level-goto-action-reentry-demo.swf` passes on both engines with `_level3.x=77`.
-On the seed-13 RabbitKiller route, the first opcode divergence moved from index 40 to 1,084; the next mismatch
-is inside `_root.schild.instance2`, and NSR still binds 13 `_level2` children against Ruffle's 15. The action
-queue follows Ruffle's `MovieClip::run_goto` destination `DoAction` enqueue and the player's `ActionQueue` FIFO;
-this does not yet establish the remaining placement or child-frame behavior.
+Button2 dispatch now matches exact transition bits, pinned by
+`button2-exact-transition-match-demo.swf`; this removes RabbitKiller's duplicate play-button handler. The
+seed-13 raw `first_div=1085` is only the `_level0`/`_root` spelling alias. After alias normalization and removal
+of the one-shot stopped-level re-entry workaround, the first semantic mismatch is index 1135 (`_root`
+`GetURL` versus `_level3` `WaitForFrame`). Runtime-tests passes 2,201 assertions; the full fixture sweep
+retains the same three known NSR mismatches. NSR still binds 13 `_level2` children against Ruffle's 15.
 
 ## 2026-12-05: morph decoding and rendering status
 

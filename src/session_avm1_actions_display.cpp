@@ -276,8 +276,6 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1TimelineControlFa
             owner && owner->avm1Root == selectedTarget) {
             owner->paused = true;
             owner->pauseReason = PauseReason::Game;
-            if (owner == this)
-                avm1LevelsReenterNext = true;
         }
     }
     return Avm1ActionGroupResult::Continue;

@@ -314,8 +314,10 @@ void Session::advance(double seconds) {
                                 executeActionRecords(set.records, {}, parent))
                                 break;
                     };
-                    dispatchButtonMask(pointerButtonTarget, pointerButtonParentPath, 32u);
-                    dispatchButtonMask(buttonTarget, buttonParentPath, 16u);
+                    dispatchButtonMask(pointerButtonTarget, pointerButtonParentPath,
+                                       pointerPressed ? 0x0010u : 0x0002u);
+                    dispatchButtonMask(buttonTarget, buttonParentPath,
+                                       pointerPressed ? 0x0020u : 0x0001u);
                     // Adobe CLIPEVENTFLAGS names the hover pair ClipEventRollOver
                     // 0x2000 and ClipEventRollOut 0x4000; the 0x200/0x400 pair this
                     // dispatch used before those names are ClipEventInitialize and
@@ -373,7 +375,7 @@ void Session::advance(double seconds) {
                     const auto keyPressFires =
                         event.pressed || (flash.codepoint != 0 && event.hasTextInput);
                     for (const auto &set : movie->buttonActionSets.value(keyButton)) {
-                        if (!buttonConditionMatches(set, 2u) ||
+                        if (!buttonConditionMatches(set, buttonKeyPressEvent) ||
                             (set.keyCode >= 0 && set.keyCode != flash.buttonCode))
                             continue;
                         if (keyPressFires && !executeActionRecords(set.records, {}, parent))
@@ -426,9 +428,10 @@ void Session::advance(double seconds) {
                 const bool trigger = transition;
                 if (trigger) {
                     const auto buttonMask = event.pressed
-                                                 ? 8u
-                                                 : (buttonTarget == pressedButtonTarget ? 4u
-                                                                                        : 128u);
+                                                 ? 0x0004u
+                                                 : (buttonTarget == pressedButtonTarget
+                                                        ? 0x0008u
+                                                        : 0x0040u);
                     const auto actionTarget = event.pressed
                                                   ? buttonTarget
                                                   : (pressedButtonTarget ? pressedButtonTarget
@@ -457,7 +460,7 @@ void Session::advance(double seconds) {
                                     traceRocketButton)
                                     Logger::global().scoped("avm1.button").debug(
                                         "button action candidate asset=" +
-                                        std::to_string(it.key()) + " eventMask=" +
+                                        std::to_string(it.key()) + " transition=" +
                                         std::to_string(buttonMask) + " condition=" +
                                         std::to_string(set.conditionFlags) + " actionMask=" +
                                         std::to_string(set.eventFlags) + " key=" +
@@ -727,28 +730,6 @@ void Session::advance(double seconds) {
         // it once. An authored Play (0x06) or GotoAndPlay (0x81) clears the flag again (`resumeFromAutho
         // redStop` plus `avm1Root->set("playing", true)` in `case 0x06`), so a restarted host runs here;
         // loaded-level execution is handled before these host frame actions on each player pass.
-        // Root Stop parks the stage playhead but does not stop the player's clip list.
-        // Run one pending level re-entry before this visit's root frame actions can re-navigate it.
-        if (avm1LevelsReenterNext) {
-            avm1LevelsReenterNext = false;
-            QList<int> reenterLevelIds = avm1LoadedLevels.keys();
-            std::sort(reenterLevelIds.begin(), reenterLevelIds.end(), std::greater<int>());
-            for (const auto reenterLevelId : reenterLevelIds) {
-                auto levelIt = avm1LoadedLevels.find(reenterLevelId);
-                if (levelIt == avm1LoadedLevels.end())
-                    continue;
-                if (!levelIt->session || !levelIt->session->avm1Root || levelIt->avm1ReloadReentryTaken)
-                    continue;
-                levelIt->avm1ReloadReentryTaken = true;
-                DeferredFrameScript reentry;
-                reentry.kind = DeferredFrameScript::Kind::Level;
-                reentry.order = ++avm1DeferredFrameScriptOrder;
-                reentry.levelId = levelIt.key();
-                reentry.rootFrame = levelIt->session->tick;
-                avm1DeferredFrameScripts.push_back(reentry);
-            }
-            drainDeferredFrameScripts();
-        }
         if (qEnvironmentVariableIsSet("NSR_TRACE_LEVEL_CREDIT") && avm1ParentSession)
             Logger::global().scoped("avm1.level").debug(
                 "child pass pending=" + std::to_string(avm1FirstLevelFramePending ? 1 : 0) +

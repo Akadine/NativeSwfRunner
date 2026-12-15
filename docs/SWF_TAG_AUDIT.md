@@ -185,6 +185,14 @@ constructed.
   `0x0008` action `on(release)`. NativeSwfRunner now follows Adobe's offset,
   final-record, and bounded-size contracts. Generated fixtures and a real
   stopped-menu click cover the correction.
+- Button2 runtime dispatch compares the raw condition bits with the single
+  transition being dispatched. `eventFlags` is a summary, not a per-transition
+  match: its union mask made RabbitKiller's `0x00a1` hover action run again on
+  mouse-down. `button2-exact-transition-match-demo.swf` pins one execution for
+  its authored conditions. Ruffle's `ButtonActionCondition::matches` and
+  `avm1_button.rs` dispatch each transition separately; see
+  `src/session_helpers.h`, `src/session_playhead.cpp`, and
+  `../RuffleTrace/core/src/display_object/avm1_button.rs`.
 - SOUNDINFO cross-check: Adobe SWF v19 specifies the two reserved bits,
   SyncStop, SyncNoMultiple, HasEnvelope, HasLoops, HasOutPoint, HasInPoint, then
   conditional InPoint/OutPoint UI32, LoopCount UI16, and EnvPoints with UI32

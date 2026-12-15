@@ -764,7 +764,6 @@ void Session::openPreparedMovie(
     avm1DrainingDeferredFrameScripts = false;
     avm1DeferFrameScriptDrain = false;
     avm1ForceQueueFrameEntry = false;
-    avm1LevelsReenterNext = false;
     avm1ForcedFrameEntry = false;
     avm1LevelEntryCreditedThisHost = false;
     avm1LevelEntryHostSequence = 0;

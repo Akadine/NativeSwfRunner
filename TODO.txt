@@ -8,10 +8,8 @@
 
 ## Active Investigation: RabbitKiller `first_div`
 
-Seed-pinned dual probe: `debug-tmp/rkshotdiag-place.probe`, game `SWF GAMES/RabbitKiller/rabbitkiller.swf`, seed 13.
-
-The seed-13 duel still diverges in RabbitKiller's loaded-level/child action stream; NSR binds 13 `_level2` children versus Ruffle's 15. The isolated loaded-level `GotoFrame` fixture pins destination action re-entry (`x=77`) on both engines. Deferring level destinations until the host player pass drains its queued clip entries moved the first opcode difference from 40 to 1,084; it now lands in `_root.schild.instance2`. Runtime-tests passes 2,199 assertions, the focused fixture passes both engines, and the full sweep retains its three known NSR mismatches. Level loads are awaited at the outer `Session::advance()` boundary; `GetTime` reads elapsed monotonic Player time.
+Seed-pinned dual probe: `debug-tmp/duel-audit/rabbitkiller/firstdiv-started-exact.probe`, RabbitKiller, seed 13. Exact Button2 transition matching removes the repeated play-button handler. Raw `first_div=1085` is the `_level0`/`_root` alias; after alias normalization and removal of the one-shot stopped-level re-entry workaround, the first semantic mismatch is at 1135. Runtime-tests passes 2,201 assertions and the full fixture sweep retains the same three known NSR failures.
 
 ### Next Step
 
-Inspect the new `_root.schild.instance2` first-divergence at trace index 1,084 and the two missing `_level2` children. Re-run the seed-13 duel and review the three remaining fixture mismatches before changing pins, then continue the Adobe/Ruffle audit of dispatched AVM1 opcodes.
+Trace the index-1135 ordering difference (`_root` `GetURL` versus `_level3` `WaitForFrame`) and the two missing `_level2` children. Preserve Adobe/Ruffle Button2 transition semantics and selected-level Stop behavior while checking any new pin failures.

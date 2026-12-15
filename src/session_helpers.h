@@ -109,27 +109,18 @@ inline std::optional<AvmValue> avm1MathCall(const QString &method,
     }
     return std::nullopt;
 }
+inline constexpr uint32_t buttonKeyPressEvent = 0x80000000u;
+
 inline bool buttonConditionMatches(const ClipActionSet &set, uint32_t mask) {
-    if (set.eventFlags & mask)
-        return true;
     const auto condition = set.conditionFlags;
     if (!condition)
-        return false;
-    if (mask == 2u)
+        return (set.eventFlags & mask) != 0;
+    if (mask == buttonKeyPressEvent)
         return (condition & 0xfe00u) != 0;
-    // Keep the raw ButtonCondAction transitions available for producers that
-    // use aliases not represented by the normalized dispatch mask.
-    if (mask == 16u)
-        return (condition & (0x0001u | 0x0020u)) != 0;
-    if (mask == 32u)
-        return (condition & (0x0002u | 0x0010u | 0x0100u)) != 0;
-    if (mask == 8u)
-        return (condition & (0x0004u | 0x0080u)) != 0;
-    if (mask == 4u)
-        return (condition & 0x0008u) != 0;
-    if (mask == 128u)
-        return (condition & 0x0040u) != 0;
-    return false;
+    // ButtonCondAction matches a particular state transition. `eventFlags`
+    // is only a summary mask; using it here lets an action authored for
+    // IdleToOverDown replay on OverUpToOverDown, for example.
+    return (condition & mask) != 0;
 }
 /**
  * Difference between the Y-axis and X-axis angles of an authored matrix. The
