@@ -748,6 +748,13 @@ EXPECT = {
             ('=', 'avm1.clip._level2.x', 99),
         ]),
     ],
+    # The level-2 cloner creates a clone during a player pass. Its frame-1
+    # action runs before level 3's next child frame action, whose x=30 write wins.
+    'loaded-level-inline-clone-order-demo.swf': [
+        (4, [
+            ('=', 'avm1.clip._level2.x', 30),
+        ]),
+    ],
     'loaded-clone-nested-entry-demo.swf': [
         (2, [('=', 'avm1.clip._level3.clone.y', 1)]),
     ],

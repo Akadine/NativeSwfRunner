@@ -5536,6 +5536,41 @@ ordered_clone_host_root = (
 (out/'loaded-level-clone-player-order-demo.swf').write_bytes(
     swf(movie(ordered_clone_host_root, frames=30), version=4))
 
+# Here the level-2 cloner creates its clone during a player pass. CloneSprite
+# enters that new clip's frame 1 before the level-3 child's next frame action;
+# the later child action is therefore the final write.
+inline_clone_source = swf_builder.addDefineSprite(
+    282, 1, doAction(set_level2_x(99)) + tag(1) + swf_builder.addEnd())
+inline_clone_cloner = swf_builder.addDefineSprite(
+    283, 2, tag(1) +
+    doAction(avm1_push_string('/source') + avm1_push_string('lateClone') +
+             avm1_push_s32(4) + bytes([0x24]) + swf_builder.addStop()) +
+    tag(1) + swf_builder.addEnd())
+inline_clone_level3_child = swf_builder.addDefineSprite(
+    284, 2, doAction(set_level2_x(30)) + tag(1) +
+    doAction(set_level2_x(30)) + tag(1) + swf_builder.addEnd())
+inline_clone_level2_root = (
+    inline_clone_source + inline_clone_cloner +
+    swf_builder.addPlaceObject2(1, 282, name='source') +
+    swf_builder.addPlaceObject2(2, 283, name='cloner') +
+    doAction(avm1_long_action(0x8b, b'/source\0') + swf_builder.addStop() +
+             avm1_long_action(0x8b, b'\0') +
+             avm1_long_action(0x83, b'inline-clone-level3.swf\0_level3\0') +
+             swf_builder.addStop()) + tag(1) + tag(1))
+inline_clone_level3_root = (
+    inline_clone_level3_child +
+    swf_builder.addPlaceObject2(1, 284, name='newChild') +
+    doAction(swf_builder.addStop()) + tag(1) + tag(1))
+(out/'inline-clone-level2.swf').write_bytes(
+    swf(movie(inline_clone_level2_root, frames=2), version=4))
+(out/'inline-clone-level3.swf').write_bytes(
+    swf(movie(inline_clone_level3_root, frames=2), version=4))
+inline_clone_host_root = (
+    doAction(avm1_long_action(0x83, b'inline-clone-level2.swf\0_level2\0')) +
+    tag(1) + tag(1) + tag(1) * 29)
+(out/'loaded-level-inline-clone-order-demo.swf').write_bytes(
+    swf(movie(inline_clone_host_root, frames=30), version=4))
+
 # CloneSprite must synchronously enter a cloned clip's nested first-frame
 # actions before the cloned parent's first-frame action. The nested child sets
 # its parent's _x; the parent copies _x to _y on entry. Resetting the source's

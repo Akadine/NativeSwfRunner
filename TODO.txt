@@ -8,9 +8,9 @@
 
 ## Active Investigation: RabbitKiller `first_div`
 
-On the seed-13 route, all 1,076 normalized pre-click opcodes match Ruffle; the play-click slice differs only at the `_level0`/`_root` target alias. After Play, the first divergence is 1,048. NSR has 14 live `_level2` children against Ruffle's 15, and the cloned `cloner` is at frame 2 / 13 entries against frame 4 / 14. A loaded-level clone/player-list fixture now pins cross-level frame-action ordering on both engines. RabbitKiller gameplay parity remains open.
+On the seed-13 route, all 1,076 normalized pre-click opcodes match Ruffle; the play-click slice differs only at the `_level0`/`_root` target alias. After Play, the first divergence is 1,048. NSR has 14 live `_level2` children against Ruffle's 15, and the cloned `cloner` is at frame 2 / 13 entries against frame 4 / 14. Two loaded-level clone/player-list fixtures now pin cross-level frame-action ordering on both engines. RabbitKiller gameplay parity remains open.
 
-The 66-fixture pinned dual-engine sweep and all 2,300 C++ runtime assertions pass.
+The 67-fixture pinned dual-engine sweep and all 2,307 C++ runtime assertions pass.
 
 ### Next Step
 
