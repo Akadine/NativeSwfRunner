@@ -5323,9 +5323,9 @@ reentry_host_root = (tag(9, bytes([15, 39, 57])) +
 (out/'host-level-goto-action-reentry-demo.swf').write_bytes(
     swf(movie(reentry_host_root, frames=6), version=4))
 
-# The host's frame-2 placement is newer than a loaded-level child. Both frame-2
-# actions write `_level3._x`; Ruffle runs the newer host child first and the
-# older level child last, so the final level transform pins that order.
+# The host's frame-2 placement is newer than a loaded-level child. The host
+# child, level child, and level root all write `_level3._x`; Ruffle runs the
+# loaded-level root action last, so the final transform pins root/child order.
 def set_level_x(value):
     return (avm1_long_action(0x96, b'\0_level3\0') +
             avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 0)) +
@@ -5336,7 +5336,7 @@ order_level_child = swf_builder.addDefineSprite(
     191, 2, tag(1) + doAction(set_level_x(10)) + tag(1) + tag(0))
 order_level_root = (order_level_child +
                     swf_builder.addPlaceObject2(1, 191, name='levelChild') +
-                    tag(1) + tag(1))
+                    tag(1) + doAction(set_level_x(30)) + tag(1))
 order_host_child = swf_builder.addDefineSprite(
     192, 2, tag(1) + doAction(set_level_x(20)) + tag(1) + tag(0))
 order_host_root = (
