@@ -3321,6 +3321,22 @@ int main(int argc, char **argv) {
                std::to_string(levelGotoReentryState.value("avm1.clip._level3.frameEntries").toDouble(-1.)) +
                " x=" + std::to_string(levelGotoReentryState.value("avm1.clip._level3.x").toDouble(-1.))).c_str());
         s.speed = levelTestSpeed;
+        s.speed = 1.;
+        s.open(dir + "/host-stopped-level-self-goto-demo.swf");
+        s.resume();
+        for (int stoppedLevelTick = 0; stoppedLevelTick < 6; ++stoppedLevelTick)
+            s.advance(frameSecondsAt30Fps);
+        const auto stoppedLevelGotoState = s.debugScalarState();
+        check(stoppedLevelGotoState.value("avm1.clip._root.playing").toDouble(-1.) == 0. &&
+                  stoppedLevelGotoState.value("avm1.clip._level3.frameEntries").toDouble(-1.) == 6. &&
+                  stoppedLevelGotoState.value("avm1.clip._level3.x").toDouble(-1.) == 77.,
+              ("A stopped host did not drain its loaded level's same-pass destination action: host=" +
+               std::to_string(stoppedLevelGotoState.value("avm1.clip._root.playing").toDouble(-1.)) +
+               " entries=" +
+               std::to_string(stoppedLevelGotoState.value("avm1.clip._level3.frameEntries").toDouble(-1.)) +
+               " x=" +
+               std::to_string(stoppedLevelGotoState.value("avm1.clip._level3.x").toDouble(-1.))).c_str());
+        s.speed = levelTestSpeed;
         s.open(dir + "/level-stack-root-demo.swf");
         const auto levelStackImage = s.renderFrame({650, 550});
         check(levelStackImage.pixelColor(110, 110) == QColor(240, 40, 40),

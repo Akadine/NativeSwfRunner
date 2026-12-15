@@ -656,6 +656,21 @@ EXPECT = {
             ('=', 'avm1.clip._level3.x', 77),
         ]),
     ],
+    # A parked host continues running its player's AVM1 clip list. The loaded
+    # level's frame-2 self-goto must still drain the destination frame-1 action.
+    'host-stopped-level-self-goto-demo.swf': [
+        (6, [
+            ('=', 'avm1.clip._root.currentFrame', 2),
+            ('=', 'avm1.clip._root.frameEntries', 2),
+            ('bool', 'avm1.clip._root.playing', False),
+            ('=', 'avm1.clip._level3.currentFrame', 1),
+            ('=', 'avm1.clip._level3.frameEntries', 6),
+            ('bool', 'avm1.clip._level3.playing', True),
+            ('=', 'avm1.clip._level3.x', 77),
+            ('=', 'avm1.clip._level3.waitFrameArg', 2),
+            ('=', 'avm1.clip._level3.waitSatisfied', 1),
+        ]),
+    ],
     # Existing clips enter before the loaded root's frame action. A child
     # placed after that DoAction enters afterward, so its first-frame write
     # wins with x=40.

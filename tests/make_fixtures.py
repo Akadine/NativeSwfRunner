@@ -5360,6 +5360,28 @@ reentry_host_root = (tag(9, bytes([15, 39, 57])) +
 (out/'host-level-goto-action-reentry-demo.swf').write_bytes(
     swf(movie(reentry_host_root, frames=6), version=4))
 
+# A stopped host still processes its player's clip-execution list. When the
+# loaded level's frame-2 script jumps back to frame 1, that destination action
+# must drain after the player pass even though the host root is parked.
+stopped_reentry_level_frame1 = (
+    avm1_long_action(0x8a, u16(2) + bytes([3])) + reentry_set_x(77))
+stopped_reentry_level_frame2 = (
+    reentry_set_x(0) + avm1_long_action(0x81, u16(0)) +
+    swf_builder.addPlay())
+stopped_reentry_level_root = (
+    tag(9, bytes([13, 27, 41])) +
+    doAction(stopped_reentry_level_frame1) + tag(1) +
+    doAction(stopped_reentry_level_frame2) + tag(1))
+stopped_reentry_host_root = (
+    tag(9, bytes([15, 39, 57])) +
+    doAction(avm1_long_action(
+        0x83, b'level-stopped-self-goto.swf\x00_level3\x00')) + tag(1) +
+    doAction(swf_builder.addStop()) + tag(1) + tag(1) + tag(1) + tag(1))
+(out/'level-stopped-self-goto.swf').write_bytes(
+    swf(movie(stopped_reentry_level_root, frames=2), version=4))
+(out/'host-stopped-level-self-goto-demo.swf').write_bytes(
+    swf(movie(stopped_reentry_host_root, frames=5), version=4))
+
 # The host's frame-2 placement is newer than a loaded-level child. The host
 # child, existing level child, level root, and a newly placed level child all
 # write `_level3._x`; this pins the root action between existing and new clips.
