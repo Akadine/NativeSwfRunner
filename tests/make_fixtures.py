@@ -4957,6 +4957,37 @@ stopped_stage_root = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40))
                       doAction(avm1_long_action(0x81, u16(1))) + tag(1))
 (out/'stopped-stage-level-freeze-demo.swf').write_bytes(
     swf(movie(stopped_stage_root, frames=3), version=4))
+
+# A stopped loaded-level root remains a member of the player's AVM1 execution
+# list, as do its already placed child clips. The level root's Stop parks only
+# its own playhead; the three-frame `runner` clip must continue to receive
+# player-frame entries. This isolates the distinction from the host root's
+# frame credit and the loaded level root's own frame-entry counter.
+stopped_level_child = swf_builder.addDefineSprite(108, 3,
+    swf_builder.addPlaceObject2(depth=1, character_id=1, transform=matrix(0, 0)) +
+    swf_builder.addShowFrame() +
+    swf_builder.addPlaceObject2(depth=2, character_id=2, x=800) +
+    swf_builder.addShowFrame() +
+    swf_builder.addRemoveObject2(depth=2) +
+    swf_builder.addShowFrame() + swf_builder.addEnd())
+stopped_level_tags = (tag(32, square(red=240, shape_id=1)) +
+                      tag(32, square(blue=235, shape_id=2)) +
+                      stopped_level_child +
+                      swf_builder.addPlaceObject2(depth=1, character_id=108,
+                                                  name=b'runner') +
+                      swf_builder.addDoAction(swf_builder.addStop()) +
+                      tag(1) + tag(1) + tag(1))
+(out/'stopped-level-child-clock.swf').write_bytes(
+    swf(movie(stopped_level_tags, frames=3), version=4))
+stopped_level_host_actions = (
+    avm1_long_action(0x83, b'stopped-level-child-clock.swf\x00_level3\x00') +
+    avm1_long_action(0x8b, b'_level3\x00') +
+    avm1_long_action(0x81, u16(0)) + swf_builder.addPlay() +
+    avm1_long_action(0x8b, b'\x00'))
+stopped_level_host = (doAction(stopped_level_host_actions) + tag(1) +
+                      doAction(swf_builder.addStop()) + tag(1) + tag(1) + tag(1))
+(out/'stopped-loaded-level-child-clock-demo.swf').write_bytes(
+    swf(movie(stopped_level_host, frames=4), version=4))
 # The keeper for rabbitkiller's menu frame: a host frame places a sprite and THEN runs a DoAction that
 # loads a level and navigates it, and the STOP belongs to the LEVEL's own stream, not the host's (`../Ru
 # ffleTrace core/src/avm1/display_object/movie_clip.rs:1574-1580` instantiates a placed child and runs i

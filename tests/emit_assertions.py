@@ -565,6 +565,28 @@ EXPECT = {
             ('=', 'avm1.clip._level3.childCount', 1),
         ]),
     ],
+    # The loaded level's root stops on its first frame, but its placed three-frame
+    # child remains on Ruffle's global AVM1 clip execution list. The child adds a
+    # second 40px square on its next player pass, widening the level's live bounds
+    # from 40 to 80 while the level root remains parked at one frame entry. It then
+    # removes that square on its following pass. Values are from the Ruffle worker
+    # run of stopped-loaded-level-child-clock-demo.swf.
+    'stopped-loaded-level-child-clock-demo.swf': [
+        (2, [
+            ('=', 'avm1.clip._level3.currentFrame', 1),
+            ('=', 'avm1.clip._level3.frameEntries', 1),
+            ('bool', 'avm1.clip._level3.playing', False),
+            ('=', 'avm1.clip._level3.childCount', 1),
+            ('=', 'avm1.clip._level3.width', 80),
+        ]),
+        (1, [
+            ('=', 'avm1.clip._level3.currentFrame', 1),
+            ('=', 'avm1.clip._level3.frameEntries', 1),
+            ('bool', 'avm1.clip._level3.playing', False),
+            ('=', 'avm1.clip._level3.childCount', 1),
+            ('=', 'avm1.clip._level3.width', 40),
+        ]),
+    ],
     # After an already-instantiated level is explicitly sent back to frame 1,
     # its next player pass advances to frame 2 as one operation: the frame-2
     # placement is present when its Stop runs. Values are from the Ruffle side
