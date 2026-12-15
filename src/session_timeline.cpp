@@ -1851,9 +1851,16 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         // Startup frame scripts can navigate before the initial frame-zero
         // display refresh. Preserve the seek's clock origin across that stale
         // refresh so the first real tick advances exactly once.
-        if (!hasLastTick || frame >= lastTick)
-            rootObject->set("__timelineLastSessionTick",
-                            double(levelSession ? (frame > 0 ? frame - 1 : 0) : frame));
+        if (!hasLastTick || frame >= lastTick) {
+            // A level can be sought by a startup frame script before its initial
+            // player frame. Keep the seek origin one tick behind only while that
+            // initial level frame is pending; ordinary level seeks must retain
+            // their actual player-frame origin.
+            const auto sessionTick = levelSession && avm1FirstLevelFramePending && frame > 0
+                                         ? frame - 1
+                                         : frame;
+            rootObject->set("__timelineLastSessionTick", double(sessionTick));
+        }
         rootTick = uint64_t(current - 1.);
     } else if (!movie->timeline.frames.empty()) {
         if (rootObject == avm1Root && !avmTruthy(rootObject->get("playing"))) {
