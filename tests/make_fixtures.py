@@ -5344,7 +5344,6 @@ order_host_root = (
     doAction(avm1_long_action(0x83, b'entry-order-level.swf\0_level3\0')) +
     tag(1) +
     swf_builder.addPlaceObject2(1, 192, name='hostChild') +
-    doAction(set_level_x(30)) +
     tag(1) + tag(1))
 (out/'entry-order-level.swf').write_bytes(swf(movie(order_level_root, frames=1), version=4))
 (out/'host-loaded-level-entry-order-demo.swf').write_bytes(

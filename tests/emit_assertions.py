@@ -634,9 +634,9 @@ EXPECT = {
             ('=', 'avm1.clip._level3.x', 77),
         ]),
     ],
-    # On this pass the host's root action loads the level while the host child,
-    # loaded-level child, and loaded-level root all enter frame 2. Ruffle runs the
-    # host child and level child before the level root, which leaves x=30.
+    # After the host root loads the level, the host child, loaded-level child,
+    # and loaded-level root enter frame 2 together. Ruffle runs the host child
+    # and level child before the level root, which leaves x=30.
     'host-loaded-level-entry-order-demo.swf': [
         (2, [
             ('=', 'avm1.clip._level3.x', 30),
