@@ -8,13 +8,13 @@
 
 ## Active Investigation: RabbitKiller `first_div`
 
-On the seed-13 route, all 1,076 normalized pre-click opcodes match Ruffle. A fixture exposed SWF 4 `GetProperty` target coercion: undefined must stringify to the empty path and select the current clip. Fixing that moved the first post-Play opcode divergence from 807 to 1,044. NSR next enters `_level2.hase_3`; Ruffle enters `_level2.LR_in`, then `LR_out`, `RL_in`, and `RL_out`. Loaded-level clip scheduling remains unresolved; RabbitKiller gameplay is not yet verified.
+On the seed-13 route, all 1,076 normalized pre-click opcodes match Ruffle. The SWF 4 `GetProperty` target-coercion fix moved the first post-Play divergence from 807 to 1,044. A committed nested-clone fixture exposed that loaded-level clone actions drained ahead of sibling entries already queued by the host player. Routing clone subtree entries through that player queue moved the first post-Play divergence to 1,048; the next mismatch is NSR `_root.hase_3` versus Ruffle `_level3.wanze`. RabbitKiller gameplay parity remains open.
 
-The undefined-target fixture, all 55 dual-engine fixtures, and all 2,244 C++ assertions pass. The progressive-readiness and loaded-level clock keepers are green.
+All 59 dual-engine fixtures and all 2,265 C++ assertions pass.
 
 ### Next Step
 
-Add a fixture for the loaded-level sibling/clone entry order at the new first divergence, then correct the generic scheduling behavior and rerun the RabbitKiller route. Use Ruffle as the primary AVM1 comparison; treat its marker scans as investigation leads and cross-check candidate fixes against Adobe documentation or focused fixtures.
+Investigate the next RabbitKiller divergence and verify gameplay animation and hit timing. Keep scheduling changes generic, use focused fixtures, and cross-check Ruffle observations against Adobe documentation; Ruffle is the strongest available AVM1 comparison, not an infallible oracle.
 
 - Evaluate a retained renderer that keeps AVM/timeline updates running each tick, caches rendered display parts, and redraws only parts invalidated by state changes. Measure the gain and cover transform, mask, blend, filter, and ancestor invalidation.
 - Add compile-time Debug gates for diagnostic tracing and probe instrumentation so optimized builds eliminate their runtime cost.
