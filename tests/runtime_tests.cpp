@@ -3401,6 +3401,15 @@ int main(int argc, char **argv) {
                std::to_string(levelScriptState.value("avm1.clip._level3.currentFrame").toDouble(-1.)) +
                " x3=" + std::to_string(levelScriptState.value("avm1.clip._level3.x").toDouble(-1.)) +
                " w2=" + std::to_string(levelScriptState.value("avm1.clip._level2.width").toDouble(-1.))).c_str());
+        s.speed = 1.;
+        s.open(dir + "/loaded-level-rng-loop-demo.swf");
+        for (int levelRngTick = 0; levelRngTick < 20; ++levelRngTick)
+            s.advance(frameSecondsAt30Fps);
+        const auto loadedLevelRngLoopState = s.debugScalarState();
+        check(loadedLevelRngLoopState.value("avm1.player.rng_draw_count").toDouble(-1.) == 4.,
+              ("A loaded child clip did not re-enter its frame-1 action after the frame-6 goto: draws=" +
+               std::to_string(loadedLevelRngLoopState.value(
+                   "avm1.player.rng_draw_count").toDouble(-1.))).c_str());
         s.open(dir + "/host-level-goto-frame-binding-demo.swf");
         s.speed = 1.;
         s.resume();

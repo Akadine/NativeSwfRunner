@@ -615,6 +615,18 @@ EXPECT = {
             ('=', 'avm1.clip._level3.childCount', 1),
         ]),
     ],
+    # A stopped one-frame host loads a one-frame level whose placed six-frame
+    # cloner consumes RandomNumber on frame 1 and returns there from frame 6.
+    # The player keeps advancing the child clip after the level root stops, and
+    # each self-goto re-enters the frame-1 action. Ruffle's RNG count after 20
+    # explicit player ticks is 4 (initial entry plus three loop entries).
+    'loaded-level-rng-loop-demo.swf': [
+        (20, [
+            ('=', 'avm1.player.rng_draw_count', 4),
+            ('=', 'avm1.clip._level3.currentFrame', 1),
+            ('=', 'avm1.clip._level3.frameEntries', 1),
+        ]),
+    ],
     # The loaded level's root stops on its first frame, but its placed three-frame
     # child remains on Ruffle's global AVM1 clip execution list. The child adds a
     # second 40px square on its next player pass, widening the level's live bounds

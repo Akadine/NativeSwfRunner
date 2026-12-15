@@ -5312,6 +5312,33 @@ adv_host_root = (tag(9, bytes([15, 39, 57])) + tag(32, square(red=150, shape_id=
 (out/'host-plays-level-children.swf').write_bytes(
     swf(movie(adv_host_root, frames=4), version=4))
 
+# A loaded-level six-frame clip loops from its last frame to frame 1. Each
+# frame-1 entry consumes one RNG value and replaces a same-depth CloneSprite,
+# making the loop's frame-entry timing observable on both runners.
+rng_loop_source = swf_builder.addDefineSprite(232, 1, tag(1) + tag(0))
+rng_loop_child = swf_builder.addDefineSprite(
+    230, 6,
+    doAction(avm1_push_s32(100) + bytes([0x30, 0x17]) +
+             avm1_push_string('/source') + avm1_push_string('probeClone') +
+             avm1_push_s32(16384) + bytes([0x24, 0])) + tag(1) +
+    tag(1) + tag(1) + tag(1) + tag(1) +
+    doAction(avm1_long_action(0x81, u16(0)) + bytes([0x06, 0])) +
+    tag(1) + tag(0))
+rng_loop_level_root = (
+    rng_loop_source + rng_loop_child +
+    swf_builder.addPlaceObject2(1, 232, name='source') +
+    swf_builder.addPlaceObject2(2, 230, name='cloner') +
+    doAction(bytes([0x07, 0])) + tag(1))
+rng_loop_host_root = (
+    tag(9, bytes([15, 39, 57])) + tag(32, square(red=150, shape_id=231)) +
+    doAction(avm1_long_action(
+        0x83, b'loaded-level-rng-loop.swf\0_level3\0') + bytes([0x07, 0])) +
+    tag(1))
+(out/'loaded-level-rng-loop.swf').write_bytes(
+    swf(movie(rng_loop_level_root, frames=1), version=4))
+(out/'loaded-level-rng-loop-demo.swf').write_bytes(
+    swf(movie(rng_loop_host_root, frames=1), version=4))
+
 # A loaded level's explicit goto must move its display list and frame-action
 # cursor together on later player passes. The host loads the level on frame 1,
 # then seeks it to frame 1 on frame 3. On the next pass, the level advances to
