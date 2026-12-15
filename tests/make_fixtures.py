@@ -5532,14 +5532,13 @@ clone_queue_sibling = swf_builder.addDefineSprite(
     tag(1) + doAction(clone_order_set_property('/source', 0, 1) +
                       bytes([0x07, 0])) + tag(1) + tag(0))
 clone_queue_nested = swf_builder.addDefineSprite(
-    208, 1,
-    doAction(avm1_push_string('../') + clone_order_property_index(1) +
-             avm1_push_string('/source') + clone_order_property_index(0) +
-             bytes([0x22, 0x23, 0x07, 0])) + tag(1) + tag(0))
+    208, 1, doAction(bytes([0x07, 0])) + tag(1) + tag(0))
 clone_queue_source = swf_builder.addDefineSprite(
     209, 1,
     swf_builder.addPlaceObject2(1, 208, name='nested') +
-    doAction(bytes([0x07, 0])) + tag(1) + tag(0))
+    doAction(avm1_push_string('') + clone_order_property_index(1) +
+             avm1_push_string('/source') + clone_order_property_index(0) +
+             bytes([0x22, 0x23, 0x07, 0])) + tag(1) + tag(0))
 clone_queue_cloner = swf_builder.addDefineSprite(
     210, 2,
     tag(1) + doAction(avm1_push_string('/source') + avm1_push_string('clone') +
