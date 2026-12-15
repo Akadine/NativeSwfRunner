@@ -5481,6 +5481,32 @@ global_order_host_root = (
 (out/'host-global-level-exec-order-demo.swf').write_bytes(
     swf(movie(global_order_host_root, frames=4), version=4))
 
+# Sibling clips in a loaded level join the player's global AVM1 execution list
+# in placement order, with later placements visited first on the next pass.
+# Both frame-2 actions write the same level property, so the earlier sibling
+# must be the final writer (x=11).
+def make_sibling_order_clip(character_id, first_value, second_value):
+    return swf_builder.addDefineSprite(
+        character_id, 2,
+        doAction(set_level_x(first_value)) + tag(1) +
+        doAction(set_level_x(second_value)) + tag(1) + tag(0))
+
+sibling_order_a = make_sibling_order_clip(198, 1, 11)
+sibling_order_b = make_sibling_order_clip(199, 2, 22)
+sibling_order_level_root = (
+    sibling_order_a + sibling_order_b +
+    swf_builder.addPlaceObject2(1, 198, name='siblingA') +
+    swf_builder.addPlaceObject2(2, 199, name='siblingB') +
+    tag(1) + tag(1) + tag(1))
+(out/'loaded-level-sibling-exec-order.swf').write_bytes(
+    swf(movie(sibling_order_level_root, frames=3), version=4))
+sibling_order_host_root = (
+    doAction(avm1_long_action(0x83,
+                             b'loaded-level-sibling-exec-order.swf\0_level3\0')) +
+    tag(1) + tag(1) + tag(1))
+(out/'loaded-level-sibling-exec-order-demo.swf').write_bytes(
+    swf(movie(sibling_order_host_root, frames=3), version=4))
+
 nav_host_actions = (avm1_long_action(0x83, b'level-nav-continues.swf\x00_level3\x00') +
                     avm1_long_action(0x8b, b'_level3\x00') + avm1_long_action(0x81, u16(0)) +
                     swf_builder.addPlay() +

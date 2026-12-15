@@ -724,6 +724,13 @@ EXPECT = {
             ('=', 'avm1.clip._level3.frameEntries', 2),
         ]),
     ],
+    'loaded-level-sibling-exec-order-demo.swf': [
+        (2, [
+            ('=', 'avm1.clip._level3.x', 11),
+            ('=', 'avm1.clip._level3.siblingA.frameEntries', 2),
+            ('=', 'avm1.clip._level3.siblingB.frameEntries', 2),
+        ]),
+    ],
     'stop-parks-placed-clip-demo.swf': [
         (4, [
             ('=', 'avm1.clip._root.currentFrame', 3),
