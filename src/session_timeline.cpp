@@ -191,7 +191,8 @@ bool Session::timelineGotoBindEquivalent(const Timeline &timeline, uint64_t from
 
 void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                    const AvmObjectPtr &onlySubtree, bool advanceChildren,
-                                   bool queueFrameScripts, uint64_t foldFromFrame) {
+                                   bool queueFrameScripts, uint64_t foldFromFrame,
+                                   bool publishDynamicClones) {
     if (!movie)
         return;
     // A script-free re-ask of a frame whose bindings already are bound: the playhead stayed put,
@@ -1849,13 +1850,6 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             rootObject->set("currentFrame", current);
             rootTick = uint64_t(current - 1.);
         } else {
-            // The stage follows the same `determine_next_frame` rule as a placed
-            // clip: a header that declares a single frame answers NextFrame::Same,
-            // which stops the stage on the tick it runs (the morph fixture's
-            // `avm1.clip._root.playing` answers false from tick 1), so the playhead
-            // must not keep reporting itself as playing.
-            if (rootObject == avm1Root && movie->timeline.frames.size() <= 1)
-                rootObject->set("playing", false);
             // A loaded level clip reports the 1-based frame it is showing, but stays at frame 0
             // until its first player frame runs (movie_clip.rs:1356 determine_next_frame starts
             // at 0), so `frame` 0 answers 0 and later wraps the 1-based frame within the level's
@@ -2134,7 +2128,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
     // depth replacement answers a null `parent` property (AvmObject::removeChild
     // at src/avm2.cpp:607-616 clears it), which is how dead entries leave the
     // list; creation order lets a later duplicate at the same depth win.
-    if (advanceChildren && !onlySubtree) {
+    if ((advanceChildren || publishDynamicClones) && !onlySubtree) {
         for (auto cloneIt = avm1DynamicClones.begin(); cloneIt != avm1DynamicClones.end();) {
             const auto clone = cloneIt->lock();
             const auto parentValue = clone ? clone->get("parent") : AvmValue{};

@@ -557,8 +557,8 @@ EXPECT = {
     ],
     'stop-parks-placed-clip-demo.swf': [
         (4, [
-            ('=', 'avm1.clip._root.currentFrame', 2),
-            ('bool', 'avm1.clip._root.playing', True),
+            ('=', 'avm1.clip._root.currentFrame', 3),
+            ('bool', 'avm1.clip._root.playing', False),
             ('=', 'avm1.clip._root.body.currentFrame', 1),
         ]),
     ],

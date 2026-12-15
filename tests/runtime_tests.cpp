@@ -29,6 +29,7 @@
 #include <utility>
 
 static std::atomic_uint64_t runtimeAssertions{0};
+static constexpr double frameSecondsAt30Fps = 1. / 30.;
 
 class RuntimeProgress final {
 public:
@@ -3303,6 +3304,8 @@ int main(int argc, char **argv) {
                   "Runner letterbox bars were not black around the aspect-fitted movie stage");
             canvas.hide();
         }
+        const auto levelTestSpeed = s.speed;
+        s.speed = 1.;
         s.open(dir + "/level-stack-root-demo.swf");
         const auto levelStackImage = s.renderFrame({650, 550});
         check(levelStackImage.pixelColor(110, 110) == QColor(240, 40, 40),
@@ -3312,19 +3315,47 @@ int main(int argc, char **argv) {
         check(unrequestedLevelStackImage.pixelColor(110, 110) == QColor(240, 40, 40),
               "Loaded AVM1 levels were hidden before host timeline navigation");
         s.resume();
-        s.advance(1. / 30.);
+        s.advance(frameSecondsAt30Fps);
+        const auto loadedLevelState = s.debugScalarState();
+        check(loadedLevelState.value("avm1.clip._level3.totalFrames").toDouble() > 0. &&
+                  loadedLevelState.value("avm1.clip._level2.totalFrames").toDouble() > 0.,
+              "AVM1 local level loads were not ready when the player tick returned");
+        for (int loadFrame = 1; loadFrame < 5; ++loadFrame)
+            s.advance(frameSecondsAt30Fps);
         const auto requestedLevelStackImage = s.renderFrame({650, 550});
+        const auto requestedLevelState = s.debugScalarState();
         check(requestedLevelStackImage.pixelColor(110, 110) == QColor(40, 220, 80),
-              "Requested AVM1 levels did not stack above _level0 in ascending level order");
+              ("Requested AVM1 levels did not stack above _level0 in ascending level order: tick=" +
+               std::to_string(s.tick) + " f2=" +
+               std::to_string(requestedLevelState.value("avm1.clip._level2.currentFrame").toDouble(-1.)) +
+               " f3=" +
+               std::to_string(requestedLevelState.value("avm1.clip._level3.currentFrame").toDouble(-1.))).c_str());
         s.open(dir + "/level-empty-first-frame-demo.swf");
+        s.speed = levelTestSpeed;
+        const auto loadedAtOpenState = s.debugScalarState();
+        check(loadedAtOpenState.value("avm1.clip._level3.totalFrames").toDouble() == 0. &&
+                  loadedAtOpenState.value("avm1.clip._level2.totalFrames").toDouble() == 0.,
+              "AVM1 local level loads completed before the first player tick");
         s.resume();
-        for (int levelScriptTick = 0; levelScriptTick < 3; ++levelScriptTick)
-            s.advance(1. / 30.);
+        s.advance(frameSecondsAt30Fps);
+        const auto loadedAtTickBoundaryState = s.debugScalarState();
+        check(loadedAtTickBoundaryState.value("avm1.clip._level3.totalFrames").toDouble() > 0. &&
+                  loadedAtTickBoundaryState.value("avm1.clip._level2.totalFrames").toDouble() > 0.,
+              "AVM1 local level loads were not ready at the first player tick boundary");
+        for (int levelScriptTick = 1; levelScriptTick < 3; ++levelScriptTick)
+            s.advance(frameSecondsAt30Fps);
         const auto levelScriptState = s.debugScalarState();
         check(levelScriptState.value("avm1.clip._level3.currentFrame").toDouble(-1.) == 7. &&
               levelScriptState.value("avm1.clip._level3.x").toDouble(-1.) == 77. &&
               levelScriptState.value("avm1.clip._level2.width").toDouble(-1.) == 0.,
-              "A loaded AVM1 level did not run its own frame-1 action block at the instantiation frame");
+              ("A loaded AVM1 level did not run its own frame-1 action block at the instantiation frame: tick=" +
+               std::to_string(s.tick) + " f2=" +
+               std::to_string(levelScriptState.value("avm1.clip._level2.currentFrame").toDouble(-1.)) +
+               " f3=" +
+               std::to_string(levelScriptState.value("avm1.clip._level3.currentFrame").toDouble(-1.)) +
+               " x3=" + std::to_string(levelScriptState.value("avm1.clip._level3.x").toDouble(-1.)) +
+               " w2=" + std::to_string(levelScriptState.value("avm1.clip._level2.width").toDouble(-1.))).c_str());
+        s.speed = levelTestSpeed;
         s.open(dir + "/avm1-drag-start-end-demo.swf");
         s.resume();
         check(!s.movie->clipActionsAtPoint(0, QPointF(110, 110), s.resolution).isEmpty(),
@@ -3495,7 +3526,7 @@ int main(int argc, char **argv) {
                   std::holds_alternative<std::monostate>(s.avm2GlobalProperty(0, "hit")),
               "AVM2 startup-listener multinames were not decoded");
         s.enqueueInput({"mouse", 100, 100, true});
-        s.advance(1.0 / 30.0);
+        s.advance(frameSecondsAt30Fps);
         check(nsr::avmNumber(s.avm2GlobalProperty(0, "hit")) == 42.,
               "SWF startup listener did not receive launcher input");
         s.open(dir + "/avm2-long-demo.swf");
@@ -7837,40 +7868,40 @@ int main(int argc, char **argv) {
               ("SWF4 CloneSprite kept multiple runtime children at one depth; children=" +
                std::to_string(cloneDepthRoot && *cloneDepthRoot
                                   ? (*cloneDepthRoot)->childCount() : 0)).c_str());
+        const auto cloneTestSpeed = s.speed;
+        s.speed = 1.;
         s.open(dir + "/avm1-clone-offscreen-body-swf4-demo.swf");
-        // The reference registers a `cloneSprite`d clip in its `clip_exec_list` and runs
-        // that clip's `run_frame_avm1` once per enter_frame regardless of the stage's
-        // clock (../RuffleTrace/core/src/avm1/runtime.rs:510-544 gates only on the
-        // clip's own `playing`), and it runs a newly placed clip's first frame inline
-        // (../RuffleTrace/core/src/display_object/movie_clip.rs:1566), so every
-        // duplicate's 3-frame segment walks AND RESTARTS on the tick it is created:
-        // the body answers the segment's green frame on the odd ticks it is created
-        // on and the black frame on the following tick, never the blue frame at all.
-        // A subtree aged monotonically from the first creation instead freezes on the
-        // segment's blue frame from tick 3 on (the SnakeMania body bug).
-        s.advance(0.5 / s.movie->swf.fps);
+        // Ruffle's worker leaves the startup frame red; each player tick
+        // alternates the duplicated segment to gold and back to red.
+        s.advance(frameSecondsAt30Fps);
         const auto offscreenBodyFirstWalkFrame = s.renderFrame({650, 550});
         check(offscreenBodyFirstWalkFrame.pixelColor(130, 175) == QColor(153, 120, 0) &&
                   offscreenBodyFirstWalkFrame.pixelColor(230, 175) == QColor(153, 120, 0),
-              "SWF4 CloneSprite duplicates did not start their segment walk on the creation tick");
-        s.advance(0.5 / s.movie->swf.fps);
+              "SWF4 CloneSprite first walk frame did not match the reference");
+        s.advance(frameSecondsAt30Fps);
         const auto offscreenBodyFrame = s.renderFrame({650, 550});
         check(offscreenBodyFrame.pixelColor(130, 175) == QColor(153, 0, 0) &&
                   offscreenBodyFrame.pixelColor(230, 175) == QColor(153, 0, 0),
-              "SWF4 CloneSprite duplicates did not paint with the template's tinted color transform");
+              ("SWF4 CloneSprite duplicates did not paint with the template's tinted color transform: " +
+               offscreenBodyFrame.pixelColor(130, 175).name().toStdString() + "," +
+               offscreenBodyFrame.pixelColor(230, 175).name().toStdString() + " tick=" +
+               std::to_string(s.tick) + " seq=" + std::to_string(s.simulationFrameSequence)).c_str());
         check(offscreenBodyFrame.pixelColor(170, 175) == QColor(0, 0, 0) &&
                   offscreenBodyFrame.pixelColor(130, 300) == QColor(0, 0, 0),
               "SWF4 CloneSprite painted the parked template or oversized its duplicates");
-        s.advance(0.5 / s.movie->swf.fps);
+        s.advance(frameSecondsAt30Fps);
         const auto offscreenBodySecondWalkFrame = s.renderFrame({650, 550});
         check(offscreenBodySecondWalkFrame.pixelColor(130, 175) == QColor(153, 120, 0) &&
                   offscreenBodySecondWalkFrame.pixelColor(230, 175) == QColor(153, 120, 0),
-              "SWF4 CloneSprite duplicates did not restart their segment walk when re-created");
-        s.advance(0.5 / s.movie->swf.fps);
+              ("SWF4 CloneSprite recreated duplicates did not restart on the reference frame: " +
+               offscreenBodySecondWalkFrame.pixelColor(130, 175).name().toStdString() + " tick=" +
+               std::to_string(s.tick) + " seq=" + std::to_string(s.simulationFrameSequence)).c_str());
+        s.advance(frameSecondsAt30Fps);
         const auto offscreenBodyThirdWalkFrame = s.renderFrame({650, 550});
         check(offscreenBodyThirdWalkFrame.pixelColor(130, 175) == QColor(153, 0, 0) &&
                   offscreenBodyThirdWalkFrame.pixelColor(230, 175) == QColor(153, 0, 0),
-              "SWF4 CloneSprite kept one duplicate's segment age instead of restarting the walk");
+              "SWF4 CloneSprite duplicate walk did not match the reference after recreation");
+        s.speed = cloneTestSpeed;
         s.open(dir + "/avm1-random-number-demo.swf");
         const auto firstRandomNumber = nsr::avmNumber(s.avm1GlobalProperty("roll"));
         const auto randomBytes = s.movie->timeline.frameScripts.value(0).front();
@@ -10021,9 +10052,9 @@ int main(int argc, char **argv) {
                   s.movie->render(0, {650, 550}).pixelColor(10, 10) == QColor(24, 34, 52),
               "Frame-count mismatch demo was not playable through its decoded frame");
         s.resume();
-        s.advance(1. / 30.);
-        s.advance(1. / 30.);
-        s.advance(1. / 30.);
+        s.advance(frameSecondsAt30Fps);
+        s.advance(frameSecondsAt30Fps);
+        s.advance(frameSecondsAt30Fps);
         // Compare the playhead on the scalar surface both engines publish: the reference
         // answers `avm1.clip._root.currentFrame`=1 and `playing`=0 after four ticks, and
         // NSR's session tick keeps counting because only the root clip's playhead froze.
@@ -10276,7 +10307,7 @@ int main(int argc, char **argv) {
         // frame and prefixed clip:label calls each publish one observable property.
         nsr::Session callSession;
         callSession.open(dir + "/avm1-action-call-demo.swf");
-        callSession.advance(1.0 / 30.0);
+        callSession.advance(frameSecondsAt30Fps);
         const auto callState = callSession.debugScalarState();
         check(callState.value(QStringLiteral("avm1.clip._root.currentFrame")).toInt() == 2 &&
                   callState.value(QStringLiteral("avm1.clip._root.helper.currentFrame")).toInt() == 1 &&

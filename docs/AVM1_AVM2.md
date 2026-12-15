@@ -172,10 +172,21 @@ an `Instant` delta, but its AVM1 handler adds one millisecond to a fake-time
 offset every fifth call after the twentieth (`core/src/avm1/activation.rs:1250-1263`)
 to advance delay loops. Adobe specifies elapsed integer milliseconds and no
 call-count adjustment, so NSR deliberately does not copy that heuristic or
-special-case RabbitKiller. The seed-13 RabbitKiller probe currently agrees on
-the `GetTime` action before its first divergence at record 27; the mismatch is
-the host-root Stop running before `_root.schild` in NSR, while Ruffle runs the
-child stream first.
+special-case RabbitKiller. In the seed-13 probe, child actions run before the
+host-root Stop through record 34; at record 35, NSR takes the `GetTime`-conditioned
+`ToggleQuality` branch while Ruffle skips it. The NSR worker now drains pending
+local level loads after each `Session::advance`, matching the boundary where the
+Ruffle worker calls `run_until_stalled()` after `Player::tick`. This moves the
+trace's first divergence from record 15 to 35 and makes `_level3` available at
+the route's `levels-ready` checkpoint. NSR's first two child clock reads were
+1250 and 4952 ms (3702 ms apart); the archived Ruffle reads were 7569 and 7654
+ms (85 ms apart, fake-time offset 0). Ruffle's `load_movie_into_clip` future
+fetches the bytes, installs the movie, and gives preloading a 1 ms budget per
+executor pass (`../RuffleTrace/core/src/loader.rs:688-780, 1725-1860`). NSR
+parses the full local SWF on a worker thread before publishing it, so awaiting
+the task holds the player for the parse duration. `GetTime` remains elapsed
+player time on both sides; the remaining clock and level-entry differences need
+generic investigation, not a RabbitKiller branch pin.
 
 The `WaitForFrame` (0x8A) unlowered fallback had a title-derived operand
 interpretation: it used only the low byte of the UI16 frame and read the high

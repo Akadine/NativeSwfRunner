@@ -109,6 +109,7 @@ void Session::advanceFrames(uint64_t frames) {
 void Session::advance(double seconds) {
     if (!movie)
         return;
+    completeAvm1LevelLoads();
     if (!std::isfinite(seconds) || seconds < 0)
         return;
     // Authored AVM1 Stop pauses the playhead without disabling interaction.
@@ -653,15 +654,21 @@ void Session::advance(double seconds) {
     fractional += gameSeconds * movie->swf.fps;
     auto frames = uint64_t(fractional);
     fractional -= frames;
-    // Host frames actually executed by this call, before an authored Stop breaks the loop;
-    // loaded level clips advance by this count only.
-    uint64_t executedFrames = 0;
     for (uint64_t frame = 0; frame < frames; ++frame) {
-        ++executedFrames;
         ++simulationFrameSequence;
         if (metrics.enabled)
             ++metrics.simulationTicks;
         movie->advanceButtonVisualStates();
+        // Snapshot loaded clips at the start of this processed player frame,
+        // before the host's frame actions can change their playing state.
+        for (auto levelIt = avm1LoadedLevels.begin(); levelIt != avm1LoadedLevels.end(); ++levelIt) {
+            if (!levelIt->session)
+                continue;
+            const auto stampClip = levelIt->levelObject ? levelIt->levelObject : levelIt->session->avm1Root;
+            if (stampClip)
+                levelIt->session->avm1ClipPlayingAtExecPass = avmTruthy(stampClip->get("playing"));
+        }
+        advanceAvm1LoadedLevels(1);
         if (paused && pauseReason == PauseReason::Game) {
             ++avm1Clock;
             // Bind-only first: a full refresh here would advance the placed
@@ -683,7 +690,10 @@ void Session::advance(double seconds) {
             queueFrameSounds(avm1Clock, false);
             continue;
         }
-        ++tick;
+        if (avm1FirstLevelFramePending)
+            avm1FirstLevelFramePending = false;
+        else
+            ++tick;
         avm1Clock = tick;
         // ENTER_FRAME is broadcast to timeline instances that were on stage
         // for the previous display-list state, before this frame's scripts.
@@ -715,22 +725,7 @@ void Session::advance(double seconds) {
         // unloaded and reloaded `_level3` three times across three host frames where the reference loads
         // it once. An authored Play (0x06) or GotoAndPlay (0x81) clears the flag again (`resumeFromAutho
         // redStop` plus `avm1Root->set("playing", true)` in `case 0x06`), so a restarted host runs here;
-        // placed clips and the loaded-level credit walk below are unaffected either way.
-        avm1DeferStopTrace = true;
-        // Stamp every loaded level clip's `playing` at THIS visit's execution-list pass, which precedes
-        // the visit's frame script: the host's `Play` (0x06) in that script re-arms a stopped level for
-        // the NEXT pass, so reading the live key at credit time charges a stopped clip - rabbitkiller's
-        // mask level answers `avm1.clip._level2.frameEntries` 8 against NSR's 90 (`../RuffleTrace core/src/
-        // display_object/movie_clip.rs:454-470`, the increment sits inside `if self.playing()` at the
-        // clip's own turn, and `core/src/avm1/runtime.rs:501-527` walks that list before the frame's
-        // actions). RuffleTrace now publishes the same predicate as `clipPlayingAtExecPass`.
-        for (auto levelIt = avm1LoadedLevels.begin(); levelIt != avm1LoadedLevels.end(); ++levelIt) {
-            if (!levelIt->session)
-                continue;
-            const auto stampClip = levelIt->levelObject ? levelIt->levelObject : levelIt->session->avm1Root;
-            if (stampClip)
-                levelIt->session->avm1ClipPlayingAtExecPass = avmTruthy(stampClip->get("playing"));
-        }
+        // loaded-level execution is handled before these host frame actions on each player pass.
         // Root Stop parks the stage playhead but does not stop the player's clip list.
         // Run one pending level re-entry before this visit's root frame actions can re-navigate it.
         if (avm1LevelsReenterNext) {
@@ -753,23 +748,49 @@ void Session::advance(double seconds) {
             }
             drainDeferredFrameScripts();
         }
+        if (qEnvironmentVariableIsSet("NSR_TRACE_LEVEL_CREDIT") && avm1ParentSession)
+            Logger::global().scoped("avm1.level").debug(
+                "child pass pending=" + std::to_string(avm1FirstLevelFramePending ? 1 : 0) +
+                " tick=" + std::to_string(tick) +
+                " rootPlaying=" + std::to_string(avm1Root ? avmNumber(avm1Root->get("playing")) : -1.) +
+                " entries=" + std::to_string(avm1FrameEntries));
+        // The AVM1 execution list visits already placed child clips before the
+        // root when they were instantiated later. Process the regular child
+        // pass before the root action block so a child frame action cannot be
+        // delayed behind a root Stop or navigation action.
+        refreshBoundTimeline(tick);
+        // Root actions can load or navigate clips after that execution-list
+        // pass. Those display-list changes are bound below without running a
+        // second set of frame actions in this player frame.
         const auto rootPlaying = avm1Root ? avmNumber(avm1Root->get("playing")) : 1.;
+        bool skipStartupRootActions = false;
+        if (avm1StartupRootFrameActionsRun) {
+            const auto frameCount = std::max<size_t>(1, movie->timeline.frames.size());
+            skipStartupRootActions = (tick % frameCount) == 0;
+            avm1StartupRootFrameActionsRun = false;
+        }
         if (rootPlaying != 0.) {
-            if (!runFrameScript(tick)) {
+            if (!runFrameScript(tick, true, !skipStartupRootActions)) {
                 Logger::global().scoped("session.playhead").debug(
                     "stopped by root frame script at tick " + std::to_string(tick));
                 paused = true;
                 pauseReason = PauseReason::Unsupported;
                 break;
             }
+            // Ruffle enters the current frame before determine_next_frame()
+            // stops a fully loaded one-frame clip (movie_clip.rs:1429-1471).
+            // Apply the root's NextFrame::Same result after its frame actions,
+            // not during the initial display-list bind.
+            if (movie->timeline.frames.size() <= 1 && avm1Root &&
+                avmNumber(avm1Root->get("playing")) != 0.)
+                avm1Root->set("playing", false);
         }
-        // enterFrame handlers and frame scripts may change transforms or
-        // variables used by display objects. Bind those values for this frame.
-        refreshBoundTimeline(tick);
-        // Diagnostic-only: flush a Stop buffered by this visit right after the level clip blocks
-        // exist, where the reference's ActionStop line lands (rabbitkiller `_root 0x07` at index 39,
-        // before the `_level3 0x8a` getURL lines; flush at advance end lands it at 43).
-        flushDeferredTraceLines();
+        finalizeAvm1LevelInstantiations();
+        // The display pass before the action block already bound this frame.
+        // If its actions stopped the clip, refreshing from the pre-advance tick
+        // would select the preceding frame and discard the frame that ran Stop.
+        if (!(avm1ParentSession && paused && pauseReason == PauseReason::Game))
+            refreshBoundTimeline(tick, false, {}, false, false, UINT64_MAX, true);
         // A frame script can jump the playhead and stop it. `frames` was
         // computed from the elapsed wall time before this loop, so consuming
         // another iteration here would advance past that stop even though
@@ -847,6 +868,12 @@ void Session::advance(double seconds) {
                 "AVM1 opcode costs " + costs.join(',').toStdString());
         }
     }
+    // The reference worker drives its loader executor after Player::tick returns.
+    // Resolve local level-load futures at this same outer tick boundary, after
+    // the host's frames for this advance have run.
+    pollAvm1LevelLoads();
+}
+void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
     auto loadedLevelIds = avm1LoadedLevels.keys();
     std::sort(loadedLevelIds.begin(), loadedLevelIds.end(), std::greater<int>());
     for (const auto levelId : loadedLevelIds) {
@@ -866,7 +893,7 @@ void Session::advance(double seconds) {
         // running while its host loops. Only a non-halt pause (runner/startup/unsupported) freezes
         // the crediting, and the credit below is bounded by the host frames not yet run, so a
         // multi-frame advance command cannot replay the level 87 frames past its playfield.
-        if ((paused && pauseReason != PauseReason::Game) || executedFrames == 0)
+        if ((paused && pauseReason != PauseReason::Game) || hostFrames == 0)
             continue;
         // The frame that loaded the level instantiated its clip mid-frame, so that frame
         // does not also run it; skip one host advance per load.
@@ -917,7 +944,7 @@ void Session::advance(double seconds) {
         }
         // Credit only the host player frames this clip has not already run, as WHOLE frames.
         auto credit = it->lastHostSequence < simulationFrameSequence
-                          ? std::min<uint64_t>(executedFrames,
+                          ? std::min<uint64_t>(hostFrames,
                                                simulationFrameSequence - it->lastHostSequence)
                           : 0;
 
@@ -934,10 +961,12 @@ void Session::advance(double seconds) {
                 "credit visit sim=" + std::to_string(simulationFrameSequence) +
                 " entries=" + std::to_string(it->session->avm1FrameEntries) +
                 " prev=" + std::to_string(it->lastHostSequence) +
-                " executed=" + std::to_string(executedFrames) +
+                " executed=" + std::to_string(hostFrames) +
                 " credit=" + std::to_string(credit) +
                 " paused=" + std::to_string(it->session->paused) +
                 " navigated=" + std::to_string(navigatedThisVisit) +
+                " firstFramePending=" + std::to_string(it->session->avm1FirstLevelFramePending ? 1 : 0) +
+                " passPlaying=" + std::to_string(it->session->avm1ClipPlayingAtExecPass ? 1 : 0) +
                 " level=" + std::to_string(it->levelObject ? 1 : 0) +
                 " clipPlaying=" + std::to_string(it->levelObject ? avmNumber(it->levelObject->get("playing")) : -1.) +
                 " rootPlaying=" + std::to_string(it->session->avm1Root
@@ -947,47 +976,22 @@ void Session::advance(double seconds) {
                 " clock=" + std::to_string(it->session->avm1Clock) +
                 " tick=" + std::to_string(it->session->tick));
         it->lastHostSequence = simulationFrameSequence;
-        // A level clip STOPPED by its own authored Stop (0x07) or unmet WaitForFrame (0x8a) re-runs its
-        // CURRENT frame WITHOUT crediting a player-frame entry: rabbitkiller's mask level answers
-        // `avm1.clip._level2.frameEntries` 8 across 110 host visits while NSR drove 90 - one entry per
-        // visit (debug-tmp/duel-rk-stopclip.txt, walk lines in debug-tmp/duel-audit/diag3/nsr-diag.worker.log
-        // show `sim=8 prev=7 executed=1 credit=1 paused=0 navigated=0` each visit). The clip's frame tags
-        // and its entry counter run only under its OWN playing flag (`../RuffleTrace core/src/display_object/
-        // movie_clip.rs:454-472` guards `avm1_frame_entries` with `if self.playing()`), and a stopped clip
-        // whose clock the host re-pinned is a re-ask of the SAME frame, which the reference does not count
-        // as a new player frame. Passing advanceChildren=false is what skips the entry collection:
-        // `src/session_timeline.cpp:359-360` only collects `regularFrameEntries` when `advanceChildren` is
-        // set, so the frame's action block still runs (executeFrameScripts) and its opcodes still emit.
-        if (credit > 0 && it->levelObject && !avmTruthy(it->levelObject->get("playing")))
-            it->session->refreshBoundTimeline(it->session->tick, true, {}, false);
-        else if (credit > 0) {
-            // Charge only on a visit where the level's playhead ADVANCED (tick or published frame moved).
-            // The reference's bump is its exec-list pass (core/src/display_object/movie_clip.rs:453-498,
-            // increment at :491 under the clip's own playing(), list walk core/src/avm1/runtime.rs:510-527)
-            // and such a pass moves the playhead; a hosted level whose frame block ends with `GotoFrame 0`
-            // + `Play` (rabbitkiller's `0x81 0x00 0x00 0x00 06 00`, the tests/fixtures/level-nav-continues-
-            // playing.swf shape) re-presents the SAME frame through run_goto (movie_clip.rs:1717 onward) and
-            // counts nothing - the reference holds `avm1.clip._level2.frameEntries` at 8 while NSR drove 90
-            // with `tick`/`avm1Clock` still 0 on every visit (debug-tmp/duel-audit/rabbitkiller/nsr-selfloop2
-            // worker.log), while `_level10`, whose playhead does advance, reads `clock=87 tick=87`. Advancing
-            // first and rolling the counter back on a non-advancing visit keeps the frame's tags and display
-            // list running, so opcode volume stays comparable (raw_nsr 3301 in both forms).
-            // The reference charges ONE entry per exec-list pass under the clip's playing flag read
-            // BEFORE the frame's own tags run (`../RuffleTrace core/src/display_object/movie_clip.rs:459-466`
-            // `avm1_playing_at_exec_pass.set(self.playing())` then `if self.playing() { avm1_frame_entries +=
-            // 1; run_frame_internal(...) }`), so the charge never depends on whether the playhead moved:
-            // a level the host re-pins every visit (`GotoFrame 0` + `Play`, `0x81 0x00 0x00 00 06 00`) still
-            // pays once per processed player frame while the flag stays set. The old playhead-moved test
-            // left `tests/fixtures/host-extra-stop-after-nav-demo.swf` at `avm1.clip._level3.frameEntries`
-            // 3 against the reference's 4 (debug-tmp/duel-credit-route.txt, `entries=` column in the
-            // NSR_TRACE_LEVEL_CREDIT log, debug-tmp/duel-credit-diag.txt).
-            const auto playingAtPass = it->levelObject
-                                        ? avmTruthy(it->levelObject->get("playing"))
-                                        : false;
+        const bool playingAtPass = it->session->avm1ClipPlayingAtExecPass;
+        if (credit > 0 && playingAtPass) {
+            // Ruffle's MovieClip::run_frame_avm1 increments the entry count and applies the
+            // current frame's tags only when this clip is playing. A stopped level therefore
+            // keeps its parked display list until navigation or Play resumes it.
             const auto entriesBefore = it->session->avm1FrameEntries;
             it->session->advanceFrames(credit);
-            if (!playingAtPass)
-                it->session->avm1FrameEntries = entriesBefore;
+            it->session->avm1FrameEntries = entriesBefore + credit;
+            if (qEnvironmentVariableIsSet("NSR_TRACE_LEVEL_CREDIT"))
+                Logger::global().scoped("avm1.level").debug(
+                    "credit result sim=" + std::to_string(simulationFrameSequence) +
+                    " entries=" + std::to_string(it->session->avm1FrameEntries) +
+                    " tick=" + std::to_string(it->session->tick) +
+                    " paused=" + std::to_string(it->session->paused) +
+                    " rootPlaying=" + std::to_string(it->session->avm1Root
+                        ? avmNumber(it->session->avm1Root->get("playing")) : -1.));
         }
 
         if (credit == 0) {
@@ -1034,17 +1038,13 @@ void Session::advance(double seconds) {
         if (it->session->paused) {
             it->session->paused = true;
             it->session->pauseReason = PauseReason::Game;
-            // Rebuild the level's display list AT the parked frame: the credit ran the Stop
-            // record inside the frame's action phase, so a later frame's placements must not
-            // still be folded into the parked frame (the reference answers
-            // `avm1.clip._level2.width` 0 at the Stop park, NSR answered 40).
-            it->session->refreshBoundTimeline(it->session->tick, false);
             if (it->levelObject) {
                 it->levelObject->set("playing", false);
                 it->levelObject->set("currentFrame",
                                     double(std::min<uint64_t>(it->session->tick + 1,
                                                               levelFrames > 0 ? levelFrames : 1)));
             }
+            // The frame pass that executed Stop already bound this parked frame.
         }
         // A stopped root still receives each host player-frame visit. The advance dispatch above
         // already ran either the re-run (stopped level clip) or the whole-frame advance for this visit.
@@ -1113,11 +1113,35 @@ void Session::advance(double seconds) {
                               it->session->movie->timeline.frames.size() - 1)].size())));
         }
     }
-    // One flush per advance(): the host's buffered Stop line is emitted after the child blocks this visi
-    // t's drain already logged, which is where the reference puts it (duel index 27-40).
-    flushDeferredTraceLines();
-    avm1DeferStopTrace = false;
 }
+
+void Session::finalizeAvm1LevelInstantiations() {
+    for (auto it = avm1LoadedLevels.begin(); it != avm1LoadedLevels.end(); ++it) {
+        if (!it->session || !it->session->avm1LevelInstantiatedThisVisit)
+            continue;
+        auto &loaded = *it->session;
+        loaded.avm1LevelInstantiatedThisVisit = false;
+        loaded.tick = 0;
+        loaded.avm1Clock = 0;
+        loaded.fractional = 0;
+        loaded.paused = false;
+        loaded.pauseReason = PauseReason::Runner;
+        loaded.avm1ClipPlayingAtExecPass = true;
+        if (loaded.avm1Root) {
+            loaded.avm1Root->set("currentFrame", 0.);
+            loaded.avm1Root->set("_currentframe", 0.);
+            loaded.avm1Root->set("playing", true);
+            loaded.avm1Root->set("__timelineExplicitFrame", false);
+        }
+        if (it->levelObject) {
+            it->levelObject->set("currentFrame", 0.);
+            it->levelObject->set("_currentframe", 0.);
+            it->levelObject->set("playing", true);
+            it->levelObject->set("__timelineExplicitFrame", false);
+        }
+    }
+}
+
 bool Session::gotoLabel(const QString &label, bool play) {
     if (!movie)
         return false;
@@ -1361,6 +1385,7 @@ void Session::restore(const QString &path) {
                            : reason == "unsupported" ? PauseReason::Unsupported
                            : reason == "startup"     ? PauseReason::Startup
                                                      : PauseReason::Runner;
+    waitForAvm1LevelLoadTasks();
     *this = std::move(restored);
 }
 } // namespace nsr

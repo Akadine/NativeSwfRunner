@@ -24,6 +24,7 @@ records are suppressed): `src/main.cpp:449`, `src/worker.cpp:78`.
 | `NSR_TRACE_AVM1_TIMELINE_SCRIPTS` | set | which frame-script sets run and their script counts | drain/exec sites |
 | `NSR_TRACE_AVM1_TARGET_CONTEXT` | set | `SetTarget`/`GetTarget` resolution and the running stream's target path | `:2171` region |
 | `NSR_TRACE_VAR` | comma-separated **name needles** (e.g. `oldtime` or `oldtime,/:lq`) | `[avm1.var] offset=NN read|write=<name> value=<v> in=<target path>` for every variable load/store whose name contains a needle — the way to pin a value divergence such as the `ifBranchOrJump` at offset 26 of `tag #00015 scope=sprite:108` in `rabbitkiller.swf` | `:295-303` (`traceVarMatch`), logged at `:1886-1901` (`VmOpcode::LoadVariable`/`StoreVariable`) |
+| `NSR_TRACE_AVM1_GETTIME` | set | `[avm1.time] GetTime value=<u32> target=<path>` for each AVM1 `GetTime` read, useful for time-sensitive branch investigations | `src/session.cpp:54-59` |
 | `NSR_TRACE_AVM1_COLLISION` | set | reads of the pinned collision globals (`target`, `ballx`, `pad…`, `treffer`…) | `:274-292` |
 | `NSR_TRACE_AVM1_LEVEL_PROPERTIES` | set | level-clip property reads and the `0x96` pushes (`[avm1.level.value] offset= pushed=`) | `:264-273`, `:1273-1281` |
 | `NSR_TRACE_AVM1_HITTEST` | set | hit-test decisions | button/hit sites |
@@ -75,11 +76,14 @@ records are suppressed): `src/main.cpp:449`, `src/worker.cpp:78`.
 3. Compare the printed value against the reference's decision — the reference's own opcode stream shows which
    branch it took, so a taken-vs-fall-through pair names the value that differs.
 
-Worked example (the current rabbitkiller `first_div`): the block is `tag #00015 scope=sprite:108` DoAction (48 bytes)
-in `rabbitkiller.swf`, whose conditional at offset 26 the reference takes and NSR falls through. `NSR_TRACE_VAR=oldtime`
-prints `offset=13 write=oldtime value=1121 in=_root.schild` then `offset=21 read=oldtime value=1121 in=_root.schild`,
-and after the fall-through `offset=46 write=/:lq value=1 in=_root.schild` — the store the reference never reaches,
-which is the line pair at `debug-tmp/duel-audit/rabbitkiller/nsr-*.normalized.log` indices 35-38.
+RabbitKiller's seed-13 trace moves from `first_div=15` to `first_div=35` when NSR drains pending local level loads after
+each `Session::advance`, matching the Ruffle worker's `run_until_stalled()` boundary after `Player::tick`. The latter
+run makes `_level3` available at the `levels-ready` checkpoint. An opt-in `GetTime` trace measured NSR's first two
+child reads at 1250 ms and 4952 ms (3702 ms apart); the archived Ruffle values were 7569 ms and 7654 ms (85 ms apart,
+fake-time offset 0). NSR parses each local `_levelN` SWF before publishing it; Ruffle's `load_movie_into_clip` future
+fetches and installs the movie, then preloads with a 1 ms budget per executor pass (`../RuffleTrace/core/src/avm1/activation.rs:1298-1310`,
+`../RuffleTrace/core/src/loader.rs:688-780, 1725-1860`). The branch exposes elapsed loading cost. Do not pin a branch
+outcome or add a RabbitKiller timer exception.
 
 ## Clearing artifacts
 

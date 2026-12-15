@@ -10,12 +10,8 @@
 
 Seed-pinned dual probe: `debug-tmp/rkshotdiag-place.probe`, game `SWF GAMES/RabbitKiller/rabbitkiller.swf`, seed 13.
 
-With elapsed wall-clock `GetTime`, the current seed-13 duel differs by 9.1% pixels; levels-ready `_level2.frameEntries` are 87/4 and `_root.schild.currentFrame` 35/6. This run has `first_div=27`: NSR executes `_root` Stop before `_root.schild`, while Ruffle runs the child stream first. The `GetTime` action agrees before that point. The 40-fixture sweep has 9 failures; remaining frame-entry and playhead pins need root-cause review before changing canonical scheduling.
+The frame-aligned seed-13 duel reaches `first_div=40` with a 9.1% pixel diff. Both workers report 91 level-2 entries and 92 level-3 entries after start, but NSR has no level-2 children while Ruffle has 15. The trace first differs when NSR runs level-3 `GotoFrame` where Ruffle runs `WaitForFrame`. Level loads are awaited at the outer `Session::advance()` boundary. The fixture sweep remains at its baseline three NSR mismatches; `GetTime` reads elapsed monotonic Player time.
 
 ### Next Step
 
-Resolve the child-versus-root action order at `first_div=27` against Ruffle's execution-list behavior and trace the 9 remaining pin regressions to their responsible rule. Keep `GetTime` as elapsed player wall time with no call-count or title-specific adjustment.
-
-### Separate Parked-Level Issue
-
-The latest diagnostic at the parked point (`sim=111`, `_level2`, tick 4) reports 8 parsed placements, 8 root children, and 0 children marked placed (`plc=8`, `c/p=8/0`, `quiet=4`). The parked refresh appears to hit the quiet-refresh cache and skip binding. Keep this separate from the loaded-level scheduling investigation until a fixture proves the relationship.
+Trace the `first_div=40` action-order mismatch and level-2 child loss against Ruffle's timeline behavior. Review the three remaining fixture mismatches before changing pins, then continue the Adobe/Ruffle audit of dispatched AVM1 opcodes.

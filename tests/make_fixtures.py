@@ -5998,8 +5998,8 @@ morph_bounds_tags = (tag(46, morph_bounds_demo) + morph_bounds_sprite +
 (out / 'avm1-morph-shape-script-bounds-swf4-demo.swf').write_bytes(
     swf(movie(morph_bounds_tags), version=4))
 
-# Probe the Stop parking rule: a root frame-2 Stop next to a placed 3-frame sprite.
-stop_park_sprite = swf_builder.addDefineSprite(113, 3,
+# Probe root Stop parking on a valid three-frame root with a placed two-frame sprite.
+stop_park_sprite = swf_builder.addDefineSprite(113, 2,
     swf_builder.addPlaceObject2(depth=1, character_id=1, transform=matrix(0, 0)) +
     swf_builder.addShowFrame() +
     swf_builder.addPlaceObject2(depth=1, character_id=2, transform=matrix(0, 0)) +
@@ -6007,9 +6007,9 @@ stop_park_sprite = swf_builder.addDefineSprite(113, 3,
 stop_park_tags = (tag(32, square(red=240, shape_id=1)) + tag(32, square(blue=235, shape_id=2)) +
                   stop_park_sprite +
                   swf_builder.addPlaceObject2(depth=1, character_id=113, name=b'body') +
-                  tag(1) + tag(1) + swf_builder.addDoAction(bytes([0x37])) + tag(1))
+                  tag(1) + tag(1) + swf_builder.addDoAction(swf_builder.addStop()) + tag(1))
 (out / 'stop-parks-placed-clip-demo.swf').write_bytes(
-    swf(movie(stop_park_tags, frames=5), version=4))
+    swf(movie(stop_park_tags, frames=3), version=4))
 
 # Every movie clip answers the load pair the reference's debug worker inserts for clips only
 # (`core/examples/avm1_debug_worker.rs:361 ("framesLoaded", clip.frames_loaded())`,

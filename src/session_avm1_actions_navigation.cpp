@@ -47,6 +47,8 @@ bool Session::navigateAvm1LoadedLevel(
     // loaded level at frame 0 until such a navigation).
     if (auto levelIt = avm1LoadedLevels.find(levelId); levelIt != avm1LoadedLevels.end())
         levelIt->navigated = true;
+    if (auto levelIt = avm1LoadedLevels.find(levelId); levelIt != avm1LoadedLevels.end())
+        levelIt->lastNavigationEntryHostSequence = simulationFrameSequence;
     if (qEnvironmentVariableIsSet("NSR_PROFILE_AVM1_OPCODE_COSTS"))
         Logger::global().scoped("avm1.navigation.profile").debug(
             "level target=" + targetPath.toStdString() +
@@ -132,7 +134,8 @@ bool Session::navigateAvm1LoadedLevelAtCurrentFrame(
     // with `_level3.currentFrame` 1 at the first host tick while NSR answered 0/0 (debug-tmp
     // /sweep-levelids4.txt). Only the display list binds: the frame's ACTIONS stay in the
     // deferred Level entry queued by `loadAvm1Level`, which is that level's sole entry.
-    loaded.refreshBoundTimeline(loaded.tick, false);
+    if (!loaded.avm1FirstLevelFramePending)
+        loaded.refreshBoundTimeline(loaded.tick, false);
     if (loaded.avm1Root)
         loaded.avm1Root->set("playing", play);
     target->set("playing", play);
@@ -160,6 +163,18 @@ bool Session::navigateAvm1Child(
     const auto levelId = levelMatch.hasMatch()
                              ? levelMatch.captured(1).toInt(&levelOk)
                              : -1;
+    if (levelOk) {
+        for (auto *owner = this; owner; owner = owner->avm1ParentSession) {
+            auto pending = owner->avm1LoadedLevels.find(levelId);
+            if (pending == owner->avm1LoadedLevels.end() || !pending->pending)
+                continue;
+            pending->navigated = true;
+            pending->lastNavigationEntryHostSequence = owner->simulationFrameSequence;
+            if (pending->levelObject)
+                pending->levelObject->set("playing", play);
+            return true;
+        }
+    }
     auto *targetSession = levelOk ? findLoadedAvm1LevelSession(levelId)
                                   : findAvm1TargetSession(target);
     if (!targetSession)

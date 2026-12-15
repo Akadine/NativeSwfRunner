@@ -138,8 +138,10 @@ For routes that include `dump`, add `--keep-going` if the expected state differe
 
 ## RabbitKiller external-level probe
 
-RabbitKiller needs its startup timeline to reach the start screen before clicking. In the captured duel, 90 ticks at `0.04` seconds brought both players to the start state. The start button was at `(610, 275)`. After clicking, 20 ticks at `0.8` seconds let the worker finish loading and advancing the external levels before `shot = f1`.
+RabbitKiller needs its startup timeline to reach the start screen before clicking. Use 90 ticks at `0.04` seconds, then click `(610, 275)`. To keep the comparison frame-aligned, advance the post-click interval with 400 ticks at `0.04` seconds. Ruffle caps catch-up at five frames per `Player::tick`, so 20 ticks at `0.8` seconds advance fewer player frames than NSR's `Session::advance(0.8)`.
 
-The successful run used the route `debug-tmp/duel-audit/rabbitkiller/rkshotdiag.probe` with `--tag doc-proof --keep-going`. Its post-click Ruffle state reported `_level2.currentFrame=5`, `_level2.childCount=16`, `_level3.currentFrame=5`, and `_level3.childCount=11`. The Ruffle capture `ruffle-doc-proof-f1.frame.png` showed gameplay instead of the loading card. The frame comparison reported a 10.3% pixel difference from NSR, so the run verifies that both external levels appeared; it does not claim pixel parity.
+The seed-13 route is `debug-tmp/rkshotdiag-place.probe`. In the latest frame-aligned run, both workers reported `_level2.currentFrame=5`, 91 level-2 entries, `_level3.currentFrame=5`, and 92 level-3 entries. Ruffle reported 15 level-2 children and 11 level-3 children; NSR reported no level-2 children and 11 level-3 children. The screenshot difference was 9.1%, so this route remains a diagnostic, not a parity claim.
+
+The headless Ruffle worker uses `NullAudioBackend`; its unavailable audio position must be `None`. Reporting a fixed position of zero makes Ruffle's stream-sync correction pull its frame accumulator negative and stalls the movie independently of the SWF's AVM1 behavior. Its `debug-state` also exposes `avm1.player.frames_advanced_total` (including the startup prime frame), `frame_accumulator_ms`, `time_offset_ms`, and `max_frames_per_tick` for scheduling diagnosis.
 
 Clicking at `(610, 275)` after only 30 startup ticks hit the loading state and left the placeholder visible. The worker's relative-file navigator and executor were already configured correctly; waiting for the game to reach its start state, then allowing the load to advance, made the external levels appear.

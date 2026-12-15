@@ -13,6 +13,7 @@
 #include <array>
 #include <chrono>
 #include <deque>
+#include <future>
 #include <functional>
 #include <optional>
 #include <vector>
@@ -63,6 +64,12 @@ struct SessionExecutionMetrics {
 };
 class Session {
   public:
+    Session() = default;
+    Session(Session &&) = default;
+    Session &operator=(Session &&) = default;
+    Session(const Session &) = delete;
+    Session &operator=(const Session &) = delete;
+    ~Session();
     std::unique_ptr<Movie> movie;
     std::unique_ptr<NativeCompiler> compiler;
     CompileResult compilation;
@@ -91,6 +98,7 @@ class Session {
     uint64_t renderRevision = 0;
     /** Monotonic count of simulation frame-clock iterations for worker pacing. */
     uint64_t simulationFrameSequence = 0;
+    bool avm1StartupRootFrameActionsRun = false;
     /** Live runtime-created clones (AVM1 `cloneSprite`), in creation order. The
         reference registers every placed clip in `clip_exec_list` and runs
         `run_frame_avm1` for each one once per player frame regardless of the
@@ -145,6 +153,9 @@ class Session {
     // renderable timeline that cannot execute gameplay.
     QString capabilityState() const;
     void open(const QString &path, bool compileNative = true);
+    void openPreparedMovie(const QString &path, bool compileNative,
+                           std::unique_ptr<Movie> preparedMovie,
+                           std::chrono::steady_clock::time_point startedAt = {});
     void close();
     /** Enable execution counters on this session and its AVM2 runtimes. */
     void setExecutionMetricsEnabled(bool enabled);
@@ -161,6 +172,8 @@ class Session {
      * the host's (rabbitkiller's `_level10` answered 88/108 inside its 108-frame range against
      * the reference's 4). Presets the accumulator and lets the shared frame loop consume it. */
     void advanceFrames(uint64_t frames);
+    void advanceAvm1LoadedLevels(uint64_t hostFrames);
+    void finalizeAvm1LevelInstantiations();
     bool gotoLabel(const QString &label, bool play = false);
     void enqueueInput(InputEvent event) {
         if (!inputRecordPath.isEmpty())
@@ -256,9 +269,6 @@ class Session {
                               std::vector<AvmValue> *sharedConstantPool = nullptr,
                               unsigned callDepth = 0);
     void drainDeferredFrameScripts();
-    void flushDeferredTraceLines();
-    QVector<QString> avm1DeferredTraceLines;
-    bool avm1DeferStopTrace = false;
     uint16_t avm1PendingWaitSkips = 0;
     uint64_t lastQuietRefreshFrame = UINT64_MAX;
     bool quietRefreshAdvancedChildren = false;
@@ -595,8 +605,19 @@ class Session {
     // 0 while NSR navigated it straight to 2 and bound its frame-2 child (debug-tmp/duel-levelphase-
     // trace.txt compare f1).
     bool avm1LevelInstantiatedThisVisit = false;
+    bool avm1FirstLevelFramePending = false;
     bool levelSession = false;
     struct Avm1LoadedLevel {
+        struct PendingLoad {
+            std::future<std::unique_ptr<Movie>> movie;
+            QString sourcePath;
+            uint64_t carriedFrameEntries = 0;
+            bool replacement = false;
+            std::chrono::steady_clock::time_point clockStart;
+            uint64_t elapsedBaseMs = 0;
+            bool traceOpcodes = false;
+        };
+        std::shared_ptr<PendingLoad> pending;
         std::shared_ptr<Session> session;
         AvmObjectPtr levelObject;
         QHash<int, int> soundIds;
@@ -643,6 +664,9 @@ class Session {
         QVector<std::weak_ptr<AvmObject>> activeChildren;
     };
     bool loadAvm1Level(int level, const QString &url);
+    void pollAvm1LevelLoads();
+    void completeAvm1LevelLoads();
+    void waitForAvm1LevelLoadTasks();
     void unloadAvm1Level(int level);
     /// Resolve an AVM1 target path with the same rules ActionGetTarget uses, so
     /// text-field variable bindings and script target paths share one parser.
@@ -671,8 +695,10 @@ class Session {
                               const AvmObjectPtr &onlySubtree = {},
                               bool advanceChildren = true,
                               bool queueFrameScripts = false,
-                              uint64_t foldFromFrame = UINT64_MAX);
-    bool runFrameScript(uint64_t frame, bool playerFrameEntry = true);
+                              uint64_t foldFromFrame = UINT64_MAX,
+                              bool publishDynamicClones = false);
+    bool runFrameScript(uint64_t frame, bool playerFrameEntry = true,
+                        bool executeFrameActions = true);
     bool dispatchAvm1TimelineClipActions(uint32_t mask, int keyCode = -1);
     uint64_t avm1ElapsedMilliseconds() const;
     /// Next AVM1 random draw in AVM reference form: a non-negative 31-bit value.
@@ -717,13 +743,6 @@ class Session {
         uint64_t order = 0;
         uint64_t rootFrame = 0;
         int levelId = 0;
-        /// Whether this level entry comes from the level's own load (an instantiation
-        /// entry the reference counts) rather than from the per-host-frame re-entry the
-        /// sequence-end drain re-emits for the trace: the reference counts a frame entry
-        /// only `if self.playing()` (`movie_clip.rs:465-470`) plus the goto from a load,
-        /// so a re-entry alone must not force one (`host-regeturl-level-demo.swf` answers
-        /// `avm1.clip._level3.frameEntries` 1 while NSR followed the host frames with 4).
-        bool fromLoad = false;
         Session *targetSession = nullptr;
         AvmObjectPtr target;
         uint32_t frameIndex = 0;
@@ -757,7 +776,6 @@ class Session {
     // frame entry in the loading pass: the reference schedules the load (activation.rs:1284-1310) and
     // this host frame's clip execution-list snapshot had already passed the new clip (runtime.rs:512),
     // and its deferred frame-1 action is that level's sole entry for the frame.
-    bool avm1LevelReloadSkipCredit = false;
     // A loaded level clip is one entry per HOST player frame while its own `playing` flag holds:
     // `menu-loop-level-reload-demo.swf` answers `avm1.clip._level3.frameEntries` 8 over eight host ticks
     // with `_level3.playing` 1, `host-regeturl-level-demo.swf` answers 1 because its level stops at its
@@ -766,7 +784,6 @@ class Session {
     // remembers the host sequence that already credited the level so extra credits in the same host frame
     bool avm1LevelEntryCreditedThisHost = false;
     uint64_t avm1LevelEntryHostSequence = 0;
-    void creditLoadedLevelEntry();
     /** Queues first-frame entries of children whose playheads start during a goto bind. */
     bool avm1GotoBindEntryQueue = false;
     QVector<DeferredFrameScript> avm1DeferredFrameScripts;
@@ -799,6 +816,7 @@ class Session {
     std::vector<std::unique_ptr<Avm2Interpreter>> avm2Runtimes;
     std::vector<SoundEvent> timelineSoundEvents;
     QHash<int, Avm1LoadedLevel> avm1LoadedLevels;
+    std::vector<std::shared_future<void>> avm1LevelLoadTasks;
     // A locally loaded AVM1 level can address the host movie with `_level0/:var`.
     Session *avm1ParentSession = nullptr;
     QHash<QString, TimelineRenderOverride> timelineFrameOverrides;

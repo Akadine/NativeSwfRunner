@@ -24,6 +24,7 @@
 #include <limits>
 #include <numbers>
 #include <optional>
+#include <thread>
 #include <QJsonArray>
 #include "session_helpers.h"
 namespace nsr {
@@ -36,6 +37,10 @@ QString Session::capabilityState() const {
     if (movie->complete)
         return "timeline-only";
     return "unsupported";
+}
+
+Session::~Session() {
+    waitForAvm1LevelLoadTasks();
 }
 
 /** Return elapsed real time since this AVM1 player session began or was restored. */
@@ -51,7 +56,12 @@ uint64_t Session::avm1ElapsedMilliseconds() const {
 
 /** Read AVM1 `GetTime` as elapsed milliseconds since Player startup. */
 uint64_t Session::avm1ReadClockMilliseconds() {
-    return uint32_t(avm1ElapsedMilliseconds());
+    const auto value = uint32_t(avm1ElapsedMilliseconds());
+    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_GETTIME"))
+        Logger::global().scoped("avm1.time").debug(
+            "GetTime value=" + std::to_string(value) +
+            " target=" + avm1TargetPath.toStdString());
+    return value;
 }
 
 /**
@@ -90,7 +100,10 @@ uint32_t Session::avm1RandomDraw() {
 }
 
 void Session::open(const QString &path, bool compileNative) {
+    waitForAvm1LevelLoadTasks();
     auto logger = Logger::global().scoped("session");
+    levelSession = false;
+    avm1FirstLevelFramePending = false;
     executionStart = std::chrono::steady_clock::now();
     avm1ClockStart = executionStart;
     avm1ElapsedBaseMs = 0;
@@ -114,14 +127,6 @@ void Session::open(const QString &path, bool compileNative) {
     replayQueue.clear();
     if (const auto replay = qEnvironmentVariable("NSR_REPLAY_INPUT"); !replay.isEmpty())
         loadInputReplay(replay);
-    const auto phaseStart = executionStart;
-    const auto logPhase = [&](const char *phase) {
-        const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-                                 std::chrono::steady_clock::now() - phaseStart)
-                                 .count();
-        logger.info(std::string("open phase ") + phase + " elapsed=" +
-                    std::to_string(elapsed) + "ms");
-    };
     logger.info("opening " + path.toStdString());
     const auto artifact = GameArtifactManager().inspect(path);
     logger.info(std::string("game artifact: ") +
@@ -131,6 +136,40 @@ void Session::open(const QString &path, bool compileNative) {
                 (artifact.codeCurrent ? "validated and available" : "missing or stale") +
                 " (in-memory JIT remains authoritative)");
     auto next = Movie::load(path);
+    openPreparedMovie(path, compileNative, std::move(next), executionStart);
+}
+
+void Session::openPreparedMovie(
+    const QString &path, bool compileNative, std::unique_ptr<Movie> next,
+    std::chrono::steady_clock::time_point startedAt) {
+    auto logger = Logger::global().scoped("session");
+    if (executionStart == std::chrono::steady_clock::time_point{}) {
+        executionStart = std::chrono::steady_clock::now();
+        if (!levelSession) {
+            avm1ClockStart = executionStart;
+            avm1ElapsedBaseMs = 0;
+        }
+        if (!avm1RandomState)
+            avm1RandomState = uint32_t(executionStart.time_since_epoch().count()) ^ 0x9e3779b9u;
+        if (!avm1RandomState)
+            avm1RandomState = 0x9e3779b9u;
+    }
+    const auto phaseStart = startedAt == std::chrono::steady_clock::time_point{}
+                                ? executionStart : startedAt;
+    const auto logPhase = [&](const char *phase) {
+        const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                 std::chrono::steady_clock::now() - phaseStart)
+                                 .count();
+        logger.info(std::string("open phase ") + phase + " elapsed=" +
+                    std::to_string(elapsed) + "ms");
+    };
+    const auto artifact = GameArtifactManager().inspect(path);
+    logger.info(std::string("game artifact: ") +
+                (artifact.current && artifact.exists ? "current" : "missing or stale") +
+                " (launcher fallback active)");
+    logger.info(std::string("SWF compilation plan: ") +
+                (artifact.codeCurrent ? "validated and available" : "missing or stale") +
+                " (in-memory JIT remains authoritative)");
     // Stage AA is a runner option persisted under the app settings (Options →
     // Anti-aliasing); NSR_DISABLE_ANTIALIASING=1 overrides it off for the
     // binary center-sampled surface the pixel-exact pins and comparison runs
@@ -359,6 +398,20 @@ void Session::open(const QString &path, bool compileNative) {
             allowed = true;
             logger.warn("allowing degraded playback after recoverable asset diagnostics");
         }
+    }
+    const bool unresolvedLevelPlacementsOnly =
+        levelSession && !next->warnings.isEmpty() &&
+        std::all_of(next->warnings.cbegin(), next->warnings.cend(),
+                    [](const QString &message) {
+                        return message.startsWith("Unresolved display character ");
+                    });
+    if (!allowed && unresolvedLevelPlacementsOnly && !next->timeline.frames.empty()) {
+        // Ruffle drops an unresolved PlaceObject when instantiate_by_id returns
+        // None, while continuing to execute the loaded MovieClip. A missing
+        // nested display object in a loaded level does not invalidate its
+        // remaining frame actions.
+        allowed = true;
+        logger.warn("allowing loaded-level playback with unresolved display placements");
     }
     bool avm2StartupReady = true;
     size_t avm2Probed = 0;
@@ -669,6 +722,7 @@ void Session::open(const QString &path, bool compileNative) {
     compilationPlanLoaded = loadedPlan;
     tick = 0;
     simulationFrameSequence = 0;
+    avm1StartupRootFrameActionsRun = false;
     metrics.simulationTicks = 0;
     metrics.avm1ActionDispatches = 0;
     metrics.avm1OpcodeNanoseconds.fill(0);
@@ -699,11 +753,26 @@ void Session::open(const QString &path, bool compileNative) {
     avm1FunctionReturns.clear();
     avm1FunctionCallSucceeded = true;
     avm1NavigationDepth = 0;
+    avm1ActionExecutionDepth = 0;
+    avm1ActionSequenceId = 0;
+    avm1TimelineScriptSource = false;
     avm1PendingLabelGotoFrames.clear();
     avm1ExecutionTarget.reset();
     avm1TimelineInstances.clear();
     avm1InstanceNames.clear();
     avm1InstanceCounter = 1;
+    avm1DrainingDeferredFrameScripts = false;
+    avm1DeferFrameScriptDrain = false;
+    avm1ForceQueueFrameEntry = false;
+    avm1LevelsReenterNext = false;
+    avm1ForcedFrameEntry = false;
+    avm1LevelEntryCreditedThisHost = false;
+    avm1LevelEntryHostSequence = 0;
+    avm1GotoBindEntryQueue = false;
+    avm1DeferredFrameScripts.clear();
+    avm1DeferredFrameScriptOrder = 0;
+    avm1ClipExecutionSequence = 0;
+    avm1DynamicClones.clear();
     avm1Globals.insert(QStringLiteral("ACTIVATED"), true);
     avm1Root = std::make_shared<AvmObject>();
     avm1Root->set(QStringLiteral("__timelineTargetPath"), QStringLiteral("_root"));
@@ -877,7 +946,8 @@ void Session::open(const QString &path, bool compileNative) {
             logger.debug("bound " + std::to_string(boundInstances) +
                          " AVM1 timeline display instances");
     }
-    refreshBoundTimeline(0);
+    if (!avm1FirstLevelFramePending)
+        refreshBoundTimeline(0);
     playable = allowed;
     paused = !allowed;
     pauseReason = allowed ? PauseReason::Runner : PauseReason::Unsupported;
@@ -914,23 +984,21 @@ void Session::open(const QString &path, bool compileNative) {
         movie->warnings << "Unsupported initialize ClipAction";
     if (allowed && !dispatchClipActions(0x40000u) && !movie->warnings.contains("Unsupported construct ClipAction"))
         movie->warnings << "Unsupported construct ClipAction";
-    // A loaded level's deferred frame-1 script is this host frame's one level entry.
-    if (allowed) {
-        if (avm1ParentSession) {
-            if (!avm1LevelReloadSkipCredit)
-                creditLoadedLevelEntry();
-        } else if (!runFrameScript(0, true)) {
+    if (allowed && !levelSession) {
+        if (!runFrameScript(0, true)) {
             if (!movie->warnings.contains("Unsupported frame-script action"))
                 movie->warnings << "Unsupported frame-script action";
             playable = false;
             paused = true;
             pauseReason = PauseReason::Unsupported;
         } else {
+            avm1StartupRootFrameActionsRun = true;
             // Frame scripts can assign variables bound to visible EditText
             // fields; refresh those display values before the first render.
             refreshBoundTimeline(0);
         }
     }
+    finalizeAvm1LevelInstantiations();
     timelineSoundEvents.clear();
     if (allowed)
         queueFrameSounds(0);
@@ -1258,137 +1326,187 @@ bool Session::loadAvm1Level(int level, const QString &url) {
             url.toStdString() + "; " + resolved.error.toStdString());
         return false;
     }
-
-    const auto payload = AssetResolver::inspectSwfPayload(resolved.data);
-    if (!payload.isSwf || !payload.valid) {
-        Logger::global().scoped("avm1.level").debug(
-            "level " + std::to_string(level) + " URL=" + url.toStdString() +
-            " is not a valid local SWF" +
-            (payload.error.isEmpty() ? std::string() : ": " + payload.error.toStdString()));
-        return false;
-    }
-
     const auto candidates = AssetResolver::plan(url, assetRoot);
     if (candidates.isEmpty() || candidates.front().remote)
         return false;
     const auto sourcePath = candidates.front().location;
 
+    std::erase_if(avm1LevelLoadTasks, [](const auto &task) {
+        return task.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+    });
+
     uint64_t carriedFrameEntries = 0;
-    bool reloadLevelInPlace = false;
-    if (auto existing = avm1LoadedLevels.find(level); existing != avm1LoadedLevels.end()) {
-        reloadLevelInPlace = true;
-        if (existing->session)
-            carriedFrameEntries = existing->session->avm1FrameEntries;
+    bool replacement = false;
+    if (const auto existing = avm1LoadedLevels.constFind(level);
+        existing != avm1LoadedLevels.cend()) {
+        if (existing->pending && existing->pending->sourcePath == sourcePath)
+            return true;
+        replacement = true;
+        if (existing->session) {
+            const auto previous = existing->session;
+            if (existing->lastHostSequence < simulationFrameSequence) {
+                const auto entriesBeforePass = previous->avm1FrameEntries;
+                const bool playingAtPass = previous->avm1ClipPlayingAtExecPass;
+                previous->advanceFrames(1);
+                previous->avm1FrameEntries = playingAtPass
+                                                 ? entriesBeforePass + 1
+                                                 : entriesBeforePass;
+            }
+            carriedFrameEntries = previous->avm1FrameEntries;
+        } else if (existing->pending) {
+            carriedFrameEntries = existing->pending->carriedFrameEntries;
+        }
     }
-    // AVM1 `GetURL` into an occupied `_levelN` REPLACES that clip every time (`../RuffleTrace
-    // core/src/avm1/globals/movie_clip.rs get_url loads a new player and `movie_clip.rs` swaps the
-    // registered clip), so the level re-enters its frame block on the NEXT host frame even when
-    // its previous instance parked: rabbitkiller's menu loop answers `_level3.frameEntries` 9 over
-    // eight host ticks with `currentFrame` 0 and `playing` 1, while reusing a parked instance left
-    // 4 entries and a stuck clock (`menu-loop-level-reload-demo`, debug-tmp/sweep-pins.txt).
-    // The counter still reads the level's life, so a re-open carries the previous instance's entries.
 
     unloadAvm1Level(level);
-    auto loaded = std::make_shared<Session>();
-    loaded->speed = speed;
-    // Opcode tracing is a worker-wide stream. A level has its own Session for
-    // timeline state, but its frame actions still belong in the host's trace.
-    loaded->avm1TraceOpcodesRuntime = avm1TraceOpcodesRuntime;
-    loaded->avm1ParentSession = this;
-    try {
-        loaded->open(sourcePath, false);
-    } catch (const std::exception &error) {
-        Logger::global().scoped("avm1.level").debug(
-            "level " + std::to_string(level) + " parse/startup failed: " + error.what());
-        return false;
-    }
-    if (!loaded->movie)
-        return false;
-    loaded->avm1FrameEntries = carriedFrameEntries;
-    loaded->avm1LevelReloadSkipCredit = reloadLevelInPlace;
+    auto pending = std::make_shared<Avm1LoadedLevel::PendingLoad>();
+    pending->sourcePath = sourcePath;
+    pending->carriedFrameEntries = carriedFrameEntries;
+    pending->replacement = replacement;
+    pending->clockStart = avm1ClockStart;
+    pending->elapsedBaseMs = avm1ElapsedBaseMs;
+    pending->traceOpcodes = avm1TraceOpcodesRuntime;
+    auto promise = std::make_shared<std::promise<std::unique_ptr<Movie>>>();
+    pending->movie = promise->get_future();
+    auto completed = std::make_shared<std::promise<void>>();
+    avm1LevelLoadTasks.push_back(completed->get_future().share());
 
-    // A loaded level session reports its playhead as the number of player frames it ran
-    // (0 until its first frame runs, `core/src/display_object/movie_clip.rs:1356 determine_next_frame`
-    // starting at 0) and places content one frame behind that reported frame, because the frame
-    // that instantiated it did not run its display list (`core/src/avm1/runtime.rs:512` iterated a
-    // snapshot the instantiation did not join).
-    loaded->levelSession = true;
-    loaded->avm1LevelInstantiatedThisVisit = true;
-    Avm1LoadedLevel levelState;
-    levelState.session = std::move(loaded);
-    if (!appendLoadedMovieSounds(*movie, *levelState.session->movie,
-                                 levelState.soundIds, levelState.streamIds)) {
-        Logger::global().scoped("avm1.level").warn(
-            "sound ID space exhausted while loading level " + std::to_string(level));
-        return false;
-    }
-    levelState.levelObject = levelState.session->avm1Root;
-    // The deferred frame-1 action below is this host frame's one level entry.
-    // The loading host frame is already in progress when this level is created.
-    // Its queued frame-1 script is the level's sole entry for that frame, so the
-    // post-frame credit walk must begin with the next processed host frame.
-    levelState.lastHostSequence = simulationFrameSequence + 1;
-    // A replacement of an occupied level starts as a fresh clip whose display list is not attached yet.
-    levelState.replacementFresh = reloadLevelInPlace;
+    auto levelObject = std::make_shared<AvmObject>();
     const auto levelName = QStringLiteral("_level%1").arg(level);
-    const auto frames = double(levelState.session->movie->timeline.frames.size());
-    levelState.levelObject->set("__timelineOwner", true);
-    // Inside a loaded level its own root IS `_root`: `docs/swf-spec-19.txt:1797-1805` makes `_root`
-    // name the loaded file's root, and the engine starts the level's action activation at that clip
-    // (`../RuffleTrace core/src/avm1/activation.rs:305-336`). So the level session's default target
-    // path is `_levelN` and a relative `SetTarget timer` inside the level reads `_level3.timer`, the
-    // reference's Stop target, rather than `_root.timer`, which is where NSR aimed the level's actio
-    // ns at the stage (`debug-tmp/duel-audit/rabbitkiller/nsr-final.worker.log`).
-    levelState.session->avm1TargetPath = levelName;
-    levelState.levelObject->set("__timelineTargetPath", levelName);
-    levelState.levelObject->set("name", levelName);
-    levelState.levelObject->set("_name", levelName);
-    levelState.levelObject->set("url", sourcePath);
-    levelState.levelObject->set("_url", sourcePath);
-    // A freshly loaded level clip sits at frame 0 until its first player frame runs it
-    // (`core/src/display_object/movie_clip.rs:1356 determine_next_frame` starts from 0 and the
-    // loading frame's clip_exec_list snapshot already passed it), so the debug surface answers
-    // 0 here rather than 1; the loading host frame must not advance it either.
-    // A FIRST load's clip starts its playhead ON frame 1: `../RuffleTrace core/src/display_object
-    // /movie_clip.rs:2835-2846 post_instantiation` runs the new movie's first frame and leaves `current_
-    // frame` at 1, so the reference answers `avm1.clip._level3.currentFrame` 1 at the host tick that loaded
-    // `tests/fixtures/host-plays-level-children.swf` (debug-tmp/duel-audit/levelphase/ruffle-tr-state.f1.
-    // json). A REPLACEMENT starts at 0 - `replace_with_movie` (movie_clip.rs:391-404) resets that clip's
-    // frame - which is what `host-regeturl-wait-frame-level-demo.swf` pins with `childCount` 0.
-    levelState.levelObject->set("currentFrame", reloadLevelInPlace ? 0. : 1.);
-    levelState.levelObject->set("_currentframe", 0.);
-    levelState.advanceSkip = 0;
-    levelState.levelObject->set("totalFrames", frames);
-    levelState.levelObject->set("_totalframes", frames);
-    levelState.levelObject->set("framesLoaded", frames);
-    levelState.levelObject->set("_framesloaded", frames);
-    levelState.levelObject->set("playing", true);
-    const auto levelBytes = double(QFileInfo(sourcePath).size());
-    levelState.levelObject->set("bytesLoaded", levelBytes);
-    levelState.levelObject->set("bytesTotal", levelBytes);
-    avm1Globals.insert(levelName, levelState.levelObject);
+    levelObject->set("__timelineOwner", true);
+    levelObject->set("__timelineTargetPath", levelName);
+    levelObject->set("name", levelName);
+    levelObject->set("_name", levelName);
+    levelObject->set("url", sourcePath);
+    levelObject->set("_url", sourcePath);
+    levelObject->set("currentFrame", 0.);
+    levelObject->set("_currentframe", 0.);
+    levelObject->set("totalFrames", 0.);
+    levelObject->set("_totalframes", 0.);
+    levelObject->set("framesLoaded", 0.);
+    levelObject->set("_framesloaded", 0.);
+    levelObject->set("bytesLoaded", double(resolved.data.size()));
+    levelObject->set("bytesTotal", double(resolved.data.size()));
+    levelObject->set("playing", false);
+
+    Avm1LoadedLevel levelState;
+    levelState.pending = pending;
+    levelState.levelObject = levelObject;
+    levelState.lastHostSequence = simulationFrameSequence;
+    levelState.replacementFresh = replacement;
+    avm1Globals.insert(levelName, levelObject);
     if (avm1Root)
-        avm1Root->set(levelName, levelState.levelObject);
-    Logger::global().scoped("avm1.level").info(
-        "loaded local level " + std::to_string(level) + " URL=" + url.toStdString() +
-        " SWF=" + sourcePath.toStdString() + " sounds=" +
-        std::to_string(levelState.soundIds.size()) + " streams=" +
-        std::to_string(levelState.streamIds.size()) +
-        " playable=" + std::to_string(levelState.session->playable ? 1 : 0));
+        avm1Root->set(levelName, levelObject);
     avm1LoadedLevels.insert(level, std::move(levelState));
-    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
-        Logger::global().scoped("avm1.queue").debug(
-            "push order=" + std::to_string(avm1DeferredFrameScriptOrder + 1) +
-            " source=level frame=1 level=" + std::to_string(level));
-    DeferredFrameScript deferred;
-    deferred.kind = DeferredFrameScript::Kind::Level;
-    deferred.order = ++avm1DeferredFrameScriptOrder;
-    deferred.levelId = level;
-    deferred.fromLoad = true;
-    // AVM1 clip execution is newest-first: loading several levels in one host
-    // action block enters the last instantiated level first.
-    avm1DeferredFrameScripts.push_front(deferred);
+
+    const auto levelBytes = resolved.data;
+    std::thread([promise, completed, sourcePath, levelBytes]() mutable {
+        try {
+            promise->set_value(Movie::loadBytes(levelBytes, sourcePath));
+        } catch (...) {
+            try {
+                promise->set_exception(std::current_exception());
+            } catch (...) {
+            }
+        }
+        completed->set_value();
+    }).detach();
+
+    Logger::global().scoped("avm1.level").info(
+        "started local level " + std::to_string(level) + " URL=" + url.toStdString() +
+        " SWF=" + sourcePath.toStdString());
     return true;
+}
+
+void Session::waitForAvm1LevelLoadTasks() {
+    for (const auto &task : avm1LevelLoadTasks)
+        task.wait();
+    avm1LevelLoadTasks.clear();
+}
+
+void Session::pollAvm1LevelLoads() {
+    for (const auto &task : avm1LevelLoadTasks)
+        task.wait();
+    completeAvm1LevelLoads();
+}
+
+void Session::completeAvm1LevelLoads() {
+    for (auto it = avm1LoadedLevels.begin(); it != avm1LoadedLevels.end(); ++it) {
+        if (!it->pending ||
+            it->pending->movie.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+            continue;
+
+        const auto levelId = it.key();
+        const auto pending = it->pending;
+        std::unique_ptr<Movie> preparedMovie;
+        try {
+            preparedMovie = pending->movie.get();
+        } catch (const std::exception &error) {
+            Logger::global().scoped("avm1.level").debug(
+                "level " + std::to_string(levelId) + " load failed: " + error.what());
+            continue;
+        }
+        if (!preparedMovie) {
+            Logger::global().scoped("avm1.level").debug(
+                "level " + std::to_string(levelId) + " load produced no movie");
+            continue;
+        }
+
+        auto loaded = std::make_shared<Session>();
+        loaded->levelSession = true;
+        loaded->avm1FirstLevelFramePending = true;
+        loaded->avm1ClockStart = pending->clockStart;
+        loaded->avm1ElapsedBaseMs = pending->elapsedBaseMs;
+        loaded->avm1TraceOpcodesRuntime = pending->traceOpcodes;
+        loaded->openPreparedMovie(pending->sourcePath, false,
+                                  std::move(preparedMovie));
+        loaded->avm1ParentSession = this;
+        loaded->speed = speed;
+        loaded->avm1FrameEntries = pending->carriedFrameEntries;
+        loaded->levelSession = true;
+        loaded->avm1LevelInstantiatedThisVisit = true;
+        if (!appendLoadedMovieSounds(*movie, *loaded->movie, it->soundIds, it->streamIds)) {
+            Logger::global().scoped("avm1.level").warn(
+                "sound ID space exhausted while loading level " + std::to_string(levelId));
+            continue;
+        }
+        it->session = std::move(loaded);
+        it->levelObject = it->session->avm1Root;
+        it->pending.reset();
+        it->lastHostSequence = simulationFrameSequence;
+        it->replacementFresh = pending->replacement;
+
+        const auto levelName = QStringLiteral("_level%1").arg(levelId);
+        const auto frames = double(it->session->movie->timeline.frames.size());
+        it->levelObject->set("__timelineOwner", true);
+        it->session->avm1TargetPath = levelName;
+        it->levelObject->set("__timelineTargetPath", levelName);
+        it->levelObject->set("name", levelName);
+        it->levelObject->set("_name", levelName);
+        it->levelObject->set("url", pending->sourcePath);
+        it->levelObject->set("_url", pending->sourcePath);
+        it->levelObject->set("currentFrame", 0.);
+        it->levelObject->set("_currentframe", 0.);
+        it->advanceSkip = 0;
+        it->levelObject->set("totalFrames", frames);
+        it->levelObject->set("_totalframes", frames);
+        it->levelObject->set("framesLoaded", frames);
+        it->levelObject->set("_framesloaded", frames);
+        it->levelObject->set("playing", true);
+        const auto levelBytes = double(QFileInfo(pending->sourcePath).size());
+        it->levelObject->set("bytesLoaded", levelBytes);
+        it->levelObject->set("bytesTotal", levelBytes);
+        avm1Globals.insert(levelName, it->levelObject);
+        if (avm1Root)
+            avm1Root->set(levelName, it->levelObject);
+
+        Logger::global().scoped("avm1.level").info(
+            "loaded local level " + std::to_string(levelId) + " URL=" +
+            pending->sourcePath.toStdString() + " sounds=" +
+            std::to_string(it->soundIds.size()) + " streams=" +
+            std::to_string(it->streamIds.size()) + " playable=" +
+            std::to_string(it->session->playable ? 1 : 0));
+    }
 }
 
 void Session::unloadAvm1Level(int level) {
@@ -1783,20 +1901,8 @@ void Session::queueButtonSounds(uint16_t buttonId, int transition) {
     if (cue.soundId && movie->sounds.contains(cue.soundId))
         timelineSoundEvents.push_back(timelineSoundEvent(cue));
 }
-void Session::creditLoadedLevelEntry() {
-    // A loaded level clip is its own clip in the host's clip_exec_list (`../RuffleTrace core/src/avm1/
-    // runtime.rs:510-527`), so the player's next frame runs it through `run_frame_avm1`, whose `if
-    // self.playing()` guard credits an entry before its tag pass (`core/src/display_object/movie_clip.rs
-    // :453-472`). The level's frame-1 actions run later from that list pass, so here only the counter
-    // moves: re-running the level's frame scripts at load duplicates its block in the trace.
-    if (paused && pauseReason == PauseReason::Game)
-        return;
-    if (avm1Root && avmNumber(avm1Root->get("playing")) == 0.)
-        return;
-    ++avm1FrameEntries;
-}
-
-bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry) {
+bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry,
+                             bool executeFrameActions) {
     if (!movie)
         return true;
     // The reference counts this inside `if self.playing()` in `run_frame_avm1` (`../RuffleTrace
@@ -1843,7 +1949,7 @@ bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry) {
             avm1LevelEntryHostSequence = levelHost->simulationFrameSequence;
         }
     }
-    const auto scripts = movie->timeline.frames.empty()
+    const auto scripts = !executeFrameActions || movie->timeline.frames.empty()
                              ? QVector<QByteArray>{}
                              : movie->timeline.frameScripts.value(
                                    frame % movie->timeline.frames.size());

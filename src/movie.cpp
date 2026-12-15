@@ -17,6 +17,7 @@
 #include <deque>
 #include <functional>
 #include <limits>
+#include <mutex>
 #include "movie_decode.h"
 namespace nsr {
 /**
@@ -553,6 +554,8 @@ std::unique_ptr<Movie> Movie::load(const QString &path) {
 }
 
 std::unique_ptr<Movie> Movie::loadBytes(const QByteArray &bytes, QString virtualPath) {
+    static std::mutex parseMutex;
+    const std::lock_guard parseLock(parseMutex);
     auto logger = Logger::global().scoped("movie");
     if (bytes.size() > 256 * 1024 * 1024)
         fail("SWF exceeds 256 MiB input limit");
