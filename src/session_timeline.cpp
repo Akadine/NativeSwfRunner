@@ -1873,6 +1873,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             std::to_string(movie->swf.frames) + " rootTick=" + std::to_string(rootTick) +
             " playing=" + (avmTruthy(rootObject->get("playing")) ? "1" : "0"));
     refresh(rootObject, QTransform(), rootTick, frame, 0, false, true, true);
+    const auto rootFrameIndex = frame % std::max<size_t>(1, movie->timeline.frames.size());
+    const auto rootScriptOrders = movie->timeline.frameScriptTagOrders.value(rootFrameIndex);
     if (collectRegularFrameEntries) {
         if (!regularFrameEntries.isEmpty()) {
             std::stable_sort(regularFrameEntries.begin(), regularFrameEntries.end(),
@@ -1895,8 +1897,12 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 const auto entryOwner = std::get_if<AvmObjectPtr>(&entryOwnerValue);
                 const bool freshRootPlacement = entry.childEntry && entryOwner &&
                                                 *entryOwner == rootObject;
+                // A newly placed child in a loaded level enters from its
+                // PlaceObject tag while that level's root is running inside
+                // the player's global clip pass. Host-root placements retain
+                // their separate tag-order drain around the host DoActions.
                 deferred.playerExecutionPass = collectRegularFrameEntries &&
-                                               !freshRootPlacement;
+                    (!freshRootPlacement || (levelSession && avm1ParentSession));
                 deferred.countPlayerFrameEntry = !avmTruthy(
                     entry.clip->get(QStringLiteral("__timelineDynamicClone")));
                 AvmObjectPtr rootPlacement = entry.clip;
@@ -1907,10 +1913,6 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     entryParentValue = rootPlacement->get(QStringLiteral("parent"));
                     entryParent = std::get_if<AvmObjectPtr>(&entryParentValue);
                 }
-                const auto rootFrameIndex = frame %
-                    std::max<size_t>(1, movie->timeline.frames.size());
-                const auto rootScriptOrders = movie->timeline.frameScriptTagOrders.value(
-                    rootFrameIndex);
                 const auto rootPlacementBirth = uint64_t(std::max(
                     0., avmNumber(rootPlacement->get("__timelinePlacementBirth"))));
                 const auto rootPlacementTagOrder = uint64_t(std::max(

@@ -683,6 +683,8 @@ class Session {
     void bindAvm1InstanceName(const AvmObjectPtr &parent,
                               const QString &name,
                               const AvmObjectPtr &child);
+    void instantiateAvm1DynamicCloneSubtree(const AvmObjectPtr &clone,
+                                            uint16_t characterId);
     /// Split a DefineEditText VariableName into its owning object and property,
     /// as the reference's AVM1 variable-path binding does.
     QPair<AvmObjectPtr, QString> resolveAvm1TextFieldBinding(
@@ -818,6 +820,7 @@ class Session {
     QVector<uint64_t> avm1PendingLabelGotoFrames;
     /** Monotonic AVM1 clip-instantiation order; the reference prepends new clips to its execution list. */
     uint64_t avm1ClipExecutionSequence = 0;
+    uint64_t avm1DynamicCloneOrder = 0;
     /// Preserved execution-list position of the placeholder replaced by a loaded level movie.
     uint64_t avm1PendingLevelExecutionSequence = 0;
     uint64_t avm1Clock = 0;

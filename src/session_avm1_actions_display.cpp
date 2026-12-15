@@ -85,11 +85,25 @@ AvmObjectPtr Session::createAvm1DynamicClone(
                    ? QStringLiteral("_root.") + instanceName
                    : avmString(parent->get("__timelineTargetPath")) +
                          QLatin1Char('.') + instanceName);
+    clone->set(QStringLiteral("__timelineInstanceHandle"), instanceName);
+    const auto parentUniquePath = avmString(parent->get("__timelineUniquePath"));
+    clone->set(QStringLiteral("__timelineUniquePath"),
+               (parentUniquePath.isEmpty() ? avmString(parent->get("__timelineTargetPath"))
+                                           : parentUniquePath) +
+                   QLatin1Char('.') + instanceName + QLatin1Char('#') +
+                   QString::number(cloneDepth));
     clone->set(QStringLiteral("currentFrame"), 1.);
     initializeAvm1DynamicCloneFrameAndDisplayState(source, clone);
     clone->set(QStringLiteral("__runtimeCreatedDisplayObject"), true);
     clone->set(QStringLiteral("__timelineDynamicClone"), true);
     clone->set(QStringLiteral("__timelineDepth"), double(cloneDepth));
+    // Keep timeline refresh's child overrides on the same prefix that Movie::render
+    // uses when it enters this runtime-created clip. Without this, nested authored
+    // clips share the empty key and the renderer falls back to their template frame.
+    clone->set(QStringLiteral("__timelineInstanceKey"),
+               QStringLiteral("runtime:%1:%2:%3:%4")
+                   .arg(avmString(parent->get("__timelineInstanceKey")))
+                   .arg(character).arg(cloneDepth).arg(++avm1DynamicCloneOrder));
     clone->set(QStringLiteral("__timelineLastSessionTick"), double(avm1Clock));
     clone->set(QStringLiteral("__timelinePlayheadStarted"), true);
     clone->set(QStringLiteral("__avm1ClipExecutionSequence"),
@@ -191,6 +205,7 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1CloneSpriteFallba
     auto clone = createAvm1DynamicClone(
         source, parent, character, instanceName, cloneDepth);
     insertAvm1DynamicCloneAtDepth(parent, clone, instanceName, cloneDepth);
+    instantiateAvm1DynamicCloneSubtree(clone, character);
     if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
         Logger::global().scoped("avm1.clone").debug(
             "cloned character=" + std::to_string(character) + " name=" +

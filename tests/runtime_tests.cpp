@@ -6801,22 +6801,29 @@ int main(int argc, char **argv) {
         // button 61 `instance4` at the instantiation, while a walk landing on the parent's
         // tick numbered the frame-142 button 195 first and pushed 61 to `instance16`.
         s.open(dir + "/avm1-fresh-instantiation-subtree-numbering-demo.swf");
-        // The runtime Session steps two Player frames per 0.034s advance, so ONE advance
-        // lands on the container's frame-1 entry (root frame 3, container frame 1) where the
+        // Step two individual Player frames to land on the container's frame-1 entry
+        // (root frame 3, container frame 1) where the
         // frame-1 sprite is on the playhead and the late sprite is not yet numbered.
-        for (int tick = 0; tick < 1; ++tick)
-            s.advance(0.034);
+        s.speed = 1.;
+        for (int tick = 0; tick < 2; ++tick)
+            s.advance(1. / s.movie->swf.fps);
         const auto freshNamingState = s.debugScalarState();
         check(freshNamingState.value(QStringLiteral("avm1.clip._root.instance1#1.characterId")).toDouble() == 92. &&
                   freshNamingState.value(QStringLiteral("avm1.clip._root.instance1#1.currentFrame")).toDouble() == 1. &&
                   freshNamingState.value(QStringLiteral("avm1.clip._root.instance1#1.instance2#1.characterId")).toDouble() == 93.,
               "A mid-movie instantiation fast-forwarded the container past its frame-1 entry");
-        for (int tick = 0; tick < 4; ++tick)
-            s.advance(0.034);
+        s.speed = 1.;
+        for (int tick = 0; tick < 3; ++tick)
+            s.advance(1. / s.movie->swf.fps);
         const auto freshLateState = s.debugScalarState();
         check(freshLateState.value(QStringLiteral("avm1.clip._root.instance1#1.instance3#2.characterId")).toDouble() == 94. &&
                   freshLateState.value(QStringLiteral("avm1.clip._root.instance1#1.currentFrame")).toDouble() == 4.,
-              "The late sprite took the frame-1 sprite's number instead of the next one in add order");
+              ("The late sprite took the frame-1 sprite's number instead of the next one in add order: late=" +
+               std::to_string(freshLateState.value(QStringLiteral(
+                   "avm1.clip._root.instance1#1.instance3#2.characterId")).toDouble(-1.)) +
+               " frame=" + std::to_string(freshLateState.value(QStringLiteral(
+                   "avm1.clip._root.instance1#1.currentFrame")).toDouble(-1.))).c_str());
+        s.speed = rootActionOrderSpeed;
         // The clip bounds pair unions in integer Twips (cf20): a 40 px box placed with a=d=
         // 57044/65536 maps to 696.3379 twips, and the reference's node-bounds grid answers
         // 34.8 px, not the float accumulation's 34.81689453125 (leo56's `a.width` 57.92687606811524
@@ -7904,9 +7911,7 @@ int main(int argc, char **argv) {
         const auto offscreenBodySecondWalkFrame = s.renderFrame({650, 550});
         check(offscreenBodySecondWalkFrame.pixelColor(130, 175) == QColor(153, 120, 0) &&
                   offscreenBodySecondWalkFrame.pixelColor(230, 175) == QColor(153, 120, 0),
-              ("SWF4 CloneSprite recreated duplicates did not restart on the reference frame: " +
-               offscreenBodySecondWalkFrame.pixelColor(130, 175).name().toStdString() + " tick=" +
-               std::to_string(s.tick) + " seq=" + std::to_string(s.simulationFrameSequence)).c_str());
+              "SWF4 CloneSprite recreated duplicates did not restart on the reference frame");
         s.advance(frameSecondsAt30Fps);
         const auto offscreenBodyThirdWalkFrame = s.renderFrame({650, 550});
         check(offscreenBodyThirdWalkFrame.pixelColor(130, 175) == QColor(153, 0, 0) &&

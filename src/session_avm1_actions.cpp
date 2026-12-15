@@ -101,10 +101,36 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
                  it != avm1DeferredFrameScripts.end(); ++it) {
                 if (!eligibleEntry(*it))
                     continue;
-                if (nextEntry == avm1DeferredFrameScripts.end() ||
-                    it->executionSequence > nextEntry->executionSequence ||
-                    (it->executionSequence == nextEntry->executionSequence &&
-                     it->order < nextEntry->order))
+                bool precedes = nextEntry == avm1DeferredFrameScripts.end();
+                if (!precedes && it->executionSequence != nextEntry->executionSequence) {
+                    precedes = it->executionSequence > nextEntry->executionSequence;
+                } else if (!precedes && it->executionSequence == nextEntry->executionSequence) {
+                    bool orderedByTag = false;
+                    const DeferredFrameScript *levelEntry = nullptr;
+                    const DeferredFrameScript *childEntry = nullptr;
+                    if (it->kind == DeferredFrameScript::Kind::Level &&
+                        nextEntry->kind == DeferredFrameScript::Kind::Clip) {
+                        levelEntry = &*it;
+                        childEntry = &*nextEntry;
+                    } else if (nextEntry->kind == DeferredFrameScript::Kind::Level &&
+                               it->kind == DeferredFrameScript::Kind::Clip) {
+                        levelEntry = &*nextEntry;
+                        childEntry = &*it;
+                    }
+                    if (levelEntry && childEntry && childEntry->targetSession &&
+                        levelEntry->frameTagOrder != 0 &&
+                        childEntry->frameTagOrder != 0) {
+                        const auto loaded = avm1LoadedLevels.constFind(levelEntry->levelId);
+                        if (loaded != avm1LoadedLevels.cend() &&
+                            loaded->session.get() == childEntry->targetSession) {
+                            orderedByTag = true;
+                            precedes = it->frameTagOrder < nextEntry->frameTagOrder;
+                        }
+                    }
+                    if (!orderedByTag)
+                        precedes = it->order < nextEntry->order;
+                }
+                if (precedes)
                     nextEntry = it;
             }
         } else {

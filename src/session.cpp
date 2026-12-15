@@ -776,6 +776,7 @@ void Session::openPreparedMovie(
     avm1DeferredFrameScripts.clear();
     avm1DeferredFrameScriptOrder = 0;
     avm1ClipExecutionSequence = 0;
+    avm1DynamicCloneOrder = 0;
     avm1DynamicClones.clear();
     avm1Globals.insert(QStringLiteral("ACTIVATED"), true);
     avm1Root = std::make_shared<AvmObject>();
@@ -1133,10 +1134,14 @@ QImage Session::renderFrame(QSize size, int asset, bool transparentBackground,
                                 QVector3D(mul(QStringLiteral("__timelineColorAddR"), 0.),
                                           mul(QStringLiteral("__timelineColorAddG"), 0.),
                                           mul(QStringLiteral("__timelineColorAddB"), 0.))});
-                            runtimeItems.last().renderPath =
-                                QStringLiteral("runtime:%1:%2")
-                                    .arg(id)
-                                    .arg(qint64(avmNumber(child->get(QStringLiteral("__timelineDepth")))));
+                            runtimeItems.last().renderPath = avmString(
+                                child->get(QStringLiteral("__timelineInstanceKey")));
+                            if (runtimeItems.last().renderPath.isEmpty())
+                                runtimeItems.last().renderPath =
+                                    QStringLiteral("runtime:%1:%2")
+                                        .arg(id)
+                                        .arg(qint64(avmNumber(child->get(
+                                            QStringLiteral("__timelineDepth")))));
                             if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_RABBIT") &&
                                 avmTruthy(child->get("__timelineDynamicClone"))) {
                                 QStringList descendants;
@@ -1584,6 +1589,82 @@ void Session::bindAvm1InstanceName(const AvmObjectPtr &parent,
         return;
     }
     parent->set(name, child);
+}
+
+void Session::instantiateAvm1DynamicCloneSubtree(const AvmObjectPtr &clone,
+                                                  uint16_t characterId) {
+    if (!clone || !movie)
+        return;
+    size_t bound = 0;
+    std::function<void(const AvmObjectPtr &, uint16_t, const QString &, unsigned)> bind;
+    bind = [&](const AvmObjectPtr &parent, uint16_t ownerId,
+               const QString &parentKey, unsigned depth) {
+        if (!parent || depth > 8 || bound >= 4096)
+            return;
+        const auto timelineIt = movie->sprites.constFind(ownerId);
+        if (timelineIt == movie->sprites.cend())
+            return;
+        QSet<QString> seen;
+        for (const auto &frame : timelineIt->frames) {
+            for (auto placementIt = frame.cbegin(); placementIt != frame.cend();
+                 ++placementIt) {
+                const auto &placement = placementIt.value();
+                if (!placement.id)
+                    continue;
+                const auto key = timelineInstanceKey(parentKey, placementIt.key(), placement);
+                if (seen.contains(key))
+                    continue;
+                seen.insert(key);
+                auto child = avm1TimelineInstances.value(key);
+                if (!child) {
+                    child = std::make_shared<AvmObject>();
+                    child->set("characterId", double(placement.id));
+                    child->set("__timelineOwner", double(ownerId));
+                    child->set("__timelinePlaced", false);
+                    child->set("__timelineInstanceName", placement.instanceName);
+                    child->set("__timelineInstanceHandle", placement.instanceName);
+                    child->set("__timelineInstanceKey", key);
+                    child->set("__timelineParentInstanceKey", parentKey);
+                    const auto parentTarget = avmString(parent->get("__timelineTargetPath"));
+                    child->set("__timelineTargetPath",
+                               placement.instanceName.isEmpty()
+                                   ? parentTarget
+                                   : parentTarget + QLatin1Char('.') + placement.instanceName);
+                    const auto parentUnique = avmString(parent->get("__timelineUniquePath"));
+                    child->set("__timelineUniquePath",
+                               (parentUnique.isEmpty() ? parentTarget : parentUnique) +
+                               QLatin1Char('.') +
+                               (placement.instanceName.isEmpty()
+                                    ? QStringLiteral("@%1").arg(placementIt.key())
+                                    : placement.instanceName + QLatin1Char('#') +
+                                          QString::number(placementIt.key())));
+                    initializeTimelineProperties(child, placement.matrix,
+                                                 placement.alpha, placement.visible);
+                    setTimelinePlacementColor(child, placement.colorMul,
+                                              placement.colorAdd);
+                    child->set("name", placement.instanceName);
+                    child->set("currentFrame", 1.);
+                    child->set("playing", true);
+                    if (const auto nested = movie->sprites.constFind(placement.id);
+                        nested != movie->sprites.cend() && !nested->frames.empty())
+                        child->set("totalFrames", double(nested->frames.size()));
+                    if (const auto bounds = movie->characterBounds(placement.id, 0);
+                        !bounds.isEmpty()) {
+                        child->set("width", std::max(1., std::abs(bounds.width())));
+                        child->set("height", std::max(1., std::abs(bounds.height())));
+                    }
+                    avm1TimelineInstances.insert(key, child);
+                    parent->addChild(child);
+                    if (!placement.instanceName.isEmpty())
+                        bindAvm1InstanceName(parent, placement.instanceName, child);
+                    ++bound;
+                }
+                bind(child, placement.id, key, depth + 1);
+            }
+        }
+    };
+    const auto parentKey = avmString(clone->get("__timelineInstanceKey"));
+    bind(clone, characterId, parentKey, 0);
 }
 
 AvmObjectPtr Session::resolveAvm1TargetObject(const AvmValue &target,
