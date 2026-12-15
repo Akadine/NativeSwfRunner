@@ -645,6 +645,16 @@ EXPECT = {
             ('=', 'avm1.clip._level3.newChild.frameEntries', 1),
         ]),
     ],
+    # The host child was instantiated before _level3, so Ruffle's player-wide
+    # AVM1 execution list visits the newer loaded level first and the host child
+    # last. Both write _level3.x; the host child's value must win on each pass.
+    'host-global-level-exec-order-demo.swf': [
+        (2, [
+            ('=', 'avm1.clip._level3.x', 20),
+            ('=', 'avm1.clip._root.hostChild.frameEntries', 3),
+            ('=', 'avm1.clip._level3.frameEntries', 2),
+        ]),
+    ],
     'stop-parks-placed-clip-demo.swf': [
         (4, [
             ('=', 'avm1.clip._root.currentFrame', 3),

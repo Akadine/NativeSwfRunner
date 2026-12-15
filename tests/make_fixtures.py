@@ -5371,6 +5371,29 @@ order_host_root = (
 (out/'host-loaded-level-entry-order-demo.swf').write_bytes(
     swf(movie(order_host_root, frames=3), version=4))
 
+# A clip already on the host's execution list precedes a level loaded later in
+# the same movie. The player's global AVM1 list prepends newly instantiated
+# clips, so on subsequent player frames the loaded-level root runs before this
+# host child. Both write the loaded level's x property: the host child should
+# win regardless of its owning Session. This catches per-Session frame passes
+# that always run host children ahead of loaded-level entries.
+global_order_host_child = swf_builder.addDefineSprite(
+    194, 2,
+    doAction(set_level_x(20)) + tag(1) +
+    doAction(set_level_x(21)) + tag(1) + tag(0))
+global_order_level_root = (
+    doAction(set_level_x(30)) + tag(1) +
+    doAction(set_level_x(31)) + tag(1))
+global_order_host_root = (
+    global_order_host_child +
+    swf_builder.addPlaceObject2(1, 194, name='hostChild') +
+    doAction(avm1_long_action(0x83, b'entry-order-global-level.swf\0_level3\0')) +
+    tag(1) + tag(1) + tag(1))
+(out/'entry-order-global-level.swf').write_bytes(
+    swf(movie(global_order_level_root, frames=2), version=4))
+(out/'host-global-level-exec-order-demo.swf').write_bytes(
+    swf(movie(global_order_host_root, frames=4), version=4))
+
 nav_host_actions = (avm1_long_action(0x83, b'level-nav-continues.swf\x00_level3\x00') +
                     avm1_long_action(0x8b, b'_level3\x00') + avm1_long_action(0x81, u16(0)) +
                     swf_builder.addPlay() +
