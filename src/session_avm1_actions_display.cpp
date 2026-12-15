@@ -155,9 +155,19 @@ void Session::queueAvm1DynamicCloneInitialFrameScript(
         sprite != movie->sprites.cend() && !sprite->frames.empty()) {
         const auto scripts = sprite->frameScripts.value(0);
         if (!scripts.isEmpty()) {
+            clone->set(QStringLiteral("__lastAvm1FrameScript"), QStringLiteral("0"));
+            clone->set(QStringLiteral("__timelineEntryMarkerSequence"),
+                       QString::number(avm1ActionSequenceId));
+            clone->set(QStringLiteral("__timelineCloneEntryFrameSequence"),
+                       double(simulationFrameSequence));
+            Session *queueSession = this;
+            const bool levelPassAlreadyDeferred =
+                avm1ParentSession && avm1DeferLoadedLevelFrameScriptsToHostPass;
+            if (avm1ParentSession && !levelPassAlreadyDeferred)
+                queueSession = avm1ParentSession;
             DeferredFrameScript deferred;
             deferred.kind = DeferredFrameScript::Kind::Clip;
-            deferred.order = ++avm1DeferredFrameScriptOrder;
+            deferred.order = ++queueSession->avm1DeferredFrameScriptOrder;
             deferred.targetSession = this;
             deferred.target = clone;
             deferred.frameIndex = 0;
@@ -165,9 +175,9 @@ void Session::queueAvm1DynamicCloneInitialFrameScript(
             // Keep CloneSprite's first-frame action there too: draining it in
             // the level Session would let it overtake child entries already
             // queued by the same player pass.
-            deferred.afterPlayerPass = avm1DeferLoadedLevelFrameScriptsToHostPass;
-            deferred.deferToHostPlayerQueue = avm1ParentSession &&
-                                               avm1DeferLoadedLevelFrameScriptsToHostPass;
+            deferred.afterPlayerPass = queueSession != this ||
+                                       avm1DeferLoadedLevelFrameScriptsToHostPass;
+            deferred.deferToHostPlayerQueue = levelPassAlreadyDeferred;
             deferred.hasPlacementBirth = false;
             deferred.placementOwner = nullptr;
             if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
@@ -176,7 +186,7 @@ void Session::queueAvm1DynamicCloneInitialFrameScript(
                     " source=clone key=" +
                     avmString(clone->get("__timelineInstanceKey")).toStdString() +
                     " frame=1");
-            avm1DeferredFrameScripts.push_back(deferred);
+            queueSession->avm1DeferredFrameScripts.push_back(deferred);
         }
     }
 }

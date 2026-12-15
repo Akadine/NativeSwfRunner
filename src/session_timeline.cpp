@@ -1125,7 +1125,17 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         // playhead). Dropping it lets this instantiation's entry run;
                         // a deferred entry queued in this same sequence re-stamps the
                         // marker before it executes, so the Stop is still emitted once.
-                        child->remove(QStringLiteral("__lastAvm1FrameScript"));
+                        const auto cloneEntryFrameValue =
+                            child->get("__timelineCloneEntryFrameSequence");
+                        const auto cloneEntryFrameSequence =
+                            std::get_if<double>(&cloneEntryFrameValue);
+                        const bool cloneEntryQueuedThisFrame = cloneEntryFrameSequence &&
+                            *cloneEntryFrameSequence == double(simulationFrameSequence);
+                        if (!cloneEntryQueuedThisFrame &&
+                            avmString(child->get("__timelineEntryMarkerSequence")) !=
+                                QString::number(avm1ActionSequenceId))
+                            child->remove(QStringLiteral("__lastAvm1FrameScript"));
+                        child->remove(QStringLiteral("__timelineCloneEntryFrameSequence"));
                         child->set("currentFrame", 1.);
                         child->set("playing", true);
                         child->set("__timelineLastSoundFrame", -1.);

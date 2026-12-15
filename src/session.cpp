@@ -1694,6 +1694,35 @@ void Session::instantiateAvm1DynamicCloneSubtree(const AvmObjectPtr &clone,
     };
     const auto parentKey = avmString(clone->get("__timelineInstanceKey"));
     bind(clone, characterId, parentKey, 0);
+    std::function<void(const AvmObjectPtr &, uint16_t, const QString &, unsigned)> queueEntries;
+    queueEntries = [&](const AvmObjectPtr &parent, uint16_t ownerId,
+                       const QString &parentInstanceKey, unsigned depth) {
+        if (!parent || depth > 8)
+            return;
+        const auto timelineIt = movie->sprites.constFind(ownerId);
+        if (timelineIt == movie->sprites.cend() || timelineIt->frames.empty())
+            return;
+        const auto &firstFrame = timelineIt->frames.front();
+        QVector<QPair<uint16_t, Placement>> placements;
+        placements.reserve(qsizetype(firstFrame.size()));
+        for (auto placementIt = firstFrame.cbegin(); placementIt != firstFrame.cend();
+             ++placementIt)
+            if (placementIt.value().id)
+                placements.push_back({placementIt.key(), placementIt.value()});
+        std::stable_sort(placements.begin(), placements.end(),
+                         [](const auto &left, const auto &right) {
+                             return left.second.authoredOrder < right.second.authoredOrder;
+                         });
+        for (const auto &[placementDepth, placement] : placements) {
+            const auto key = timelineInstanceKey(parentInstanceKey, placementDepth, placement);
+            const auto child = avm1TimelineInstances.value(key);
+            if (!child)
+                continue;
+            queueEntries(child, placement.id, key, depth + 1);
+            queueAvm1DynamicCloneInitialFrameScript(child, placement.id);
+        }
+    };
+    queueEntries(clone, characterId, parentKey, 0);
 }
 
 AvmObjectPtr Session::resolveAvm1TargetObject(const AvmValue &target,
@@ -1721,6 +1750,10 @@ AvmObjectPtr Session::resolveAvm1TargetObject(const AvmValue &target,
     const auto parentTarget = [this](const AvmObjectPtr &object) {
         if (!object || object == avm1Root)
             return AvmObjectPtr{};
+        const auto parentValue = object->get(QStringLiteral("parent"));
+        if (const auto parent = std::get_if<AvmObjectPtr>(&parentValue);
+            parent && *parent)
+            return *parent;
         const auto parentKey = avmString(object->get("__timelineParentInstanceKey"));
         if (parentKey.isEmpty() || parentKey == QStringLiteral("root"))
             return avm1Root;
