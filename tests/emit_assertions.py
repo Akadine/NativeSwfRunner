@@ -433,6 +433,28 @@ EXPECT = {
             ('=', 'avm1.clip._level3.height', 0),
         ]),
     ],
+    # Progressive streaming readiness: Ruffle initially exposes only part of this 160-frame
+    # root, so its frame-1 WaitForFrame(150) skips Stop. As later frames preload, the same wait
+    # becomes satisfied on a later frame. The native parser currently reports the final count
+    # immediately and stops at frame 1; Ruffle probe: debug-tmp/progressive-readiness/.
+    'progressive-frame-readiness-demo.swf': [
+        (0, [
+            ('=', 'avm1.clip._root.waitRan', 1),
+            ('=', 'avm1.clip._root.waitFrameArg', 150),
+            ('=', 'avm1.clip._root.waitSatisfied', 0),
+            ('=', 'avm1.clip._root.waitSkipped', 1),
+            ('bool', 'avm1.clip._root.playing', True),
+        ]),
+        (8, [
+            ('=', 'avm1.clip._root.waitRan', 1),
+            ('=', 'avm1.clip._root.waitFrameArg', 150),
+            ('=', 'avm1.clip._root.waitSatisfied', 1),
+            ('=', 'avm1.clip._root.waitSkipped', 0),
+            ('>', 'avm1.clip._root.waitFramesLoaded', 149),
+            ('>', 'avm1.clip._root.framesLoaded', 149),
+            ('bool', 'avm1.clip._root.playing', False),
+        ]),
+    ],
     'host-regeturl-level-playing-demo.swf': [
         (1, [
             ('=', 'avm1.clip._root.currentFrame', 1),

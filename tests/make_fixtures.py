@@ -5192,6 +5192,24 @@ wait_operand_root = (tag(9, bytes([12, 34, 56])) +
                      tag(1) + tag(1) + tag(1) + tag(1) + tag(1))
 (out/'wait-frame-operand-shape.swf').write_bytes(
     swf(movie(wait_operand_root, frames=6), version=4))
+
+# Progressive root preloading: each frame's WaitForFrame(120) guards Stop, while batches of
+# shape definitions make Ruffle's streaming preload budget yield between ShowFrame tags. Early
+# frames should see the wait unsatisfied; frame 120 should see it satisfied once that frame is
+# actually parsed. This observes both sides of readiness without relying on wall-clock sleeps.
+progressive_wait_frame = 150
+progressive_actions = (avm1_long_action(0x8a, u16(progressive_wait_frame) + bytes([1])) +
+                       bytes([0x07, 0]))
+progressive_tags = [tag(9, bytes([14, 28, 42])),
+                    doAction(progressive_actions), tag(1)]
+progressive_shape_id = 600
+for progressive_frame in range(2, 161):
+    for _ in range(40):
+        progressive_tags.append(tag(32, square(shape_id=progressive_shape_id)))
+        progressive_shape_id += 1
+    progressive_tags.extend([doAction(progressive_actions), tag(1)])
+(out/'progressive-frame-readiness-demo.swf').write_bytes(
+    swf(movie(b''.join(progressive_tags), frames=160), version=4))
 # GotoFrame2 (0x9F) authored INSIDE a placed sprite's own frame-1 stream. docs/swf-spec-19.txt:2284-2300 fixes
 # ActionGotoFrame2 as UI8 flags (bit 1 = frame from stack, bit 2 = scene offset from stack) plus an optional UI16
 # scene offset, and the action belongs to the CLIP whose stream runs it, not to the stage. ../RuffleTrace
