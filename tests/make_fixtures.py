@@ -5764,6 +5764,34 @@ first_div_host_root = (
 (out/'loaded-level-first-div-order-demo.swf').write_bytes(
     swf(movie(first_div_host_root, frames=20), version=3))
 
+# RabbitKiller places `hase_1` as a root child; it creates a nested `hase`
+# before the root's later `cloner` sibling. At the shared frame-11/frame-6
+# entry, Ruffle visits the later-created cloner before the nested Hase.
+first_div_nested_hase = swf_builder.addDefineSprite(
+    330, 11,
+    tag(1) * 10 +
+    doAction(set_level2_x(77) + avm1_long_action(0x81, u16(0)) + bytes([0x06])) +
+    tag(1) + swf_builder.addEnd())
+first_div_hase_parent = swf_builder.addDefineSprite(
+    331, 1,
+    swf_builder.addPlaceObject2(1, 330, name='hase') + tag(1) + swf_builder.addEnd())
+first_div_root_cloner = swf_builder.addDefineSprite(
+    332, 6,
+    tag(1) * 5 +
+    doAction(set_level2_x(30) + avm1_long_action(0x81, u16(0)) + bytes([0x06])) +
+    tag(1) + swf_builder.addEnd())
+first_div_nested_level_root = (
+    first_div_nested_hase + first_div_hase_parent + first_div_root_cloner +
+    swf_builder.addPlaceObject2(1, 331, name='hase_1') +
+    swf_builder.addPlaceObject2(29, 332, name='cloner') + tag(1))
+(out/'first-div-nested-hase-level.swf').write_bytes(
+    swf(movie(first_div_nested_level_root, frames=1), version=4))
+first_div_nested_host_root = (
+    doAction(avm1_long_action(0x83, b'first-div-nested-hase-level.swf\0_level2\0')) +
+    tag(1) * 20)
+(out/'loaded-level-nested-hase-cloner-order-demo.swf').write_bytes(
+    swf(movie(first_div_nested_host_root, frames=20), version=4))
+
 # CloneSprite's synchronous subtree bind refreshes only the new clone. A loaded
 # level's root frame-2 action runs after its level refresh, so binding the clone
 # must not reset that root's playhead to frame 1.

@@ -856,6 +856,14 @@ EXPECT = {
             ('=', 'avm1.clip._level3.wanze.frameEntries', 2),
         ]),
     ],
+    # `hase_1` is a root child with a nested Hase; the root-level cloner is
+    # instantiated later. Their frame 11 and frame 6 actions are queued
+    # together; Ruffle executes the cloner before the nested Hase.
+    'loaded-level-nested-hase-cloner-order-demo.swf': [
+        (11, [
+            ('=', 'avm1.clip._level2.x', 77),
+        ]),
+    ],
     # Wanze frame 2 self-seeks to frame 1 and resumes play while Hase performs
     # the same navigation in another loaded level. Its nested child exposes
     # duplicate first-frame entry handling.
