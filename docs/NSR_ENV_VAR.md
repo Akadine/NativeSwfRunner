@@ -20,9 +20,9 @@ records are suppressed): `src/main.cpp:449`, `src/worker.cpp:78`.
 | --- | --- | --- | --- |
 | `NSR_TRACE_AVM1` | set | broad AVM1 execution records | `:1281` region |
 | `NSR_TRACE_AVM1_OPCODES` | set | the per-step stream `[avm1.step] offset= opcode= stack= functionDepth= target= root=` — the duel probe's opcode trace | `:3441` |
-| `NSR_TRACE_AVM1_ENTRY_QUEUE` | set | the deferred frame-script queue (`[avm1.queue]`/`[avm1.drain]` order, kind, level, clip key) | `:41-70` |
+| `NSR_TRACE_AVM1_ENTRY_QUEUE` | set | the deferred frame-script queue: push/handoff/drain-transfer/drain records now also carry `execPass` (player-execution eligibility bit), `drainMode`, and the owning queue address (`queue=`/`from=`/`into=`) | `:41-70` plus `session_playhead.cpp` handoff, `session_timeline.cpp` push, `session_avm1_actions_navigation.cpp` goto pushes |
 | `NSR_TRACE_AVM1_TIMELINE_SCRIPTS` | set | which frame-script sets run and their script counts | drain/exec sites |
-| `NSR_TRACE_AVM1_TARGET_CONTEXT` | set | `SetTarget`/`GetTarget` resolution and the running stream's target path | `:2171` region |
+| `NSR_TRACE_AVM1_TARGET_CONTEXT` | set | `SetTarget`/`GetTarget` resolution records, now including the pushed `path=` string before `base=`/`selected=` | `session_avm1_actions_runtime.cpp` SetTarget site |
 | `NSR_TRACE_VAR` | comma-separated **name needles** (e.g. `oldtime` or `oldtime,/:lq`) | `[avm1.var] offset=NN read|write=<name> value=<v> in=<target path>` for every variable load/store whose name contains a needle — the way to pin a value divergence such as the `ifBranchOrJump` at offset 26 of `tag #00015 scope=sprite:108` in `rabbitkiller.swf` | `:295-303` (`traceVarMatch`), logged at `:1886-1901` (`VmOpcode::LoadVariable`/`StoreVariable`) |
 | `NSR_TRACE_AVM1_GETTIME` | set | `[avm1.time] GetTime value=<u32> target=<path>` for each AVM1 `GetTime` read, useful for time-sensitive branch investigations | `src/session.cpp:54-59` |
 | `NSR_TRACE_AVM1_COLLISION` | set | reads of the pinned collision globals (`target`, `ballx`, `pad…`, `treffer`…) | `:274-292` |

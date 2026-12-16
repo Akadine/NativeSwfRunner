@@ -97,7 +97,9 @@ bool Session::enterAvm1LoadedLevelDestination(
             Logger::global().scoped("avm1.queue").debug(
                 "push source=level-target level=" + std::to_string(levelId) +
                 " frame=" + std::to_string(destination + 1) +
-                " sequence=" + std::to_string(simulationFrameSequence));
+                " sequence=" + std::to_string(simulationFrameSequence) +
+                " afterChild=" + std::to_string(deferred.afterChildPass ? 1 : 0) +
+                " queue=" + std::to_string(reinterpret_cast<uintptr_t>(this)));
         avm1DeferredFrameScripts.push_back(deferred);
     }
     // Bind the destination display list now, but leave its clip entries queued:
@@ -388,7 +390,11 @@ uint64_t Session::queueAvm1SpriteDestinationScripts(
             "push order=" + std::to_string(deferred.order) +
             " source=clip-goto key=" +
             avmString(target->get("__timelineInstanceKey")).toStdString() +
-            " frame=" + std::to_string(destination + 1));
+            " frame=" + std::to_string(destination + 1) +
+            " afterPlayer=" + std::to_string(deferred.afterPlayerPass ? 1 : 0) +
+            " afterChild=" + std::to_string(deferred.afterChildPass ? 1 : 0) +
+            " execPass=" + std::to_string(deferred.playerExecutionPass ? 1 : 0) +
+            " queue=" + std::to_string(reinterpret_cast<uintptr_t>(this)));
     avm1DeferredFrameScripts.push_back(deferred);
     return deferred.order;
 }

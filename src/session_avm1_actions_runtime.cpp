@@ -457,7 +457,8 @@ void Session::setAvm1ActionTarget(const AvmValue &target,
                        avmNumber(object->get("characterId")), 0., 65535.)));
         };
         Logger::global().scoped("avm1.target").debug(
-            "SetTarget context base=" + describe(baseExecutionTarget) +
+            "SetTarget context path=" + path.toStdString() +
+            " base=" + describe(baseExecutionTarget) +
             " selected=" + describe(avm1ExecutionTarget) +
             " targetType=" + std::to_string(target.index()));
     }

@@ -2002,7 +2002,9 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                 " execSequence=" + std::to_string(entry.sequence) +
                         " tagOrder=" + std::to_string(deferred.frameTagOrder) +
                         " afterChild=" + std::to_string(deferred.afterChildPass) +
-                        " afterPlayer=" + std::to_string(deferred.afterPlayerPass));
+                        " afterPlayer=" + std::to_string(deferred.afterPlayerPass) +
+                        " execPass=" + std::to_string(deferred.playerExecutionPass ? 1 : 0) +
+                        " queue=" + std::to_string(reinterpret_cast<uintptr_t>(this)));
                 avm1DeferredFrameScripts.push_back(deferred);
             }
         }

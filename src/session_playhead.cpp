@@ -920,6 +920,18 @@ void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
                 while (queueOwner->avm1ParentSession)
                     queueOwner = queueOwner->avm1ParentSession;
             }
+            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+                Logger::global().scoped("avm1.queue").debug(
+                    "handoff kind=" + std::string(entry->kind == DeferredFrameScript::Kind::Clip ? "clip" : "level") +
+                    " key=" + (entry->target
+                                    ? avmString(entry->target->get(QStringLiteral("__timelineInstanceKey"))).toStdString()
+                                    : std::string("level" + std::to_string(entry->levelId))) +
+                    " execSequence=" + std::to_string(entry->executionSequence) +
+                    " execPass=" + std::to_string(entry->playerExecutionPass ? 1 : 0) +
+                    " afterChild=" + std::to_string(entry->afterChildPass) +
+                    " afterPlayer=" + std::to_string(entry->afterPlayerPass) +
+                    " from=" + std::to_string(reinterpret_cast<uintptr_t>(&loaded)) +
+                    " into=" + std::to_string(reinterpret_cast<uintptr_t>(queueOwner)));
             queueOwner->avm1DeferredLoadedLevelFrameScripts.push_back(*entry);
             entry = loaded.avm1DeferredFrameScripts.erase(entry);
         }
