@@ -803,11 +803,11 @@ EXPECT = {
             ('=', 'avm1.clip._level2.lateClone.frameEntries', 2),
         ]),
     ],
-    # A cloned Level-2 Hase reaches frame 11 while the older Level-3 timer
-    # entry is pending in the stopped level's deferred frame-script handoff.
+    # Hase's cloned frame-11 seek/resume overlaps Wanze's queued frame-2 and
+    # destination frame-1 actions while the older Level-3 timer is pending.
     'loaded-level-late-hase-drain-demo.swf': [
         (20, [
-            ('=', 'avm1.clip._level2.x', 30),
+            ('=', 'avm1.clip._level2.x', 31),
             ('>', 'avm1.clip._level2.lateHase.frameEntries', 0),
             ('>', 'avm1.clip._level2.lateHase.hase.frameEntries', 0),
         ]),

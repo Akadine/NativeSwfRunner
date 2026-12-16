@@ -5606,10 +5606,14 @@ queued_clone_host_root = (
 (out/'loaded-level-queued-clone-order-demo.swf').write_bytes(
     swf(movie(queued_clone_host_root, frames=6), version=4))
 
-# A stopped Level-2 root continues its children. The older Level-3 timer and
-# the later cloned Hase's frame-11 action overlap at the stopped-root handoff.
+# A stopped Level-2 root continues its children. The older Level-3 timer,
+# Wanze's frame-2 seek and destination action, and a cloned Hase's frame-11
+# seek overlap at the stopped-root handoff.
 drain_late_hase = swf_builder.addDefineSprite(
-    360, 11, tag(1) * 10 + doAction(set_level2_x(77)) + tag(1) +
+    360, 11,
+    doAction(set_level2_x(77)) + tag(1) + tag(1) * 9 +
+    doAction(set_level2_x(88) + avm1_long_action(0x81, u16(0)) + bytes([0x06])) +
+    tag(1) +
     swf_builder.addEnd())
 drain_late_hase_parent = swf_builder.addDefineSprite(
     361, 1, drain_late_hase +
@@ -5628,9 +5632,15 @@ drain_level2_root = (
 drain_level3_timer = swf_builder.addDefineSprite(
     363, 2, doAction(set_level2_x(30)) + tag(1) +
     doAction(set_level2_x(30)) + tag(1) + swf_builder.addEnd())
+drain_level3_wanze = swf_builder.addDefineSprite(
+    364, 2,
+    doAction(set_level2_x(31)) + tag(1) +
+    doAction(set_level2_x(55) + avm1_long_action(0x81, u16(0)) + bytes([0x06])) +
+    tag(1) + swf_builder.addEnd())
 drain_level3_root = (
-    drain_level3_timer +
-    swf_builder.addPlaceObject2(1, 363, name='timer') + tag(1) * 5)
+    drain_level3_timer + drain_level3_wanze +
+    swf_builder.addPlaceObject2(1, 363, name='timer') +
+    swf_builder.addPlaceObject2(2, 364, name='wanze') + tag(1) * 5)
 (out/'drain-order-level2.swf').write_bytes(
     swf(movie(drain_level2_root, frames=23), version=4))
 (out/'drain-order-level3.swf').write_bytes(
