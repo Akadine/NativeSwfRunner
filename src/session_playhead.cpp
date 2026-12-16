@@ -713,6 +713,10 @@ void Session::advance(double seconds) {
             // of the stage's stop flag, so placed clips keep advancing (and
             // emit their own frame sounds) while the root is stopped.
             queueFrameSounds(avm1Clock, false);
+            // Ruffle still reaches Player::update after this stopped-root
+            // frame pass, so a child frame action's startDrag follows the
+            // current pointer even though the root playhead stays parked.
+            updateAvm1DraggedObject();
             continue;
         }
         const bool enteringInitialLevelFrame = avm1FirstLevelFramePending;
@@ -842,6 +846,10 @@ void Session::advance(double seconds) {
         if (paused)
                 break;
         }
+        // Ruffle's Player::run_frame wraps its AVM1 phase in Player::update,
+        // which synchronizes startDrag after the frame actions have completed.
+        // A frame action may create the drag without another pointer event.
+        updateAvm1DraggedObject();
     }
     if (profileFrames && ++profileFrameCount % 25 == 0) {
         const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
