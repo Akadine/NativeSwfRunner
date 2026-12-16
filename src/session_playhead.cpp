@@ -606,6 +606,13 @@ void Session::advance(double seconds) {
                             std::to_string(levelId));
                 }
             }
+            // A release handler can start an AVM1 drag. Ruffle updates its drag
+            // after dispatching each input event (Player::handle_event), so apply
+            // the pointer position again after the handlers have run. The update
+            // at event entry above remains necessary for hit testing and release
+            // classification when a drag was already active.
+            if (pointerEvent)
+                updateAvm1DraggedObject();
         }
     }
     // The reference computes a node's bounds when the debug worker asks for it, so
