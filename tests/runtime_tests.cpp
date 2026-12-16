@@ -590,6 +590,11 @@ int main(int argc, char **argv) {
                     traceMovie->contains("avm1-with-literals-demo.swf") &&
                     record.scope == "avm1.step")
                     std::cerr << "[test.avm1] " << record.message << '\n';
+                if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE") &&
+                    (record.scope == "avm1.queue" || record.scope == "avm1.target") &&
+                    (traceMovie->contains("queued-clone") ||
+                     traceMovie->contains("late-hase")))
+                    std::cerr << "[test.queue] " << record.scope << ":" << record.message << '\n';
             });
         }
         auto abc = nsr::Abc::parse(bytes(dir + "/numeric.abc"), "test");
