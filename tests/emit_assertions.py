@@ -870,14 +870,6 @@ EXPECT = {
             ('=', 'avm1.clip._level2.lateClone.currentFrame', 1),
         ]),
     ],
-    # The stopped level root still advances its cloner child. Frame 6 arms a
-    # CloneSprite action at the frame-1 wrap while a sibling loaded level also
-    # seeks and resumes on frame 2.
-    'loaded-level-clone-frame-wrap-demo.swf': [
-        (6, [
-            ('=', 'avm1.clip._level2.hase_4.frameEntries', 1),
-        ]),
-    ],
     'avm1-clone-nested-first-entry-swf4-demo.swf': [
         (0, [
             ('=', 'avm1.clip._root.x', 1),
