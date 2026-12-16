@@ -12,7 +12,7 @@ On the seed-13 route, all 1,076 normalized pre-click opcodes match Ruffle. After
 
 ### Next Step
 
-The fixture is committed as `58884a7`. Rebuilt baseline: all 2,411 C++ assertions pass; the dual suite has 78 fixtures and one failure, the expected NSR marker (`77` versus Ruffle's `30`). A loaded-level request-sequence comparator passed that fixture but moved RabbitKiller's `first_div` earlier from 1,037 to 1,036, so it was reverted. A dynamic-clone control did not reproduce another divergence and was discarded.
+The fixture is committed as `58884a7`. Rebuilt baseline: all 2,404 C++ assertions pass; the dual suite has 77 fixtures and one failure, the expected NSR marker (`77` versus Ruffle's `30`). Sorting by loaded-level request sequence passed the fixture but moved RabbitKiller's `first_div` earlier from 1,037 to 1,036. Removing the level-ID override had the same first-div result and left the fixture red. Both candidates were discarded; a dynamic-clone control added no reproducing case and was discarded.
 
 Trace the real post-click queue at the exact divergence. Ruffle visits `hase_3` before `wanze`; the actions include Wanze's regular frame-2 script, the frame-1 destination entry queued by its `GotoFrame(0)`, and Hase wrapper/nested-clip seeks. Compare those dispatch phases to NSR's deferred queue and remove or correct the ordering assumption that causes the fixture's 77-versus-30 result. Add no runtime change until a focused fixture reproduces the exact divergence and remains red on the committed baseline.
 
