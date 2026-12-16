@@ -8,13 +8,13 @@
 
 ## Active Investigation: RabbitKiller `first_div`
 
-Seed 13 matches all 1,076 normalized pre-click opcodes, and the first post-click tick matches. The shared post-player drain now runs Wanze's destination when a clone entry is pending. The remaining order is pinned in the queue-shape fixture: Wanze queues its destination before the loaded level's frame-2 CloneSprite action; Ruffle ends at x=77, while NSR ends at x=30 because the after-child gate moves Wanze behind the clone. The separate 77→30 ordering fixture remains green. The real trace still first diverges at opcode 897, with NSR's `HadL_*` actions ahead of Wanze.
+Seed 13 matches all 1,076 normalized pre-click opcodes. After the FIFO drain and loaded-clone target-path fixes, RabbitKiller's post-click trace matches through ticks 1–3. The next divergence is on tick 4 at normalized opcode 142: NSR executes Wanze offset 207 (`0x96`) while Ruffle executes offset 183 (`0x8b`). The 77→30 marker and clone queue-shape fixtures pass on both engines.
 
 NSR now visits loaded level roots in descending player-wide creation sequence, matching Ruffle's prepended clip list, and drains entries by clip sequence without a numeric level override. The emitted fixture sweep covered 78 fixtures on both engines; its only two failures are from the existing queued-CloneSprite pin (missing named scalar and NSR `entries=3`, expected 2). The C++ runtime run reports the same known count red with 554 assertions passing.
 
 ### Next Step
 
-Fix the remaining FIFO order between after-child destinations and later CloneSprite entries. Review the RabbitKiller first-div trace for moved divergence, then run the C++ assertions and fixture sweep.
+Trace the Wanze branch and state feeding offsets 183/207, pin the difference in a fixture, and fix it without moving the RabbitKiller divergence earlier. Re-run the C++ assertions and fixture sweep.
 
 - Evaluate a retained renderer that keeps AVM/timeline updates running each tick, caches rendered display parts, and redraws only parts invalidated by state changes. Measure the gain and cover transform, mask, blend, filter, and ancestor invalidation.
 - Add compile-time Debug gates for diagnostic tracing and probe instrumentation so optimized builds eliminate their runtime cost.

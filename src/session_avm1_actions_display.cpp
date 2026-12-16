@@ -80,11 +80,12 @@ AvmObjectPtr Session::createAvm1DynamicClone(
     clone->set(QStringLiteral("characterId"), double(character));
     clone->set(QStringLiteral("name"), instanceName);
     clone->set(QStringLiteral("__timelineInstanceName"), instanceName);
+    auto parentTargetPath = avmString(parent->get("__timelineTargetPath"));
+    if (parentTargetPath.isEmpty())
+        parentTargetPath = parent == avm1Root ? QStringLiteral("_root")
+                                              : QString();
     clone->set(QStringLiteral("__timelineTargetPath"),
-               parent == avm1Root
-                   ? QStringLiteral("_root.") + instanceName
-                   : avmString(parent->get("__timelineTargetPath")) +
-                         QLatin1Char('.') + instanceName);
+               parentTargetPath + QLatin1Char('.') + instanceName);
     clone->set(QStringLiteral("__timelineInstanceHandle"), instanceName);
     const auto parentUniquePath = avmString(parent->get("__timelineUniquePath"));
     clone->set(QStringLiteral("__timelineUniquePath"),

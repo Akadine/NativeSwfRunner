@@ -106,16 +106,6 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
                           (includeAfterChildPassEntries || !entry.afterChildPass);
                 if (!eligible)
                     return false;
-                if (includeAfterChildPassEntries && entry.afterChildPass)
-                    return std::none_of(
-                        avm1DeferredFrameScripts.cbegin(), avm1DeferredFrameScripts.cend(),
-                        [this](const DeferredFrameScript &candidate) {
-                            return candidate.afterPlayerPass && !candidate.afterChildPass &&
-                                   (candidate.kind == DeferredFrameScript::Kind::Level ||
-                                    (candidate.kind == DeferredFrameScript::Kind::Clip &&
-                                     candidate.targetSession &&
-                                     candidate.targetSession != this));
-                        });
                 return true;
             };
         auto nextEntry = avm1DeferredFrameScripts.end();
