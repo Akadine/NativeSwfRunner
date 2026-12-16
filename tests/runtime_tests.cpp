@@ -3421,7 +3421,7 @@ int main(int argc, char **argv) {
         for (int firstDivQueueTick = 0; firstDivQueueTick < 2; ++firstDivQueueTick)
             s.advance(frameSecondsAt30Fps);
         const auto firstDivQueueState = s.debugScalarState();
-        check(firstDivQueueState.value("avm1.clip._level2.x").toDouble(-1.) == 30.,
+        check(firstDivQueueState.value("avm1.clip._level2.x").toDouble(-1.) == 77.,
               ("Hase nested/wrapper, CloneSprite, and Wanze destination queue order changed the marker: x=" +
                std::to_string(firstDivQueueState.value(
                    "avm1.clip._level2.x").toDouble(-1.))).c_str());

@@ -821,11 +821,11 @@ EXPECT = {
             ('=', 'avm1.clip._level3.wanze.frameEntries', 2),
         ]),
     ],
-    # Hase queues nested and wrapper frame-1 destinations plus a dynamic clone
-    # while Wanze's regular frame-2 action and frame-1 destination overlap them.
+    # Hase queues nested/wrapper destinations and Wanze's frame-1 destination;
+    # the later loaded-root CloneSprite action must leave x=77 as final marker.
     'loaded-level-first-div-queue-shape-demo.swf': [
         (2, [
-            ('=', 'avm1.clip._level2.x', 30),
+            ('=', 'avm1.clip._level2.x', 77),
             ('=', 'avm1.clip._level2.hase_3.currentFrame', 1),
             ('=', 'avm1.clip._level2.hase_3.nestedEntry.currentFrame', 1),
             ('=', 'avm1.clip._level3.wanze.currentFrame', 1),

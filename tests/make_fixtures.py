@@ -5765,9 +5765,9 @@ first_div_host_root = (
     swf(movie(first_div_host_root, frames=20), version=3))
 
 # Match RabbitKiller's first-div queue: Hase seeks its nested clip and itself,
-# then CloneSprite queues a late clone while Wanze's frame-2 action seeks back
-# to frame 1. The clone's pending player-pass entry must drain before Wanze's
-# after-child destination, whose x=30 write is the final shared marker.
+# Wanze queues its frame-1 destination, then the loaded level's frame-2 action
+# creates a dynamic clone. The clone's x=77 frame action is queued after Wanze
+# in Ruffle's player action FIFO and must be the final shared marker.
 first_div_nested_hase = swf_builder.addDefineSprite(
     322, 2,
     doAction(set_level2_x(88)) + tag(1) + tag(1) + swf_builder.addEnd())
@@ -5779,8 +5779,6 @@ first_div_nested_hase_wrapper = swf_builder.addDefineSprite(
     swf_builder.addPlaceObject2(1, 322, name='nestedEntry') +
     doAction(set_level2_x(77)) + tag(1) +
     doAction(avm1_long_action(0x8b, b'nestedEntry\0') +
-             avm1_push_string('/cloneSource') + avm1_push_string('lateClone') +
-             avm1_push_s32(4) + bytes([0x24]) +
              avm1_long_action(0x81, u16(0)) + bytes([0x06]) +
              avm1_long_action(0x8b, b'\0') + set_level2_x(99) +
              avm1_long_action(0x81, u16(0)) + bytes([0x06])) + tag(1) +
@@ -5794,7 +5792,9 @@ first_div_nested_level2_root = (
     first_div_nested_hase_wrapper +
     first_div_clone_source +
     swf_builder.addPlaceObject2(1, 323, name='hase_3') +
-    swf_builder.addPlaceObject2(2, 325, name='cloneSource') + tag(1) * 2)
+    swf_builder.addPlaceObject2(2, 325, name='cloneSource') + tag(1) +
+    doAction(avm1_push_string('/cloneSource') + avm1_push_string('lateClone') +
+             avm1_push_s32(4) + bytes([0x24])) + tag(1))
 first_div_nested_level3_root = (
     first_div_nested_wanze +
     swf_builder.addPlaceObject2(1, 324, name='wanze') + tag(1) * 2)
