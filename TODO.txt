@@ -8,13 +8,13 @@
 
 ## Active Investigation: RabbitKiller `first_div`
 
-Baseline seed 13 matches Ruffle through 1,076 normalized pre-click opcodes; after start, the trace first diverges at 1,037 within Wanze's frame-2/frame-1 action sequence. The per-tick route matches through post-click 2 and diverges at opcode 897 on post-click 3. Keep the 77→30 marker fixture and the separate nested queue-shape pin. The clone-wrap candidate was removed because both engines had the same child count and marker; only Ruffle exposed extra runtime-clone scalar names.
+Seed 13 now matches all 1,076 normalized pre-click opcodes. After Play, the trace first diverges at 1,048: NSR enters Hase_3's frame action while Ruffle continues Wanze's. The per-tick trace matches through post-click 2 and diverges at opcode 897 on post-click 3; both engines report matching Hase/Wanze frame and entry counts there. The retained 77→30 marker fixture and nested queue-shape fixture pass on both engines. The redundant clone-wrap candidate was removed because both engines had the same child count and marker.
 
-Ruffle's fixture execution list and action queue place Hase before Wanze. NSR's numeric level priority reverses that order. Reversing the priority makes the queue-shape fixture green but moves the game divergence to 1,036; removing the priority and sorting by descending sequence moves pre-click divergence to 48; ascending sequence fixes queue-shape but moves it to 15. The C++ suite still has the separate queued-CloneSprite red (`entries=3`, expected 2; 554 assertions run). No ordering candidate is verified.
+NSR now visits loaded level roots in descending player-wide creation sequence, matching Ruffle's prepended clip list, and drains entries by clip sequence without a numeric level override. The emitted fixture sweep covered 78 fixtures on both engines; its only two failures are from the existing queued-CloneSprite pin (missing named scalar and NSR `entries=3`, expected 2). The C++ runtime run reports the same known count red with 554 assertions passing.
 
 ### Next Step
 
-Reconcile per-level clip-list insertion and deferred frame-action ordering with Ruffle's observed Hase/Wanze order, including the loaded-level root actions that precede it. Keep the 77→30 pin and review every newly moved divergence before changing any established behavior.
+Trace the post-click-3 Wanze destination action that Ruffle executes after NSR's trace ends, and explain why matching clip entry counts do not produce matching queued actions. Keep both ordering fixtures green and review any moved divergence before changing established behavior.
 
 - Evaluate a retained renderer that keeps AVM/timeline updates running each tick, caches rendered display parts, and redraws only parts invalidated by state changes. Measure the gain and cover transform, mask, blend, filter, and ancestor invalidation.
 - Add compile-time Debug gates for diagnostic tracing and probe instrumentation so optimized builds eliminate their runtime cost.

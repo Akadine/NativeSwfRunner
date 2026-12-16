@@ -899,7 +899,18 @@ void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
         }
     };
     auto loadedLevelIds = avm1LoadedLevels.keys();
-    std::sort(loadedLevelIds.begin(), loadedLevelIds.end());
+    // Ruffle inserts each level clip into the player-wide AVM1 execution list
+    // when GetURL creates it, prepending the newest level. Visit those roots in
+    // that same order so children created during the pass receive matching
+    // player-wide clip sequences.
+    std::sort(loadedLevelIds.begin(), loadedLevelIds.end(), [this](int a, int b) {
+        const auto aLevel = avm1LoadedLevels.constFind(a);
+        const auto bLevel = avm1LoadedLevels.constFind(b);
+        if (aLevel != avm1LoadedLevels.cend() && bLevel != avm1LoadedLevels.cend() &&
+            aLevel->executionSequence != bLevel->executionSequence)
+            return aLevel->executionSequence > bLevel->executionSequence;
+        return a > b;
+    });
     for (const auto levelId : loadedLevelIds) {
         auto it = avm1LoadedLevels.find(levelId);
         if (it == avm1LoadedLevels.end())
