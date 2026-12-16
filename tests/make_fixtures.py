@@ -5764,19 +5764,23 @@ first_div_host_root = (
 (out/'loaded-level-first-div-order-demo.swf').write_bytes(
     swf(movie(first_div_host_root, frames=20), version=3))
 
-# Match the queue shape at RabbitKiller's first divergence: Hase's frame-2
-# action seeks both its nested clip and itself back to frame 1 while Wanze's
-# regular frame-2 action is queued and then seeks to frame 1. The three
-# destinations write one shared marker so their actual drain order is visible.
+# Match RabbitKiller's first-div queue: Hase seeks its nested clip and itself,
+# then CloneSprite queues a late clone while Wanze's frame-2 action seeks back
+# to frame 1. The clone's pending player-pass entry must drain before Wanze's
+# after-child destination, whose x=30 write is the final shared marker.
 first_div_nested_hase = swf_builder.addDefineSprite(
     322, 2,
     doAction(set_level2_x(88)) + tag(1) + tag(1) + swf_builder.addEnd())
+first_div_clone_source = swf_builder.addDefineSprite(
+    325, 1, doAction(set_level2_x(77)) + tag(1) + swf_builder.addEnd())
 first_div_nested_hase_wrapper = swf_builder.addDefineSprite(
     323, 2,
     first_div_nested_hase +
     swf_builder.addPlaceObject2(1, 322, name='nestedEntry') +
     doAction(set_level2_x(77)) + tag(1) +
     doAction(avm1_long_action(0x8b, b'nestedEntry\0') +
+             avm1_push_string('/cloneSource') + avm1_push_string('lateClone') +
+             avm1_push_s32(4) + bytes([0x24]) +
              avm1_long_action(0x81, u16(0)) + bytes([0x06]) +
              avm1_long_action(0x8b, b'\0') + set_level2_x(99) +
              avm1_long_action(0x81, u16(0)) + bytes([0x06])) + tag(1) +
@@ -5788,7 +5792,9 @@ first_div_nested_wanze = swf_builder.addDefineSprite(
              bytes([0x06])) + tag(1) + swf_builder.addEnd())
 first_div_nested_level2_root = (
     first_div_nested_hase_wrapper +
-    swf_builder.addPlaceObject2(1, 323, name='hase_3') + tag(1) * 2)
+    first_div_clone_source +
+    swf_builder.addPlaceObject2(1, 323, name='hase_3') +
+    swf_builder.addPlaceObject2(2, 325, name='cloneSource') + tag(1) * 2)
 first_div_nested_level3_root = (
     first_div_nested_wanze +
     swf_builder.addPlaceObject2(1, 324, name='wanze') + tag(1) * 2)
