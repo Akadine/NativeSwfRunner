@@ -899,7 +899,7 @@ void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
         }
     };
     auto loadedLevelIds = avm1LoadedLevels.keys();
-    std::sort(loadedLevelIds.begin(), loadedLevelIds.end(), std::greater<int>());
+    std::sort(loadedLevelIds.begin(), loadedLevelIds.end());
     for (const auto levelId : loadedLevelIds) {
         auto it = avm1LoadedLevels.find(levelId);
         if (it == avm1LoadedLevels.end())
