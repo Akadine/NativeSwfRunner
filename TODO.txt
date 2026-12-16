@@ -16,7 +16,7 @@ The C++ runtime run still reports the baseline queued-CloneSprite entry-count fa
 
 ### Next Step
 
-Build the fixture from `level2.swf`'s actual clone lifecycle: the root action stream clones the `Hadl_0` timeline at action offset 331, while a separate `CloneSprite` runs in `cloner` at offset 620. Pin the later regular entries for `_level2.hase_1.hase` frame 11 and `_level2.cloner` frame 6. Keep the 77→30 Hase/Wanze marker fixture separate; then correct the measured order and replay gameplay without moving the first split earlier.
+Build the fixture from the actual display-list shape: root depth 1 places character 71 as `hase_1`, which places character 70 as its nested `hase`; root depth 29 places character 112 as `cloner`. Their later regular entries are Hase frame 11 and cloner frame 6. The root `CloneSprite` at action offset 331 clones `Hadl_0` for rabbit spawning and is unrelated. Keep the 77→30 Hase/Wanze marker fixture separate; then correct the measured order and replay gameplay without moving the first split earlier.
 
 - Evaluate a retained renderer that keeps AVM/timeline updates running each tick, caches rendered display parts, and redraws only parts invalidated by state changes. Measure the gain and cover transform, mask, blend, filter, and ancestor invalidation.
 - Add compile-time Debug gates for diagnostic tracing and probe instrumentation so optimized builds eliminate their runtime cost.
