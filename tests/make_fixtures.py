@@ -5740,6 +5740,41 @@ goto_play_sibling_frame_host_root = (
 (out/'loaded-level-goto-play-sibling-frame-demo.swf').write_bytes(
     swf(movie(goto_play_sibling_frame_host_root, frames=30), version=4))
 
+# Keep a second Wanze frame-action entry queued while Hase repeatedly runs the
+# same-frame GotoFrame/Play sequence. The three frame markers and entry counts
+# expose whether a delayed action uses the frame that queued it or a later one.
+recurring_goto_play_hase = swf_builder.addDefineSprite(
+    309, 2,
+    swf_builder.addDefineSprite(
+        311, 1, doAction(set_level2_x(99)) + tag(1) + swf_builder.addEnd()) +
+    swf_builder.addPlaceObject2(1, 311, name='nestedEntry') +
+    doAction(avm1_long_action(0x81, u16(0)) + bytes([0x06]) +
+             set_level2_x(99)) + tag(1) +
+    tag(1) + swf_builder.addEnd())
+recurring_goto_play_wanze = swf_builder.addDefineSprite(
+    310, 3,
+    doAction(set_level2_x(30)) + tag(1) +
+    doAction(set_level2_x(55)) + tag(1) +
+    doAction(set_level2_x(77)) + tag(1) + swf_builder.addEnd())
+recurring_goto_play_level2_root = (
+    recurring_goto_play_hase +
+    swf_builder.addPlaceObject2(1, 309, name='hase_3') + tag(1) * 2)
+recurring_goto_play_level3_root = (
+    recurring_goto_play_wanze +
+    swf_builder.addPlaceObject2(1, 310, name='wanze') + tag(1) * 3)
+(out/'goto-play-recurring-frame-entry-level2.swf').write_bytes(
+    swf(movie(recurring_goto_play_level2_root, frames=2), version=4))
+(out/'goto-play-recurring-frame-entry-level3.swf').write_bytes(
+    swf(movie(recurring_goto_play_level3_root, frames=3), version=4))
+recurring_goto_play_host_root = (
+    doAction(avm1_long_action(0x83,
+                              b'goto-play-recurring-frame-entry-level3.swf\0_level3\0') +
+             avm1_long_action(0x83,
+                              b'goto-play-recurring-frame-entry-level2.swf\0_level2\0')) +
+    tag(1) * 40)
+(out/'loaded-level-goto-play-recurring-frame-entry-demo.swf').write_bytes(
+    swf(movie(recurring_goto_play_host_root, frames=40), version=4))
+
 # CloneSprite must synchronously enter a cloned clip's nested first-frame
 # actions before the cloned parent's first-frame action. The nested child sets
 # its parent's _x; the parent copies _x to _y on entry. Resetting the source's

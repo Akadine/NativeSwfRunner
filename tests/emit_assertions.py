@@ -781,6 +781,31 @@ EXPECT = {
     'loaded-level-goto-play-sibling-frame-demo.swf': [
         (1, [('=', 'avm1.clip._level2.x', 30)]),
     ],
+    # Revisit the overlapping Wanze frame-action and Hase GotoFrame/Play entry
+    # across several host ticks; the per-frame markers identify which queued
+    # action ran, while frameEntries records how many Wanze entries drained.
+    'loaded-level-goto-play-recurring-frame-entry-demo.swf': [
+        (1, [
+            ('=', 'avm1.clip._level2.x', 30),
+            ('=', 'avm1.clip._level3.currentFrame', 1),
+            ('=', 'avm1.clip._level3.frameEntries', 1),
+        ]),
+        (1, [
+            ('=', 'avm1.clip._level2.x', 55),
+            ('=', 'avm1.clip._level3.currentFrame', 2),
+            ('=', 'avm1.clip._level3.frameEntries', 2),
+        ]),
+        (2, [
+            ('=', 'avm1.clip._level2.x', 30),
+            ('=', 'avm1.clip._level3.currentFrame', 1),
+            ('=', 'avm1.clip._level3.frameEntries', 4),
+        ]),
+        (6, [
+            ('=', 'avm1.clip._level2.x', 30),
+            ('=', 'avm1.clip._level3.currentFrame', 1),
+            ('=', 'avm1.clip._level3.frameEntries', 10),
+        ]),
+    ],
     'loaded-clone-nested-entry-demo.swf': [
         (2, [('=', 'avm1.clip._level3.clone.y', 1)]),
     ],

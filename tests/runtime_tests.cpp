@@ -3373,6 +3373,26 @@ int main(int argc, char **argv) {
               ("Loaded-level regular frame entry order changed: x=" +
                std::to_string(regularFrameEntryOrderState.value(
                    "avm1.clip._level2.x").toDouble(-1.))).c_str());
+        s.open(dir + "/loaded-level-goto-play-recurring-frame-entry-demo.swf");
+        s.resume();
+        const int recurringEntryTicks[] = {1, 1, 2, 6};
+        const int recurringEntryFrames[] = {1, 2, 1, 1};
+        const int recurringEntryCounts[] = {1, 2, 4, 10};
+        const int recurringEntryX[] = {30, 55, 30, 30};
+        bool recurringEntryMatches = true;
+        for (int stage = 0; stage < 4; ++stage) {
+            for (int tick = 0; tick < recurringEntryTicks[stage]; ++tick)
+                s.advance(frameSecondsAt30Fps);
+            const auto state = s.debugScalarState();
+            recurringEntryMatches = recurringEntryMatches &&
+                state.value("avm1.clip._level2.x").toDouble(-1.) == recurringEntryX[stage] &&
+                state.value("avm1.clip._level3.currentFrame").toDouble(-1.) ==
+                    recurringEntryFrames[stage] &&
+                state.value("avm1.clip._level3.frameEntries").toDouble(-1.) ==
+                    recurringEntryCounts[stage];
+        }
+        check(recurringEntryMatches,
+              "Recurring loaded-level GotoFrame/Play changed Wanze frame-action entry order");
         s.open(dir + "/avm1-clone-nested-queue-swf4-demo.swf");
         s.resume();
         for (int cloneNestedQueueTick = 0; cloneNestedQueueTick < 6; ++cloneNestedQueueTick)
