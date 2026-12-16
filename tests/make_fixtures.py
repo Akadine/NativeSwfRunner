@@ -5711,12 +5711,16 @@ goto_play_regular_host_root = (
 # action ran last after the cross-level queue entries were drained.
 goto_play_sibling_frame_hase = swf_builder.addDefineSprite(
     302, 2,
-    doAction(avm1_long_action(0x81, u16(0)) + bytes([0x06])) + tag(1) +
+    swf_builder.addDefineSprite(
+        304, 1, doAction(set_level2_x(99)) + tag(1) + swf_builder.addEnd()) +
+    swf_builder.addPlaceObject2(1, 304, name='nestedEntry') +
+    doAction(avm1_long_action(0x81, u16(0)) + bytes([0x06]) +
+             set_level2_x(99)) + tag(1) +
     tag(1) + swf_builder.addEnd())
 goto_play_sibling_frame_wanze = swf_builder.addDefineSprite(
     303, 2,
     doAction(set_level2_x(30)) + tag(1) +
-    doAction(set_level2_x(99)) + tag(1) + swf_builder.addEnd())
+    doAction(set_level2_x(55)) + tag(1) + swf_builder.addEnd())
 goto_play_sibling_frame_level2_root = (
     goto_play_sibling_frame_hase +
     swf_builder.addPlaceObject2(1, 302, name='hase_3') + tag(1) * 2)

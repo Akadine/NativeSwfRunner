@@ -8,13 +8,13 @@
 
 ## Active Investigation: RabbitKiller `first_div`
 
-On the seed-13 route, all 1,076 normalized pre-click opcodes match Ruffle; the play-click slice differs only at the `_level0`/`_root` target alias. The cross-level queue fix makes both engines start `_level3.wanze` at index 1,036; the first remaining opcode difference is 1,037 inside Wanze (NSR offset 5, Ruffle offset 19). At post-click-11 both have 14 `_level2` children, while `cloner.frameEntries` is 8/9; at post-click-41 children are 17/15 and cloner entries 38/39 (NSR/Ruffle). `loaded-level-goto-play-regular-entry-order-demo.swf` pins the corrected cross-level action order. RabbitKiller gameplay parity remains open.
+On the seed-13 route, all 1,076 normalized pre-click opcodes match Ruffle; the play-click slice differs only at the `_level0`/`_root` target alias. The cross-level queue fix makes both engines start `_level3.wanze` at index 1,036; the first remaining opcode difference is 1,037 inside Wanze (NSR offset 5, Ruffle offset 19). The new `loaded-level-goto-play-sibling-frame-demo.swf` reproduces a first-pass scalar mismatch (NSR 99, Ruffle 30), although both converge by tick 5. At post-click-11 both have 14 `_level2` children, while `cloner.frameEntries` is 8/9; at post-click-41 children are 17/15 and cloner entries 38/39 (NSR/Ruffle). RabbitKiller gameplay parity remains open.
 
 All 72 pinned dual-engine fixtures and 2,366 C++ runtime assertions pass with the queue fix.
 
 ### Next Step
 
-Investigate the remaining Wanze offset-5/19 script divergence, then correct the RabbitKiller child and cloner entry counts. Check Adobe AVM1 `GotoFrame`/`Play` semantics and review every regression before accepting changes. Afterward, investigate RabbitKiller animation and hit timing. Ruffle is the strongest available AVM1 comparison, not an infallible oracle.
+Commit the new first-pass reproducer, then investigate its nested-entry/GotoFrame ordering against the Wanze offset-5/19 trace. Check Adobe AVM1 `GotoFrame`/`Play` semantics and review every regression before accepting changes. Correct the RabbitKiller child and cloner entry counts, then investigate animation and hit timing. Ruffle is the strongest available AVM1 comparison, not an infallible oracle.
 
 - Evaluate a retained renderer that keeps AVM/timeline updates running each tick, caches rendered display parts, and redraws only parts invalidated by state changes. Measure the gain and cover transform, mask, blend, filter, and ancestor invalidation.
 - Add compile-time Debug gates for diagnostic tracing and probe instrumentation so optimized builds eliminate their runtime cost.
