@@ -768,6 +768,11 @@ EXPECT = {
             ('=', 'avm1.clip._level2.x', 99),
         ]),
     ],
+    # Both regular entries run on the loaded level's player pass; the older
+    # sibling's x=30 write is last.
+    'loaded-level-regular-frame-entry-order-demo.swf': [
+        (4, [('=', 'avm1.clip._level2.x', 30)]),
+    ],
     'loaded-clone-nested-entry-demo.swf': [
         (2, [('=', 'avm1.clip._level3.clone.y', 1)]),
     ],

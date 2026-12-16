@@ -3364,6 +3364,15 @@ int main(int argc, char **argv) {
               ("A cloned level child did not complete its same-frame GotoFrame/Play action: x=" +
                std::to_string(gotoPlayCloneOrderState.value(
                    "avm1.clip._level2.x").toDouble(-1.))).c_str());
+        s.open(dir + "/loaded-level-regular-frame-entry-order-demo.swf");
+        for (int regularFrameEntryTick = 0; regularFrameEntryTick < 4;
+             ++regularFrameEntryTick)
+            s.advance(frameSecondsAt30Fps);
+        const auto regularFrameEntryOrderState = s.debugScalarState();
+        check(regularFrameEntryOrderState.value("avm1.clip._level2.x").toDouble(-1.) == 30.,
+              ("Loaded-level regular frame entry order changed: x=" +
+               std::to_string(regularFrameEntryOrderState.value(
+                   "avm1.clip._level2.x").toDouble(-1.))).c_str());
         s.open(dir + "/avm1-clone-nested-queue-swf4-demo.swf");
         s.resume();
         for (int cloneNestedQueueTick = 0; cloneNestedQueueTick < 6; ++cloneNestedQueueTick)

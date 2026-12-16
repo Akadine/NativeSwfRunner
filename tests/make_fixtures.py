@@ -5645,6 +5645,32 @@ goto_play_clone_host_root = (
 (out/'loaded-level-goto-play-clone-order-demo.swf').write_bytes(
     swf(movie(goto_play_clone_host_root, frames=6), version=4))
 
+# Two sibling clips enter regular frames during one loaded-level player pass.
+# Their writes expose the resulting order of regular entries in the loaded
+# level's AVM1 clip execution list.
+regular_entry_older = swf_builder.addDefineSprite(
+    294, 3,
+    doAction(set_level2_x(30)) + tag(1) +
+    doAction(set_level2_x(30)) + tag(1) +
+    doAction(set_level2_x(30)) + tag(1) + swf_builder.addEnd())
+regular_entry_newer = swf_builder.addDefineSprite(
+    295, 3,
+    doAction(set_level2_x(99)) + tag(1) +
+    doAction(set_level2_x(99)) + tag(1) +
+    doAction(set_level2_x(99)) + tag(1) + swf_builder.addEnd())
+regular_entry_order_level_root = (
+    regular_entry_older + regular_entry_newer +
+    swf_builder.addPlaceObject2(1, 294, name='olderEntry') +
+    swf_builder.addPlaceObject2(2, 295, name='newerEntry') + tag(1) * 3)
+(out/'regular-frame-entry-order-level.swf').write_bytes(
+    swf(movie(regular_entry_order_level_root, frames=3), version=4))
+regular_entry_order_host_root = (
+    doAction(avm1_long_action(0x83,
+                              b'regular-frame-entry-order-level.swf\0_level2\0')) +
+    tag(1) * 5)
+(out/'loaded-level-regular-frame-entry-order-demo.swf').write_bytes(
+    swf(movie(regular_entry_order_host_root, frames=5), version=4))
+
 # CloneSprite must synchronously enter a cloned clip's nested first-frame
 # actions before the cloned parent's first-frame action. The nested child sets
 # its parent's _x; the parent copies _x to _y on entry. Resetting the source's
