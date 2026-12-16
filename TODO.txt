@@ -14,7 +14,7 @@ The `loaded-level-nested-hase-cloner-order-demo.swf` fixture pins the actual sta
 
 The aligned impact trace's first raw difference is the `_level0/eier_snd` versus `_root.eier_snd` target alias at index 1714. The first ordering split follows at 1790: Ruffle runs Hase frame-11 entries before Wanze/timer; NSR runs Wanze/timer first. The combined stopped-root marker fixture includes Wanze's frame-2 seek and destination action. Promoting regular entries from nested Sessions to the host player queue now makes it x=31 on both engines; the gameplay ordering split remains.
 
-RULED OUT (alone): changing the stopped-root handoff flag or deferring loaded-level drains from the nested stopped-root/player-pass branches did not move the fixture or gameplay trace. Those changes only helped with the host-queue promotion above. The gameplay alias remains at 1714; ready-window 5,476 actions and both flight windows match.
+RULED OUT (alone): changing the stopped-root handoff flag or deferring loaded-level drains from the nested stopped-root/player-pass branches did not move the fixture or gameplay trace. A 25 Hz, three-clone stopped-root candidate also stayed MATCH at t11/t12/t18 (65/17/102 raw lines); its Hase-before-Wanze order is shared by both engines, unlike the live split, and its first tick advances different frame counts. These candidates only helped with the host-queue promotion above. The gameplay alias remains at 1714; ready-window 5,476 actions and both flight windows match.
 
 Regression checks remain at the known baseline: the full fixture suite has only the queued-CloneSprite count failure (`lateClone.frameEntries=3`, expected 2), and the C++ runtime assertions report the same failure.
 
