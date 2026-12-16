@@ -3404,6 +3404,15 @@ int main(int argc, char **argv) {
         check(recurringEntryMatches,
               ("Recurring loaded-level GotoFrame/Play changed Wanze frame-action entry order:" +
                recurringEntryDetails).c_str());
+        s.open(dir + "/loaded-level-first-div-order-demo.swf");
+        s.resume();
+        for (int firstDivOrderTick = 0; firstDivOrderTick < 2; ++firstDivOrderTick)
+            s.advance(frameSecondsAt30Fps);
+        const auto firstDivOrderState = s.debugScalarState();
+        check(firstDivOrderState.value("avm1.clip._level2.x").toDouble(-1.) == 30.,
+              ("Loaded Hase/Wanze GotoFrame/Play order changed the Wanze marker: x=" +
+               std::to_string(firstDivOrderState.value(
+                   "avm1.clip._level2.x").toDouble(-1.))).c_str());
         s.open(dir + "/loaded-level-wanze-self-goto-play-entry-demo.swf");
         s.resume();
         for (int selfGotoEntryTick = 0; selfGotoEntryTick < 6; ++selfGotoEntryTick)

@@ -5775,6 +5775,34 @@ recurring_goto_play_host_root = (
 (out/'loaded-level-goto-play-recurring-frame-entry-demo.swf').write_bytes(
     swf(movie(recurring_goto_play_host_root, frames=40), version=4))
 
+# Reproduce the first_div overlap: both Hase and Wanze queue regular frame-2
+# actions, each seeks to frame 1 and resumes, and their destination actions
+# compete in the player-wide queue. Shared level-2 writes expose the final order.
+first_div_hase = swf_builder.addDefineSprite(
+    320, 2,
+    doAction(set_level2_x(77)) + tag(1) +
+    doAction(set_level2_x(88) + avm1_long_action(0x81, u16(0)) + bytes([0x06])) +
+    tag(1) + swf_builder.addEnd())
+first_div_wanze = swf_builder.addDefineSprite(
+    321, 2,
+    doAction(set_level2_x(30)) + tag(1) +
+    doAction(set_level2_x(55) + avm1_long_action(0x81, u16(0)) + bytes([0x06])) +
+    tag(1) + swf_builder.addEnd())
+first_div_level2_root = (
+    first_div_hase + swf_builder.addPlaceObject2(1, 320, name='hase_3') + tag(1) * 2)
+first_div_level3_root = (
+    first_div_wanze + swf_builder.addPlaceObject2(1, 321, name='wanze') + tag(1) * 2)
+(out/'first-div-order-level2.swf').write_bytes(
+    swf(movie(first_div_level2_root, frames=2), version=3))
+(out/'first-div-order-level3.swf').write_bytes(
+    swf(movie(first_div_level3_root, frames=2), version=3))
+first_div_host_root = (
+    doAction(avm1_long_action(0x83, b'first-div-order-level2.swf\0_level2\0') +
+             avm1_long_action(0x83, b'first-div-order-level3.swf\0_level3\0') +
+             bytes([0x07])) + tag(1) * 20)
+(out/'loaded-level-first-div-order-demo.swf').write_bytes(
+    swf(movie(first_div_host_root, frames=20), version=3))
+
 # Wanze's second frame seeks back to frame 1 and resumes playback from inside
 # its own frame action while Hase repeatedly navigates in another loaded level.
 # The destination action competes with regular frame entries across levels.

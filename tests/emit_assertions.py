@@ -806,6 +806,18 @@ EXPECT = {
             ('=', 'avm1.clip._level3.frameEntries', 10),
         ]),
     ],
+    # Hase enters level 2 before Wanze enters level 3. Their frame-2 actions
+    # each seek to frame 1 and resume while both regular entries are queued;
+    # Ruffle drains Hase before Wanze, so Wanze's shared marker is the final write.
+    'loaded-level-first-div-order-demo.swf': [
+        (2, [
+            ('=', 'avm1.clip._level2.x', 30),
+            ('=', 'avm1.clip._level2.hase_3.currentFrame', 1),
+            ('=', 'avm1.clip._level2.hase_3.frameEntries', 2),
+            ('=', 'avm1.clip._level3.wanze.currentFrame', 1),
+            ('=', 'avm1.clip._level3.wanze.frameEntries', 2),
+        ]),
+    ],
     # Wanze frame 2 self-seeks to frame 1 and resumes play while Hase performs
     # the same navigation in another loaded level. Its nested child exposes
     # duplicate first-frame entry handling.
