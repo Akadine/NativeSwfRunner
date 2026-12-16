@@ -756,9 +756,16 @@ EXPECT = {
         ]),
     ],
     # Ruffle runs the new clone entry after the sibling already in the FIFO.
+    # The clone's repeating one-frame action also exposes queue timing: by the
+    # sixth level tick Ruffle has entered it twice, while baseline NSR enters it
+    # three times. This is separate from the 77/30 first-div marker ordering.
     'loaded-level-queued-clone-order-demo.swf': [
         (4, [
             ('=', 'avm1.clip._level2.x', 99),
+            ('=', 'avm1.clip._level2.lateClone.frameEntries', 1),
+        ]),
+        (2, [
+            ('=', 'avm1.clip._level2.lateClone.frameEntries', 2),
         ]),
     ],
     # Both regular entries run on the loaded level's player pass; the older

@@ -3355,6 +3355,15 @@ int main(int argc, char **argv) {
               ("A newly queued CloneSprite frame action overtook the already queued sibling: x=" +
                std::to_string(queuedCloneOrderState.value(
                    "avm1.clip._level2.x").toDouble(-1.))).c_str());
+        for (int queuedCloneEntryTick = 0; queuedCloneEntryTick < 2;
+             ++queuedCloneEntryTick)
+            s.advance(frameSecondsAt30Fps);
+        const auto queuedCloneEntryState = s.debugScalarState();
+        check(queuedCloneEntryState.value(
+                  "avm1.clip._level2.lateClone.frameEntries").toDouble(-1.) == 2.,
+              ("A queued CloneSprite entered its repeating first-frame action at the wrong time: entries=" +
+               std::to_string(queuedCloneEntryState.value(
+                   "avm1.clip._level2.lateClone.frameEntries").toDouble(-1.))).c_str());
         s.open(dir + "/loaded-level-regular-frame-entry-order-demo.swf");
         for (int regularFrameEntryTick = 0; regularFrameEntryTick < 4;
              ++regularFrameEntryTick)
