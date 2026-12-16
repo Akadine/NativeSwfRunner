@@ -3346,6 +3346,25 @@ int main(int argc, char **argv) {
               ("A CloneSprite frame-1 action overtook the loaded level's later child action: x=" +
                std::to_string(inlineCloneOrderState.value(
                    "avm1.clip._level2.x").toDouble(-1.))).c_str());
+        s.open(dir + "/loaded-level-clone-frame-wrap-demo.swf");
+        s.resume();
+        s.advance(frameSecondsAt30Fps);
+        for (int cloneWrapTick = 0; cloneWrapTick < 6; ++cloneWrapTick)
+            s.advance(frameSecondsAt30Fps);
+        const auto cloneWrapState = s.debugScalarState();
+        check(cloneWrapState.value(
+                  "avm1.clip._level2.hase_4.frameEntries").toDouble(-1.) == 1.,
+              ("A stopped loaded level lost Hase_4 at the cloner's frame-1 wrap: x=" +
+               std::to_string(cloneWrapState.value(
+                   "avm1.clip._level2.x").toDouble(-1.)) + " hase_4 entries=" +
+               std::to_string(cloneWrapState.value(
+                   "avm1.clip._level2.hase_4.frameEntries").toDouble(-1.)) +
+               " cloner frame=" + std::to_string(cloneWrapState.value(
+                   "avm1.clip._level2.cloner.currentFrame").toDouble(-1.)) +
+               " entries=" + std::to_string(cloneWrapState.value(
+                   "avm1.clip._level2.cloner.frameEntries").toDouble(-1.)) +
+               " wanze frame=" + std::to_string(cloneWrapState.value(
+                   "avm1.clip._level3.wanze.currentFrame").toDouble(-1.))).c_str());
         s.open(dir + "/loaded-level-queued-clone-order-demo.swf");
         for (int queuedCloneOrderTick = 0; queuedCloneOrderTick < 4;
              ++queuedCloneOrderTick)

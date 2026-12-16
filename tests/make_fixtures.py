@@ -5821,6 +5821,53 @@ clone_parent_host_root = (
 (out/'avm1-clone-preserves-parent-frame-demo.swf').write_bytes(
     swf(movie(clone_parent_host_root, frames=12), version=4))
 
+# RabbitKiller's loaded-level roots are stopped while their children keep
+# ticking. Its first Hase clone has a queued frame-1 action; a six-frame cloner
+# and two-frame Wanze sibling then seek to frame 1 together. The pending clone
+# entry competes with the cloner destination that creates Hase_4.
+clone_wrap_source = swf_builder.addDefineSprite(
+    331, 1, doAction(set_level2_x(55)) + tag(1) + swf_builder.addEnd())
+clone_wrap_hase3 = (avm1_push_string('/source') + avm1_push_string('hase_3') +
+                    avm1_push_s32(3) + bytes([0x24]))
+clone_wrap_hase4 = (avm1_push_string('/source') + avm1_push_string('hase_4') +
+                    avm1_push_s32(4) + bytes([0x24]) + set_level2_x(77))
+clone_wrap_frame1 = (
+    avm1_push_string('armed') + bytes([0x1c]) +
+    avm1_long_action(0x9d, struct.pack('<h', len(clone_wrap_hase3))) +
+    clone_wrap_hase3 +
+    avm1_push_string('armed') + bytes([0x1c, 0x12]) +
+    avm1_long_action(0x9d, struct.pack('<h', len(clone_wrap_hase4))) +
+    clone_wrap_hase4)
+clone_wrap_frame6 = (avm1_push_string('armed') + avm1_push_s32(1) + bytes([0x1d]) +
+                     avm1_long_action(0x81, u16(0)) + bytes([0x06]))
+clone_wrap_timeline = swf_builder.addDefineSprite(
+    332, 6, doAction(clone_wrap_frame1) + tag(1) + tag(1) * 4 +
+    doAction(clone_wrap_frame6) + tag(1) + swf_builder.addEnd())
+clone_wrap_level_root = (
+    clone_wrap_source + clone_wrap_timeline +
+    swf_builder.addPlaceObject2(1, 331, name='source') +
+    swf_builder.addPlaceObject2(2, 332, name='cloner') +
+    doAction(swf_builder.addStop()) + tag(1) + tag(1))
+(out/'loaded-clone-frame-wrap-level.swf').write_bytes(
+    swf(movie(clone_wrap_level_root, frames=2), version=4))
+clone_wrap_wanze = swf_builder.addDefineSprite(
+    333, 2, tag(1) +
+    doAction(set_level2_x(30) + avm1_long_action(0x81, u16(0)) +
+             bytes([0x06])) + tag(1) + swf_builder.addEnd())
+clone_wrap_wanze_level_root = (
+    clone_wrap_wanze + swf_builder.addPlaceObject2(1, 333, name='wanze') +
+    doAction(swf_builder.addStop()) + tag(1) + tag(1))
+(out/'loaded-clone-frame-wrap-wanze-level.swf').write_bytes(
+    swf(movie(clone_wrap_wanze_level_root, frames=2), version=4))
+clone_wrap_host_root = (
+    doAction(avm1_long_action(
+        0x83, b'loaded-clone-frame-wrap-level.swf\0_level2\0') +
+             avm1_long_action(
+        0x83, b'loaded-clone-frame-wrap-wanze-level.swf\0_level3\0')) +
+    tag(1) * 20)
+(out/'loaded-level-clone-frame-wrap-demo.swf').write_bytes(
+    swf(movie(clone_wrap_host_root, frames=20), version=4))
+
 # Wanze's second frame seeks back to frame 1 and resumes playback from inside
 # its own frame action while Hase repeatedly navigates in another loaded level.
 # The destination action competes with regular frame entries across levels.
