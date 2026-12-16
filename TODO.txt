@@ -8,13 +8,13 @@
 
 ## Active Investigation: RabbitKiller `first_div`
 
-On the seed-13 route, all 1,076 normalized pre-click opcodes match Ruffle and baseline `first_div=1037` is Wanze frame 2 (offset 5) versus frame 1 (offset 19). Keep the 77→30 marker fixture; baseline NSR reverses those phases. Hase_4 first enters by post-click-5 in NSR and post-click-8 in Ruffle, then advances once per tick (7 versus 4 entries at post-click-11). The existing queued-CloneSprite fixture now pins a separate count difference (3 NSR versus 2 Ruffle at tick 6), but its onset direction does not match Hase_4. Reversing the numeric level comparator passes the C++ assertions but moves the game divergence to 1,036.
+On the seed-13 route, all 1,076 normalized pre-click opcodes match Ruffle and baseline `first_div=1037` is Wanze frame 2 (offset 5) versus frame 1 (offset 19). Keep the 77→30 marker fixture; baseline NSR reverses those phases. Hase_4 first enters post-click-5 in NSR and post-click-8 in Ruffle, then advances once per tick (7 versus 4 entries at post-click-11). At post-click-3 `_level2` is frame 1 in NSR and frame 5 in Ruffle; NSR's cloner disappears at post-click-4 and restarts at frame 1 on post-click-5, while Ruffle advances the same cloner through its frame-1 wrap at post-click-8. The existing queued-CloneSprite fixture pins a separate count red (NSR 3 versus Ruffle 2 at tick 6); its startup direction does not match Hase_4. Reversing the numeric level comparator passes the C++ assertions but moves the game divergence to 1,036.
 
 ### Next Step
 
 The marker fixture's C++ check now includes the worker's pre-READY frame prime; before that correction, its direct `Session` route sampled an earlier stage and stayed green.
 
-Trace why RabbitKiller's Hase_4 first entry runs three ticks earlier in NSR; do not treat the queued-clone count pin as the same case. Preserve the 77/30 ordering fixture, then verify `first_div` and all pins against a fixture that matches Hase_4's clone-entry timing.
+Model the loaded-level frame change that re-enters the cloner and creates Hase_4, then verify whether NSR queues an extra frame-1 action. The queued-clone count pin is a separate red (the new C++ check currently stops after 554 passes with entries=3); do not treat it as the Hase_4 case. Preserve the 77/30 ordering fixture, then verify `first_div` and all pins against the matching frame-change fixture.
 
 - Evaluate a retained renderer that keeps AVM/timeline updates running each tick, caches rendered display parts, and redraws only parts invalidated by state changes. Measure the gain and cover transform, mask, blend, filter, and ancestor invalidation.
 - Add compile-time Debug gates for diagnostic tracing and probe instrumentation so optimized builds eliminate their runtime cost.
