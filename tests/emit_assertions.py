@@ -806,6 +806,14 @@ EXPECT = {
             ('=', 'avm1.clip._level3.frameEntries', 10),
         ]),
     ],
+    # Wanze frame 2 self-seeks to frame 1 and resumes play while Hase performs
+    # the same navigation in another loaded level. Its nested child exposes
+    # duplicate first-frame entry handling.
+    'loaded-level-wanze-self-goto-play-entry-demo.swf': [
+        (6, [
+            ('=', 'avm1.clip._level2.hase_3.nestedEntry.frameEntries', 2),
+        ]),
+    ],
     'loaded-clone-nested-entry-demo.swf': [
         (2, [('=', 'avm1.clip._level3.clone.y', 1)]),
     ],

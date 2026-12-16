@@ -5775,6 +5775,38 @@ recurring_goto_play_host_root = (
 (out/'loaded-level-goto-play-recurring-frame-entry-demo.swf').write_bytes(
     swf(movie(recurring_goto_play_host_root, frames=40), version=4))
 
+# Wanze's second frame seeks back to frame 1 and resumes playback from inside
+# its own frame action while Hase repeatedly navigates in another loaded level.
+# The destination action competes with regular frame entries across levels.
+wanze_self_goto_sprite = swf_builder.addDefineSprite(
+    312, 2,
+    tag(1) +
+    doAction(avm1_long_action(0x81, u16(0)) + bytes([0x06])) +
+    tag(1) + swf_builder.addEnd())
+wanze_self_goto_level_root = (
+    wanze_self_goto_sprite +
+    swf_builder.addPlaceObject2(1, 312, name='wanze') + tag(1) * 2)
+(out/'wanze-self-goto-play-level.swf').write_bytes(
+    swf(movie(wanze_self_goto_level_root, frames=2), version=4))
+wanze_self_goto_hase = swf_builder.addDefineSprite(
+    313, 2,
+    swf_builder.addDefineSprite(
+        314, 1, tag(1) + swf_builder.addEnd()) +
+    swf_builder.addPlaceObject2(1, 314, name='nestedEntry') +
+    doAction(avm1_long_action(0x81, u16(0)) + bytes([0x06])) + tag(1) +
+    tag(1) + swf_builder.addEnd())
+wanze_self_goto_level2_root = (
+    wanze_self_goto_hase +
+    swf_builder.addPlaceObject2(1, 313, name='hase_3') + tag(1) * 2)
+(out/'hase-self-goto-play-level.swf').write_bytes(
+    swf(movie(wanze_self_goto_level2_root, frames=2), version=4))
+wanze_self_goto_host_root = (
+    doAction(avm1_long_action(0x83, b'wanze-self-goto-play-level.swf\0_level3\0') +
+             avm1_long_action(0x83, b'hase-self-goto-play-level.swf\0_level2\0')) +
+    tag(1) * 24)
+(out/'loaded-level-wanze-self-goto-play-entry-demo.swf').write_bytes(
+    swf(movie(wanze_self_goto_host_root, frames=24), version=4))
+
 # CloneSprite must synchronously enter a cloned clip's nested first-frame
 # actions before the cloned parent's first-frame action. The nested child sets
 # its parent's _x; the parent copies _x to _y on entry. Resetting the source's

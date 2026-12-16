@@ -3380,10 +3380,17 @@ int main(int argc, char **argv) {
         const int recurringEntryCounts[] = {1, 2, 4, 10};
         const int recurringEntryX[] = {30, 55, 30, 30};
         bool recurringEntryMatches = true;
+        std::string recurringEntryDetails;
         for (int stage = 0; stage < 4; ++stage) {
             for (int tick = 0; tick < recurringEntryTicks[stage]; ++tick)
                 s.advance(frameSecondsAt30Fps);
             const auto state = s.debugScalarState();
+            recurringEntryDetails += " stage=" + std::to_string(stage + 1) +
+                " x=" + std::to_string(state.value("avm1.clip._level2.x").toDouble(-1.)) +
+                " frame=" + std::to_string(state.value(
+                    "avm1.clip._level3.currentFrame").toDouble(-1.)) +
+                " entries=" + std::to_string(state.value(
+                    "avm1.clip._level3.frameEntries").toDouble(-1.));
             recurringEntryMatches = recurringEntryMatches &&
                 state.value("avm1.clip._level2.x").toDouble(-1.) == recurringEntryX[stage] &&
                 state.value("avm1.clip._level3.currentFrame").toDouble(-1.) ==
@@ -3392,7 +3399,18 @@ int main(int argc, char **argv) {
                     recurringEntryCounts[stage];
         }
         check(recurringEntryMatches,
-              "Recurring loaded-level GotoFrame/Play changed Wanze frame-action entry order");
+              ("Recurring loaded-level GotoFrame/Play changed Wanze frame-action entry order:" +
+               recurringEntryDetails).c_str());
+        s.open(dir + "/loaded-level-wanze-self-goto-play-entry-demo.swf");
+        s.resume();
+        for (int selfGotoEntryTick = 0; selfGotoEntryTick < 6; ++selfGotoEntryTick)
+            s.advance(frameSecondsAt30Fps);
+        const auto selfGotoEntryState = s.debugScalarState();
+        check(selfGotoEntryState.value(
+                  "avm1.clip._level2.hase_3.nestedEntry.frameEntries").toDouble(-1.) == 2.,
+              ("A loaded child missed its placing-pass and clip-list frame entries: entries=" +
+               std::to_string(selfGotoEntryState.value(
+                   "avm1.clip._level2.hase_3.nestedEntry.frameEntries").toDouble(-1.))).c_str());
         s.open(dir + "/avm1-clone-nested-queue-swf4-demo.swf");
         s.resume();
         for (int cloneNestedQueueTick = 0; cloneNestedQueueTick < 6; ++cloneNestedQueueTick)
