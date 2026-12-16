@@ -18,7 +18,7 @@ Regression checks remain at the known baseline: the full fixture suite has only 
 
 ### Next Step
 
-Commit the red late-cloned-Hase fixture and its `emit_assertions.py` pins, then trace the exact `eier_snd` drain boundary and fix the stopped-root queue handoff. Replay the aligned gameplay route and keep the existing 77→30 Hase/Wanze fixture separate.
+Change ordinary FIFO drains so they leave `playerExecutionPass` entries for the stopped-root player-wide pass. The committed fixture isolates this boundary (Ruffle 30, NSR 77); then verify the fixture suite and replay aligned `first_div` to confirm Hase runs before Wanze/timer.
 
 - Evaluate a retained renderer that keeps AVM/timeline updates running each tick, caches rendered display parts, and redraws only parts invalidated by state changes. Measure the gain and cover transform, mask, blend, filter, and ancestor invalidation.
 - Add compile-time Debug gates for diagnostic tracing and probe instrumentation so optimized builds eliminate their runtime cost.
