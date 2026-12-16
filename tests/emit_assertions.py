@@ -761,6 +761,13 @@ EXPECT = {
             ('=', 'avm1.clip._level2.x', 99),
         ]),
     ],
+    # A dynamically cloned level child executes its same-frame GotoFrame/Play
+    # sequence and reaches the authored write on the subsequent player pass.
+    'loaded-level-goto-play-clone-order-demo.swf': [
+        (4, [
+            ('=', 'avm1.clip._level2.x', 99),
+        ]),
+    ],
     'loaded-clone-nested-entry-demo.swf': [
         (2, [('=', 'avm1.clip._level3.clone.y', 1)]),
     ],
