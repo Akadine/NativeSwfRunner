@@ -8,13 +8,13 @@
 
 ## Active Investigation: RabbitKiller `first_div`
 
-On the seed-13 route, all 1,076 normalized pre-click opcodes match Ruffle; the play-click slice differs only at the `_level0`/`_root` target alias. After Play, the first divergence is 1,048. NSR has 14 live `_level2` children against Ruffle's 15, and the cloned `cloner` is at frame 2 / 13 entries against frame 4 / 14. The new staged `loaded-level-queued-clone-order-demo.swf` is a positive control: an existing Level 3 sibling action and a later Level 2 clone both finish at `_level2.x=99` in both engines. It does not yet reproduce RabbitKiller's same-pass ordering difference, where Ruffle runs `wanze` before the later-sequence `hase_3` frame entry and NSR runs that entry first. Keep investigating the distinct regular-frame-entry drain phase before changing runtime code. RabbitKiller gameplay parity remains open.
+On the seed-13 route, all 1,076 normalized pre-click opcodes match Ruffle; the play-click slice differs only at the `_level0`/`_root` target alias. After Play, the first divergence is 1,036: Ruffle runs `_level3.wanze` before `_level2.hase_3`'s `GotoFrame`/`Play`, while NSR runs Hase first. NSR has 14 live `_level2` children against Ruffle's 15, and the cloned `cloner` is at frame 2 / 13 entries against frame 4 / 14. `loaded-level-goto-play-regular-entry-order-demo.swf` now reproduces the queue ordering and nested-child entry-count discrepancy (NSR 1, Ruffle 2); `loaded-level-queued-clone-order-demo.swf` remains a positive control. No runtime change is made yet. RabbitKiller gameplay parity remains open.
 
-The 68-fixture pinned dual-engine sweep and all 2,316 C++ runtime assertions pass. The RabbitKiller ordering discrepancy is not yet reproduced by a focused fixture.
+The 68-fixture pinned dual-engine sweep and all 2,316 C++ runtime assertions passed before the new reproducer; rerun the sweep after the queue fix.
 
 ### Next Step
 
-Build a fixture that reproduces the `wanze` / `hase_3` regular-entry ordering at `first_div=1048`, then correct and verify the generic queue phase. Afterward, investigate RabbitKiller animation and hit timing. Keep scheduling changes generic and cross-check Ruffle observations against Adobe documentation; Ruffle is the strongest available AVM1 comparison, not an infallible oracle.
+Inspect the distinct regular-frame-entry drain that the new fixture exposes, then fix it generically and verify both engines. Check Adobe AVM1 `GotoFrame`/`Play` semantics and keep unrelated regressions under review before accepting a change. Afterward, investigate RabbitKiller animation and hit timing. Ruffle is the strongest available AVM1 comparison, not an infallible oracle.
 
 - Evaluate a retained renderer that keeps AVM/timeline updates running each tick, caches rendered display parts, and redraws only parts invalidated by state changes. Measure the gain and cover transform, mask, blend, filter, and ancestor invalidation.
 - Add compile-time Debug gates for diagnostic tracing and probe instrumentation so optimized builds eliminate their runtime cost.
