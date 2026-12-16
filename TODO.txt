@@ -8,13 +8,15 @@
 
 ## Active Investigation: RabbitKiller `first_div`
 
-Seed 13 matches all 1,076 normalized pre-click opcodes. After the FIFO drain and loaded-clone target-path fixes, RabbitKiller's post-click opcode trace matches through ticks 1–3. State drifts earlier: after post-click tick 2, `_level3.currentFrame` is 3 in NSR and 4 in Ruffle with 91 entries on both; after tick 3 it is 4 versus 5, and Wanze's `y` is 95 versus 275. The tick-4 opcode split at normalized index 142 (NSR Wanze offset 207 / Ruffle offset 183) follows that state drift. Ruffle's exec-list trace shows the level roots and children advancing on each pass. The 77→30 Hase/Wanze marker fixture passes on both and remains the queue-order pin; the unsupported dynamic-clone candidate was removed.
+Seed 13 matches all 1,076 normalized pre-click opcodes. The ready-window branch split at index 1,498 came from `Wanze`'s aim being left at its authored coordinates: RabbitKiller starts its drag from a frame action while the loaded level root is stopped. Ruffle updates the drag after that stopped-root frame pass; NSR skipped the update on its stopped-root `continue` path. The stopped-root drag fixture reproduced the difference, and the fix is committed. Ready state now agrees on sling frame 4 and x=610; first-shot traces match through `flight-1` and `flight-6`.
 
-NSR now visits loaded level roots in descending player-wide creation sequence, matching Ruffle's prepended clip list, and drains entries by clip sequence without a numeric level override. The emitted fixture sweep covered 78 fixtures on both engines; its only two failures are from the existing queued-CloneSprite pin (missing named scalar and NSR `entries=3`, expected 2). The C++ runtime run reports the same known count red with 554 assertions passing.
+The next ready-window split is at index 3,108: NSR queues `_level2.hase_1.hase` before `_level2.cloner`, while Ruffle runs `cloner` before the nested Hase clip. The existing 77→30 marker fixture still passes but does not pin this nested-clone ordering.
+
+The C++ runtime run still reports the baseline queued-CloneSprite entry-count failure (`entries=3`); the same failure is present in the saved baseline log.
 
 ### Next Step
 
-Isolate the loaded-level root playhead/state drift in a non-clone fixture before changing runtime code. The fixture must distinguish the root-frame/queued-action shape that produces NSR 3 versus Ruffle 4 while retaining the 77→30 marker pin. Then fix the measured divergence without moving the first opcode split earlier, and rerun the C++ assertions and fixture sweep.
+Build a fixture from RabbitKiller's nested Hase clone and `cloner` queue shape that reproduces the observed order difference. Keep the 77→30 Hase/Wanze marker fixture as its separate queue-order pin. Then correct the measured order and replay the gameplay route without moving the first split earlier.
 
 - Evaluate a retained renderer that keeps AVM/timeline updates running each tick, caches rendered display parts, and redraws only parts invalidated by state changes. Measure the gain and cover transform, mask, blend, filter, and ancestor invalidation.
 - Add compile-time Debug gates for diagnostic tracing and probe instrumentation so optimized builds eliminate their runtime cost.
