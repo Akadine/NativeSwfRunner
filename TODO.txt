@@ -16,7 +16,7 @@ The C++ runtime run still reports the baseline queued-CloneSprite entry-count fa
 
 ### Next Step
 
-Build a fixture from RabbitKiller's nested Hase clone and `cloner` queue shape that reproduces the observed order difference. Keep the 77→30 Hase/Wanze marker fixture as its separate queue-order pin. Then correct the measured order and replay the gameplay route without moving the first split earlier.
+Build the fixture from `level2.swf`'s actual clone lifecycle: the root action stream clones the `Hadl_0` timeline at action offset 331, while a separate `CloneSprite` runs in `cloner` at offset 620. Pin the later regular entries for `_level2.hase_1.hase` frame 11 and `_level2.cloner` frame 6. Keep the 77→30 Hase/Wanze marker fixture separate; then correct the measured order and replay gameplay without moving the first split earlier.
 
 - Evaluate a retained renderer that keeps AVM/timeline updates running each tick, caches rendered display parts, and redraws only parts invalidated by state changes. Measure the gain and cover transform, mask, blend, filter, and ancestor invalidation.
 - Add compile-time Debug gates for diagnostic tracing and probe instrumentation so optimized builds eliminate their runtime cost.
