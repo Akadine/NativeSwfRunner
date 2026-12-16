@@ -695,7 +695,11 @@ void Session::advance(double seconds) {
                 refreshBoundTimeline(avm1Clock, true, {}, true, false, UINT64_MAX,
                                      false, true);
                 drainDeferredFrameScripts(true, false, UINT64_MAX, false, true);
-                drainDeferredFrameScripts(false, true);
+                // The reference drains its player action queue to empty after
+                // the global clip-list pass even when the stage root is stopped.
+                // Include queued clone entries and their after-child goto
+                // destinations in that same post-player drain.
+                drainDeferredFrameScripts(true, true);
             }
             // A stopped root freezes only its own playhead: the reference's
             // clip_exec_list runs every placed clip's run_frame_avm1 regardless

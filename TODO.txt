@@ -8,13 +8,13 @@
 
 ## Active Investigation: RabbitKiller `first_div`
 
-Seed 13 matches all 1,076 normalized pre-click opcodes. The per-tick trace matches on the first post-click tick, then Ruffle executes Wanze's queued frame-1 destination after its frame-2 self-goto while NSR's trace ends. NSR's queue trace shows that after-child entry held behind a dynamic CloneSprite frame-1 entry. The retained 77→30 queue-shape fixture now includes that clone and reproduces the divergence (NSR x=55, expected 30; Ruffle passes). The simpler 77→30 ordering fixture remains.
+Seed 13 matches all 1,076 normalized pre-click opcodes, and the first post-click tick matches. On the next tick the committed clone/Wanze fixture confirmed that NSR omitted Wanze's frame-1 destination while its clone entry was pending; the shared post-player drain now runs it. In RabbitKiller, the trace still first diverges at opcode 897: NSR runs Hase's dynamically created `HadL_*` Stop actions before Wanze, while Ruffle runs Wanze first. The separate 77→30 ordering fixture remains green.
 
 NSR now visits loaded level roots in descending player-wide creation sequence, matching Ruffle's prepended clip list, and drains entries by clip sequence without a numeric level override. The emitted fixture sweep covered 78 fixtures on both engines; its only two failures are from the existing queued-CloneSprite pin (missing named scalar and NSR `entries=3`, expected 2). The C++ runtime run reports the same known count red with 554 assertions passing.
 
 ### Next Step
 
-Fix the shared player-pass drain so the queued clone frame-1 entry and Wanze's after-child destination both run in Ruffle's action-queue order. Keep the 77→30 and queue-shape fixtures green, review the RabbitKiller first-div trace for moved divergence, then run the C++ assertions and fixture sweep.
+Pin and fix the remaining player-queue order between Wanze's destination and Hase's newly created `HadL_*` entries. Review the RabbitKiller first-div trace for moved divergence, then run the C++ assertions and fixture sweep.
 
 - Evaluate a retained renderer that keeps AVM/timeline updates running each tick, caches rendered display parts, and redraws only parts invalidated by state changes. Measure the gain and cover transform, mask, blend, filter, and ancestor invalidation.
 - Add compile-time Debug gates for diagnostic tracing and probe instrumentation so optimized builds eliminate their runtime cost.
