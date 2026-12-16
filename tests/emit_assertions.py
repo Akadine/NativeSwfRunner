@@ -776,6 +776,11 @@ EXPECT = {
     'loaded-level-goto-play-regular-entry-order-demo.swf': [
         (5, [('=', 'avm1.clip._level2.x', 99)]),
     ],
+    # The two frame-action values identify which Wanze frame is dispatched
+    # last while level 2 repeats the same-frame GotoFrame/Play sequence.
+    'loaded-level-goto-play-sibling-frame-demo.swf': [
+        (5, [('=', 'avm1.clip._level2.x', 30)]),
+    ],
     'loaded-clone-nested-entry-demo.swf': [
         (2, [('=', 'avm1.clip._level3.clone.y', 1)]),
     ],

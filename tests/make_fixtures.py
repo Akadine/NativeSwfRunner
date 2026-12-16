@@ -5705,6 +5705,37 @@ goto_play_regular_host_root = (
 (out/'loaded-level-goto-play-regular-entry-order-demo.swf').write_bytes(
     swf(movie(goto_play_regular_host_root, frames=30), version=4))
 
+# Distinguish the queued sibling's frame-1 and frame-2 action records while a
+# level-2 clip performs the same-frame GotoFrame/Play sequence seen in the
+# RabbitKiller cloner. The final level-2 x value identifies which Wanze frame
+# action ran last after the cross-level queue entries were drained.
+goto_play_sibling_frame_hase = swf_builder.addDefineSprite(
+    302, 2,
+    doAction(avm1_long_action(0x81, u16(0)) + bytes([0x06])) + tag(1) +
+    tag(1) + swf_builder.addEnd())
+goto_play_sibling_frame_wanze = swf_builder.addDefineSprite(
+    303, 2,
+    doAction(set_level2_x(30)) + tag(1) +
+    doAction(set_level2_x(99)) + tag(1) + swf_builder.addEnd())
+goto_play_sibling_frame_level2_root = (
+    goto_play_sibling_frame_hase +
+    swf_builder.addPlaceObject2(1, 302, name='hase_3') + tag(1) * 2)
+goto_play_sibling_frame_level3_root = (
+    goto_play_sibling_frame_wanze +
+    swf_builder.addPlaceObject2(1, 303, name='wanze') + tag(1) * 2)
+(out/'goto-play-sibling-frame-level2.swf').write_bytes(
+    swf(movie(goto_play_sibling_frame_level2_root, frames=2), version=4))
+(out/'goto-play-sibling-frame-level3.swf').write_bytes(
+    swf(movie(goto_play_sibling_frame_level3_root, frames=2), version=4))
+goto_play_sibling_frame_host_root = (
+    doAction(avm1_long_action(0x83,
+                              b'goto-play-sibling-frame-level3.swf\0_level3\0') +
+             avm1_long_action(0x83,
+                              b'goto-play-sibling-frame-level2.swf\0_level2\0')) +
+    tag(1) * 30)
+(out/'loaded-level-goto-play-sibling-frame-demo.swf').write_bytes(
+    swf(movie(goto_play_sibling_frame_host_root, frames=30), version=4))
+
 # CloneSprite must synchronously enter a cloned clip's nested first-frame
 # actions before the cloned parent's first-frame action. The nested child sets
 # its parent's _x; the parent copies _x to _y on entry. Resetting the source's
