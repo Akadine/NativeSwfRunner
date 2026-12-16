@@ -10,9 +10,11 @@
 
 Seed 13 matches all 1,076 normalized pre-click opcodes. The ready-window branch split at index 1,498 came from `Wanze`'s aim being left at its authored coordinates: RabbitKiller starts its drag from a frame action while the loaded level root is stopped. Ruffle updates the drag after that stopped-root frame pass; NSR skipped the update on its stopped-root `continue` path. The stopped-root drag fixture reproduced the difference, and the fix is committed. Ready state now agrees on sling frame 4 and x=610; first-shot traces match through `flight-1` and `flight-6`.
 
-The next ready-window split is at index 3,108: NSR queues `_level2.hase_1.hase` before `_level2.cloner`, while Ruffle runs `cloner` before the nested Hase clip. The existing 77→30 marker fixture still passes but does not pin this nested-clone ordering.
+The `loaded-level-nested-hase-cloner-order-demo.swf` fixture pins the actual static hierarchy: root depth 1 contains `hase_1` (character 71) with nested `hase` (character 70); root depth 29 contains `cloner` (character 112). On their overlapping Hase frame-11 and cloner frame-6 entries, Ruffle runs the later cloner first. The depth-first instantiation-sequence prepass in `src/session_timeline.cpp` now passes this fixture and removes the ready-window split; an aligned 25 Hz route matches 5,476 ready-window opcodes and both flight windows.
 
-The C++ runtime run still reports the baseline queued-CloneSprite entry-count failure (`entries=3`); the same failure is present in the saved baseline log.
+The post-shot aligned trace remains open. Its first unequal normalized line is `_level0/eier_snd` versus `_root.eier_snd` (path spelling); the next substantive order difference is that Ruffle runs the three active Hase clips and `eier_snd` before Wanze/timer, while NSR runs Wanze/timer first. The tested synthetic nested-clone candidate did not reproduce that order and was discarded. Pin the real loaded-level queue shape before changing the runtime again.
+
+Regression checks remain at the known baseline: the full fixture suite has only the queued-CloneSprite count failure (`lateClone.frameEntries=3`, expected 2), and the C++ runtime assertions report the same failure.
 
 ### Next Step
 

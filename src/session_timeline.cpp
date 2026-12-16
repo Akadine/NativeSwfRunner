@@ -411,6 +411,50 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                   });
         return ordered;
     };
+    std::function<void(const AvmObjectPtr &, uint64_t, unsigned)> assignInstantiationSequences;
+    assignInstantiationSequences = [&](const AvmObjectPtr &instance, uint64_t localTick,
+                                       unsigned depth) {
+        if (!instance || depth > 32)
+            return;
+        const auto owner = uint16_t(std::clamp(
+            avmNumber(instance->get("characterId")), 0., 65535.));
+        const Timeline *timeline = nullptr;
+        if (owner == 0)
+            timeline = &movie->timeline;
+        else if (const auto sprite = movie->sprites.constFind(owner);
+                 sprite != movie->sprites.cend())
+            timeline = &*sprite;
+        if (!timeline || timeline->frames.empty())
+            return;
+        const auto parentPath = instance == rootObject
+                                    ? QStringLiteral("root")
+                                    : avmString(instance->get("__timelineInstanceKey"));
+        if (parentPath.isEmpty())
+            return;
+        const auto &placements = timeline->frames[frameIndex(*timeline, localTick, owner == 0)];
+        for (const auto &ordered : authoredPlacementDepths(placements)) {
+            const auto placementIt = placements.constFind(ordered.second);
+            if (placementIt == placements.cend())
+                continue;
+            const auto &placement = placementIt.value();
+            const auto child = avm1TimelineInstances.value(
+                timelineInstanceKey(parentPath, ordered.second, placement));
+            if (!child)
+                continue;
+            if (movie->sprites.contains(placement.id) && localTick >= placement.birth &&
+                !avmTruthy(child->get("__timelinePlaced")) &&
+                !avmTruthy(child->get("__avm1ClipExecutionSequencePreassigned"))) {
+                child->set("__avm1ClipExecutionSequence",
+                           double(nextAvm1ClipExecutionSequence()));
+                child->set("__avm1ClipExecutionSequencePreassigned", true);
+            }
+            const auto childTick = avmTruthy(child->get("__timelinePlayheadStarted"))
+                                       ? localTick
+                                       : uint64_t(std::max(
+                                             0., avmNumber(child->get("currentFrame")) - 1.));
+            assignInstantiationSequences(child, childTick, depth + 1);
+        }
+    };
     std::function<void(const AvmObjectPtr &, uint64_t, unsigned)> numberPlacedSubtree;
     numberPlacedSubtree = [&](const AvmObjectPtr &instance, uint64_t localTick, unsigned depth) {
         if (!instance || depth > 16)
@@ -490,6 +534,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 activePlacementDepths.insert(
                     timelineInstanceKey(parentPath, it.key(), it.value()), it.key());
         }
+        if (!onlySubtree)
+            assignInstantiationSequences(parent, localTick, depth);
         bool cachedChildren = false;
         uint64_t cachedChildRevision = 0;
         std::shared_ptr<TimelineParentCache> parentCache;
@@ -1062,9 +1108,14 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     // is reached. It joins the AVM1 execution list only when its playhead
                     // starts at the authored placement, so take its player-wide position
                     // at that point rather than when the cache first allocates it.
-                    if (localTick >= placement.birth && (!wasPlaced || playheadStartsNow))
-                        child->set("__avm1ClipExecutionSequence",
-                                   double(nextAvm1ClipExecutionSequence()));
+                    if (localTick >= placement.birth && (!wasPlaced || playheadStartsNow)) {
+                        if (!avmTruthy(child->get(
+                                "__avm1ClipExecutionSequencePreassigned")))
+                            child->set("__avm1ClipExecutionSequence",
+                                       double(nextAvm1ClipExecutionSequence()));
+                        child->remove(QStringLiteral(
+                            "__avm1ClipExecutionSequencePreassigned"));
+                    }
                     if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
                         Logger::global().scoped("avm1.entry").debug(
                             "bind key=" + instanceKey.toStdString() +
