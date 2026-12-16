@@ -5764,6 +5764,45 @@ first_div_host_root = (
 (out/'loaded-level-first-div-order-demo.swf').write_bytes(
     swf(movie(first_div_host_root, frames=20), version=3))
 
+# Match the queue shape at RabbitKiller's first divergence: Hase's frame-2
+# action seeks both its nested clip and itself back to frame 1 while Wanze's
+# regular frame-2 action is queued and then seeks to frame 1. The three
+# destinations write one shared marker so their actual drain order is visible.
+first_div_nested_hase = swf_builder.addDefineSprite(
+    322, 2,
+    doAction(set_level2_x(88)) + tag(1) + tag(1) + swf_builder.addEnd())
+first_div_nested_hase_wrapper = swf_builder.addDefineSprite(
+    323, 2,
+    first_div_nested_hase +
+    swf_builder.addPlaceObject2(1, 322, name='nestedEntry') +
+    doAction(set_level2_x(77)) + tag(1) +
+    doAction(avm1_long_action(0x8b, b'nestedEntry\0') +
+             avm1_long_action(0x81, u16(0)) + bytes([0x06]) +
+             avm1_long_action(0x8b, b'\0') + set_level2_x(99) +
+             avm1_long_action(0x81, u16(0)) + bytes([0x06])) + tag(1) +
+    swf_builder.addEnd())
+first_div_nested_wanze = swf_builder.addDefineSprite(
+    324, 2,
+    doAction(set_level2_x(30)) + tag(1) +
+    doAction(set_level2_x(55) + avm1_long_action(0x81, u16(0)) +
+             bytes([0x06])) + tag(1) + swf_builder.addEnd())
+first_div_nested_level2_root = (
+    first_div_nested_hase_wrapper +
+    swf_builder.addPlaceObject2(1, 323, name='hase_3') + tag(1) * 2)
+first_div_nested_level3_root = (
+    first_div_nested_wanze +
+    swf_builder.addPlaceObject2(1, 324, name='wanze') + tag(1) * 2)
+(out/'first-div-queue-shape-level2.swf').write_bytes(
+    swf(movie(first_div_nested_level2_root, frames=2), version=3))
+(out/'first-div-queue-shape-level3.swf').write_bytes(
+    swf(movie(first_div_nested_level3_root, frames=2), version=3))
+first_div_nested_host_root = (
+    doAction(avm1_long_action(0x83, b'first-div-queue-shape-level2.swf\0_level2\0') +
+             avm1_long_action(0x83, b'first-div-queue-shape-level3.swf\0_level3\0') +
+             bytes([0x07])) + tag(1) * 20)
+(out/'loaded-level-first-div-queue-shape-demo.swf').write_bytes(
+    swf(movie(first_div_nested_host_root, frames=20), version=3))
+
 # Wanze's second frame seeks back to frame 1 and resumes playback from inside
 # its own frame action while Hase repeatedly navigates in another loaded level.
 # The destination action competes with regular frame entries across levels.
