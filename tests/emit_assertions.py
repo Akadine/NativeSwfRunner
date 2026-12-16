@@ -395,6 +395,16 @@ EXPECT = {
             ('~', 'avm1.clip._root.dragger.y', 110.),
             ('bool', 'avm1.root.dragStarted', True)]),
     ],
+    # startDrag runs during frame execution after the pointer has moved. The
+    # frame update must apply the locked-center position before the next snapshot.
+    'avm1-drag-lock-center-frame-action-demo.swf': [
+        (0, [
+            ('~', 'avm1.clip._root.dragger.x', 100.),
+            ('~', 'avm1.clip._root.dragger.y', 100.)]),
+        ([('mousemove', 110., 110., False)], 1, [
+            ('~', 'avm1.clip._root.dragger.x', 210.),
+            ('~', 'avm1.clip._root.dragger.y', 210.)]),
+    ],
     # Same fixture shape with a CONSTRAINED startDrag (pixel bounds 0..200 px): the
     # pointer drags past the clamp, so the instance is held at x=200 while the pointer
     # leaves the box, and the release lands OUTSIDE the pressed placement. The reference

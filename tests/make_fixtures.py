@@ -6152,6 +6152,19 @@ lock_center_drag_tags = (
 (out/'avm1-drag-lock-center-release-demo.swf').write_bytes(
     swf(movie(lock_center_drag_tags), version=6))
 
+# A frame action can start a drag after the pointer has moved. The player applies
+# startDrag's final position after running that frame's AVM1 action pass.
+lock_center_frame_drag_actions = (
+    avm1_long_action(0x96, bytes([5, 0, 5, 1]) + b'\0_root.dragger\0') +
+    bytes([0x27, 0]))
+lock_center_frame_drag_tags = (
+    tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
+    tag(26, bytes([0x26]) + u16(1) + u16(1) + matrix(2000, 2000) +
+        b'dragger\0') + tag(1) +
+    doAction(lock_center_frame_drag_actions) + tag(1))
+(out/'avm1-drag-lock-center-frame-action-demo.swf').write_bytes(
+    swf(movie(lock_center_frame_drag_tags, frames=2), version=6))
+
 def constrained_drag_fixture(name, x_min, x_max, y_min, y_max):
     number = lambda value: bytes([7]) + struct.pack('<i', value)
     actions = (
