@@ -1806,6 +1806,11 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     parentCache->activeChildren.push_back(child);
         }
     };
+    // CloneSprite's subtree bind must not replace the owning level's playhead
+    // with the frame-zero value used to enter the fresh clone.
+    const auto subtreeRootFrame = onlySubtree && suppressPlacedEntryQueue
+                                      ? std::optional<AvmValue>(rootObject->get("currentFrame"))
+                                      : std::nullopt;
     auto rootTick = frame;
     const auto explicitlyNavigated = avmTruthy(rootObject->get("__timelineExplicitFrame"));
     const auto lastTick = uint64_t(std::max(
@@ -1871,6 +1876,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                               : double(frame % movie->timeline.frames.size() + 1));
         }
     }
+    if (subtreeRootFrame)
+        rootObject->set("currentFrame", *subtreeRootFrame);
     if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
         Logger::global().scoped("session.timeline").debug(
             "root clock frame=" + std::to_string(frame) + " decodedTotal=" +
