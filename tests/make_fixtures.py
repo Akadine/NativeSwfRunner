@@ -5606,6 +5606,40 @@ queued_clone_host_root = (
 (out/'loaded-level-queued-clone-order-demo.swf').write_bytes(
     swf(movie(queued_clone_host_root, frames=6), version=4))
 
+# A stopped Level-2 root continues its children. The older Level-3 timer and
+# the later cloned Hase's frame-11 action overlap at the stopped-root handoff.
+drain_late_hase = swf_builder.addDefineSprite(
+    360, 11, tag(1) * 10 + doAction(set_level2_x(77)) + tag(1) +
+    swf_builder.addEnd())
+drain_late_hase_parent = swf_builder.addDefineSprite(
+    361, 1, drain_late_hase +
+    swf_builder.addPlaceObject2(1, 360, name='hase') + tag(1) + swf_builder.addEnd())
+drain_level2_cloner = swf_builder.addDefineSprite(
+    362, 10, tag(1) * 9 +
+    doAction(avm1_push_string('/source') + avm1_push_string('lateHase') +
+             avm1_push_s32(4) + bytes([0x24]) + swf_builder.addStop()) +
+    tag(1) + swf_builder.addEnd())
+drain_level2_root = (
+    drain_late_hase_parent + drain_level2_cloner +
+    swf_builder.addPlaceObject2(1, 361, name='source') +
+    swf_builder.addPlaceObject2(2, 362, name='cloner') +
+    doAction(avm1_long_action(0x83, b'drain-order-level3.swf\0_level3\0')) +
+    tag(1) + tag(1) * 18 + doAction(swf_builder.addStop()) + tag(1) * 4)
+drain_level3_timer = swf_builder.addDefineSprite(
+    363, 2, doAction(set_level2_x(30)) + tag(1) +
+    doAction(set_level2_x(30)) + tag(1) + swf_builder.addEnd())
+drain_level3_root = (
+    drain_level3_timer +
+    swf_builder.addPlaceObject2(1, 363, name='timer') + tag(1) * 5)
+(out/'drain-order-level2.swf').write_bytes(
+    swf(movie(drain_level2_root, frames=23), version=4))
+(out/'drain-order-level3.swf').write_bytes(
+    swf(movie(drain_level3_root, frames=5), version=4))
+(out/'loaded-level-late-hase-drain-demo.swf').write_bytes(
+    swf(movie(doAction(avm1_long_action(
+        0x83, b'drain-order-level2.swf\0_level2\0')) + tag(1) * 28,
+        frames=28), version=4))
+
 # Two sibling clips enter regular frames during one loaded-level player pass.
 # Their writes expose the resulting order of regular entries in the loaded
 # level's AVM1 clip execution list.
