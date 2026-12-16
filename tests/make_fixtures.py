@@ -5624,7 +5624,7 @@ drain_level2_root = (
     swf_builder.addPlaceObject2(1, 361, name='source') +
     swf_builder.addPlaceObject2(2, 362, name='cloner') +
     doAction(avm1_long_action(0x83, b'drain-order-level3.swf\0_level3\0')) +
-    tag(1) + tag(1) * 18 + doAction(swf_builder.addStop()) + tag(1) * 4)
+    tag(1) + tag(1) * 17 + doAction(swf_builder.addStop()) + tag(1) * 5)
 drain_level3_timer = swf_builder.addDefineSprite(
     363, 2, doAction(set_level2_x(30)) + tag(1) +
     doAction(set_level2_x(30)) + tag(1) + swf_builder.addEnd())
