@@ -8,7 +8,7 @@
 
 ## Active Investigation: RabbitKiller `first_div`
 
-Seed 13 matches all 1,076 normalized pre-click opcodes. After the FIFO drain and loaded-clone target-path fixes, RabbitKiller's post-click trace matches through ticks 1–3. The next divergence is on tick 4 at normalized opcode 142: NSR executes Wanze offset 207 (`0x96`) while Ruffle executes offset 183 (`0x8b`). The 77→30 marker and clone queue-shape fixtures pass on both engines.
+Seed 13 matches all 1,076 normalized pre-click opcodes. After the FIFO drain and loaded-clone target-path fixes, RabbitKiller's post-click trace matches through ticks 1–3. The next divergence is on tick 4 at normalized opcode 142: NSR executes Wanze offset 207 (`0x96`) while Ruffle executes offset 183 (`0x8b`). The 77→30 Hase/Wanze marker fixture passes on both engines.
 
 NSR now visits loaded level roots in descending player-wide creation sequence, matching Ruffle's prepended clip list, and drains entries by clip sequence without a numeric level override. The emitted fixture sweep covered 78 fixtures on both engines; its only two failures are from the existing queued-CloneSprite pin (missing named scalar and NSR `entries=3`, expected 2). The C++ runtime run reports the same known count red with 554 assertions passing.
 

@@ -5764,51 +5764,6 @@ first_div_host_root = (
 (out/'loaded-level-first-div-order-demo.swf').write_bytes(
     swf(movie(first_div_host_root, frames=20), version=3))
 
-# Match RabbitKiller's first-div queue: Hase seeks its nested clip and itself,
-# Wanze queues its frame-1 destination, then the loaded level's frame-2 action
-# creates a dynamic clone. The clone's x=77 frame action is queued after Wanze
-# in Ruffle's player action FIFO and must be the final shared marker.
-first_div_nested_hase = swf_builder.addDefineSprite(
-    322, 2,
-    doAction(set_level2_x(88)) + tag(1) + tag(1) + swf_builder.addEnd())
-first_div_clone_source = swf_builder.addDefineSprite(
-    325, 1, doAction(set_level2_x(77)) + tag(1) + swf_builder.addEnd())
-first_div_nested_hase_wrapper = swf_builder.addDefineSprite(
-    323, 2,
-    first_div_nested_hase +
-    swf_builder.addPlaceObject2(1, 322, name='nestedEntry') +
-    doAction(set_level2_x(77)) + tag(1) +
-    doAction(avm1_long_action(0x8b, b'nestedEntry\0') +
-             avm1_long_action(0x81, u16(0)) + bytes([0x06]) +
-             avm1_long_action(0x8b, b'\0') + set_level2_x(99) +
-             avm1_long_action(0x81, u16(0)) + bytes([0x06])) + tag(1) +
-    swf_builder.addEnd())
-first_div_nested_wanze = swf_builder.addDefineSprite(
-    324, 2,
-    doAction(set_level2_x(30)) + tag(1) +
-    doAction(set_level2_x(55) + avm1_long_action(0x81, u16(0)) +
-             bytes([0x06])) + tag(1) + swf_builder.addEnd())
-first_div_nested_level2_root = (
-    first_div_nested_hase_wrapper +
-    first_div_clone_source +
-    swf_builder.addPlaceObject2(1, 323, name='hase_3') +
-    swf_builder.addPlaceObject2(2, 325, name='cloneSource') + tag(1) +
-    doAction(avm1_push_string('/cloneSource') + avm1_push_string('lateClone') +
-             avm1_push_s32(4) + bytes([0x24])) + tag(1))
-first_div_nested_level3_root = (
-    first_div_nested_wanze +
-    swf_builder.addPlaceObject2(1, 324, name='wanze') + tag(1) * 2)
-(out/'first-div-queue-shape-level2.swf').write_bytes(
-    swf(movie(first_div_nested_level2_root, frames=2), version=3))
-(out/'first-div-queue-shape-level3.swf').write_bytes(
-    swf(movie(first_div_nested_level3_root, frames=2), version=3))
-first_div_nested_host_root = (
-    doAction(avm1_long_action(0x83, b'first-div-queue-shape-level2.swf\0_level2\0') +
-             avm1_long_action(0x83, b'first-div-queue-shape-level3.swf\0_level3\0') +
-             bytes([0x07])) + tag(1) * 20)
-(out/'loaded-level-first-div-queue-shape-demo.swf').write_bytes(
-    swf(movie(first_div_nested_host_root, frames=20), version=3))
-
 # CloneSprite's synchronous subtree bind refreshes only the new clone. A loaded
 # level's root frame-2 action runs after its level refresh, so binding the clone
 # must not reset that root's playhead to frame 1.

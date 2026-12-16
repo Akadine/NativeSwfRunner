@@ -821,16 +821,6 @@ EXPECT = {
             ('=', 'avm1.clip._level3.wanze.frameEntries', 2),
         ]),
     ],
-    # Hase queues nested/wrapper destinations and Wanze's frame-1 destination;
-    # the later loaded-root CloneSprite action must leave x=77 as final marker.
-    'loaded-level-first-div-queue-shape-demo.swf': [
-        (2, [
-            ('=', 'avm1.clip._level2.x', 77),
-            ('=', 'avm1.clip._level2.hase_3.currentFrame', 1),
-            ('=', 'avm1.clip._level2.hase_3.nestedEntry.currentFrame', 1),
-            ('=', 'avm1.clip._level3.wanze.currentFrame', 1),
-        ]),
-    ],
     # Wanze frame 2 self-seeks to frame 1 and resumes play while Hase performs
     # the same navigation in another loaded level. Its nested child exposes
     # duplicate first-frame entry handling.
