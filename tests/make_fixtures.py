@@ -5803,6 +5803,24 @@ first_div_nested_host_root = (
 (out/'loaded-level-first-div-queue-shape-demo.swf').write_bytes(
     swf(movie(first_div_nested_host_root, frames=20), version=3))
 
+# CloneSprite's synchronous subtree bind refreshes only the new clone. A loaded
+# level's root frame-2 action runs after its level refresh, so binding the clone
+# must not reset that root's playhead to frame 1.
+clone_parent_source = swf_builder.addDefineSprite(
+    330, 1, tag(1) + swf_builder.addEnd())
+clone_parent_level_root = (
+    clone_parent_source + swf_builder.addPlaceObject2(1, 330, name='source') +
+    tag(1) +
+    doAction(avm1_push_string('/source') + avm1_push_string('lateClone') +
+             avm1_push_s32(4) + bytes([0x24])) + tag(1) + tag(1))
+(out/'clone-parent-frame-level.swf').write_bytes(
+    swf(movie(clone_parent_level_root, frames=3), version=4))
+clone_parent_host_root = (
+    doAction(avm1_long_action(
+        0x83, b'clone-parent-frame-level.swf\0_level2\0')) + tag(1) * 12)
+(out/'avm1-clone-preserves-parent-frame-demo.swf').write_bytes(
+    swf(movie(clone_parent_host_root, frames=12), version=4))
+
 # Wanze's second frame seeks back to frame 1 and resumes playback from inside
 # its own frame action while Hase repeatedly navigates in another loaded level.
 # The destination action competes with regular frame entries across levels.

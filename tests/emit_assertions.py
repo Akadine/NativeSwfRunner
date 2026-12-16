@@ -862,6 +862,14 @@ EXPECT = {
             ('=', 'avm1.clip._level3.clone.nested.childCount', 8),
         ]),
     ],
+    # Binding a CloneSprite subtree must not reset its asynchronously loaded
+    # level root's playhead while that root's frame-2 action is running.
+    'avm1-clone-preserves-parent-frame-demo.swf': [
+        (2, [
+            ('=', 'avm1.clip._level2.currentFrame', 2),
+            ('=', 'avm1.clip._level2.lateClone.currentFrame', 1),
+        ]),
+    ],
     'avm1-clone-nested-first-entry-swf4-demo.swf': [
         (0, [
             ('=', 'avm1.clip._root.x', 1),
