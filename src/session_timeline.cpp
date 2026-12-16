@@ -1392,13 +1392,6 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         if (avmTruthy(child->get("playing")))
                             child->set("__avm1ClipFrameEntries",
                                        avmNumber(child->get("__avm1ClipFrameEntries")) + 1.);
-                        // The reference runs the placement frame's `run_frame` immediately,
-                        // so `determine_next_frame` already answers NextFrame::Same for a
-                        // one-frame clip (frames_loaded <= 1) and `stop` clears `playing` on
-                        // the tick the instance appears -- the fixture's `body#1` answers
-                        // playing=false at tick 1, not after a later advance.
-                        if (total == 1)
-                            child->set("playing", false);
                     }
                 } else if (advanceChildren && playingAtExecPass &&
                            simulationFrameSequence > lastSequence) {

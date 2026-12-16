@@ -3375,6 +3375,9 @@ int main(int argc, char **argv) {
                    "avm1.clip._level2.x").toDouble(-1.))).c_str());
         s.open(dir + "/loaded-level-goto-play-recurring-frame-entry-demo.swf");
         s.resume();
+        // Match the worker's pre-READY host-frame prime before sampling its
+        // loaded levels at the first routed tick.
+        s.advance(0.034);
         const int recurringEntryTicks[] = {1, 1, 2, 6};
         const int recurringEntryFrames[] = {1, 2, 1, 1};
         const int recurringEntryCounts[] = {1, 2, 4, 10};
@@ -3383,7 +3386,7 @@ int main(int argc, char **argv) {
         std::string recurringEntryDetails;
         for (int stage = 0; stage < 4; ++stage) {
             for (int tick = 0; tick < recurringEntryTicks[stage]; ++tick)
-                s.advance(frameSecondsAt30Fps);
+                s.advance(0.034);
             const auto state = s.debugScalarState();
             recurringEntryDetails += " stage=" + std::to_string(stage + 1) +
                 " x=" + std::to_string(state.value("avm1.clip._level2.x").toDouble(-1.)) +

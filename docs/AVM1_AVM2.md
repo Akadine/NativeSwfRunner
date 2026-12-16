@@ -803,6 +803,18 @@ Accordingly a `GotoFrame`/`Play` whose current target names a loaded level runs 
 hat level's activation (`Session::isLoadedLevelTargetPath`), so its Stop lands on `_level3.timer` (referen
 ce `offset=98`) rather than stopping the stage (`offset=0 target=_root`, NSR's trace at `first_div=27`).
 
+A newly placed one-frame child is not stopped during its placement pass. Ruffle's `instantiate_child`
+calls `run_frame_avm1` after instantiation (`core/src/display_object/movie_clip.rs:1648`); that pass
+constructs frame 1. On its next clip-execution-list visit, `run_frame_avm1` counts the visit while the
+clip is still playing, then `run_frame_internal` finds no next frame and stops it (`:480-496`,
+`:1429-1471`; the list walk is `core/src/avm1/runtime.rs:510-543`). NSR previously forced
+`playing=false` during placement and skipped this second visit. Removing that early stop makes
+`loaded-level-nested-child-entry-control-demo.swf` and
+`loaded-level-wanze-self-goto-play-entry-demo.swf` match Ruffle's two child entries; the one-frame
+morph runtime check still observes the child stopped after its elapsed tick. Adobe's SWF19 ActionPlay
+description establishes that Play starts the timeline, but does not specify this internal visit count;
+the cadence is therefore recorded as measured Ruffle behavior, not an Adobe-defined counter contract.
+
 Rejected variants (measured, reverted): skipping a Game-paused level's player-frame CREDIT (`src/sessio
 n_playhead.cpp:856-861`) wrecked the render - rabbitkiller's `[framecmp g1] changed=282,290` of 428,000 p
 ixels (66.0 %) against 9.0 % - and also froze `level-empty-first-frame-demo`'s clock at 1 against 2; runn
