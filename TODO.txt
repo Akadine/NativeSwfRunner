@@ -20,7 +20,7 @@ Regression checks remain at the known baseline: the full fixture suite has only 
 
 ### Next Step
 
-With the combined fixture green, trace why RabbitKiller's Level-3 Wanze/timer entries still run before Level-2 Hase entries despite host-queue promotion. Pin that exact gameplay ordering in a smaller SWF shape, then fix it while preserving the ready-window and both flight matches.
+The live handoff log queues Hase entries at execSequence 9325/8575 and Wanze's timer at 7716, but drains the timer first. The player-pass drain sorts eligible entries by descending sequence; its log omits `playerExecutionPass`, and drain records show `afterPlayer=0`. Next, log that eligibility bit and queue owner at transfer/drain to find why the timer bypasses the shared sort, then pin the live Hase/Wanze ordering in the existing 77/30 fixture while preserving the ready-window and both flight matches. Ruffle's global queue path has no nearby TODO/HACK marker; its `clone_sprite_types` known failure concerns video cloning, not MovieClip clones.
 
 - Evaluate a retained renderer that keeps AVM/timeline updates running each tick, caches rendered display parts, and redraws only parts invalidated by state changes. Measure the gain and cover transform, mask, blend, filter, and ancestor invalidation.
 - Add compile-time Debug gates for diagnostic tracing and probe instrumentation so optimized builds eliminate their runtime cost.
