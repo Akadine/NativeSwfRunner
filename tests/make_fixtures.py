@@ -5571,12 +5571,12 @@ inline_clone_host_root = (
 (out/'loaded-level-inline-clone-order-demo.swf').write_bytes(
     swf(movie(inline_clone_host_root, frames=30), version=4))
 
-# A CloneSprite action creates a new frame entry while a sibling frame action
-# is already waiting in the player's FIFO. Ruffle runs the queued sibling first,
-# then the clone's appended entry, so the clone's x=99 is final.
+# Level 3 runs its sibling action before level 2 is loaded. On the level 2 load
+# pass, CloneSprite adds a fresh frame action behind level 3's already queued
+# action in Ruffle's player FIFO.
 queued_clone_source = swf_builder.addDefineSprite(
     285, 1,
-    doAction(avm1_push_string('_name') + bytes([0x1c]) +
+    doAction(avm1_push_string('') + avm1_push_string('13') + bytes([0x22]) +
              avm1_push_string('lateClone') + bytes([0x13]) +
              bytes([0x12]) +
              avm1_long_action(0x9d, struct.pack('<h', len(set_level2_x(99)))) +
@@ -5588,17 +5588,21 @@ queued_clone_maker = swf_builder.addDefineSprite(
     tag(1) + swf_builder.addEnd())
 queued_clone_sibling = swf_builder.addDefineSprite(
     287, 1, doAction(set_level2_x(30)) + tag(1) + swf_builder.addEnd())
-queued_clone_level_root = (
-    queued_clone_source + queued_clone_maker + queued_clone_sibling +
+queued_clone_level2_root = (
+    queued_clone_source + queued_clone_maker +
     swf_builder.addPlaceObject2(1, 285, name='source') +
-    swf_builder.addPlaceObject2(2, 287, name='queuedSibling') +
-    swf_builder.addPlaceObject2(3, 286, name='cloneMaker') +
-    tag(1) + tag(1))
-(out/'queued-clone-level.swf').write_bytes(
-    swf(movie(queued_clone_level_root, frames=2), version=4))
+    swf_builder.addPlaceObject2(2, 286, name='cloneMaker') + tag(1))
+(out/'queued-clone-level2.swf').write_bytes(
+    swf(movie(queued_clone_level2_root, frames=1), version=4))
+queued_clone_level3_root = (
+    queued_clone_sibling + swf_builder.addPlaceObject2(1, 287, name='queuedSibling') + tag(1))
+(out/'queued-clone-level3.swf').write_bytes(
+    swf(movie(queued_clone_level3_root, frames=1), version=4))
 queued_clone_host_root = (
-    doAction(avm1_long_action(0x83, b'queued-clone-level.swf\0_level2\0')) +
-    tag(1) + tag(1) + tag(1) * 4)
+    doAction(avm1_long_action(0x83, b'queued-clone-level3.swf\0_level3\0')) +
+    tag(1) + tag(1) + tag(1) +
+    doAction(avm1_long_action(0x83, b'queued-clone-level2.swf\0_level2\0')) +
+    tag(1) + tag(1))
 (out/'loaded-level-queued-clone-order-demo.swf').write_bytes(
     swf(movie(queued_clone_host_root, frames=6), version=4))
 
