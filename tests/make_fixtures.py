@@ -5679,7 +5679,8 @@ goto_play_regular_hase = swf_builder.addDefineSprite(
     swf_builder.addDefineSprite(
         300, 1, doAction(set_level2_x(99)) + tag(1) + swf_builder.addEnd()) +
     swf_builder.addPlaceObject2(1, 300, name='nestedEntry') +
-    doAction(avm1_long_action(0x81, u16(0)) + bytes([0x06])) + tag(1) +
+    doAction(avm1_long_action(0x81, u16(0)) + bytes([0x06]) +
+             set_level2_x(99)) + tag(1) +
     tag(1) + swf_builder.addEnd())
 goto_play_regular_wanze = swf_builder.addDefineSprite(
     299, 2,

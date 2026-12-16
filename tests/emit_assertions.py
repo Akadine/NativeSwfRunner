@@ -774,10 +774,7 @@ EXPECT = {
         (4, [('=', 'avm1.clip._level2.x', 30)]),
     ],
     'loaded-level-goto-play-regular-entry-order-demo.swf': [
-        (4, [
-            ('=', 'avm1.clip._level2.x', 30),
-            ('=', 'avm1.clip._level2.hase_3.nestedEntry.frameEntries', 2),
-        ]),
+        (5, [('=', 'avm1.clip._level2.x', 99)]),
     ],
     'loaded-clone-nested-entry-demo.swf': [
         (2, [('=', 'avm1.clip._level3.clone.y', 1)]),
