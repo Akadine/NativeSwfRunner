@@ -120,14 +120,41 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
             };
         auto nextEntry = avm1DeferredFrameScripts.end();
         if (playerExecutionPass) {
+            const auto loadedLevelForSession = [this](Session *targetSession) {
+                for (auto loaded = avm1LoadedLevels.cbegin();
+                     loaded != avm1LoadedLevels.cend(); ++loaded)
+                    if (loaded->session.get() == targetSession)
+                        return loaded.key();
+                return -1;
+            };
             for (auto it = avm1DeferredFrameScripts.begin();
                  it != avm1DeferredFrameScripts.end(); ++it) {
                 if (!eligibleEntry(*it))
                     continue;
                 bool precedes = nextEntry == avm1DeferredFrameScripts.end();
-                if (!precedes && it->executionSequence != nextEntry->executionSequence) {
+                bool orderedByLevel = false;
+                if (!precedes && it->kind == DeferredFrameScript::Kind::Clip &&
+                    nextEntry->kind == DeferredFrameScript::Kind::Clip &&
+                    it->targetSession && nextEntry->targetSession &&
+                    it->targetSession != nextEntry->targetSession) {
+                    const auto candidateLevel = loadedLevelForSession(it->targetSession);
+                    const auto currentLevel = loadedLevelForSession(nextEntry->targetSession);
+                    if (candidateLevel >= 0 && currentLevel >= 0 &&
+                        candidateLevel != currentLevel) {
+                        // Ruffle queues regular frame actions by its player-wide
+                        // clip-list walk. Loaded levels enter that list in level
+                        // order, so a higher level's action stays ahead of a
+                        // lower level's action even when the lower-level clip
+                        // was instantiated later in the same player pass.
+                        orderedByLevel = true;
+                        precedes = candidateLevel > currentLevel;
+                    }
+                }
+                if (!precedes && !orderedByLevel &&
+                    it->executionSequence != nextEntry->executionSequence) {
                     precedes = it->executionSequence > nextEntry->executionSequence;
-                } else if (!precedes && it->executionSequence == nextEntry->executionSequence) {
+                } else if (!precedes && !orderedByLevel &&
+                           it->executionSequence == nextEntry->executionSequence) {
                     bool orderedByTag = false;
                     const DeferredFrameScript *levelEntry = nullptr;
                     const DeferredFrameScript *childEntry = nullptr;
