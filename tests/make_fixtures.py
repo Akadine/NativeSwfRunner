@@ -5572,12 +5572,13 @@ inline_clone_host_root = (
     swf(movie(inline_clone_host_root, frames=30), version=4))
 
 # A CloneSprite action creates a new frame entry while a sibling frame action
-# is already waiting in the player's FIFO. Ruffle leaves the existing sibling
-# ahead of the clone's newly appended entry, so the sibling's x=30 is final.
+# is already waiting in the player's FIFO. Ruffle runs the queued sibling first,
+# then the clone's appended entry, so the clone's x=99 is final.
 queued_clone_source = swf_builder.addDefineSprite(
     285, 1,
     doAction(avm1_push_string('_name') + bytes([0x1c]) +
              avm1_push_string('lateClone') + bytes([0x13]) +
+             bytes([0x12]) +
              avm1_long_action(0x9d, struct.pack('<h', len(set_level2_x(99)))) +
              set_level2_x(99)) + tag(1) + swf_builder.addEnd())
 queued_clone_maker = swf_builder.addDefineSprite(

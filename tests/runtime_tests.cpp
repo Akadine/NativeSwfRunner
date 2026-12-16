@@ -3351,7 +3351,7 @@ int main(int argc, char **argv) {
              ++queuedCloneOrderTick)
             s.advance(frameSecondsAt30Fps);
         const auto queuedCloneOrderState = s.debugScalarState();
-        check(queuedCloneOrderState.value("avm1.clip._level2.x").toDouble(-1.) == 30.,
+        check(queuedCloneOrderState.value("avm1.clip._level2.x").toDouble(-1.) == 99.,
               ("A newly queued CloneSprite frame action overtook the already queued sibling: x=" +
                std::to_string(queuedCloneOrderState.value(
                    "avm1.clip._level2.x").toDouble(-1.))).c_str());
