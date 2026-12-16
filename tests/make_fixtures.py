@@ -5671,6 +5671,32 @@ regular_entry_order_host_root = (
 (out/'loaded-level-regular-frame-entry-order-demo.swf').write_bytes(
     swf(movie(regular_entry_order_host_root, frames=5), version=4))
 
+# A regular entry that begins with RabbitKiller's GotoFrame/Play sequence
+# competes with an ordinary sibling frame write in the same loaded-level pass.
+goto_play_regular_hase = swf_builder.addDefineSprite(
+    298, 3,
+    doAction(avm1_long_action(0x81, u16(0)) + bytes([0x06]) +
+             set_level2_x(99)) + tag(1) +
+    doAction(set_level2_x(99)) + tag(1) +
+    doAction(set_level2_x(99)) + tag(1) + swf_builder.addEnd())
+goto_play_regular_wanze = swf_builder.addDefineSprite(
+    299, 3,
+    doAction(set_level2_x(30)) + tag(1) +
+    doAction(set_level2_x(30)) + tag(1) +
+    doAction(set_level2_x(30)) + tag(1) + swf_builder.addEnd())
+goto_play_regular_level_root = (
+    goto_play_regular_hase + goto_play_regular_wanze +
+    swf_builder.addPlaceObject2(1, 298, name='hase_3') +
+    swf_builder.addPlaceObject2(2, 299, name='wanze') + tag(1) * 3)
+(out/'goto-play-regular-entry-order-level.swf').write_bytes(
+    swf(movie(goto_play_regular_level_root, frames=3), version=4))
+goto_play_regular_host_root = (
+    doAction(avm1_long_action(0x83,
+                              b'goto-play-regular-entry-order-level.swf\0_level2\0')) +
+    tag(1) * 5)
+(out/'loaded-level-goto-play-regular-entry-order-demo.swf').write_bytes(
+    swf(movie(goto_play_regular_host_root, frames=5), version=4))
+
 # CloneSprite must synchronously enter a cloned clip's nested first-frame
 # actions before the cloned parent's first-frame action. The nested child sets
 # its parent's _x; the parent copies _x to _y on entry. Resetting the source's
