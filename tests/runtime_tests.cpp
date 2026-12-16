@@ -3411,6 +3411,16 @@ int main(int argc, char **argv) {
               ("A loaded child missed its placing-pass and clip-list frame entries: entries=" +
                std::to_string(selfGotoEntryState.value(
                    "avm1.clip._level2.hase_3.nestedEntry.frameEntries").toDouble(-1.))).c_str());
+        s.open(dir + "/loaded-level-nested-child-entry-control-demo.swf");
+        s.resume();
+        for (int nestedEntryControlTick = 0; nestedEntryControlTick < 6; ++nestedEntryControlTick)
+            s.advance(frameSecondsAt30Fps);
+        const auto nestedEntryControlState = s.debugScalarState();
+        check(nestedEntryControlState.value(
+                  "avm1.clip._level2.hase_3.nestedEntry.frameEntries").toDouble(-1.) == 2.,
+              ("A loaded nested child missed its recurring frame entry: entries=" +
+               std::to_string(nestedEntryControlState.value(
+                   "avm1.clip._level2.hase_3.nestedEntry.frameEntries").toDouble(-1.))).c_str());
         s.open(dir + "/avm1-clone-nested-queue-swf4-demo.swf");
         s.resume();
         for (int cloneNestedQueueTick = 0; cloneNestedQueueTick < 6; ++cloneNestedQueueTick)

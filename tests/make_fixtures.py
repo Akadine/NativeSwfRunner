@@ -5807,6 +5807,26 @@ wanze_self_goto_host_root = (
 (out/'loaded-level-wanze-self-goto-play-entry-demo.swf').write_bytes(
     swf(movie(wanze_self_goto_host_root, frames=24), version=4))
 
+# Isolate the loaded level's first nested child entry without competing
+# GotoFrame/Play actions in another level.
+nested_entry_control_level = swf_builder.addDefineSprite(
+    316, 1, tag(1) + swf_builder.addEnd())
+nested_entry_control_hase = swf_builder.addDefineSprite(
+    315, 2,
+    nested_entry_control_level +
+    swf_builder.addPlaceObject2(1, 316, name='nestedEntry') + tag(1) * 2 +
+    swf_builder.addEnd())
+nested_entry_control_root = (
+    nested_entry_control_hase +
+    swf_builder.addPlaceObject2(1, 315, name='hase_3') + tag(1) * 2)
+(out/'nested-child-entry-control-level.swf').write_bytes(
+    swf(movie(nested_entry_control_root, frames=2), version=4))
+nested_entry_control_host_root = (
+    doAction(avm1_long_action(0x83, b'nested-child-entry-control-level.swf\0_level2\0')) +
+    tag(1) * 8)
+(out/'loaded-level-nested-child-entry-control-demo.swf').write_bytes(
+    swf(movie(nested_entry_control_host_root, frames=8), version=4))
+
 # CloneSprite must synchronously enter a cloned clip's nested first-frame
 # actions before the cloned parent's first-frame action. The nested child sets
 # its parent's _x; the parent copies _x to _y on entry. Resetting the source's

@@ -814,6 +814,11 @@ EXPECT = {
             ('=', 'avm1.clip._level2.hase_3.nestedEntry.frameEntries', 2),
         ]),
     ],
+    'loaded-level-nested-child-entry-control-demo.swf': [
+        (6, [
+            ('=', 'avm1.clip._level2.hase_3.nestedEntry.frameEntries', 2),
+        ]),
+    ],
     'loaded-clone-nested-entry-demo.swf': [
         (2, [('=', 'avm1.clip._level3.clone.y', 1)]),
     ],
