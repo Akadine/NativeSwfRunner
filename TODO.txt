@@ -8,13 +8,13 @@
 
 ## Active Investigation: RabbitKiller `first_div`
 
-On the seed-13 route, all 1,076 normalized pre-click opcodes match Ruffle. After Play, `first_div=1037`: NSR Wanze frame 2 (offset 5) versus Ruffle frame 1 (offset 19). The committed marker fixture measures both queue phases: Ruffle writes 77 then 30, while baseline NSR writes 30 then 77. The nested queue-shape fixture confirms the final 77-versus-30 mismatch with Hase's nested and wrapper seeks. A single global ordering candidate moved the game's first divergence earlier to 1,036, so the phase difference must be modeled explicitly.
+On the seed-13 route, all 1,076 normalized pre-click opcodes match Ruffle. Baseline `first_div=1037` is Wanze frame 2 (offset 5) versus frame 1 (offset 19). The committed marker fixture pins Ruffle's 77→30 phases; baseline NSR reverses them. The complete Ruffle exec-list trace places cloned Hase_4 before Hase_3 and Wanze. At post-click-11, Hase_4 has 4 frame entries in Ruffle and 7 in NSR. Reversing the numeric level comparator passes the C++ assertions but moves the game divergence to 1,036, so the clone-entry phase still needs isolation.
 
 ### Next Step
 
 The marker fixture's C++ check now includes the worker's pre-READY frame prime; before that correction, its direct `Session` route sampled an earlier stage and stayed green.
 
-Model loaded-level initial-load entries separately from later player-wide clip execution. Preserve the measured phase order and the RabbitKiller `first_div=1037` baseline, then verify both fixtures and all existing pins before committing a runtime change. Do not add another clone fixture unless it pins a distinct measured divergence.
+Reduce the Hase_4 4-versus-7 entry gap to a focused CloneSprite fixture before changing runtime order. Keep the 77/30 phase fixture, then verify RabbitKiller `first_div` and all pins against the distinct clone result.
 
 - Evaluate a retained renderer that keeps AVM/timeline updates running each tick, caches rendered display parts, and redraws only parts invalidated by state changes. Measure the gain and cover transform, mask, blend, filter, and ancestor invalidation.
 - Add compile-time Debug gates for diagnostic tracing and probe instrumentation so optimized builds eliminate their runtime cost.
