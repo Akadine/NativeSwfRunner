@@ -10,6 +10,8 @@
 
 On the seed-13 route, all 1,076 normalized pre-click opcodes match Ruffle. With the committed root-playhead fix, `first_div=897` at post-click-3 while `_level2.currentFrame=5` matches. At post-click-7 Ruffle has Hase_4 at frame 1 and NSR has no Hase_4 through post-click-12. The queue trace shows the cloner's frame-1 destination waiting behind Hase_3's CloneSprite first-frame entry. Keep the separate 77→30 marker fixture; it pins the cross-level action order. `loaded-level-clone-frame-wrap-demo.swf` now reproduces the Hase_4 absence with stopped loaded-level roots, Hase_3's queued first-frame action, the cloner's frame-6 self-seek, and Wanze's simultaneous frame-2 seek. Ruffle passes; NSR fails the Hase_4 entry pin. The queued-CloneSprite count pin remains a separate red (NSR 3 versus Ruffle 2 at tick 6).
 
+RULED OUT (neutral): marking CloneSprite's loaded-level first-frame entry for the player execution pass leaves the Hase_4 fixture red; `fixture_tests.py --runner both --fixture loaded-level-clone-frame-wrap-demo.swf` and `runtime-tests tests/fixtures` show the same missing entry and 553 assertions before and after.
+
 ### Next Step
 
 The marker fixture's C++ check now includes the worker's pre-READY frame prime; before that correction, its direct `Session` route sampled an earlier stage and stayed green.
