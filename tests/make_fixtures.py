@@ -6132,6 +6132,26 @@ drag_start_end_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)
                            b'dragger\0' + drag_clip_actions) + tag(1))
 (out/'avm1-drag-start-end-demo.swf').write_bytes(swf(movie(drag_start_end_tags)))
 
+# Starting a lock-center drag from a release action must synchronize it to the
+# pointer at the end of that event, without requiring a later mouse move.
+lock_center_drag_actions = (
+    avm1_long_action(0x96, b'\0_root.dragStarted\0' + bytes([5, 1])) +
+    bytes([0x1d]) +
+    avm1_long_action(0x96, bytes([5, 0, 5, 1]) + b'\0_root.dragger\0') +
+    bytes([0x27, 0]))
+lock_center_drag_clip_actions = clip_actions([(0x0800, lock_center_drag_actions)], 6)
+lock_center_drag_sprite = (
+    tag(39, u16(2) + u16(1) +
+        tag(26, bytes([0x06]) + u16(1) + u16(1) + matrix(0, 0)) +
+        tag(1) + tag(0)))
+lock_center_drag_tags = (
+    tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
+    lock_center_drag_sprite +
+    tag(26, bytes([0xA6]) + u16(1) + u16(2) + matrix(2000, 2000) +
+        b'dragger\0' + lock_center_drag_clip_actions) + tag(1))
+(out/'avm1-drag-lock-center-release-demo.swf').write_bytes(
+    swf(movie(lock_center_drag_tags), version=6))
+
 def constrained_drag_fixture(name, x_min, x_max, y_min, y_max):
     number = lambda value: bytes([7]) + struct.pack('<i', value)
     actions = (

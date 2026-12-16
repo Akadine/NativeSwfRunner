@@ -380,6 +380,21 @@ EXPECT = {
             ('~', 'avm1.clip._root.dragger.y', 100.),
             ('bool', 'avm1.root.dragStarted', True)]),
     ],
+    # ActionStartDrag starts in a release handler. Ruffle synchronizes a locked-center
+    # drag after the release action runs; the pointer does not move again, so the target
+    # position at this boundary pins the post-action drag update.
+    'avm1-drag-lock-center-release-demo.swf': [
+        (0, [
+            ('~', 'avm1.clip._root.dragger.x', 100.),
+            ('~', 'avm1.clip._root.dragger.y', 100.),
+            ('no', 'avm1.root.dragStarted', None)]),
+        ([('mousemove', 110., 110., False),
+          ('mouse', 110., 110., True),
+          ('mouse', 110., 110., False)], 0, [
+            ('~', 'avm1.clip._root.dragger.x', 110.),
+            ('~', 'avm1.clip._root.dragger.y', 110.),
+            ('bool', 'avm1.root.dragStarted', True)]),
+    ],
     # Same fixture shape with a CONSTRAINED startDrag (pixel bounds 0..200 px): the
     # pointer drags past the clamp, so the instance is held at x=200 while the pointer
     # leaves the box, and the release lands OUTSIDE the pressed placement. The reference
