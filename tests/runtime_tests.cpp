@@ -3397,6 +3397,8 @@ int main(int argc, char **argv) {
                recurringEntryDetails).c_str());
         s.open(dir + "/loaded-level-first-div-order-demo.swf");
         s.resume();
+        // Match the worker's pre-READY frame prime before the two asserted stages.
+        s.advance(frameSecondsAt30Fps);
         for (int firstDivOrderTick = 0; firstDivOrderTick < 2; ++firstDivOrderTick)
             s.advance(frameSecondsAt30Fps);
         const auto firstDivOrderState = s.debugScalarState();
@@ -3406,6 +3408,7 @@ int main(int argc, char **argv) {
                    "avm1.clip._level2.x").toDouble(-1.))).c_str());
         s.open(dir + "/loaded-level-first-div-queue-shape-demo.swf");
         s.resume();
+        s.advance(frameSecondsAt30Fps);
         for (int firstDivQueueTick = 0; firstDivQueueTick < 2; ++firstDivQueueTick)
             s.advance(frameSecondsAt30Fps);
         const auto firstDivQueueState = s.debugScalarState();

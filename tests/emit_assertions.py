@@ -803,7 +803,10 @@ EXPECT = {
     # each seek to frame 1 and resume while both regular entries are queued;
     # Ruffle drains Hase before Wanze, so Wanze's shared marker is the final write.
     'loaded-level-first-div-order-demo.swf': [
-        (2, [
+        (1, [
+            ('=', 'avm1.clip._level2.x', 77),
+        ]),
+        (1, [
             ('=', 'avm1.clip._level2.x', 30),
             ('=', 'avm1.clip._level2.hase_3.currentFrame', 1),
             ('=', 'avm1.clip._level2.hase_3.frameEntries', 2),

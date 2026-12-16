@@ -8,13 +8,13 @@
 
 ## Active Investigation: RabbitKiller `first_div`
 
-On the seed-13 route, all 1,076 normalized pre-click opcodes match Ruffle. After the Play click, both start `_level3.wanze` at index 1,036; `first_div=1037` is still NSR Wanze frame 2 (offset 5) versus Ruffle frame 1 (offset 19). The one-frame child-entry correction does not move it. A new SWF 3 fixture loads Hase at level 2 before Wanze at level 3; both frame-2 actions seek to frame 1 and resume. At stage 2, Ruffle's Wanze marker is 30 and NSR's is 77, exposing the opposing cross-level action order.
+On the seed-13 route, all 1,076 normalized pre-click opcodes match Ruffle. After Play, `first_div=1037`: NSR Wanze frame 2 (offset 5) versus Ruffle frame 1 (offset 19). The committed marker fixture measures both queue phases: Ruffle writes 77 then 30, while baseline NSR writes 30 then 77. The nested queue-shape fixture confirms the final 77-versus-30 mismatch with Hase's nested and wrapper seeks. A single global ordering candidate moved the game's first divergence earlier to 1,036, so the phase difference must be modeled explicitly.
 
 ### Next Step
 
-The fixture is committed as `58884a7`. Rebuilt baseline: all 2,404 C++ assertions pass; the dual suite has 77 fixtures and one failure, the expected NSR marker (`77` versus Ruffle's `30`). Sorting by loaded-level request sequence passed the fixture but moved RabbitKiller's `first_div` earlier from 1,037 to 1,036. Removing the level-ID override had the same first-div result and left the fixture red. Both candidates were discarded; a dynamic-clone control added no reproducing case and was discarded.
+The marker fixture's C++ check now includes the worker's pre-READY frame prime; before that correction, its direct `Session` route sampled an earlier stage and stayed green.
 
-Trace the real post-click queue at the exact divergence. Ruffle visits `hase_3` before `wanze`; the actions include Wanze's regular frame-2 script, the frame-1 destination entry queued by its `GotoFrame(0)`, and Hase wrapper/nested-clip seeks. Compare those dispatch phases to NSR's deferred queue and remove or correct the ordering assumption that causes the fixture's 77-versus-30 result. Add no runtime change until a focused fixture reproduces the exact divergence and remains red on the committed baseline.
+Model loaded-level initial-load entries separately from later player-wide clip execution. Preserve the measured phase order and the RabbitKiller `first_div=1037` baseline, then verify both fixtures and all existing pins before committing a runtime change. Do not add another clone fixture unless it pins a distinct measured divergence.
 
 - Evaluate a retained renderer that keeps AVM/timeline updates running each tick, caches rendered display parts, and redraws only parts invalidated by state changes. Measure the gain and cover transform, mask, blend, filter, and ancestor invalidation.
 - Add compile-time Debug gates for diagnostic tracing and probe instrumentation so optimized builds eliminate their runtime cost.
