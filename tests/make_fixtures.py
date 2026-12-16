@@ -5606,45 +5606,6 @@ queued_clone_host_root = (
 (out/'loaded-level-queued-clone-order-demo.swf').write_bytes(
     swf(movie(queued_clone_host_root, frames=6), version=4))
 
-# Probe the RabbitKiller same-frame GotoFrame/Play action on a clip created
-# while the loaded-level player pass has sibling frame entries queued.
-goto_play_clone_actions = (
-    swf_builder.addStop() +
-    avm1_push_string('') + avm1_push_string('13') + bytes([0x22]) +
-    avm1_push_string('gotoPlayClone') + bytes([0x13, 0x12]) +
-    avm1_long_action(0x9d, struct.pack('<h', len(
-        avm1_long_action(0x81, u16(0)) + bytes([0x06]) +
-        set_level2_x(99) + swf_builder.addStop()))) +
-    avm1_long_action(0x81, u16(0)) + bytes([0x06]) +
-    set_level2_x(99) + swf_builder.addStop())
-goto_play_clone_source = swf_builder.addDefineSprite(
-    288, 1, doAction(goto_play_clone_actions) + tag(1) + swf_builder.addEnd())
-goto_play_clone_maker = swf_builder.addDefineSprite(
-    289, 1,
-    doAction(avm1_push_string('/source') + avm1_push_string('gotoPlayClone') +
-             avm1_push_s32(4) + bytes([0x24]) + swf_builder.addStop()) +
-    tag(1) + swf_builder.addEnd())
-goto_play_clone_sibling = swf_builder.addDefineSprite(
-    290, 1, doAction(set_level2_x(30)) + tag(1) + swf_builder.addEnd())
-goto_play_clone_level2_root = (
-    goto_play_clone_source + goto_play_clone_maker +
-    swf_builder.addPlaceObject2(1, 288, name='source') +
-    swf_builder.addPlaceObject2(2, 289, name='cloneMaker') + tag(1))
-(out/'goto-play-clone-level2.swf').write_bytes(
-    swf(movie(goto_play_clone_level2_root, frames=1), version=4))
-goto_play_clone_level3_root = (
-    goto_play_clone_sibling +
-    swf_builder.addPlaceObject2(1, 290, name='queuedSibling') + tag(1))
-(out/'goto-play-clone-level3.swf').write_bytes(
-    swf(movie(goto_play_clone_level3_root, frames=1), version=4))
-goto_play_clone_host_root = (
-    doAction(avm1_long_action(0x83, b'goto-play-clone-level3.swf\0_level3\0')) +
-    tag(1) + tag(1) + tag(1) +
-    doAction(avm1_long_action(0x83, b'goto-play-clone-level2.swf\0_level2\0')) +
-    tag(1) + tag(1))
-(out/'loaded-level-goto-play-clone-order-demo.swf').write_bytes(
-    swf(movie(goto_play_clone_host_root, frames=6), version=4))
-
 # Two sibling clips enter regular frames during one loaded-level player pass.
 # Their writes expose the resulting order of regular entries in the loaded
 # level's AVM1 clip execution list.

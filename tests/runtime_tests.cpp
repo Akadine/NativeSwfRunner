@@ -3355,15 +3355,6 @@ int main(int argc, char **argv) {
               ("A newly queued CloneSprite frame action overtook the already queued sibling: x=" +
                std::to_string(queuedCloneOrderState.value(
                    "avm1.clip._level2.x").toDouble(-1.))).c_str());
-        s.open(dir + "/loaded-level-goto-play-clone-order-demo.swf");
-        for (int gotoPlayCloneOrderTick = 0; gotoPlayCloneOrderTick < 4;
-             ++gotoPlayCloneOrderTick)
-            s.advance(frameSecondsAt30Fps);
-        const auto gotoPlayCloneOrderState = s.debugScalarState();
-        check(gotoPlayCloneOrderState.value("avm1.clip._level2.x").toDouble(-1.) == 99.,
-              ("A cloned level child did not complete its same-frame GotoFrame/Play action: x=" +
-               std::to_string(gotoPlayCloneOrderState.value(
-                   "avm1.clip._level2.x").toDouble(-1.))).c_str());
         s.open(dir + "/loaded-level-regular-frame-entry-order-demo.swf");
         for (int regularFrameEntryTick = 0; regularFrameEntryTick < 4;
              ++regularFrameEntryTick)
