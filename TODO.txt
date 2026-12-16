@@ -12,15 +12,15 @@ Seed 13 matches all 1,076 normalized pre-click opcodes. The ready-window branch 
 
 The `loaded-level-nested-hase-cloner-order-demo.swf` fixture pins the actual static hierarchy: root depth 1 contains `hase_1` (character 71) with nested `hase` (character 70); root depth 29 contains `cloner` (character 112). On their overlapping Hase frame-11 and cloner frame-6 entries, Ruffle runs the later cloner first. The depth-first instantiation-sequence prepass in `src/session_timeline.cpp` now passes this fixture and removes the ready-window split; an aligned 25 Hz route matches 5,476 ready-window opcodes and both flight windows.
 
-The aligned post-impact trace matches through the `Eierwurf` action block; its first raw difference is only `_level0/eier_snd` versus `_root.eier_snd`. The substantive split follows: Ruffle runs late Hase entries before Wanze/timer, while NSR drains timer first. At simulation 128, timer sequence 7716 is consumed from the `eier_snd` timeline-script boundary before Hase sequence 8575; both entries are tagged for a player pass, but originate in nested loaded-level queues. The stopped-root marker fixture now combines this queue overlap with Wanze's frame-2 seek and destination action: Ruffle ends at x=31 and NSR at x=77.
+The aligned impact trace's first raw difference is the `_level0/eier_snd` versus `_root.eier_snd` target alias at index 1714. The first ordering split follows at 1790: Ruffle runs Hase frame-11 entries before Wanze/timer; NSR runs Wanze/timer first. The combined stopped-root marker fixture includes Wanze's frame-2 seek and destination action. Promoting regular entries from nested Sessions to the host player queue now makes it x=31 on both engines; the gameplay ordering split remains.
 
-RULED OUT (neutral): changing the stopped nested-root handoff from `appendDeferredLoadedLevelFrameScripts(false)` to `true`. `python3 tests/fixture_tests.py --runner both --fixture loaded-level-late-hase-drain-demo.swf` remained NSR x=77 / Ruffle x=30; aligned route impact-window stayed `first_div=1714` and its NSR normalized trace matched byte-for-byte (`diff -u ...queue-probe-impact-window.normalized.log ...handoff-impact-window.normalized.log`, no output). Reverted.
+RULED OUT (alone): changing the stopped-root handoff flag or deferring loaded-level drains from the nested stopped-root/player-pass branches did not move the fixture or gameplay trace. Those changes only helped with the host-queue promotion above. The gameplay alias remains at 1714; ready-window 5,476 actions and both flight windows match.
 
 Regression checks remain at the known baseline: the full fixture suite has only the queued-CloneSprite count failure (`lateClone.frameEntries=3`, expected 2), and the C++ runtime assertions report the same failure.
 
 ### Next Step
 
-Commit the combined marker fixture, then trace how Wanze's and Hase's queued entries cross nested loaded-level queues. Find a runtime change that moves the RabbitKiller impact split while preserving the 5,476-action ready-window match, both flight matches, and existing fixture assertions.
+With the combined fixture green, trace why RabbitKiller's Level-3 Wanze/timer entries still run before Level-2 Hase entries despite host-queue promotion. Pin that exact gameplay ordering in a smaller SWF shape, then fix it while preserving the ready-window and both flight matches.
 
 - Evaluate a retained renderer that keeps AVM/timeline updates running each tick, caches rendered display parts, and redraws only parts invalidated by state changes. Measure the gain and cover transform, mask, blend, filter, and ancestor invalidation.
 - Add compile-time Debug gates for diagnostic tracing and probe instrumentation so optimized builds eliminate their runtime cost.

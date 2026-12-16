@@ -695,8 +695,7 @@ void Session::advance(double seconds) {
             }
             if (avm1ParentSession && avm1DeferLoadedLevelFrameScriptsToHostPass) {
                 refreshBoundTimeline(avm1Clock);
-                appendDeferredLoadedLevelFrameScripts(false);
-                drainDeferredFrameScripts(false, true);
+                appendDeferredLoadedLevelFrameScripts();
             } else {
                 appendDeferredLoadedLevelFrameScripts(false);
                 refreshBoundTimeline(avm1Clock, true, {}, true, false, UINT64_MAX,
@@ -773,7 +772,6 @@ void Session::advance(double seconds) {
         if (avm1ParentSession && avm1DeferLoadedLevelFrameScriptsToHostPass) {
             refreshBoundTimeline(tick);
             appendDeferredLoadedLevelFrameScripts();
-            drainDeferredFrameScripts(true, false, UINT64_MAX, true);
         } else {
             appendDeferredLoadedLevelFrameScripts();
             refreshBoundTimeline(tick, true, {}, true, false, UINT64_MAX, false, true);
@@ -913,7 +911,16 @@ void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
             }
             if (entry->kind == DeferredFrameScript::Kind::Clip)
                 entry->targetSession = &loaded;
-            avm1DeferredLoadedLevelFrameScripts.push_back(*entry);
+            auto *queueOwner = this;
+            if (entry->kind == DeferredFrameScript::Kind::Clip &&
+                entry->playerExecutionPass) {
+                // Ruffle drains one player-wide action queue after the global clip
+                // pass. Nested Session queues must reach that owner together so
+                // their shared execution sequences determine the order.
+                while (queueOwner->avm1ParentSession)
+                    queueOwner = queueOwner->avm1ParentSession;
+            }
+            queueOwner->avm1DeferredLoadedLevelFrameScripts.push_back(*entry);
             entry = loaded.avm1DeferredFrameScripts.erase(entry);
         }
     };
