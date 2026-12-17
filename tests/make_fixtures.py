@@ -5665,6 +5665,51 @@ late_hase_park_host = (
 (out/'loaded-level-late-hase-drain-demo.swf').write_bytes(
     swf(movie(late_hase_park_host, frames=28), version=4))
 
+# Exercise the real second-launch queue shape from RabbitKiller: level 2 is
+# parked by its host, its frame-10 cloner creates a Hase whose frame-11 action
+# seeks and resumes, and a host button advances Level 3's Wanze into its
+# self-goto while the timer has a regular frame action pending.
+reload_queue_level2_root = (
+    drain_late_hase_parent + drain_level2_cloner +
+    swf_builder.addPlaceObject2(1, 361, name='source') +
+    swf_builder.addPlaceObject2(2, 362, name='cloner') + tag(1) +
+    tag(1) * 21)
+reload_queue_level3_wanze = swf_builder.addDefineSprite(
+    365, 2,
+    doAction(set_level2_x(77)) + tag(1) +
+    doAction(set_level2_x(88) + avm1_long_action(0x81, u16(0)) +
+             swf_builder.addPlay()) + tag(1) + swf_builder.addEnd())
+reload_queue_level3_timer = swf_builder.addDefineSprite(
+    366, 2,
+    doAction(set_level2_x(30)) + tag(1) +
+    doAction(set_level2_x(30)) + tag(1) + swf_builder.addEnd())
+reload_queue_level3_root = (
+    reload_queue_level3_wanze + reload_queue_level3_timer +
+    swf_builder.addPlaceObject2(1, 366, name='timer') +
+    swf_builder.addPlaceObject2(2, 365, name='wanze') + tag(1) * 4)
+reload_queue_button_actions = (
+    avm1_long_action(0x8b, b'_level3/wanze\0') + bytes([0x04, 0x06]) +
+    avm1_long_action(0x8b, b'\0'))
+reload_queue_button = button2_tag(
+    367, button2_state_record[:-1], [(0x0004, reload_queue_button_actions)])
+reload_queue_host_root = (
+    tag(9, bytes([24, 34, 52])) + tag(32, square()) + reload_queue_button +
+    swf_builder.addPlaceObject2(3, 367, x=2000, y=2000) +
+    doAction(avm1_long_action(0x83,
+                              b'reload-queue-level2.swf\0_level2\0') +
+             avm1_long_action(0x83,
+                              b'reload-queue-level3.swf\0_level3\0')) +
+    tag(1) +
+    doAction(avm1_long_action(0x8b, b'_level2\0') +
+             avm1_long_action(0x81, u16(1)) + swf_builder.addStop() +
+             avm1_long_action(0x8b, b'\0')) + tag(1) * 27)
+(out/'reload-queue-level2.swf').write_bytes(
+    swf(movie(reload_queue_level2_root, frames=23), version=4))
+(out/'reload-queue-level3.swf').write_bytes(
+    swf(movie(reload_queue_level3_root, frames=4), version=4))
+(out/'loaded-level-wanze-timer-clone-order-demo.swf').write_bytes(
+    swf(movie(reload_queue_host_root, frames=29), version=4))
+
 # Two sibling clips enter regular frames during one loaded-level player pass.
 # Their writes expose the resulting order of regular entries in the loaded
 # level's AVM1 clip execution list.

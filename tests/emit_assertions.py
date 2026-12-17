@@ -835,6 +835,28 @@ EXPECT = {
             ('=', 'avm1.clip._level2.lateHase.hase.currentFrame', 1),
         ]),
     ],
+    # After the parked Level-2 clone/Hase path is established, the host button
+    # seeks Wanze to frame 1 while the Level-3 timer has its regular frame-2
+    # action queued. Wanze's destination action seeks back to frame 1 and must
+    # drain ahead of the timer, canceling the timer's pending action.
+    'loaded-level-wanze-timer-clone-order-demo.swf': [
+        (20, [
+            ('=', 'avm1.clip._level2.x', 77),
+            ('=', 'avm1.clip._level3.wanze.currentFrame', 1),
+            ('=', 'avm1.clip._level3.timer.currentFrame', 2),
+        ]),
+        ([
+            ('mousemove', 110, 110, False),
+            ('mouse', 110, 110, True),
+        ], 1, []),
+        ([
+            ('mouse', 110, 110, False),
+        ], 1, [
+            ('=', 'avm1.clip._level2.x', 77),
+            ('=', 'avm1.clip._level3.wanze.currentFrame', 1),
+            ('=', 'avm1.clip._level3.timer.currentFrame', 2),
+        ]),
+    ],
     # Both regular entries run on the loaded level's player pass; the older
     # sibling's x=30 write is last.
     'loaded-level-regular-frame-entry-order-demo.swf': [
