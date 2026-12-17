@@ -118,49 +118,53 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
                     return false;
                 return true;
             };
-        auto nextEntry = avm1DeferredFrameScripts.end();
-        if (playerExecutionPass) {
+        const auto precedesPlayerEntry = [this](
+            const DeferredFrameScript &entry,
+            const DeferredFrameScript &current) {
+            if (entry.executionSequence != current.executionSequence)
+                return entry.executionSequence > current.executionSequence;
+            const DeferredFrameScript *levelEntry = nullptr;
+            const DeferredFrameScript *childEntry = nullptr;
+            if (entry.kind == DeferredFrameScript::Kind::Level &&
+                current.kind == DeferredFrameScript::Kind::Clip) {
+                levelEntry = &entry;
+                childEntry = &current;
+            } else if (current.kind == DeferredFrameScript::Kind::Level &&
+                       entry.kind == DeferredFrameScript::Kind::Clip) {
+                levelEntry = &current;
+                childEntry = &entry;
+            }
+            if (levelEntry && childEntry && childEntry->targetSession &&
+                levelEntry->frameTagOrder != 0 &&
+                childEntry->frameTagOrder != 0) {
+                const auto loaded = avm1LoadedLevels.constFind(levelEntry->levelId);
+                if (loaded != avm1LoadedLevels.cend() &&
+                    loaded->session.get() == childEntry->targetSession) {
+                    return entry.frameTagOrder < current.frameTagOrder;
+                }
+            }
+            return entry.order < current.order;
+        };
+        const auto firstPlayerQueueEntry = [&]() {
+            auto selected = avm1DeferredFrameScripts.end();
             for (auto it = avm1DeferredFrameScripts.begin();
                  it != avm1DeferredFrameScripts.end(); ++it) {
-                if (!eligibleEntry(*it))
+                if (!eligibleEntry(*it) || !it->playerExecutionPass)
                     continue;
-                bool precedes = nextEntry == avm1DeferredFrameScripts.end();
-                if (!precedes &&
-                    it->executionSequence != nextEntry->executionSequence) {
-                    precedes = it->executionSequence > nextEntry->executionSequence;
-                } else if (!precedes &&
-                           it->executionSequence == nextEntry->executionSequence) {
-                    bool orderedByTag = false;
-                    const DeferredFrameScript *levelEntry = nullptr;
-                    const DeferredFrameScript *childEntry = nullptr;
-                    if (it->kind == DeferredFrameScript::Kind::Level &&
-                        nextEntry->kind == DeferredFrameScript::Kind::Clip) {
-                        levelEntry = &*it;
-                        childEntry = &*nextEntry;
-                    } else if (nextEntry->kind == DeferredFrameScript::Kind::Level &&
-                               it->kind == DeferredFrameScript::Kind::Clip) {
-                        levelEntry = &*nextEntry;
-                        childEntry = &*it;
-                    }
-                    if (levelEntry && childEntry && childEntry->targetSession &&
-                        levelEntry->frameTagOrder != 0 &&
-                        childEntry->frameTagOrder != 0) {
-                        const auto loaded = avm1LoadedLevels.constFind(levelEntry->levelId);
-                        if (loaded != avm1LoadedLevels.cend() &&
-                            loaded->session.get() == childEntry->targetSession) {
-                            orderedByTag = true;
-                            precedes = it->frameTagOrder < nextEntry->frameTagOrder;
-                        }
-                    }
-                    if (!orderedByTag)
-                        precedes = it->order < nextEntry->order;
-                }
-                if (precedes)
-                    nextEntry = it;
+                if (selected == avm1DeferredFrameScripts.end() ||
+                    precedesPlayerEntry(*it, *selected))
+                    selected = it;
             }
+            return selected;
+        };
+        auto nextEntry = avm1DeferredFrameScripts.end();
+        if (playerExecutionPass) {
+            nextEntry = firstPlayerQueueEntry();
         } else {
-            nextEntry = std::find_if(avm1DeferredFrameScripts.begin(),
-                                     avm1DeferredFrameScripts.end(), eligibleEntry);
+            nextEntry = firstPlayerQueueEntry();
+            if (nextEntry == avm1DeferredFrameScripts.end())
+                nextEntry = std::find_if(avm1DeferredFrameScripts.begin(),
+                                         avm1DeferredFrameScripts.end(), eligibleEntry);
         }
         // A loaded root's DoAction is interleaved with children instantiated by
         // that root frame. Existing child entries stay ahead in the queue; when
