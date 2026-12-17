@@ -912,8 +912,28 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     if (advanceChildren && avmTruthy(child->get("playing")) &&
                         simulationFrameSequence > lastSequence) {
                         const auto frameDelta = simulationFrameSequence - lastSequence;
-                        current = double((uint64_t(current - 1.) +
-                                         frameDelta) % total + 1);
+                        if (total == 1) {
+                            // A one-frame clip cannot loop here either: the reference's
+                            // determine_next_frame_avm1 returns NextFrame::Same (which stops
+                            // the clip) once frames_loaded <= 1, so queued-clone's lateClone
+                            // takes its single charge and freezes instead of answering 3.
+                            current = 1.;
+                            child->set("playing", false);
+                        } else {
+                            current = double((uint64_t(current - 1.) +
+                                             frameDelta) % total + 1);
+                        }
+                        if (qEnvironmentVariableIsSet("NSR_TRACE_ENTRY_CREDIT"))
+                            Logger::global().scoped("avm1.entry").debug(
+                                "level-increment path=" +
+                                    avmString(child->get(QStringLiteral("__timelineTargetPath"))).toStdString() +
+                                    " char=" + std::to_string(id) +
+                                    " total=" + std::to_string(total) +
+                                    " before=" + std::to_string(avmNumber(child->get("__avm1ClipFrameEntries"))) +
+                                    " delta=" + std::to_string(frameDelta) +
+                                    " sim=" + std::to_string(simulationFrameSequence) +
+                                    " lastSeq=" + std::to_string(lastSequence) +
+                                    " livePlaying=1");
                         child->set("__avm1ClipFrameEntries",
                                    avmNumber(child->get("__avm1ClipFrameEntries")) +
                                        double(frameDelta));
