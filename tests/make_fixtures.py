@@ -5876,6 +5876,61 @@ first_div_refresh_host_root = (
 (out/'loaded-level-first-div-refresh-drain-demo.swf').write_bytes(
     swf(movie(first_div_refresh_host_root, frames=10), version=4))
 
+# Keep the host playhead parked while a loaded-level action resumes a root child.
+# The player's global AVM1 clip list still advances that child before the older
+# loaded-level Wanze; this is the stopped-host overlap seen at RabbitKiller impact.
+first_div_stopped_eier = swf_builder.addDefineSprite(
+    340, 2,
+    doAction(swf_builder.addStop()) + tag(1) +
+    doAction(set_level2_x(99) + avm1_long_action(0x81, u16(0)) +
+             swf_builder.addPlay()) + tag(1) + swf_builder.addEnd())
+first_div_stopped_source_nested = swf_builder.addDefineSprite(
+    343, 1, doAction(swf_builder.addStop()) + tag(1) + swf_builder.addEnd())
+first_div_stopped_source = swf_builder.addDefineSprite(
+    342, 1, first_div_stopped_source_nested +
+    swf_builder.addPlaceObject2(1, 343, name='nested') + tag(1) + swf_builder.addEnd())
+first_div_stopped_trigger_action = (
+    avm1_long_action(0x8b, b'_level0/eier_snd\0') + swf_builder.addPlay() +
+    avm1_long_action(0x8b, b'/\0') + first_div_refresh_clone_action)
+first_div_stopped_trigger = swf_builder.addDefineSprite(
+    344, 3,
+    tag(1) * 2 +
+    doAction(first_div_stopped_trigger_action + swf_builder.addStop()) +
+    tag(1) + swf_builder.addEnd())
+first_div_stopped_hase = swf_builder.addDefineSprite(
+    345, 3,
+    doAction(set_level2_x(77)) + tag(1) +
+    doAction(set_level2_x(88)) + tag(1) +
+    doAction(set_level2_x(77)) + tag(1) + swf_builder.addEnd())
+first_div_stopped_wanze = swf_builder.addDefineSprite(
+    346, 3,
+    doAction(set_level2_x(30)) + tag(1) +
+    doAction(set_level2_x(55)) + tag(1) +
+    doAction(set_level2_x(30)) + tag(1) + swf_builder.addEnd())
+first_div_stopped_level2_root = (
+    first_div_stopped_hase + swf_builder.addPlaceObject2(1, 345, name='hase_3') +
+    doAction(swf_builder.addStop()) + tag(1) * 2)
+first_div_stopped_level3_root = (
+    first_div_stopped_wanze + first_div_stopped_trigger +
+    swf_builder.addPlaceObject2(1, 346, name='wanze') +
+    swf_builder.addPlaceObject2(2, 344, name='Eierwurf') +
+    doAction(swf_builder.addStop()) + tag(1) * 2)
+(out/'first-div-stopped-host-level2.swf').write_bytes(
+    swf(movie(first_div_stopped_level2_root, frames=2), version=3))
+(out/'first-div-stopped-host-level3.swf').write_bytes(
+    swf(movie(first_div_stopped_level3_root, frames=2), version=3))
+first_div_stopped_host_root = (
+    first_div_stopped_source + first_div_stopped_eier +
+    swf_builder.addPlaceObject2(1, 342, name='source') +
+    doAction(avm1_long_action(0x83,
+                              b'first-div-stopped-host-level3.swf\0_level3\0')) +
+    tag(1) + swf_builder.addPlaceObject2(2, 340, name='eier_snd') + tag(1) +
+    doAction(avm1_long_action(0x83,
+                              b'first-div-stopped-host-level2.swf\0_level2\0') +
+             swf_builder.addStop()) + tag(1) * 8)
+(out/'loaded-level-first-div-stopped-host-child-demo.swf').write_bytes(
+    swf(movie(first_div_stopped_host_root, frames=10), version=3))
+
 # RabbitKiller places `hase_1` as a root child; it creates a nested `hase`
 # before the root's later `cloner` sibling. At the shared frame-11/frame-6
 # entry, Ruffle visits the later-created cloner before the nested Hase.

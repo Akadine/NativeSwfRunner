@@ -15,7 +15,9 @@ The aligned gameplay split remains at impact opcode 1796: NSR enters Wanze befor
 
 Cross-session CloneSprite ownership is fixed: NSR resolves the source object's owning Session, binds its authored subtree from that movie, and queues the first-frame action on the active player queue. `loaded-level-first-div-refresh-drain-demo.swf` passes on both engines (Ruffle marker 77; pre-fix NSR 55). The C++ suite passes 2,454 assertions. The aligned gameplay first divergence remains at 1796, so continue tracing the pre-root `Eierwurf` refresh and host `eier_snd` scheduling; keep the stopped-root 77/30 marker fixture.
 
-Current fixture status: the full dual-engine sweep covered 85 fixtures and found one NSR failure, the existing stage-1 missing `lateClone.frameEntries` scalar in `loaded-level-queued-clone-order-demo.swf`; its later frame-entry count passes. The C++ suite passes. A Wanze recurring-entry flake has also occurred; do not call the broader load-order path deterministic until that is resolved.
+`loaded-level-first-div-stopped-host-child-demo.swf` now pins the parked-host overlap: Level 3 plays root `eier_snd` while Hase and Wanze enter. At the first overlap Ruffle visits Hase, `eier_snd`, then Wanze and ends at `_level2.x=30`; NSR drains Wanze before the host child and ends at 99. The next tick converges, so retain the frame-four assertion. The full dual-engine sweep now covers 86 fixtures and has two NSR reds: this new pin and the existing stage-1 missing `lateClone.frameEntries` scalar in `loaded-level-queued-clone-order-demo.swf`; its later frame-entry count passes. A Wanze recurring-entry flake has also occurred; do not call the broader load-order path deterministic until that is resolved.
+
+Next: trace why the host child joins NSR's queue after the loaded-level Wanze entry. Preserve the global clip-list order shown in Ruffle's execution trace, and recheck the RabbitKiller impact window.
 
 ## Other Open Work
 

@@ -896,6 +896,12 @@ EXPECT = {
         (1, [('=', 'avm1.clip._level2.x', 77)]),
         (1, [('=', 'avm1.clip._level2.x', 77)]),
     ],
+    # The stage root is stopped, but Level 3 explicitly resumes its root
+    # eier_snd child while Hase and Wanze enter. The player-wide clip order is
+    # Hase, eier_snd, Wanze; the final shared marker must therefore be Wanze's.
+    'loaded-level-first-div-stopped-host-child-demo.swf': [
+        (4, [('=', 'avm1.clip._level2.x', 30)]),
+    ],
     # `hase_1` is a root child with a nested Hase; the root-level cloner is
     # instantiated later. Their frame 11 and frame 6 actions are queued
     # together; Ruffle executes the cloner before the nested Hase.
