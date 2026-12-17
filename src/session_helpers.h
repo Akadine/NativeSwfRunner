@@ -203,7 +203,7 @@ inline void syncDisplayMatrixCache(const AvmObjectPtr &instance, const QString &
     const auto number = [&instance](const QString &name) {
         return avmNumber(instance->get(name));
     };
-    if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+    if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE"))
         Logger::global().scoped("session.matrix").debug(
             "script write key=" +
             avmString(instance->get(QStringLiteral("__timelineInstanceKey"))).toStdString() +
@@ -397,7 +397,7 @@ inline std::string timelineMatrixText(const QTransform &matrix)
 /** Return true when a clip path should emit timeline-binding records. */
 inline bool timelineBindingTraced(const QString &clipPath)
 {
-    const auto filter = qEnvironmentVariable("NSR_TRACE_DISPLAY_MATCH");
+    const auto filter = NSR_TRACE_VALUE("NSR_TRACE_DISPLAY_MATCH");
     if (filter.isEmpty())
         return false;
     for (const auto &needle : filter.split(QLatin1Char(','))) {

@@ -49,7 +49,7 @@ bool Session::navigateAvm1LoadedLevel(
         levelIt->navigated = true;
     if (auto levelIt = avm1LoadedLevels.find(levelId); levelIt != avm1LoadedLevels.end())
         levelIt->lastNavigationEntryHostSequence = simulationFrameSequence;
-    if (qEnvironmentVariableIsSet("NSR_PROFILE_AVM1_OPCODE_COSTS"))
+    if (NSR_TIMING_ENABLED("NSR_PROFILE_AVM1_OPCODE_COSTS"))
         Logger::global().scoped("avm1.navigation.profile").debug(
             "level target=" + targetPath.toStdString() +
             " from=" + std::to_string(loaded.tick + 1) +
@@ -93,7 +93,7 @@ bool Session::enterAvm1LoadedLevelDestination(
         deferred.rootFrame = destination;
         deferred.levelId = levelId;
         deferred.afterChildPass = true;
-        if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+        if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_ENTRY_QUEUE"))
             Logger::global().scoped("avm1.queue").debug(
                 "push source=level-target level=" + std::to_string(levelId) +
                 " frame=" + std::to_string(destination + 1) +
@@ -266,7 +266,7 @@ bool Session::navigateAvm1Sprite(
             " on " + targetPath.toStdString());
         return false;
     }
-    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_NAVIGATION_PROFILE"))
+    if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_NAVIGATION_PROFILE"))
         Logger::global().scoped("avm1.navigation.profile").debug(
             "sprite target=" + targetPath.toStdString() +
             " id=" + std::to_string(characterId) +
@@ -327,7 +327,7 @@ bool Session::enterAvm1SpriteDestination(
     target->set(QStringLiteral("__timelineEntryMarkerSequence"),
                 QString::number(avm1ActionSequenceId));
     if (!destinationScripts.isEmpty() &&
-        qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TIMELINE_SCRIPTS"))
+        NSR_TRACE_ENABLED("NSR_TRACE_AVM1_TIMELINE_SCRIPTS"))
         Logger::global().scoped("avm1.timeline").debug(
             "sprite=" + std::to_string(characterId) +
             " key=" + avmString(target->get("__timelineInstanceKey")).toStdString() +
@@ -348,7 +348,7 @@ bool Session::enterAvm1SpriteDestination(
         targetSession->executeAvm1SpriteDestinationScriptsInline(
             destinationScripts, target);
     --targetSession->avm1NavigationDepth;
-    if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+    if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE"))
         Logger::global().scoped("session.timeline").debug(
             "child navigation to " + targetPath.toStdString() +
             " frame " + std::to_string(destination + 1) +
@@ -385,7 +385,7 @@ uint64_t Session::queueAvm1SpriteDestinationScripts(
                                avm1ParentSession != nullptr;
     deferred.afterChildPass = avm1DeferLoadedLevelFrameScriptsToHostPass ||
                               avm1ParentSession != nullptr;
-    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+    if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_ENTRY_QUEUE"))
         Logger::global().scoped("avm1.queue").debug(
             "push order=" + std::to_string(deferred.order) +
             " source=clip-goto key=" +
@@ -411,7 +411,7 @@ void Session::bindAvm1SpriteDestinationFrame(
     avm1GotoBindEntryQueue = previousGotoBindQueue || timelineAuthoredSeek;
     if (reuseBoundFrames) {
         ++metrics.timelineBindSkips;
-        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_BIND_SKIP"))
+        if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_BIND_SKIP"))
             Logger::global().scoped("session.timeline").debug(
                 "child bind skipped id=" +
                 std::to_string(characterId) +
@@ -489,7 +489,7 @@ bool Session::navigateAvm1Root(
 
     if (!movie)
         return false;
-    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TARGET_CONTEXT"))
+    if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_TARGET_CONTEXT"))
         Logger::global().scoped("avm1.target").debug(
             "rootNavigation request value=" + avmString(frameValue).toStdString() +
             " currentTarget=" + avm1TargetPath.toStdString() +
@@ -546,7 +546,7 @@ bool Session::navigateAvm1Root(
                 // Draining this self-navigation after only the child pass lets the
                 // level's WaitForFrame run ahead of the host root Stop.
                 deferred.afterChildPass = true;
-                if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+                if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_ENTRY_QUEUE"))
                     Logger::global().scoped("avm1.queue").debug(
                         "push source=level-root level=" + std::to_string(level.key()) +
                         " frame=" + std::to_string(tick + 1) +
@@ -619,7 +619,7 @@ void Session::queueAvm1RootDestinationScript(uint64_t destination) {
     // Queue the root destination entry BEFORE the refresh below: the reference's
     // goto queues the destination frame's DoAction before child frame scripts,
     // even though the destination display list is built first.
-    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+    if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_ENTRY_QUEUE"))
         Logger::global().scoped("avm1.queue").debug(
             "push order=" + std::to_string(deferred.order) +
             " source=root-goto frame=" + std::to_string(destination + 1));
@@ -633,7 +633,7 @@ void Session::bindAvm1RootDestinationFrame(
     // belong to the same action queue as the root entry above, not to this goto.
     if (reuseBoundFrames) {
         ++metrics.timelineBindSkips;
-        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_BIND_SKIP"))
+        if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_BIND_SKIP"))
             Logger::global().scoped("session.timeline").debug(
                 "root bind skipped to frame " + std::to_string(destination + 1));
     } else {
@@ -783,14 +783,14 @@ bool Session::executeAvm1GotoLabelRuntimeOperation(
         &instruction.operands.front().literal);
     if (!label)
         return false;
-    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TARGET_CONTEXT"))
+    if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_TARGET_CONTEXT"))
         Logger::global().scoped("avm1.target").debug(
             "GotoLabel context root=" +
             std::to_string(avm1CurrentActionIsRoot) + " target=" +
             avm1TargetPath.toStdString() + " label=" + label->toStdString());
     if (avm1CurrentActionIsRoot && movie && !label->isEmpty()) {
         const auto navigated = rootNavigation(*label, {}, false);
-        if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+        if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
             Logger::global().scoped("avm1.timeline").debug(
                 "root GotoLabel " + label->toStdString() +
                 (navigated ? " applied" : " unresolved"));
@@ -814,7 +814,7 @@ bool Session::executeAvm1SetTargetRuntimeOperation(
     if (!target)
         return false;
     setTarget(*target);
-    if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+    if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
         Logger::global().scoped("avm1.target").debug(
             "SetTarget " + target->toStdString() +
             " resolved=" + avm1TargetPath.toStdString() + " character=" +

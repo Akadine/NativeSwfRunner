@@ -184,7 +184,7 @@ void RuntimeAudioMixer::start(const SoundEvent &event, const Sound &sound) {
                                              }))
         return;
     voices.push_back(std::move(voice));
-    if (qEnvironmentVariableIsSet("NSR_TRACE_AUDIO"))
+    if (NSR_TRACE_ENABLED("NSR_TRACE_AUDIO"))
         Logger::global().scoped("audio.mixer").debug(
             "start asset=" + std::to_string(event.assetId) + " frames=" +
             std::to_string(decoded->frames) + " rate=" + std::to_string(decoded->rate) +
@@ -208,7 +208,7 @@ void RuntimeAudioMixer::stopAll() {
         stopped = voices.size();
         voices.clear();
     }
-    if (qEnvironmentVariableIsSet("NSR_TRACE_AUDIO"))
+    if (NSR_TRACE_ENABLED("NSR_TRACE_AUDIO"))
         Logger::global().scoped("audio.mixer").debug(
             "stopAll voices=" + std::to_string(stopped));
 }
@@ -335,7 +335,7 @@ qint64 RuntimeAudioMixer::render(char *output, qint64 bytes) {
         }
     }
 
-    if (logLimiter && qEnvironmentVariableIsSet("NSR_TRACE_AUDIO"))
+    if (logLimiter && NSR_TRACE_ENABLED("NSR_TRACE_AUDIO"))
         Logger::global().scoped("audio.mixer").debug(
             "peak-limited mix peak=" + std::to_string(blockPeak) +
             " gain=" + std::to_string(blockGain));

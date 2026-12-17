@@ -5,6 +5,8 @@
 #include <string>
 #include <utility>
 
+#include "diagnostic_gates.h"
+
 namespace nsr {
 
 enum class LogLevel { Debug, Info, Warn, Error, Fatal, None };
@@ -35,7 +37,11 @@ class Logger {
         log(LogLevel::Warn, std::move(message));
     }
     void debug(std::string message) const {
+#if defined(NSR_ENABLE_DIAGNOSTICS) && NSR_ENABLE_DIAGNOSTICS
         log(LogLevel::Debug, std::move(message));
+#else
+        (void)message;
+#endif
     }
     void error(std::string message) const {
         log(LogLevel::Error, std::move(message));

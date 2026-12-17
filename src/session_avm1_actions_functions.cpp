@@ -365,7 +365,7 @@ AvmCallablePtr Session::createAvm1DefinedFunction(
          parameters = std::move(parameters), bodyProgram = std::move(bodyProgram)](
             const std::vector<AvmValue> &arguments,
             const AvmObjectPtr &constructedThis) -> AvmValue {
-            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1"))
+            if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1"))
                 Logger::global().scoped("avm1.function").debug(
                     "enter " + functionName.toStdString() + " arguments=" +
                     std::to_string(arguments.size()) + " actions=" +
@@ -414,7 +414,7 @@ AvmCallablePtr Session::createAvm1DefinedFunction2(
                                                    ? AvmValue(avm1Root)
                                                    : AvmValue(std::monostate{});
                 });
-            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1"))
+            if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1"))
                 Logger::global().scoped("avm1.function").debug(
                     "returned from DefineFunction2 " +
                     functionName.toStdString() + " actions=" +
@@ -506,7 +506,7 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1DefineFunctionFal
             std::string("rejected DefineFunction body: ") + error.what());
         return Avm1ActionGroupResult::Fail;
     }
-    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1"))
+    if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1"))
         Logger::global().scoped("avm1.function").debug(
             "defined " + definition->name.toStdString() + " parameters=" +
             std::to_string(definition->parameters.size()) + " actions=" +

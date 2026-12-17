@@ -80,7 +80,7 @@ uint64_t Session::avm1ElapsedMilliseconds() const {
 /** Read AVM1 `GetTime` as elapsed milliseconds since Player startup. */
 uint64_t Session::avm1ReadClockMilliseconds() {
     const auto value = uint32_t(avm1ElapsedMilliseconds());
-    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_GETTIME"))
+    if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_GETTIME"))
         Logger::global().scoped("avm1.time").debug(
             "GetTime value=" + std::to_string(value) +
             " target=" + avm1TargetPath.toStdString());
@@ -214,7 +214,7 @@ void Session::openPreparedMovie(
                  " init actions=" + std::to_string(next->initActions.size()) +
                  " AVM2 blocks=" + std::to_string(next->abc.size()) +
                  " buttons=" + std::to_string(next->buttonAssets.size()));
-    if (qEnvironmentVariableIsSet("NSR_TRACE_BUTTON_SCAN")) {
+    if (NSR_TRACE_ENABLED("NSR_TRACE_BUTTON_SCAN")) {
         QStringList buttonIds;
         for (const auto id : next->buttonAssets)
             buttonIds << QString::number(id);
@@ -734,7 +734,7 @@ void Session::openPreparedMovie(
     avm1LoadedLevels.clear();
     timelineParentCaches.clear();
     movie = std::move(next);
-    if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE")) {
+    if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE")) {
         QStringList scenes;
         for (const auto &scene : movie->scenes)
             scenes << scene.name + QStringLiteral("@") + QString::number(scene.offset);
@@ -851,7 +851,7 @@ void Session::openPreparedMovie(
                     // Env-gated bind trace: one record per authored placement with the
                     // decision NSR takes (keep / skip-no-id / skip-clip-depth / skip-duplicate),
                     // so a placement-set divergence reads off the log instead of off a guess.
-                    if (qEnvironmentVariableIsSet("NSR_TRACE_BINDINGS")) {
+                    if (NSR_TRACE_ENABLED("NSR_TRACE_BINDINGS")) {
                         const auto key = timelineInstanceKey(parentKey, placementIt.key(), placement);
                         const char *decision = "keep";
                         if (!placement.id)
@@ -1081,7 +1081,7 @@ QImage Session::renderFrame(QSize size, int asset, bool transparentBackground,
                             unsigned levelDepth) const {
     if (!movie)
         return {};
-    const bool profileFrames = qEnvironmentVariableIsSet("NSR_PROFILE_FRAMES");
+    const bool profileFrames = NSR_TIMING_ENABLED("NSR_PROFILE_FRAMES");
     const auto renderStart = profileFrames ? std::chrono::steady_clock::now()
                                            : std::chrono::steady_clock::time_point{};
     auto renderRoot = avm1Root;
@@ -1132,7 +1132,7 @@ QImage Session::renderFrame(QSize size, int asset, bool transparentBackground,
                     const auto alpha = parentAlpha * std::clamp(childAlpha, 0., 1.);
                     const auto visible = parentVisible &&
                                          (!child->contains("visible") || avmTruthy(child->get("visible")));
-                    if (qEnvironmentVariableIsSet("NSR_TRACE_COLLECT") &&
+                    if (NSR_TRACE_ENABLED("NSR_TRACE_COLLECT") &&
                         (avmTruthy(child->get("__runtimeCreatedDisplayObject")) ||
                          avmTruthy(child->get("__timelineDynamicClone")))) {
                         Logger::global().scoped("session.collect").debug(
@@ -1172,7 +1172,7 @@ QImage Session::renderFrame(QSize size, int asset, bool transparentBackground,
                                         .arg(id)
                                         .arg(qint64(avmNumber(child->get(
                                             QStringLiteral("__timelineDepth")))));
-                            if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_RABBIT") &&
+                            if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_RABBIT") &&
                                 avmTruthy(child->get("__timelineDynamicClone"))) {
                                 QStringList descendants;
                                 for (size_t childIndex = 0;
@@ -1211,7 +1211,7 @@ QImage Session::renderFrame(QSize size, int asset, bool transparentBackground,
                                     " visible=" + std::to_string(visible) +
                                     " children=" + descendants.join(',').toStdString());
                             }
-                            if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE")) {
+                            if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE")) {
                                 const auto objectName = avmString(child->get("name"));
                                 const auto parentName = avmString(parent->get("name"));
                                 const auto typeName = child->type()
@@ -1231,7 +1231,7 @@ QImage Session::renderFrame(QSize size, int asset, bool transparentBackground,
             };
             collect(renderRoot, QTransform(), 1., true, 0);
     }
-    if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE")) {
+    if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE")) {
         QStringList ids;
         for (const auto &item : runtimeItems) {
             const auto kind = movie->sprites.contains(item.characterId) ? "sprite"
@@ -1939,7 +1939,7 @@ void Session::initializeAvm1EditTextVariable(const AvmObjectPtr &scope,
     binding.first->set(binding.second, *initial);
     if (rootBinding)
         avm1Globals.insert(binding.second, *initial);
-    if (qEnvironmentVariableIsSet("NSR_TRACE_TEXT"))
+    if (NSR_TRACE_ENABLED("NSR_TRACE_TEXT"))
         Logger::global().scoped("avm1.editText").debug(
             "initialized variable=" + variable->toStdString() + " initial=" +
             initial->toStdString());
@@ -2014,7 +2014,7 @@ void Session::updateAvm1DraggedObject() {
     syncDisplayMatrixCache(avm1DraggedObject, QStringLiteral("x"));
     syncDisplayMatrixCache(avm1DraggedObject, QStringLiteral("y"));
     refreshBoundTimeline(avm1Clock);
-    if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+    if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
         Logger::global().scoped("avm1.drag").debug(
             "moved target=" +
             avmString(avm1DraggedObject->get("__timelineTargetPath")).toStdString() +
@@ -2069,7 +2069,7 @@ void Session::queueFrameSounds(uint64_t frame, bool includeRootTimeline) {
                                 timelineSoundEvents.push_back(timelineSoundEvent(cue));
                                 if ((id == 30 || id == 90 || id == 204 || id == 234 ||
                                      id == 408 || id == 500) &&
-                                    qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_LEO"))
+                                    NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_LEO"))
                                     Logger::global().scoped("session.timeline").debug(
                                         "nested cue instance=" +
                                         avmString(child->get("__timelineInstanceKey"))
@@ -2118,7 +2118,7 @@ bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry,
     // n the player still visits it and rebuilds its display list. That is what holds rabbitkiller's
     // `avm1.clip._level2.frameEntries` at 4 while its clock keeps being re-armed by the host's
     // `SetTarget _levelN` + `GotoFrame 0` + `Play`, where NSR drove the same counter to 88-90.
-    if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+    if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE"))
         Logger::global().scoped("session.entry").debug(
             "entry guard: playerFrameEntry=" + std::to_string(int(playerFrameEntry)) +
             " forced=" + std::to_string(int(avm1ForcedFrameEntry)) +
@@ -2190,7 +2190,7 @@ bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry,
             deferred.countPlayerFrameEntry = false;
             const auto scriptOrders = movie->timeline.frameScriptTagOrders.value(frameIndex);
             deferred.frameTagOrder = scriptOrders.isEmpty() ? 0 : scriptOrders.front();
-            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+            if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_ENTRY_QUEUE"))
                 Logger::global().scoped("avm1.queue").debug(
                     "defer loaded root level=" + std::to_string(level.key()) +
                     " frame=" + std::to_string(frame + 1) +
@@ -2200,7 +2200,7 @@ bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry,
             return true;
         }
     }
-    if (!scripts.isEmpty() && qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+    if (!scripts.isEmpty() && NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE"))
         Logger::global().scoped("session.timeline").debug(
             "executing " + std::to_string(scripts.size()) + " AVM1 frame scripts at frame " +
             std::to_string(frame + 1));
@@ -2236,7 +2236,7 @@ bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry,
     // Debug-only: rabbitkiller's and our fixture level both run the frame script yet emit no action
     // records (`debug-tmp/duel-audit/navlevel/nsr-tzf-t1.normalized.log` has zero `_level3` records vs
     // 12 in `ruffle-tzf-t1.normalized.log`). Name the state that could suppress them at this call.
-    if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+    if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE"))
         Logger::global().scoped("session.timeline").debug(
             "level-script audit: scripts=" + std::to_string(int(scripts.size())) +
             " complete=" + std::to_string(int(complete)) +
@@ -2277,7 +2277,7 @@ bool Session::dispatchClipActions(const QVector<ClipActionSet> &sets, uint32_t m
     for (const auto &set : sets) {
         const bool matches = buttonConditionMatches(set, mask) &&
                              (set.keyCode < 0 || set.keyCode == keyCode);
-        if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+        if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
             Logger::global().scoped("avm1.clip").debug(
                 "clip action candidate mask=" + std::to_string(mask) + " flags=" +
                 std::to_string(set.eventFlags) + " key=" + std::to_string(set.keyCode) +
@@ -2322,7 +2322,7 @@ bool Session::dispatchAvm1TimelineClipActions(uint32_t mask, int keyCode) {
                 continue;
             visited.insert(key);
             if (placement.id == 150 &&
-                qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE")) {
+                NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE")) {
                 QStringList flags;
                 for (const auto &set : placement.clipActions)
                     flags << QString::number(set.eventFlags) + QLatin1Char(':') +

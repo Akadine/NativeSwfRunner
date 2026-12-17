@@ -240,7 +240,7 @@ static QVector<ClipActionSet> decodeButtonActionSets(const QByteArray &bytes, bo
             bestAvailableRecordCount = availableRecordCount;
         }
     }
-    if (qEnvironmentVariableIsSet("NSR_TRACE_BUTTON_SCAN") && !sets.isEmpty()) {
+    if (NSR_TRACE_ENABLED("NSR_TRACE_BUTTON_SCAN") && !sets.isEmpty()) {
         QStringList summary;
         for (const auto &set : sets)
             summary << (QString::number(set.conditionFlags) + QStringLiteral(":") +
@@ -503,7 +503,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             break;
         Reader t(r.take(length));
         t.version = r.version;
-        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_TAGS"))
+        if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_TAGS"))
             Logger::global().scoped("movie.tags").debug(
                 "level=" + std::to_string(recursion) + " code=" + std::to_string(code) +
                 " length=" + std::to_string(length));
@@ -944,7 +944,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             }
             if (spriteDecoded && sprite.frames.size() != count)
                 warning("Sprite frame count mismatch");
-            if (id == 106 && qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_RABBIT")) {
+            if (id == 106 && NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_RABBIT")) {
                 for (size_t frameIndex = 0;
                      frameIndex < sprite.frames.size() && frameIndex < 4; ++frameIndex) {
                     QStringList placements;
@@ -979,7 +979,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             try {
                 auto shape = parseShape(t, code == 2 ? 1 : code == 22 ? 2 : code == 32 ? 3 : 4);
                 assets.push_back({id, "Shape", QString::number(shape.layers.size()) + " layers"});
-                if (qEnvironmentVariableIsSet("NSR_TRACE_SHAPE")) {
+                if (NSR_TRACE_ENABLED("NSR_TRACE_SHAPE")) {
                     for (size_t layerIndex = 0; layerIndex < shape.layers.size(); ++layerIndex) {
                         const auto &layer = shape.layers[layerIndex];
                         const auto &path = layer.path;
@@ -1576,7 +1576,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                         }
                         if (!paths.isEmpty())
                             morphPaths.insert(id, std::move(paths));
-                        if (qEnvironmentVariableIsSet("NSR_TRACE_MORPH"))
+                        if (NSR_TRACE_ENABLED("NSR_TRACE_MORPH"))
                             Logger::global().scoped("movie.morph").debug(
                                 "decoded id=" + std::to_string(id) +
                                 " startRecords=" + std::to_string(startEdges.size()) +
@@ -1823,7 +1823,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     if (editFlags & hasText)
                         candidate = t.cstring();
                     editableTextInitialValues.insert(id, candidate);
-                    if (qEnvironmentVariableIsSet("NSR_TRACE_TEXT"))
+                    if (NSR_TRACE_ENABLED("NSR_TRACE_TEXT"))
                         Logger::global().scoped("movie.text").debug(
                             "EditText id=" + std::to_string(id) + " flags=0x" +
                             QString::number(editFlags, 16).rightJustified(4, '0').toStdString() +
@@ -1882,7 +1882,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 const auto buttonBody = t.take(t.remaining());
                 qsizetype actionStart = -1;
                 const auto states = decodeButtonRecords(buttonBody, code == 34, &actionStart);
-                if (qEnvironmentVariableIsSet("NSR_TRACE_BUTTON_SCAN")) {
+                if (NSR_TRACE_ENABLED("NSR_TRACE_BUTTON_SCAN")) {
                     QStringList stateSummary;
                     for (const auto &state : states)
                         stateSummary << (QString::number(state.stateFlags) + QStringLiteral(":") +

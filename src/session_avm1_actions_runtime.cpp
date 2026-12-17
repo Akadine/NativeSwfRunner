@@ -452,7 +452,7 @@ void Session::setAvm1ActionTarget(const AvmValue &target,
             avm1TargetPath = QStringLiteral("_root");
     }
     avm1CurrentActionIsRoot = avm1ExecutionTarget && avm1ExecutionTarget == avm1Root;
-    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TARGET_CONTEXT")) {
+    if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_TARGET_CONTEXT")) {
         const auto describe = [](const AvmObjectPtr &object) {
             if (!object)
                 return std::string("null");
@@ -1091,7 +1091,7 @@ bool Session::executeAvm1MemberRuntimeGroup(
             if (const auto object = std::get_if<AvmObjectPtr>(&target);
                 object && *object) {
                 const auto value = getMember(*object, name);
-                if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_LEVEL_PROPERTIES") &&
+                if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_LEVEL_PROPERTIES") &&
                     avm1CurrentActionIsRoot && currentOffset < 600)
                     Logger::global().scoped("avm1.level.member").debug(
                         "offset=" + std::to_string(currentOffset) + " object=" +
@@ -1100,7 +1100,7 @@ bool Session::executeAvm1MemberRuntimeGroup(
                         avmString(value).toStdString());
                 return value;
             }
-            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_LEVEL_PROPERTIES") &&
+            if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_LEVEL_PROPERTIES") &&
                 avm1CurrentActionIsRoot && currentOffset < 600)
                 Logger::global().scoped("avm1.level.member").debug(
                     "offset=" + std::to_string(currentOffset) +

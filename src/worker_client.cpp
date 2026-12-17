@@ -18,7 +18,7 @@ namespace nsr {
  *          which made a stalled render look identical to a stopped playhead.
  */
 static void traceProtocol(const QString &message) {
-    if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+    if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
         Logger::global().scoped("worker.protocol").debug(message.toStdString());
 }
 
@@ -187,7 +187,7 @@ void WorkerClient::drainStandardError() {
         const auto line = pendingStandardError.left(newline).trimmed();
         pendingStandardError.remove(0, newline + 1);
         if (!line.isEmpty()) {
-            if (qEnvironmentVariableIsSet("NSR_TRACE_WORKER_TIMING") &&
+            if (NSR_TRACE_ENABLED("NSR_TRACE_WORKER_TIMING") &&
                 line.startsWith("[INFO] [worker.timing]"))
                 Logger::global().scoped("worker.timing").info(line.toStdString());
             else
@@ -214,8 +214,8 @@ void WorkerClient::start(const QString &workerExecutable, const QString &swfPath
     exitedUnexpectedly = false;
     pending.clear();
     pendingStandardError.clear();
-    captureStandardError = qEnvironmentVariableIsSet("NSR_TRACE_INPUT") ||
-                           qEnvironmentVariableIsSet("NSR_TRACE_WORKER_TIMING");
+    captureStandardError = NSR_TRACE_ENABLED("NSR_TRACE_INPUT") ||
+                           NSR_TRACE_ENABLED("NSR_TRACE_WORKER_TIMING");
     pendingTick = 0;
     lastSimulationFrameSequence = 0;
     frameFormat = WorkerFrameFormat::Png;

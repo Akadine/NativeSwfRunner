@@ -60,7 +60,7 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
             }
             if (childEntry->kind == DeferredFrameScript::Kind::Clip)
                 childEntry->targetSession = &loadedSession;
-            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+            if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_ENTRY_QUEUE"))
                 Logger::global().scoped("avm1.queue").debug(
                     "drain-transfer kind=" + std::string(childEntry->kind == DeferredFrameScript::Kind::Clip ? "clip" : "level") +
                     " key=" + (childEntry->target
@@ -193,7 +193,7 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
             break;
         const auto entry = *nextEntry;
         avm1DeferredFrameScripts.erase(nextEntry);
-        if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE") && entry.kind == DeferredFrameScript::Kind::Clip)
+        if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_ENTRY_QUEUE") && entry.kind == DeferredFrameScript::Kind::Clip)
             Logger::global().scoped("avm1.queue").debug(
                 "drain order=" + std::to_string(entry.order) +
                 " sim=" + std::to_string(simulationFrameSequence) +
@@ -211,7 +211,7 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
             auto loaded = avm1LoadedLevels.find(entry.levelId);
             if (loaded == avm1LoadedLevels.end() || !loaded->session)
                 continue;
-            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+            if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_ENTRY_QUEUE"))
                 Logger::global().scoped("avm1.queue").debug(
                     "drain source=level level=" + std::to_string(entry.levelId) +
                     " afterChild=" + std::to_string(entry.afterChildPass) +
@@ -253,7 +253,7 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
         const auto sprite = entry.targetSession->movie->sprites.constFind(owner);
         if (sprite == entry.targetSession->movie->sprites.cend())
             continue;
-        if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TIMELINE_SCRIPTS"))
+        if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_TIMELINE_SCRIPTS"))
             Logger::global().scoped("avm1.timeline").debug(
                 "deferred entry drain: key=" +
                 avmString(entry.target->get("__timelineInstanceKey")).toStdString() +
@@ -359,10 +359,10 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
     auto &registers = sharedRegisters ? *sharedRegisters : ownedRegisters;
     std::vector<AvmValue> ownedConstantPool = std::move(inheritedConstantPool);
     auto &constantPool = sharedConstantPool ? *sharedConstantPool : ownedConstantPool;
-    const bool traceAvm1 = qEnvironmentVariableIsSet("NSR_TRACE_AVM1");
-    const bool traceOpcodes = qEnvironmentVariableIsSet("NSR_TRACE_AVM1_OPCODES") || avm1TraceOpcodesRuntime;
+    const bool traceAvm1 = NSR_TRACE_ENABLED("NSR_TRACE_AVM1");
+    const bool traceOpcodes = NSR_TRACE_ENABLED("NSR_TRACE_AVM1_OPCODES") || avm1TraceOpcodesRuntime;
     const bool profileOpcodeCosts =
-        qEnvironmentVariableIsSet("NSR_PROFILE_AVM1_OPCODE_COSTS");
+        NSR_TIMING_ENABLED("NSR_PROFILE_AVM1_OPCODE_COSTS");
     const auto pop = [this, &stack, &currentOpcode, &currentOffset]() {
         return avm1_action_helpers::popAvm1StackValue(
             stack, currentOpcode, currentOffset, movie.get());
@@ -439,7 +439,7 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
                 std::to_string(avm1FunctionReturns.size()) + " target=" +
                 avm1TargetPath.toStdString() + " root=" +
                 std::to_string(avm1CurrentActionIsRoot));
-        if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_LEVEL_PROPERTIES") &&
+        if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_LEVEL_PROPERTIES") &&
             avm1CurrentActionIsRoot && currentOffset < 600 && opcode == 0x96) {
             QStringList pushed;
             for (const auto &operand : instruction.operands)

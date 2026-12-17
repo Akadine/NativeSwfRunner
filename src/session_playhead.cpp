@@ -116,7 +116,7 @@ void Session::advance(double seconds) {
     // Keep runner/startup/unsupported pauses frozen and preserve their queued
     // input, while allowing stopped game screens to receive button events.
     if (paused && pauseReason != PauseReason::Game) {
-        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+        if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE"))
             Logger::global().scoped("session.playhead").debug(
                 "advance frozen paused=1 reason=" +
                 std::string(pauseReason == PauseReason::Unsupported ? "unsupported" :
@@ -125,7 +125,7 @@ void Session::advance(double seconds) {
                 " clock=" + std::to_string(avm1Clock));
         return;
     }
-    const bool profileFrames = qEnvironmentVariableIsSet("NSR_PROFILE_FRAMES");
+    const bool profileFrames = NSR_TIMING_ENABLED("NSR_PROFILE_FRAMES");
     if (profileFrames && !metrics.enabled)
         setExecutionMetricsEnabled(true);
     const auto actionDispatchStart = metrics.avm1ActionDispatches;
@@ -135,7 +135,7 @@ void Session::advance(double seconds) {
     const auto subtreeTimelineRefreshNanosecondsStart = metrics.subtreeTimelineRefreshNanoseconds;
     const auto rootNavigationRefreshNanosecondsStart = metrics.rootNavigationRefreshNanoseconds;
     const auto rootNavigationRefreshCallsStart = metrics.rootNavigationRefreshCalls;
-    const auto profileOpcodeCosts = qEnvironmentVariableIsSet("NSR_PROFILE_AVM1_OPCODE_COSTS");
+    const auto profileOpcodeCosts = NSR_TIMING_ENABLED("NSR_PROFILE_AVM1_OPCODE_COSTS");
     const auto opcodeNanosecondsStart = profileOpcodeCosts
                                             ? metrics.avm1OpcodeNanoseconds
                                             : std::array<uint64_t, 256>{};
@@ -151,13 +151,13 @@ void Session::advance(double seconds) {
     // a movie is paused or waiting for unsupported APIs.
     auto frameInput = takeInput();
     if (!frameInput.empty()) {
-        if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+        if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
             Logger::global()
                 .scoped("session.input")
                 .debug("dispatching " + std::to_string(frameInput.size()) + " input events");
         for (const auto &event : frameInput) {
             if (event.type == "mouse" && event.pressed == pointerPressed) {
-                if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+                if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
                     Logger::global().scoped("session.input").debug(
                         std::string("ignored duplicate mouse") +
                         (event.pressed ? "Down" : "Up") + " without a pointer transition");
@@ -338,7 +338,7 @@ void Session::advance(double seconds) {
                     movie->setButtonVisualState(buttonTarget, event.type == "mousemove"
                                                           ? 2
                                                           : (event.pressed ? 4 : 2));
-                if (event.type == "mouse" && qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+                if (event.type == "mouse" && NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
                     Logger::global().scoped("session.input").debug(
                         "pointer " + name.toStdString() + " at=" +
                         std::to_string(event.x) + "," + std::to_string(event.y) +
@@ -411,7 +411,7 @@ void Session::advance(double seconds) {
                                      : pointerEvent ? 0
                                                     : runtime->dispatchGlobalEvent(secondary, args);
                 }
-            if (delivered && qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+            if (delivered && NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
                 Logger::global()
                     .scoped("session.input")
                     .debug("delivered " + std::to_string(delivered) + " " + name.toStdString() +
@@ -442,7 +442,7 @@ void Session::advance(double seconds) {
                                                              ? pressedButtonParentPath
                                                              : buttonParentPath);
                     const bool traceRocketButton =
-                        qEnvironmentVariableIsSet("NSR_TRACE_AUDIO") &&
+                        NSR_TRACE_ENABLED("NSR_TRACE_AUDIO") &&
                         actionTarget >= 417 && actionTarget <= 420;
                     if (actionTarget) {
                         if (event.pressed && actionTarget == pointerButtonTarget)
@@ -456,7 +456,7 @@ void Session::advance(double seconds) {
                             for (const auto &set : it.value()) {
                                 const bool conditionMatch =
                                     buttonConditionMatches(set, buttonMask);
-                                if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT") ||
+                                if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT") ||
                                     traceRocketButton)
                                     Logger::global().scoped("avm1.button").debug(
                                         "button action candidate asset=" +
@@ -491,14 +491,14 @@ void Session::advance(double seconds) {
                                                            : 0.) + " completed=" +
                                         std::to_string(actionCompleted ? 1 : 0));
                                 if (actionCompleted) {
-                                    if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT") ||
+                                    if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT") ||
                                         traceRocketButton)
                                         Logger::global().scoped("avm1.button").debug(
                                             "button action completed for asset " +
                                             std::to_string(it.key()));
                                     continue;
                                 }
-                                if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT") ||
+                                if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT") ||
                                     traceRocketButton)
                                     Logger::global().scoped("avm1.button").debug(
                                         "button action execution stopped for asset " +
@@ -553,7 +553,7 @@ void Session::advance(double seconds) {
                             if (event.pressed) {
                                 pressedClipActionTargets = mouseClipActionTargets;
                                 pressedClipActionKey = hoveredClipActionKey;
-                                if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT") &&
+                                if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT") &&
                                     !mouseClipActionTargets.isEmpty())
                                     Logger::global().scoped("session.input").debug(
                                         "clip-action hit target sets=" +
@@ -569,7 +569,7 @@ void Session::advance(double seconds) {
                                         : pressedClipActionTargets;
                                 const auto releaseMask =
                                     0x0020u | (releasedInside ? 0x0800u : 0x1000u);
-                                if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT") &&
+                                if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT") &&
                                     !releaseTargets.isEmpty())
                                     Logger::global().scoped("session.input").debug(
                                         QString("clip-action release %1 sets=%2")
@@ -600,7 +600,7 @@ void Session::advance(double seconds) {
                     loaded->session->focused = focused;
                     loaded->session->resolution = resolution;
                     loaded->session->enqueueInput(event);
-                    if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+                    if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
                         Logger::global().scoped("avm1.level").debug(
                             "forwarded " + event.type.toStdString() + " input to _level" +
                             std::to_string(levelId));
@@ -755,7 +755,7 @@ void Session::advance(double seconds) {
         // it once. An authored Play (0x06) or GotoAndPlay (0x81) clears the flag again (`resumeFromAutho
         // redStop` plus `avm1Root->set("playing", true)` in `case 0x06`), so a restarted host runs here;
         // loaded-level execution is handled before these host frame actions on each player pass.
-        if (qEnvironmentVariableIsSet("NSR_TRACE_LEVEL_CREDIT") && avm1ParentSession)
+        if (NSR_TRACE_ENABLED("NSR_TRACE_LEVEL_CREDIT") && avm1ParentSession)
             Logger::global().scoped("avm1.level").debug(
                 "child pass pending=" + std::to_string(avm1FirstLevelFramePending ? 1 : 0) +
                 " tick=" + std::to_string(tick) +
@@ -920,7 +920,7 @@ void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
                 while (queueOwner->avm1ParentSession)
                     queueOwner = queueOwner->avm1ParentSession;
             }
-            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+            if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_ENTRY_QUEUE"))
                 Logger::global().scoped("avm1.queue").debug(
                     "handoff kind=" + std::string(entry->kind == DeferredFrameScript::Kind::Clip ? "clip" : "level") +
                     " sim=" + std::to_string(simulationFrameSequence) +
@@ -1028,7 +1028,7 @@ void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
         // the load-site `lastHostSequence` seeding already model. The old skip-on-nav hack was a pin-fit:
         // with the playhead-advance charge gate below it double-penalizes the same visit.
 
-        if (qEnvironmentVariableIsSet("NSR_TRACE_LEVEL_CREDIT"))
+        if (NSR_TRACE_ENABLED("NSR_TRACE_LEVEL_CREDIT"))
             Logger::global().scoped("avm1.level").debug(
                 "credit visit sim=" + std::to_string(simulationFrameSequence) +
                 " entries=" + std::to_string(it->session->avm1FrameEntries) +
@@ -1064,7 +1064,7 @@ void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
             deferLevelEntries(*it->session);
             if (playingAtPass)
                 it->session->avm1FrameEntries = entriesBefore + credit;
-            if (qEnvironmentVariableIsSet("NSR_TRACE_LEVEL_CREDIT"))
+            if (NSR_TRACE_ENABLED("NSR_TRACE_LEVEL_CREDIT"))
                 Logger::global().scoped("avm1.level").debug(
                     "credit result sim=" + std::to_string(simulationFrameSequence) +
                     " entries=" + std::to_string(it->session->avm1FrameEntries) +
@@ -1158,7 +1158,7 @@ void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
         // the visit where the count moves without touching behavior: `c/p` is the level root's children over its
         // children carrying `__timelinePlaced` (src/session_timeline.cpp:939 sets that flag, the cached-refresh
         // sweep at src/session_timeline.cpp:551 and the absent-placement sweep at :1328 clear it).
-        if (qEnvironmentVariableIsSet("NSR_TRACE_LEVEL_PLACEMENT")) {
+        if (NSR_TRACE_ENABLED("NSR_TRACE_LEVEL_PLACEMENT")) {
             const auto placementDigest = [](const AvmObjectPtr &root) {
                 if (!root)
                     return std::string("-");

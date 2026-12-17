@@ -111,7 +111,7 @@ int runWorker(int argc, char **argv, bool compileNative) {
             session.resolution = QSize(session.movie->swf.width, session.movie->swf.height);
         const auto artifact = GameArtifactManager().inspect(sourcePath);
         QTextStream in(stdin), out(stdout);
-        const bool traceTiming = qEnvironmentVariableIsSet("NSR_TRACE_WORKER_TIMING");
+        const bool traceTiming = NSR_TRACE_ENABLED("NSR_TRACE_WORKER_TIMING");
         QElapsedTimer timingWindow;
         timingWindow.start();
         quint64 timingFrames = 0;

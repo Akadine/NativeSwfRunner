@@ -181,7 +181,7 @@ void Session::queueAvm1DynamicCloneInitialFrameScript(
             deferred.deferToHostPlayerQueue = levelPassAlreadyDeferred;
             deferred.hasPlacementBirth = false;
             deferred.placementOwner = nullptr;
-            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+            if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_ENTRY_QUEUE"))
                 Logger::global().scoped("avm1.queue").debug(
                     "push order=" + std::to_string(deferred.order) +
                     " source=clone key=" +
@@ -224,7 +224,7 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1CloneSpriteFallba
         source, parent, character, instanceName, cloneDepth);
     insertAvm1DynamicCloneAtDepth(parent, clone, instanceName, cloneDepth);
     instantiateAvm1DynamicCloneSubtree(clone, character);
-    if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+    if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE"))
         Logger::global().scoped("avm1.clone").debug(
             "cloned character=" + std::to_string(character) + " name=" +
             instanceName.toStdString() + " depth=" + std::to_string(cloneDepth) +

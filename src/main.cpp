@@ -111,7 +111,7 @@ class Window : public QMainWindow {
         canvasWantsFocus = true;
         canvas->setFocus(Qt::ActiveWindowFocusReason);
         session.setFocus(true);
-        if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+        if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
             Logger::global().scoped("input.focus")
                 .debug("canvas focus restored on window activation");
     }
@@ -471,9 +471,9 @@ class Window : public QMainWindow {
             else if (record.level != LogLevel::Debug)
                 statusBar()->showMessage(line, 5000);
         });
-        if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+        if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
             logger.setFile("debug-tmp/input-trace.log");
-        if (qEnvironmentVariableIsSet("NSR_TRACE_AUDIO"))
+        if (NSR_TRACE_ENABLED("NSR_TRACE_AUDIO"))
             logger.setFile("debug-tmp/audio-playback.log");
         canvas->setInputHandler([this](const QString &type, int x, int y, bool pressed) {
             if (runnerState != RunnerState::Running)
@@ -499,7 +499,7 @@ class Window : public QMainWindow {
                 }
                 worker.requestRender();
             }
-            if (type != "mousemove" && qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+            if (type != "mousemove" && NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
                 Logger::global().scoped("input").debug(type.toStdString() + " " +
                                                        (pressed ? "down" : "up"));
         });
@@ -519,7 +519,7 @@ class Window : public QMainWindow {
                 canvasWantsFocus = canvasFocused;
                 session.setFocus(canvasFocused);
                 worker.send({{"command", "focus"}, {"focused", canvasFocused}});
-                if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+                if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
                     Logger::global().scoped("input.focus")
                         .debug(canvasFocused ? "canvas focused" : "canvas focus lost");
             });
@@ -647,7 +647,7 @@ class Window : public QMainWindow {
                     continue;
                 pool.push_back(channel);
             }
-            if (qEnvironmentVariableIsSet("NSR_TRACE_AUDIO")) {
+            if (NSR_TRACE_ENABLED("NSR_TRACE_AUDIO")) {
                 const auto assetId = it.key();
                 for (auto *channel : pool)
                     connect(channel, &QMediaPlayer::mediaStatusChanged, this,
@@ -679,7 +679,7 @@ class Window : public QMainWindow {
         const auto assetId = event["asset"].toInt();
         const auto isStream = event["stream"].toBool();
         const auto action = event["action"].toString();
-        const auto traceAudio = qEnvironmentVariableIsSet("NSR_TRACE_AUDIO");
+        const auto traceAudio = NSR_TRACE_ENABLED("NSR_TRACE_AUDIO");
         if (action == "stopAll") {
             if (runtimeMixer)
                 runtimeMixer->stopAll();
@@ -992,7 +992,7 @@ class Window : public QMainWindow {
         previewBuffers.push_back(buffer);
         if (assetId >= 0) {
             runtimeChannels[assetId].push_back(channel);
-            if (qEnvironmentVariableIsSet("NSR_TRACE_AUDIO")) {
+            if (NSR_TRACE_ENABLED("NSR_TRACE_AUDIO")) {
                 connect(channel, &QMediaPlayer::playbackStateChanged, this,
                         [assetId](QMediaPlayer::PlaybackState state) {
                             Logger::global().scoped("audio").debug(
@@ -1128,7 +1128,7 @@ class Window : public QMainWindow {
                     workerFrame = frame;
                     workerFrameReady = true;
                     session.tick = tick;
-                    if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+                    if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
                         Logger::global()
                             .scoped("worker.frames")
                             .debug(QStringLiteral("present tick=%1 size=%2x%3")
@@ -1366,16 +1366,16 @@ int main(int argc, char **argv) {
         bool parsable = false;
         try {
             auto inspectLogger = Logger::global();
-            inspectLogger.setMinimum(qEnvironmentVariableIsSet("NSR_TRACE_INPUT") ||
-                                             qEnvironmentVariableIsSet("NSR_TRACE_PROVIDER") ||
-                                             qEnvironmentVariableIsSet("NSR_TRACE_METHOD") ||
-                                             qEnvironmentVariableIsSet("NSR_TRACE_METHOD_CLASS") ||
-                                             qEnvironmentVariableIsSet("NSR_TRACE_METHOD_ABC") ||
-                                             qEnvironmentVariableIsSet("NSR_TRACE_CALLS") ||
-                                             qEnvironmentVariableIsSet("NSR_TRACE_TRAITS") ||
-                                             qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE") ||
-                                             qEnvironmentVariableIsSet("NSR_TRACE_MORPH") ||
-                                             qEnvironmentVariableIsSet("NSR_TRACE_SHAPE")
+            inspectLogger.setMinimum(NSR_TRACE_ENABLED("NSR_TRACE_INPUT") ||
+                                             NSR_TRACE_ENABLED("NSR_TRACE_PROVIDER") ||
+                                             NSR_TRACE_ENABLED("NSR_TRACE_METHOD") ||
+                                             NSR_TRACE_ENABLED("NSR_TRACE_METHOD_CLASS") ||
+                                             NSR_TRACE_ENABLED("NSR_TRACE_METHOD_ABC") ||
+                                             NSR_TRACE_ENABLED("NSR_TRACE_CALLS") ||
+                                             NSR_TRACE_ENABLED("NSR_TRACE_TRAITS") ||
+                                             NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE") ||
+                                             NSR_TRACE_ENABLED("NSR_TRACE_MORPH") ||
+                                             NSR_TRACE_ENABLED("NSR_TRACE_SHAPE")
                                          ? LogLevel::Debug
                                          : LogLevel::Info);
             inspectLogger.setSink([](const LogRecord &record) {
@@ -1386,7 +1386,7 @@ int main(int argc, char **argv) {
             Session s;
             s.open(QString::fromLocal8Bit(argv[2]), compileNative);
             parsable = true;
-            if (qEnvironmentVariableIsSet("NSR_TRACE_LINKAGE")) {
+            if (NSR_TRACE_ENABLED("NSR_TRACE_LINKAGE")) {
                 const QSet<QString> targets{
                     "_-fX", "_-Et", "_-8d", "_-Ef", "_-c-", "_-8y", "_-Hf",
                     "_-6F", "_-Ol", "SpriteLayer2", "SpriteLayer3", "SpriteLayer4"};
@@ -1454,7 +1454,7 @@ int main(int argc, char **argv) {
                                           " keyCode=" + std::to_string(set.keyCode) +
                                           " flags=0x" +
                                           QString::number(set.eventFlags, 16).toStdString());
-                    if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT")) {
+                    if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT")) {
                         QStringList records;
                         for (const auto &record : set.records) {
                             auto description = QStringLiteral("%1@%2[%3]")
@@ -1488,7 +1488,7 @@ int main(int argc, char **argv) {
                                         " keyCode=" + std::to_string(set.keyCode) +
                                         " eventMask=" + std::to_string(set.eventFlags) +
                                         " actions=" + std::to_string(set.records.size()));
-            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_SCHEMA")) {
+            if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_SCHEMA")) {
                 std::array<size_t, 256> uses{};
                 std::array<bool, 256> outsideSchema{};
                 const auto collect = [&uses, &outsideSchema](
@@ -1704,15 +1704,15 @@ int main(int argc, char **argv) {
     if ((argc >= 3 && QString(argv[1]) == "--benchmark") ||
         (argc >= 4 && QString(argv[1]) == "--debug-frames")) {
         try {
-            if (qEnvironmentVariableIsSet("NSR_TRACE_METHOD") ||
-                qEnvironmentVariableIsSet("NSR_TRACE_CALLS") ||
-                qEnvironmentVariableIsSet("NSR_TRACE_TRAITS") ||
-                qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE") ||
-                qEnvironmentVariableIsSet("NSR_TRACE_AVM1_DISPLAY") ||
-                qEnvironmentVariableIsSet("NSR_TRACE_BUTTON_SCAN") ||
-                qEnvironmentVariableIsSet("NSR_TRACE_TEXT") ||
-                qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_RABBIT") ||
-                qEnvironmentVariableIsSet("NSR_PROFILE_FRAMES")) {
+            if (NSR_TRACE_ENABLED("NSR_TRACE_METHOD") ||
+                NSR_TRACE_ENABLED("NSR_TRACE_CALLS") ||
+                NSR_TRACE_ENABLED("NSR_TRACE_TRAITS") ||
+                NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE") ||
+                NSR_TRACE_ENABLED("NSR_TRACE_AVM1_DISPLAY") ||
+                NSR_TRACE_ENABLED("NSR_TRACE_BUTTON_SCAN") ||
+                NSR_TRACE_ENABLED("NSR_TRACE_TEXT") ||
+                NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_RABBIT") ||
+                NSR_TIMING_ENABLED("NSR_PROFILE_FRAMES")) {
                 auto traceLogger = Logger::global();
                 traceLogger.setMinimum(LogLevel::Debug);
                 traceLogger.setSink([](const LogRecord &record) {
@@ -1749,15 +1749,15 @@ int main(int argc, char **argv) {
             Session s;
             s.open(source, compileNative);
             if (mode == "--debug-frames" &&
-                qEnvironmentVariableIsSet("NSR_DEBUG_LABEL")) {
-                const auto label = qEnvironmentVariable("NSR_DEBUG_LABEL");
+                NSR_TRACE_ENABLED("NSR_DEBUG_LABEL")) {
+                const auto label = NSR_TRACE_VALUE("NSR_DEBUG_LABEL");
                 if (!s.gotoLabel(label, true))
                     fail(QStringLiteral("--debug-frames could not navigate to label %1")
                              .arg(label));
             }
             s.setExecutionMetricsEnabled(mode == "--benchmark");
             const auto logDebugTimelineState = [&s] {
-                if (!qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+                if (!NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE"))
                     return;
                 const auto scalars = s.debugScalarState();
                 Logger::global().scoped("session.timeline").debug(

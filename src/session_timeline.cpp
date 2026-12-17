@@ -327,7 +327,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             const auto parent = std::get_if<AvmObjectPtr>(&parentValue);
             current = parent ? *parent : AvmObjectPtr{};
         }
-        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_SUBTREE"))
+        if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_SUBTREE"))
             Logger::global().scoped("session.timeline").debug(
                 "subtree walk target=" +
                 avmString(onlySubtree->get("__timelineInstanceKey")).toStdString() +
@@ -384,7 +384,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
     // env, and the probe's `trace = display on` verb sets the runtime flag).
     unsigned displayRecords = 0;
     const auto displayTraced = avm1TraceDisplayRuntime ||
-                               qEnvironmentVariableIsSet("NSR_TRACE_AVM1_DISPLAY");
+                               NSR_TRACE_ENABLED("NSR_TRACE_AVM1_DISPLAY");
     // The reference numbers an unnamed instance when it is ADDED, and a clip's frame
     // children are added DURING that clip's instantiation, so the add order is depth-first:
     // leo56's container places sprite 64 at depth 73 and sprite 64's own timeline places
@@ -502,7 +502,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         if (!parent || depth > 32)
             return;
         if (onlySubtree && !withinSubtree && !ancestors.contains(parent.get())) {
-            if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_SUBTREE"))
+            if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_SUBTREE"))
                 Logger::global().scoped("session.timeline").debug(
                     "subtree refresh skipped outside ancestor chain at " +
                     (parent == rootObject ? QStringLiteral("root")
@@ -923,7 +923,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                             current = double((uint64_t(current - 1.) +
                                              frameDelta) % total + 1);
                         }
-                        if (qEnvironmentVariableIsSet("NSR_TRACE_ENTRY_CREDIT"))
+                        if (NSR_TRACE_ENABLED("NSR_TRACE_ENTRY_CREDIT"))
                             Logger::global().scoped("avm1.entry").debug(
                                 "level-increment path=" +
                                     avmString(child->get(QStringLiteral("__timelineTargetPath"))).toStdString() +
@@ -959,7 +959,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         child->set("__timelineLastFrameSequence",
                                    double(simulationFrameSequence));
                     childTick = uint64_t(current - 1.);
-                    if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_RABBIT"))
+                    if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_RABBIT"))
                         Logger::global().scoped("session.clone.playhead").debug(
                             "name=" + avmString(child->get("name")).toStdString() +
                             " previous=" + std::to_string(previous) +
@@ -1136,7 +1136,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         child->remove(QStringLiteral(
                             "__avm1ClipExecutionSequencePreassigned"));
                     }
-                    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+                    if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_ENTRY_QUEUE"))
                         Logger::global().scoped("avm1.entry").debug(
                             "bind key=" + instanceKey.toStdString() +
                             " id=" + std::to_string(id) +
@@ -1171,7 +1171,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                             deferred.placementBirth = placement.birth;
                             deferred.placementOwner = parent;
                             deferred.hasPlacementBirth = true;
-                            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+                            if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_ENTRY_QUEUE"))
                                 Logger::global().scoped("avm1.queue").debug(
                                     "push order=" + std::to_string(deferred.order) +
                                     " source=placement key=" + instanceKey.toStdString() +
@@ -1290,12 +1290,12 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         }
                         if (variable) {
                             renderOverride.text = avm1EditTextString(*variable);
-                            if (qEnvironmentVariableIsSet("NSR_TRACE_TEXT"))
+                            if (NSR_TRACE_ENABLED("NSR_TRACE_TEXT"))
                                 Logger::global().scoped("avm1.editText").debug(
                                     "instance=" + instanceKey.toStdString() +
                                     " variable=" + variableName.toStdString() +
                                     " value=" + renderOverride.text->toStdString());
-                        } else if (qEnvironmentVariableIsSet("NSR_TRACE_TEXT")) {
+                        } else if (NSR_TRACE_ENABLED("NSR_TRACE_TEXT")) {
                             Logger::global().scoped("avm1.editText").debug(
                                 "instance=" + instanceKey.toStdString() +
                                 " unresolved variable=" + variableName.toStdString());
@@ -1369,7 +1369,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     renderOverride.frame = childTick;
                     if (!onlySubtree || withinSubtree || child == onlySubtree) {
                         timelineFrameOverrides.insert(instanceKey, renderOverride);
-                        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE")) {
+                        if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE")) {
                             Logger::global().scoped("session.timeline").debug(
                                 "override insert key=" + instanceKey.toStdString() +
                                 " world=" + std::to_string(world.dx()) + "," +
@@ -1470,7 +1470,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     // can charge `avm1.clip._levelN.frameEntries`, which src/session_debug.cpp:359
                     // reads off the placed clip's own `__avm1ClipFrameEntries` property. Print the
                     // gate inputs this visit saw so the counter's owner is named, not inferred.
-                    if (qEnvironmentVariableIsSet("NSR_TRACE_ENTRY_CREDIT"))
+                    if (NSR_TRACE_ENABLED("NSR_TRACE_ENTRY_CREDIT"))
                         Logger::global().scoped("avm1.entry").debug(
                             "host-increment path=" +
                                 avmString(child->get(QStringLiteral("__timelineTargetPath"))).toStdString() +
@@ -1523,20 +1523,20 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 if (!instanceKey.isEmpty() &&
                     (!onlySubtree || withinSubtree || child == onlySubtree))
                     timelineFrameOverrides[instanceKey].frame = childTick;
-                if (((qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_RABBIT") &&
+                if (((NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_RABBIT") &&
                       (id == 183 || id == 117)) ||
-                     (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE") &&
+                     (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE") &&
                      (id == 1982 || id == 451 || id == 450 || id == 9 ||
-                      (id == 157 && qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_TIMER")) ||
-                      (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_PLAYER") &&
+                      (id == 157 && NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_TIMER")) ||
+                      (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_PLAYER") &&
                        avmString(child->get("__timelineInstanceKey")).contains(
                            QStringLiteral("player"), Qt::CaseInsensitive))))) ||
                     ((id == 217 || id == 224) &&
-                     qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_MRS")) ||
+                     NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_MRS")) ||
                     ((id == 90 || id == 234 || id == 408 || id == 359) &&
-                     qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_LEO")) ||
+                     NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_LEO")) ||
                     ((id == 293 || id == 355 || id == 352 || id == 323 || id == 321 || id == 295) &&
-                     qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_GEN")))
+                     NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_GEN")))
                     Logger::global().scoped("session.timeline").debug(
                         "instance=" + std::to_string(id) + " key=" +
                         instanceKey.toStdString() + " session=" + std::to_string(frame) +
@@ -1629,7 +1629,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     parent->set("__timelineEntryMarkerSequence",
                                 QString::number(avm1ActionSequenceId));
                     const auto frameScripts = parentTimeline->frameScripts.value(scriptFrame);
-                    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TIMELINE_SCRIPTS"))
+                    if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_TIMELINE_SCRIPTS"))
                         Logger::global().scoped("avm1.timeline").debug(
                             "sprite=" + std::to_string(parentOwner) + " key=" +
                             avmString(parent->get("__timelineInstanceKey")).toStdString() +
@@ -1709,7 +1709,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                 deferred.placementOwner = *owner;
                             deferred.hasPlacementBirth = true;
                         }
-                        if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+                        if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_ENTRY_QUEUE"))
                             Logger::global().scoped("avm1.queue").debug(
                                 "push order=" + std::to_string(deferred.order) +
                                 " source=runParentFrameScript key=" +
@@ -1747,7 +1747,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         avm1TimelineScriptSource = previousTimelineSource;
                         avm1DeferFrameScriptDrain = previousDefer;
                         if (!previousDefer && !avm1DrainingDeferredFrameScripts) {
-                            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+                            if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_ENTRY_QUEUE"))
                                 Logger::global().scoped("avm1.queue").debug(
                                     "drain-call caller=nestedTimelineRefresh sim=" +
                                     std::to_string(simulationFrameSequence) +
@@ -1909,7 +1909,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
     if (avmTruthy(rootObject->get("__timelineExplicitFrame"))) {
         const auto total = std::max<size_t>(1, movie->timeline.frames.size());
         auto current = std::clamp(avmNumber(rootObject->get("currentFrame")), 1., double(total));
-        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE") && frame != lastTick)
+        if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE") && frame != lastTick)
             Logger::global().scoped("session.timeline").debug(
                 "root refresh sessionFrame=" + std::to_string(frame) +
                 " current=" + std::to_string(current) +
@@ -1960,7 +1960,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
     }
     if (subtreeRootFrame)
         rootObject->set("currentFrame", *subtreeRootFrame);
-    if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+    if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE"))
         Logger::global().scoped("session.timeline").debug(
             "root clock frame=" + std::to_string(frame) + " decodedTotal=" +
             std::to_string(movie->timeline.frames.size()) + " headerTotal=" +
@@ -2022,7 +2022,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 deferred.afterPlayerPass = deferred.afterPlayerPass ||
                                            avm1DrainingDeferredFrameScripts ||
                                            avm1DeferLoadedLevelFrameScriptsToHostPass;
-                if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+                if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_ENTRY_QUEUE"))
                     Logger::global().scoped("avm1.queue").debug(
                         "push order=" + std::to_string(deferred.order) +
                         " source=regular key=" +
@@ -2206,7 +2206,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         for (auto it = avm1LoadedLevels.cbegin(); it != avm1LoadedLevels.cend(); ++it)
             if (it->levelObject)
                 stampChildSurface(it->levelObject);
-        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+        if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE"))
             Logger::global().scoped("session.timeline").debug(
                 "root bounds twips=" + std::to_string(stage.minX) + "," +
                 std::to_string(stage.minY) + "," +
@@ -2227,7 +2227,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
     for (const auto &entry : propDrivenOverrides) {
         auto overrideIt = timelineFrameOverrides.find(entry.instanceKey);
         if (overrideIt == timelineFrameOverrides.end() || !overrideIt->matrix) {
-            if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+            if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE"))
                 Logger::global().scoped("session.timeline").debug(
                     "override refresh MISS key=" + entry.instanceKey.toStdString() +
                     " present=" +
@@ -2237,14 +2237,14 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         TimelineRenderOverride refreshed;
         timelineMatrix(entry.base, entry.alpha, entry.visible, entry.instance, refreshed);
         if (!refreshed.matrix) {
-            if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+            if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE"))
                 Logger::global().scoped("session.timeline").debug(
                     "override refresh no-matrix key=" + entry.instanceKey.toStdString() +
                     " props=" + std::to_string(avmNumber(entry.instance->get("x"))) + "," +
                     std::to_string(avmNumber(entry.instance->get("y"))));
             continue;
         }
-        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+        if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE"))
             Logger::global().scoped("session.timeline").debug(
                 "override refresh key=" + entry.instanceKey.toStdString() +
                 " oldStored=" + std::to_string(overrideIt->matrix->dx()) + "," +
@@ -2270,7 +2270,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             if (!clone || !std::get_if<AvmObjectPtr>(&parentValue))
                 cloneIt = avm1DynamicClones.erase(cloneIt);
             else {
-                if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+                if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE"))
                     Logger::global().scoped("session.clone.walk").debug(
                         "prefix=runtime:" +
                         std::to_string(uint16_t(std::clamp(

@@ -91,8 +91,8 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
             for (const auto &record : records)
                 if ((record.stateFlags & 1u) && record.characterId)
                     visibleRecords.push_back(record);
-        const auto traceInstance = qEnvironmentVariable("NSR_TRACE_TIMELINE_INSTANCE");
-        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE") &&
+        const auto traceInstance = NSR_TRACE_VALUE("NSR_TRACE_TIMELINE_INSTANCE");
+        if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE") &&
             !traceInstance.isEmpty() &&
             instancePath.contains(traceInstance, Qt::CaseInsensitive)) {
             QStringList selected;
@@ -129,7 +129,7 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
     auto bitmap = images.constFind(id);
     auto sprite = sprites.constFind(id);
     if (shape != shapes.cend()) {
-        if (qEnvironmentVariableIsSet("NSR_TRACE_DRAW")) {
+        if (NSR_TRACE_ENABLED("NSR_TRACE_DRAW")) {
             const QTransform world = p.transform();
             for (size_t layerIndex = 0; layerIndex < shape->layers.size(); ++layerIndex) {
                 const auto &layer = shape->layers[layerIndex];
@@ -260,7 +260,7 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
     else if (staticTexts.contains(id)) {
         // Text remains a typed run through layout; only its resolved glyph
         // paths/text fallback are submitted to the QImage painter here.
-        if (qEnvironmentVariableIsSet("NSR_TRACE_TEXT")) {
+        if (NSR_TRACE_ENABLED("NSR_TRACE_TEXT")) {
             const auto transform = p.transform();
             Logger::global().scoped("movie.text").debug(
                 "draw id=" + std::to_string(id) + " path=" + instancePath.toStdString() +
@@ -283,7 +283,7 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
         }
     }
     else if (placeholders.contains(id)) {
-        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+        if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE"))
             Logger::global().scoped("movie.timeline").debug(
                 "runtime placeholder id=" + std::to_string(id) + " path=" +
                 instancePath.toStdString() + " kind=" + textAssets.value(id).toStdString());
@@ -369,7 +369,7 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
         if (morph != morphBounds.cend()) {
             const auto ratio = std::clamp(morphRatio.value_or(0.), 0., 1.);
             const auto edges = morphEdges.constFind(id);
-            if (qEnvironmentVariableIsSet("NSR_TRACE_MORPH")) {
+            if (NSR_TRACE_ENABLED("NSR_TRACE_MORPH")) {
                 const auto transform = p.transform();
                 Logger::global().scoped("movie.morph").debug(
                     "render id=" + std::to_string(id) +
@@ -699,7 +699,7 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
         if (kind == QStringLiteral("EditText") && !editableDisplay.isEmpty()) {
             const auto bounds = editableTextBounds.value(id, QRectF(0, 0, 240, 32)).normalized();
             const auto layout = editableTextLayouts.value(id);
-            if (qEnvironmentVariableIsSet("NSR_TRACE_TEXT")) {
+            if (NSR_TRACE_ENABLED("NSR_TRACE_TEXT")) {
                 const auto metrics = QFontMetricsF(fallbackFont);
                 Logger::global().scoped("movie.text").debug(
                     "edit field id=" + std::to_string(id) + " path=" +
@@ -825,8 +825,8 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
             index = size_t(std::distance(t.frames.cbegin(), populated));
     }
     const auto &frame = t.frames[index];
-    const auto traceInstance = qEnvironmentVariable("NSR_TRACE_TIMELINE_INSTANCE");
-    if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE") &&
+    const auto traceInstance = NSR_TRACE_VALUE("NSR_TRACE_TIMELINE_INSTANCE");
+    if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE") &&
         (instancePath == QStringLiteral("root") || instancePath.contains(":1982:") ||
          instancePath.contains(":451:") || instancePath.contains(":450:") ||
          instancePath.contains(":105:") || instancePath.contains(":104:") ||
@@ -857,7 +857,7 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
             instancePath.toStdString() + " tick=" + std::to_string(tick) +
             " frame=" + std::to_string(index) + " placements=" + ids.join(',').toStdString());
     }
-    if (qEnvironmentVariableIsSet("NSR_TRACE_MORPH")) {
+    if (NSR_TRACE_ENABLED("NSR_TRACE_MORPH")) {
         QStringList ratios;
         for (auto it = frame.cbegin(); it != frame.cend(); ++it) {
             if (!morphBounds.contains(it->id))
@@ -904,7 +904,7 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
             continue;
         }
         p.setTransform(localMatrix, true);
-        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE")) {
+        if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE")) {
             const auto composed = p.transform();
             Logger::global().scoped("movie.draw").debug(
                 "placement id=" + std::to_string(placement.id) +
@@ -926,7 +926,7 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
                 std::to_string(placement.colorAdd.y()) +
                 "," + std::to_string(placement.colorAdd.z()));
         }
-        if (qEnvironmentVariableIsSet("NSR_TRACE_BUTTON_RENDER") &&
+        if (NSR_TRACE_ENABLED("NSR_TRACE_BUTTON_RENDER") &&
             buttonAssets.contains(placement.id)) {
             const auto transform = p.transform();
             Logger::global().scoped("movie.button").debug(
@@ -1094,7 +1094,7 @@ QImage Movie::render(uint64_t tick, QSize size, int asset,
         for (const auto &item : runtimeItems) {
             if (!item.characterId || item.alpha <= 0.)
                 continue;
-            if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_RABBIT") &&
+            if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_RABBIT") &&
                 (item.characterId == 71 || item.characterId == 106)) {
                 const auto bounds = item.matrix.mapRect(characterBounds(item.characterId,
                                                                          item.frame));
@@ -1116,7 +1116,7 @@ QImage Movie::render(uint64_t tick, QSize size, int asset,
             p.save();
             p.setOpacity(p.opacity() * std::clamp(item.alpha, 0., 1.));
             p.setTransform(item.matrix, true);
-            if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_RABBIT") &&
+            if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_RABBIT") &&
                 (item.characterId == 71 || item.characterId == 106)) {
                 const auto actual = p.transform().mapRect(characterBounds(item.characterId,
                                                                             item.frame));

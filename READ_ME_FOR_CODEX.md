@@ -69,7 +69,17 @@ the separate Release build with `cmake --build build --target native-swf-runner 
   assertions with `python3 tests/emit_assertions.py` when assertions change. `audio-backend` talks
   to host audio, so run it on the host rather than counting a container audio denial as a pass.
 
-## 4. Headless run and inspect commands
+## 4. Compile-time instrumentation gates
+
+CMake exposes two independent options. `NSR_ENABLE_DIAGNOSTICS` controls environment-selected
+trace/debug instrumentation and defaults on for single-configuration Debug builds, off otherwise.
+`NSR_ENABLE_TIMING` controls timing and profiling instrumentation and defaults off. A Release build
+with timing enabled but debug traces removed can be configured with
+`-DNSR_ENABLE_DIAGNOSTICS=OFF -DNSR_ENABLE_TIMING=ON`. Existing `NSR_TRACE_*` switches are inert
+when diagnostics are disabled; `NSR_PROFILE_*` and `NSR_TRACE_WORKER_TIMING` are inert when timing
+is disabled. Reconfigure the build tree when changing either option.
+
+## 5. Headless run and inspect commands
 
 ```bash
 QT_QPA_PLATFORM=offscreen ./build-container/native-swf-runner --inspect path/to/movie.swf
@@ -98,7 +108,7 @@ NSR_TRACE_INPUT=1 ./build-container/native-swf-runner "SWF GAMES/I-Pong/i-pong2.
 appended to `debug-tmp/input-trace.log` relative to the launch directory, so launch from the project
 root (or create `debug-tmp` in the directory you launch from).
 
-## 5. Headless interactive driver: the worker protocol
+## 6. Headless interactive driver: the worker protocol
 
 `--worker <movie>` is the headless JSON line protocol on stdin/stdout; it is the practical way to
 feed key/mouse actions to a title and get screenshots without a window. It is also the reason
@@ -163,7 +173,7 @@ was only its beginning), `debug-tmp/audit-leo-worker.py` (the deprecated desktop
 `debug-tmp/ipong/*.py`, `debug-tmp/rabbit_*.py`, `tests/worker_protocol.sh` (protocol contract
 assertions).
 
-## 6. Trace switches (opt-in, in the same binaries)
+## 7. Trace switches (opt-in, in the same binaries)
 
 `NSR_LOG_LEVEL=debug` lowers the logger floor; the worker and `--debug-frames`/`--benchmark` modes
 route scoped records to stderr. Scopes worth grepping: `avm1.display`, `avm1.timeline`,
@@ -184,7 +194,7 @@ Switches: `NSR_TRACE_INPUT`, `NSR_TRACE_BUTTON_SCAN`, `NSR_PROBE_BUTTON_GRID`,
 filters (the timeline ones are, e.g. id 90/234/408/359 for Leo, 183/117 for the rabbit); the
 filters are trace aids, not behavior, and are worth pruning later.
 
-## 7. Reference material and checkouts
+## 8. Reference material and checkouts
 
 - `../RuffleTrace` is the local instrumented Ruffle checkout (ruffle_core 0.7.1, pinned base
   `99182b51`). `TRACE-README.md` documents the opt-in AVM1/AVM2 interpreter trace and the headless
@@ -234,7 +244,7 @@ filters are trace aids, not behavior, and are worth pruning later.
   the specification source; the repo's ledgers in `docs/SWF_TAG_AUDIT.md` and
   `docs/avm1-action-catalog.json` already map tag codes and opcode shapes to versions.
 
-## 8. Engine decisions to preserve
+## 9. Engine decisions to preserve
 
 - **Qt is a deliberate choice, not a convenience.** It supplies both audio playback and the
   windowing/widget layer; SDL has no widget layer and ImGui has no audio, so neither replaces it.

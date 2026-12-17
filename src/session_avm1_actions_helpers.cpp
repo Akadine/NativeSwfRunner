@@ -38,7 +38,7 @@ bool applyAvm1ActionBranch(const QVector<ActionRecord> &records,
         const auto offset = int16_t(uint16_t(uint8_t(record.payload[0])) |
                                     (uint16_t(uint8_t(record.payload[1])) << 8));
         const auto target = int64_t(record.offset) + 3 + record.payload.size() + offset;
-        if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_OPCODES"))
+        if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_OPCODES"))
             Logger::global().scoped("avm1.branch").debug(
                 "out-of-range branch from " + std::to_string(record.offset) +
                 " to " + std::to_string(target) + "; ended action block");
@@ -93,7 +93,7 @@ bool applyAvm1ActionBranch(const QVector<ActionRecord> &records,
     // whole SWF; offsets that land inside the block still need a decoded
     // action boundary, and a non-boundary seek stops this action block.
     if (target < 0 || target >= endOffset) {
-        if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_OPCODES"))
+        if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_OPCODES"))
             Logger::global().scoped("avm1.branch").debug(
                 "out-of-range branch from " + std::to_string(record.offset) +
                 " to " + std::to_string(target) + "; ended action block at " +
@@ -110,7 +110,7 @@ bool applyAvm1ActionBranch(const QVector<ActionRecord> &records,
 
 bool shouldTraceAvm1LevelVariable(const QString &name, bool currentActionIsRoot,
                                   uint32_t currentOffset) {
-    if (!qEnvironmentVariableIsSet("NSR_TRACE_AVM1_LEVEL_PROPERTIES"))
+    if (!NSR_TRACE_ENABLED("NSR_TRACE_AVM1_LEVEL_PROPERTIES"))
         return false;
     if (currentActionIsRoot && currentOffset < 600)
         return true;
@@ -122,7 +122,7 @@ bool shouldTraceAvm1LevelVariable(const QString &name, bool currentActionIsRoot,
 }
 
 bool shouldTraceAvm1CollisionVariable(const QString &name) {
-    if (!qEnvironmentVariableIsSet("NSR_TRACE_AVM1_COLLISION"))
+    if (!NSR_TRACE_ENABLED("NSR_TRACE_AVM1_COLLISION"))
         return false;
     const auto lowerName = name.toLower();
     return lowerName == QStringLiteral("target") ||
@@ -143,9 +143,9 @@ bool shouldTraceAvm1CollisionVariable(const QString &name) {
 }
 
 bool matchesAvm1TraceVariable(const QString &name) {
-    if (!qEnvironmentVariableIsSet("NSR_TRACE_VAR"))
+    if (!NSR_TRACE_ENABLED("NSR_TRACE_VAR"))
         return false;
-    const auto list = qEnvironmentVariable("NSR_TRACE_VAR").split(',', Qt::SkipEmptyParts);
+    const auto list = NSR_TRACE_VALUE("NSR_TRACE_VAR").split(',', Qt::SkipEmptyParts);
     for (const auto &needle : list)
         if (name.contains(needle.trimmed(), Qt::CaseInsensitive))
             return true;
@@ -502,7 +502,7 @@ Avm1ActionGroupResult executeAvm1TargetLabelFallbackGroup(
             return Avm1ActionGroupResult::Fail;
         const auto path = decodeSwfText(payload.constData(), end, record.swfVersion);
         setTargetPath(path);
-        if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+        if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
             Logger::global().scoped("avm1.target").debug(
                 "SetTarget " + path.toStdString() + " resolved=" +
                 targetPath.toStdString() + " character=" +
@@ -518,13 +518,13 @@ Avm1ActionGroupResult executeAvm1TargetLabelFallbackGroup(
     if (labelEnd < 0 || labelEnd != payload.size() - 1)
         return Avm1ActionGroupResult::Fail;
     const auto label = decodeSwfText(payload.constData(), labelEnd, record.swfVersion);
-    if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_TARGET_CONTEXT"))
+    if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_TARGET_CONTEXT"))
         Logger::global().scoped("avm1.target").debug(
             "GotoLabel context root=" + std::to_string(currentActionIsRoot) +
             " target=" + targetPath.toStdString() + " label=" + label.toStdString());
     if (currentActionIsRoot && !label.isEmpty()) {
         const auto navigated = rootNavigation(label, {}, false);
-        if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+        if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
             Logger::global().scoped("avm1.timeline").debug(
                 "root GotoLabel " + label.toStdString() +
                 (navigated ? " applied" : " unresolved"));
@@ -626,7 +626,7 @@ Avm1ActionGroupResult executeAvm1DragActionGroup(
                     std::swap(yMin, yMax);
                 dragBounds = QRectF(xMin, yMin, xMax - xMin, yMax - yMin);
             }
-            if (qEnvironmentVariableIsSet("NSR_TRACE_INPUT"))
+            if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
                 Logger::global().scoped("avm1.drag").debug(
                     "started target=" +
                     avmString(target->get("__timelineTargetPath")).toStdString() +
@@ -873,7 +873,7 @@ Avm1ActionGroupResult executeAvm1HitTestMethod(
             hit = std::isfinite(x) && std::isfinite(y) &&
                   !receiverBounds.isEmpty() &&
                   receiverBounds.contains(QPointF(x, y));
-            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_HITTEST")) {
+            if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_HITTEST")) {
                 const auto path = avmString((*object)->get("__timelineTargetPath"));
                 Logger::global().scoped("avm1.hitTest").debug(
                     "target=" + path.toStdString() + " point=" +

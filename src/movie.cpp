@@ -147,7 +147,7 @@ uint16_t Movie::buttonAtPoint(
             if (it->id == 71 &&
                 (it->instanceName.startsWith(QStringLiteral("hase_")) ||
                  instancePath.contains(QStringLiteral("hase_"))) &&
-                qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE_RABBIT")) {
+                NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_RABBIT")) {
                 Logger::global().scoped("movie.rabbit").debug(
                     "timeline=" +
                     instancePath.toStdString() + " depth=" + std::to_string(it.key()) +

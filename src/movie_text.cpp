@@ -149,7 +149,7 @@ QVector<TextRenderCommand> Movie::buildTextCommands(uint16_t textId) const {
         }
         if (path.isEmpty())
             continue;
-        if (qEnvironmentVariableIsSet("NSR_TRACE_TEXT")) {
+        if (NSR_TRACE_ENABLED("NSR_TRACE_TEXT")) {
             std::string glyphDetails;
             for (const auto &glyph : run.glyphs) {
                 const auto bounds = glyph.index < paths.size()

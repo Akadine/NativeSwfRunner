@@ -1358,15 +1358,15 @@ Avm2Interpreter::programFor(const Body &body) const {
 
 AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &args,
                               AvmObjectPtr receiver, uint64_t instructionBudget) const {
-    const bool traceTimelineEnabled = qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE");
-    const bool traceTraitsEnabled = qEnvironmentVariableIsSet("NSR_TRACE_TRAITS");
-    const bool traceCallsEnabled = qEnvironmentVariableIsSet("NSR_TRACE_CALLS");
-    const bool traceProviderEnabled = qEnvironmentVariableIsSet("NSR_TRACE_PROVIDER");
-    const bool traceScopeObjectEnabled = qEnvironmentVariableIsSet("NSR_TRACE_SCOPEOBJECT");
-    const bool traceOfflineEnabled = qEnvironmentVariableIsSet("NSR_TRACE_OFFLINE");
-    const auto tracePropertyFilter = qEnvironmentVariable("NSR_TRACE_PROPERTY");
-    const auto traceResultPropertyFilter = qEnvironmentVariable("NSR_TRACE_RESULT_PROPERTY");
-    const auto traceClassLinkageName = qEnvironmentVariable("NSR_TRACE_CLASS_LINKAGE");
+    const bool traceTimelineEnabled = NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE");
+    const bool traceTraitsEnabled = NSR_TRACE_ENABLED("NSR_TRACE_TRAITS");
+    const bool traceCallsEnabled = NSR_TRACE_ENABLED("NSR_TRACE_CALLS");
+    const bool traceProviderEnabled = NSR_TRACE_ENABLED("NSR_TRACE_PROVIDER");
+    const bool traceScopeObjectEnabled = NSR_TRACE_ENABLED("NSR_TRACE_SCOPEOBJECT");
+    const bool traceOfflineEnabled = NSR_TRACE_ENABLED("NSR_TRACE_OFFLINE");
+    const auto tracePropertyFilter = NSR_TRACE_VALUE("NSR_TRACE_PROPERTY");
+    const auto traceResultPropertyFilter = NSR_TRACE_VALUE("NSR_TRACE_RESULT_PROPERTY");
+    const auto traceClassLinkageName = NSR_TRACE_VALUE("NSR_TRACE_CLASS_LINKAGE");
     // The parser records the number of exception entries, but the compact
     // runtime does not yet expose their handler ranges. Execute the normal
     // path instead of rejecting the whole method up front; this is valid for
@@ -3511,9 +3511,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
     }
     uint8_t currentOp = 0;
     bool traceMethodOk = false;
-    const auto traceMethodId = qEnvironmentVariable("NSR_TRACE_METHOD").toUInt(&traceMethodOk);
-    const auto traceMethodClass = qEnvironmentVariable("NSR_TRACE_METHOD_CLASS");
-    const auto traceMethodAbc = qEnvironmentVariable("NSR_TRACE_METHOD_ABC");
+    const auto traceMethodId = NSR_TRACE_VALUE("NSR_TRACE_METHOD").toUInt(&traceMethodOk);
+    const auto traceMethodClass = NSR_TRACE_VALUE("NSR_TRACE_METHOD_CLASS");
+    const auto traceMethodAbc = NSR_TRACE_VALUE("NSR_TRACE_METHOD_ABC");
     const bool traceProvider = traceProviderEnabled;
     const bool traceScopeObject = traceScopeObjectEnabled;
     const bool traceTimeline = traceTimelineEnabled;
@@ -6576,7 +6576,7 @@ size_t Avm2Interpreter::dispatchGlobalEvent(const QString &event,
         return target && (!enterFrame || !target->contains("__timelineOwner") ||
                           avmTruthy(target->get("__timelinePlaced")));
     };
-    const bool traceDispatch = qEnvironmentVariableIsSet("NSR_TRACE_EVENT_DISPATCH");
+    const bool traceDispatch = NSR_TRACE_ENABLED("NSR_TRACE_EVENT_DISPATCH");
     if (traceDispatch && enterFrame && stageObject)
         Logger::global().scoped("avm2.event").debug(
             "broadcast " + event.toStdString() + " to stage listeners=" +
@@ -6832,7 +6832,7 @@ bool Avm2Interpreter::executeTimelineFrame(const AvmObjectPtr &instance, uint64_
     if (!table || !*table || !(*table)->contains(key))
         return true;
     try {
-        if (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE"))
+        if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE"))
             Logger::global().scoped("avm2.timeline").debug(
                 "frame entry instance=" +
                 std::to_string(avmNumber(instance->get("characterId"))) +
