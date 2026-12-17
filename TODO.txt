@@ -4,22 +4,31 @@
 
 - AVM1 behavior and opcode audits: `docs/AVM1_AVM2.md` and `docs/OPCODE_AUDIT_NAV.md`; SWF tags: `docs/SWF_TAG_AUDIT.md`.
 - Loaded-level frame credit, parked-frame binding, one-frame child entry timing, stopped-root drag updates, and static nested Hase/cloner order have fixture coverage. Preserve these pins while changing execution order.
-- Use `README_FOR_CODEX.md` and `docs/PROBE_RUNNER.md` for build and duel commands. Keep generated probes and logs under ignored `debug-tmp/`.
+- Use `READ_ME_FOR_CODEX.md` and `docs/PROBE_RUNNER.md` for build and duel commands. Keep generated probes and logs under ignored `debug-tmp/`.
 - Ruffle is a comparison reference, not ground truth. Its marker scan was run with `rg -n 'known_failure|FIXME|TODO|HACK|avm1_stub!|avm2_stub!' core tests tools`; no global AVM1 execution-list TODO was found. Recheck relevant source/tests before relying on a specific behavior.
 
 ## Active: RabbitKiller `first_div`
 
-The stopped-host child-order issue is fixed. `loaded-level-first-div-stopped-host-child-demo.swf` pins the
-parked-root overlap; the runtime holds player-pass entries through loaded-level and host-child collection,
-then drains them by shared clip execution sequence. RabbitKiller's aligned impact window moved from
-`first_div=1796` to no divergence. With `NSR_TRACE_AVM1_OPCODES=1` set when workers start, the aligned
-route matches at ready, flight, impact, reload, and second launch; aim-click has a transient first-opcode
-split that converges by flight-1. Enabling opcode tracing after startup omitted loaded-level actions and
-produced a false second-launch split. Debug C++ tests pass 2,462 assertions and CTest passes 4/4. The
-focused parked-host fixture passes in Debug and Release. Release `runtime-tests` still hits a direct-Session
-recurring-level startup mismatch (stage 1: x=55/frame 2/entries 2, expected x=30/frame 1/entries 1),
-although the Release worker duel matches Ruffle. The 86-fixture dual-engine sweep retains one known NSR
-red: missing stage-1 `lateClone.frameEntries` in `loaded-level-queued-clone-order-demo.swf`.
+`loaded-level-first-div-stopped-host-child-demo.swf` pins the parked-root overlap, and
+`loaded-level-first-div-order-demo.swf` keeps the 77/30 positive control green. With
+`NSR_TRACE_AVM1_OPCODES=1` set when workers start, the aligned impact route matches at ready, flight,
+impact, reload, and second launch; aim-click has a transient first-opcode split that converges by
+flight-1. The current RabbitKiller reload route still has `first_div=10` at the next second-launch
+window: NSR enters `_level3.timer` before `_level3.wanze`, while Ruffle queues Wanze frame 2, timer
+frame 2, then Wanze's frame-1 destination action.
+
+`loaded-level-wanze-timer-clone-order-demo.swf` and its emitter-owned assertions are committed in
+`0b88c1c`. Ruffle passes; NSR ends with marker 30 and Wanze at frame 2 instead of marker 77/frame 1.
+The Ruffle worker trace shows FIFO action draining: Wanze frame 2 was queued before the timer, and its
+self-goto appends Wanze frame 1 behind the timer. A broad attempt to promote loaded-level goto entries
+into the shared player pass added load lag and changed the already-green late-Hase marker 31 to 30; that
+runtime attempt was reverted. Next, model the existing queue's insertion order for this same-pass
+self-goto continuation, then check the 77/30, late-Hase, and current RabbitKiller pins before keeping it.
+Validate the order against Adobe's DoAction/frame timing rules as well as Ruffle; Ruffle is not ground
+truth.
+
+The fixture sweep still has a known NSR red: missing stage-1 `lateClone.frameEntries` in
+`loaded-level-queued-clone-order-demo.swf`.
 
 ## Other Open Work
 
