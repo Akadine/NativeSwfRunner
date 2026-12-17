@@ -151,9 +151,12 @@ void Session::insertAvm1DynamicCloneAtDepth(
 }
 
 void Session::queueAvm1DynamicCloneInitialFrameScript(
-    const AvmObjectPtr &clone, uint16_t character) {
-    if (const auto sprite = movie->sprites.constFind(character);
-        sprite != movie->sprites.cend() && !sprite->frames.empty()) {
+    const AvmObjectPtr &clone, uint16_t character, Session *cloneOwner) {
+    Session *targetSession = cloneOwner ? cloneOwner : this;
+    if (!targetSession->movie)
+        return;
+    if (const auto sprite = targetSession->movie->sprites.constFind(character);
+        sprite != targetSession->movie->sprites.cend() && !sprite->frames.empty()) {
         const auto scripts = sprite->frameScripts.value(0);
         if (!scripts.isEmpty()) {
             clone->set(QStringLiteral("__lastAvm1FrameScript"), QStringLiteral("0"));
@@ -169,7 +172,7 @@ void Session::queueAvm1DynamicCloneInitialFrameScript(
             DeferredFrameScript deferred;
             deferred.kind = DeferredFrameScript::Kind::Clip;
             deferred.order = ++queueSession->avm1DeferredFrameScriptOrder;
-            deferred.targetSession = this;
+            deferred.targetSession = targetSession;
             deferred.target = clone;
             deferred.frameIndex = 0;
             // A loaded level participates in the host player's action queue.
@@ -220,17 +223,21 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1CloneSpriteFallba
     if (!source || !parent || !character || cloneDepth < 0 ||
         instanceName.isEmpty())
         return Avm1ActionGroupResult::Continue;
-    auto clone = createAvm1DynamicClone(
+    auto *cloneOwner = findAvm1TargetSession(source);
+    if (!cloneOwner)
+        cloneOwner = this;
+    auto clone = cloneOwner->createAvm1DynamicClone(
         source, parent, character, instanceName, cloneDepth);
-    insertAvm1DynamicCloneAtDepth(parent, clone, instanceName, cloneDepth);
-    instantiateAvm1DynamicCloneSubtree(clone, character);
+    cloneOwner->insertAvm1DynamicCloneAtDepth(parent, clone, instanceName,
+                                               cloneDepth);
+    cloneOwner->instantiateAvm1DynamicCloneSubtree(clone, character);
     if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE"))
         Logger::global().scoped("avm1.clone").debug(
             "cloned character=" + std::to_string(character) + " name=" +
             instanceName.toStdString() + " depth=" + std::to_string(cloneDepth) +
             " parent=" + avmString(parent->get("__timelineTargetPath")).toStdString() +
             " seq=" + std::to_string(simulationFrameSequence));
-    queueAvm1DynamicCloneInitialFrameScript(clone, character);
+    queueAvm1DynamicCloneInitialFrameScript(clone, character, cloneOwner);
     return Avm1ActionGroupResult::Continue;
 
 }

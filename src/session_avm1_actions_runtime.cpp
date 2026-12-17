@@ -288,6 +288,9 @@ Session *Session::findAvm1TargetSession(const AvmObjectPtr &object) {
              it != candidate->avm1TimelineInstances.cend(); ++it)
             if (it.value() == object)
                 return candidate;
+        for (const auto &clone : candidate->avm1DynamicClones)
+            if (clone.lock() == object)
+                return candidate;
         for (auto it = candidate->avm1LoadedLevels.cbegin();
              it != candidate->avm1LoadedLevels.cend(); ++it) {
             if (it->levelObject == object)

@@ -592,7 +592,8 @@ class Session {
         const AvmObjectPtr &parent, const AvmObjectPtr &clone,
         const QString &instanceName, int32_t cloneDepth);
     void queueAvm1DynamicCloneInitialFrameScript(
-        const AvmObjectPtr &clone, uint16_t character);
+        const AvmObjectPtr &clone, uint16_t character,
+        Session *cloneOwner = nullptr);
     avm1_action_helpers::Avm1ActionGroupResult executeAvm1RemoveSpriteFallback(
         const QByteArray &payload, std::vector<AvmValue> &stack,
         const std::function<AvmValue()> &pop,
