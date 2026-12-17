@@ -30,6 +30,14 @@ truth.
 The fixture sweep still has a known NSR red: missing stage-1 `lateClone.frameEntries` in
 `loaded-level-queued-clone-order-demo.swf`.
 
+Load-lag check against the user's last-known-good `3c42c97`: the same 90-tick
+`rabbitkiller-performance.probe` took 9.19 s on that Debug worktree and 9.11 s on current Debug.
+Main SWF parse was 815 ms vs 824 ms; each external level parsed in 0–1 ms on both. The first three
+worker ticks took 3.6 s on both, then settled near 40–43 ms/tick. Current Release completed the
+headless route in 1.18 s (main parse 66 ms, external levels 0–1 ms). This does not reproduce a new
+regression after 3c42c97, but the user's GUI load delay remains unresolved; capture timing from the
+exact GUI build/render path before changing timeline semantics for performance.
+
 ## Other Open Work
 
 - Evaluate a retained renderer that advances AVM/timeline state every tick, caches display parts, and redraws only invalidated parts. Measure it and cover transform, mask, blend, filter, and ancestor invalidation.
