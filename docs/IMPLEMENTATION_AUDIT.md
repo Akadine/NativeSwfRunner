@@ -15,6 +15,22 @@ Validation: `runtime-tests` 2,482 assertions; fixture sweep 89 fixtures x 2
 engines with the existing `loaded-level-queued-clone-order-demo.swf` lateClone
 red only.
 
+## 2026-12-17: AVM1 sibling mouse-move dispatch order
+
+Adobe's ActionScript 2 reference says `onClipEvent(mouseMove)` runs whenever
+the pointer moves (p. 87), but does not define sibling ordering. Ruffle
+propagates mouse events through its reverse render list
+(`../RuffleTrace/core/src/display_object/interactive.rs:233-251`), which visits
+higher-depth siblings first. NSR walked the timeline `QMap` low-to-high, so
+RabbitKiller's Level-3 timer at depth 264 ran before Wanze at depth 266. The
+emitter-owned `avm1-sibling-mousemove-order-demo.swf` pins the result; NSR now
+walks depth high-to-low for broadcast mouse-move events. Its focused duel
+passes, and the aligned RabbitKiller second-launch trace is now a 270/270
+normalized-opcode match (`first_div=None`, previously 10). The separate
+aim-click first-opcode split remains and converges by flight-1. Validation:
+`runtime-tests` 2,490 assertions; fixture sweep 92 fixtures x 2 engines, with
+the pre-existing lateClone and loaded-level immediate-mousemove reds.
+
 **Original review** `73e1126` on 2026-11-17. The entries below preserve that audit's findings and subsequent dated investigations; they are not all claims about current behavior. Current status for findings resolved since the original review is recorded in the dated update below. The loaded-level visibility regression and one-frame navigation glitch remain separate investigations.
 
 ## 2026-12-07: loaded AVM1 level frame-1 action blocks

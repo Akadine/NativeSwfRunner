@@ -2345,8 +2345,17 @@ bool Session::dispatchAvm1TimelineClipActions(uint32_t mask, int keyCode) {
             if (populated != timeline.frames.cend())
                 frame = size_t(std::distance(timeline.frames.cbegin(), populated));
         }
+        QVector<uint16_t> placementDepths;
+        placementDepths.reserve(timeline.frames[frame].size());
         for (auto placementIt = timeline.frames[frame].cbegin();
-             placementIt != timeline.frames[frame].cend(); ++placementIt) {
+             placementIt != timeline.frames[frame].cend(); ++placementIt)
+            placementDepths.push_back(placementIt.key());
+        if (mask == 8u)
+            std::sort(placementDepths.begin(), placementDepths.end(), std::greater<uint16_t>());
+        for (const auto placementDepth : placementDepths) {
+            const auto placementIt = timeline.frames[frame].constFind(placementDepth);
+            if (placementIt == timeline.frames[frame].cend())
+                continue;
             const auto &placement = placementIt.value();
             const auto key = timelineInstanceKey(parentKey, placementIt.key(), placement);
             auto child = avm1TimelineInstances.value(key);
