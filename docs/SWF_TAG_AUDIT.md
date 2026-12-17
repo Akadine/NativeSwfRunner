@@ -43,6 +43,11 @@ constructed.
 
 ## Cross-checks and non-findings
 
+- AVM1 `ActionSetProperty` is an action record rather than a SWF tag; its
+  `_name` property ID is listed in Adobe's `docs/swf-spec-19.txt` property
+  table. Runtime name rebinding is covered by
+  `avm1-setproperty-rename-target-demo.swf` and documented in `AVM1_AVM2.md`.
+
 - ConvolutionFilter's trailing Reserved[6], Clamp, and PreserveAlpha are one
   packed byte. Its payload after MatrixX/MatrixY is `13 + 4 * MatrixX *
   MatrixY` bytes. An attempted extra byte was rejected after checking Adobe's

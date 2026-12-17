@@ -710,8 +710,62 @@ void Session::setAvm1DisplayProperty(
         return;
     }
     const auto index = int(std::trunc(propertyIndex));
+    const auto previousName = index == 13 ? avmString(object->get("name")) : QString{};
     const auto transform = applyAvm1DisplayPropertyValue(
         object, index, value);
+    if (index == 13 && previousName != avmString(object->get("name")) &&
+        (object->contains(QStringLiteral("__timelineOwner")) ||
+         avmTruthy(object->get(QStringLiteral("__timelineDynamicClone"))))) {
+        const auto newName = avmString(object->get("name"));
+        const auto parentValue = object->get(QStringLiteral("parent"));
+        const auto parent = std::get_if<AvmObjectPtr>(&parentValue);
+        if (parent && *parent) {
+            const auto boundName = avmString(object->get("__timelineBoundName"));
+            if (!boundName.isEmpty()) {
+                const auto boundValue = (*parent)->get(boundName);
+                const auto boundObject = std::get_if<AvmObjectPtr>(&boundValue);
+                if (boundObject && *boundObject == object)
+                    (*parent)->remove(boundName);
+                object->remove("__timelineBoundName");
+            }
+            if (!newName.isEmpty())
+                bindAvm1InstanceName(*parent, newName, object);
+        }
+
+        // Target paths and their descendants use the live MovieClip name. Keep the
+        // diagnostic paths in sync so AVM1's _target and worker scalar keys observe
+        // the same rename as SetTarget.
+        std::function<void(const AvmObjectPtr &)> refreshTargetPaths;
+        refreshTargetPaths = [this, &refreshTargetPaths](const AvmObjectPtr &clip) {
+            if (!clip)
+                return;
+            const auto parentValue = clip->get("parent");
+            const auto parent = std::get_if<AvmObjectPtr>(&parentValue);
+            if (!parent || !*parent)
+                return;
+            const auto name = avmString(clip->get("name"));
+            const auto parentPath = avmString((*parent)->get("__timelineTargetPath"));
+            const auto targetPath = name.isEmpty()
+                                        ? parentPath
+                                        : parentPath + QLatin1Char('.') + name;
+            clip->set("__timelineTargetPath", targetPath);
+            const auto parentUnique = avmString((*parent)->get("__timelineUniquePath"));
+            const auto depth = int(std::clamp(avmNumber(clip->get("depth")), 0., 65535.));
+            const auto rootUnique = avm1Root
+                                        ? avmString(avm1Root->get("__timelineUniquePath"))
+                                        : QStringLiteral("_root");
+            const auto uniqueBase = parentUnique.isEmpty()
+                                        ? rootUnique
+                                        : parentUnique;
+            const auto segment = name.isEmpty()
+                                     ? QStringLiteral("@%1").arg(depth)
+                                     : name + QLatin1Char('#') + QString::number(depth);
+            clip->set("__timelineUniquePath", uniqueBase + QLatin1Char('.') + segment);
+            for (size_t childIndex = 0; childIndex < clip->childCount(); ++childIndex)
+                refreshTargetPaths(clip->childAt(childIndex));
+        };
+        refreshTargetPaths(object);
+    }
     // The reference's setters mutate the instance's one
     // authoritative matrix, so the placement cache the bounds
     // chain walks has to follow the write.

@@ -1,5 +1,20 @@
 # NativeSwfRunner implementation audit
 
+## 2026-12-17: AVM1 SetProperty `_name` rebinding
+
+Adobe lists property ID 13 as `_name` and defines `ActionSetProperty` as
+setting the indexed property on its target movie clip (`docs/swf-spec-19.txt`,
+pp. 87-88). Changing `_name` must therefore affect subsequent target-path
+resolution. NSR now removes the stale auto-bound parent property, binds the
+clip under its live name, and refreshes descendant target paths. The generated
+SWF4 `avm1-setproperty-rename-target-demo.swf` passes in both NSR and Ruffle;
+it verifies renamed lookup and frame navigation. The Barbjump route now renders
+the boy after selection and advances his clip through three SPACE continuation
+cycles. RabbitKiller's aligned second-launch trace remains at `first_div=10`.
+Validation: `runtime-tests` 2,482 assertions; fixture sweep 89 fixtures x 2
+engines with the existing `loaded-level-queued-clone-order-demo.swf` lateClone
+red only.
+
 **Original review** `73e1126` on 2026-11-17. The entries below preserve that audit's findings and subsequent dated investigations; they are not all claims about current behavior. Current status for findings resolved since the original review is recorded in the dated update below. The loaded-level visibility regression and one-frame navigation glitch remain separate investigations.
 
 ## 2026-12-07: loaded AVM1 level frame-1 action blocks

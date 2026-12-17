@@ -1642,7 +1642,8 @@ AvmValue Session::avm1GlobalProperty(const QString &name) const {
 void Session::bindAvm1InstanceName(const AvmObjectPtr &parent,
                                    const QString &name,
                                    const AvmObjectPtr &child) {
-    if (!parent || name.isEmpty() || !child)
+    if (!parent || name.isEmpty() || !child ||
+        avmString(child->get("name")) != name)
         return;
     const auto isInstanceAlias = [this](const AvmObjectPtr &object) {
         return bool(object) &&
@@ -1657,6 +1658,7 @@ void Session::bindAvm1InstanceName(const AvmObjectPtr &parent,
         return;
     }
     parent->set(name, child);
+    child->set("__timelineBoundName", name);
 }
 
 void Session::instantiateAvm1DynamicCloneSubtree(const AvmObjectPtr &clone,
@@ -1809,30 +1811,34 @@ AvmObjectPtr Session::resolveAvm1TargetObject(const AvmValue &target,
     const auto descend = [&current, legacyCaseInsensitiveTargets](const QString &name) {
         if (!current)
             return false;
+        // A timeline instance can be active in the display list while its
+        // named property alias is temporarily absent during frame rebinding.
+        // AVM1 target paths resolve through the live display-list name first.
+        // MovieClip._name may change that name without changing the authored
+        // placement handle, so the handle is only a fallback for unnamed clips.
+        for (size_t i = 0; i < current->childCount(); ++i) {
+            const auto child = current->childAt(i);
+            if (!child)
+                continue;
+            const auto liveName = avmString(child->get("name"));
+            const auto handleName = avmString(child->get("__timelineInstanceHandle"));
+            const bool nameMatches = liveName == name ||
+                (liveName.isEmpty() && handleName == name);
+            const bool legacyNameMatches = legacyCaseInsensitiveTargets &&
+                (liveName.compare(name, Qt::CaseInsensitive) == 0 ||
+                 (liveName.isEmpty() &&
+                  handleName.compare(name, Qt::CaseInsensitive) == 0));
+            if (avmTruthy(child->get("__timelinePlaced")) &&
+                (nameMatches || legacyNameMatches)) {
+                current = child;
+                return true;
+            }
+        }
         const auto value = current->get(name);
         const auto object = std::get_if<AvmObjectPtr>(&value);
         if (object && *object) {
             current = *object;
             return true;
-        }
-        // A timeline instance can be active in the display list while its
-        // named property alias is temporarily absent during frame rebinding.
-        // AVM1 target paths resolve through the display list, so consult the
-        // active placed children before failing the path.
-        for (size_t i = 0; i < current->childCount(); ++i) {
-            const auto child = current->childAt(i);
-            if (!child)
-                continue;
-            const auto placedName = avmString(child->get("__timelineInstanceName"));
-            const auto handleName = avmString(child->get("__timelineInstanceHandle"));
-            if (avmTruthy(child->get("__timelinePlaced")) &&
-                (placedName == name || handleName == name ||
-                 (legacyCaseInsensitiveTargets &&
-                  (placedName.compare(name, Qt::CaseInsensitive) == 0 ||
-                   handleName.compare(name, Qt::CaseInsensitive) == 0)))) {
-                current = child;
-                return true;
-            }
         }
         return false;
     };

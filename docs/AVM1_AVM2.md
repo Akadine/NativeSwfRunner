@@ -230,6 +230,15 @@ legacy multibyte string indexing (0x14/0x15/0x31/0x35), incomplete
 offline under the repository's security boundary. These are open coverage
 items, not reasons to add title-specific behavior.
 
+`ActionSetProperty` property ID 13 is `_name` in Adobe's SWF v19 table
+(`docs/swf-spec-19.txt`, pp. 87-88). Setting it changes the live movie-clip
+name used for target-path lookup; NSR now removes the clip's stale automatic
+parent alias, binds the new name, and refreshes its descendants' target paths.
+`avm1-setproperty-rename-target-demo.swf` pins rename, SetTarget, and a seek
+through the new name against Ruffle. Barbjump uses this behavior when it
+renames its placed player from `hiphoper` to `hopper`; the NSR capture now
+renders the player and advances it through repeated SPACE continuations.
+
 The earlier 2026-11-12 AVM1-focused scan found 337 unsupported-action stops
 across 142 movies. After adding `StringAdd`, the count fell to 272 across 118
 movies; adding user-defined `NewObject` construction reduced it to 107
