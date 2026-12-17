@@ -591,7 +591,10 @@ int main(int argc, char **argv) {
                     record.scope == "avm1.step")
                     std::cerr << "[test.avm1] " << record.message << '\n';
                 if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE") &&
-                    (record.scope == "avm1.queue" || record.scope == "avm1.target") &&
+                    (record.scope == "avm1.queue" || record.scope == "avm1.target" ||
+                     (qEnvironmentVariableIsSet("NSR_TRACE_TIMELINE") &&
+                      (record.scope == "session.entry" || record.scope == "session.timeline" ||
+                       record.scope == "avm1.level"))) &&
                     (traceMovie->contains("queued-clone") ||
                      traceMovie->contains("late-hase")))
                     std::cerr << "[test.queue] " << record.scope << ":" << record.message << '\n';

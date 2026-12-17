@@ -27,6 +27,19 @@ of the one-shot stopped-level re-entry workaround, the first semantic mismatch i
 `GetURL` versus `_level3` `WaitForFrame`). Runtime-tests passes 2,201 assertions; the full fixture sweep
 retains the same three known NSR mismatches. NSR still binds 13 `_level2` children against Ruffle's 15.
 
+## 2026-12-16: `_levelN` target resolution and level-load determinism
+
+A bare `_levelN` (and trailing-slash `_levelN/`) `SetTarget` path now resolves to the loaded level root in
+`resolveAvm1TargetObject` (`resolvedLevelRoot` bypasses the placed-clip owner guard), matching the reference's
+`parse_level` activation path; this parks rabbitkiller's `_level2` via maske's `tellTarget("_level2/"){gotoAndStop("stop")}`
+and turns `loaded-level-late-hase-drain-demo.swf` root pins green (frame 2, entry 1, `playing` false). `completeAvm1LevelLoads`
+now iterates loaded level ids ascending: the previous `QHash<int>` order made the pending-vs-installed boundary
+process-random, which flapped 2 of 6 C++ sweeps at 555 assertions (Wanze recurring pin 11 vs 10); the full sweep is
+now deterministic at 2439 assertions 6/6. RULED OUT: synchronous install at the request site and blocking parse
+consumption at the completion boundary - both turned the `host-level-goto-action-reentry-demo` inline pin 3 vs 2
+and were reverted. Remaining fixture reds are the two queued-CloneSprite `frameEntries` over-drains (lateClone 3 vs
+2, lateHase 3/11 vs 2), one rule away from landing per the parked-child/clone-entry model.
+
 ## 2026-12-15: loaded-level frame-script ordering
 
 The host and loaded-level frame-script queues now retain their shared player-pass order. The

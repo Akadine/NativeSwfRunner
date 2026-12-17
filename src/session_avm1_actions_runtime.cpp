@@ -415,6 +415,10 @@ AvmValue Session::readAvm1Variable(const QString &name) {
 
 void Session::setAvm1ActionTarget(const AvmValue &target,
                                   const AvmObjectPtr &baseExecutionTarget) {
+    const auto pathForContext =
+        std::holds_alternative<std::monostate>(target)
+            ? QString()
+            : avmString(target).trimmed();
     if (std::holds_alternative<std::monostate>(target)) {
         if (movie && movie->swf.version <= 6) {
             avm1ExecutionTarget = baseExecutionTarget;
@@ -457,7 +461,7 @@ void Session::setAvm1ActionTarget(const AvmValue &target,
                        avmNumber(object->get("characterId")), 0., 65535.)));
         };
         Logger::global().scoped("avm1.target").debug(
-            "SetTarget context path=" + path.toStdString() +
+            "SetTarget context path=" + pathForContext.toStdString() +
             " base=" + describe(baseExecutionTarget) +
             " selected=" + describe(avm1ExecutionTarget) +
             " targetType=" + std::to_string(target.index()));

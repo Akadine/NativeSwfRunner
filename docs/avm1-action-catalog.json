@@ -2184,6 +2184,7 @@
       "introducedSwfVersion": 3,
       "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
       "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionSetTarget in action.swf3.",
+      "semanticEvidence": "A first-element `_levelN` path names the loaded level root and stays a valid target after the path consumes it (Ruffle activation.rs:2755-2760 parse_level); NSR's resolveAvm1TargetObject owner guard now admits that resolution (resolvedLevelRoot), pinned by loaded-level-late-hase-drain-demo.swf parked root pins.",
       "runtimeDisposition": "dispatch_runtime_action",
       "operandShape": {
         "kind": "fixed",

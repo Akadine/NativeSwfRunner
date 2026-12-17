@@ -1482,7 +1482,16 @@ void Session::pollAvm1LevelLoads() {
 }
 
 void Session::completeAvm1LevelLoads() {
-    for (auto it = avm1LoadedLevels.begin(); it != avm1LoadedLevels.end(); ++it) {
+    // QHash<int> iteration order is process-random; loaded-level completion
+    // order feeds the shared deferred-order counter and first-open binding,
+    // so entry counts drifted between runs (Wanze recurring pins flapped 10/11).
+    // Walk level ids ascending like the reference's loader registration order.
+    auto keys = avm1LoadedLevels.keys().toList();
+    std::sort(keys.begin(), keys.end());
+    for (const auto levelKey : keys) {
+        auto it = avm1LoadedLevels.find(levelKey);
+        if (it == avm1LoadedLevels.end())
+            continue;
         if (!it->pending ||
             it->pending->movie.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
             continue;
@@ -1800,6 +1809,11 @@ AvmObjectPtr Session::resolveAvm1TargetObject(const AvmValue &target,
         return false;
     };
     bool firstComponent = true;
+    // A first-element `_levelN` token names a loaded level ROOT (the reference's
+    // `parse_level`, `../RuffleTrace core/src/avm1/activation.rs:2755-2760`). That root
+    // is neither this session's `avm1Root` nor a placed clip, so the owner guard
+    // below must not reject a path that resolves to it.
+    bool resolvedLevelRoot = false;
     qsizetype firstPathPart = 0;
     while (firstPathPart < pathParts.size() && pathParts[firstPathPart].isEmpty())
         ++firstPathPart;
@@ -1816,6 +1830,7 @@ AvmObjectPtr Session::resolveAvm1TargetObject(const AvmValue &target,
                 host = host->avm1ParentSession;
             if (levelId == 0) {
                 current = host->avm1Root;
+                resolvedLevelRoot = current != nullptr;
             } else {
                 const auto level = host->avm1LoadedLevels.constFind(levelId);
                 if (level == host->avm1LoadedLevels.cend() || !level->session) {
@@ -1823,6 +1838,7 @@ AvmObjectPtr Session::resolveAvm1TargetObject(const AvmValue &target,
                     return {};
                 }
                 current = level->session->avm1Root;
+                resolvedLevelRoot = current != nullptr;
             }
             pathParts.removeAt(firstPathPart);
             firstComponent = false;
@@ -1865,7 +1881,7 @@ AvmObjectPtr Session::resolveAvm1TargetObject(const AvmValue &target,
                 return AvmObjectPtr{};
         }
     }
-    return current == avm1Root ||
+    return current == avm1Root || resolvedLevelRoot ||
                    (current && (current->contains("__timelineOwner") ||
                                 avmTruthy(current->get("__timelineDynamicClone"))))
                ? current
@@ -2132,6 +2148,12 @@ bool Session::runFrameScript(uint64_t frame, bool playerFrameEntry,
     const auto *levelHost = avm1ParentSession;
     const bool levelEntryAlreadyThisHost =
         levelHost && avm1LevelEntryCreditedThisHost && avm1LevelEntryHostSequence == levelHost->simulationFrameSequence;
+    // No level-root entry credit on the host frame that requested the load:
+    // the reference's exec-list snapshot (runtime.rs:510-512) had already
+    // passed the newly added member, so the requesting frame answers no
+    // entry even when the same action's GotoFrame destination runs its
+    // frame-1 tags (host-level-goto-action-reentry-demo: x=77 lands while
+    // frameEntries holds until the next player frame).
     if (!levelEntryAlreadyThisHost && (playerFrameEntry || avm1ForcedFrameEntry) && (avm1ForcedFrameEntry || !paused || pauseReason != PauseReason::Game) &&
         (avm1ForcedFrameEntry || !avm1Root || avmNumber(avm1Root->get("playing")) != 0. || avm1FrameEntries == 0ULL)) {
         ++avm1FrameEntries;
