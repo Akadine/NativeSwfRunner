@@ -710,6 +710,14 @@ EXPECT = {
             ('=', 'avm1.clip._level3.levelMarker.currentFrame', 2),
         ]),
     ],
+    'avm1-sibling-mousemove-order-demo.swf': [
+        (1, [
+            ('=', 'avm1.root.mouseOrder', 0),
+        ]),
+        ([['mousemove', 10, 10, False]], 0, [
+            ('=', 'avm1.root.mouseOrder', 1),
+        ]),
+    ],
     # The loaded level's root stops on its first frame, but its placed three-frame
     # child remains on Ruffle's global AVM1 clip execution list. The child adds a
     # second 40px square on its next player pass, widening the level's live bounds

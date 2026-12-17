@@ -98,6 +98,7 @@ tests/make_fixtures.py` to regenerate them.
 - `avm1-get-time-demo.swf` checks ActionGetTime's operandless record and elapsed millisecond result.
 - `avm1-random-number-demo.swf` checks ActionRandomNumber's stack maximum and integer range.
 - `event-display-demo.swf` combines button metadata with a rendered display target.
+- `avm1-sibling-mousemove-order-demo.swf` checks topmost-first ClipEventMouseMove dispatch across overlapping sibling clips.
 - `clipped-bitmap-demo.swf` checks bitmap placement under a display-list clip depth.
 - `unsupported-tag-matrix.swf` checks bounded diagnostics for several recognized and unknown unsupported tags.
 - `sound-stream-mp3-demo.swf` checks that non-PCM streamed bytes remain encoded for platform decoder handoff.

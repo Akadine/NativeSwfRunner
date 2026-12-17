@@ -4915,6 +4915,32 @@ mousemove_host_root = (
 (out/'loaded-level-mousemove-demo.swf').write_bytes(
     swf(movie(mousemove_host_root, frames=5), version=6))
 
+# Mouse clip events propagate from the topmost sibling down. The later, deeper
+# clip runs first, then the lower clip overwrites the shared root marker.
+# This pins the sibling order used by RabbitKiller's overlapping Wanze/timer
+# ClipEventMouseMove handlers (Wanze is at the higher depth).
+def mousemove_order_action(value):
+    return (avm1_long_action(0x96, b'\0_root.mouseOrder\0') +
+            avm1_long_action(0x96, bytes([7]) + struct.pack('<i', value)) +
+            bytes([0x1d, 0]))
+mousemove_order_low = swf_builder.addDefineSprite(
+    3, 1, swf_builder.addPlaceObject2(1, 1) + tag(1) + swf_builder.addEnd())
+mousemove_order_high = swf_builder.addDefineSprite(
+    4, 1, swf_builder.addPlaceObject2(1, 1) + tag(1) + swf_builder.addEnd())
+mousemove_order_root = (
+    tag(32, square(shape_id=1)) + mousemove_order_low + mousemove_order_high +
+    doAction(avm1_long_action(0x96, b'\0_root.mouseOrder\0') +
+             avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 0)) +
+             bytes([0x1d, 0])) +
+    swf_builder.addPlaceObject2(
+        1, 3, name='low', clip_actions=clip_actions(
+            [(0x0008, mousemove_order_action(1))], version=6)) +
+    swf_builder.addPlaceObject2(
+        2, 4, name='high', clip_actions=clip_actions(
+            [(0x0008, mousemove_order_action(2))], version=6)) + tag(1))
+(out/'avm1-sibling-mousemove-order-demo.swf').write_bytes(
+    swf(movie(mousemove_order_root, frames=1), version=6))
+
 # A loaded level clip answers the debug `width`/`height` pair from its OWN attached display
 # list at its current frame: rabbitkiller's `level2.swf` places nothing on its root frame 1
 # (its first DefineShape comes after the fourth ShowFrame) and its playhead stays parked
