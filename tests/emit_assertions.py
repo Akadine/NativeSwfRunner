@@ -697,6 +697,19 @@ EXPECT = {
             ('=', 'avm1.clip._level3.frameEntries', 1),
         ]),
     ],
+    # ActionScript 2 ClipEventMouseMove is raised for each on-stage MovieClip.
+    # Both the host and Level-3 marker cover the pointer; a handler in the top
+    # loaded level must not consume the host marker's event.
+    'loaded-level-mousemove-demo.swf': [
+        (2, [
+            ('=', 'avm1.clip._root.hostMarker.currentFrame', 1),
+            ('=', 'avm1.clip._level3.levelMarker.currentFrame', 1),
+        ]),
+        ([['mousemove', 10, 10, False]], 0, [
+            ('=', 'avm1.clip._root.hostMarker.currentFrame', 2),
+            ('=', 'avm1.clip._level3.levelMarker.currentFrame', 2),
+        ]),
+    ],
     # The loaded level's root stops on its first frame, but its placed three-frame
     # child remains on Ruffle's global AVM1 clip execution list. The child adds a
     # second 40px square on its next player pass, widening the level's live bounds

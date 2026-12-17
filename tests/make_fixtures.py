@@ -4880,6 +4880,41 @@ level_stack_request_root = (
 (out/'level-stack-request-demo.swf').write_bytes(
     swf(movie(level_stack_request_root, frames=2)))
 
+# ClipEventMouseMove is a broadcast movie-clip event: an onClipEvent(mouseMove)
+# handler runs for each placed clip when the pointer moves, regardless of which
+# loaded level is visually above it (ActionScript 2.0 Language Reference,
+# docs/swf-spec-19.txt:1346). Both markers cover the same point. The Level-3
+# handler must not consume the event before the host's `_root.hostMarker` handler.
+mousemove_marker_action = avm1_long_action(0x81, u16(1)) + bytes([0])
+def mousemove_marker_sprite(sprite_id):
+    return swf_builder.addDefineSprite(
+        sprite_id, 2,
+        tag(32, square(shape_id=1)) +
+        swf_builder.addPlaceObject2(1, 1) +
+        doAction(bytes([0x07, 0])) + tag(1) + tag(1) + swf_builder.addEnd())
+
+mousemove_level_root = (
+    mousemove_marker_sprite(2) +
+    swf_builder.addPlaceObject2(
+        1, 2, name='levelMarker',
+        clip_actions=clip_actions([(0x0008, mousemove_marker_action)], version=6)) +
+    tag(1))
+(out/'loaded-level-mousemove-level.swf').write_bytes(
+    swf(movie(mousemove_level_root), version=6))
+mousemove_host_actions = (
+    avm1_long_action(0x83, b'loaded-level-mousemove-level.swf\0_level3\0') +
+    avm1_long_action(0x8b, b'_level3\0') +
+    avm1_long_action(0x81, u16(0)) + bytes([0x06]) +
+    avm1_long_action(0x8b, b'\0') + bytes([0]))
+mousemove_host_root = (
+    mousemove_marker_sprite(2) +
+    swf_builder.addPlaceObject2(
+        1, 2, name='hostMarker',
+        clip_actions=clip_actions([(0x0008, mousemove_marker_action)], version=6)) +
+    doAction(mousemove_host_actions) + tag(1) + tag(1) * 4)
+(out/'loaded-level-mousemove-demo.swf').write_bytes(
+    swf(movie(mousemove_host_root, frames=5), version=6))
+
 # A loaded level clip answers the debug `width`/`height` pair from its OWN attached display
 # list at its current frame: rabbitkiller's `level2.swf` places nothing on its root frame 1
 # (its first DefineShape comes after the fourth ShowFrame) and its playhead stays parked
