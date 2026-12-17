@@ -1947,7 +1947,7 @@
           }
         ]
       },
-      "behavior": "a forward seek folds the placement deltas of every crossed frame into the placement state the landing frame keeps, so a PlaceObject authored on a skipped frame stays on the display list until an authored RemoveObject addresses its depth; pinned by level-empty-first-frame-demo.swf answering avm1.clip._level3.width 290 and avm1.clip._level3.childCount 2"
+      "behavior": "a forward seek folds the placement deltas of every crossed frame into the placement state the landing frame keeps, so a PlaceObject authored on a skipped frame stays on the display list until an authored RemoveObject addresses its depth; a destination DoAction reached from an active host action and targeting a loaded-level child joins the host action queue so button-triggered actions drain before the next player pass; pinned by level-empty-first-frame-demo.swf answering avm1.clip._level3.width 290 and avm1.clip._level3.childCount 2 and loaded-level-wanze-timer-clone-order-demo.swf answering marker 77 and Wanze frame 1"
     },
     {
       "code": "0x82",

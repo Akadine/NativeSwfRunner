@@ -27,6 +27,17 @@ of the one-shot stopped-level re-entry workaround, the first semantic mismatch i
 `GetURL` versus `_level3` `WaitForFrame`). Runtime-tests passes 2,201 assertions; the full fixture sweep
 retains the same three known NSR mismatches. NSR still binds 13 `_level2` children against Ruffle's 15.
 
+## 2026-12-17: loaded child destination actions join an active host action queue
+
+`loaded-level-wanze-timer-clone-order-demo.swf` exposed a button-transition boundary: a destination
+DoAction for a clip in a loaded level sat on that level Session's queue until its next advance. The
+SWF v19 action-list rules require draining after button state changes and continue draining newly
+triggered actions (`docs/swf-spec-19.txt:1757-1760`); Ruffle's `Player::run_actions` drains its FIFO
+until empty (`../RuffleTrace/core/src/player.rs:2171`). NSR now routes a loaded child's destination
+entry to the parent queue only while a host action block is active. Focused fixture tests pass on
+both engines, as do the 77/30 positive control and late-Hase pin. The RabbitKiller reload probe is
+unchanged at `first_div=10`, so this isolated fix does not resolve its remaining ordering difference.
+
 ## 2026-12-17: one-frame clips stop after their single pass on both refresh branches
 
 The reference's `determine_next_frame_avm1` returns `NextFrame::Same` (which stops the clip) once

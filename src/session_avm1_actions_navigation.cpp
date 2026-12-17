@@ -375,16 +375,21 @@ uint64_t Session::queueAvm1SpriteDestinationScripts(
     if (destinationClamped || selfNavigationInline || destinationScripts.isEmpty())
         return 0;
 
+    const bool hostActionQueueActive = avm1ParentSession &&
+                                       avm1ParentSession->avm1ActionExecutionDepth > 0;
+    Session *queueSession = hostActionQueueActive ? avm1ParentSession : this;
     DeferredFrameScript deferred;
     deferred.kind = DeferredFrameScript::Kind::Clip;
-    deferred.order = ++avm1DeferredFrameScriptOrder;
+    deferred.order = ++queueSession->avm1DeferredFrameScriptOrder;
     deferred.targetSession = this;
     deferred.target = target;
     deferred.frameIndex = uint32_t(destination);
-    deferred.afterPlayerPass = avm1DeferLoadedLevelFrameScriptsToHostPass ||
-                               avm1ParentSession != nullptr;
-    deferred.afterChildPass = avm1DeferLoadedLevelFrameScriptsToHostPass ||
-                              avm1ParentSession != nullptr;
+    deferred.afterPlayerPass = !hostActionQueueActive &&
+                               (avm1DeferLoadedLevelFrameScriptsToHostPass ||
+                                avm1ParentSession != nullptr);
+    deferred.afterChildPass = !hostActionQueueActive &&
+                              (avm1DeferLoadedLevelFrameScriptsToHostPass ||
+                               avm1ParentSession != nullptr);
     if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_ENTRY_QUEUE"))
         Logger::global().scoped("avm1.queue").debug(
             "push order=" + std::to_string(deferred.order) +
@@ -394,8 +399,8 @@ uint64_t Session::queueAvm1SpriteDestinationScripts(
             " afterPlayer=" + std::to_string(deferred.afterPlayerPass ? 1 : 0) +
             " afterChild=" + std::to_string(deferred.afterChildPass ? 1 : 0) +
             " execPass=" + std::to_string(deferred.playerExecutionPass ? 1 : 0) +
-            " queue=" + std::to_string(reinterpret_cast<uintptr_t>(this)));
-    avm1DeferredFrameScripts.push_back(deferred);
+            " queue=" + std::to_string(reinterpret_cast<uintptr_t>(queueSession)));
+    queueSession->avm1DeferredFrameScripts.push_back(deferred);
     return deferred.order;
 }
 
@@ -420,9 +425,14 @@ void Session::bindAvm1SpriteDestinationFrame(
         refreshBoundTimeline(avm1Clock, false, target, true, false, foldFromFrame);
     }
     avm1GotoBindEntryQueue = previousGotoBindQueue;
-    if (destinationEntryOrder)
-        reorderAvm1GotoBindEntries(avm1DeferredFrameScripts,
+    if (destinationEntryOrder) {
+        Session *queueSession = avm1ParentSession &&
+                                        avm1ParentSession->avm1ActionExecutionDepth > 0
+                                    ? avm1ParentSession
+                                    : this;
+        reorderAvm1GotoBindEntries(queueSession->avm1DeferredFrameScripts,
                                    destinationEntryOrder, destination, target);
+    }
 }
 
 void Session::executeAvm1SpriteDestinationScriptsInline(

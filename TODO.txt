@@ -30,13 +30,17 @@ truth.
 The fixture sweep still has a known NSR red: missing stage-1 `lateClone.frameEntries` in
 `loaded-level-queued-clone-order-demo.swf`.
 
-Load-lag check against the user's last-known-good `3c42c97`: the same 90-tick
-`rabbitkiller-performance.probe` took 9.19 s on that Debug worktree and 9.11 s on current Debug.
-Main SWF parse was 815 ms vs 824 ms; each external level parsed in 0–1 ms on both. The first three
-worker ticks took 3.6 s on both, then settled near 40–43 ms/tick. Current Release completed the
-headless route in 1.18 s (main parse 66 ms, external levels 0–1 ms). This does not reproduce a new
-regression after 3c42c97, but the user's GUI load delay remains unresolved; capture timing from the
-exact GUI build/render path before changing timeline semantics for performance.
+The isolated host-button seek fixture exposed a second queue boundary. Its destination GotoFrame
+entry must join the host action queue during an active host action; routing it there turns the
+fixture green, and the 77/30 control plus late-Hase remain green. This does not move RabbitKiller's
+second-launch `first_div=10`, so do not generalize the change to child entries collected during a
+player pass. Next, compare Wanze/timer/Hase queue eligibility across the exact real reload boundary.
+
+Load-lag comparison against `3c42c97`: with the same Release config, `--benchmark ... 90` took
+1.107 s at baseline and 1.112 s after the host-action queue fix (the candidate reported 525 ms
+advance and 587 ms render). The `rabbitkiller-performance.probe` took 1.10 s at baseline and 1.12 s
+on the candidate; prior Debug runs were 9.19 s vs 9.11 s. No performance regression reproduced, and
+the user reports the load lag is gone in the current build.
 
 ## Other Open Work
 
