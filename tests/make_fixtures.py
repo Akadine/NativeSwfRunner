@@ -6634,6 +6634,25 @@ def avm1_set_property(target, index, value):
     return (avm1_push_string(target) + avm1_push_property_index(index) +
             avm1_push_s32(value) + bytes([0x23]))
 
+# A MovieClip keeps receiving player-frame entries after AVM1 `_visible` hides
+# it. Visibility only affects drawing and hit testing; it does not remove the
+# clip from the player's execution list or suppress its frame actions.
+def hidden_frame_marker(value):
+    return avm1_set_property('/', 0, value) + bytes([0])
+
+hidden_frame_sprite = swf_builder.addDefineSprite(
+    991, 3,
+    doAction(hidden_frame_marker(11)) + tag(1) +
+    doAction(hidden_frame_marker(22)) + tag(1) +
+    doAction(hidden_frame_marker(33)) + tag(1) + swf_builder.addEnd())
+hidden_frame_root = (
+    hidden_frame_sprite +
+    swf_builder.addPlaceObject2(1, 991, name='hidden') +
+    doAction(avm1_set_property('hidden', 7, 0) + bytes([0x07, 0])) +
+    tag(1) * 3)
+(out/'avm1-hidden-clip-frame-actions-demo.swf').write_bytes(
+    swf(movie(hidden_frame_root, frames=4), version=3))
+
 # Writing MovieClip._name changes the target path used by later AVM1 actions.
 # The root renames a placed clip, seeks it through the new name, and parks the
 # root. This isolates the rename-to-SetTarget path used by Barbjump's gameplay

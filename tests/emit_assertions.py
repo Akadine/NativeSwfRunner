@@ -359,6 +359,24 @@ EXPECT = {
              ('~', 'avm1.clip._root.helper.rotation', 33.0),
              ('bool', 'avm1.clip._root.helper.visible', False)]),
     ],
+    # AVM1 visibility removes a clip from drawing and hit testing only. Its
+    # player-list frame entries and DoAction tags continue while the clip plays.
+    'avm1-hidden-clip-frame-actions-demo.swf': [
+        (0, [('bool', 'avm1.clip._root.hidden.visible', False),
+             ('=', 'avm1.clip._root.x', 11),
+             ('=', 'avm1.clip._root.hidden.frameEntries', 1)]),
+        (1, [('bool', 'avm1.clip._root.hidden.visible', False),
+             ('=', 'avm1.clip._root.x', 22),
+             ('=', 'avm1.clip._root.hidden.currentFrame', 2),
+             ('=', 'avm1.clip._root.hidden.frameEntries', 2)]),
+        (1, [('bool', 'avm1.clip._root.hidden.visible', False),
+             ('=', 'avm1.clip._root.x', 33),
+             ('=', 'avm1.clip._root.hidden.currentFrame', 3),
+             ('=', 'avm1.clip._root.hidden.frameEntries', 3)]),
+        (1, [('=', 'avm1.clip._root.x', 11),
+             ('=', 'avm1.clip._root.hidden.currentFrame', 1),
+             ('=', 'avm1.clip._root.hidden.frameEntries', 4)]),
+    ],
     # SWF 6 ClipAction PRESS 0x400 starts a startDrag on the placement and RELEASE 0x800
     # runs EndDrag. The route hovers inside the box (the reference fires PRESS only from
     # the hit-test hover, core/src/player.rs:1749 `mouse_data.hovered`), presses, drags
