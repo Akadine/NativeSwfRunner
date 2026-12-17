@@ -1746,8 +1746,19 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         }
                         avm1TimelineScriptSource = previousTimelineSource;
                         avm1DeferFrameScriptDrain = previousDefer;
-                        if (!previousDefer && !avm1DrainingDeferredFrameScripts)
+                        if (!previousDefer && !avm1DrainingDeferredFrameScripts) {
+                            if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
+                                Logger::global().scoped("avm1.queue").debug(
+                                    "drain-call caller=nestedTimelineRefresh sim=" +
+                                    std::to_string(simulationFrameSequence) +
+                                    " key=" + avmString(parent->get(
+                                        "__timelineInstanceKey")).toStdString() +
+                                    " frame=" + std::to_string(scriptFrame + 1) +
+                                    " queued=" + std::to_string(avm1DeferredFrameScripts.size()) +
+                                    " loadedQueued=" + std::to_string(
+                                        avm1DeferredLoadedLevelFrameScripts.size()));
                             drainDeferredFrameScripts();
+                        }
                     }
                 }
             }
