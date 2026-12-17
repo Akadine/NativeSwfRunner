@@ -3308,6 +3308,15 @@ recoverable_morph = (u16(26) + rect(0, 800, 0, 800) + rect(0, 800, 0, 800) +
 malformed_morph = (u16(20) + rect(0, 800, 0, 800) + rect(0, 800, 0, 800) +
                    u32(0xffffffff) + bytes([0, 0]))
 (out/'morph-malformed-edge-demo.swf').write_bytes(swf(movie(tag(46, malformed_morph) + tag(1))))
+# A SWF 4 movie can contain an isolated, malformed optional morph while its root
+# timeline remains usable. barbjump.swf has this shape (morph 82 has an invalid
+# EndEdges offset) and Ruffle keeps running the rest of the movie.
+malformed_morph_playback = (
+    tag(46, malformed_morph) +
+    tag(26, bytes([22]) + u16(1) + u16(20) + matrix(2000, 2000) + u16(32768)) +
+    tag(1) * 3)
+(out/'morph-malformed-playback-demo.swf').write_bytes(
+    swf(movie(malformed_morph_playback, frames=3), version=4))
 interactive_demo = (tag(9, bytes([24, 34, 52])) + tag(7, u16(20) + bytes([6, 7, 0])) + tag(37, u16(21)) + tag(1))
 (out/'interactive-placeholder-demo.swf').write_bytes(swf(movie(interactive_demo)))
 
@@ -7239,6 +7248,7 @@ NEGATIVE_FIXTURES=frozenset({
     'asset-placeholder-demo','interactive-placeholder-demo','exportassets-demo',
     'text-placeholder-demo','oversize','unsupported-tag-matrix','opaque-tag-demo',
     'deep-nesting-demo','nested-depth-demo','morph-malformed-edge-demo',
+    'morph-malformed-playback-demo',
     'morph-unsupported-fill-demo','morph-recoverable-edge-demo','morph-unequal-open-demo',
     'frame-label-pre-v6-demo','placeobject3-visibility-demo',
     'button-state-truncated-demo','button-state-unterminated-demo',

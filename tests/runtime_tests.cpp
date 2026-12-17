@@ -8499,6 +8499,16 @@ int main(int argc, char **argv) {
                   s.movie->morphBounds.contains(20) &&
                   s.movie->assets.back().detail == "bounds fallback",
               "Malformed morph edge offset was not diagnosed safely");
+        s.open(dir + "/morph-malformed-playback-demo.swf");
+        check(s.movie->warnings.join(" ").contains("Morph-shape interpolation unavailable") &&
+                  s.movie->morphBounds.contains(20) &&
+                  s.movie->assets.back().detail == "bounds fallback",
+              "Malformed optional morph playback fixture lost its bounded fallback");
+        check(s.playable && !s.paused,
+              "An isolated malformed morph prevented the SWF 4 root timeline from playing");
+        s.advance(0.04);
+        check(s.debugScalarState().value(QStringLiteral("avm1.clip._root.currentFrame")).toDouble() == 2.,
+              "SWF 4 root timeline did not advance past an isolated malformed morph");
         s.open(dir + "/interactive-placeholder-demo.swf");
         check(!s.playable && s.paused &&
                   s.movie->warnings.join(" ").contains("Button behavior") &&
