@@ -888,6 +888,14 @@ EXPECT = {
             ('=', 'avm1.clip._level3.wanze.frameEntries', 2),
         ]),
     ],
+    # During the overlap, Level 3's Eierwurf clones a host source while Hase,
+    # Wanze, and the later host eier_snd have regular entries. Ruffle queues the
+    # clone's nested frame action after the active entry queue. NSR currently
+    # leaves the cross-session clone without its authored child.
+    'loaded-level-first-div-refresh-drain-demo.swf': [
+        (1, [('=', 'avm1.clip._level2.x', 77)]),
+        (1, [('=', 'avm1.clip._level2.x', 77)]),
+    ],
     # `hase_1` is a root child with a nested Hase; the root-level cloner is
     # instantiated later. Their frame 11 and frame 6 actions are queued
     # together; Ruffle executes the cloner before the nested Hase.

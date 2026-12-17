@@ -5823,6 +5823,59 @@ first_div_host_root = (
 (out/'loaded-level-first-div-order-demo.swf').write_bytes(
     swf(movie(first_div_host_root, frames=20), version=3))
 
+# A Level-3 clone trigger runs while Hase and Wanze have regular frame entries
+# queued; a later-created host eier_snd action writes after that nested refresh.
+# The shared marker exposes where the clone's first nested entry lands.
+first_div_refresh_level2_sprite = swf_builder.addDefineSprite(
+    323, 2,
+    doAction(set_level2_x(77)) + tag(1) +
+    doAction(set_level2_x(88) + swf_builder.addStop()) +
+    tag(1) + swf_builder.addEnd())
+first_div_refresh_level3_sprite = swf_builder.addDefineSprite(
+    324, 2,
+    doAction(set_level2_x(30)) + tag(1) +
+    doAction(set_level2_x(55) + swf_builder.addStop()) +
+    tag(1) + swf_builder.addEnd())
+first_div_refresh_source_nested = swf_builder.addDefineSprite(
+    327, 1, doAction(set_level2_x(77) + swf_builder.addStop()) +
+    tag(1) + swf_builder.addEnd())
+first_div_refresh_source = swf_builder.addDefineSprite(
+    326, 1, first_div_refresh_source_nested +
+    swf_builder.addPlaceObject2(1, 327, name='nested') + tag(1) +
+    swf_builder.addEnd())
+first_div_refresh_clone_action = (
+    avm1_push_string('_level0/source') + avm1_push_string('Spiegelei_1') +
+    avm1_push_s32(16385) + bytes([0x24]))
+first_div_refresh_trigger = swf_builder.addDefineSprite(
+    329, 2,
+    tag(1) +
+    doAction(first_div_refresh_clone_action + swf_builder.addStop()) +
+    tag(1) + swf_builder.addEnd())
+first_div_refresh_host_trigger = swf_builder.addDefineSprite(
+    328, 2,
+    tag(1) + doAction(set_level2_x(99) + swf_builder.addStop()) +
+    tag(1) + swf_builder.addEnd())
+first_div_refresh_level2_root = (
+    first_div_refresh_level2_sprite +
+    swf_builder.addPlaceObject2(1, 323, name='hase_3') + tag(1) * 2)
+first_div_refresh_level3_root = (
+    first_div_refresh_level3_sprite + first_div_refresh_trigger +
+    swf_builder.addPlaceObject2(1, 324, name='wanze') +
+    swf_builder.addPlaceObject2(2, 329, name='Eierwurf') + tag(1) * 2)
+(out/'first-div-refresh-level2.swf').write_bytes(
+    swf(movie(first_div_refresh_level2_root, frames=2), version=4))
+(out/'first-div-refresh-level3.swf').write_bytes(
+    swf(movie(first_div_refresh_level3_root, frames=2), version=4))
+first_div_refresh_host_root = (
+    first_div_refresh_source + first_div_refresh_host_trigger +
+    doAction(avm1_long_action(0x83, b'first-div-refresh-level2.swf\0_level2\0') +
+             avm1_long_action(0x83, b'first-div-refresh-level3.swf\0_level3\0')) +
+    swf_builder.addPlaceObject2(1, 326, name='source') +
+    tag(1) + swf_builder.addPlaceObject2(2, 328, name='eier_snd') +
+    tag(1) * 8)
+(out/'loaded-level-first-div-refresh-drain-demo.swf').write_bytes(
+    swf(movie(first_div_refresh_host_root, frames=10), version=4))
+
 # RabbitKiller places `hase_1` as a root child; it creates a nested `hase`
 # before the root's later `cloner` sibling. At the shared frame-11/frame-6
 # entry, Ruffle visits the later-created cloner before the nested Hase.
