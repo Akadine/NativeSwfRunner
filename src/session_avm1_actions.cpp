@@ -196,6 +196,7 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
         if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE") && entry.kind == DeferredFrameScript::Kind::Clip)
             Logger::global().scoped("avm1.queue").debug(
                 "drain order=" + std::to_string(entry.order) +
+                " sim=" + std::to_string(simulationFrameSequence) +
                 " frame=" + std::to_string(entry.frameIndex + 1) +
                 " afterChild=" + std::to_string(entry.afterChildPass) +
                 " afterPlayer=" + std::to_string(entry.afterPlayerPass) +
