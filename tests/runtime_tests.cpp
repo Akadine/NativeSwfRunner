@@ -596,7 +596,8 @@ int main(int argc, char **argv) {
                       (record.scope == "session.entry" || record.scope == "session.timeline" ||
                        record.scope == "avm1.level"))) &&
                     (traceMovie->contains("queued-clone") ||
-                     traceMovie->contains("late-hase")))
+                     traceMovie->contains("late-hase") ||
+                     traceMovie->contains("recurring-frame-entry")))
                     std::cerr << "[test.queue] " << record.scope << ":" << record.message << '\n';
             });
         }
