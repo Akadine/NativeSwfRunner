@@ -27,6 +27,17 @@ of the one-shot stopped-level re-entry workaround, the first semantic mismatch i
 `GetURL` versus `_level3` `WaitForFrame`). Runtime-tests passes 2,201 assertions; the full fixture sweep
 retains the same three known NSR mismatches. NSR still binds 13 `_level2` children against Ruffle's 15.
 
+## 2026-12-17: one-frame clips stop after their single pass on both refresh branches
+
+The reference's `determine_next_frame_avm1` returns `NextFrame::Same` (which stops the clip) once
+`frames_loaded <= 1`; the host refresh branch already froze such a clip while the level-session
+refresh branch wrapped it at `(current-1+delta)%total+1` and kept charging `__avm1ClipFrameEntries`
+every player frame. Both branches now set `playing false` after the single charge. Measured by the
+json sweep: `loaded-level-queued-clone-order-demo` `lateClone.frameEntries` 3 to 2 (reference 2) and
+BOTH `loaded-level-late-hase-drain-demo` `lateHase.frameEntries` readings (3/11) to 2 - fixture reds
+4 to 1 (only the stage-1 placement-time key emission remains, the fresh-replacement tick-0 skip in
+`session_debug.cpp`). `debug-tmp/sweep-x1..7` stays 2439 except the known wanze load-boundary flake.
+
 ## 2026-12-16: `_levelN` target resolution and level-load determinism
 
 A bare `_levelN` (and trailing-slash `_levelN/`) `SetTarget` path now resolves to the loaded level root in
