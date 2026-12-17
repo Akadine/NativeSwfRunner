@@ -2016,6 +2016,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         "push order=" + std::to_string(deferred.order) +
                         " source=regular key=" +
                         avmString(entry.clip->get("__timelineInstanceKey")).toStdString() +
+                        " sim=" + std::to_string(simulationFrameSequence) +
                         " frame=" + std::to_string(entry.frameIndex + 1) +
                         " birth=" + std::to_string(uint64_t(std::max(
                             0., avmNumber(entry.clip->get("__timelinePlacementBirth"))))) +

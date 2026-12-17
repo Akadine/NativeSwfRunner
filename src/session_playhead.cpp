@@ -923,6 +923,7 @@ void Session::advanceAvm1LoadedLevels(uint64_t hostFrames) {
             if (qEnvironmentVariableIsSet("NSR_TRACE_AVM1_ENTRY_QUEUE"))
                 Logger::global().scoped("avm1.queue").debug(
                     "handoff kind=" + std::string(entry->kind == DeferredFrameScript::Kind::Clip ? "clip" : "level") +
+                    " sim=" + std::to_string(simulationFrameSequence) +
                     " key=" + (entry->target
                                     ? avmString(entry->target->get(QStringLiteral("__timelineInstanceKey"))).toStdString()
                                     : std::string("level" + std::to_string(entry->levelId))) +
