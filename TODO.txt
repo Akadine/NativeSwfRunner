@@ -2,12 +2,12 @@
 
 ## Open
 
-- Barbjump gameplay: the current duel route shows both characters, advances three SPACE cycles, and reaches the retry screen in NSR and Ruffle; no full freeze reproduced through 751 game ticks. A jump animation differs visually (Ruffle draws a flying object absent in NSR), and NSR reports malformed morph asset 82. Confirm the user's failing input route, then pin the concrete difference with a fixture before changing code.
 - Fixture sweep known red: `loaded-level-queued-clone-order-demo.swf` reports one extra `lateClone.frameEntries` in NSR.
 - Evaluate the retained renderer proposal: advance AVM/timeline state each tick, cache display parts, and redraw invalidated parts; measure transform, mask, blend, filter, and ancestor invalidation.
 
 ## Verified
 
+- Barbjump: the user reports the current build now runs well. Dual probes show characters and repeatable gameplay without a full freeze; the separate in-flight image mismatch/malformed morph 82 remains a visual diagnostic only.
 - RabbitKiller's aligned reload route has no second-launch opcode divergence after the hidden-clip frame-action fix. `avm1-hidden-clip-frame-actions-demo.swf` pins that placed hidden clips still execute frame actions; visibility only gates rendering and hit testing. Aim-click has a transient opcode split that converges by flight-1.
 - Loaded-level frame credit, parked-frame binding, clone entry, stopped-root collection, and 77/30 versus late-Hase ordering have focused fixture coverage. Check `docs/AVM1_AVM2.md` and `docs/PROBE_RUNNER.md` before changing these paths.
 - Ruffle is a comparison reference, not ground truth. Recheck relevant source and tests; marker scan: `rg -n 'known_failure|FIXME|TODO|HACK|avm1_stub!|avm2_stub!' core tests tools`.

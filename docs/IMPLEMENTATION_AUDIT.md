@@ -68,11 +68,10 @@ full fixture sweep still has the known `loaded-level-queued-clone-order-demo.swf
 ## 2026-12-17: Barbjump follow-up probe
 
 The selection plus three-SPACE route shows the contestants and matching `hopper` frame numbers in NSR
-and Ruffle. A longer route advances 751 game ticks and reaches the same retry screen in both engines,
-so the reported total freeze is not reproduced. Jump screenshots differ: Ruffle shows a flying object
-missing in NSR, while NSR warns that MorphShape 82 has an invalid EndEdges offset. The asset has not
-been proven to cause that visual difference. Await the user's exact action sequence, then pin the
-reproduction before changing parser or timeline behavior.
+and Ruffle. A longer route advances 751 game ticks and reaches the same retry screen in both engines.
+The user now reports the current Barbjump build runs well. The jump screenshot still differs: Ruffle
+shows a flying object missing in NSR, and NSR warns that MorphShape 82 has an invalid EndEdges offset.
+The asset has not been proven to cause that visual difference; no runtime change was made for it.
 
 ## 2026-12-17: one-frame clips stop after their single pass on both refresh branches
 
