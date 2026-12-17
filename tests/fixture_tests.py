@@ -231,6 +231,20 @@ def _num(value):
 
 def main():
     args = sys.argv[1:]
+    if '--help' in args or '-h' in args:
+        print('''Usage: python3 tests/fixture_tests.py [options]
+
+Run fixture assertions against NSR, Ruffle, or both engines.
+
+Options:
+  --runner ENGINE   nsr, ruffle, or both (default: both)
+  --fixture NAME    Run one fixture SWF by filename
+  --tol VALUE       Numeric equality tolerance (default: 1e-6)
+  --maxVersion N    Include SWFs with version at most N
+  --onlyVersion N   Include only SWFs with version N
+  -h, --help        Show this help and exit
+''')
+        return 0
     runner = 'both'
     only = None
     tol = 1e-6
