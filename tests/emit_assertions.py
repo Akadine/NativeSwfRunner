@@ -148,6 +148,13 @@ EXPECT = {
         (0, [('=', 'avm1.clip._root.seek.currentFrame', 3),
              ('=', 'avm1.clip._root.currentFrame', 1)]),
     ],
+    # MovieClip._name is a live display-list name. A SetTarget later in the
+    # same action block must resolve the renamed clip and seek its playhead.
+    'avm1-setproperty-rename-target-demo.swf': [
+        (0, [('=', 'avm1.clip._root.renamed.currentFrame', 2),
+             ('bool', 'avm1.clip._root.renamed.playing', False),
+             ('no', 'avm1.clip._root.oldName.currentFrame', None)]),
+    ],
     'avm1-ancestor-seek-stop-reentry-demo.swf': [
         (3, [('=', 'avm1.clip._root.seek.currentFrame', 5),
              ('bool', 'avm1.clip._root.seek.playing', True)]),

@@ -6607,6 +6607,21 @@ int main(int argc, char **argv) {
                   std::get_if<double>(&orderSeekRootFrame) &&
                   std::get<double>(orderSeekRootFrame) == 1.,
               "AVM1 actions authored before the placement in the same frame lost the SetTarget seek");
+        // Setting MovieClip._name changes the display-list name used by a later
+        // SetTarget in the same DoAction; the renamed sprite's frame-2 Stop must
+        // run while the stage root remains on its only authored frame.
+        s.open(dir + "/avm1-setproperty-rename-target-demo.swf");
+        const auto renameTargetRootValue = s.avm1GlobalProperty("_root");
+        const auto renameTargetRoot = std::get_if<nsr::AvmObjectPtr>(&renameTargetRootValue);
+        const auto renameTargetChild = renameTargetRoot && *renameTargetRoot
+                                           ? (*renameTargetRoot)->childAt(0)
+                                           : nsr::AvmObjectPtr{};
+        check(s.playable && renameTargetRoot && *renameTargetRoot && renameTargetChild &&
+                  nsr::avmString(renameTargetChild->get("name")) == "renamed" &&
+                  nsr::avmNumber(renameTargetChild->get("currentFrame")) == 2. &&
+                  !nsr::avmTruthy(renameTargetChild->get("playing")) &&
+                  nsr::avmNumber((*renameTargetRoot)->get("currentFrame")) == 1.,
+              "AVM1 SetProperty _name did not update later SetTarget path resolution");
         // A seek authored by an ANCESTOR moves a stopped child's playhead mid-frame: the
         // bind pass already computed that child's local tick at the PRE-seek frame, so a
         // descent that reuses it re-enters the pre-seek frame and replays its entry actions

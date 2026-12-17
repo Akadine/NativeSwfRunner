@@ -6634,6 +6634,28 @@ def avm1_set_property(target, index, value):
     return (avm1_push_string(target) + avm1_push_property_index(index) +
             avm1_push_s32(value) + bytes([0x23]))
 
+# Writing MovieClip._name changes the target path used by later AVM1 actions.
+# The root renames a placed clip, seeks it through the new name, and parks the
+# root. This isolates the rename-to-SetTarget path used by Barbjump's gameplay
+# initialization without relying on any game assets.
+rename_target_sprite = tag(
+    39, u16(990) + u16(3) +
+    tag(1) +
+    doAction(bytes([0x07, 0])) + tag(1) +
+    tag(1) + tag(0))
+rename_target_actions = (
+    avm1_push_string('oldName') + avm1_push_property_index(13) +
+    avm1_push_string('renamed') + bytes([0x23]) +
+    avm1_long_action(0x8b, b'renamed\0') +
+    avm1_long_action(0x81, u16(1)) + bytes([0x06]) +
+    avm1_long_action(0x8b, b'/\0') + bytes([0x07, 0]))
+rename_target_tags = (
+    rename_target_sprite +
+    tag(26, bytes([0x26]) + u16(1) + u16(990) + matrix(0, 0) + b'oldName\0') +
+    doAction(rename_target_actions) + tag(1))
+(out/'avm1-setproperty-rename-target-demo.swf').write_bytes(
+    swf(movie(rename_target_tags, frames=1), version=3))
+
 call_helper_frame1 = (
     avm1_call('sub') +
     avm1_push_s32(3) + avm1_long_action(0x9e) +
