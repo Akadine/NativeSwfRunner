@@ -790,6 +790,8 @@ class Session {
         QVector<DeferredFrameScript> &queue, uint64_t destinationEntryOrder,
         uint64_t destinationFrame, const AvmObjectPtr &target);
     bool avm1DrainingDeferredFrameScripts = false;
+    /** Keeps player-pass entries queued until loaded levels and host clips are collected. */
+    bool avm1CollectingPlayerPassEntries = false;
     bool avm1ExecutingDeferredLoadedLevelRootFrame = false;
     /** Holds the frame-script queue until this refresh binds its newly placed children. */
     bool avm1DeferFrameScriptDrain = false;

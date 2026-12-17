@@ -664,7 +664,30 @@ void Session::advance(double seconds) {
     fractional += gameSeconds * movie->swf.fps;
     auto frames = uint64_t(fractional);
     fractional -= frames;
+    struct PlayerPassCollectionGuard {
+        bool &flag;
+        bool previous;
+        bool enabled;
+        PlayerPassCollectionGuard(bool &value, bool active)
+            : flag(value), previous(value), enabled(active) {
+            if (enabled)
+                flag = true;
+        }
+        void finish() {
+            if (enabled) {
+                flag = previous;
+                enabled = false;
+            }
+        }
+        ~PlayerPassCollectionGuard() { finish(); }
+    };
     for (uint64_t frame = 0; frame < frames; ++frame) {
+        // During the stopped-root player pass, loaded clips and still-playing
+        // host children share one execution list. Hold their entries through
+        // both collections so nested refreshes cannot split the shared drain.
+        PlayerPassCollectionGuard playerPassCollection(
+            avm1CollectingPlayerPassEntries,
+            !avm1ParentSession && paused && pauseReason == PauseReason::Game);
         ++simulationFrameSequence;
         if (metrics.enabled)
             ++metrics.simulationTicks;
@@ -700,6 +723,7 @@ void Session::advance(double seconds) {
                 appendDeferredLoadedLevelFrameScripts(false);
                 refreshBoundTimeline(avm1Clock, true, {}, true, false, UINT64_MAX,
                                      false, true);
+                playerPassCollection.finish();
                 drainDeferredFrameScripts(true, false, UINT64_MAX, false, true);
                 // The reference drains its player action queue to empty after
                 // the global clip-list pass even when the stage root is stopped.
@@ -775,6 +799,7 @@ void Session::advance(double seconds) {
         } else {
             appendDeferredLoadedLevelFrameScripts();
             refreshBoundTimeline(tick, true, {}, true, false, UINT64_MAX, false, true);
+            playerPassCollection.finish();
             drainDeferredFrameScripts(true, false, UINT64_MAX, false, true);
         }
         // Root actions can load or navigate clips after that execution-list

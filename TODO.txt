@@ -9,17 +9,8 @@
 
 ## Active: RabbitKiller `first_div`
 
-The aligned route matches through pre-click (1,076 normalized opcodes), ready (5,476), flight-1, and flight-6. Aim-click has a transient order split at index 0 that converges by flight-1. `_level0`/`_root` target alias normalization removes the false difference at 1714. The remaining impact-window split is at 1796: NSR enters Wanze before root `eier_snd`, while Ruffle enters `eier_snd` first; the Hase frame-11 entries now match. The kept stopped-root marker fixture pins Wanze's seek/destination ordering at 77/30.
-
-The aligned gameplay split remains at impact opcode 1796: NSR enters Wanze before root `eier_snd`, while Ruffle enters `eier_snd` first; Hase_5/4/3 now match. Queue logs show `_level3.Eierwurf` cloning host `_level0/Spiegelei` while loaded Hase/Wanze entries are pending, before the host root pass has queued `eier_snd`.
-
-Cross-session CloneSprite ownership is fixed: NSR resolves the source object's owning Session, binds its authored subtree from that movie, and queues the first-frame action on the active player queue. `loaded-level-first-div-refresh-drain-demo.swf` passes on both engines (Ruffle marker 77; pre-fix NSR 55). The C++ suite passes 2,454 assertions. The aligned gameplay first divergence remains at 1796, so continue tracing the pre-root `Eierwurf` refresh and host `eier_snd` scheduling; keep the stopped-root 77/30 marker fixture.
-
-`loaded-level-first-div-stopped-host-child-demo.swf` now pins the parked-host overlap: Level 3 plays root `eier_snd` while Hase and Wanze enter. At the first overlap Ruffle visits Hase, `eier_snd`, then Wanze and ends at `_level2.x=30`; NSR drains Wanze before the host child and ends at 99. The next tick converges, so retain the frame-four assertion. The full dual-engine sweep now covers 86 fixtures and has two NSR reds: this new pin and the existing stage-1 missing `lateClone.frameEntries` scalar in `loaded-level-queued-clone-order-demo.swf`; its later frame-entry count passes. A Wanze recurring-entry flake has also occurred; do not call the broader load-order path deterministic until that is resolved.
-
-Next: trace why the host child joins NSR's queue after the loaded-level Wanze entry. Preserve the global clip-list order shown in Ruffle's execution trace, and recheck the RabbitKiller impact window.
+The stopped-host child-order issue is fixed. `loaded-level-first-div-stopped-host-child-demo.swf` pins the parked-root overlap; the runtime holds player-pass entries through loaded-level and host-child collection, then drains them by shared clip execution sequence. RabbitKiller's aligned impact window moved from `first_div=1796` to no divergence; aim-click has a transient first-opcode split that converges by flight-1. The later second-launch window first differs at normalized opcode 10 (NSR timer before Ruffle Wanze); continue there. Debug C++ tests pass 2,462 assertions and CTest passes 4/4. The focused parked-host fixture passes in Debug and Release. Release `runtime-tests` still hits a direct-Session recurring-level startup mismatch (stage 1: x=55/frame 2/entries 2, expected x=30/frame 1/entries 1), although the Release worker duel matches Ruffle. The 86-fixture dual-engine sweep retains one known NSR red: missing stage-1 `lateClone.frameEntries` in `loaded-level-queued-clone-order-demo.swf`.
 
 ## Other Open Work
 
 - Evaluate a retained renderer that advances AVM/timeline state every tick, caches display parts, and redraws only invalidated parts. Measure it and cover transform, mask, blend, filter, and ancestor invalidation.
-- Add compile-time Debug gates for diagnostic tracing and probe instrumentation so optimized builds remove their runtime cost.

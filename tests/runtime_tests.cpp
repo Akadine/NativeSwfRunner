@@ -569,8 +569,12 @@ int main(int argc, char **argv) {
                 records << QString::fromStdString(record.scope + ":" + record.message);
             });
             logger.scoped("test").debug("scoped message");
+#if defined(NSR_ENABLE_DIAGNOSTICS) && NSR_ENABLE_DIAGNOSTICS
             check(records.size() == 1 && records[0] == "test:scoped message",
                   "Scoped logger sink failed");
+#else
+            check(records.isEmpty(), "Compile-time diagnostic gate emitted a Debug log");
+#endif
             auto logPath = libraryRoot.path() + "/runner.log";
             check(logger.setFile(logPath.toStdString()), "Logger file sink unavailable");
             logger.scoped("test").warn("file message");
@@ -4115,9 +4119,13 @@ int main(int argc, char **argv) {
                                             [](const nsr::ActionRecord &record) {
                                                 return record.opcode == 0x26;
                                             });
+            bool traceLogMatches = true;
+#if defined(NSR_ENABLE_DIAGNOSTICS) && NSR_ENABLE_DIAGNOSTICS
+            traceLogMatches = traceMessages == QStringList{QStringLiteral("trace-payload")};
+#endif
             check(s.playable && std::get_if<double>(&traceResult) &&
                       std::get<double>(traceResult) == 42. &&
-                      traceMessages == QStringList{QStringLiteral("trace-payload")} &&
+                      traceLogMatches &&
                       trace != traceRecords.cend() && trace->payload.isEmpty() &&
                       std::next(trace) != traceRecords.cend() &&
                       std::next(trace)->offset == trace->offset + 1,
