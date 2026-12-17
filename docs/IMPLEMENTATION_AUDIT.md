@@ -55,6 +55,27 @@ unchanged at `first_div=10`, so this isolated fix does not resolve its remaining
 
 ## 2026-12-17: one-frame clips stop after their single pass on both refresh branches
 
+## 2026-12-17: placed hidden clips still execute frame actions
+
+`src/session_timeline.cpp` no longer uses ancestor visibility to decide whether a placed clip joins the
+frame-script refresh. Ruffle visits the AVM1 clip execution list independently of visibility
+(`../RuffleTrace/core/src/avm1/runtime.rs:513-543`); visibility controls drawing and hit testing. The
+emitter-owned `avm1-hidden-clip-frame-actions-demo.swf` fails on NSR before the change and passes on both
+engines afterward. The aligned RabbitKiller reload route now has no second-launch opcode divergence;
+its aim-click split is transient and converges by flight-1. `ctest -E audio-backend` passes 3/3; the
+full fixture sweep still has the known `loaded-level-queued-clone-order-demo.swf` lateClone red.
+
+## 2026-12-17: Barbjump follow-up probe
+
+The selection plus three-SPACE route shows the contestants and matching `hopper` frame numbers in NSR
+and Ruffle. A longer route advances 751 game ticks and reaches the same retry screen in both engines,
+so the reported total freeze is not reproduced. Jump screenshots differ: Ruffle shows a flying object
+missing in NSR, while NSR warns that MorphShape 82 has an invalid EndEdges offset. The asset has not
+been proven to cause that visual difference. Await the user's exact action sequence, then pin the
+reproduction before changing parser or timeline behavior.
+
+## 2026-12-17: one-frame clips stop after their single pass on both refresh branches
+
 The reference's `determine_next_frame_avm1` returns `NextFrame::Same` (which stops the clip) once
 `frames_loaded <= 1`; the host refresh branch already froze such a clip while the level-session
 refresh branch wrapped it at `(current-1+delta)%total+1` and kept charging `__avm1ClipFrameEntries`

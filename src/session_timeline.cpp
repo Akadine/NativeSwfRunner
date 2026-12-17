@@ -1548,10 +1548,12 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         std::to_string(avmNumber(child->get("y"))) + " world=" +
                         std::to_string(world.dx()) + "," + std::to_string(world.dy()));
             }
+            // The global AVM1 clip list advances placed hidden clips too;
+            // visibility gates drawing and hit testing, not frame actions.
             if (!onlySubtree || withinSubtree || child == onlySubtree ||
                 ancestors.contains(child.get()))
                 pendingRefresh.push_back(PendingRefresh{child, world, childTick,
-                        withinSubtree || child == onlySubtree, placed && objectVisible});
+                        withinSubtree || child == onlySubtree, placed});
         }
         auto refreshChild = [&](const PendingRefresh &step) {
             // A SetTarget seek authored in this clip's frame actions moves a child's
