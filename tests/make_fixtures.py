@@ -5645,10 +5645,25 @@ drain_level3_root = (
     swf(movie(drain_level2_root, frames=23), version=4))
 (out/'drain-order-level3.swf').write_bytes(
     swf(movie(drain_level3_root, frames=5), version=4))
+# RabbitKiller's park is NOT the in-level Stop: maske frame 15 runs
+# tellTarget("_level2/") { gotoAndStop("stop"); } - a HOST SetTarget + GotoFrame
+# + Stop that parks the level root mid-play (debug-tmp/jpexs-rabbitkiller/maske/
+# scripts/frame_15/DoAction.as). In Ruffle the level root's playhead parks while
+# the already placed children (cloner, source/hase) keep advancing on the player
+# pass, so the clone still instantiates and the Hase/Wanze ordering survives.
+# This host DoAction on frame 2 reproduces that park shape: goto _level2 frame
+# 2 and stop it there, before the cloner's frame-10 clone or hase's frame-11
+# seek can run. The level's own authored Stop later remains in its stream but
+# is unreachable while the root is parked.
+late_hase_park_host = (
+    doAction(avm1_long_action(0x83, b'drain-order-level2.swf\0_level2\0')) +
+    tag(1) +
+    doAction(avm1_long_action(0x8b, b'_level2\0') +
+             avm1_long_action(0x81, u16(1)) + swf_builder.addStop() +
+             avm1_long_action(0x8b, b'\0')) +
+    tag(1) * 25)
 (out/'loaded-level-late-hase-drain-demo.swf').write_bytes(
-    swf(movie(doAction(avm1_long_action(
-        0x83, b'drain-order-level2.swf\0_level2\0')) + tag(1) * 28,
-        frames=28), version=4))
+    swf(movie(late_hase_park_host, frames=28), version=4))
 
 # Two sibling clips enter regular frames during one loaded-level player pass.
 # Their writes expose the resulting order of regular entries in the loaded

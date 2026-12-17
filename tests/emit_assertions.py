@@ -805,11 +805,34 @@ EXPECT = {
     ],
     # Hase's cloned frame-11 seek/resume overlaps Wanze's queued frame-2 and
     # destination frame-1 actions while the older Level-3 timer is pending.
+    # The host now parks the level-2 ROOT with SetTarget + GotoFrame + Stop
+    # (rabbitkiller's tellTarget("_level2/"){gotoAndStop("stop")} shape, maske
+    # frame 15). Values are the Ruffle worker's own answers on the new shape
+    # (debug-tmp/duel-audit/rabbitkiller/duel-park-ref.probe.txt plus the
+    # fixture_tests.py stage-schedule run, 2026-12-16): the parked root keeps
+    # currentFrame 2 / frameEntries 1 / playing false, while the placed
+    # children keep advancing (cloner 10, lateHase entered twice, nested hase
+    # cycling to 3/11 entries, currentFrame 1 at tick 20) and the marker stays
+    # 31. Baseline NSR over-drains: lateHase.frameEntries 3/11 against 2.
     'loaded-level-late-hase-drain-demo.swf': [
-        (20, [
+        (12, [
             ('=', 'avm1.clip._level2.x', 31),
-            ('>', 'avm1.clip._level2.lateHase.frameEntries', 0),
-            ('>', 'avm1.clip._level2.lateHase.hase.frameEntries', 0),
+            ('=', 'avm1.clip._level2.currentFrame', 2),
+            ('=', 'avm1.clip._level2.frameEntries', 1),
+            ('bool', 'avm1.clip._level2.playing', False),
+            ('=', 'avm1.clip._level2.cloner.currentFrame', 10),
+            ('=', 'avm1.clip._level2.lateHase.currentFrame', 1),
+            ('=', 'avm1.clip._level2.lateHase.frameEntries', 2),
+            ('=', 'avm1.clip._level2.lateHase.hase.frameEntries', 3),
+        ]),
+        (8, [
+            ('=', 'avm1.clip._level2.x', 31),
+            ('=', 'avm1.clip._level2.currentFrame', 2),
+            ('=', 'avm1.clip._level2.frameEntries', 1),
+            ('bool', 'avm1.clip._level2.playing', False),
+            ('=', 'avm1.clip._level2.lateHase.frameEntries', 2),
+            ('=', 'avm1.clip._level2.lateHase.hase.frameEntries', 11),
+            ('=', 'avm1.clip._level2.lateHase.hase.currentFrame', 1),
         ]),
     ],
     # Both regular entries run on the loaded level's player pass; the older
