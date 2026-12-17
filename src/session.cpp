@@ -390,21 +390,49 @@ void Session::openPreparedMovie(
     if (!next->warnings.isEmpty())
         Logger::global().scoped("movie").warn(
             "load diagnostics: " + next->warnings.join(QStringLiteral("; ")).toStdString());
-    // Large producer exports frequently contain isolated malformed optional
-    // text/font/sprite assets while their root timeline and AVM2 startup are
-    // still valid. Keep those movies runnable in degraded mode, but require
-    // a substantial corpus movie so small malformed fixtures remain rejected.
+    // Keep a movie runnable when a placed optional morph cannot be interpolated
+    // but its root timeline is intact. Morph parsing retains bounded start-shape
+    // bounds for this fallback; rejecting the whole movie prevents unrelated
+    // content and scripts from running. Unplaced malformed morphs and other
+    // recoverable producer-export diagnostics remain subject to the corpus-size
+    // gate below.
     size_t methodCount = 0;
     for (const auto &abc : next->abc)
         methodCount += size_t(abc.bodies.size());
     const auto largeMovie = next->swf.body.size() > Movie::kDegradedRecoveryBytes;
+    const bool onlyMorphDiagnostics =
+        !next->warnings.isEmpty() &&
+        std::all_of(next->warnings.cbegin(), next->warnings.cend(), [](const QString &message) {
+            return message.startsWith("Morph shape ") ||
+                   message.startsWith("Morph-shape ");
+        });
+    const auto hasPlacedMorphFallback = [&next](const Timeline &timeline) {
+        for (const auto &frame : timeline.frames)
+            for (auto placement = frame.cbegin(); placement != frame.cend(); ++placement)
+                if (placement->morphRatio.value_or(0.) > 0. &&
+                    next->morphBounds.contains(placement->id) &&
+                    !next->morphEdges.contains(placement->id))
+                    return true;
+        return false;
+    };
+    bool referencesMalformedMorph = onlyMorphDiagnostics &&
+        std::any_of(next->warnings.cbegin(), next->warnings.cend(), [](const QString &message) {
+            return message.startsWith("Morph-shape interpolation unavailable");
+        }) && hasPlacedMorphFallback(next->timeline);
+    if (onlyMorphDiagnostics && !referencesMalformedMorph)
+        for (auto sprite = next->sprites.cbegin(); sprite != next->sprites.cend(); ++sprite)
+            if (hasPlacedMorphFallback(sprite.value())) {
+                referencesMalformedMorph = true;
+                break;
+            }
     const bool isolatedMorphRatioWarning =
         !next->warnings.isEmpty() &&
         std::all_of(next->warnings.cbegin(), next->warnings.cend(), [](const QString &message) {
             return message == QStringLiteral(
                                  "Morph-shape placement references an undecoded morph asset");
         });
-    if (!allowed && (methodCount > 1000 || largeMovie || isolatedMorphRatioWarning) &&
+    if (!allowed && (methodCount > 1000 || largeMovie || referencesMalformedMorph ||
+                     isolatedMorphRatioWarning) &&
         !next->timeline.frames.empty()) {
         const auto recoverable = std::all_of(
             next->warnings.cbegin(), next->warnings.cend(), [](const QString &message) {
