@@ -3041,6 +3041,13 @@ nested_refresh_tags += b''.join(
 nested_refresh_tags += swf_builder.addShowFrame() + swf_builder.addShowFrame() * 3
 (out/'avm1-stopped-nested-display-list-refresh-work-demo.swf').write_bytes(
     swf(movie(nested_refresh_tags, frames=4)))
+# The desktop timer should dispatch each worker stage as soon as the prior
+# response arrives. This two-frame movie is kept intentionally small so the
+# runtime test can distinguish an event-driven render from waiting for another
+# GUI timer callback without measuring machine-specific elapsed time.
+worker_cadence_tags = tag(1) + tag(1)
+(out/'avm1-worker-playback-cadence-demo.swf').write_bytes(
+    swf(movie(worker_cadence_tags, frames=2), version=4))
 # GotoLabel stops the root playhead too, but placed child clips still clock.
 goto_label_root_actions = (avm1_long_action(0x8b, b'\0') +
                            avm1_long_action(0x8c, b'dead\0') + bytes([0]))

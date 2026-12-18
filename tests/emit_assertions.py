@@ -76,6 +76,11 @@ EXPECT = {
             ('bool', 'avm1.clip._root.tile001.playing', False),
         ]),
     ],
+    'avm1-worker-playback-cadence-demo.swf': [
+        (1, [
+            ('=', 'avm1.clip._root.currentFrame', 2),
+        ]),
+    ],
     'level-empty-first-frame-demo.swf': [
         (3, [
             ('=', 'avm1.clip._root.currentFrame', 4),

@@ -15,10 +15,12 @@
 #include <QApplication>
 #include <QCryptographicHash>
 #include <QDir>
+#include <QEventLoop>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -128,6 +130,38 @@ int main(int argc, char **argv) {
                   nsr::workerNextDispatch(true, true, .25, 26., 1., false, true) ==
                       nsr::WorkerDispatch::None,
               "Worker render owed by a completed tick must precede backlogged simulation");
+        {
+            nsr::WorkerClient worker;
+            QEventLoop loop;
+            QTimer timeout;
+            timeout.setSingleShot(true);
+            QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+            int deliveredFrames = 0;
+            const auto workerExecutable =
+                QDir(QCoreApplication::applicationDirPath()).filePath("native-swf-runner");
+            const auto cadenceFixture =
+                QDir(argv[1]).absoluteFilePath("avm1-worker-playback-cadence-demo.swf");
+            worker.start(
+                workerExecutable, cadenceFixture,
+                [&](const QImage &frame, uint64_t) {
+                    if (frame.isNull())
+                        return;
+                    ++deliveredFrames;
+                    if (deliveredFrames == 1) {
+                        worker.advance(frameSecondsAt30Fps, 1., 30.);
+                        worker.dispatchIfIdle();
+                    } else {
+                        loop.quit();
+                    }
+                },
+                [](const QString &) {});
+            timeout.start(3000);
+            loop.exec();
+            timeout.stop();
+            worker.stop();
+            check(deliveredFrames >= 2,
+                  "Worker did not render immediately after its completed simulation tick");
+        }
         {
             QImage source(2, 1, QImage::Format_ARGB32);
             source.setPixel(0, 0, 0xffff0000);
