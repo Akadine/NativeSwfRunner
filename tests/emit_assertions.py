@@ -248,6 +248,16 @@ EXPECT = {
         ([['mousemove', 110, 110, False], ['mouse', 110, 110, True]], 0,
          [('=', 'avm1.root.hitCount', 1)]),
     ],
+    # Reference behavior: AVM1 GotoFrame2 accepts the numeric string "3" as frame
+    # 3, alongside numeric 3, while a named string resolves as a frame label. The
+    # Adobe SWF 19 prose describes strings as labels; this pin records the Ruffle
+    # behavior that Connect434er depends on so any compatibility change stays
+    # explicit and can be reviewed against that documentation.
+    'goto-frame2-numeric-string-demo.swf': [
+        (0, [('=', 'avm1.clip._root.numericString.currentFrame', 3),
+             ('=', 'avm1.clip._root.numericNumber.currentFrame', 3),
+             ('=', 'avm1.clip._root.frameLabel.currentFrame', 2)]),
+    ],
     'avm1-named-parent-subtree-instance-order-swf4-demo.swf': [
         (1, [('=', 'avm1.clip._root.box#1.characterId', 95),
              ('=', 'avm1.clip._root.box#1.instance1#1.characterId', 96),
