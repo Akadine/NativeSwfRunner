@@ -55,6 +55,21 @@ also checks one-parameter function behavior. `avm1-function-parameter-counts-dem
 places two-parameter DefineFunction and DefineFunction2 actions consecutively
 and checks both separately sized bodies and the following action offset.
 
+### AVM1 identifier case sensitivity
+
+Adobe's *Learning ActionScript 2.0 in Flash* states that Flash Player 7 and later
+are case-sensitive, and that this rule is per SWF: a Flash 6-format movie loaded
+by a later player remains case-insensitive. The documented identifier categories
+include variable and property names. NSR applies the SWF-version threshold to
+AVM1 variable lookup and assignment: versions below 7 match existing names
+without regard to case, while version 7 and later require exact case. The
+SWF 4/6/7 fixture matrix was checked against Adobe Flash Player 32 and Ruffle.
+The Sideswipe SWF 4 route's former `Lives`/`lives` divergence now has matching
+opcode traces through frame 120.
+
+Reference: [Adobe, *Learning ActionScript 2.0 in Flash*, “About case
+sensitivity”](https://open-flash.github.io/mirrors/learning-as2.pdf#page=117).
+
 ### AVM1 / AS1-AS2 opcode status ledger
 
 The action-record envelope is shared by ActionScript 1 and 2; their runtime

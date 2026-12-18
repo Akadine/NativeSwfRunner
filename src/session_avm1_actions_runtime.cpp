@@ -19,6 +19,30 @@
 
 namespace nsr {
 
+namespace {
+
+QString avm1ExistingKey(const QHash<QString, AvmValue> &values,
+                        const QString &name, bool caseSensitive) {
+    if (values.contains(name) || caseSensitive)
+        return name;
+    for (auto it = values.cbegin(); it != values.cend(); ++it)
+        if (it.key().compare(name, Qt::CaseInsensitive) == 0)
+            return it.key();
+    return name;
+}
+
+QString avm1ExistingKey(const AvmObjectPtr &object, const QString &name,
+                        bool caseSensitive) {
+    if (!object || object->contains(name) || caseSensitive)
+        return name;
+    for (const auto &key : object->propertyNames())
+        if (key.compare(name, Qt::CaseInsensitive) == 0)
+            return key;
+    return name;
+}
+
+} // namespace
+
 
 VmExecutionResult Session::executeAvm1VmInstruction(
     const VmInstruction &instruction, const ActionRecord &record,
@@ -345,75 +369,107 @@ QPair<Session *, QString> Session::resolveAvm1RootVariable(
 }
 
 void Session::storeAvm1Variable(const QString &name, const AvmValue &value) {
+    const bool caseSensitive = !movie || movie->swf.version >= 7;
     const auto [rootSession, rootProperty] = resolveAvm1RootVariable(name);
     if (rootSession && rootSession->avm1Root) {
-        rootSession->avm1Root->set(rootProperty, value);
-        rootSession->avm1Globals.insert(rootProperty, value);
+        const bool rootCaseSensitive = !rootSession->movie ||
+                                       rootSession->movie->swf.version >= 7;
+        const auto key = avm1ExistingKey(rootSession->avm1Root, rootProperty,
+                                         rootCaseSensitive);
+        rootSession->avm1Root->set(key, value);
+        rootSession->avm1Globals.insert(
+            avm1ExistingKey(rootSession->avm1Globals, rootProperty,
+                            rootCaseSensitive), value);
         return;
     }
     const auto [pathTarget, pathProperty] = resolveAvm1PathVariable(name);
     if (pathTarget) {
-        pathTarget->set(pathProperty, value);
+        pathTarget->set(avm1ExistingKey(pathTarget, pathProperty, caseSensitive),
+                        value);
         return;
     }
     for (auto it = avm1WithScopes.rbegin(); it != avm1WithScopes.rend(); ++it) {
-        if (*it && (*it)->contains(name)) {
-            (*it)->set(name, value);
+        const auto key = avm1ExistingKey(*it, name, caseSensitive);
+        if (*it && (*it)->contains(key)) {
+            (*it)->set(key, value);
             return;
         }
     }
     for (auto it = avm1LocalScopes.rbegin(); it != avm1LocalScopes.rend(); ++it) {
-        if (it->contains(name)) {
-            it->insert(name, value);
+        const auto key = avm1ExistingKey(*it, name, caseSensitive);
+        if (it->contains(key)) {
+            it->insert(key, value);
             return;
         }
     }
-    if (name.startsWith(QStringLiteral("_root.")) && avm1Root) {
+    if (name.startsWith(QStringLiteral("_root."),
+                        caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive) &&
+        avm1Root) {
         const auto property = name.mid(6);
-        avm1Root->set(property, value);
-        avm1Globals.insert(property, value);
+        const auto key = avm1ExistingKey(avm1Root, property, caseSensitive);
+        avm1Root->set(key, value);
+        avm1Globals.insert(avm1ExistingKey(avm1Globals, property, caseSensitive),
+                           value);
     } else if (avm1ExecutionTarget && avm1ExecutionTarget != avm1Root) {
-        avm1ExecutionTarget->set(name, value);
+        avm1ExecutionTarget->set(
+            avm1ExistingKey(avm1ExecutionTarget, name, caseSensitive), value);
     } else {
-        avm1Globals.insert(name, value);
+        avm1Globals.insert(avm1ExistingKey(avm1Globals, name, caseSensitive),
+                           value);
         if (avm1Root)
-            avm1Root->set(name, value);
+            avm1Root->set(avm1ExistingKey(avm1Root, name, caseSensitive), value);
     }
 }
 
 AvmValue Session::readAvm1Variable(const QString &name) {
+    const bool caseSensitive = !movie || movie->swf.version >= 7;
     const auto [rootSession, rootProperty] = resolveAvm1RootVariable(name);
     if (rootSession && rootSession->avm1Root)
-        return rootSession->avm1Root->get(rootProperty);
+        return rootSession->avm1Root->get(avm1ExistingKey(
+            rootSession->avm1Root, rootProperty,
+            !rootSession->movie || rootSession->movie->swf.version >= 7));
     const auto [pathTarget, pathProperty] = resolveAvm1PathVariable(name);
     if (pathTarget)
-        return pathTarget->get(pathProperty);
-    for (auto it = avm1WithScopes.rbegin(); it != avm1WithScopes.rend(); ++it)
-        if (*it && (*it)->contains(name))
-            return (*it)->get(name);
-    for (auto it = avm1LocalScopes.rbegin(); it != avm1LocalScopes.rend(); ++it)
-        if (it->contains(name))
-            return it->value(name);
-    if (name == QStringLiteral("_root"))
+        return pathTarget->get(avm1ExistingKey(pathTarget, pathProperty,
+                                               caseSensitive));
+    for (auto it = avm1WithScopes.rbegin(); it != avm1WithScopes.rend(); ++it) {
+        const auto key = avm1ExistingKey(*it, name, caseSensitive);
+        if (*it && (*it)->contains(key))
+            return (*it)->get(key);
+    }
+    for (auto it = avm1LocalScopes.rbegin(); it != avm1LocalScopes.rend(); ++it) {
+        const auto key = avm1ExistingKey(*it, name, caseSensitive);
+        if (it->contains(key))
+            return it->value(key);
+    }
+    if (name.compare(QStringLiteral("_root"),
+                      caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive) == 0)
         return avm1Root ? AvmValue(avm1Root) : AvmValue(std::monostate{});
-    if (name == QStringLiteral("this"))
+    if (name.compare(QStringLiteral("this"),
+                      caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive) == 0)
         return avm1ExecutionTarget ? AvmValue(avm1ExecutionTarget)
                                    : (avm1Root ? AvmValue(avm1Root)
                                                : AvmValue(std::monostate{}));
-    if (name.startsWith(QStringLiteral("_root.")) && avm1Root) {
+    if (name.startsWith(QStringLiteral("_root."),
+                        caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive) &&
+        avm1Root) {
         const auto property = name.mid(6);
         auto value = AvmValue(avm1Root);
         for (const auto &part : property.split('.', Qt::SkipEmptyParts)) {
             const auto object = std::get_if<AvmObjectPtr>(&value);
             if (!object || !*object)
                 return std::monostate{};
-            value = (*object)->get(part);
+            value = (*object)->get(avm1ExistingKey(*object, part, caseSensitive));
         }
         return value;
     }
-    if (avm1ExecutionTarget && avm1ExecutionTarget->contains(name))
-        return avm1ExecutionTarget->get(name);
-    return avm1Globals.value(name, AvmValue(std::monostate{}));
+    if (avm1ExecutionTarget) {
+        const auto key = avm1ExistingKey(avm1ExecutionTarget, name, caseSensitive);
+        if (avm1ExecutionTarget->contains(key))
+            return avm1ExecutionTarget->get(key);
+    }
+    return avm1Globals.value(avm1ExistingKey(avm1Globals, name, caseSensitive),
+                             AvmValue(std::monostate{}));
 }
 
 void Session::setAvm1ActionTarget(const AvmValue &target,
@@ -1066,23 +1122,34 @@ bool Session::executeAvm1VariableRuntimeGroup(
 bool Session::executeAvm1VariableDefinitionRuntimeGroup(
     const VmInstruction &instruction, const std::function<AvmValue()> &pop,
     const std::function<void(const QString &, const AvmValue &)> &storeVariable) {
+    const bool caseSensitive = !movie || movie->swf.version >= 7;
     return executeVmLocalDefinition(
         instruction, pop,
         [&](AvmValue nameValue, AvmValue value) {
             const auto name = avmString(nameValue);
             if (!avm1LocalScopes.empty())
-                avm1LocalScopes.back().insert(name, std::move(value));
+                avm1LocalScopes.back().insert(
+                    avm1ExistingKey(avm1LocalScopes.back(), name, caseSensitive),
+                    std::move(value));
             else
                 storeVariable(name, value);
         },
         [&](AvmValue nameValue) {
             const auto name = avmString(nameValue);
             if (!avm1LocalScopes.empty()) {
-                if (!avm1LocalScopes.back().contains(name))
-                    avm1LocalScopes.back().insert(name, std::monostate{});
+                const auto key = avm1ExistingKey(avm1LocalScopes.back(), name,
+                                                 caseSensitive);
+                if (!avm1LocalScopes.back().contains(key))
+                    avm1LocalScopes.back().insert(key, std::monostate{});
             } else {
-                const auto exists = avm1Globals.contains(name) ||
-                                    (avm1Root && avm1Root->contains(name));
+                const auto globalKey = avm1ExistingKey(avm1Globals, name,
+                                                       caseSensitive);
+                const auto rootKey = avm1Root
+                                         ? avm1ExistingKey(avm1Root, name,
+                                                           caseSensitive)
+                                         : name;
+                const auto exists = avm1Globals.contains(globalKey) ||
+                                    (avm1Root && avm1Root->contains(rootKey));
                 if (!exists)
                     storeVariable(name, std::monostate{});
             }
