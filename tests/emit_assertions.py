@@ -271,6 +271,14 @@ EXPECT = {
              ('=', 'avm1.clip._root.numericNumber.currentFrame', 3),
              ('=', 'avm1.clip._root.frameLabel.currentFrame', 2)]),
     ],
+    # Adobe Player 32 traces `2` for the explicit parent path read and `undefined`
+    # for the unqualified child read. A target-path write to the root does not
+    # make that root property a variable in the child's local scope.
+    'avm1-root-path-write-global-read-swf4-demo.swf': [
+        (2, [('=', 'avm1.root.score', 2),
+             ('=', 'avm1.root.pathObserved', 2),
+             ('=', 'avm1.root.bareObserved', 0)]),
+    ],
     'avm1-named-parent-subtree-instance-order-swf4-demo.swf': [
         (1, [('=', 'avm1.clip._root.box#1.characterId', 95),
              ('=', 'avm1.clip._root.box#1.instance1#1.characterId', 96),

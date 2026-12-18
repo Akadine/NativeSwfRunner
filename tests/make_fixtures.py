@@ -1292,6 +1292,28 @@ root_string_store_actions = (
 (out/'avm1-root-string-store-sw4-demo.swf').write_bytes(
     swf(movie(doAction(root_string_store_actions) + tag(1)), version=4))
 
+# Pin the distinction between a targeted parent write/read and an unqualified
+# variable read in the child. Adobe Player 32 and Ruffle leave that unqualified
+# read undefined even after `..:score` updated the parent clip.
+root_path_write_child_actions = (
+    avm1_long_action(0x96, b'\0..:score\0') + avm1_push_s32(2) + bytes([0x1d]) +
+    avm1_long_action(0x96, b'\0..:pathObserved\0') +
+    avm1_long_action(0x96, b'\0..:score\0') + bytes([0x1c, 0x1d]) +
+    avm1_long_action(0x96, b'\0..:score\0') + bytes([0x1c, 0x26]) +
+    avm1_long_action(0x96, b'\0..:bareObserved\0') +
+    avm1_long_action(0x96, b'\0score\0') + bytes([0x1c, 0x4c, 0x26, 0x1d, 0x07, 0]))
+root_path_write_child = tag(
+    39, u16(201) + u16(2) + tag(1) + doAction(root_path_write_child_actions) +
+    tag(1) + tag(0))
+root_path_write_initial_actions = (
+    avm1_long_action(0x96, b'\0score\0') + avm1_push_s32(1) + bytes([0x1d, 0x07, 0]))
+root_path_write_tags = (
+    root_path_write_child +
+    tag(26, bytes([0x26]) + u16(1) + u16(201) + matrix(0, 0) + b'writer\0') +
+    doAction(root_path_write_initial_actions) + tag(1) + tag(1))
+(out/'avm1-root-path-write-global-read-swf4-demo.swf').write_bytes(
+    swf(movie(root_path_write_tags, frames=2), version=4))
+
 avm1_delete2_actions = (
     avm1_push_string('deleteTarget') + avm1_push_s32(9) + bytes([0x1d]) +
     avm1_push_string('deleteResult') + avm1_push_string('deleteTarget') +

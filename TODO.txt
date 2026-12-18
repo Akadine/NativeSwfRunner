@@ -2,7 +2,8 @@
 
 ## Open
 
-- Timeline refresh remains the lag path in Tetris and Connect434er. Cached alias and naming candidates brought the 65-child refresh-work pin under its 1,000-visit budget, and the C++ suite passes 982 assertions. Real-game throughput barely changed: Tetris remains around 4.4 fps in the timed route and Connect434er around 9 fps, with intermittent slow drops. Reduce the recursive refresh work further; keep Tetris's missing New Game hover separate until a valid NSR-red fixture exists.
+- Connect434er is now snappy in the user's Release build, but its four-in-a-row end state still does not appear. The 1,2,1,2,1,2,1 probe diverges on the first move; trace the actual game against Adobe before attributing the win failure to an AVM1 rule. The fixture `avm1-root-path-write-global-read-swf4-demo.swf` separately confirms an Adobe Player 32 variable-scope rule: after a child writes the root with `..:score`, an unqualified child read of `score` is still undefined. Its Adobe/Ruffle pin currently exposes NSR's global fallback returning the old value.
+- Tetris gameplay is faster but the user measures about one-quarter of Ruffle's speed. The New Game hover is delayed and appears on each keypress; investigate input/refresh timing after the Connect434er game-state trace.
 - Audit Bin Laden Liquors' `frameEntries` credit. Its first-click trace differs only by generated target paths: NSR `_root.instance5` and Ruffle `_root.instance7` both identify character 62 at depth 20, while NSR `_root.instance7` and Ruffle `_root.instance9` both identify character 74 at depth 38. The second-click and frame-20 opcode windows match. The root entry count is already +6 after the first click and both sides add one per subsequent frame.
 - Review four Ruffle-only mismatches in `avm1-stopped-destination-child-entry-demo.swf`; the readiness change introduces no NSR failures.
 - Validate the 800-root-tag-per-frame `WaitForFrame` readiness approximation against more Adobe cases; keep the progressive many-shape fixture green as readiness behavior is refined.
@@ -11,6 +12,7 @@
 
 ## Verified
 
+- Adobe Player 32 traces `2` for a child's explicit `..:score` read and `undefined` for its bare `score` read after writing the parent. Ruffle agrees; the new fixture currently catches NSR returning the prior global value.
 - Adobe Player 32 confirms mixed startup order `before`, `root`, `after`; `avm1-startup-mixed-tag-order-demo.swf` now passes on NSR and Ruffle alongside the all-before/all-after pins. The C++ suite passes 2,520 assertions. The 101-fixture dual-engine sweep has no NSR failures; four existing Ruffle-only mismatches remain in `avm1-stopped-destination-child-entry-demo.swf`.
 - Barbjump: the user reports the current build now runs well. Dual probes show characters and repeatable gameplay without a full freeze; the separate in-flight image mismatch/malformed morph 82 remains a visual diagnostic only.
 - RabbitKiller's aligned reload route now has no second-launch opcode divergence after pinning topmost-first sibling `ClipEventMouseMove` order. Aim-click still has a transient first-opcode split that converges by flight-1. `avm1-hidden-clip-frame-actions-demo.swf` pins that placed hidden clips still execute frame actions; visibility only gates rendering and hit testing.
