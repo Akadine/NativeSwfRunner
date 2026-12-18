@@ -66,6 +66,7 @@ WorkerClient::WorkerClient() {
                                       workerFrameFormatName(pendingFrameFormat))));
                 if (!image.isNull() && frameHandler)
                     frameHandler(image, pendingTick);
+                dispatchIfIdle();
                 continue;
             }
             const auto newline = pending.indexOf('\n');
@@ -133,6 +134,7 @@ WorkerClient::WorkerClient() {
                     statusHandler(QStringLiteral("advanced:%1:%2")
                                       .arg(pendingTick)
                                       .arg(object["paused"].toBool() ? 1 : 0));
+                dispatchIfIdle();
             } else if (type == "frame") {
                 bool ok = false;
                 pendingTick = object["tick"].toString().toULongLong(&ok);
