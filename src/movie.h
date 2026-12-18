@@ -314,9 +314,10 @@ struct ButtonRecord {
 using Frame = QMap<uint16_t, Placement>;
 struct Timeline {
     std::vector<Frame> frames;
-    // Cumulative byte offsets of each ShowFrame boundary within this timeline's
-    // tag stream. The root uses these to expose progressive framesLoaded state.
-    std::vector<uint64_t> frameByteEnds;
+    // Cumulative tag counts at each ShowFrame boundary. The root uses these to
+    // expose progressive framesLoaded state without treating opaque tag payload
+    // bytes as equivalent to parsed timeline work.
+    std::vector<uint64_t> frameTagEnds;
     // Depths an authored RemoveObject/RemoveObject2 erased from each frame's placement map, so the
     // refresh can tell an explicit removal from a placement that was merely never carried in.
     QMap<uint64_t, QSet<uint16_t>> removedDepths;

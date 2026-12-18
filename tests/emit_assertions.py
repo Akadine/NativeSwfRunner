@@ -533,10 +533,9 @@ EXPECT = {
             ('=', 'avm1.clip._level3.height', 0),
         ]),
     ],
-    # Progressive streaming readiness: Ruffle initially exposes only part of this 160-frame
-    # root, so its frame-1 WaitForFrame(150) skips Stop. As later frames preload, the same wait
-    # becomes satisfied on a later frame. The native parser currently reports the final count
-    # immediately and stops at frame 1; Ruffle probe: debug-tmp/progressive-readiness/.
+    # Progressive readiness: the first pass exposes fewer than 150 root frames, so frame 1
+    # skips Stop. Later preloads satisfy the same wait. Both NSR and Ruffle are pinned at the
+    # initial and eight-tick boundaries; Adobe Player 32 logged only 2 frames at frame 1.
     'progressive-frame-readiness-demo.swf': [
         (0, [
             ('=', 'avm1.clip._root.waitRan', 1),
@@ -559,10 +558,9 @@ EXPECT = {
     # Adobe Player 32's instrumented Beermat run recorded `_framesloaded=24` at
     # root frame 2 before `WaitForFrame(18)`; its frame-2 GotoFrame(13) therefore
     # runs and parks the root at frame 14. Ruffle reports the same state after
-    # its first player preload pass. NSR's fixed 64 KiB/frame quota currently
-    # reports only 14 loaded frames at this point, so this is the reproducer for
-    # the local-file readiness mismatch (not the separate progressive-stream
-    # behavior pinned by `progressive-frame-readiness-demo.swf`).
+    # its first player preload pass. The large opaque payload should not count
+    # like thousands of parsed timeline tags; this pins that local-file case
+    # separately from the many-shape progressive readiness fixture.
     'local-file-frame-readiness-demo.swf': [
         (1, [
             ('=', 'avm1.clip._root.currentFrame', 14),

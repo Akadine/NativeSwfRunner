@@ -98,8 +98,8 @@ class Session {
     uint64_t renderRevision = 0;
     /** Monotonic count of simulation frame-clock iterations for worker pacing. */
     uint64_t simulationFrameSequence = 0;
-    /** Root tag-stream bytes made available by incremental AVM1 preloading. */
-    uint64_t avm1PreloadedRootBytes = 0;
+    /** Root tag count made available by incremental AVM1 preloading. */
+    uint64_t avm1PreloadedRootTags = 0;
     bool avm1StartupRootFrameActionsRun = false;
     /** Live runtime-created clones (AVM1 `cloneSprite`), in creation order. The
         reference registers every placed clip in `clip_exec_list` and runs

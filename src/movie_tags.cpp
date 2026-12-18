@@ -467,7 +467,6 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
     if (recursion > 64)
         fail("Sprite nesting limit exceeded");
     Timeline timeline;
-    const auto timelineStartPosition = r.pos;
     Frame frame;
     // What stands at each depth when the tags of the frame being decoded run, i.e.
     // this timeline's display list carried across frame boundaries. The reference
@@ -479,6 +478,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
     std::optional<Sound> streamSound;
     uint64_t authoredOrderCounter = 0;
     uint64_t frameTagOrder = 0;
+    uint64_t parsedTagCount = 0;
     bool end = false;
     // A movie-level refusal (as opposed to a per-tag warning) collected during
     // the tag walk; it is raised after the walk so the catch-all per-tag
@@ -517,13 +517,13 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             end = true;
             break;
         }
+        ++parsedTagCount;
         if (code == 1) {
             placements += frame.size();
             if (placements > 2000000 || timeline.frames.size() >= 65535)
                 fail("Timeline resource limit exceeded");
             timeline.frames.push_back(frame);
-            timeline.frameByteEnds.push_back(
-                uint64_t(std::max<qsizetype>(0, r.pos - timelineStartPosition)));
+            timeline.frameTagEnds.push_back(parsedTagCount);
             for (auto it = frame.begin(); it != frame.end(); ++it)
                 it->frameTagOrder = 0;
             frameTagOrder = 0;

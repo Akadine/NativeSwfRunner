@@ -29,27 +29,31 @@
 #include "session_helpers.h"
 namespace nsr {
 namespace {
-constexpr uint64_t kAvm1PreloadChunkBytes = 64 * 1024;
+// A local SWF is already fully present, but expensive timelines can still
+// become ready progressively as the player parses them. Count timeline tags
+// as a deterministic work proxy; opaque payload size alone does not represent
+// the amount of work needed to reach later ShowFrame boundaries.
+constexpr uint64_t kAvm1PreloadTagsPerFrame = 800;
 }
 
 uint64_t Session::avm1RootFramesLoaded() const {
     if (!movie)
         return 0;
-    const auto &ends = movie->timeline.frameByteEnds;
+    const auto &ends = movie->timeline.frameTagEnds;
     if (ends.empty())
         return movie->timeline.frames.size();
     const auto loadedEnd = std::upper_bound(
-        ends.cbegin(), ends.cend(), avm1PreloadedRootBytes);
+        ends.cbegin(), ends.cend(), avm1PreloadedRootTags);
     return std::min<uint64_t>(movie->timeline.frames.size(),
                               std::distance(ends.cbegin(), loadedEnd));
 }
 
 void Session::advanceAvm1RootPreload() {
-    if (!movie || movie->timeline.frameByteEnds.empty())
+    if (!movie || movie->timeline.frameTagEnds.empty())
         return;
-    const auto lastFrameEnd = movie->timeline.frameByteEnds.back();
-    avm1PreloadedRootBytes = std::min(
-        lastFrameEnd, avm1PreloadedRootBytes + kAvm1PreloadChunkBytes);
+    const auto lastFrameEnd = movie->timeline.frameTagEnds.back();
+    avm1PreloadedRootTags = std::min(
+        lastFrameEnd, avm1PreloadedRootTags + kAvm1PreloadTagsPerFrame);
 }
 
 QString Session::capabilityState() const {
@@ -780,11 +784,11 @@ void Session::openPreparedMovie(
     compilationPlanLoaded = loadedPlan;
     tick = 0;
     simulationFrameSequence = 0;
-    avm1PreloadedRootBytes = std::min(
-        movie->timeline.frameByteEnds.empty()
+    avm1PreloadedRootTags = std::min(
+        movie->timeline.frameTagEnds.empty()
             ? uint64_t(0)
-            : movie->timeline.frameByteEnds.back(),
-        kAvm1PreloadChunkBytes);
+            : movie->timeline.frameTagEnds.back(),
+        kAvm1PreloadTagsPerFrame);
     avm1StartupRootFrameActionsRun = false;
     metrics.simulationTicks = 0;
     metrics.avm1ActionDispatches = 0;
