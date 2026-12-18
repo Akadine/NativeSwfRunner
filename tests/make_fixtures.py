@@ -5379,6 +5379,24 @@ for progressive_frame in range(2, 161):
     progressive_tags.extend([doAction(progressive_actions), tag(1)])
 (out/'progressive-frame-readiness-demo.swf').write_bytes(
     swf(movie(b''.join(progressive_tags), frames=160), version=4))
+
+# Local-file readiness across a large embedded definition. Beermat's frame-2
+# preloader is `WaitForFrame(18, 1); GotoFrame(13)`. Adobe Player 32 reports
+# `_framesloaded=24` when that action runs for the local SWF, and Ruffle reaches
+# the same count in its first preload pass. The first 14 frame boundaries fit
+# before a large unused symbol definition; the remaining frames follow it. A
+# fixed per-host-frame byte quota therefore invents a temporary network delay
+# for an SWF whose full local file is already available.
+local_readiness_actions = (avm1_long_action(0x8a, u16(18) + bytes([1])) +
+                           avm1_long_action(0x81, u16(13)) + bytes([0x07]))
+local_readiness_tags = [tag(9, bytes([18, 36, 54])), tag(1),
+                        doAction(local_readiness_actions), tag(1)]
+local_readiness_tags.extend(tag(1) for _ in range(12))  # through root frame 14
+local_readiness_tags.append(tag(87, u16(300) + u32(0) + bytes(140 * 1024)))
+local_readiness_tags.extend(tag(1) for _ in range(10))  # root frames 15 through 24
+(out/'local-file-frame-readiness-demo.swf').write_bytes(
+    swf(movie(b''.join(local_readiness_tags), frames=24), version=9))
+
 # GotoFrame2 (0x9F) authored INSIDE a placed sprite's own frame-1 stream. docs/swf-spec-19.txt:2284-2300 fixes
 # ActionGotoFrame2 as UI8 flags (bit 1 = frame from stack, bit 2 = scene offset from stack) plus an optional UI16
 # scene offset, and the action belongs to the CLIP whose stream runs it, not to the stage. ../RuffleTrace

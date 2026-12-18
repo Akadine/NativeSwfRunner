@@ -555,6 +555,25 @@ EXPECT = {
             ('bool', 'avm1.clip._root.playing', False),
         ]),
     ],
+    # A local SWF with its high-numbered root frames after a large unused symbol.
+    # Adobe Player 32's instrumented Beermat run recorded `_framesloaded=24` at
+    # root frame 2 before `WaitForFrame(18)`; its frame-2 GotoFrame(13) therefore
+    # runs and parks the root at frame 14. Ruffle reports the same state after
+    # its first player preload pass. NSR's fixed 64 KiB/frame quota currently
+    # reports only 14 loaded frames at this point, so this is the reproducer for
+    # the local-file readiness mismatch (not the separate progressive-stream
+    # behavior pinned by `progressive-frame-readiness-demo.swf`).
+    'local-file-frame-readiness-demo.swf': [
+        (1, [
+            ('=', 'avm1.clip._root.currentFrame', 14),
+            ('bool', 'avm1.clip._root.playing', False),
+            ('=', 'avm1.clip._root.framesLoaded', 24),
+            ('=', 'avm1.clip._root.waitFrameArg', 18),
+            ('=', 'avm1.clip._root.waitFramesLoaded', 24),
+            ('=', 'avm1.clip._root.waitSatisfied', 1),
+            ('=', 'avm1.clip._root.waitSkipped', 0),
+        ]),
+    ],
     'host-regeturl-level-playing-demo.swf': [
         (1, [
             ('=', 'avm1.clip._root.currentFrame', 1),

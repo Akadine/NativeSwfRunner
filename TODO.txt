@@ -4,7 +4,8 @@
 
 - Reconcile remaining Adobe-backed AVM1 clip-entry pins without a blanket queue reversal. Tetris' exact-frame duel matches the click and later opcode windows, but its title-boundary display state differs (`framesLoaded` 55 vs 2); imported `execution_order1`, `execution_order3`, `execution_order4`, and `goto_execution_order2` remain red in NSR.
 - Audit Bin Laden Liquors' `frameEntries` credit. Its first-click trace differs only by generated target paths: NSR `_root.instance5` and Ruffle `_root.instance7` both identify character 62 at depth 20, while NSR `_root.instance7` and Ruffle `_root.instance9` both identify character 74 at depth 38. The second-click and frame-20 opcode windows match. The root entry count is already +6 after the first click and both sides add one per subsequent frame.
-- Reduce Connect434er's remaining ~1-second piece-drop delay (Ruffle is immediate). The delay fell from ~5 seconds; 466 normalized click actions and 301 next-frame actions match, while display-state scalars and screenshots still differ.
+- Trace Connect434er's ~1-second GUI drop delay. The headless duel matches 466 click actions and 301 next-frame actions, and both workers render the bottom-left token immediately; isolate Qt worker/presentation pacing.
+- Fix local-file `WaitForFrame` readiness: Beermat frame 2 waits for frame 18; Adobe 32 reports `_framesloaded=24`, while NSR reports 14 and skips its `GotoFrame(13)`. `local-file-frame-readiness-demo.swf` reproduces this against Ruffle; keep progressive-stream behavior separately covered.
 - Evaluate the retained renderer proposal: advance AVM/timeline state each tick, cache display parts, and redraw invalidated parts; measure transform, mask, blend, filter, and ancestor invalidation.
 - Apply SWF-requested pre-render quality changes live (`Q` in Bloody Rage); make GUI post-render AA changes live without reloading the movie.
 
