@@ -3458,10 +3458,11 @@ def button2_actions(entries):
 def button2_tag(button_id, button_records, entries):
     # ActionOffset is measured from the start of its UI16 field to the first
     # CondActionSize, after the zero ButtonRecord terminator.
-    offset = 3 + len(button_records)
-    payload = (u16(button_id) + bytes([0]) + u16(offset) + button_records + bytes([0]) +
-               button2_actions(entries))
-    return tag(34, payload)
+    actions = button2_actions(entries)
+    if button_records:
+        return swf_builder.addButton(button_id, [button_records], type=2, actions=actions)
+    # Preserve the parser recovery fixtures that deliberately omit all records.
+    return tag(34, u16(button_id) + bytes([0]) + u16(3) + bytes([0]) + actions)
 
 button2_condition = button2_tag(22, b'', [(0x0004, bytes([0]))]) + tag(1)
 (out/'button2-condition-demo.swf').write_bytes(swf(movie(button2_condition)))
@@ -3471,9 +3472,8 @@ button2_condition = button2_tag(22, b'', [(0x0004, bytes([0]))]) + tag(1)
 # are on the list), so an un-placed DefineButton2 never sees the key event at all. The
 # handler also bumps a root counter, the shape the reference's debug scalars read back.
 button2_key_actions = (
-    avm1_long_action(0x96, b'\0root.keyCount\0') +
-    avm1_long_action(0x96, b'\0root.keyCount\0') + bytes([0x1c]) +
-    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) + bytes([0x47, 0x1d, 0]))
+    avm1_long_action(0x96, b'\0keyCount\0') +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) + bytes([0x1d, 0]))
 # Place the button so a keyPress can reach it: PlaceFlag bits (../RuffleTrace/swf/src/types.rs:337-347)
 # HAS_CHARACTER 2 + HAS_MATRIX 4 + HAS_NAME 32, read as flags, depth, character ID, matrix, name
 # (../RuffleTrace/swf/src/read.rs:1909-1956). 0x82 would also ask for clip actions.
@@ -3481,6 +3481,21 @@ button2_key_condition = (button2_tag(24, b'', [(65 << 9, button2_key_actions)]) 
                            tag(26, bytes([0x26]) + u16(1) + u16(24) + matrix(1000, 1000) +
                                 b'button\0') + tag(1))
 (out/'button2-key-condition-demo.swf').write_bytes(swf(movie(button2_key_condition)))
+# A keyboard keyPress runs the placed button's action but does not drive its
+# pointer-controlled visual state. The red Up and blue Over records make an
+# accidental keyboard hover directly observable in runtime_tests.cpp.
+button_key_visual_records = [
+    bytes([0x01]) + u16(130) + u16(1) + matrix(0, 0) + rgb_transform(),
+    bytes([0x02]) + u16(131) + u16(1) + matrix(0, 0) + rgb_transform()]
+button_key_visual = (
+    tag(32, square(220, 35, 35, shape_id=130)) +
+    tag(32, square(35, 55, 220, shape_id=131)) +
+    swf_builder.addButton(132, button_key_visual_records, type=2,
+                          actions=button2_actions([(1 << 9, button2_key_actions)])) +
+    tag(26, bytes([0x26]) + u16(1) + u16(132) + matrix(1000, 1000) + b'button\0') +
+    tag(1))
+(out/'avm1-button-keypress-pointer-visual-demo.swf').write_bytes(
+    swf(movie(button_key_visual), version=4))
 # Numpad tokens: `key:num1`..`num9` answer as the navigation keys the numpad draws
 # (num1=End, num7=Home, num9=PageUp, num3=PageDown, num4=Left, num8=Up, num6=Right,
 # num2=Down; num5 has no code), because the reference's map_to_key_code_logical

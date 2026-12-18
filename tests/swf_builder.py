@@ -289,6 +289,32 @@ def addTag(code, payload=b"", validate_payload=True, swf_version=19):
     return record
 
 
+def addButton(button_id, record_parts, type=1, actions=b"", swf_version=19):
+    """Encode DefineButton/DefineButton2 around complete BUTTONRECORD byte parts.
+
+    `type=1` selects legacy BUTTONRECORD and tag 7; `type=2` selects
+    BUTTONRECORD2 and tag 34. Each supplied part is one complete record,
+    including its matrix and, for type 2, CXFORMWITHALPHA and optional fields.
+    The helper adds CharacterEndFlag and computes DefineButton2.ActionOffset.
+    `actions` is the already encoded action tail: ACTIONRECORDs for type 1 or
+    BUTTONCONDACTIONs for type 2.
+    """
+    if type not in (1, 2):
+        raise SWFBuildError(f"Button type must be 1 or 2, got {type!r}. Fix: select BUTTONRECORD or BUTTONRECORD2.")
+    if isinstance(button_id, bool) or not isinstance(button_id, int) or not 1 <= button_id <= 0xFFFF:
+        raise SWFBuildError(f"ButtonId must be a nonzero UI16, got {button_id!r}. Fix: use an ID from 1 through 65535.")
+    records = b"".join(bytes(part) for part in record_parts)
+    if not records:
+        raise SWFBuildError("Button requires at least one record. Fix: supply one complete BUTTONRECORD part.")
+    tail = bytes(actions)
+    if type == 1:
+        return addTag(7, u16(button_id) + records + b"\0" + tail,
+                      swf_version=swf_version)
+    offset = 3 + len(records) if tail else 0
+    payload = u16(button_id) + b"\0" + u16(offset) + records + b"\0" + tail
+    return addTag(34, payload, swf_version=swf_version)
+
+
 def actionBlock(action_bytes, terminate=True, version=19):
     """Return an AVM1 ACTIONBLOCK, closed by ActionEnd (0x00) when it lacks one.
 
@@ -346,12 +372,31 @@ def addActionTrace(message):
     return b"\x96" + u16(len(payload)) + payload + b"\x26"
 
 
-def addPlaceObject(depth, character_id, transform=None, color=None):
-    """Encode PlaceObject (tag 4; SWF 1)."""
-    payload = u16(character_id) + u16(depth) + (transform or matrix())
+def addPlaceObject(depth, character_id=None, transform=None, color=None,
+                   type=1, **options):
+    """Encode PlaceObject tag 4, 26, or 70 according to `type`.
+
+    Type 1 retains the legacy `transform`/`color` arguments. Types 2 and 3
+    forward their supported optional fields to the dedicated PlaceObject2/3
+    encoders; those functions remain available for callers that prefer them.
+    """
+    if type == 1:
+        if character_id is None:
+            raise SWFBuildError("PlaceObject needs a character_id. Fix: supply the character to place.")
+        if options:
+            raise SWFBuildError("PlaceObject tag 4 does not support extended fields. Fix: select type=2 or type=3.")
+        payload = u16(character_id) + u16(depth) + (transform or matrix())
+        if color is not None:
+            payload += color
+        return addTag(4, payload)
+    if type not in (2, 3):
+        raise SWFBuildError(f"PlaceObject type must be 1, 2, or 3, got {type!r}. Fix: select a SWF placement tag.")
+    if transform is not None:
+        options.setdefault("transform", transform)
     if color is not None:
-        payload += color
-    return addTag(4, payload)
+        options.setdefault("color_transform", color)
+    encoder = addPlaceObject2 if type == 2 else addPlaceObject3
+    return encoder(depth, character_id, **options)
 
 
 def addPlaceObject2(depth, character_id=None, x=0, y=0, move=False,

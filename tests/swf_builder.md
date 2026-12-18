@@ -38,7 +38,7 @@ swf_bytes = movie.build()  # Adds End and returns a validated ZWS file.
 - Primitive encoders: `u8`, `u16`, `s16`, `u32`, `s32`, `u30`, `c_string`.
 - Structures: `rect`, `matrix`, `color_transform`.
 - Movie-body header: `addHeader(width, height, frame_rate, frame_count, xmin, ymin)`.
-- Tags: `addTag`, `addPlaceObject`, `addPlaceObject2`, `addPlaceObject3`,
+- Tags: `addTag`, `addButton`, `addPlaceObject`, `addPlaceObject2`, `addPlaceObject3`,
   `addPlaceObject4`,
   `addRemoveObject`, `addRemoveObject2`, `addSetBackgroundColor`,
   `addFrameLabel`, `addProtect`, `addNameCharacter`, `addScriptLimits`,
@@ -61,6 +61,20 @@ fixed-point values. Color-transform terms are signed 8.8 values. `SWFBuilder`
 automatically writes a default `FileAttributes` tag for SWF 8 and later; pass
 `file_attributes=<flags>` to select a bitfield, or `file_attributes=False` and
 add a custom `addFileAttributes(...)` record as the first root tag.
+
+`addPlaceObject(depth, character_id, type=1, ...)` selects the legacy tag 4,
+PlaceObject2 tag 26 (`type=2`), or PlaceObject3 tag 70 (`type=3`). The dedicated
+`addPlaceObject2` and `addPlaceObject3` functions remain available. Type 1
+keeps its `transform` and `color` arguments; types 2 and 3 accept the optional
+fields supported by their corresponding dedicated encoders.
+
+`addButton(button_id, record_parts, type=1, actions=b"", swf_version=19)` wraps
+complete button-record byte parts with the required end marker. Type 1 emits a
+DefineButton tag with legacy BUTTONRECORDs; type 2 emits DefineButton2 with
+BUTTONRECORD2s and computes ActionOffset from the encoded record lengths when
+an action tail is present. BUTTONRECORD2 parts must include their
+CXFORMWITHALPHA and any optional filter or blend fields. The action tail is
+already encoded: ACTIONRECORDs for type 1 or BUTTONCONDACTIONs for type 2.
 
 For a tag whose payload is not covered by a typed helper, encode its fields
 with the primitives and structures, then pass those bytes to `addTag`. The

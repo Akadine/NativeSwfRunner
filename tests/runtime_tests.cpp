@@ -10265,6 +10265,22 @@ int main(int argc, char **argv) {
         s.advance(0.0);
         check(s.movie->buttonVisualState(24) == 1,
               "DefineButton2 key release did not restore the up visual state");
+        s.open(dir + "/avm1-button-keypress-pointer-visual-demo.swf");
+        s.resume();
+        s.enqueueInput({"mousemove", 10, 10, false});
+        s.advance(0.0);
+        check(s.pointerButtonTarget == 0 && s.movie->buttonVisualState(132) == 1,
+              "The keyPress visual fixture did not begin with an idle button outside the pointer");
+        s.enqueueInput({"key:LEFT", 0, 0, true});
+        s.advance(0.0);
+        const auto pointerVisualKeyCount = s.avm1GlobalProperty("keyCount");
+        check(std::get_if<double>(&pointerVisualKeyCount) &&
+                  std::get<double>(pointerVisualKeyCount) == 1.,
+              "A keyPress action on the placed button did not run");
+        check(s.pointerButtonTarget == 0 && s.movie->buttonVisualState(132) == 1,
+              "A keyboard keyPress changed a pointer-idle button to its Over visual state");
+        check(s.movie->render(s.tick, {650, 550}).pixelColor(60, 60) == QColor(220, 35, 35),
+              "A keyboard keyPress rendered the button's Over artwork while the pointer was outside");
         // Numpad tokens share one fixture with the two code spaces they answer in: the
         // End keyPress condition (button code 4) only traps `key:num1`, the typed-1
         // condition (button code 49) only traps `key:1`, and `Key.isDown` inside each
