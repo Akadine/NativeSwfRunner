@@ -11,6 +11,8 @@ QString avmString(const AvmValue &value);
 
 namespace avm1vm {
 
+QString avm1String(const AvmValue &value);
+
 /**
  * Apply AVM1 arithmetic coercion: SWF 1–6 null/undefined become zero, and SWF
  * 1–4 also turn NaN conversions into zero. Versionless synthetic records keep
@@ -221,8 +223,13 @@ inline AvmValue evaluateBinary(const VmInstruction &instruction, AvmValue left,
     case 0x3f:
         return std::fmod(avmNumber(left), avmNumber(right));
     case 0x47: {
-        const auto leftValue = toPrimitive(left);
-        const auto rightValue = toPrimitive(right);
+        const auto add2Primitive = [](const AvmValue &value) -> AvmValue {
+            return std::holds_alternative<AvmObjectPtr>(value)
+                       ? AvmValue(avm1String(value))
+                       : value;
+        };
+        const auto leftValue = add2Primitive(left);
+        const auto rightValue = add2Primitive(right);
         if (std::holds_alternative<QString>(leftValue) ||
             std::holds_alternative<QString>(rightValue))
             return legacyString(leftValue, instruction.sourceVersion) +

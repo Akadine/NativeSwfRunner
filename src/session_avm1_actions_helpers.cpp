@@ -16,6 +16,26 @@
 #include <limits>
 #include <stdexcept>
 
+namespace nsr::avm1vm {
+
+// AVM1 MovieClips coerce to their absolute target path. NSR stores the
+// stage-root alias as `_root`; ActionScript string conversion exposes it as
+// `_level0` instead.
+QString avm1String(const AvmValue &value) {
+    if (const auto object = std::get_if<AvmObjectPtr>(&value);
+        object && *object && (*object)->contains("__timelineTargetPath")) {
+        auto targetPath = avmString((*object)->get("__timelineTargetPath"));
+        if (targetPath == "_root")
+            return QStringLiteral("_level0");
+        if (targetPath.startsWith("_root."))
+            targetPath.replace(0, 5, QStringLiteral("_level0"));
+        return targetPath;
+    }
+    return avmString(value);
+}
+
+} // namespace nsr::avm1vm
+
 namespace nsr::avm1_action_helpers {
 
 bool applyAvm1ActionBranch(const QVector<ActionRecord> &records,
@@ -469,7 +489,8 @@ Avm1ActionGroupResult executeAvm1StackValueActionGroup(
         return Avm1ActionGroupResult::Continue;
     case 0x26: { // trace: consume one value and expose it through the AVM1 trace log
         const auto value = pop();
-        Logger::global().scoped("avm1.trace").info(avmString(value).toStdString());
+        Logger::global().scoped("avm1.trace")
+            .info(avm1vm::avm1String(value).toStdString());
         return Avm1ActionGroupResult::Continue;
     }
     case 0x42: // initArray
@@ -842,7 +863,7 @@ Avm1ActionGroupResult executeAvm1AudioTraceRuntimeGroup(
         return Avm1ActionGroupResult::Continue;
     case VmOpcode::TraceOperation:
         Logger::global().scoped("avm1.trace").info(
-            avmString(pop()).toStdString());
+            avm1vm::avm1String(pop()).toStdString());
         return Avm1ActionGroupResult::Continue;
     default:
         return Avm1ActionGroupResult::Unhandled;

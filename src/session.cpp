@@ -1021,8 +1021,37 @@ void Session::openPreparedMovie(
             logger.debug("bound " + std::to_string(boundInstances) +
                          " AVM1 timeline display instances");
     }
-    if (!avm1FirstLevelFramePending)
-        refreshBoundTimeline(0);
+    if (!avm1FirstLevelFramePending) {
+        // On first entry, when all root DoAction tags precede every placement,
+        // run them before those newly placed clips' frame-1 actions. If a
+        // placement precedes the root actions, its frame-1 action runs first.
+        // Preserve those all-before/all-after cases from the SWF tag order.
+        const auto rootScriptOrders = movie->timeline.frameScriptTagOrders.value(0);
+        bool rootScriptBeforeEveryPlacement = !rootScriptOrders.isEmpty();
+        const auto rootFrame = movie->timeline.frames.empty()
+                                   ? Frame{}
+                                   : movie->timeline.frames.front();
+        bool hasRootPlacement = false;
+        if (rootScriptBeforeEveryPlacement) {
+            for (auto it = rootFrame.cbegin(); it != rootFrame.cend(); ++it) {
+                const auto placementOrder = it.value().frameTagOrder;
+                if (!placementOrder)
+                    continue;
+                hasRootPlacement = true;
+                if (placementOrder <= rootScriptOrders.back()) {
+                    rootScriptBeforeEveryPlacement = false;
+                    break;
+                }
+            }
+        }
+        rootScriptBeforeEveryPlacement &= hasRootPlacement;
+        // A loaded level joins the host's global first-frame action queue:
+        // bind its nested clips now, then let the host and level root actions
+        // enqueue work before those fresh child entries drain.
+        const bool deferInitialChildEntries =
+            levelSession || rootScriptBeforeEveryPlacement;
+        refreshBoundTimeline(0, !deferInitialChildEntries);
+    }
     playable = allowed;
     paused = !allowed;
     pauseReason = allowed ? PauseReason::Runner : PauseReason::Unsupported;

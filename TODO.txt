@@ -2,9 +2,9 @@
 
 ## Open
 
-- Reconcile remaining Adobe-backed AVM1 clip-entry pins without a blanket queue reversal. Tetris' exact-frame duel matches the click and later opcode windows, but its title-boundary display state differs (`framesLoaded` 55 vs 2); imported `execution_order1`, `execution_order3`, `execution_order4`, and `goto_execution_order2` remain red in NSR.
+- Extend startup AVM1 frame-entry ordering to mixed root `DoAction`/placement tag sequences. The all-actions-before-placements and placements-before-actions cases now match Adobe; mixed interleaving still needs a focused pin. Tetris' title-boundary display state also differs (`framesLoaded` 55 vs 2) despite matching click and later opcode windows.
 - Audit Bin Laden Liquors' `frameEntries` credit. Its first-click trace differs only by generated target paths: NSR `_root.instance5` and Ruffle `_root.instance7` both identify character 62 at depth 20, while NSR `_root.instance7` and Ruffle `_root.instance9` both identify character 74 at depth 38. The second-click and frame-20 opcode windows match. The root entry count is already +6 after the first click and both sides add one per subsequent frame.
-- Resolve Connect434er's reported ~1-second drop delay. Automated Qt/Xvfb clicks land in under 100ms on Release and between 0.5–1s on Debug; the user reports about 1s in both. A 71-frame CLI run took 1.39s Release and 10.8s Debug, with timeline refresh dominating. Recheck the normal GUI and optimize the general refresh path before changing click semantics.
+- Resolve Connect434er's remaining ~1-second drop delay versus immediate Ruffle. Earlier profiling found timeline refresh dominates; the GUI timer already follows the SWF's declared FPS after load, so investigate simulation/render throughput rather than the startup 16 ms timer value.
 - Review four Ruffle-only mismatches in `avm1-stopped-destination-child-entry-demo.swf`; the readiness change introduces no NSR failures.
 - Validate the 800-root-tag-per-frame `WaitForFrame` readiness approximation against more Adobe cases; keep the progressive many-shape fixture green as readiness behavior is refined.
 - Evaluate the retained renderer proposal: advance AVM/timeline state each tick, cache display parts, and redraw invalidated parts; measure transform, mask, blend, filter, and ancestor invalidation.
@@ -12,6 +12,7 @@
 
 ## Verified
 
+- Adobe Player 32 and the checked Flash output confirm AVM1 startup entry order follows root `DoAction` and placement tag order in the tested all-before/all-after cases. The imported `execution_order1`, `execution_order3`, `execution_order4`, and `goto_execution_order2` pins are green in NSR; the C++ suite passes 2,518 assertions and the 100-fixture NSR suite has no failures.
 - Barbjump: the user reports the current build now runs well. Dual probes show characters and repeatable gameplay without a full freeze; the separate in-flight image mismatch/malformed morph 82 remains a visual diagnostic only.
 - RabbitKiller's aligned reload route now has no second-launch opcode divergence after pinning topmost-first sibling `ClipEventMouseMove` order. Aim-click still has a transient first-opcode split that converges by flight-1. `avm1-hidden-clip-frame-actions-demo.swf` pins that placed hidden clips still execute frame actions; visibility only gates rendering and hit testing.
 - Beermat local-file readiness: Adobe 32 confirms all 24 frames at frame 2; the current duel has 13/13 normalized action records matched and no first divergence, with both engines parked at frame 14 and the wait satisfied. The local-file and progressive readiness fixtures pass in NSR and Ruffle.
