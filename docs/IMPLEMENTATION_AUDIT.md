@@ -1,5 +1,23 @@
 # NativeSwfRunner implementation audit
 
+## 2026-12-18: nested host-root NextFrame destination ordering
+
+The SWF3 fixture `avm1-nextframe-nested-destination-play-demo.swf` places a
+parent whose nested child refresh drains the root destination action during
+`NextFrame` binding. A destination `Play` must override `NextFrame`'s initial
+stop, allowing frame 3 to run and stop. NSR now applies that state before the
+bind only for a locally queued destination in the host session; loaded-level
+and deferred destinations retain their later state update. This preserves the
+recurring loaded-level GotoFrame/Play control. Adobe SWF v19 specifies action
+list draining through newly triggered actions (`docs/swf-spec-19.txt:1757-1760`)
+and defines the three actions independently (`:1806-1823`); it does not describe
+the nested-placement timing directly. C++ runtime tests pass 2,516 assertions.
+The 99-fixture duel sweep retains four pre-existing Ruffle-side missing-scalar
+failures in `avm1-stopped-destination-child-entry-demo.swf`; the same red set
+was verified on the committed runtime. Bin Laden Liquors' frame-20 opcode
+streams now match (`first_div=None`), while root `frameEntries` remains 27 vs
+Ruffle's 21 for follow-up.
+
 ## 2026-12-17: AVM1 SetProperty `_name` rebinding
 
 Adobe lists property ID 13 as `_name` and defines `ActionSetProperty` as

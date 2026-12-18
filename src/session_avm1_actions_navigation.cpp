@@ -576,13 +576,25 @@ bool Session::navigateAvm1Root(
             rootEntryQueued = true;
         }
     }
+    // A local destination entry may drain from a nested placement refresh while the
+    // destination is being bound, so establish navigation state before that bind.
+    // Loaded-level entries drain on the host queue after this call returns; preserve
+    // the navigation result until that queued action can override it in order.
+    const bool localDestinationEntryCanDrainDuringBind =
+        rootEntryQueued && destinationQueueSession == this && !avm1ParentSession;
+    if (localDestinationEntryCanDrainDuringBind) {
+        paused = !play;
+        pauseReason = play ? PauseReason::Runner : PauseReason::Game;
+    }
     bindAvm1RootDestinationFrame(tick, reuseBoundFrames, gotoFromTick);
     if (destinationEntryOrder)
         reorderAvm1GotoBindEntries(destinationQueueSession->avm1DeferredFrameScripts,
                                    destinationEntryOrder, tick, avm1Root);
     queueFrameSounds(tick);
-    paused = !play;
-    pauseReason = play ? PauseReason::Runner : PauseReason::Game;
+    if (!localDestinationEntryCanDrainDuringBind) {
+        paused = !play;
+        pauseReason = play ? PauseReason::Runner : PauseReason::Game;
+    }
     Logger::global().scoped("session.timeline").debug(
         "root navigation to frame " + std::to_string(tick + 1) +
         (play ? " playing" : " stopped"));

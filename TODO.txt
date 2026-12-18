@@ -2,7 +2,7 @@
 
 ## Open
 
-- Reconcile remaining Adobe-backed AVM1 clip-entry pins without a blanket queue reversal. Tetris' first post-click opcode trace now matches `c1..c7` after ordering fresh siblings by persisted authored placement; its later display-list dump still differs in 63 shared scalars. Imported `execution_order1`, `execution_order3`, `execution_order4`, and `goto_execution_order2` remain red in NSR.
+- Reconcile remaining Adobe-backed AVM1 clip-entry pins without a blanket queue reversal. Tetris' first post-click opcode trace matches `c1..c7`, while its display-list dump differs in 63 shared scalars; imported `execution_order1`, `execution_order3`, `execution_order4`, and `goto_execution_order2` remain red in NSR. Bin Laden Liquors' frame-20 opcode streams now match after fixing nested host-root `NextFrame` destination ordering, but root `frameEntries` is 27 vs Ruffle's 21 and needs an entry-credit check.
 - Reduce Connect434er's remaining ~1-second piece-drop delay (Ruffle is immediate). The delay fell from ~5 seconds; click/settle opcode traces match in Debug. Profiling attributes most frame time to full timeline refreshes rather than AVM1 actions.
 - Evaluate the retained renderer proposal: advance AVM/timeline state each tick, cache display parts, and redraw invalidated parts; measure transform, mask, blend, filter, and ancestor invalidation.
 - Apply SWF-requested pre-render quality changes live (`Q` in Bloody Rage); make GUI post-render AA changes live without reloading the movie.
@@ -12,7 +12,7 @@
 - Barbjump: the user reports the current build now runs well. Dual probes show characters and repeatable gameplay without a full freeze; the separate in-flight image mismatch/malformed morph 82 remains a visual diagnostic only.
 - RabbitKiller's aligned reload route now has no second-launch opcode divergence after pinning topmost-first sibling `ClipEventMouseMove` order. Aim-click still has a transient first-opcode split that converges by flight-1. `avm1-hidden-clip-frame-actions-demo.swf` pins that placed hidden clips still execute frame actions; visibility only gates rendering and hit testing.
 - Loaded-level frame credit, parked-frame binding, clone entry, stopped-root collection, and 77/30 versus late-Hase ordering have focused fixture coverage. Check `docs/AVM1_AVM2.md` and `docs/PROBE_RUNNER.md` before changing these paths.
-- A resumed stopped stage root preserves fresh children at frame 1 for their first-frame actions; `avm1-stopped-root-resume-child-entry-demo.swf` passes on both engines. Runtime tests currently pass 2,513 assertions.
+- A resumed stopped stage root preserves fresh children at frame 1 for their first-frame actions; `avm1-stopped-root-resume-child-entry-demo.swf` passes on both engines. Runtime tests currently pass 2,516 assertions.
 - Loaded-level `ClipEventMouseMove` now dispatches in the same input pass, and live clones under a level root remain visible in debug scalars before the root's second frame. Both former red fixtures pass on NSR and Ruffle.
 - Ruffle is a comparison reference, not ground truth. Recheck relevant source and tests; marker scan: `rg -n 'known_failure|FIXME|TODO|HACK|avm1_stub!|avm2_stub!' core tests tools`.
 - Build and probe instructions: `READ_ME_FOR_CODEX.md` and `docs/PROBE_RUNNER.md`. Keep generated probes and logs under ignored `debug-tmp/`.

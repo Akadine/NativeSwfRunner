@@ -7149,6 +7149,7 @@ int main(int argc, char **argv) {
         // The resumed root then enters frame 3 and stops there; applying NextFrame's
         // stop after that nested drain leaves the session parked while `playing` says
         // true and suppresses the frame-3 writes.
+        const auto nestedNextFrameEntriesBeforeOpen = s.avm1FrameEntries;
         s.open(dir + "/avm1-nextframe-nested-destination-play-demo.swf");
         s.enqueueInput({"mousemove", 10., 10., false, 0});
         s.advance(0.);
@@ -7159,9 +7160,11 @@ int main(int argc, char **argv) {
         const auto nestedNextFrameRootValue = s.avm1GlobalProperty("_root");
         const auto nestedNextFrameRoot = std::get_if<nsr::AvmObjectPtr>(
             &nestedNextFrameRootValue);
+        const auto nestedNextFrameEntries = s.avm1FrameEntries -
+                                            nestedNextFrameEntriesBeforeOpen;
         check(s.playable && nestedNextFrameRoot && *nestedNextFrameRoot &&
                   nsr::avmNumber((*nestedNextFrameRoot)->get("currentFrame")) == 3. &&
-                  nsr::avmNumber((*nestedNextFrameRoot)->get("frameEntries")) == 2. &&
+                  nestedNextFrameEntries == 2 &&
                   !nsr::avmTruthy((*nestedNextFrameRoot)->get("playing")) &&
                   nsr::avmNumber((*nestedNextFrameRoot)->get("x")) == 1. &&
                   nsr::avmNumber((*nestedNextFrameRoot)->get("y")) == 1.,
