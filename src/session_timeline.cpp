@@ -296,6 +296,10 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
     }
     if (!rootObject)
         return;
+    const bool stageRoot = rootObject == avm1Root && !avm1ParentSession;
+    const bool rootResumeFromStop = stageRoot &&
+                                    avm1RootStoppedSinceLastResume &&
+                                    avmTruthy(rootObject->get("playing"));
     struct RegularFrameEntry
     {
         AvmObjectPtr clip;
@@ -1511,8 +1515,16 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 // clock from an earlier placement and fast-forwarded 1058 frames on its
                 // first advancing refresh, skipping the frame-2 GotoFrame that returns it
                 // to frame 1 and leaving the holo puzzle unfold wrong.
-                if (playheadJustStarted ||
-                    (advanceChildren && simulationFrameSequence >= lastSequence))
+                // A bind-only input refresh can instantiate a clip immediately before
+                // the next player frame. That next pass must run its frame-1 entry
+                // before advancing the playhead, so reserve that sequence as the
+                // entry pass; ordinary placements made during an advancing refresh
+                // consume the current sequence instead.
+                if (playheadJustStarted)
+                    child->set("__timelineLastFrameSequence",
+                               double(simulationFrameSequence + uint64_t(
+                                   rootResumeFromStop && !advanceChildren)));
+                else if (advanceChildren && simulationFrameSequence >= lastSequence)
                     child->set("__timelineLastFrameSequence",
                                double(simulationFrameSequence));
                 // Each placed MovieClip owns its playhead. A stopped parent
@@ -2285,6 +2297,12 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 ++cloneIt;
             }
         }
+    }
+    if (stageRoot) {
+        if (!avmTruthy(rootObject->get("playing")))
+            avm1RootStoppedSinceLastResume = true;
+        else if (rootResumeFromStop && advanceChildren)
+            avm1RootStoppedSinceLastResume = false;
     }
     ++renderRevision;
 }

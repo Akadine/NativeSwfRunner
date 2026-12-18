@@ -791,6 +791,7 @@ void Session::openPreparedMovie(
     metrics.avm1OpcodeNanoseconds.fill(0);
     metrics.avm1OpcodeSamples.fill(0);
     avm1Clock = 0;
+    avm1RootStoppedSinceLastResume = false;
     fractional = 0;
     profileFrameCount = 0;
     profileRenderCount = 0;

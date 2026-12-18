@@ -835,6 +835,9 @@ class Session {
     /// Preserved execution-list position of the placeholder replaced by a loaded level movie.
     uint64_t avm1PendingLevelExecutionSequence = 0;
     uint64_t avm1Clock = 0;
+    /// Tracks a root Stop until its first advancing frame after Play, so new
+    /// children bound from an input-only resume pass get their frame-1 entry.
+    bool avm1RootStoppedSinceLastResume = false;
     uint64_t avm1ElapsedBaseMs = 0;
     /// AVM1 GetTime clock, restored as elapsed time plus time since restore.
     uint64_t avm1ReadClockMilliseconds();
