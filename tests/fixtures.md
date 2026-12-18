@@ -24,9 +24,11 @@ Ruffle's `test.toml` and expected-output files. The imported fixture sources rem
 - Hand-authored fixture scalar checks come from its `EXPECT` table and are emitted beside the
   root-level generated SWFs.
 - Imported Ruffle assertions contain the original Flash trace, iteration mode/count, known-failure
-  status, and source SWF SHA-256 in each generated `trace.assertions.json`.
-- The import runner checks that the emitted source hash still matches the Ruffle checkout before
-  using the trace as its baseline. It preserves Ruffle-red cases and reports them for review.
+  status, and SHA-256 hashes for the source SWF, `test.toml`, and expected trace in each generated
+  `trace.assertions.json`.
+- The import runner checks the emitted hashes against both the Ruffle checkout and the generated SWF
+  copy before using the trace as its baseline. It preserves Ruffle-red cases and reports them for
+  review.
 
 The generated Ruffle import subtree is ignored by Git, as are generated SWFs and assertion JSON.
 Regenerate both SWFs and assertion JSON after updating the Ruffle checkout so their source hashes

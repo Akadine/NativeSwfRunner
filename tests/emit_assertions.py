@@ -1172,6 +1172,8 @@ for fixture in ruffle_ready:
         'iteration_mode': fixture['iteration_mode'],
         'known_failure': fixture['known_failure'],
         'source_swf_sha256': hashlib.sha256(source_swf.read_bytes()).hexdigest(),
+        'source_test_toml_sha256': hashlib.sha256(fixture['toml'].read_bytes()).hexdigest(),
+        'expected_trace_sha256': hashlib.sha256(fixture['expected'].read_bytes()).hexdigest(),
         'expected_trace': trace,
     }
     path = generated_dir / 'trace.assertions.json'

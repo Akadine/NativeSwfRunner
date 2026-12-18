@@ -414,6 +414,14 @@ def main() -> int:
         if source_hash != emitted.get("source_swf_sha256"):
             print(f"Stale Ruffle assertion input: {assertions_path}", file=sys.stderr)
             return 2
+        toml_hash = hashlib.sha256(fixture["toml"].read_bytes()).hexdigest()
+        if toml_hash != emitted.get("source_test_toml_sha256"):
+            print(f"Stale Ruffle fixture metadata: {assertions_path}", file=sys.stderr)
+            return 2
+        expected_hash = hashlib.sha256(fixture["expected"].read_bytes()).hexdigest()
+        if expected_hash != emitted.get("expected_trace_sha256"):
+            print(f"Stale Ruffle expected trace: {assertions_path}", file=sys.stderr)
+            return 2
         generated_swf = fixture["generated_path"] / fixture["swf"].relative_to(fixture["path"])
         if not generated_swf.is_file() or hashlib.sha256(generated_swf.read_bytes()).hexdigest() != source_hash:
             print(f"Stale or missing generated Ruffle SWF: {generated_swf}", file=sys.stderr)
