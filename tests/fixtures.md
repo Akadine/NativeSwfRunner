@@ -50,6 +50,10 @@ and source fixtures remain unmodified. The injector supports FWS, CWS, and ZWS c
 separate debug SWF. Accepted locations are `root:FRAME[:SCRIPT]` and
 `root/sprite:ID:FRAME[:SCRIPT]`; `--all` marks every supported `DoAction` block.
 
+Ruffle's FlashPlayer test utility launches the fixture but does not replay its `input.json` events.
+For interactive imported fixtures, Adobe comparison is therefore marked unsupported by the adapter;
+NSR replays frame waits and mouse move/left-button events, and Ruffle runs the fixture's native test.
+
 `ActionPush(string)` + `ActionTrace` pushes one value and immediately consumes it, preserving the
 prior stack depth and underlying values. It still adds AVM1 dispatches and synchronous logging;
 timing-sensitive SWFs, instruction limits, frame pacing, and external-load completion can change.

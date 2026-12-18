@@ -203,6 +203,12 @@ def command_result(command: list[str], *, cwd: pathlib.Path, env: dict[str, str]
 
 
 def run_adobe(fixture: dict, target: pathlib.Path, scratch_root: pathlib.Path) -> tuple[str, str]:
+    try:
+        adobe_input_events = fixture_mouse_events(fixture)
+    except NotImplementedError as error:
+        return "UNSUPPORTED", str(error)
+    if adobe_input_events:
+        return "UNSUPPORTED", "Ruffle FlashPlayer testutils launches the SWF but does not replay input.json"
     available = flash_versions()
     version = int(fixture["options"].get("player_options", {}).get("version", 32))
     if version not in available:
@@ -293,9 +299,32 @@ def consume_frame(proc: subprocess.Popen[bytes]) -> None:
         remaining -= len(chunk)
 
 
+def fixture_mouse_events(fixture: dict) -> list[dict | None]:
+    """Load the fixture's mouse events, with None marking Ruffle's frame wait."""
+    source = fixture["path"] / "input.json"
+    generated = fixture["generated_path"] / "input.json"
+    if not source.is_file():
+        return []
+    if not generated.is_file() or generated.read_bytes() != source.read_bytes():
+        raise RuntimeError(f"Stale or missing generated Ruffle input: {generated}")
+    events = json.loads(source.read_text())
+    supported = {"Wait", "MouseMove", "MouseDown", "MouseUp"}
+    for event in events:
+        event_type = event.get("type")
+        if event_type not in supported:
+            raise NotImplementedError(f"NSR input adapter does not support {event_type}")
+        if event_type in {"MouseDown", "MouseUp"} and event.get("btn", "Left") != "Left":
+            raise NotImplementedError(f"NSR input adapter does not support {event.get('btn')} mouse input")
+    return [None if event["type"] == "Wait" else event for event in events]
+
+
 def run_nsr(fixture: dict, log_path: pathlib.Path) -> tuple[str, str]:
     if not NSR.is_file():
         return "UNAVAILABLE", f"NSR worker executable missing: {NSR}"
+    try:
+        input_events = fixture_mouse_events(fixture)
+    except NotImplementedError as error:
+        return "UNSUPPORTED", str(error)
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen", NSR_LOG_LEVEL="info",
                NSR_DISABLE_ANTIALIASING="1")
     with log_path.open("w") as log:
@@ -321,6 +350,7 @@ def run_nsr(fixture: dict, log_path: pathlib.Path) -> tuple[str, str]:
             proc.stdin.flush()
             if read_worker_message(proc) is None:
                 raise RuntimeError("NSR exited while resuming the movie")
+            event_index = 0
             for _ in range(fixture["iterations"]):
                 if fixture["iteration_mode"] == "frames":
                     command = {"command": "frame"}
@@ -331,6 +361,29 @@ def run_nsr(fixture: dict, log_path: pathlib.Path) -> tuple[str, str]:
                 message = read_worker_message(proc)
                 if message is None or message.get("type") != "advanced":
                     raise RuntimeError(f"unexpected NSR tick response: {message!r}")
+                while event_index < len(input_events):
+                    event = input_events[event_index]
+                    event_index += 1
+                    if event is None:
+                        break
+                    kind = event["type"]
+                    position = event.get("pos", [0, 0])
+                    input_command = {
+                        "command": "input",
+                        "event": "mousemove" if kind == "MouseMove" else "mouse",
+                        "x": float(position[0]),
+                        "y": float(position[1]),
+                        "pressed": kind == "MouseDown",
+                    }
+                    proc.stdin.write((json.dumps(input_command) + "\n").encode())
+                    proc.stdin.flush()
+                    if kind != "MouseMove":
+                        while True:
+                            input_reply = read_worker_message(proc)
+                            if input_reply is None:
+                                raise RuntimeError("NSR exited while applying fixture input")
+                            if input_reply.get("type") == "input-accepted":
+                                break
             proc.stdin.write(b'{"command":"quit"}\n')
             proc.stdin.flush()
             proc.wait(timeout=10)
@@ -351,13 +404,13 @@ def compare(expected: str, actual: str) -> tuple[str, str]:
     right = actual.replace("\r\n", "\n").splitlines()
     for index, (want, got) in enumerate(zip(left, right), 1):
         if want != got:
-            return "RED", f"line {index}: Adobe={want!r} actual={got!r}"
+            return "RED", f"line {index}: expected={want!r} actual={got!r}"
     if len(left) != len(right):
         index = min(len(left), len(right)) + 1
         want = left[index - 1] if index <= len(left) else "<EOF>"
         got = right[index - 1] if index <= len(right) else "<EOF>"
-        return "RED", f"line {index}: Adobe={want!r} actual={got!r}"
-    return "PASS", "trace output matches Adobe expected output"
+        return "RED", f"line {index}: expected={want!r} actual={got!r}"
+    return "PASS", "trace output matches expected output"
 
 
 def without_action_trace_markers(trace: str) -> str:
@@ -390,7 +443,7 @@ def main() -> int:
         print(f"{len(ready)} runnable; {len(deferred)} need adapter support")
         return 0
 
-    run_id = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    run_id = dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     run_dir = REPORT_ROOT / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
     selected = {"nsr": {"nsr"}, "ruffle": {"ruffle"}, "adobe": {"adobe"},
@@ -439,6 +492,7 @@ def main() -> int:
         target = scratch_fixture(fixture, scratch_root, trace_instrumented)
         checked_expected = emitted["expected_trace"]
         adobe_output = None
+        adobe_capture_succeeded = False
         ruffle_status = "NOT_RUN"
         nsr_status = "NOT_RUN"
         adobe_status = "NOT_RUN"
@@ -447,6 +501,7 @@ def main() -> int:
         if "adobe" in selected:
             adobe_capture_status, adobe_output = run_adobe(fixture, target, scratch_root)
             if adobe_capture_status == "CAPTURED":
+                adobe_capture_succeeded = True
                 adobe_status, adobe_detail = compare(
                     checked_expected, without_action_trace_markers(adobe_output))
                 details["adobe"] = adobe_detail
@@ -460,10 +515,9 @@ def main() -> int:
         # Every engine sees identical baseline bytes. Prefer this run's isolated
         # Adobe capture when available; preserve and separately compare the
         # checked-in Flash trace so player-version or harness drift is explicit.
-        live_adobe_baseline = "adobe" in selected and adobe_output is not None and \
-            adobe_status not in {"UNAVAILABLE", "ERROR"}
+        live_adobe_baseline = "adobe" in selected and adobe_capture_succeeded
         expected = adobe_output if live_adobe_baseline else checked_expected
-        baseline_source = "live Adobe debugger" if live_adobe_baseline else "Ruffle output.txt"
+        baseline_source = "live Adobe debugger" if live_adobe_baseline else "checked Flash output.txt"
         if "ruffle" in selected:
             # Make the exact same Adobe trace the independent runner's baseline.
             output_path = target / str(fixture["options"].get("output_path", "output.txt")).lstrip("/")
