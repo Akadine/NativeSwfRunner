@@ -4045,6 +4045,31 @@ ordered_action_root_tags = (
     doAction(append_root_x(1)) + tag(1))
 (out/'avm1-placement-before-root-action-demo.swf').write_bytes(
     swf(movie(ordered_action_root_tags, frames=2)))
+# Mixed startup order must interleave child frame-1 entries with root DoAction
+# tags, rather than running all clips before or after the root. Adobe Player 32
+# traces `before`, `root`, `after`: the first child sets phase=1, the root sets
+# phase=2, and the second child reads that value to seek to its own frame 2.
+mixed_startup_before_actions = (
+    swf_builder.addActionTrace('before') +
+    avm1_push_string('/:phase') + avm1_push_s32(1) + bytes([0x1d, 0x07, 0]))
+mixed_startup_after_actions = (
+    swf_builder.addActionTrace('after') +
+    avm1_push_string('/:phase') + bytes([0x1c]) +
+    avm1_long_action(0x9f, bytes([1])) + bytes([0]))
+mixed_startup_root_actions = (
+    swf_builder.addActionTrace('root') +
+    avm1_push_string('/:phase') + avm1_push_s32(2) + bytes([0x1d]))
+mixed_startup_before_sprite = swf_builder.addDefineSprite(
+    620, 1, doAction(mixed_startup_before_actions) + tag(1) + tag(0))
+mixed_startup_after_sprite = swf_builder.addDefineSprite(
+    621, 2, doAction(mixed_startup_after_actions) + tag(1) + tag(1) + tag(0))
+mixed_startup_root = (
+    mixed_startup_before_sprite + mixed_startup_after_sprite +
+    swf_builder.addPlaceObject2(1, 620, name='before') +
+    doAction(mixed_startup_root_actions) +
+    swf_builder.addPlaceObject2(2, 621, name='after') + tag(1))
+(out/'avm1-startup-mixed-tag-order-demo.swf').write_bytes(
+    swf(movie(mixed_startup_root, frames=1), version=4))
 # An EXISTING clip's regular frame places a fresh child whose own first frame places a
 # grandchild. The reference queues the three scripts in execution-list order: the existing
 # parent's DoAction first, then the newly instantiated child's frame-1 entry, then the
