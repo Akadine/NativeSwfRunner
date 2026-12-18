@@ -2969,6 +2969,9 @@ stopped_root_tags = (tag(9, bytes([0, 0, 0])) +
                      doAction(stopped_root_init) +
                      tag(26, bytes([0xa6]) + u16(1) + u16(91) + matrix(0, 0) +
                          b'runner\0' + stopped_root_clip_actions) +
+                     b''.join(swf_builder.addPlaceObject2(
+                         depth, 1, x=20000, y=20000)
+                              for depth in range(2, 131)) +
                      tag(1))
 (out/'avm1-stopped-root-child-clock-demo.swf').write_bytes(
     swf(movie(stopped_root_tags)))

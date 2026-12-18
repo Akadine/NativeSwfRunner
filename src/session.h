@@ -60,6 +60,8 @@ struct SessionExecutionMetrics {
     uint64_t timelineNamingTraversalCalls = 0;
     uint64_t timelineRefreshWalkNanoseconds = 0;
     uint64_t timelineRefreshWalkCalls = 0;
+    /** Count authored placement entries examined while rebuilding active bindings. */
+    uint64_t timelinePlacementEntriesScanned = 0;
     uint64_t rootNavigationRefreshNanoseconds = 0;
     uint64_t rootNavigationRefreshCalls = 0;
     /** Count gotos whose equivalent authored frames skipped display-list rebinding. */

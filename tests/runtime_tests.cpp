@@ -7930,10 +7930,15 @@ int main(int argc, char **argv) {
               !clipDepthState.contains(QStringLiteral("avm1.clip._root.instance2.x")),
               "AVM1 the clipDepth definition reported debug scalars of its own");
         s.open(dir + "/avm1-stopped-root-child-clock-demo.swf");
+        s.setExecutionMetricsEnabled(true);
         const auto childFrameOne = s.renderFrame({650, 550});
         const auto stoppedRenderRevision = s.renderRevision;
         s.advance(3. / (s.movie->swf.fps * s.speed));
         const auto childFrameThree = s.renderFrame({650, 550});
+        const auto stoppedRootPlacementScans = s.metrics.timelinePlacementEntriesScanned;
+        check(stoppedRootPlacementScans <= 100,
+              ("A stopped root's static siblings were repeatedly scanned while its one active child advanced: entries=" +
+               std::to_string(stoppedRootPlacementScans)).c_str());
         const auto rootObjectValue = s.avm1GlobalProperty("_root");
         const auto rootObject = std::get_if<nsr::AvmObjectPtr>(&rootObjectValue);
         const auto rootCurrentFrame = rootObject && *rootObject

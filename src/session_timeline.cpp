@@ -546,9 +546,12 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             parentFrameIndex = frameIndex(*parentTimeline, localTick, parentOwner == 0);
             const auto &placements = parentTimeline->frames[parentFrameIndex];
             activePlacementDepths.reserve(placements.size());
-            for (auto it = placements.cbegin(); it != placements.cend(); ++it)
+            for (auto it = placements.cbegin(); it != placements.cend(); ++it) {
+                if (metrics.enabled)
+                    ++metrics.timelinePlacementEntriesScanned;
                 activePlacementDepths.insert(
                     timelineInstanceKey(parentPath, it.key(), it.value()), it.key());
+            }
         }
         if (!onlySubtree)
             profileTimelineTask(metrics.timelineSequenceAssignmentNanoseconds,
