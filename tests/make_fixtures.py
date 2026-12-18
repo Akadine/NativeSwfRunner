@@ -3562,6 +3562,31 @@ resume_tags = (tag(32, square()) + resume_child + resume_button +
                tag(1) + tag(1))
 (out/'avm1-stopped-root-resume-child-entry-demo.swf').write_bytes(
     swf(movie(resume_tags, 3)))
+# A stopped root resumes relative to its parked frame even after the player clock
+# continues advancing. Frame 2 puts button 55 in the New Game slot; frame 3 replaces
+# it with button 56. The delayed Play input must enter frame 2 rather than derive a
+# destination from the absolute session clock.
+root_resume_shapes = (tag(32, square(red=220, green=40, blue=40, shape_id=130)) +
+                      tag(32, square(red=40, green=40, blue=220, shape_id=131)))
+def root_resume_button_record(shape_id):
+    return bytes([0x0f]) + u16(shape_id) + u16(1) + matrix(0, 0) + bytes([0])
+root_resume_start = button2_tag(
+    94, root_resume_button_record(130), [(0x0008, bytes([0x06, 0]))])
+root_resume_new_55 = button2_tag(55, root_resume_button_record(130), [])
+root_resume_new_56 = button2_tag(56, root_resume_button_record(131), [])
+root_resume_set_marker = lambda value: (
+    avm1_push_string('resumeButton') + avm1_push_s32(value) + bytes([0x1d, 0]))
+root_resume_placement = (
+    root_resume_shapes + root_resume_start + root_resume_new_55 + root_resume_new_56 +
+    tag(26, bytes([0x26]) + u16(1) + u16(94) + matrix(0, 0) + b'play\0') +
+    doAction(bytes([0x07])) + tag(1) +
+    tag(26, bytes([0x26]) + u16(33) + u16(55) + matrix(1400, 1720) + b'newGame\0') +
+    doAction(root_resume_set_marker(55)) + tag(1) +
+    tag(28, u16(33)) +
+    tag(26, bytes([0x26]) + u16(33) + u16(56) + matrix(1400, 1720) + b'newGame\0') +
+    doAction(root_resume_set_marker(56) + bytes([0x07])) + tag(1) + tag(1))
+(out/'avm1-stopped-root-play-resume-placement-demo.swf').write_bytes(
+    swf(movie(root_resume_placement, 4)))
 # A button action that navigates a placed MovieClip applies the destination
 # frame's placement lifetime to the display pass that is still current: a render
 # requested before the next simulation tick must already show the destination's

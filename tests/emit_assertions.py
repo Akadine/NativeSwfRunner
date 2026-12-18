@@ -1180,6 +1180,22 @@ EXPECT = {
             ('bool', 'avm1.clip._root.late.playing', False),
         ]),
     ],
+    'avm1-stopped-root-play-resume-placement-demo.swf': [
+        (6, [('=', 'avm1.clip._root.currentFrame', 1),
+             ('bool', 'avm1.clip._root.playing', False)]),
+        ([['mousemove', 20, 20, False], ['mouse', 20, 20, True],
+          ['mouse', 20, 20, False]], 0, [
+            ('=', 'avm1.clip._root.currentFrame', 1),
+            ('bool', 'avm1.clip._root.playing', True),
+            ('no', 'avm1.root.resumeButton', None),
+            ('no', 'avm1.clip._root.newGame#33.characterId', None),
+        ]),
+        (1, [
+            ('=', 'avm1.clip._root.currentFrame', 2),
+            ('bool', 'avm1.clip._root.playing', True),
+            ('=', 'avm1.root.resumeButton', 55),
+        ]),
+    ],
     # A root NextFrame enters frame 2, whose fresh nested placement drains the
     # queued Play. The reference then advances into frame 3 and stops there.
     # Keeping the child entry nested is what distinguishes this from an ordinary

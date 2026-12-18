@@ -6248,6 +6248,34 @@ int main(int argc, char **argv) {
         s.advance(.25);
         check(s.paused && s.tick == 2,
               "AVM1 stopped navigation consumed additional elapsed frames");
+        s.open(dir + "/avm1-stopped-root-play-resume-placement-demo.swf");
+        s.resolution = {650, 550};
+        for (int frame = 0; frame < 6; ++frame)
+            s.advance(frameSecondsAt30Fps + 0.0001);
+        const auto resumedPlacementRootValue = s.avm1GlobalProperty("_root");
+        const auto resumedPlacementRoot = std::get_if<nsr::AvmObjectPtr>(
+            &resumedPlacementRootValue);
+        check(resumedPlacementRoot && *resumedPlacementRoot &&
+                  nsr::avmNumber((*resumedPlacementRoot)->get("currentFrame")) == 1. &&
+                  !nsr::avmTruthy((*resumedPlacementRoot)->get("playing")),
+              "The stopped-root button fixture did not park on its Play frame");
+        s.enqueueInput({"mousemove", 20., 20., false, 0});
+        s.enqueueInput({"mouse", 20., 20., true, 0});
+        s.enqueueInput({"mouse", 20., 20., false, 0});
+        s.advance(0.);
+        const auto resumedPlacementState = s.debugScalarState();
+        check(nsr::avmNumber((*resumedPlacementRoot)->get("currentFrame")) == 1. &&
+                  nsr::avmTruthy((*resumedPlacementRoot)->get("playing")) &&
+                  !resumedPlacementState.contains(
+                      QStringLiteral("avm1.clip._root.newGame#33.characterId")),
+              "Play advanced the stopped root before another player frame and exposed button 56");
+        s.advance(frameSecondsAt30Fps + 0.0001);
+        const auto resumedPlacementAfterFrame = s.debugScalarState();
+        check(nsr::avmNumber((*resumedPlacementRoot)->get("currentFrame")) == 2. &&
+                  nsr::avmNumber(s.avm1GlobalProperty("resumeButton")) == 55. &&
+                  resumedPlacementAfterFrame.value(
+                      QStringLiteral("avm1.clip._root.newGame#33.characterId")).toDouble() == 55.,
+              "The first player frame after Play did not place button 55 at the New Game slot");
         s.open(dir + "/avm1-branch-end-demo.swf");
         const auto branchEndScript = s.movie->timeline.frameScripts.value(0);
         const auto branchEndActions = branchEndScript.isEmpty()
