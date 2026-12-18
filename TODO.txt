@@ -2,6 +2,8 @@
 
 ## Open
 
+- Resolve AVM1 clip-entry order from Adobe-backed evidence. Tetris' Play click trace matches, then its next frame enters `c7..c1` in NSR versus `c1..c7` in Ruffle. The imported `execution_order1`, `execution_order3`, `execution_order4`, and `goto_execution_order2` fixtures pass in Adobe and Ruffle but remain red in NSR; `execution_order2` and `goto_execution_order` already pass, so preserve each queue case rather than applying a blanket reverse.
+- Diagnose Connect434er’s remaining roughly one-second piece-drop delay (Ruffle is immediate). Its click/settle opcode traces match in Debug. Release `--benchmark` measured 120 requested advances in 5.23 s, versus 0.71 s for 30 FPS Breakout; Connect’s sampled timeline refresh consumed 33 ms across two simulated frames. Measure the post-click path and reduce general timeline work without changing frame-entry behavior.
 - Evaluate the retained renderer proposal: advance AVM/timeline state each tick, cache display parts, and redraw invalidated parts; measure transform, mask, blend, filter, and ancestor invalidation.
 - Apply SWF-requested pre-render quality changes live (`Q` in Bloody Rage); make GUI post-render AA changes live without reloading the movie.
 
