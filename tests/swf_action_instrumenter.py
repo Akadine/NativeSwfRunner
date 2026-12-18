@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import lzma
 import pathlib
 import re
 import struct
@@ -28,7 +29,24 @@ def swf_body(data: bytes) -> tuple[bytes, bytes, int]:
     elif signature == b"CWS":
         body = zlib.decompress(data[8:])
     elif signature == b"ZWS":
-        raise ValueError("ZWS/LZMA movies are not supported by this instrumentation pass")
+        if len(data) < 17:
+            raise ValueError("ZWS header is truncated")
+        compressed_length = int.from_bytes(data[8:12], "little")
+        properties = data[12:17]
+        compressed = data[17:]
+        if compressed_length != len(compressed):
+            raise ValueError("ZWS compressed length does not match its payload")
+        packed = properties[0]
+        lc = packed % 9
+        remainder = packed // 9
+        lp = remainder % 5
+        pb = remainder // 5
+        if pb > 4:
+            raise ValueError("ZWS LZMA properties are invalid")
+        dictionary_size = int.from_bytes(properties[1:5], "little")
+        filters = [{"id": lzma.FILTER_LZMA1, "dict_size": dictionary_size,
+                    "lc": lc, "lp": lp, "pb": pb}]
+        body = lzma.decompress(compressed, format=lzma.FORMAT_RAW, filters=filters)
     else:
         raise ValueError(f"unknown SWF signature {signature!r}")
     return b"FWS" + bytes((version,)), body, version
@@ -44,24 +62,6 @@ def swf_frame_header_end(body: bytes) -> int:
     if offset > len(body):
         raise ValueError("SWF stage/frame header is truncated")
     return offset
-
-
-def action_end_offset(actions: bytes) -> int:
-    """Find the ActionEnd sentinel while skipping length-prefixed records."""
-    offset = 0
-    while offset < len(actions):
-        opcode = actions[offset]
-        if opcode == 0:
-            return offset
-        offset += 1
-        if opcode >= 0x80:
-            if offset + 2 > len(actions):
-                raise ValueError("truncated AVM1 action record length")
-            length = int.from_bytes(actions[offset:offset + 2], "little")
-            offset += 2 + length
-            if offset > len(actions):
-                raise ValueError("AVM1 action record extends past its block")
-    return len(actions)
 
 
 def marker_action(label: str) -> bytes:
@@ -123,8 +123,7 @@ def instrument_tag_stream(data: bytes, version: int, scope: str, markers: list[s
             if version >= 4 and selected_point(points, scope, frame, script_number, all_actions):
                 label = f"NSRDBG:{scope}:frame{frame}:action{script_number}:entry"
                 insertion = marker_action(label)
-                at = action_end_offset(payload)
-                payload = payload[:at] + insertion + (payload[at:] if at < len(payload) else b"\0")
+                payload = insertion + payload
                 markers.append(label)
         elif code == 39 and len(payload) >= 4:  # DefineSprite: id, frame count, nested tags
             sprite_id = int.from_bytes(payload[:2], "little")
@@ -157,9 +156,19 @@ def instrument_swf_bytes(data: bytes, points: set[str] | None = None,
     if uncompressed_length > 0xFFFFFFFF:
         raise ValueError("instrumented SWF exceeds the format's 32-bit file-size field")
     raw = header + struct.pack("<I", uncompressed_length) + instrumented_body
-    # Preserve the original compressed/uncompressed container where supported.
     if data[:3] == b"CWS":
         return b"CWS" + raw[3:8] + zlib.compress(instrumented_body), markers
+    if data[:3] == b"ZWS":
+        properties = data[12:17]
+        packed = properties[0]
+        remainder = packed // 9
+        filters = [{"id": lzma.FILTER_LZMA1,
+                    "dict_size": int.from_bytes(properties[1:5], "little"),
+                    "lc": packed % 9, "lp": remainder % 5, "pb": remainder // 5}]
+        compressed = lzma.compress(instrumented_body, format=lzma.FORMAT_RAW,
+                                   filters=filters)
+        return (b"ZWS" + raw[3:8] + struct.pack("<I", len(compressed)) +
+                properties + compressed), markers
     return raw, markers
 
 

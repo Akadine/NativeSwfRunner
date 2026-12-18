@@ -40,5 +40,13 @@ requirements. `num_ticks` uses elapsed-time worker ticks and honors Ruffle's mil
 `tick_rate`; `num_frames` uses the worker's deterministic `frame` command. `--list` reports every
 deferred fixture and its reason; these cases remain visible rather than being silently dropped.
 
+When a configured Adobe debugger is available, every disposable SWF copy is instrumented with a
+stack-balanced `ActionTrace` marker at each `DoAction` block entry. Adobe, Ruffle, and NSR then run
+the same instrumented bytes; injected marker lines are removed only for Adobe's comparison against
+the original checked-in trace. FWS, CWS, and ZWS containers are preserved. Source SWFs in the
+Ruffle checkout are never modified. Game diagnostics use
+`debug-tmp/PythonTools/instrument_game_swf.py` with `--point` selectors to make a separate debug
+copy with markers at selected root or sprite frame scripts.
+
 Reports include the baseline source, per-engine status, first divergence details, Ruffle-red
 review markers, and links to captured traces and complete Ruffle harness logs in the run folder.

@@ -34,6 +34,8 @@ FLASH_CONFIG = RUFFLE / ".flash_players.toml"
 RUFFLE_TEST_BIN_GLOB = RUFFLE / "target/debug/build/tests/*/out/tests-*"
 NSR = ROOT / "build-container/native-swf-runner"
 REPORT_ROOT = ROOT / "debug-tmp/ruffle-import"
+sys.path.insert(0, str(ROOT / "tests"))
+from swf_action_instrumenter import instrument_swf_bytes
 
 SUPPORTED_KEYS = {
     "num_ticks", "num_frames", "tick_rate", "known_failure", "player_options",
@@ -152,18 +154,29 @@ def flash_versions() -> set[int]:
         return set()
 
 
-def scratch_fixture(fixture: dict, run_dir: pathlib.Path) -> pathlib.Path:
-    """Create an isolated fixture copy; output.txt never points into Ruffle's checkout."""
+def scratch_fixture(fixture: dict, run_dir: pathlib.Path,
+                    add_action_trace: bool) -> pathlib.Path:
+    """Create a disposable fixture copy, optionally marking every DoAction entry."""
     target = run_dir / "tests/swfs/avm1" / fixture["name"]
     target.mkdir(parents=True, exist_ok=True)
-    for source in fixture["path"].iterdir():
-        if source.name in {"test.toml", "output.txt", "output.ruffle.txt"}:
-            continue
-        destination = target / source.name
-        if source.is_dir():
-            shutil.copytree(source, destination, symlinks=True)
-        else:
-            destination.symlink_to(source.resolve())
+
+    def copy_tree(source_dir: pathlib.Path, destination_dir: pathlib.Path) -> None:
+        destination_dir.mkdir(parents=True, exist_ok=True)
+        for source in source_dir.iterdir():
+            if source_dir == fixture["path"] and source.name in {
+                    "test.toml", "output.txt", "output.ruffle.txt"}:
+                continue
+            destination = destination_dir / source.name
+            if source.is_dir():
+                copy_tree(source, destination)
+            elif add_action_trace and source.suffix.lower() == ".swf":
+                instrumented, markers = instrument_swf_bytes(source.read_bytes(), all_actions=True)
+                destination.write_bytes(instrumented)
+                fixture.setdefault("action_trace_markers", []).extend(markers)
+            else:
+                destination.symlink_to(source.resolve())
+
+    copy_tree(fixture["path"], target)
     test_toml = fixture["toml"].read_text()
     # Ruffle's native-known-failure policy compares with output.ruffle.txt. For
     # this independent audit, force its harness to compare against Adobe output.
@@ -339,6 +352,12 @@ def compare(expected: str, actual: str) -> tuple[str, str]:
     return "PASS", "trace output matches Adobe expected output"
 
 
+def without_action_trace_markers(trace: str) -> str:
+    """Remove only our injected marker lines before source-baseline comparison."""
+    return "".join(line for line in trace.splitlines(keepends=True)
+                   if not line.startswith("NSRDBG:"))
+
+
 def main() -> int:
     args = parse_args()
     ready, deferred = discover(args.fixture)
@@ -378,7 +397,9 @@ def main() -> int:
     for fixture in ready:
         item_dir = run_dir / fixture["name"]
         scratch_root = item_dir / "ruffle-root"
-        target = scratch_fixture(fixture, scratch_root)
+        adobe_version = int(fixture["options"].get("player_options", {}).get("version", 32))
+        trace_instrumented = "adobe" in selected and adobe_version in flash_versions()
+        target = scratch_fixture(fixture, scratch_root, trace_instrumented)
         checked_expected = fixture["expected"].read_text(errors="replace")
         adobe_output = None
         ruffle_status = "NOT_RUN"
@@ -389,7 +410,8 @@ def main() -> int:
         if "adobe" in selected:
             adobe_capture_status, adobe_output = run_adobe(fixture, target, scratch_root)
             if adobe_capture_status == "CAPTURED":
-                adobe_status, adobe_detail = compare(checked_expected, adobe_output)
+                adobe_status, adobe_detail = compare(
+                    checked_expected, without_action_trace_markers(adobe_output))
                 details["adobe"] = adobe_detail
                 (item_dir / "adobe.trace.txt").write_text(adobe_output)
             else:
@@ -412,7 +434,9 @@ def main() -> int:
             details["ruffle"] = ("pass" if ruffle_status == "PASS" else
                                  f"first difference {first_divergence_line(ruffle_detail)}")
         if "nsr" in selected:
-            nsr_status, nsr_output = run_nsr(fixture, item_dir / "nsr.log")
+            nsr_fixture = dict(fixture)
+            nsr_fixture["swf"] = target / fixture["swf"].relative_to(fixture["path"])
+            nsr_status, nsr_output = run_nsr(nsr_fixture, item_dir / "nsr.log")
             if nsr_status == "OK":
                 nsr_status, details["nsr"] = compare(expected, nsr_output)
                 (item_dir / "nsr.trace.txt").write_text(nsr_output)
@@ -427,6 +451,7 @@ def main() -> int:
                      "player_version": int(fixture["options"].get("player_options", {}).get("version", 32)),
                      "adobe": adobe_status, "ruffle": ruffle_status, "nsr": nsr_status,
                      "baseline_source": baseline_source,
+                     "action_trace_markers": fixture.get("action_trace_markers", []),
                      "ruffle_red_review": ruffle_red,
                      "first_divergence": {engine: detail for engine, detail in details.items()
                                            if "line " in str(detail)},
