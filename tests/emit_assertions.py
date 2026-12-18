@@ -64,7 +64,7 @@ EXPECT = {
     'avm1-static-display-list-refresh-work-demo.swf': [
         (3, [
             ('=', 'avm1.clip._root.currentFrame', 4),
-            ('=', 'avm1.clip._root.childCount', 33),
+            ('=', 'avm1.clip._root.childCount', 65),
             ('=', 'avm1.clip._root.runner.currentFrame', 2),
         ]),
     ],

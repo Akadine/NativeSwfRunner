@@ -141,6 +141,7 @@ void Session::advance(double seconds) {
     const auto timelineRefreshWalkNanosecondsStart = metrics.timelineRefreshWalkNanoseconds;
     const auto timelineRefreshWalkCallsStart = metrics.timelineRefreshWalkCalls;
     const auto timelinePlacementEntriesScannedStart = metrics.timelinePlacementEntriesScanned;
+    const auto timelineChildEntriesVisitedStart = metrics.timelineChildEntriesVisited;
     const auto rootNavigationRefreshNanosecondsStart = metrics.rootNavigationRefreshNanoseconds;
     const auto rootNavigationRefreshCallsStart = metrics.rootNavigationRefreshCalls;
     const auto profileOpcodeCosts = NSR_TIMING_ENABLED("NSR_PROFILE_AVM1_OPCODE_COSTS");
@@ -926,7 +927,10 @@ void Session::advance(double seconds) {
             std::to_string(metrics.timelineRefreshWalkCalls - timelineRefreshWalkCallsStart) +
             " placement_entries=" +
             std::to_string(metrics.timelinePlacementEntriesScanned -
-                           timelinePlacementEntriesScannedStart));
+                           timelinePlacementEntriesScannedStart) +
+            " child_entries=" +
+            std::to_string(metrics.timelineChildEntriesVisited -
+                           timelineChildEntriesVisitedStart));
         if (profileOpcodeCosts) {
             std::vector<uint8_t> opcodes;
             for (unsigned opcode = 0; opcode < metrics.avm1OpcodeSamples.size(); ++opcode)

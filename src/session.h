@@ -62,6 +62,8 @@ struct SessionExecutionMetrics {
     uint64_t timelineRefreshWalkCalls = 0;
     /** Count authored placement entries examined while rebuilding active bindings. */
     uint64_t timelinePlacementEntriesScanned = 0;
+    /** Count child slots visited by the timeline refresh sweeps. */
+    uint64_t timelineChildEntriesVisited = 0;
     uint64_t rootNavigationRefreshNanoseconds = 0;
     uint64_t rootNavigationRefreshCalls = 0;
     /** Count gotos whose equivalent authored frames skipped display-list rebinding. */
@@ -702,6 +704,8 @@ class Session {
     /// as the reference's AVM1 variable-path binding does.
     QPair<AvmObjectPtr, QString> resolveAvm1TextFieldBinding(
         const AvmObjectPtr &scope, const QString &variableName);
+    /// Drop per-session timeline binding caches when the loaded movie changes or closes.
+    void clearTimelineCaches();
     /// Initialize an absent bound variable from the field's authored InitialText
     /// at instantiation, without overwriting a value already set by a script.
     void initializeAvm1EditTextVariable(const AvmObjectPtr &scope, uint16_t characterId);

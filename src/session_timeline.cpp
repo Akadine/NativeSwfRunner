@@ -685,6 +685,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             return cachedChildren ? refreshChildren[int(index)] : parent->childAt(index);
         };
         for (size_t i = 0; i < aliasCount; ++i) {
+            if (metrics.enabled)
+                ++metrics.timelineChildEntriesVisited;
             const auto child = aliasAt(i);
             if (!child)
                 continue;
@@ -741,6 +743,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         QVector<AuthoredNaming> authoredNaming;
         QSet<const AvmObject *> authoredNamingSeen;
         for (size_t i = 0; i < refreshChildCount; ++i) {
+            if (metrics.enabled)
+                ++metrics.timelineChildEntriesVisited;
             const auto child = refreshChildAt(i);
             if (!child || authoredNamingSeen.contains(child.get()))
                 continue;
@@ -816,6 +820,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         // binding aliases only as each sibling is recursively refreshed
         // makes later siblings temporarily invisible to that script.
         for (size_t i = 0; i < refreshChildCount; ++i) {
+            if (metrics.enabled)
+                ++metrics.timelineChildEntriesVisited;
             const auto child = refreshChildAt(i);
             if (!child)
                 continue;
@@ -868,6 +874,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         };
         QVector<PendingRefresh> pendingRefresh;
         for (size_t i = 0; i < refreshChildCount; ++i) {
+            if (metrics.enabled)
+                ++metrics.timelineChildEntriesVisited;
             const auto child = refreshChildAt(i);
             if (!child)
                 continue;

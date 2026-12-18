@@ -764,7 +764,7 @@ void Session::openPreparedMovie(
     logPhase("bootstrap");
     // Commit only after parsing and compilation succeed. Old native code is then released.
     avm1LoadedLevels.clear();
-    timelineParentCaches.clear();
+    clearTimelineCaches();
     movie = std::move(next);
     if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE")) {
         QStringList scenes;
@@ -1396,6 +1396,10 @@ QImage Session::renderFrame(QSize size, int asset, bool transparentBackground,
     }
     return frame;
 }
+void Session::clearTimelineCaches() {
+    timelineParentCaches.clear();
+}
+
 void Session::close() {
     Logger::global().scoped("session").debug("closing session");
     compiler.reset();
@@ -1437,7 +1441,7 @@ void Session::close() {
     avm1MathObject.reset();
     timelineSoundEvents.clear();
     avm1LoadedLevels.clear();
-    timelineParentCaches.clear();
+    clearTimelineCaches();
     timelineFrameOverrides.clear();
 }
 

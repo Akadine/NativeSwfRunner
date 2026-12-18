@@ -2988,7 +2988,7 @@ refresh_work_tags = (
     refresh_work_sprite +
     swf_builder.addPlaceObject2(1, 92, name='runner') +
     b''.join(swf_builder.addPlaceObject2(depth, 1, x=20000, y=20000)
-             for depth in range(2, 34)) +
+             for depth in range(2, 66)) +
     swf_builder.addShowFrame() + swf_builder.addShowFrame() * 3)
 (out/'avm1-static-display-list-refresh-work-demo.swf').write_bytes(
     swf(movie(refresh_work_tags, frames=4)))
