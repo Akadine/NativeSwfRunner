@@ -377,15 +377,15 @@ void Session::storeAvm1Variable(const QString &name, const AvmValue &value) {
         const auto key = avm1ExistingKey(rootSession->avm1Root, rootProperty,
                                          rootCaseSensitive);
         rootSession->avm1Root->set(key, value);
-        rootSession->avm1Globals.insert(
-            avm1ExistingKey(rootSession->avm1Globals, rootProperty,
-                            rootCaseSensitive), value);
+        rootSession->avm1RootVariableNames.insert(key);
         return;
     }
     const auto [pathTarget, pathProperty] = resolveAvm1PathVariable(name);
     if (pathTarget) {
-        pathTarget->set(avm1ExistingKey(pathTarget, pathProperty, caseSensitive),
-                        value);
+        const auto key = avm1ExistingKey(pathTarget, pathProperty, caseSensitive);
+        pathTarget->set(key, value);
+        if (pathTarget == avm1Root)
+            avm1RootVariableNames.insert(key);
         return;
     }
     for (auto it = avm1WithScopes.rbegin(); it != avm1WithScopes.rend(); ++it) {
@@ -408,16 +408,19 @@ void Session::storeAvm1Variable(const QString &name, const AvmValue &value) {
         const auto property = name.mid(6);
         const auto key = avm1ExistingKey(avm1Root, property, caseSensitive);
         avm1Root->set(key, value);
-        avm1Globals.insert(avm1ExistingKey(avm1Globals, property, caseSensitive),
-                           value);
+        avm1RootVariableNames.insert(key);
     } else if (avm1ExecutionTarget && avm1ExecutionTarget != avm1Root) {
         avm1ExecutionTarget->set(
             avm1ExistingKey(avm1ExecutionTarget, name, caseSensitive), value);
     } else {
-        avm1Globals.insert(avm1ExistingKey(avm1Globals, name, caseSensitive),
-                           value);
-        if (avm1Root)
-            avm1Root->set(avm1ExistingKey(avm1Root, name, caseSensitive), value);
+        if (avm1Root) {
+            const auto key = avm1ExistingKey(avm1Root, name, caseSensitive);
+            avm1Root->set(key, value);
+            avm1RootVariableNames.insert(key);
+        } else {
+            avm1Globals.insert(avm1ExistingKey(avm1Globals, name, caseSensitive),
+                               value);
+        }
     }
 }
 

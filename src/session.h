@@ -736,6 +736,7 @@ class Session {
     double fractional = 0;
     std::deque<InputEvent> input;
     QHash<QString, AvmValue> avm1Globals;
+    QSet<QString> avm1RootVariableNames;
     InputState avm1Input;
     QHash<const AvmObject *, std::shared_ptr<TimelineParentCache>> timelineParentCaches;
     std::vector<QHash<QString, AvmValue>> avm1LocalScopes;

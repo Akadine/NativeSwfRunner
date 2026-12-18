@@ -1397,9 +1397,6 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         if (binding.first && !binding.second.isEmpty()) {
                             if (binding.first->contains(binding.second))
                                 variable = binding.first->get(binding.second);
-                            else if (binding.first == rootObject &&
-                                     avm1Globals.contains(binding.second))
-                                variable = avm1Globals.value(binding.second);
                         }
                         if (variable) {
                             renderOverride.text = avm1EditTextString(*variable);

@@ -103,10 +103,9 @@ QJsonObject Session::debugScalarState() const {
     result.insert(QStringLiteral("avm1.clip._root.waitSkipped"), double(avm1WaitSkipped));
     const auto rootState = avm1Root ? avm1Root->debugScalarState(256) : QJsonObject{};
     for (auto it = avm1Globals.begin(); it != avm1Globals.end(); ++it) {
-        // `ACTIVATED` is this engine's compatibility flag, and a root variable is mirrored
-        // here so bare-name reads resolve (`storeAvm1Variable`). Ruffle's global object
-        // carries neither: a script's root assignment stays under `avm1.root.*` there.
-        if (it.key() == QStringLiteral("ACTIVATED") || rootState.contains(it.key()))
+        // `ACTIVATED` is this engine's compatibility flag; timeline variables are
+        // published separately under `avm1.root.*` or the owning clip path.
+        if (it.key() == QStringLiteral("ACTIVATED"))
             continue;
         const auto &value = it.value();
         const auto key = QStringLiteral("avm1.global.") + it.key();
@@ -128,25 +127,18 @@ QJsonObject Session::debugScalarState() const {
         for (auto it = rootState.begin(); it != rootState.end(); ++it) {
             if (it.key().startsWith(QStringLiteral("__")) || rootInternalFields.contains(it.key()))
                 continue;
-            // A root key an AVM1 script stored publishes as a number on the reference: it applies
-            // AVM1 Number() semantics to the stored value. rabbitkiller pushes the name and the
-            // TEXT value with type-0 CSTRINGs (`lowerpush ver=4 payload=00-31-00 ops=str="1"` in
-            // debug-tmp/duel-audit/rabbitkiller/nsr-op73.worker.log line 30) and answers
-            // `avm1.root.level2` 1.0 and the credits text 0.0, which the same-spelling fixture
-            // avm1-root-string-store-sw4-demo pins (the text "42" answers 42.0). Built-in clip
-            // properties keep their own types, so only names in avm1Globals coerce.
-            const auto stored = avm1Globals.constFind(it.key());
-            if (stored != avm1Globals.cend()) {
-                if (const auto text = std::get_if<QString>(&*stored)) {
-                    const auto numeric = avmNumber(*text);
-                    result.insert(QStringLiteral("avm1.root.") + it.key(),
-                                  std::isfinite(numeric) ? numeric : 0.);
-                } else {
-                    result.insert(QStringLiteral("avm1.root.") + it.key(), it.value());
-                }
+            // Script variables are emitted below using Number() semantics, even
+            // when their value is undefined and the object's scalar walk omits it.
+            if (avm1RootVariableNames.contains(it.key()))
                 continue;
-            }
             result.insert(QStringLiteral("avm1.root.") + it.key(), it.value());
+        }
+        for (const auto &name : avm1RootVariableNames) {
+            if (!avm1Root->contains(name))
+                continue;
+            const auto numeric = avmNumber(avm1Root->get(name));
+            result.insert(QStringLiteral("avm1.root.") + name,
+                          std::isfinite(numeric) ? numeric : 0.);
         }
     }
 

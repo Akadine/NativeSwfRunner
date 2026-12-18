@@ -815,6 +815,7 @@ void Session::openPreparedMovie(
     pressedButtonParentPath.clear();
     input.clear();
     avm1Globals.clear();
+    avm1RootVariableNames.clear();
     avm1Input.clear();
     avm1LocalScopes.clear();
     avm1WithScopes.clear();
@@ -1430,6 +1431,7 @@ void Session::close() {
     pressedButtonTarget = 0;
     pressedButtonParentPath.clear();
     avm1Globals.clear();
+    avm1RootVariableNames.clear();
     avm1Input.clear();
     avm1LocalScopes.clear();
     avm1WithScopes.clear();
@@ -1690,7 +1692,10 @@ AvmValue Session::avm2GlobalProperty(size_t runtime, const QString &name) const 
     return avm2Runtimes[runtime]->globalProperty(name);
 }
 AvmValue Session::avm1GlobalProperty(const QString &name) const {
-    return avm1Globals.value(name, AvmValue(std::monostate{}));
+    const auto global = avm1Globals.constFind(name);
+    if (global != avm1Globals.cend())
+        return global.value();
+    return avm1Root ? avm1Root->get(name) : AvmValue(std::monostate{});
 }
 
 // A placement's instance name is an alias for the placed child inside its parent
@@ -2026,12 +2031,11 @@ void Session::initializeAvm1EditTextVariable(const AvmObjectPtr &scope,
     // A value already set by a script (or a previous instance) wins. The
     // reference overwrites the field's text from that value instead of
     // re-seeding the authored InitialText.
-    if (binding.first->contains(binding.second) ||
-        (rootBinding && avm1Globals.contains(binding.second)))
+    if (binding.first->contains(binding.second))
         return;
     binding.first->set(binding.second, *initial);
     if (rootBinding)
-        avm1Globals.insert(binding.second, *initial);
+        avm1RootVariableNames.insert(binding.second);
     if (NSR_TRACE_ENABLED("NSR_TRACE_TEXT"))
         Logger::global().scoped("avm1.editText").debug(
             "initialized variable=" + variable->toStdString() + " initial=" +
