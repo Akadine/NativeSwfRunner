@@ -92,8 +92,10 @@ This is debug output only; it changes no engine behavior.
 
 | Verb | Arguments | Behavior |
 | --- | --- | --- |
+| `frame` | `[count]` | Advance exactly `count` player frames (default 1), independent of wall-clock processing speed. Use for aligned state comparisons. |
 | `tick` | `[count] dt=seconds` | Advance each worker by `count` ticks (default 1), each with the specified duration. Example: `tick = 90 dt=0.04`. |
-| `click` | `point` or `x y` | Move to the coordinate, press, advance one frame while held, then release. Example: `click = start`. |
+| `click` | `point` or `x y` | Move to the coordinate, press, advance one deterministic frame while held, then release. Example: `click = start`. |
+| `mouse` | `x y down|up` | Send one mouse button transition without inserting an enter-frame. Use with `tracecmp` to isolate press and release handlers. |
 | `hover` | `point` or `x y` | Move the pointer without pressing. |
 | `key` | `TOKEN [release]` | Send key-down. Add `release`, `true`, or `1` to send key-up immediately too. Tokens include `LEFT`, `SPACE`, and single printable characters. |
 | `keysweep` | `poll-x poll-y` | Send each token in `[keys]`, then compare the selected x/y scalars with that token's expected code and its one-based list position. |
@@ -103,7 +105,7 @@ This is debug output only; it changes no engine behavior.
 | `tracecmp` | `label` | Compare normalized opcode traces collected since the last trace window and save both raw and normalized logs. |
 | `shot` | `label` | Render both workers, save frame captures, and report a pixel comparison. The label becomes part of the capture filenames. |
 
-These are the verbs supported by the current `probe_runner.py`. An unknown verb is reported as `SKIP unsupported step` and does not perform an action. A `click` sends mouse move, press, one frame of held input, then release. `shot` captures the current stage from both engines and reports a pixel comparison. `dump` compares shared debug scalars; keys reported by only one engine are advisory.
+These are the verbs supported by the current `probe_runner.py`. An unknown verb is reported as `SKIP unsupported step` and does not perform an action. A `click` sends mouse move, press, one deterministic frame of held input, then release. Use `frame` rather than elapsed-time `tick` when comparing the same authored frame on slow or differently paced hosts. `shot` captures the current stage from both engines and reports a pixel comparison. `dump` compares shared debug scalars; keys reported by only one engine are advisory.
 
 Example route:
 
