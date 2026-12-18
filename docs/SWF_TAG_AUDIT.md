@@ -338,6 +338,10 @@ regular frame entries grouped by placing clip/playhead start, and with sibling
 `avm1-fresh-playhead-entry-order-demo.swf` and the two sibling-DoAction order
 fixtures; a clamped `GotoFrame` past the last authored frame parks the playhead
 without running the last frame's script (`avm1-child-goto-past-last-frame-demo.swf`).
+At initial startup, mixed root `PlaceObject` and `DoAction` tags also interleave:
+Adobe Player 32's `avm1-startup-mixed-tag-order-demo.swf` trace is `before`,
+`root`, `after`. NSR queues nested frame-1 entries with the tag order of their
+top-level root placement and drains them at root `DoAction` boundaries.
 
 ## References
 

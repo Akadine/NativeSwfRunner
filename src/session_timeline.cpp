@@ -1753,6 +1753,23 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                             avm1DeferLoadedLevelFrameScriptsToHostPass;
                         deferred.afterChildPass =
                             avm1DeferLoadedLevelFrameScriptsToHostPass;
+                        if (!levelSession && localTick == 0) {
+                            // Startup child entries inherit the tag position of
+                            // their top-level root placement so root DoAction
+                            // tags can interleave with nested frame-1 actions.
+                            auto rootPlacement = parent;
+                            auto ownerValue = rootPlacement->get(QStringLiteral("parent"));
+                            auto owner = std::get_if<AvmObjectPtr>(&ownerValue);
+                            while (owner && *owner && *owner != rootObject) {
+                                rootPlacement = *owner;
+                                ownerValue = rootPlacement->get(QStringLiteral("parent"));
+                                owner = std::get_if<AvmObjectPtr>(&ownerValue);
+                            }
+                            if (owner && *owner == rootObject)
+                                deferred.frameTagOrder = uint64_t(std::max(
+                                    0., avmNumber(rootPlacement->get(
+                                            "__timelinePlacementTagOrder"))));
+                        }
                         // A goto refresh queues the entries of the children it binds. Their
                         // placement birth is the reference's goto-command frame: entries born
                         // before the destination precede the destination's own DoAction, while

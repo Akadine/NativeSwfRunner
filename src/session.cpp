@@ -1021,6 +1021,7 @@ void Session::openPreparedMovie(
             logger.debug("bound " + std::to_string(boundInstances) +
                          " AVM1 timeline display instances");
     }
+    bool interleavedRootActionsAndPlacements = false;
     if (!avm1FirstLevelFramePending) {
         // On first entry, when all root DoAction tags precede every placement,
         // run them before those newly placed clips' frame-1 actions. If a
@@ -1028,6 +1029,8 @@ void Session::openPreparedMovie(
         // Preserve those all-before/all-after cases from the SWF tag order.
         const auto rootScriptOrders = movie->timeline.frameScriptTagOrders.value(0);
         bool rootScriptBeforeEveryPlacement = !rootScriptOrders.isEmpty();
+        bool placementBeforeRootScript = false;
+        bool placementAfterRootScript = false;
         const auto rootFrame = movie->timeline.frames.empty()
                                    ? Frame{}
                                    : movie->timeline.frames.front();
@@ -1038,19 +1041,33 @@ void Session::openPreparedMovie(
                 if (!placementOrder)
                     continue;
                 hasRootPlacement = true;
+                for (const auto scriptOrder : rootScriptOrders) {
+                    placementBeforeRootScript |= placementOrder < scriptOrder;
+                    placementAfterRootScript |= placementOrder > scriptOrder;
+                }
                 if (placementOrder <= rootScriptOrders.back()) {
                     rootScriptBeforeEveryPlacement = false;
-                    break;
                 }
             }
         }
         rootScriptBeforeEveryPlacement &= hasRootPlacement;
+        interleavedRootActionsAndPlacements =
+            placementBeforeRootScript && placementAfterRootScript;
         // A loaded level joins the host's global first-frame action queue:
         // bind its nested clips now, then let the host and level root actions
         // enqueue work before those fresh child entries drain.
         const bool deferInitialChildEntries =
             levelSession || rootScriptBeforeEveryPlacement;
-        refreshBoundTimeline(0, !deferInitialChildEntries);
+        if (interleavedRootActionsAndPlacements) {
+            // Queue placed clips' frame-1 actions so the root DoAction tags can
+            // drain entries at their authored tag boundaries below.
+            avm1DeferFrameScriptDrain = true;
+            avm1ForceQueueFrameEntry = true;
+            refreshBoundTimeline(0, true);
+            avm1ForceQueueFrameEntry = false;
+        } else {
+            refreshBoundTimeline(0, !deferInitialChildEntries);
+        }
     }
     playable = allowed;
     paused = !allowed;
@@ -1100,6 +1117,10 @@ void Session::openPreparedMovie(
             // Frame scripts can assign variables bound to visible EditText
             // fields; refresh those display values before the first render.
             refreshBoundTimeline(0);
+            if (interleavedRootActionsAndPlacements) {
+                avm1DeferFrameScriptDrain = false;
+                drainDeferredFrameScripts();
+            }
         }
     }
     finalizeAvm1LevelInstantiations();
