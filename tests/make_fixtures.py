@@ -3733,6 +3733,26 @@ frame_goto_movie = (order_shapes + frame_goto_child_sprite +
                     doAction(frame_goto_root_entry) + tag(1))
 (out/'avm1-frame-goto-child-entry-order-demo.swf').write_bytes(
     swf(movie(frame_goto_movie, frames=2)))
+# A root navigation reaches several siblings long after their placement frame.
+# Their frame-1 scripts append digits so execution order is directly observable.
+multi_entry_children = b''.join(
+    tag(39, u16(219 + digit) + u16(1) +
+        doAction(append_root_x(digit) + bytes([0x07, 0])) +
+        tag(1) + tag(0))
+    for digit in range(1, 8))
+multi_entry_root_start = (
+    order_property_set('_root', 0, order_number(0)) +
+    avm1_long_action(0x81, u16(31)) + bytes([0x06, 0]))
+multi_entry_root_places = b''.join(
+    tag(26, bytes([38]) + u16(3 + (digit - 1) * 2) + u16(219 + digit) + matrix(0, 0) +
+        ('c%d' % digit).encode('ascii') + b'\0')
+    for digit in range(1, 8))
+multi_entry_movie = (
+    order_shapes + multi_entry_children + doAction(multi_entry_root_start) +
+    tag(1) + tag(1) + tag(1) + tag(1) + multi_entry_root_places + tag(1) +
+    b''.join(tag(1) for _ in range(27)))
+(out/'avm1-root-delayed-sibling-entry-order-demo.swf').write_bytes(
+    swf(movie(multi_entry_movie, frames=32)))
 # A clip's destination frame can place a fresh child whose OWN frame-1 placement
 # places a nested grandchild. The reference queues the seeked clip's destination
 # DoAction before both fresh entries, and a nested placement's birth is local to

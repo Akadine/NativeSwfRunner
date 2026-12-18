@@ -321,6 +321,9 @@ EXPECT = {
              ('=', 'avm1.clip._root.p.d.currentFrame', 1.0),
              ('bool', 'avm1.clip._root.p.d.playing', False)]),
     ],
+    'avm1-root-delayed-sibling-entry-order-demo.swf': [
+        (0, [('=', 'avm1.clip._root.x', 1234567)]),
+    ],
     'avm1-string-coercion-swf4-demo.swf': [
         (0, [('=', 'avm1.clip._root.x', 1.),
              ('=', 'avm1.clip._root.y', 0.),
