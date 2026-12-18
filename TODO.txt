@@ -2,8 +2,9 @@
 
 ## Open
 
-- Reconcile remaining Adobe-backed AVM1 clip-entry pins without a blanket queue reversal. Tetris' first post-click opcode trace matches `c1..c7`, while its display-list dump differs in 63 shared scalars; imported `execution_order1`, `execution_order3`, `execution_order4`, and `goto_execution_order2` remain red in NSR. Bin Laden Liquors' frame-20 opcode streams now match after fixing nested host-root `NextFrame` destination ordering, but root `frameEntries` is 27 vs Ruffle's 21 and needs an entry-credit check.
-- Reduce Connect434er's remaining ~1-second piece-drop delay (Ruffle is immediate). The delay fell from ~5 seconds; click/settle opcode traces match in Debug. Profiling attributes most frame time to full timeline refreshes rather than AVM1 actions.
+- Reconcile remaining Adobe-backed AVM1 clip-entry pins without a blanket queue reversal. Tetris' exact-frame duel matches the click and later opcode windows, but its title-boundary display state differs (`framesLoaded` 55 vs 2); imported `execution_order1`, `execution_order3`, `execution_order4`, and `goto_execution_order2` remain red in NSR.
+- Audit Bin Laden Liquors' `frameEntries` credit. Its first-click trace differs only by generated target paths: NSR `_root.instance5` and Ruffle `_root.instance7` both identify character 62 at depth 20, while NSR `_root.instance7` and Ruffle `_root.instance9` both identify character 74 at depth 38. The second-click and frame-20 opcode windows match. The root entry count is already +6 after the first click and both sides add one per subsequent frame.
+- Reduce Connect434er's remaining ~1-second piece-drop delay (Ruffle is immediate). The delay fell from ~5 seconds; 466 normalized click actions and 301 next-frame actions match, while display-state scalars and screenshots still differ.
 - Evaluate the retained renderer proposal: advance AVM/timeline state each tick, cache display parts, and redraw invalidated parts; measure transform, mask, blend, filter, and ancestor invalidation.
 - Apply SWF-requested pre-render quality changes live (`Q` in Bloody Rage); make GUI post-render AA changes live without reloading the movie.
 
