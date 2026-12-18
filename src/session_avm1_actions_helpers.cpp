@@ -228,10 +228,12 @@ bool validateAvm1ActionRecord(
 Avm1FrameDestination resolveAvm1SpriteDestination(
     const Timeline &sprite, const AvmValue &frameValue, bool actionScript3) {
     Avm1FrameDestination destination;
-    if (const auto label = std::get_if<QString>(&frameValue)) {
-        destination.index = sprite.frameIndexForLabel(*label, !actionScript3);
-    } else {
-        const auto frame = int64_t(std::trunc(avmNumber(frameValue)));
+    const auto setNumericDestination = [&](double value) {
+        if (!std::isfinite(value) ||
+            value < double(std::numeric_limits<int64_t>::min()) ||
+            value >= double(std::numeric_limits<int64_t>::max()))
+            return;
+        const auto frame = int64_t(std::trunc(value));
         if (frame <= 1) {
             destination.index = 0;
         } else {
@@ -240,6 +242,19 @@ Avm1FrameDestination resolveAvm1SpriteDestination(
             // An out-of-range goto parks on the last frame but skips its DoAction.
             destination.clamped = requested >= sprite.frames.size();
         }
+    };
+    if (const auto label = std::get_if<QString>(&frameValue)) {
+        destination.index = sprite.frameIndexForLabel(*label, !actionScript3);
+        if (!destination.index) {
+            // Adobe specifies strings as labels. Preserve a real numeric label;
+            // use a numeric string as a frame number only when no label matches.
+            bool numeric = false;
+            const auto frame = label->toDouble(&numeric);
+            if (numeric)
+                setNumericDestination(frame);
+        }
+    } else {
+        setNumericDestination(avmNumber(frameValue));
     }
     return destination;
 }
