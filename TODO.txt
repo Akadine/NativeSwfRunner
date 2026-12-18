@@ -6,7 +6,7 @@
 - Audit Bin Laden Liquors' `frameEntries` credit. Its first-click trace differs only by generated target paths: NSR `_root.instance5` and Ruffle `_root.instance7` both identify character 62 at depth 20, while NSR `_root.instance7` and Ruffle `_root.instance9` both identify character 74 at depth 38. The second-click and frame-20 opcode windows match. The root entry count is already +6 after the first click and both sides add one per subsequent frame.
 - Resolve Connect434er's reported ~1-second drop delay. Automated Qt/Xvfb clicks land in under 100ms on Release and between 0.5–1s on Debug; the user reports about 1s in both. A 71-frame CLI run took 1.39s Release and 10.8s Debug, with timeline refresh dominating. Recheck the normal GUI and optimize the general refresh path before changing click semantics.
 - Review four Ruffle-only mismatches in `avm1-stopped-destination-child-entry-demo.swf`; the readiness change introduces no NSR failures.
-- Validate the 800-root-tag-per-frame `WaitForFrame` readiness approximation against more Adobe cases. Beermat's 275-tag root loads all 24 frames at its frame-2 wait, matching Adobe 32 and Ruffle; the 6,682-tag progressive fixture stays incomplete at startup and becomes ready by tick 8.
+- Validate the 800-root-tag-per-frame `WaitForFrame` readiness approximation against more Adobe cases; keep the progressive many-shape fixture green as readiness behavior is refined.
 - Evaluate the retained renderer proposal: advance AVM/timeline state each tick, cache display parts, and redraw invalidated parts; measure transform, mask, blend, filter, and ancestor invalidation.
 - Apply SWF-requested pre-render quality changes live (`Q` in Bloody Rage); make GUI post-render AA changes live without reloading the movie.
 
@@ -14,8 +14,9 @@
 
 - Barbjump: the user reports the current build now runs well. Dual probes show characters and repeatable gameplay without a full freeze; the separate in-flight image mismatch/malformed morph 82 remains a visual diagnostic only.
 - RabbitKiller's aligned reload route now has no second-launch opcode divergence after pinning topmost-first sibling `ClipEventMouseMove` order. Aim-click still has a transient first-opcode split that converges by flight-1. `avm1-hidden-clip-frame-actions-demo.swf` pins that placed hidden clips still execute frame actions; visibility only gates rendering and hit testing.
+- Beermat local-file readiness: Adobe 32 confirms all 24 frames at frame 2; the current duel has 13/13 normalized action records matched and no first divergence, with both engines parked at frame 14 and the wait satisfied. The local-file and progressive readiness fixtures pass in NSR and Ruffle.
 - Loaded-level frame credit, parked-frame binding, clone entry, stopped-root collection, and 77/30 versus late-Hase ordering have focused fixture coverage. Check `docs/AVM1_AVM2.md` and `docs/PROBE_RUNNER.md` before changing these paths.
-- A resumed stopped stage root preserves fresh children at frame 1 for their first-frame actions; `avm1-stopped-root-resume-child-entry-demo.swf` passes on both engines. Runtime tests currently pass 2,516 assertions.
+- A resumed stopped stage root preserves fresh children at frame 1 for their first-frame actions; `avm1-stopped-root-resume-child-entry-demo.swf` passes on both engines. Runtime tests currently pass 2,518 assertions.
 - Loaded-level `ClipEventMouseMove` now dispatches in the same input pass, and live clones under a level root remain visible in debug scalars before the root's second frame. Both former red fixtures pass on NSR and Ruffle.
 - Ruffle is a comparison reference, not ground truth. Recheck relevant source and tests; marker scan: `rg -n 'known_failure|FIXME|TODO|HACK|avm1_stub!|avm2_stub!' core tests tools`.
 - Build and probe instructions: `READ_ME_FOR_CODEX.md` and `docs/PROBE_RUNNER.md`. Keep generated probes and logs under ignored `debug-tmp/`.
