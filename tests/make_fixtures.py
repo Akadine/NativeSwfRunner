@@ -4831,6 +4831,25 @@ labels = (tag(9, bytes([24, 34, 52])) + tag(43, b'intro\0') + tag(1) +
 avm1_case_label = tag(43, b'Start\0') + tag(1)
 (out/'avm1-case-insensitive-label-demo.swf').write_bytes(
     swf(movie(avm1_case_label)))
+# Variable identifiers use the SWF's case-sensitivity rules: Flash Player 6
+# format is case-insensitive, while Player 7 format is case-sensitive. Trace
+# the mixed-case lookup and publish it through root._x for the scalar fixture.
+case_variable_actions = (
+    avm1_push_string('Lives') + avm1_push_s32(8) + bytes([0x1d]) +
+    avm1_push_string('probe') + avm1_push_s32(0) +
+    avm1_push_string('lives') + bytes([0x1c, 0x4c, 0x26, 0x23]) +
+    avm1_push_string('probe') + avm1_push_s32(0) + bytes([0x22, 0x26, 0x07, 0]))
+case_variable_tags = (
+    swf_builder.addDefineSprite(700, 1, tag(1) + swf_builder.addEnd()) +
+    swf_builder.addPlaceObject2(1, 700, name='probe') +
+    doAction(case_variable_actions) + tag(1))
+for case_version, case_fixture in (
+    (4, 'avm1-case-insensitive-variable-swf4-demo.swf'),
+    (6, 'avm1-case-insensitive-variable-swf6-demo.swf'),
+    (7, 'avm1-case-sensitive-variable-swf7-demo.swf'),
+):
+    (out / case_fixture).write_bytes(
+        swf(movie(case_variable_tags, frames=1), version=case_version))
 bad_label = tag(9, bytes([24, 34, 52])) + tag(43, b'unterminated') + tag(1)
 (out/'bad-frame-label-demo.swf').write_bytes(swf(movie(bad_label)))
 # The label's non-ASCII name is authored the way the file's version declares it: SWF 3

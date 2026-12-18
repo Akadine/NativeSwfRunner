@@ -307,6 +307,15 @@ EXPECT = {
     'avm1-startup-mixed-tag-order-demo.swf': [
         (0, [('=', 'avm1.clip._root.after.currentFrame', 2.0)]),
     ],
+    'avm1-case-insensitive-variable-swf4-demo.swf': [
+        (0, [('=', 'avm1.clip._root.probe.x', 8.0)]),
+    ],
+    'avm1-case-insensitive-variable-swf6-demo.swf': [
+        (0, [('=', 'avm1.clip._root.probe.x', 8.0)]),
+    ],
+    'avm1-case-sensitive-variable-swf7-demo.swf': [
+        (0, [('=', 'avm1.clip._root.probe.x', 0.0)]),
+    ],
     'avm1-existing-parent-fresh-nested-entry-order-demo.swf': [
         (4, [('=', 'avm1.clip._root.x', 123.0),
              ('=', 'avm1.clip._root.p.currentFrame', 2.0),
