@@ -418,6 +418,10 @@ EXPECT = {
         (2, [('=', 'avm1.root.observedColon', 1.0),
              ('=', 'avm1.clip._root.currentFrame', 2.0)]),
     ],
+    'avm1-connect434-sibling-variable-refresh-demo.swf': [
+        (1, [('=', 'avm1.root.observed', 4.0),
+             ('=', 'avm1.clip._root.brain2.currentFrame', 2.0)]),
+    ],
     'avm1-action-call-demo.swf': [
         (1, [('=', 'avm1.clip._root.currentFrame', 2.0),
              ('=', 'avm1.clip._root.helper.currentFrame', 1.0),

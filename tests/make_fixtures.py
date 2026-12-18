@@ -6956,6 +6956,23 @@ colon_done_body = (rect(0, 13000, 0, 11000) + u16(24 << 8) + u16(2) +
 (out/'avm1-colon-variable-relative-demo.swf').write_bytes(
     swf(colon_done_body, version=4))
 
+# Connect434 writes a timeline variable named `height` in brain2 and reads it
+# through `brain2:height` on the next root frame. The intervening display-bound
+# refresh must not overwrite an authored variable with geometric bounds.
+connect434_brain2_sprite = swf_builder.addDefineSprite(
+    997, 2, doAction(
+        avm1_push_string('height') + avm1_push_s32(4) + bytes([0x1D, 0])) +
+    tag(1) + tag(1) + tag(0))
+connect434_root_read_height = (
+    avm1_push_string('observed') +
+    avm1_push_string('brain2:height') + bytes([0x1C, 0x1D, 0]))
+connect434_variable_refresh_tags = (
+    connect434_brain2_sprite +
+    swf_builder.addPlaceObject2(1, 997, name='brain2') + tag(1) +
+    doAction(connect434_root_read_height) + tag(1))
+(out/'avm1-connect434-sibling-variable-refresh-demo.swf').write_bytes(
+    swf(movie(connect434_variable_refresh_tags, frames=2), version=4))
+
 # ActionCall runs another frame's DoAction tags as a subroutine: it must not move
 # the caller's playhead, and execution resumes after the call. The named `helper`
 # clip calls its own `sub` label and frame 3 numerically; after both calls it hides
