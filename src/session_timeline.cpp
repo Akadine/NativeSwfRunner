@@ -845,6 +845,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             uint64_t childTick = 0;
             bool within = false;
             bool scripts = false;
+            bool freshPlayhead = false;
         };
         QVector<PendingRefresh> pendingRefresh;
         for (size_t i = 0; i < refreshChildCount; ++i) {
@@ -886,6 +887,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 timeline = &*sprite;
             QTransform world = parentWorld;
             bool placed = false;
+            bool freshPlayheadOnThisRefresh = false;
             bool objectVisible = parentVisible;
             bool placementAgeStarted = false;
             uint64_t childTick = localTick;
@@ -945,11 +947,42 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                             const auto frameIndex = uint32_t(current - 1.);
                             const auto frameScripts = sprite->frameScripts.value(frameIndex);
                             if (!frameScripts.isEmpty()) {
+                                uint64_t sequence = uint64_t(std::max(
+                                    0., avmNumber(child->get(
+                                        "__avm1ClipExecutionSequence"))));
+                                uint64_t entryOrder = ++regularFrameEntryOrder;
+                                bool childEntry = false;
+                                const bool firstEntryPending =
+                                    avmNumber(child->get("__timelinePlayheadStartTick")) ==
+                                        double(sessionTick) &&
+                                    avmString(child->get("__lastAvm1FrameScript")) !=
+                                        QString::number(frameIndex);
+                                if (firstEntryPending) {
+                                    // A clip's first frame action occupies the placing
+                                    // parent's slot in the global execution list. The
+                                    // session clock can differ from local placement age
+                                    // after a root goto, so use the playhead start marker
+                                    // and the still-unrun frame marker to identify it.
+                                    childEntry = true;
+                                    bool inheritedSequence = false;
+                                    for (const auto &queued : regularFrameEntries) {
+                                        if (queued.clip == parent) {
+                                            sequence = queued.sequence;
+                                            inheritedSequence = true;
+                                            break;
+                                        }
+                                    }
+                                    if (!inheritedSequence)
+                                        sequence = uint64_t(std::max(0., avmNumber(
+                                            parent->get("__avm1ClipExecutionSequence"))));
+                                    const auto placementOrder = uint64_t(std::max(
+                                        0., avmNumber(child->get(
+                                            "__timelinePlacementAuthoredOrder"))));
+                                    if (placementOrder)
+                                        entryOrder = placementOrder;
+                                }
                                 regularFrameEntries.push_back({
-                                    child, frameIndex,
-                                    uint64_t(std::max(0., avmNumber(child->get(
-                                        "__avm1ClipExecutionSequence")))),
-                                    ++regularFrameEntryOrder, false});
+                                    child, frameIndex, sequence, entryOrder, childEntry});
                             }
                         }
                     }
@@ -1039,6 +1072,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     child->set("__timelinePlaced", true);
                     child->set("__timelinePlacementBirth", double(placement.birth));
                     child->set("__timelinePlacementTagOrder", double(placement.frameTagOrder));
+                    child->set("__timelinePlacementAuthoredOrder",
+                               double(placement.authoredOrder));
                     child->set(QStringLiteral("__timelineGotoFoldedPlacement"),
                                foldFromFrame != UINT64_MAX &&
                                    parent == foldTimelineOwner &&
@@ -1128,6 +1163,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     const bool playheadStartsNow =
                         !avmTruthy(child->get("__timelinePlayheadStarted")) &&
                         localTick >= placement.birth;
+                    freshPlayheadOnThisRefresh = !wasPlaced || playheadStartsNow;
                     // A timeline cache may create a future child before its PlaceObject
                     // is reached. It joins the AVM1 execution list only when its playhead
                     // starts at the authored placement, so take its player-wide position
@@ -1565,7 +1601,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             if (!onlySubtree || withinSubtree || child == onlySubtree ||
                 ancestors.contains(child.get()))
                 pendingRefresh.push_back(PendingRefresh{child, world, childTick,
-                        withinSubtree || child == onlySubtree, placed});
+                        withinSubtree || child == onlySubtree, placed,
+                        freshPlayheadOnThisRefresh});
         }
         auto refreshChild = [&](const PendingRefresh &step) {
             // A SetTarget seek authored in this clip's frame actions moves a child's
@@ -1607,7 +1644,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 ? uint64_t(std::max(
                       0., avmNumber(step.child->get("__timelinePlacementBirth"))))
                 : localTick;
-            const bool newlyPlaced = birth >= localTick;
+            const bool newlyPlaced = step.freshPlayhead || birth >= localTick;
             (newlyPlaced ? pendingAfterScript : pendingBeforeScript).push_back(step);
         }
         auto runParentFrameScript = [&]() {
@@ -1694,8 +1731,14 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                 sequence = uint64_t(std::max(0., avmNumber(
                                     placingParent->get("__avm1ClipExecutionSequence"))));
                         }
+                        auto entryOrder = ++regularFrameEntryOrder;
+                        const auto placementOrder = uint64_t(std::max(
+                            0., avmNumber(parent->get(
+                                "__timelinePlacementAuthoredOrder"))));
+                        if (childEntry && placementOrder)
+                            entryOrder = placementOrder;
                         regularFrameEntries.push_back({parent, uint32_t(scriptFrame), sequence,
-                                                      ++regularFrameEntryOrder, childEntry});
+                                                      entryOrder, childEntry});
                         return;
                     }
                     if (queueThisEntry && parent != rootObject &&

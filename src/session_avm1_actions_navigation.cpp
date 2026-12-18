@@ -532,6 +532,8 @@ bool Session::navigateAvm1Root(
         avm1Root->set("__timelineLastSessionTick", double(tick));
     }
     bool rootEntryQueued = false;
+    uint64_t destinationEntryOrder = 0;
+    Session *destinationQueueSession = this;
     if (avm1ActionExecutionDepth > 0) {
         if (avm1ParentSession) {
             for (auto level = avm1ParentSession->avm1LoadedLevels.begin();
@@ -549,6 +551,8 @@ bool Session::navigateAvm1Root(
                 DeferredFrameScript deferred;
                 deferred.kind = DeferredFrameScript::Kind::Level;
                 deferred.order = ++avm1ParentSession->avm1DeferredFrameScriptOrder;
+                destinationEntryOrder = deferred.order;
+                destinationQueueSession = avm1ParentSession;
                 deferred.rootFrame = tick;
                 deferred.levelId = level.key();
                 // Ruffle queues a loaded clip's destination DoAction while walking
@@ -568,11 +572,14 @@ bool Session::navigateAvm1Root(
             }
         }
         if (!rootEntryQueued) {
-            queueAvm1RootDestinationScript(tick);
+            destinationEntryOrder = queueAvm1RootDestinationScript(tick);
             rootEntryQueued = true;
         }
     }
     bindAvm1RootDestinationFrame(tick, reuseBoundFrames, gotoFromTick);
+    if (destinationEntryOrder)
+        reorderAvm1GotoBindEntries(destinationQueueSession->avm1DeferredFrameScripts,
+                                   destinationEntryOrder, tick, avm1Root);
     queueFrameSounds(tick);
     paused = !play;
     pauseReason = play ? PauseReason::Runner : PauseReason::Game;
@@ -612,7 +619,7 @@ bool Session::avm1LoadedLevelAlreadyEnteredThisHostFrame() const {
     return false;
 }
 
-void Session::queueAvm1RootDestinationScript(uint64_t destination) {
+uint64_t Session::queueAvm1RootDestinationScript(uint64_t destination) {
     // Keep the last-root-goto-wins rule, but only remove the ROOT family:
     // a child entry queued earlier in this same sequence stays ahead of it.
     for (auto it = avm1DeferredFrameScripts.begin();
@@ -634,6 +641,7 @@ void Session::queueAvm1RootDestinationScript(uint64_t destination) {
             "push order=" + std::to_string(deferred.order) +
             " source=root-goto frame=" + std::to_string(destination + 1));
     avm1DeferredFrameScripts.push_back(deferred);
+    return deferred.order;
 }
 
 void Session::bindAvm1RootDestinationFrame(

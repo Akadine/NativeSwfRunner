@@ -328,7 +328,7 @@ class Session {
     bool navigateAvm1Root(
         const AvmValue &frameValue, const std::vector<AvmValue> &arguments,
         bool play);
-    void queueAvm1RootDestinationScript(uint64_t destination);
+    uint64_t queueAvm1RootDestinationScript(uint64_t destination);
     void bindAvm1RootDestinationFrame(
         uint64_t destination, bool reuseBoundFrames, uint64_t gotoFromTick);
     std::optional<uint64_t> resolveAvm1RootDestination(
