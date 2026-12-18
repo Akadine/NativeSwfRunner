@@ -394,7 +394,6 @@ void Session::advance(double seconds) {
                         // "KeyPress events are consumed by a single instance."
                         break;
                     }
-                    movie->setButtonVisualState(keyButton, event.pressed ? 4 : 1);
                 }
             }
             for (const auto &runtime : avm2Runtimes) {

@@ -472,7 +472,7 @@ def addPlaceObject3(depth, character_id=None, x=0, y=0, move=False,
     if has_image: f2 |= 0x10
     if visible is not None: f2 |= 0x20
     if opaque_background is not None: f2 |= 0x40
-    payload = bytes([f1, f2])
+    payload = bytes([f1, f2]) + u16(depth)
     if character_id is not None: payload += u16(character_id)
     if class_name is not None: payload += c_string(class_name)
     payload += transform

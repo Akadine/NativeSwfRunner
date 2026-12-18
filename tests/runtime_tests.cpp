@@ -10255,20 +10255,22 @@ int main(int argc, char **argv) {
         s.resume();
         s.enqueueInput({"key:65", 0, 0, true});
         s.advance(0.0);
-        check(s.movie->buttonVisualState(24) == 4,
-              "DefineButton2 key press did not select the down visual state");
+        check(s.movie->buttonVisualState(24) == 1,
+              "DefineButton2 key press changed the pointer-controlled visual state");
         s.enqueueInput({"key:A", 0, 0, true});
         s.advance(0.0);
-        check(s.movie->buttonVisualState(24) == 4,
-              "DefineButton2 named key press did not select the down visual state");
+        check(s.movie->buttonVisualState(24) == 1,
+              "DefineButton2 named key press changed the pointer-controlled visual state");
         s.enqueueInput({"key:65", 0, 0, false});
         s.advance(0.0);
         check(s.movie->buttonVisualState(24) == 1,
-              "DefineButton2 key release did not restore the up visual state");
+              "DefineButton2 key release changed the pointer-controlled visual state");
         s.open(dir + "/avm1-button-keypress-pointer-visual-demo.swf");
         s.resume();
         s.enqueueInput({"mousemove", 10, 10, false});
         s.advance(0.0);
+        const auto pointerVisualUpColor =
+            s.movie->render(s.tick, {650, 550}).pixelColor(60, 60);
         check(s.pointerButtonTarget == 0 && s.movie->buttonVisualState(132) == 1,
               "The keyPress visual fixture did not begin with an idle button outside the pointer");
         s.enqueueInput({"key:LEFT", 0, 0, true});
@@ -10279,7 +10281,7 @@ int main(int argc, char **argv) {
               "A keyPress action on the placed button did not run");
         check(s.pointerButtonTarget == 0 && s.movie->buttonVisualState(132) == 1,
               "A keyboard keyPress changed a pointer-idle button to its Over visual state");
-        check(s.movie->render(s.tick, {650, 550}).pixelColor(60, 60) == QColor(220, 35, 35),
+        check(s.movie->render(s.tick, {650, 550}).pixelColor(60, 60) == pointerVisualUpColor,
               "A keyboard keyPress rendered the button's Over artwork while the pointer was outside");
         // Numpad tokens share one fixture with the two code spaces they answer in: the
         // End keyPress condition (button code 4) only traps `key:num1`, the typed-1
