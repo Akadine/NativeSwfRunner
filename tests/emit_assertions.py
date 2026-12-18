@@ -1,8 +1,8 @@
-# One-off: emit per-fixture assertion metadata (tests/fixtures/<name>.assertions.json)
-# from the batch-1 extraction of runtime_tests.cpp pins (lines 5974-6730).
-# Shape: {"stages": [{"ticks": N, "checks": [[kind, key, expected], ...]}]}
+# Emit every assertion JSON consumed by the generated-fixture and imported-trace workflows.
+# Native fixture shape: {"stages": [{"ticks": N, "checks": [[kind,key,expected], ...]}]}.
 import json
 import pathlib
+import hashlib
 
 root = pathlib.Path(__file__).resolve().parents[1]
 fixtures = root / 'tests/fixtures'
@@ -1143,5 +1143,37 @@ for name, stages in EXPECT.items():
     payload = {'stages': [stagePayload(entry) for entry in stages]}
     stem = name[:-4]  # strip .swf
     path = fixtures / (stem + '.assertions.json')
+    path.write_text(json.dumps(payload, indent=1) + '\n')
+    print('wrote %s' % path.relative_to(root))
+
+# Ruffle's Flash-trace fixtures are imported as generated SWFs by make_fixtures.py.
+# Their expected ActionScript output and execution metadata are emitted here too, so
+# the three-engine adapter reads the same generated assertion artifact as the project.
+try:
+    from import_ruffle_fixtures import RUFFLE_SWFS, discover
+    ruffle_ready, _ruffle_deferred = discover(None)
+except (ImportError, OSError):
+    ruffle_ready = []
+
+ruffle_output_root = fixtures / 'ruffle-import'
+if ruffle_output_root.exists():
+    for stale in ruffle_output_root.rglob('*.assertions.json'):
+        stale.unlink()
+for fixture in ruffle_ready:
+    relative = fixture['path'].relative_to(RUFFLE_SWFS / 'avm1')
+    generated_dir = ruffle_output_root / relative
+    generated_dir.mkdir(parents=True, exist_ok=True)
+    trace = fixture['expected'].read_text(errors='replace')
+    source_swf = fixture['swf']
+    payload = {
+        'source': 'Ruffle AVM1 fixture with Flash expected output',
+        'fixture': 'avm1/' + fixture['name'],
+        'iterations': fixture['iterations'],
+        'iteration_mode': fixture['iteration_mode'],
+        'known_failure': fixture['known_failure'],
+        'source_swf_sha256': hashlib.sha256(source_swf.read_bytes()).hexdigest(),
+        'expected_trace': trace,
+    }
+    path = generated_dir / 'trace.assertions.json'
     path.write_text(json.dumps(payload, indent=1) + '\n')
     print('wrote %s' % path.relative_to(root))

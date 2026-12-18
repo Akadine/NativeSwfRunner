@@ -144,4 +144,35 @@ The seed-13 route is `debug-tmp/rkshotdiag-place.probe`. In the latest frame-ali
 
 The headless Ruffle worker uses `NullAudioBackend`; its unavailable audio position must be `None`. Reporting a fixed position of zero makes Ruffle's stream-sync correction pull its frame accumulator negative and stalls the movie independently of the SWF's AVM1 behavior. Its `debug-state` also exposes `avm1.player.frames_advanced_total` (including the startup prime frame), `frame_accumulator_ms`, `time_offset_ms`, and `max_frames_per_tick` for scheduling diagnosis.
 
+## Imported Ruffle AVM1 fixtures
+
+`tests/make_fixtures.py` imports the trace fixtures supported by the local `../RuffleTrace`
+adapter into the ignored `tests/fixtures/ruffle-import/` tree. Then run
+`python3 tests/emit_assertions.py`; it emits each fixture's original Flash expected trace and
+source SWF hash as `trace.assertions.json`. The adapter refuses to run a fixture when that emitted
+baseline is missing or its source SWF hash has changed.
+
+Run one imported case against all three engines from the `strata-box` container:
+
+```bash
+python3 tests/import_ruffle_fixtures.py --runner triple --fixture avm1/call
+```
+
+When Adobe capture succeeds, the adapter injects a stack-balanced `ActionTrace` marker at each
+`DoAction` entry in disposable copies, and Adobe, Ruffle, and NSR execute the same instrumented
+bytes. If Adobe capture fails, it rebuilds the scratch fixture without markers and uses the emitted
+Flash trace baseline. The run report stores marker labels, source-baseline validation, and each
+engine's status under `debug-tmp/ruffle-import/`. A Ruffle mismatch remains included and is marked
+for later review; it is not silently adopted as expected behavior.
+
+For a game, create a separate instrumented copy and select specific root or sprite frame scripts:
+
+```bash
+python3 debug-tmp/PythonTools/instrument_game_swf.py \
+  'SWF GAMES/example.swf' --point root:1:1 --output debug-tmp/example-debug.swf
+```
+
+See [`../tests/fixtures.md`](../tests/fixtures.md) for fixture generation, assertion provenance,
+and `SWFBuilder.addActionTrace()` details.
+
 Clicking at `(610, 275)` after only 30 startup ticks hit the loading state and left the placeholder visible. The worker's relative-file navigator and executor were already configured correctly; waiting for the game to reach its start state, then allowing the load to advance, made the external levels appear.

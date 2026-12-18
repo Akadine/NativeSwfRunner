@@ -9,15 +9,13 @@ aming disagrees with docs/swf-spec-19.txt is a fixture bug to fix here, not an e
 copy (see also the header-frame-count rule: the ShowFrame count must match the header).
 """
 from pathlib import Path
-import struct, zlib, lzma, math, json
+import struct, zlib, lzma, math, json, shutil
 # tests/swf_builder.py carries the corpus-tested tag encoders and payload
 # validator (imported here so generated fixtures can be cross-checked), and
 # tests/logger.py is the Python port of src/logger.cpp that the builder
 # reports through. Both sit in this same tests/ directory on sys.path[0].
-# Every fixture pin lives in tests/emit_assertions.py: its EXPECT table is the single source of the
-# tests/fixtures/<name>.assertions.json files, so a new fixture gets its reference-only pins THERE. Never
-# hand-write, edit or regenerate an assertions JSON by hand (they are gitignored local artefacts, so the
-# sweep only sees what emit_assertions.py wrote).
+# Hand-authored scalar pins and imported Ruffle trace expectations are emitted by
+# tests/emit_assertions.py. Never edit generated assertion JSON by hand.
 import swf_builder
 from logger import Logger
 out=Path(__file__).parent/'fixtures';out.mkdir(exist_ok=True)
@@ -7454,8 +7452,30 @@ def validate_fixtures():
     if offenders:
         for stem,message in offenders:print(f'{stem}: {message}')
         raise SystemExit(1)
+
+def import_ruffle_fixtures():
+    """Copy fixtures supported by the local Ruffle trace adapter into generated inputs."""
+    from import_ruffle_fixtures import RUFFLE_SWFS, discover
+
+    destination = out / 'ruffle-import'
+    shutil.rmtree(destination, ignore_errors=True)
+    ready, deferred = discover(None)
+    for fixture in ready:
+        relative = fixture['path'].relative_to(RUFFLE_SWFS / 'avm1')
+        target = destination / relative
+
+        def ignore_metadata(directory, names):
+            return {name for name in names
+                    if name in {'test.toml', 'output.txt', 'output.ruffle.txt'}}
+
+        shutil.copytree(fixture['path'], target, ignore=ignore_metadata,
+                        symlinks=True)
+    print('Imported', len(ready), 'Ruffle trace fixtures into', destination)
+    print('Deferred', len(deferred), 'Ruffle fixtures pending adapter support')
+
 if __name__=='__main__':
     # Corpus authors import this module to reuse its encoders (probe builders under
     # debug-tmp/ do the same), so the gate and the report run only for the sweep itself.
+    import_ruffle_fixtures()
     validate_fixtures()
-    print('Generated', len(list(out.iterdir())), 'fixtures in', out)
+    print('Generated', len(list(out.glob('*.swf'))), 'root fixture SWFs in', out)

@@ -4,9 +4,11 @@
     python3 tests/fixture_tests.py --runner nsr
     python3 tests/fixture_tests.py --runner both [--fixture NAME] [--tol T]
 
-The expectations live beside each fixture as `tests/fixtures/<stem>.assertions.json`
-(emitted by `tests/emit_assertions.py`), so the SAME assertions can be checked against
-the reference worker (assumption audit) and against NSR (engine fix). Pins that reach
+The scalar expectations for NativeSwfRunner-authored fixtures live beside each fixture
+as `tests/fixtures/<stem>.assertions.json` (emitted by `tests/emit_assertions.py`), so the
+SAME assertions can be checked against the reference worker (assumption audit) and NSR
+(engine fix). Imported Ruffle trace expectations live under `tests/fixtures/ruffle-import/`
+and are consumed by `import_ruffle_fixtures.py`. Pins that reach
 NSR-internal state (object walks, `__timeline*` stamps, session pause flags, rendered
 pixels, decoded action bytes) stay in `runtime_tests.cpp`; they are NSR-ONLY.
 

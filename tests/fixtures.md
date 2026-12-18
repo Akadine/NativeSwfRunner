@@ -1,0 +1,65 @@
+# Fixture workflow
+
+All fixture SWFs and assertion JSON are generated locally. Do not edit generated files directly
+or add them to Git.
+
+## Generate fixtures and assertions
+
+From the repository root, regenerate the NativeSwfRunner fixtures and supported local Ruffle AVM1
+trace fixtures, then emit all assertion JSON:
+
+```sh
+python3 tests/make_fixtures.py
+python3 tests/emit_assertions.py
+```
+
+NativeSwfRunner-authored SWFs are written into `tests/fixtures/`. Supported Ruffle SWFs and their
+required fixture side files are copied into `tests/fixtures/ruffle-import/`; the import excludes
+Ruffle's `test.toml` and expected-output files. The imported fixture sources remain in the sibling
+`../RuffleTrace` checkout. Unsupported Ruffle cases remain listed by
+`python3 tests/import_ruffle_fixtures.py --list` for adapter work.
+
+`tests/emit_assertions.py` is the only writer of fixture assertion JSON:
+
+- Hand-authored fixture scalar checks come from its `EXPECT` table and are emitted beside the
+  root-level generated SWFs.
+- Imported Ruffle assertions contain the original Flash trace, iteration mode/count, known-failure
+  status, and source SWF SHA-256 in each generated `trace.assertions.json`.
+- The import runner checks that the emitted source hash still matches the Ruffle checkout before
+  using the trace as its baseline. It preserves Ruffle-red cases and reports them for review.
+
+The generated Ruffle import subtree is ignored by Git, as are generated SWFs and assertion JSON.
+Regenerate both SWFs and assertion JSON after updating the Ruffle checkout so their source hashes
+and expectations stay aligned.
+
+## ActionTrace instrumentation
+
+`tests/swf_builder.py` provides `addActionTrace(message)`, which returns a stack-balanced
+`ActionPush(string)` plus AVM1 `ActionTrace` (`0x26`) sequence. Insert it at an authored execution
+point inside a `DoAction` body, or call `SWFBuilder.addActionTrace(message)` to append a root
+`DoAction` tag. NSR already implements `ActionTrace` and writes the consumed value to its
+`avm1.trace` log channel.
+
+The imported-fixture adapter instruments each `DoAction` entry only in disposable copies used for
+the three-engine run, and only when the configured Adobe debugger is available. It supports FWS,
+CWS, and ZWS containers and leaves the sibling Ruffle checkout and generated raw fixture copies
+untouched. For game investigations, use
+`debug-tmp/PythonTools/instrument_game_swf.py` with one or more `--point` arguments to write a
+separate debug SWF. Accepted locations are `root:FRAME[:SCRIPT]` and
+`root/sprite:ID:FRAME[:SCRIPT]`; `--all` marks every supported `DoAction` block.
+
+## Run
+
+Run scalar fixture checks with:
+
+```sh
+python3 tests/fixture_tests.py --runner both
+```
+
+Run one imported trace fixture against Adobe, Ruffle, and NSR inside `strata-box`:
+
+```sh
+python3 tests/import_ruffle_fixtures.py --runner triple --fixture avm1/call
+```
+
+The imported-trace run report and worker logs are saved under ignored `debug-tmp/ruffle-import/`.

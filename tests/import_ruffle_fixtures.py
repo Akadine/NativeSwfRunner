@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import os
 import pathlib
@@ -115,6 +116,9 @@ def discover(filter_text: str | None) -> tuple[list[dict], list[dict]]:
         ready.append({
             "name": name,
             "path": directory,
+            "generated_path": ROOT / "tests/fixtures/ruffle-import" / directory.relative_to(avm1_root),
+            "emitted_assertions": ROOT / "tests/fixtures/ruffle-import" /
+                directory.relative_to(avm1_root) / "trace.assertions.json",
             "toml": toml_path,
             "options": options,
             "swf": swf,
@@ -158,13 +162,15 @@ def scratch_fixture(fixture: dict, run_dir: pathlib.Path,
                     add_action_trace: bool) -> pathlib.Path:
     """Create a disposable fixture copy, optionally marking every DoAction entry."""
     target = run_dir / "tests/swfs/avm1" / fixture["name"]
+    shutil.rmtree(target, ignore_errors=True)
     target.mkdir(parents=True, exist_ok=True)
+    source_root = fixture["generated_path"]
 
     def copy_tree(source_dir: pathlib.Path, destination_dir: pathlib.Path) -> None:
         destination_dir.mkdir(parents=True, exist_ok=True)
         for source in source_dir.iterdir():
-            if source_dir == fixture["path"] and source.name in {
-                    "test.toml", "output.txt", "output.ruffle.txt"}:
+            if source.name in {"test.toml", "output.txt", "output.ruffle.txt",
+                               "trace.assertions.json"}:
                 continue
             destination = destination_dir / source.name
             if source.is_dir():
@@ -176,7 +182,7 @@ def scratch_fixture(fixture: dict, run_dir: pathlib.Path,
             else:
                 destination.symlink_to(source.resolve())
 
-    copy_tree(fixture["path"], target)
+    copy_tree(source_root, target)
     test_toml = fixture["toml"].read_text()
     # Ruffle's native-known-failure policy compares with output.ruffle.txt. For
     # this independent audit, force its harness to compare against Adobe output.
@@ -397,10 +403,26 @@ def main() -> int:
     for fixture in ready:
         item_dir = run_dir / fixture["name"]
         scratch_root = item_dir / "ruffle-root"
+        assertions_path = fixture["emitted_assertions"]
+        if not assertions_path.is_file():
+            print(f"Missing emitted Ruffle assertions: {assertions_path}", file=sys.stderr)
+            print("Run python3 tests/make_fixtures.py && python3 tests/emit_assertions.py first",
+                  file=sys.stderr)
+            return 2
+        emitted = json.loads(assertions_path.read_text())
+        source_hash = hashlib.sha256(fixture["swf"].read_bytes()).hexdigest()
+        if source_hash != emitted.get("source_swf_sha256"):
+            print(f"Stale Ruffle assertion input: {assertions_path}", file=sys.stderr)
+            return 2
+        generated_swf = fixture["generated_path"] / fixture["swf"].relative_to(fixture["path"])
+        if not generated_swf.is_file() or hashlib.sha256(generated_swf.read_bytes()).hexdigest() != source_hash:
+            print(f"Stale or missing generated Ruffle SWF: {generated_swf}", file=sys.stderr)
+            return 2
+        fixture["action_trace_markers"] = []
         adobe_version = int(fixture["options"].get("player_options", {}).get("version", 32))
         trace_instrumented = "adobe" in selected and adobe_version in flash_versions()
         target = scratch_fixture(fixture, scratch_root, trace_instrumented)
-        checked_expected = fixture["expected"].read_text(errors="replace")
+        checked_expected = emitted["expected_trace"]
         adobe_output = None
         ruffle_status = "NOT_RUN"
         nsr_status = "NOT_RUN"
@@ -417,6 +439,9 @@ def main() -> int:
             else:
                 adobe_status = adobe_capture_status
                 details["adobe"] = adobe_output
+                if trace_instrumented:
+                    fixture["action_trace_markers"] = []
+                    target = scratch_fixture(fixture, scratch_root, False)
         # Every engine sees identical baseline bytes. Prefer this run's isolated
         # Adobe capture when available; preserve and separately compare the
         # checked-in Flash trace so player-version or harness drift is explicit.
