@@ -42,13 +42,18 @@ point inside a `DoAction` body, or call `SWFBuilder.addActionTrace(message)` to 
 `DoAction` tag. NSR already implements `ActionTrace` and writes the consumed value to its
 `avm1.trace` log channel.
 
-The imported-fixture adapter instruments each `DoAction` entry only in disposable copies used for
-the three-engine run, and only when the configured Adobe debugger is available. It supports FWS,
-CWS, and ZWS containers and leaves the sibling Ruffle checkout and generated raw fixture copies
-untouched. For game investigations, use
+Imported-fixture instrumentation is opt-in: pass `--action-trace` with `--runner triple` when the
+diagnostic value justifies the timing overhead. It adds an entry marker to each `DoAction` in
+disposable copies only when Adobe can baseline the instrumented trace. The generated Ruffle copies
+and source fixtures remain unmodified. The injector supports FWS, CWS, and ZWS containers. For game investigations, use
 `debug-tmp/PythonTools/instrument_game_swf.py` with one or more `--point` arguments to write a
 separate debug SWF. Accepted locations are `root:FRAME[:SCRIPT]` and
 `root/sprite:ID:FRAME[:SCRIPT]`; `--all` marks every supported `DoAction` block.
+
+`ActionPush(string)` + `ActionTrace` pushes one value and immediately consumes it, preserving the
+prior stack depth and underlying values. It still adds AVM1 dispatches and synchronous logging;
+timing-sensitive SWFs, instruction limits, frame pacing, and external-load completion can change.
+Treat instrumented runs as diagnostics, not parity or performance measurements.
 
 ## Run
 
@@ -62,6 +67,12 @@ Run one imported trace fixture against Adobe, Ruffle, and NSR inside `strata-box
 
 ```sh
 python3 tests/import_ruffle_fixtures.py --runner triple --fixture avm1/call
+```
+
+Add `--action-trace` only for a diagnostic run that should compare instrumented copies:
+
+```sh
+python3 tests/import_ruffle_fixtures.py --runner triple --fixture avm1/call --action-trace
 ```
 
 The imported-trace run report and worker logs are saved under ignored `debug-tmp/ruffle-import/`.

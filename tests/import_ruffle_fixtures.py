@@ -52,6 +52,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--fixture", help="fixture ID/name substring, e.g. avm1/call")
     parser.add_argument("--limit", type=int, help="run at most N compatible fixtures")
     parser.add_argument("--list", action="store_true", help="list candidates without running")
+    parser.add_argument("--action-trace", action="store_true",
+                        help="instrument disposable SWFs at each DoAction entry (timing-affecting diagnostic)")
     parser.add_argument("--ruffle-red-only", action="store_true",
                         help="re-run fixtures marked Ruffle-red in a previous report")
     return parser.parse_args()
@@ -393,6 +395,10 @@ def main() -> int:
     run_dir.mkdir(parents=True, exist_ok=True)
     selected = {"nsr": {"nsr"}, "ruffle": {"ruffle"}, "adobe": {"adobe"},
                 "duel": {"nsr", "ruffle"}, "triple": {"adobe", "ruffle", "nsr"}}[args.runner]
+    if args.action_trace and "adobe" not in selected:
+        print("--action-trace requires --runner adobe or --runner triple so Adobe can baseline the instrumented trace",
+              file=sys.stderr)
+        return 2
     try:
         ruffle_harness = find_ruffle_harness() if "ruffle" in selected else None
     except RuntimeError as error:
@@ -428,7 +434,8 @@ def main() -> int:
             return 2
         fixture["action_trace_markers"] = []
         adobe_version = int(fixture["options"].get("player_options", {}).get("version", 32))
-        trace_instrumented = "adobe" in selected and adobe_version in flash_versions()
+        trace_instrumented = (args.action_trace and "adobe" in selected and
+                              adobe_version in flash_versions())
         target = scratch_fixture(fixture, scratch_root, trace_instrumented)
         checked_expected = emitted["expected_trace"]
         adobe_output = None
@@ -485,6 +492,8 @@ def main() -> int:
                      "adobe": adobe_status, "ruffle": ruffle_status, "nsr": nsr_status,
                      "baseline_source": baseline_source,
                      "action_trace_markers": fixture.get("action_trace_markers", []),
+                     "action_trace_requested": args.action_trace,
+                     "action_trace_instrumented": bool(fixture.get("action_trace_markers")),
                      "ruffle_red_review": ruffle_red,
                      "first_divergence": {engine: detail for engine, detail in details.items()
                                            if "line " in str(detail)},

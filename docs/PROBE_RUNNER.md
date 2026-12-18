@@ -158,12 +158,19 @@ Run one imported case against all three engines from the `strata-box` container:
 python3 tests/import_ruffle_fixtures.py --runner triple --fixture avm1/call
 ```
 
-When Adobe capture succeeds, the adapter injects a stack-balanced `ActionTrace` marker at each
-`DoAction` entry in disposable copies, and Adobe, Ruffle, and NSR execute the same instrumented
-bytes. If Adobe capture fails, it rebuilds the scratch fixture without markers and uses the emitted
-Flash trace baseline. The run report stores marker labels, source-baseline validation, and each
-engine's status under `debug-tmp/ruffle-import/`. A Ruffle mismatch remains included and is marked
-for later review; it is not silently adopted as expected behavior.
+Instrumentation is opt-in with `--action-trace` because it adds AVM1 work and synchronous logging,
+which can affect timing-sensitive SWFs. Without that option all engines run the raw fixture. With
+it, Adobe first baselines the instrumented disposable copy; after capture, Ruffle and NSR run those
+same bytes. If capture fails, the adapter rebuilds the scratch fixture without markers and uses the
+emitted Flash trace baseline. The run report stores marker labels, source-baseline validation, and
+each engine's status under `debug-tmp/ruffle-import/`. A Ruffle mismatch remains included and is
+marked for later review; it is not silently adopted as expected behavior.
+
+Add `--action-trace` only for a diagnostic run that should compare instrumented copies:
+
+```bash
+python3 tests/import_ruffle_fixtures.py --runner triple --fixture avm1/call --action-trace
+```
 
 For a game, create a separate instrumented copy and select specific root or sprite frame scripts:
 
