@@ -3014,6 +3014,33 @@ refresh_work_tags = (
     swf_builder.addShowFrame() + swf_builder.addShowFrame() * 3)
 (out/'avm1-static-display-list-refresh-work-demo.swf').write_bytes(
     swf(movie(refresh_work_tags, frames=4)))
+# Many stopped instances of one 21-frame sprite model Tetris' grid clones.
+# Each sprite is parked on frame 1, but its timeline has pre-created child
+# instances for every frame. This pins the expensive nested-refresh shape while
+# checking that stopped clips remain on their authored first frame.
+nested_refresh_child_frames = bytearray()
+for nested_frame in range(21):
+    if nested_frame == 0:
+        nested_refresh_child_frames += doAction(bytes([0x07, 0]))
+    nested_refresh_child_frames += swf_builder.addPlaceObject2(
+        1, 201 + nested_frame, move=nested_frame > 0)
+    nested_refresh_child_frames += swf_builder.addShowFrame()
+nested_refresh_sprite = swf_builder.addDefineSprite(
+    222, 21, nested_refresh_child_frames + swf_builder.addEnd())
+nested_refresh_tags = tag(9, bytes([0, 0, 0]))
+nested_refresh_tags += b''.join(
+    tag(32, square(red=(40 + i * 7) % 256, green=90, blue=160,
+                   shape_id=201 + i))
+    for i in range(21))
+nested_refresh_tags += nested_refresh_sprite
+nested_refresh_tags += b''.join(
+    swf_builder.addPlaceObject2(
+        depth, 222, x=(depth % 20) * 800, y=(depth // 20) * 800,
+        name=f'tile{depth:03d}')
+    for depth in range(1, 201))
+nested_refresh_tags += swf_builder.addShowFrame() + swf_builder.addShowFrame() * 3
+(out/'avm1-stopped-nested-display-list-refresh-work-demo.swf').write_bytes(
+    swf(movie(nested_refresh_tags, frames=4)))
 # GotoLabel stops the root playhead too, but placed child clips still clock.
 goto_label_root_actions = (avm1_long_action(0x8b, b'\0') +
                            avm1_long_action(0x8c, b'dead\0') + bytes([0]))

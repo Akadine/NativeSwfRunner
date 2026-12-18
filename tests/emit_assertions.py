@@ -68,6 +68,14 @@ EXPECT = {
             ('=', 'avm1.clip._root.runner.currentFrame', 2),
         ]),
     ],
+    'avm1-stopped-nested-display-list-refresh-work-demo.swf': [
+        (3, [
+            ('=', 'avm1.clip._root.currentFrame', 4),
+            ('=', 'avm1.clip._root.childCount', 200),
+            ('=', 'avm1.clip._root.tile001.currentFrame', 1),
+            ('bool', 'avm1.clip._root.tile001.playing', False),
+        ]),
+    ],
     'level-empty-first-frame-demo.swf': [
         (3, [
             ('=', 'avm1.clip._root.currentFrame', 4),
