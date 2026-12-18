@@ -6249,6 +6249,8 @@ int main(int argc, char **argv) {
         check(s.paused && s.tick == 2,
               "AVM1 stopped navigation consumed additional elapsed frames");
         s.open(dir + "/avm1-stopped-root-play-resume-placement-demo.swf");
+        const double resumedPlacementOriginalSpeed = s.speed;
+        s.speed = 1.;
         s.resolution = {650, 550};
         for (int frame = 0; frame < 6; ++frame)
             s.advance(frameSecondsAt30Fps + 0.0001);
@@ -6271,11 +6273,14 @@ int main(int argc, char **argv) {
               "Play advanced the stopped root before another player frame and exposed button 56");
         s.advance(frameSecondsAt30Fps + 0.0001);
         const auto resumedPlacementAfterFrame = s.debugScalarState();
-        check(nsr::avmNumber((*resumedPlacementRoot)->get("currentFrame")) == 2. &&
-                  nsr::avmNumber(s.avm1GlobalProperty("resumeButton")) == 55. &&
-                  resumedPlacementAfterFrame.value(
-                      QStringLiteral("avm1.clip._root.newGame#33.characterId")).toDouble() == 55.,
+        check(nsr::avmNumber((*resumedPlacementRoot)->get("currentFrame")) == 2.,
+              "The root did not advance exactly one frame after Play");
+        check(nsr::avmNumber((*resumedPlacementRoot)->get("resumeButton")) == 55.,
+              "The first player frame after Play did not run the frame-2 marker action");
+        check(resumedPlacementAfterFrame.value(
+                  QStringLiteral("avm1.clip._root.newGame#33.characterId")).toDouble() == 55.,
               "The first player frame after Play did not place button 55 at the New Game slot");
+        s.speed = resumedPlacementOriginalSpeed;
         s.open(dir + "/avm1-branch-end-demo.swf");
         const auto branchEndScript = s.movie->timeline.frameScripts.value(0);
         const auto branchEndActions = branchEndScript.isEmpty()

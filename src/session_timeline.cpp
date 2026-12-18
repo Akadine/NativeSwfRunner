@@ -2043,6 +2043,11 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         0., avmNumber(rootObject->get("__timelineLastSessionTick"))));
     const bool hasLastTick = rootObject->contains("__timelineLastSessionTick");
     const bool playing = avmTruthy(rootObject->get("playing"));
+    const bool resumedInCurrentPlayerFrame =
+        rootObject == avm1Root &&
+        rootObject->contains("__timelineResumeFrameSequence") &&
+        avmNumber(rootObject->get("__timelineResumeFrameSequence")) ==
+            double(simulationFrameSequence);
     // A loaded clip's goto sets the destination immediately. Once a later player frame
     // arrives, resume its ordinary playhead clock so its display-list refresh and frame
     // action entry advance together.
@@ -2064,13 +2069,13 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         // the same resulting frame. Loaded levels are MovieClips too, so holding their display
         // refresh at the explicit destination while `tick` advances runs actions against a stale
         // display list.
-        if (hasLastTick && playing && frame > lastTick)
+        if (hasLastTick && playing && frame > lastTick && !resumedInCurrentPlayerFrame)
             current = double((uint64_t(current - 1.) + frame - lastTick) % total + 1);
         rootObject->set("currentFrame", current);
         // Startup frame scripts can navigate before the initial frame-zero
         // display refresh. Preserve the seek's clock origin across that stale
         // refresh so the first real tick advances exactly once.
-        if (!hasLastTick || frame >= lastTick) {
+        if ((!hasLastTick || frame >= lastTick) && !resumedInCurrentPlayerFrame) {
             // A level can be sought by a startup frame script before its initial
             // player frame. Keep the seek origin one tick behind only while that
             // initial level frame is pending; ordinary level seeks must retain

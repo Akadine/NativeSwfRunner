@@ -251,11 +251,16 @@ class Session {
                 return true;
         return false;
     }
-    // Rewind the root's explicit-frame refresh origin when an authored Play resumes a
-    // stopped root, so the resumed root does not ignore frames behind its session clock.
+    // Preserve the root's parked playhead across the zero-time refresh that follows
+    // authored Play. The session clock can continue while the stage root is stopped,
+    // but the root's first resumed frame must still advance from its parked frame.
     void resumeFromAuthoredStop() {
-        if (pauseReason == PauseReason::Game && avm1Clock > tick && avm1Root)
+        if (pauseReason == PauseReason::Game && !avm1ParentSession && avm1Root) {
+            avm1Root->set("__timelineExplicitFrame", true);
             avm1Root->set("__timelineLastSessionTick", double(tick));
+            avm1Root->set("__timelineResumeFrameSequence",
+                          double(simulationFrameSequence));
+        }
         paused = false;
         pauseReason = PauseReason::Runner;
     }
