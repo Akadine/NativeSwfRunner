@@ -7972,6 +7972,14 @@ int main(int argc, char **argv) {
         const auto keyTarget = std::get_if<nsr::AvmObjectPtr>(&keyTargetValue);
         check(childTarget && *childTarget && keyTarget && *keyTarget == *childTarget,
               "AVM1 key ClipAction did not execute with the placed clip as this");
+        s.open(dir + "/avm1-static-display-list-refresh-work-demo.swf");
+        s.setExecutionMetricsEnabled(true);
+        s.advance(3. / (s.movie->swf.fps * s.speed));
+        const auto staticDisplayPlacementScans = s.metrics.timelinePlacementEntriesScanned;
+        check(staticDisplayPlacementScans <= 100,
+              ("Unchanged static placements were rescanned while the root and one child advanced: entries=" +
+               std::to_string(staticDisplayPlacementScans)).c_str());
+        s.setExecutionMetricsEnabled(false);
         s.open(dir + "/avm1-goto-label-child-clock-demo.swf");
         const auto gotoLabelFrameOne = s.renderFrame({650, 550});
         const auto gotoLabelRenderRevision = s.renderRevision;

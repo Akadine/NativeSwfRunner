@@ -2969,12 +2969,29 @@ stopped_root_tags = (tag(9, bytes([0, 0, 0])) +
                      doAction(stopped_root_init) +
                      tag(26, bytes([0xa6]) + u16(1) + u16(91) + matrix(0, 0) +
                          b'runner\0' + stopped_root_clip_actions) +
-                     b''.join(swf_builder.addPlaceObject2(
-                         depth, 1, x=20000, y=20000)
-                              for depth in range(2, 131)) +
                      tag(1))
 (out/'avm1-stopped-root-child-clock-demo.swf').write_bytes(
     swf(movie(stopped_root_tags)))
+# A playing root places a dense static display list once, then advances across
+# empty frames while one child MovieClip animates. The frame snapshots retain
+# every placement, but only the child's timeline changes after frame 1.
+refresh_work_sprite = swf_builder.addDefineSprite(
+    92, 2,
+    swf_builder.addPlaceObject2(1, 1, x=2000, y=2000) +
+    swf_builder.addShowFrame() +
+    swf_builder.addPlaceObject2(1, 2, move=True, x=2000, y=2000) +
+    swf_builder.addShowFrame() + swf_builder.addEnd())
+refresh_work_tags = (
+    tag(9, bytes([0, 0, 0])) +
+    tag(32, square(blue=235, shape_id=1)) +
+    tag(32, square(red=240, green=40, blue=40, shape_id=2)) +
+    refresh_work_sprite +
+    swf_builder.addPlaceObject2(1, 92, name='runner') +
+    b''.join(swf_builder.addPlaceObject2(depth, 1, x=20000, y=20000)
+             for depth in range(2, 240)) +
+    swf_builder.addShowFrame() + swf_builder.addShowFrame() * 3)
+(out/'avm1-static-display-list-refresh-work-demo.swf').write_bytes(
+    swf(movie(refresh_work_tags, frames=4)))
 # GotoLabel stops the root playhead too, but placed child clips still clock.
 goto_label_root_actions = (avm1_long_action(0x8b, b'\0') +
                            avm1_long_action(0x8c, b'dead\0') + bytes([0]))
