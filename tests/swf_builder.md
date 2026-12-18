@@ -46,6 +46,10 @@ swf_bytes = movie.build()  # Adds End and returns a validated ZWS file.
   `addImportAssets`, `addDefineVideoStream`, `addVideoFrame`, `addDoInitAction`,
   `addEnableTelemetry`, `addFileAttributes`, `addDoABC`, `addSymbolClass`,
   `addDefineSprite`, `addShowFrame`, and `addEnd`.
+- AVM1 instrumentation: `addActionTrace(message)` returns a balanced
+  `ActionPush(string)` + `ActionTrace` action sequence for insertion into an
+  action block. `SWFBuilder.addActionTrace(message)` appends that sequence as a
+  root-timeline `DoAction` tag.
 - File wrapper: `buildSWF(movie_body, version=19, compression="FWS")`.
 - Stateful composition: `SWFBuilder(...).add(...).frame(...).build()`.
 - Validation: `validateTagPayload(code, payload, version=19)` and

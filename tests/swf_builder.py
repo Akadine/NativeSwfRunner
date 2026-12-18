@@ -325,6 +325,27 @@ def addDoAction(action_bytes, swf_version=19, terminate=True):
                   validate_payload=False, swf_version=swf_version)
 
 
+def addActionTrace(message):
+    """Encode AVM1 ActionPush(string) followed by ActionTrace (0x26).
+
+    The returned bytes are action records for a DoAction or DoInitAction body;
+    callers can place the marker at any execution point without making a new
+    fixture solely to test trace dispatch.
+    """
+    if not isinstance(message, str):
+        raise SWFBuildError("ActionTrace message must be a string. Fix: pass a text marker.")
+    try:
+        encoded = message.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise SWFBuildError("ActionTrace message is not valid UTF-8. Fix: use a valid Unicode string.") from exc
+    if b"\0" in encoded:
+        raise SWFBuildError("ActionTrace message contains NUL. Fix: use a marker without embedded NUL characters.")
+    payload = b"\x00" + encoded + b"\0"
+    if len(payload) > 0xFFFF:
+        raise SWFBuildError("ActionTrace string exceeds ActionPush's UI16 payload limit. Fix: shorten the marker.")
+    return b"\x96" + u16(len(payload)) + payload + b"\x26"
+
+
 def addPlaceObject(depth, character_id, transform=None, color=None):
     """Encode PlaceObject (tag 4; SWF 1)."""
     payload = u16(character_id) + u16(depth) + (transform or matrix())
@@ -2513,6 +2534,10 @@ class SWFBuilder:
 
     def tag(self, code, payload=b""):
         return self.add(addTag(code, payload, swf_version=self.version))
+
+    def addActionTrace(self, message):
+        """Append a root-timeline DoAction that emits one ActionTrace marker."""
+        return self.add(addDoAction(addActionTrace(message), swf_version=self.version))
 
     def frame(self, *tag_records):
         """Append tag records followed by one ShowFrame marker."""
