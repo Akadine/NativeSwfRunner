@@ -564,7 +564,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         QVector<AvmObjectPtr> aliasChildren;
         QVector<AvmObjectPtr> aliasBindingChildren;
         QVector<AvmObjectPtr> timelineNamingCandidates;
-        if (allowCachedChildren && !onlySubtree && parent->childCount() > 32 &&
+        if (allowCachedChildren && !onlySubtree && parent->childCount() > 8 &&
             parentTimeline) {
             parentCache = timelineParentCaches.value(parent.get());
             if (!parentCache || parentCache->parent.lock() != parent ||
