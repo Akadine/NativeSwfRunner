@@ -7144,6 +7144,28 @@ int main(int argc, char **argv) {
                   frameGotoChild && nsr::avmNumber(frameGotoChildFrame) == 1. &&
                   !nsr::avmTruthy(frameGotoChild->get("playing")),
               "A frame-script goto ran a newly placed child's entry before the script's Play");
+        // NextFrame stops after selecting its destination, but the destination's
+        // Play must run after the nested placement refresh drains its action queue.
+        // The resumed root then enters frame 3 and stops there; applying NextFrame's
+        // stop after that nested drain leaves the session parked while `playing` says
+        // true and suppresses the frame-3 writes.
+        s.open(dir + "/avm1-nextframe-nested-destination-play-demo.swf");
+        s.enqueueInput({"mousemove", 10., 10., false, 0});
+        s.advance(0.);
+        s.enqueueInput({"mouse", 10., 10., true, 0});
+        s.advance(1. / (s.movie->swf.fps * s.speed));
+        s.enqueueInput({"mouse", 10., 10., false, 0});
+        s.advance(0.);
+        const auto nestedNextFrameRootValue = s.avm1GlobalProperty("_root");
+        const auto nestedNextFrameRoot = std::get_if<nsr::AvmObjectPtr>(
+            &nestedNextFrameRootValue);
+        check(s.playable && nestedNextFrameRoot && *nestedNextFrameRoot &&
+                  nsr::avmNumber((*nestedNextFrameRoot)->get("currentFrame")) == 3. &&
+                  nsr::avmNumber((*nestedNextFrameRoot)->get("frameEntries")) == 2. &&
+                  !nsr::avmTruthy((*nestedNextFrameRoot)->get("playing")) &&
+                  nsr::avmNumber((*nestedNextFrameRoot)->get("x")) == 1. &&
+                  nsr::avmNumber((*nestedNextFrameRoot)->get("y")) == 1.,
+              "A nested destination drain let NextFrame stop override its queued Play");
         // A seeked clip's destination frame places a fresh child whose frame-1
         // placement places a nested grandchild. The destination entry must run
         // before both, and the nested grandchild's placement birth is local to

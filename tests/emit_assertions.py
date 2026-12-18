@@ -1112,6 +1112,23 @@ EXPECT = {
             ('bool', 'avm1.clip._root.late.playing', False),
         ]),
     ],
+    # A root NextFrame enters frame 2, whose fresh nested placement drains the
+    # queued Play. The reference then advances into frame 3 and stops there.
+    # Keeping the child entry nested is what distinguishes this from an ordinary
+    # destination action drained after NextFrame has returned.
+    'avm1-nextframe-nested-destination-play-demo.swf': [
+        (0, [
+            ('=', 'avm1.clip._root.currentFrame', 1),
+            ('bool', 'avm1.clip._root.playing', False),
+        ]),
+        ([['mousemove', 10, 10, False], ['mouse', 10, 10, True]], 1, [
+            ('=', 'avm1.clip._root.currentFrame', 3),
+            ('=', 'avm1.clip._root.frameEntries', 2),
+            ('bool', 'avm1.clip._root.playing', False),
+            ('=', 'avm1.clip._root.x', 1),
+            ('=', 'avm1.clip._root.y', 1),
+        ]),
+    ],
     'stop-parks-placed-clip-demo.swf': [
         (4, [
             ('=', 'avm1.clip._root.currentFrame', 3),

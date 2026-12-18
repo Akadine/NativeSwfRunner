@@ -3733,6 +3733,27 @@ frame_goto_movie = (order_shapes + frame_goto_child_sprite +
                     doAction(frame_goto_root_entry) + tag(1))
 (out/'avm1-frame-goto-child-entry-order-demo.swf').write_bytes(
     swf(movie(frame_goto_movie, frames=2)))
+# Nested subtree variant of root NextFrame: the nested child enters while the new
+# parent sprite is being refreshed, and can drain the queued root destination action.
+nextframe_nested_leaf = tag(
+    39, u16(602) + u16(1) + doAction(bytes([0x07, 0])) + tag(1) + tag(0))
+nextframe_nested_parent = tag(
+    39, u16(601) + u16(1) +
+    tag(26, bytes([0x26]) + u16(0) + u16(602) + matrix(0, 0) + b'inner\0') +
+    tag(1) + tag(0))
+nextframe_nested_button = button2_tag(
+    603, button2_state_record[:-1], [(0x0004, bytes([0x04, 0])), (0x0040, bytes([0]))])
+nextframe_nested_movie = (
+    order_shapes + nextframe_nested_leaf + nextframe_nested_parent + nextframe_nested_button +
+    tag(26, bytes([0x26]) + u16(1) + u16(603) + matrix(0, 0) + b'go\0') +
+    doAction(bytes([0x07, 0])) + tag(1) +
+    tag(26, bytes([0x26]) + u16(1) + u16(601) + matrix(0, 0) + b'fresh\0') +
+    doAction(bytes([0x06, 0])) + tag(1) +
+    doAction(order_property_set('_root', 0, order_number(1)) +
+             order_property_set('_root', 1, order_number(1)) + bytes([0x07, 0])) +
+    tag(1))
+(out/'avm1-nextframe-nested-destination-play-demo.swf').write_bytes(
+    swf(movie(nextframe_nested_movie, frames=3)))
 # A root navigation reaches several siblings long after their placement frame.
 # Their frame-1 scripts append digits so execution order is directly observable.
 multi_entry_children = b''.join(
