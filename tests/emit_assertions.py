@@ -1171,6 +1171,26 @@ EXPECT = {
         (1, [('=', 'avm1.clip._root.clone.frameEntries', 3),
              ('=', 'avm1.clip._root.clone.x', 17)]),
     ],
+    # The >128-child cache path must retain the display list across ordinary
+    # frames while applying only the authored move/remove/add/replace deltas.
+    'avm1-incremental-timeline-cache-demo.swf': [
+        (0, [
+            ('=', 'avm1.clip._root.cluster.childCount', 130),
+            ('=', 'avm1.clip._root.cluster.currentFrame', 1),
+            ('=', 'avm1.clip._root.cluster.mover.x', 0),
+        ]),
+        (1, [
+            ('=', 'avm1.clip._root.cluster.childCount', 130),
+            ('=', 'avm1.clip._root.cluster.currentFrame', 2),
+            ('=', 'avm1.clip._root.cluster.mover.x', 100),
+        ]),
+        (1, [
+            ('=', 'avm1.clip._root.cluster.childCount', 130),
+            ('=', 'avm1.clip._root.cluster.currentFrame', 3),
+            ('=', 'avm1.clip._root.cluster.mover.x', 150),
+            ('=', 'avm1.clip._root.cluster.mover.characterId', 2),
+        ]),
+    ],
 }
 
 # A stage is (ticks, checks) or ([inputs], ticks, checks), where each input is

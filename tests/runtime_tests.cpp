@@ -5845,6 +5845,18 @@ int main(int argc, char **argv) {
               "Display-list demo placement was not rendered");
         check(s.movie->render(1, {650, 550}).pixelColor(110, 110) == QColor(24, 34, 52),
               "Display-list demo removal was not rendered");
+        s.open(dir + "/avm1-incremental-timeline-cache-demo.swf");
+        const auto cacheTimeline = s.movie->sprites.value(3);
+        check(s.playable && cacheTimeline.frames.size() == 4 &&
+                  cacheTimeline.frames[0].size() == 130 &&
+                  cacheTimeline.frames[1].size() == 130 &&
+                  !cacheTimeline.frames[1].contains(1) &&
+                  cacheTimeline.frames[1].contains(131) &&
+                  cacheTimeline.frames[1].value(65).matrix.dx() == 100 &&
+                  cacheTimeline.frames[2].size() == 130 &&
+                  cacheTimeline.frames[2].value(65).id == 2 &&
+                  cacheTimeline.frames[2].value(65).matrix.dx() == 150,
+              "Large persistent timeline fixture lost its move/remove/add/replace deltas");
         s.open(dir + "/bitmap-suite-demo.swf");
         check(s.playable && s.movie->images.size() == 3,
               "Bitmap suite demo did not load all lossless formats");
