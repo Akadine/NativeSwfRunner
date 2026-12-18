@@ -597,13 +597,20 @@ void Session::advance(double seconds) {
                     const auto loaded = avm1LoadedLevels.constFind(levelId);
                     if (loaded == avm1LoadedLevels.cend() || !loaded->session)
                         continue;
-                    loaded->session->focused = focused;
-                    loaded->session->resolution = resolution;
-                    loaded->session->enqueueInput(event);
+                    auto *loadedSession = loaded->session.get();
+                    loadedSession->focused = focused;
+                    loadedSession->resolution = resolution;
+                    loadedSession->enqueueInput(event);
                     if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
                         Logger::global().scoped("avm1.level").debug(
                             "forwarded " + event.type.toStdString() + " input to _level" +
                             std::to_string(levelId));
+                    // Loaded AVM1 levels are stage clips in the same player. Their
+                    // input handlers run during this input dispatch, not on the next
+                    // timeline tick. Consume the forwarded event through the
+                    // zero-time path so nested levels receive the same immediate
+                    // dispatch without advancing their playheads.
+                    loadedSession->advance(0.);
                 }
             }
             // A release handler can start an AVM1 drag. Ruffle updates its drag
