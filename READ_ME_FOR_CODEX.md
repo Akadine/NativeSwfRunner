@@ -115,7 +115,7 @@ feed key/mouse actions to a title and get screenshots without a window. It is al
 `--debug-frames` sweeps exist: one process keeps the parse, the display list, and the audio state
 warm across the whole capture.
 
-Commands: `negotiate {"frames":"png-binary|raw-rgba8888"}`, `tick {"seconds":…,"speed":…}`, `render`,
+Commands: `negotiate {"frames":"png-binary|raw-rgba8888"}`, `tick {"seconds":…,"speed":…}`, `frame` (credit one deterministic frame), `render`,
 `input {"event":"mouse|key:NAME","x":…,"y":…,"pressed":bool,"modifiers":…}`, `pause`, `resume`,
 `focus`, `resize {"width":…,"height":…}`, `goto {"label":…,"play":bool}`, `debug-state`,
 `save`/`restore`, `quit`. `input` also advances with `advance(0.)` so a button transition's action

@@ -1,0 +1,451 @@
+#!/usr/bin/env python3
+"""Run simple Ruffle AVM1 fixtures against Adobe Flash, Ruffle, and NSR.
+
+Ruffle's tests/swfs/avm1 tree remains the source of fixtures and metadata. This
+adapter creates disposable per-run copies under debug-tmp, uses Ruffle's
+`cargo testutils execute` command for the separately installed Adobe debugger,
+and uses Ruffle's own regression test harness for its comparison. Ruffle-red
+fixtures stay in the run and are listed last for review.
+
+Run this from the Ubuntu strata-box so its Ruffle test binary and isolated Adobe
+debugger are available:
+
+    python3 tests/import_ruffle_fixtures.py --runner triple --fixture call
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tomllib
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+RUFFLE = ROOT.parent / "RuffleTrace"
+RUFFLE_SWFS = RUFFLE / "tests/tests/swfs"
+RUFFLE_TESTUTILS = RUFFLE / "target/debug/tests"
+FLASH_CONFIG = RUFFLE / ".flash_players.toml"
+RUFFLE_TEST_BIN_GLOB = RUFFLE / "target/debug/build/tests/*/out/tests-*"
+NSR = ROOT / "build-container/native-swf-runner"
+REPORT_ROOT = ROOT / "debug-tmp/ruffle-import"
+
+SUPPORTED_KEYS = {
+    "num_ticks", "num_frames", "tick_rate", "known_failure", "player_options",
+    "log_warnings", "sleep_to_meet_frame_rate", "swf", "swf_path", "output_path",
+}
+SUPPORTED_PLAYER_OPTIONS = {"version"}
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--runner", choices=("nsr", "ruffle", "adobe", "duel", "triple"),
+                        default="triple")
+    parser.add_argument("--fixture", help="fixture ID/name substring, e.g. avm1/call")
+    parser.add_argument("--limit", type=int, help="run at most N compatible fixtures")
+    parser.add_argument("--list", action="store_true", help="list candidates without running")
+    parser.add_argument("--ruffle-red-only", action="store_true",
+                        help="re-run fixtures marked Ruffle-red in a previous report")
+    return parser.parse_args()
+
+
+def read_toml(path: pathlib.Path) -> dict:
+    with path.open("rb") as handle:
+        return tomllib.load(handle)
+
+
+def fixture_files(directory: pathlib.Path, options: dict) -> tuple[pathlib.Path | None, pathlib.Path | None]:
+    swf_value = options.get("swf", options.get("swf_path", "test.swf"))
+    output_value = options.get("output_path", "output.txt")
+    swf = directory / str(swf_value).lstrip("/")
+    output = directory / str(output_value).lstrip("/")
+    if not swf.is_file():
+        swfs = sorted(directory.glob("*.swf"))
+        swf = swfs[0] if len(swfs) == 1 else None
+    return (swf if swf and swf.is_file() else None,
+            output if output.is_file() else None)
+
+
+def discover(filter_text: str | None) -> tuple[list[dict], list[dict]]:
+    ready: list[dict] = []
+    deferred: list[dict] = []
+    avm1_root = RUFFLE_SWFS / "avm1"
+    for toml_path in sorted(avm1_root.rglob("test.toml")):
+        directory = toml_path.parent
+        name = directory.relative_to(avm1_root).as_posix()
+        fixture_id = f"avm1/{name}"
+        if filter_text:
+            selector = filter_text.casefold()
+            if selector.startswith("avm1/"):
+                if selector != fixture_id.casefold():
+                    continue
+            elif selector not in fixture_id.casefold():
+                continue
+        try:
+            options = read_toml(toml_path)
+            swf, output = fixture_files(directory, options)
+        except Exception as error:
+            deferred.append({"name": name, "reason": f"invalid test.toml: {error}"})
+            continue
+        iteration_mode = "frames" if "num_frames" in options else "ticks"
+        count = options.get("num_frames", options.get("num_ticks"))
+        extra = sorted(set(options) - SUPPORTED_KEYS)
+        player_extra = sorted(set(options.get("player_options", {})) - SUPPORTED_PLAYER_OPTIONS)
+        reason = None
+        if not isinstance(count, int) or count <= 0:
+            reason = "needs a positive num_ticks or num_frames"
+        elif swf is None:
+            reason = "SWF path is missing or ambiguous"
+        elif output is None:
+            reason = "no checked-in Flash expected output.txt"
+        elif extra:
+            reason = "uses unsupported test.toml options: " + ", ".join(extra)
+        elif player_extra:
+            reason = "uses unsupported player options: " + ", ".join(player_extra)
+        if reason:
+            deferred.append({"name": name, "reason": reason})
+            continue
+        ready.append({
+            "name": name,
+            "path": directory,
+            "toml": toml_path,
+            "options": options,
+            "swf": swf,
+            "expected": output,
+            "iterations": count,
+            "iteration_mode": iteration_mode,
+            "known_failure": bool(options.get("known_failure", False)),
+        })
+    return ready, deferred
+
+
+def find_ruffle_harness() -> pathlib.Path:
+    candidates = sorted(RUFFLE.glob(str(RUFFLE_TEST_BIN_GLOB.relative_to(RUFFLE))),
+                        key=lambda path: path.stat().st_mtime, reverse=True)
+    for candidate in candidates:
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            try:
+                help_text = subprocess.run([str(candidate), "--help"], capture_output=True,
+                                           text=True, timeout=5).stdout
+            except (OSError, subprocess.SubprocessError):
+                continue
+            if "[FILTER]" in help_text and "--test-threads" in help_text:
+                return candidate
+    raise RuntimeError(
+        "Ruffle regression harness is not built. From RuffleTrace run "
+        "`cargo test -p tests --test tests -- --list` inside strata-box."
+    )
+
+
+def flash_versions() -> set[int]:
+    if not FLASH_CONFIG.is_file():
+        return set()
+    try:
+        return {int(p["version"]) for p in read_toml(FLASH_CONFIG).get("players", [])
+                if pathlib.Path(p["path"]).exists()}
+    except (OSError, ValueError, KeyError, tomllib.TOMLDecodeError):
+        return set()
+
+
+def scratch_fixture(fixture: dict, run_dir: pathlib.Path) -> pathlib.Path:
+    """Create an isolated fixture copy; output.txt never points into Ruffle's checkout."""
+    target = run_dir / "tests/swfs/avm1" / fixture["name"]
+    target.mkdir(parents=True, exist_ok=True)
+    for source in fixture["path"].iterdir():
+        if source.name in {"test.toml", "output.txt", "output.ruffle.txt"}:
+            continue
+        destination = target / source.name
+        if source.is_dir():
+            shutil.copytree(source, destination, symlinks=True)
+        else:
+            destination.symlink_to(source.resolve())
+    test_toml = fixture["toml"].read_text()
+    # Ruffle's native-known-failure policy compares with output.ruffle.txt. For
+    # this independent audit, force its harness to compare against Adobe output.
+    test_toml = re.sub(r"(?m)^known_failure\s*=.*$", "known_failure = false", test_toml)
+    test_toml = re.sub(r"(?m)^known_failure\.[\w-]+\s*=.*\n", "", test_toml)
+    (target / "test.toml").write_text(test_toml)
+    output_target = target / str(fixture["options"].get("output_path", "output.txt")).lstrip("/")
+    output_target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(fixture["expected"], output_target)
+    return target
+
+
+def command_result(command: list[str], *, cwd: pathlib.Path, env: dict[str, str], timeout: int = 120) -> subprocess.CompletedProcess:
+    return subprocess.run(command, cwd=cwd, env=env, text=True, capture_output=True,
+                          timeout=timeout, check=False)
+
+
+def run_adobe(fixture: dict, target: pathlib.Path, scratch_root: pathlib.Path) -> tuple[str, str]:
+    available = flash_versions()
+    version = int(fixture["options"].get("player_options", {}).get("version", 32))
+    if version not in available:
+        return "UNAVAILABLE", f"no configured Adobe debugger for player version {version}"
+    env = dict(os.environ)
+    env["LOCAL_RUFFLE_TESTS_SWFS_DIR"] = str(scratch_root / "tests/swfs")
+    env["FLASH_PLAYERS_TEST_CONFIG"] = str(FLASH_CONFIG)
+    seconds_per_iteration = iteration_seconds(fixture)
+    timeout_seconds = min(max(fixture["iterations"] * seconds_per_iteration * 2.0 + 3.0, 4.0), 180.0)
+    result = command_result(
+        ["cargo", "testutils", "execute", f"avm1/{fixture['name']}", "--save-output",
+         "--max-duration", f"{timeout_seconds:.1f}", "--max-idle", "1.5"],
+        cwd=RUFFLE, env=env, timeout=int(timeout_seconds + 30),
+    )
+    generated = target / str(fixture["options"].get("output_path", "output.txt")).lstrip("/")
+    if result.returncode != 0 or not generated.is_file():
+        detail = (result.stdout + result.stderr)[-3000:]
+        return "ERROR", detail or f"Adobe testutils exited {result.returncode}"
+    return "CAPTURED", generated.read_text(errors="replace")
+
+
+def run_ruffle(fixture: dict, harness: pathlib.Path, scratch_root: pathlib.Path,
+               log_path: pathlib.Path) -> tuple[str, str]:
+    env = dict(os.environ)
+    env["RUFFLE_TEST_OPTS"] = "--compile-mode use-precompiled"
+    result = command_result([str(harness), f"avm1/{fixture['name']}", "--exact",
+                             "--test-threads=1"], cwd=scratch_root, env=env, timeout=180)
+    transcript = result.stdout + result.stderr
+    log_path.write_text(transcript)
+    status = "PASS" if result.returncode == 0 and "1 passed" in result.stdout else "RED"
+    return status, transcript
+
+
+def first_divergence_line(transcript: str) -> str:
+    after_diff = transcript.split("Diff < left / right > :", 1)
+    if len(after_diff) == 2:
+        shared_lines = 0
+        for line in after_diff[1].splitlines():
+            stripped = line.lstrip()
+            if stripped.startswith(("<", ">")):
+                return f"line {shared_lines + 1}: {stripped[0]}{stripped[1:]}"
+            if stripped:
+                shared_lines += 1
+    match = re.search(r"\((\d+):\d+\)", transcript)
+    if match:
+        return f"line {match.group(1)}"
+    match = re.search(r"line (\d+)", transcript, re.IGNORECASE)
+    return f"line {match.group(1)}" if match else "unknown (see per-fixture log)"
+
+
+def frame_rate(swf: pathlib.Path) -> float:
+    with swf.open("rb") as handle:
+        header = handle.read(32)
+    if header[:3] not in (b"FWS", b"CWS", b"ZWS"):
+        return 30.0
+    bits = "".join(f"{byte:08b}" for byte in header[8:])
+    nbits = int(bits[:5], 2)
+    rate_offset = 8 + (5 + 4 * nbits + 7) // 8
+    raw_rate = int.from_bytes(header[rate_offset:rate_offset + 2], "little")
+    return max(raw_rate / 256.0, 1.0)
+
+
+def iteration_seconds(fixture: dict) -> float:
+    if fixture["iteration_mode"] == "ticks" and "tick_rate" in fixture["options"]:
+        # Ruffle defines tick_rate in milliseconds per player tick.
+        return max(float(fixture["options"]["tick_rate"]) / 1000.0, 0.001)
+    return 1.0 / frame_rate(fixture["swf"])
+
+
+def read_worker_message(proc: subprocess.Popen[bytes]) -> dict | None:
+    while True:
+        line = proc.stdout.readline() if proc.stdout else b""
+        if not line:
+            return None
+        if line.lstrip().startswith(b"{"):
+            return json.loads(line)
+
+
+def consume_frame(proc: subprocess.Popen[bytes]) -> None:
+    marker = proc.stdout.readline().split() if proc.stdout else []
+    if len(marker) != 2 or not marker[0].startswith(b"@FRAME"):
+        raise RuntimeError("NSR worker did not send a frame payload marker")
+    remaining = int(marker[1])
+    while remaining:
+        chunk = proc.stdout.read(min(remaining, 1024 * 1024)) if proc.stdout else b""
+        if not chunk:
+            raise RuntimeError("NSR worker sent a short image frame")
+        remaining -= len(chunk)
+
+
+def run_nsr(fixture: dict, log_path: pathlib.Path) -> tuple[str, str]:
+    if not NSR.is_file():
+        return "UNAVAILABLE", f"NSR worker executable missing: {NSR}"
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen", NSR_LOG_LEVEL="info",
+               NSR_DISABLE_ANTIALIASING="1")
+    with log_path.open("w") as log:
+        proc = subprocess.Popen([str(NSR), "--worker", str(fixture["swf"])], cwd=ROOT,
+                                env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=log)
+        try:
+            assert proc.stdin is not None
+            proc.stdin.write(b'{"command":"negotiate","frames":"raw-rgba8888"}\n')
+            proc.stdin.flush()
+            if read_worker_message(proc) is None:
+                raise RuntimeError("NSR exited before worker negotiation")
+            while True:
+                message = read_worker_message(proc)
+                if message is None:
+                    raise RuntimeError("NSR exited before the initial frame")
+                if message.get("type") == "frame":
+                    consume_frame(proc)
+                    break
+            # --worker opens in Runner-paused mode. Ruffle's regression runner
+            # uses autoplay, so resume before advancing fixture iterations.
+            proc.stdin.write(b'{"command":"resume"}\n')
+            proc.stdin.flush()
+            if read_worker_message(proc) is None:
+                raise RuntimeError("NSR exited while resuming the movie")
+            for _ in range(fixture["iterations"]):
+                if fixture["iteration_mode"] == "frames":
+                    command = {"command": "frame"}
+                else:
+                    command = {"command": "tick", "seconds": iteration_seconds(fixture)}
+                proc.stdin.write((json.dumps(command) + "\n").encode())
+                proc.stdin.flush()
+                message = read_worker_message(proc)
+                if message is None or message.get("type") != "advanced":
+                    raise RuntimeError(f"unexpected NSR tick response: {message!r}")
+            proc.stdin.write(b'{"command":"quit"}\n')
+            proc.stdin.flush()
+            proc.wait(timeout=10)
+        except Exception:
+            proc.kill()
+            proc.wait()
+            raise
+    trace = []
+    for line in log_path.read_text(errors="replace").splitlines():
+        match = re.match(r"\[INFO\] \[avm1\.trace\] (.*)$", line)
+        if match:
+            trace.append(match.group(1))
+    return "OK", "\n".join(trace) + ("\n" if trace else "")
+
+
+def compare(expected: str, actual: str) -> tuple[str, str]:
+    left = expected.replace("\r\n", "\n").splitlines()
+    right = actual.replace("\r\n", "\n").splitlines()
+    for index, (want, got) in enumerate(zip(left, right), 1):
+        if want != got:
+            return "RED", f"line {index}: Adobe={want!r} actual={got!r}"
+    if len(left) != len(right):
+        index = min(len(left), len(right)) + 1
+        want = left[index - 1] if index <= len(left) else "<EOF>"
+        got = right[index - 1] if index <= len(right) else "<EOF>"
+        return "RED", f"line {index}: Adobe={want!r} actual={got!r}"
+    return "PASS", "trace output matches Adobe expected output"
+
+
+def main() -> int:
+    args = parse_args()
+    ready, deferred = discover(args.fixture)
+    if args.ruffle_red_only:
+        previous_reports = sorted(REPORT_ROOT.glob("*/report.json"), key=lambda path: path.stat().st_mtime,
+                                  reverse=True)
+        if not previous_reports:
+            print("No prior importer report is available for --ruffle-red-only", file=sys.stderr)
+            return 2
+        previous = json.loads(previous_reports[0].read_text())
+        red_names = {row["fixture"] for row in previous["results"] if row.get("ruffle_red_review")}
+        ready = [fixture for fixture in ready if fixture["name"] in red_names]
+    if args.limit is not None:
+        ready = ready[:max(0, args.limit)]
+    if args.list:
+        for fixture in ready:
+            mark = " RUFFLE_KNOWN_FAILURE" if fixture["known_failure"] else ""
+            unit = "frames" if fixture["iteration_mode"] == "frames" else "ticks"
+            print(f"avm1/{fixture['name']} {unit}={fixture['iterations']}{mark}")
+        for fixture in deferred:
+            print(f"SKIP avm1/{fixture['name']}: {fixture['reason']}")
+        print(f"{len(ready)} runnable; {len(deferred)} need adapter support")
+        return 0
+
+    run_id = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    run_dir = REPORT_ROOT / run_id
+    run_dir.mkdir(parents=True, exist_ok=True)
+    selected = {"nsr": {"nsr"}, "ruffle": {"ruffle"}, "adobe": {"adobe"},
+                "duel": {"nsr", "ruffle"}, "triple": {"adobe", "ruffle", "nsr"}}[args.runner]
+    try:
+        ruffle_harness = find_ruffle_harness() if "ruffle" in selected else None
+    except RuntimeError as error:
+        print(error, file=sys.stderr)
+        return 2
+
+    rows = []
+    for fixture in ready:
+        item_dir = run_dir / fixture["name"]
+        scratch_root = item_dir / "ruffle-root"
+        target = scratch_fixture(fixture, scratch_root)
+        checked_expected = fixture["expected"].read_text(errors="replace")
+        adobe_output = None
+        ruffle_status = "NOT_RUN"
+        nsr_status = "NOT_RUN"
+        adobe_status = "NOT_RUN"
+        details = {}
+
+        if "adobe" in selected:
+            adobe_capture_status, adobe_output = run_adobe(fixture, target, scratch_root)
+            if adobe_capture_status == "CAPTURED":
+                adobe_status, adobe_detail = compare(checked_expected, adobe_output)
+                details["adobe"] = adobe_detail
+                (item_dir / "adobe.trace.txt").write_text(adobe_output)
+            else:
+                adobe_status = adobe_capture_status
+                details["adobe"] = adobe_output
+        # Every engine sees identical baseline bytes. Prefer this run's isolated
+        # Adobe capture when available; preserve and separately compare the
+        # checked-in Flash trace so player-version or harness drift is explicit.
+        live_adobe_baseline = "adobe" in selected and adobe_output is not None and \
+            adobe_status not in {"UNAVAILABLE", "ERROR"}
+        expected = adobe_output if live_adobe_baseline else checked_expected
+        baseline_source = "live Adobe debugger" if live_adobe_baseline else "Ruffle output.txt"
+        if "ruffle" in selected:
+            # Make the exact same Adobe trace the independent runner's baseline.
+            output_path = target / str(fixture["options"].get("output_path", "output.txt")).lstrip("/")
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            output_path.write_text(expected)
+            ruffle_status, ruffle_detail = run_ruffle(
+                fixture, ruffle_harness, scratch_root, item_dir / "ruffle.log")
+            details["ruffle"] = ("pass" if ruffle_status == "PASS" else
+                                 f"first difference {first_divergence_line(ruffle_detail)}")
+        if "nsr" in selected:
+            nsr_status, nsr_output = run_nsr(fixture, item_dir / "nsr.log")
+            if nsr_status == "OK":
+                nsr_status, details["nsr"] = compare(expected, nsr_output)
+                (item_dir / "nsr.trace.txt").write_text(nsr_output)
+            else:
+                details["nsr"] = nsr_output
+
+        # The copied TOML clears Ruffle's known-failure override, so this status
+        # is an actual comparison to Adobe output rather than Ruffle's alternate
+        # output.ruffle.txt baseline.
+        ruffle_red = ruffle_status == "RED"
+        rows.append({"fixture": fixture["name"], "ruffle_known_failure": fixture["known_failure"],
+                     "player_version": int(fixture["options"].get("player_options", {}).get("version", 32)),
+                     "adobe": adobe_status, "ruffle": ruffle_status, "nsr": nsr_status,
+                     "baseline_source": baseline_source,
+                     "ruffle_red_review": ruffle_red,
+                     "first_divergence": {engine: detail for engine, detail in details.items()
+                                           if "line " in str(detail)},
+                     "details": details})
+    rows.sort(key=lambda row: (row["ruffle_red_review"], row["fixture"]))
+    for row in rows:
+        marker = " [RUFFLE-RED REVIEW]" if row["ruffle_red_review"] else ""
+        print(f"{row['fixture']}: Adobe={row['adobe']} Ruffle={row['ruffle']} NSR={row['nsr']}{marker}")
+    groups = {}
+    for row in rows:
+        for engine, location in row["first_divergence"].items():
+            groups.setdefault(f"{engine}: {location}", []).append(row["fixture"])
+    report = {"runner": args.runner, "run_dir": str(run_dir), "results": rows,
+              "first_divergence_groups": groups, "deferred": deferred}
+    (run_dir / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+    print(f"report: {run_dir / 'report.json'}")
+    print("Ruffle-red / known-failure fixtures are listed last in report.json and need Adobe review.")
+    return 1 if any(row["nsr"] == "RED" for row in rows) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

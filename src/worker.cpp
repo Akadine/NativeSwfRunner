@@ -232,6 +232,26 @@ int runWorker(int argc, char **argv, bool compileNative) {
                 reportTiming();
                 continue;
             }
+            if (name == "frame") {
+                const auto previousFrame = session.simulationFrameSequence;
+                QElapsedTimer operationTimer;
+                operationTimer.start();
+                session.advanceFrames(1);
+                const auto elapsedUs = operationTimer.nsecsElapsed() / 1000;
+                ++timingTicks;
+                timingFrames += session.simulationFrameSequence - previousFrame;
+                timingTickUs += elapsedUs;
+                timingMaxTickUs = std::max(timingMaxTickUs, elapsedUs);
+                reply(out, {{"type", "advanced"},
+                            {"tick", workerTick(session)},
+                            {"simulationFrameSequence",
+                             QString::number(session.simulationFrameSequence)},
+                            {"paused", session.paused &&
+                                       session.pauseReason != PauseReason::Game}});
+                sendSoundEvents(out, session);
+                reportTiming();
+                continue;
+            }
             if (name == "render") {
                 QElapsedTimer operationTimer;
                 operationTimer.start();
