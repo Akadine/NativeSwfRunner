@@ -133,6 +133,13 @@ void Session::advance(double seconds) {
     const auto timelineRefreshCallsStart = metrics.timelineRefreshCalls;
     const auto fullTimelineRefreshNanosecondsStart = metrics.fullTimelineRefreshNanoseconds;
     const auto subtreeTimelineRefreshNanosecondsStart = metrics.subtreeTimelineRefreshNanoseconds;
+    const auto timelineSequenceAssignmentNanosecondsStart =
+        metrics.timelineSequenceAssignmentNanoseconds;
+    const auto timelineSequenceAssignmentCallsStart = metrics.timelineSequenceAssignmentCalls;
+    const auto timelineNamingTraversalNanosecondsStart = metrics.timelineNamingTraversalNanoseconds;
+    const auto timelineNamingTraversalCallsStart = metrics.timelineNamingTraversalCalls;
+    const auto timelineRefreshWalkNanosecondsStart = metrics.timelineRefreshWalkNanoseconds;
+    const auto timelineRefreshWalkCallsStart = metrics.timelineRefreshWalkCalls;
     const auto rootNavigationRefreshNanosecondsStart = metrics.rootNavigationRefreshNanoseconds;
     const auto rootNavigationRefreshCallsStart = metrics.rootNavigationRefreshCalls;
     const auto profileOpcodeCosts = NSR_TIMING_ENABLED("NSR_PROFILE_AVM1_OPCODE_COSTS");
@@ -901,7 +908,21 @@ void Session::advance(double seconds) {
             std::to_string((metrics.rootNavigationRefreshNanoseconds -
                             rootNavigationRefreshNanosecondsStart) / 1000) + "us/" +
             std::to_string(metrics.rootNavigationRefreshCalls -
-                           rootNavigationRefreshCallsStart));
+                           rootNavigationRefreshCallsStart) +
+            " sequence=" +
+            std::to_string((metrics.timelineSequenceAssignmentNanoseconds -
+                            timelineSequenceAssignmentNanosecondsStart) / 1000) + "us/" +
+            std::to_string(metrics.timelineSequenceAssignmentCalls -
+                           timelineSequenceAssignmentCallsStart) +
+            " naming=" +
+            std::to_string((metrics.timelineNamingTraversalNanoseconds -
+                            timelineNamingTraversalNanosecondsStart) / 1000) + "us/" +
+            std::to_string(metrics.timelineNamingTraversalCalls -
+                           timelineNamingTraversalCallsStart) +
+            " walk=" +
+            std::to_string((metrics.timelineRefreshWalkNanoseconds -
+                            timelineRefreshWalkNanosecondsStart) / 1000) + "us/" +
+            std::to_string(metrics.timelineRefreshWalkCalls - timelineRefreshWalkCallsStart));
         if (profileOpcodeCosts) {
             std::vector<uint8_t> opcodes;
             for (unsigned opcode = 0; opcode < metrics.avm1OpcodeSamples.size(); ++opcode)

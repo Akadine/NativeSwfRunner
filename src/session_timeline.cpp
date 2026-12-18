@@ -288,6 +288,18 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
     } refreshProfile{metrics.enabled ? &metrics : nullptr, bool(onlySubtree),
                      metrics.enabled ? std::chrono::steady_clock::now()
                                      : std::chrono::steady_clock::time_point{}};
+    const auto profileTimelineTask = [this](uint64_t &nanoseconds, uint64_t &calls,
+                                             const auto &task) {
+        if (!metrics.enabled) {
+            task();
+            return;
+        }
+        const auto start = std::chrono::steady_clock::now();
+        task();
+        nanoseconds += uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                    std::chrono::steady_clock::now() - start).count());
+        ++calls;
+    };
     auto rootObject = avm1Root;
     if (!avm2Runtimes.empty()) {
         const auto rootValue = avm2Runtimes.front()->globalProperty("root");
@@ -539,7 +551,9 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     timelineInstanceKey(parentPath, it.key(), it.value()), it.key());
         }
         if (!onlySubtree)
-            assignInstantiationSequences(parent, localTick, depth);
+            profileTimelineTask(metrics.timelineSequenceAssignmentNanoseconds,
+                                metrics.timelineSequenceAssignmentCalls,
+                                [&] { assignInstantiationSequences(parent, localTick, depth); });
         bool cachedChildren = false;
         uint64_t cachedChildRevision = 0;
         std::shared_ptr<TimelineParentCache> parentCache;
@@ -790,7 +804,9 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             const auto namingChildTick = avmTruthy(child->get("__timelinePlayheadStarted"))
                         ? localTick
                         : uint64_t(std::max(0., avmNumber(child->get("currentFrame")) - 1.));
-            numberPlacedSubtree(child, namingChildTick, 0);
+            profileTimelineTask(metrics.timelineNamingTraversalNanoseconds,
+                                metrics.timelineNamingTraversalCalls,
+                                [&] { numberPlacedSubtree(child, namingChildTick, 0); });
         }
         // Restore all active instance names before running any child frame
         // scripts. A child script can target a sibling through its parent;
@@ -1280,7 +1296,9 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         // Depth-first add order: the reference instantiated this instance's own
                         // frame children during its instantiation, so they take their numbers
                         // before the sibling sweep continues (`instance5` then `instance6`).
-                        numberPlacedSubtree(child, childTick, 0);
+                        profileTimelineTask(metrics.timelineNamingTraversalNanoseconds,
+                                            metrics.timelineNamingTraversalCalls,
+                                            [&] { numberPlacedSubtree(child, childTick, 0); });
                         // The target path rebuilds on every placement because a parent's own
                         // path may only exist once the parent is placed: parents place before
                         // their children in this top-down walk.
@@ -2040,7 +2058,9 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             std::to_string(movie->timeline.frames.size()) + " headerTotal=" +
             std::to_string(movie->swf.frames) + " rootTick=" + std::to_string(rootTick) +
             " playing=" + (avmTruthy(rootObject->get("playing")) ? "1" : "0"));
-    refresh(rootObject, QTransform(), rootTick, frame, 0, false, true, true);
+    profileTimelineTask(metrics.timelineRefreshWalkNanoseconds,
+                        metrics.timelineRefreshWalkCalls,
+                        [&] { refresh(rootObject, QTransform(), rootTick, frame, 0, false, true, true); });
     const auto rootFrameIndex = frame % std::max<size_t>(1, movie->timeline.frames.size());
     const auto rootScriptOrders = movie->timeline.frameScriptTagOrders.value(rootFrameIndex);
     if (collectRegularFrameEntries) {

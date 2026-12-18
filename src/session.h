@@ -54,6 +54,12 @@ struct SessionExecutionMetrics {
     uint64_t timelineRefreshCalls = 0;
     uint64_t fullTimelineRefreshNanoseconds = 0;
     uint64_t subtreeTimelineRefreshNanoseconds = 0;
+    uint64_t timelineSequenceAssignmentNanoseconds = 0;
+    uint64_t timelineSequenceAssignmentCalls = 0;
+    uint64_t timelineNamingTraversalNanoseconds = 0;
+    uint64_t timelineNamingTraversalCalls = 0;
+    uint64_t timelineRefreshWalkNanoseconds = 0;
+    uint64_t timelineRefreshWalkCalls = 0;
     uint64_t rootNavigationRefreshNanoseconds = 0;
     uint64_t rootNavigationRefreshCalls = 0;
     /** Count gotos whose equivalent authored frames skipped display-list rebinding. */
