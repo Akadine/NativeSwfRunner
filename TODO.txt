@@ -4,7 +4,7 @@
 
 - Resolve Tetris' title-boundary display state (`framesLoaded` 55 vs 2) despite matching click and later opcode windows.
 - Audit Bin Laden Liquors' `frameEntries` credit. Its first-click trace differs only by generated target paths: NSR `_root.instance5` and Ruffle `_root.instance7` both identify character 62 at depth 20, while NSR `_root.instance7` and Ruffle `_root.instance9` both identify character 74 at depth 38. The second-click and frame-20 opcode windows match. The root entry count is already +6 after the first click and both sides add one per subsequent frame.
-- Resolve Connect434er's remaining ~1-second drop delay versus immediate Ruffle. Earlier profiling found timeline refresh dominates; the GUI timer already follows the SWF's declared FPS after load, so investigate simulation/render throughput rather than the startup 16 ms timer value.
+- Resolve Connect434er's drop delay: direct worker probes place the piece immediately, but GUI captures lag; a 1-second NSR catch-up batch blocks queued input for about 1.5 seconds. Measure actual GUI tick debt and compare Adobe scheduling before changing catch-up behavior.
 - Review four Ruffle-only mismatches in `avm1-stopped-destination-child-entry-demo.swf`; the readiness change introduces no NSR failures.
 - Validate the 800-root-tag-per-frame `WaitForFrame` readiness approximation against more Adobe cases; keep the progressive many-shape fixture green as readiness behavior is refined.
 - Evaluate the retained renderer proposal: advance AVM/timeline state each tick, cache display parts, and redraw invalidated parts; measure transform, mask, blend, filter, and ancestor invalidation.
