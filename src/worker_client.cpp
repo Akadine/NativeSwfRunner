@@ -273,10 +273,12 @@ bool WorkerClient::dispatchIfIdle() {
         workerNextDispatch(renderAfterSimulationStep, renderRequested, pendingTickSeconds,
                            pendingTickFrameRate, pendingTickSpeed, tickInFlight, renderInFlight);
     if (decision == WorkerDispatch::Tick) {
-        // Session::advance iterates every elapsed movie frame in the batch, so
-        // scripts and collision checks still run for intermediate frames even
-        // when they are not individually rendered.
-        const auto step = workerCatchUpStepSeconds(pendingTickSeconds);
+        // Keep each worker command to at most one movie frame. A slow game can
+        // otherwise accumulate seconds of debt, then monopolize the worker
+        // while Session::advance catches up every elapsed frame before input
+        // and rendering get another turn.
+        const auto step = workerCatchUpFrameStepSeconds(
+            pendingTickSeconds, pendingTickFrameRate, pendingTickSpeed);
         pendingTickSeconds -= step;
         renderAfterSimulationStep = false;
         renderRequested = false;

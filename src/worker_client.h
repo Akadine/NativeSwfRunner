@@ -92,13 +92,6 @@ inline constexpr WorkerDispatch workerNextDispatch(bool renderAfterSimulationSte
     return WorkerDispatch::None;
 }
 
-/** Consume accumulated wall time; Session advances each elapsed movie frame. */
-inline constexpr double workerCatchUpStepSeconds(double pendingTickSeconds) {
-    if (pendingTickSeconds <= 0.)
-        return 0.;
-    return pendingTickSeconds;
-}
-
 class WorkerClient {
   public:
     using FrameHandler = std::function<void(const QImage &, uint64_t)>;
