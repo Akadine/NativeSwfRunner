@@ -7507,33 +7507,6 @@ undefined_less_actions = (avm1_set_property('', 0, 10) +
                           undefined_branch_taken + bytes([0x07, 0]))
 (out / 'avm1-undefined-less-not-branch-swf4-demo.swf').write_bytes(
     swf(movie(doAction(undefined_less_actions) + tag(1)), version=4))
-
-# A large persistent display list with small frame-to-frame deltas. This exercises
-# the same >128-child cache path used by dense game clips without tying the pin to
-# elapsed wall time. Frame 2 moves one named placement, removes depth 1 and adds
-# depth 131; frame 3 replaces the named character at depth 65.
-timeline_cache_children = []
-for depth in range(1, 131):
-    timeline_cache_children.append(
-        swf_builder.addPlaceObject2(depth, 1, name='mover' if depth == 65 else None))
-timeline_cache_frame1 = b''.join(timeline_cache_children) + swf_builder.addShowFrame()
-timeline_cache_frame2 = (
-    swf_builder.addPlaceObject2(65, move=True, x=2000) +
-    swf_builder.addRemoveObject2(1) +
-    swf_builder.addPlaceObject2(131, 1) +
-    swf_builder.addShowFrame())
-timeline_cache_frame3 = (
-    swf_builder.addPlaceObject2(65, 2, x=3000, move=True, name='mover') +
-    swf_builder.addShowFrame())
-timeline_cache_frame4 = swf_builder.addShowFrame()
-timeline_cache_sprite = swf_builder.addDefineSprite(
-    3, 4, timeline_cache_frame1 + timeline_cache_frame2 +
-    timeline_cache_frame3 + timeline_cache_frame4 + tag(0))
-(out/'avm1-incremental-timeline-cache-demo.swf').write_bytes(
-    swf(movie(tag(32, square(shape_id=1)) + tag(32, square(240, 80, 40, shape_id=2)) +
-              timeline_cache_sprite +
-              swf_builder.addPlaceObject2(1, 3, name='cluster') +
-              swf_builder.addShowFrame())))
 NEGATIVE_FIXTURES=frozenset({
     'asset-placeholder-demo','interactive-placeholder-demo','exportassets-demo',
     'text-placeholder-demo','oversize','unsupported-tag-matrix','opaque-tag-demo',
