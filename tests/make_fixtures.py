@@ -7361,6 +7361,22 @@ set_property_tags = (tag(32, square(shape_id=1)) + body_clip + marker_clip + sna
 (out / 'avm1-set-property-named-instance-swf4-demo.swf').write_bytes(
     swf(movie(set_property_tags, frames=3), version=4))
 
+# A child timeline writes `_visible` on a named sibling through a parent-relative
+# target path. The string "1" must be numerically coerced and restore visibility.
+parent_visible_write = (avm1_push_string('../no_click') +
+                        avm1_push_s32(7) + avm1_push_string('1') + bytes([0x23, 0]))
+parent_visible_hide = avm1_set_property('', 7, 0) + bytes([0])
+parent_visible_tags = (
+    tag(32, square(shape_id=1)) +
+    tag(39, u16(200) + u16(1) + doAction(parent_visible_hide) +
+        tag(26, bytes([0x06]) + u16(1) + u16(1) + matrix(0, 0)) + tag(1) + tag(0)) +
+    tag(39, u16(201) + u16(1) + doAction(parent_visible_write) + tag(1) + tag(0)) +
+    tag(26, bytes([0x26]) + u16(1) + u16(200) + matrix(0, 0) + b'no_click\0') +
+    tag(26, bytes([0x26]) + u16(2) + u16(201) + matrix(0, 0) + b'brain\0') +
+    tag(1) * 2)
+(out / 'avm1-setproperty-parent-visible-string-swf4-demo.swf').write_bytes(
+    swf(movie(parent_visible_tags, frames=2), version=4))
+
 # -----------------------------------------------------------------------------
 # 456. DefineMorphShape self-bounds. The reference's `self_bounds` for a
 # MorphShape (core/src/display_object/morph_shape.rs:122) answers

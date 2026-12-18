@@ -182,6 +182,10 @@ EXPECT = {
              ('bool', 'avm1.clip._root.renamed.playing', False),
              ('no', 'avm1.clip._root.oldName.currentFrame', None)]),
     ],
+    'avm1-setproperty-parent-visible-string-swf4-demo.swf': [
+        (1, [('bool', 'avm1.clip._root.no_click.visible', True),
+             ('=', 'avm1.clip._root.no_click.x', 0)]),
+    ],
     'avm1-ancestor-seek-stop-reentry-demo.swf': [
         (3, [('=', 'avm1.clip._root.seek.currentFrame', 5),
              ('bool', 'avm1.clip._root.seek.playing', True)]),
