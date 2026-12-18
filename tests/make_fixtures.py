@@ -3428,6 +3428,20 @@ button2_state_demo = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
                       tag(26, bytes([6]) + u16(1) + u16(99) + matrix(2000, 2000)) +
                       tag(1) + tag(1))
 (out/'button2-state-actions-demo.swf').write_bytes(swf(movie(button2_state_demo, 2)))
+# A stopped root resumes from its parked frame after the player clock has advanced.
+# Frame 1 leaves a Play button on stage and stops; frame 2 first places `late`, whose
+# frame-1 Stop must run on its own first frame when the button resumes the root.
+resume_child = tag(39, u16(93) + u16(2) + doAction(bytes([0x07])) +
+                   tag(1) + tag(1) + tag(0))
+resume_button = button2_tag(94, button2_state_record[:-1],
+                            [(0x0004, bytes([0x06, 0])), (0x0040, bytes([0]))])
+resume_tags = (tag(32, square()) + resume_child + resume_button +
+               tag(26, bytes([0x26]) + u16(1) + u16(94) + matrix(0, 0) + b'go\0') +
+               doAction(bytes([0x07])) + tag(1) +
+               tag(26, bytes([0x26]) + u16(2) + u16(93) + matrix(0, 0) + b'late\0') +
+               tag(1) + tag(1))
+(out/'avm1-stopped-root-resume-child-entry-demo.swf').write_bytes(
+    swf(movie(resume_tags, 3)))
 # A button action that navigates a placed MovieClip applies the destination
 # frame's placement lifetime to the display pass that is still current: a render
 # requested before the next simulation tick must already show the destination's

@@ -1086,6 +1086,20 @@ EXPECT = {
             ('=', 'avm1.clip._level3.siblingB.frameEntries', 2),
         ]),
     ],
+    # A stopped root's elapsed player clock must not make a child placed when
+    # Play resumes appear older than its first frame. The first-frame Stop is
+    # checked immediately after the press's enter-frame.
+    'avm1-stopped-root-resume-child-entry-demo.swf': [
+        (10, [
+            ('=', 'avm1.clip._root.currentFrame', 1),
+            ('bool', 'avm1.clip._root.playing', False),
+        ]),
+        ([['mousemove', 10, 10, False], ['mouse', 10, 10, True]], 1, [
+            ('=', 'avm1.clip._root.currentFrame', 2),
+            ('=', 'avm1.clip._root.late.currentFrame', 1),
+            ('bool', 'avm1.clip._root.late.playing', False),
+        ]),
+    ],
     'stop-parks-placed-clip-demo.swf': [
         (4, [
             ('=', 'avm1.clip._root.currentFrame', 3),
