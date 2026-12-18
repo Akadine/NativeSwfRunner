@@ -26,22 +26,6 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "ruffletrac
 from bmp2png import read_bmp, write_png
 
 
-def worker_frame_seconds(worker) -> float:
-    """One enter-frame of the movie in seconds, from the worker itself.
-
-    Both workers publish avm1.player.frame_rate in debug-state (NSR: integer fps,
-    reference: float), so the click step asks the worker once and caches the answer.
-    Parsing the SWF header here would duplicate the bit-unpacking of the frame rect
-    and is fragile for compressed movies.
-    """
-    cached = getattr(worker, "frame_seconds", None)
-    if cached is None:
-        fps = float(worker.state().get("avm1.player.frame_rate", 0) or 0)
-        cached = 1.0 / fps if fps > 0 else 0.04
-        worker.frame_seconds = cached
-    return cached
-
-
 _TRACE_FIELDS = re.compile(
     r"offset=(\d+) opcode=0x([0-9a-fA-F]+) stack=(\d+)"
     r"(?: functionDepth=(\d+))? target=(\S+)"
@@ -243,6 +227,15 @@ class ProbeWorker:
     def tick(self, seconds: float) -> dict[str, Any]:
         self.send({"command": "tick", "seconds": seconds})
         return self.read_json({"advanced"})
+
+    def frame(self) -> dict[str, Any]:
+        """Advance one deterministic player frame, independent of host speed."""
+        self.send({"command": "frame"})
+        reply = self.read_json({"advanced"})
+        sequence = reply.get("simulationFrameSequence")
+        if sequence is not None:
+            self.simulation_frame_sequence = int(float(sequence or 0))
+        return reply
 
     def goto(self, label: str, play: bool) -> dict[str, Any]:
         """Jump the root timeline to a label through the shared worker command."""
@@ -451,7 +444,32 @@ def main() -> int:
                 break
             report.append(f"[step {index:03d}] {verb} {rest}".rstrip())
             print(f"step {index:03d} {verb} {rest}", flush=True)
-            if verb == "tick":
+            if verb == "frame":
+                tokens = rest.split()
+                count = int(tokens[0]) if tokens else 1
+                previous_sequences = {
+                    worker.name: int(getattr(worker, "simulation_frame_sequence", 0))
+                    for worker in workers.values()
+                }
+                replies: dict[str, dict[str, Any]] = {}
+                for _ in range(count):
+                    for worker in workers.values():
+                        replies[worker.name] = worker.frame()
+                for worker in workers.values():
+                    reply = replies.get(worker.name, {})
+                    sequence_value = reply.get("simulationFrameSequence")
+                    if sequence_value is None:
+                        sequence_value = worker.state().get(
+                            "avm1.player.frames_advanced_total", previous_sequences[worker.name]
+                        )
+                    sequence = int(float(sequence_value or 0))
+                    elapsed_frames = sequence - previous_sequences[worker.name]
+                    worker.simulation_frame_sequence = sequence
+                    report.append(
+                        f"  {worker.name}.advanced frames={elapsed_frames} requested={count} "
+                        f"sequence={sequence} tick={reply.get('tick')} paused={reply.get('paused')}"
+                    )
+            elif verb == "tick":
                 tokens = rest.split()
                 fields = dict(token.split("=", 1) for token in tokens if "=" in token)
                 seconds = float(fields.get("dt", "0.04167"))
@@ -494,16 +512,25 @@ def main() -> int:
                 for worker in workers.values():
                     worker.input("mousemove", x, y)
                     worker.input("mouse", x, y, True)
-                    # Desktop delivery: the press must be seen by an enter-frame BEFORE
-                    # the release arrives, or an on(press) button handler never fires
-                    # (Ruffle dispatches Press on the down transition at the next
-                    # enter-frame, core/src/player.rs:1733-1755). Exactly one enter-frame
-                    # between down and up on BOTH workers: holding the press for whole
-                    # seconds lets the button's held state re-trigger the menu loop, and
-                    # releasing inside the same frame skips the press dispatch entirely.
-                    worker.tick(worker_frame_seconds(worker))
+                    # Desktop delivery: the press must be seen by one enter-frame before
+                    # release, or an on(press) handler can be skipped. Deterministic frame
+                    # stepping keeps slow hosts from giving one engine fewer frames.
+                    worker.frame()
                     worker.input("mouse", x, y, False)
                     report.append(f"  {worker.name}.click x={x} y={y}")
+            elif verb == "mouse":
+                tokens = rest.split()
+                if len(tokens) != 3 or tokens[2].lower() not in {
+                    "down", "up", "1", "0", "true", "false"
+                }:
+                    raise ValueError("mouse expects x y down|up")
+                x, y = float(tokens[0]), float(tokens[1])
+                pressed = tokens[2].lower() in {"down", "1", "true"}
+                for worker in workers.values():
+                    worker.input("mouse", x, y, pressed)
+                    report.append(
+                        f"  {worker.name}.mouse x={x} y={y} state={'down' if pressed else 'up'}"
+                    )
             elif verb == "drag":
                 tokens = rest.split()
                 if len(tokens) == 2 and tokens[0] in route["points"] and tokens[1] in route["points"]:
@@ -516,7 +543,7 @@ def main() -> int:
                 for worker in workers.values():
                     worker.input("mousemove", x1, y1)
                     worker.input("mouse", x1, y1, True)
-                    worker.tick(worker_frame_seconds(worker))
+                    worker.frame()
                     worker.input("mousemove", x2, y2)
                     worker.input("mouse", x2, y2, False)
                     report.append(
