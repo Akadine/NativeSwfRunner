@@ -1969,10 +1969,19 @@ avm1_child_navigation_play = avm1_child_navigation_movie(
 # a numeric string as a frame number. Connect434er relies on this distinction for
 # its `brain:col` value when it navigates `active`. Keep a true number, numeric
 # string, and named label side by side so the engines' behavior is visible without
-# relying on the game asset.
+# relying on the game asset. A second clip starts at frame 2 and has a real "3"
+# label on frame 1; it exposes the numeric-label collision to dual probes, where
+# Adobe's text and Ruffle's current numeric-first implementation disagree.
 numeric_string_frame_sprite = (
     u16(150) + u16(3) +
     tag(43, b'red\0') + swf_builder.addPlaceObject2(1, 151) + tag(1) +
+    tag(43, b'green\0') + tag(28, u16(1)) +
+    swf_builder.addPlaceObject2(1, 152) + tag(1) +
+    tag(43, b'blue\0') + tag(28, u16(1)) +
+    swf_builder.addPlaceObject2(1, 153) + tag(1) + tag(0))
+numeric_label_frame_sprite = (
+    u16(154) + u16(3) +
+    tag(43, b'3\0') + swf_builder.addPlaceObject2(1, 151) + tag(1) +
     tag(43, b'green\0') + tag(28, u16(1)) +
     swf_builder.addPlaceObject2(1, 152) + tag(1) +
     tag(43, b'blue\0') + tag(28, u16(1)) +
@@ -1984,15 +1993,20 @@ numeric_string_frame_actions = (
     avm1_push_s32(3) + avm1_long_action(0x9f, bytes([0])) +
     avm1_long_action(0x8b, b'frameLabel\0') +
     avm1_push_string('green') + avm1_long_action(0x9f, bytes([0])) +
+    avm1_long_action(0x8b, b'numericLabel\0') +
+    avm1_push_s32(2) + avm1_long_action(0x9f, bytes([0])) +
+    avm1_push_string('3') + avm1_long_action(0x9f, bytes([0])) +
     avm1_long_action(0x8b, b'\0'))
 numeric_string_frame_movie = (
     tag(32, square(210, 50, 50, 151)) +
     tag(32, square(50, 210, 50, 152)) +
     tag(32, square(50, 50, 210, 153)) +
     tag(39, numeric_string_frame_sprite) +
+    tag(39, numeric_label_frame_sprite) +
     swf_builder.addPlaceObject2(1, 150, x=1500, y=1500, name='numericString') +
     swf_builder.addPlaceObject2(2, 150, x=4500, y=1500, name='numericNumber') +
     swf_builder.addPlaceObject2(3, 150, x=7500, y=1500, name='frameLabel') +
+    swf_builder.addPlaceObject2(4, 154, x=10500, y=1500, name='numericLabel') +
     doAction(numeric_string_frame_actions) + tag(1))
 (out/'goto-frame2-numeric-string-demo.swf').write_bytes(
     swf(movie(numeric_string_frame_movie), version=4))
