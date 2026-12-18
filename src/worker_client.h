@@ -13,6 +13,13 @@ namespace nsr {
 
 inline constexpr double workerRenderTickLagTolerance = 1. / 60.;
 
+/** Current GUI timer interval, kept here so the SWF-rate cadence can be pinned. */
+inline constexpr int playbackTimerIntervalMs(double frameRate, double speed) {
+    (void)frameRate;
+    (void)speed;
+    return 16;
+}
+
 // Retained for diagnostic callers; playback no longer drops renders when late.
 inline constexpr bool workerSimulationIsBehind(double pendingTickSeconds) {
     return pendingTickSeconds > workerRenderTickLagTolerance;

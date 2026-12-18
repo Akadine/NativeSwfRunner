@@ -1282,7 +1282,8 @@ class Window : public QMainWindow {
         // This is only the wall-clock sampling cadence. Session::advance scales
         // elapsed simulation time by the selected speed and catches up every
         // due movie frame before the worker renders.
-        timer.setInterval(16);
+        const auto frameRate = session.movie ? session.movie->swf.fps : 0.;
+        timer.setInterval(playbackTimerIntervalMs(frameRate, session.speed));
     }
     void dragEnterEvent(QDragEnterEvent *e) override {
         if (e->mimeData()->hasUrls() && e->mimeData()->urls().size() == 1 &&

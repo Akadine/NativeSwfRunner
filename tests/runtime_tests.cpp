@@ -108,6 +108,11 @@ int main(int argc, char **argv) {
                       1e-12 &&
                   nsr::workerSimulationStepSeconds(2., 1., .5) == 2.,
               "Worker frame-sized simulation pacing is invalid");
+        check(nsr::playbackTimerIntervalMs(120., 1.) == 8 &&
+                  nsr::playbackTimerIntervalMs(30., 1.) == 33 &&
+                  nsr::playbackTimerIntervalMs(30., 2.) == 16 &&
+                  nsr::playbackTimerIntervalMs(0., 1.) == 16,
+              "GUI timer interval must follow the SWF frame rate and speed");
         check(nsr::workerNextDispatch(false, false, 0., 26., 1., false, false) ==
                   nsr::WorkerDispatch::None &&
                   nsr::workerNextDispatch(false, false, .25, 26., 1., false, false) ==
