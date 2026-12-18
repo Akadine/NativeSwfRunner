@@ -682,6 +682,8 @@ class Session {
         QVector<std::weak_ptr<AvmObject>> dynamicClones;
         QVector<std::weak_ptr<AvmObject>> fallbackChildren;
         QVector<std::weak_ptr<AvmObject>> activeChildren;
+        QVector<std::weak_ptr<AvmObject>> namedAliasChildren;
+        QVector<std::weak_ptr<AvmObject>> timelineNamingCandidates;
     };
     bool loadAvm1Level(int level, const QString &url);
     void pollAvm1LevelLoads();

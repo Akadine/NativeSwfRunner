@@ -562,7 +562,9 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         std::shared_ptr<TimelineParentCache> parentCache;
         QVector<AvmObjectPtr> refreshChildren;
         QVector<AvmObjectPtr> aliasChildren;
-        if (allowCachedChildren && !onlySubtree && parent->childCount() > 128 &&
+        QVector<AvmObjectPtr> aliasBindingChildren;
+        QVector<AvmObjectPtr> timelineNamingCandidates;
+        if (allowCachedChildren && !onlySubtree && parent->childCount() > 32 &&
             parentTimeline) {
             parentCache = timelineParentCaches.value(parent.get());
             if (!parentCache || parentCache->parent.lock() != parent ||
@@ -583,6 +585,14 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                             avmString(child->get("__timelineInstanceKey")), child);
                     else
                         parentCache->fallbackChildren.push_back(child);
+                    if (!avmString(child->get("__timelineInstanceName")).isEmpty())
+                        parentCache->namedAliasChildren.push_back(child);
+                    const auto childId = uint16_t(std::clamp(
+                        avmNumber(child->get("characterId")), 0., 65535.));
+                    if (!avmTruthy(child->get("__timelineDynamicClone")) &&
+                        (movie->sprites.contains(childId) ||
+                         movie->buttonRecords.contains(childId)))
+                        parentCache->timelineNamingCandidates.push_back(child);
                     if (avmTruthy(child->get("__timelinePlaced")) &&
                         !avmTruthy(child->get("__timelineDynamicClone")))
                         parentCache->activeChildren.push_back(child);
@@ -591,6 +601,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             }
             cachedChildRevision = parentCache->childRevision;
             QSet<const AvmObject *> seenChildren;
+            QSet<const AvmObject *> seenAliasBindingChildren;
             QVector<QPair<size_t, AvmObjectPtr>> orderedCandidates;
             const auto addCandidate = [&](const AvmObjectPtr &child) {
                 if (!child || seenChildren.contains(child.get()))
@@ -598,6 +609,12 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 seenChildren.insert(child.get());
                 orderedCandidates.push_back(
                     {parentCache->childOrder.value(child.get(), parent->childCount()), child});
+            };
+            const auto addAliasBindingCandidate = [&](const AvmObjectPtr &child) {
+                if (child && !seenAliasBindingChildren.contains(child.get())) {
+                    seenAliasBindingChildren.insert(child.get());
+                    aliasBindingChildren.push_back(child);
+                }
             };
             bool cacheComplete = true;
             for (auto placement = activePlacementDepths.cbegin();
@@ -620,12 +637,24 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     break;
                 }
                 addCandidate(child);
+                if (!activePlacement->instanceName.isEmpty() ||
+                    !avmString(child->get("__timelineInstanceName")).isEmpty())
+                    addAliasBindingCandidate(child);
             }
             if (cacheComplete) {
-                for (const auto &weakChild : parentCache->dynamicClones)
-                    addCandidate(weakChild.lock());
-                for (const auto &weakChild : parentCache->fallbackChildren)
-                    addCandidate(weakChild.lock());
+                for (const auto &weakChild : parentCache->dynamicClones) {
+                    const auto child = weakChild.lock();
+                    addCandidate(child);
+                    if (!avmString(child ? child->get("__timelineInstanceName")
+                                         : AvmValue{})
+                             .isEmpty())
+                        addAliasBindingCandidate(child);
+                }
+                for (const auto &weakChild : parentCache->fallbackChildren) {
+                    const auto child = weakChild.lock();
+                    addCandidate(child);
+                    addAliasBindingCandidate(child);
+                }
                 std::sort(orderedCandidates.begin(), orderedCandidates.end(),
                           [](const auto &first, const auto &second) {
                               return first.first < second.first;
@@ -635,20 +664,25 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     refreshChildren.push_back(candidate.second);
                 QSet<const AvmObject *> aliasesSeen;
                 const auto addAliasCandidate = [&](const AvmObjectPtr &child) {
-                    if (child && !aliasesSeen.contains(child.get())) {
+                    if (child &&
+                        !avmString(child->get("__timelineInstanceName")).isEmpty() &&
+                        !aliasesSeen.contains(child.get())) {
                         aliasesSeen.insert(child.get());
                         aliasChildren.push_back(child);
                     }
                 };
-                for (const auto &weakChild : parentCache->activeChildren)
-                    addAliasCandidate(weakChild.lock());
-                for (const auto &weakChild : parentCache->dynamicClones)
-                    addAliasCandidate(weakChild.lock());
-                for (const auto &weakChild : parentCache->fallbackChildren)
+                for (const auto &weakChild : parentCache->namedAliasChildren)
                     addAliasCandidate(weakChild.lock());
                 for (const auto &child : refreshChildren)
                     addAliasCandidate(child);
                 const auto currentSet = seenChildren;
+                timelineNamingCandidates.reserve(
+                    parentCache->timelineNamingCandidates.size());
+                for (const auto &weakChild : parentCache->timelineNamingCandidates) {
+                    const auto child = weakChild.lock();
+                    if (child && currentSet.contains(child.get()))
+                        timelineNamingCandidates.push_back(child);
+                }
                 for (const auto &weakChild : parentCache->activeChildren) {
                     const auto child = weakChild.lock();
                     if (!child || currentSet.contains(child.get()) ||
@@ -742,10 +776,15 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         };
         QVector<AuthoredNaming> authoredNaming;
         QSet<const AvmObject *> authoredNamingSeen;
-        for (size_t i = 0; i < refreshChildCount; ++i) {
+        const auto namingCandidateCount = cachedChildren
+                                              ? timelineNamingCandidates.size()
+                                              : refreshChildCount;
+        for (size_t i = 0; i < namingCandidateCount; ++i) {
             if (metrics.enabled)
                 ++metrics.timelineChildEntriesVisited;
-            const auto child = refreshChildAt(i);
+            const auto child = cachedChildren
+                                   ? timelineNamingCandidates[int(i)]
+                                   : refreshChildAt(i);
             if (!child || authoredNamingSeen.contains(child.get()))
                 continue;
             if (avmTruthy(child->get("__timelineDynamicClone")) ||
@@ -819,10 +858,15 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         // scripts. A child script can target a sibling through its parent;
         // binding aliases only as each sibling is recursively refreshed
         // makes later siblings temporarily invisible to that script.
-        for (size_t i = 0; i < refreshChildCount; ++i) {
+        const auto aliasBindingCandidateCount = cachedChildren
+                                                    ? aliasBindingChildren.size()
+                                                    : refreshChildCount;
+        for (size_t i = 0; i < aliasBindingCandidateCount; ++i) {
             if (metrics.enabled)
                 ++metrics.timelineChildEntriesVisited;
-            const auto child = refreshChildAt(i);
+            const auto child = cachedChildren
+                                   ? aliasBindingChildren[int(i)]
+                                   : refreshChildAt(i);
             if (!child)
                 continue;
             if (onlySubtree && !withinSubtree && child != onlySubtree &&
