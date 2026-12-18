@@ -8,16 +8,22 @@
 #include <QProcess>
 #include <algorithm>
 #include <functional>
+#include <limits>
 
 namespace nsr {
 
 inline constexpr double workerRenderTickLagTolerance = 1. / 60.;
 
-/** Current GUI timer interval, kept here so the SWF-rate cadence can be pinned. */
+/** Return the GUI sampling interval for the SWF's requested playback rate. */
 inline constexpr int playbackTimerIntervalMs(double frameRate, double speed) {
-    (void)frameRate;
-    (void)speed;
-    return 16;
+    if (!(frameRate > 0.) || !(speed > 0.))
+        return 16;
+    const auto interval = 1000. / (frameRate * speed);
+    if (!(interval > 0.))
+        return 1;
+    if (interval >= std::numeric_limits<int>::max())
+        return std::numeric_limits<int>::max();
+    return std::max(1, int(interval));
 }
 
 // Retained for diagnostic callers; playback no longer drops renders when late.
