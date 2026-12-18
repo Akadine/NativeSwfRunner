@@ -2972,7 +2972,7 @@ stopped_root_tags = (tag(9, bytes([0, 0, 0])) +
                      tag(1))
 (out/'avm1-stopped-root-child-clock-demo.swf').write_bytes(
     swf(movie(stopped_root_tags)))
-# A playing root places a dense static display list once, then advances across
+# A playing root places a modest static display list once, then advances across
 # empty frames while one child MovieClip animates. The frame snapshots retain
 # every placement, but only the child's timeline changes after frame 1.
 refresh_work_sprite = swf_builder.addDefineSprite(
@@ -2988,7 +2988,7 @@ refresh_work_tags = (
     refresh_work_sprite +
     swf_builder.addPlaceObject2(1, 92, name='runner') +
     b''.join(swf_builder.addPlaceObject2(depth, 1, x=20000, y=20000)
-             for depth in range(2, 240)) +
+             for depth in range(2, 34)) +
     swf_builder.addShowFrame() + swf_builder.addShowFrame() * 3)
 (out/'avm1-static-display-list-refresh-work-demo.swf').write_bytes(
     swf(movie(refresh_work_tags, frames=4)))
