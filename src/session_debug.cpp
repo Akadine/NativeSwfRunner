@@ -505,8 +505,16 @@ QJsonObject Session::debugScalarState() const {
                           rootState.contains(it.key()) ? rootState.value(it.key()) : it.value());
         for (const auto &field : {QStringLiteral("x"), QStringLiteral("y"),
                                   QStringLiteral("width"), QStringLiteral("height")})
-            result.insert(rootPrefix + field,
-                          rootState.contains(field) ? rootState.value(field) : QJsonValue(0.));
+            result.insert(rootPrefix + field, [&] {
+                if (field == QStringLiteral("width") &&
+                    rootState.contains(QStringLiteral("__timelineDebugBoundsWidth")))
+                    return rootState.value(QStringLiteral("__timelineDebugBoundsWidth"));
+                if (field == QStringLiteral("height") &&
+                    rootState.contains(QStringLiteral("__timelineDebugBoundsHeight")))
+                    return rootState.value(QStringLiteral("__timelineDebugBoundsHeight"));
+                return rootState.contains(field) ? rootState.value(field)
+                                                 : QJsonValue(0.);
+            }());
         // The root is a movie clip too, so the reference answers its load pair there
         // (`core/examples/avm1_debug_worker.rs:361 framesLoaded`, `:362 totalFrames`):
         // rabbitkiller's root answers 16/16 while NSR omitted both keys.

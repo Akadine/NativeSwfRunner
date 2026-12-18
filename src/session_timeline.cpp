@@ -2279,8 +2279,12 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             };
         BoundsAcc stage;
         walk(rootObject, DisplayMatrix{}, stage, 0);
-        rootObject->set("width", stage.set ? double(stage.maxX - stage.minX) / 20. : 0.);
-        rootObject->set("height", stage.set ? double(stage.maxY - stage.minY) / 20. : 0.);
+        const auto stageWidth = stage.set ? double(stage.maxX - stage.minX) / 20. : 0.;
+        const auto stageHeight = stage.set ? double(stage.maxY - stage.minY) / 20. : 0.;
+        rootObject->set("__timelineAvm1BoundsWidth", stageWidth);
+        rootObject->set("__timelineAvm1BoundsHeight", stageHeight);
+        rootObject->set("__timelineDebugBoundsWidth", stageWidth);
+        rootObject->set("__timelineDebugBoundsHeight", stageHeight);
         // Placement surface for the debug probes: `childCount` counts the children actually ON
         // the display list (a placement parsed but never bound stays parented with `__timelinePlaced`
         // false), and `childAt0`...`childAt15` carry each one's character id in render order. That
@@ -2333,10 +2337,10 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     child->set("__timelineDebugY", double(global.ty) / 20.);
                     BoundsAcc scriptAcc;
                     walk(child, local, scriptAcc, 0);
-                    child->set("width", scriptAcc.set ?
-                                            double(scriptAcc.maxX - scriptAcc.minX) / 20. : 0.);
-                    child->set("height", scriptAcc.set ?
-                                             double(scriptAcc.maxY - scriptAcc.minY) / 20. : 0.);
+                    child->set("__timelineAvm1BoundsWidth", scriptAcc.set ?
+                        double(scriptAcc.maxX - scriptAcc.minX) / 20. : 0.);
+                    child->set("__timelineAvm1BoundsHeight", scriptAcc.set ?
+                        double(scriptAcc.maxY - scriptAcc.minY) / 20. : 0.);
                     BoundsAcc debugAcc;
                     walk(child, DisplayMatrix{}, debugAcc, 0);
                     child->set("__timelineDebugBoundsWidth", debugAcc.set ?

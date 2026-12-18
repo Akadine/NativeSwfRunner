@@ -10729,6 +10729,16 @@ int main(int argc, char **argv) {
                   colonState.value(QStringLiteral("avm1.clip._root.currentFrame")).toInt() == 2,
               "SWF4 colon variable path did not read the named child and release the intro loop");
 
+        nsr::Session boundsVariableSession;
+        boundsVariableSession.open(
+            dir + "/avm1-connect434-sibling-variable-refresh-demo.swf");
+        boundsVariableSession.advance(1.0 / 24.0);
+        const auto boundsVariableState = boundsVariableSession.debugScalarState();
+        check(boundsVariableState.value(QStringLiteral("avm1.root.observed")).toInt() == 4 &&
+                  boundsVariableState.value(
+                      QStringLiteral("avm1.clip._root.brain2.height")).toDouble() == 0.,
+              "Refreshing debug bounds overwrote a sibling clip's authored height variable");
+
         // Fresh Session: ActionCall runs another frame's DoAction in that clip's
         // context, then returns without moving either playhead. Bare label, numeric
         // frame and prefixed clip:label calls each publish one observable property.

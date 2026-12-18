@@ -608,6 +608,11 @@ AvmValue Session::getAvm1DisplayDimensionProperty(
         return index == 8 ? displayedBounds.width()
                           : displayedBounds.height();
     }
+    const auto boundsKey = index == 8
+        ? QStringLiteral("__timelineAvm1BoundsWidth")
+        : QStringLiteral("__timelineAvm1BoundsHeight");
+    if (object->contains(boundsKey))
+        return object->get(boundsKey);
     return avm1DisplayMember(
         object, index == 8 ? QStringLiteral("width")
                            : QStringLiteral("height"),
