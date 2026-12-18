@@ -162,6 +162,52 @@ QJsonObject Session::debugScalarState() const {
         const auto sourcePrefix = QStringLiteral("avm1.clip._root.");
         const auto levelNumber = QString::number(it.key());
         const auto targetPrefix = QStringLiteral("avm1.clip._level") + levelNumber + QLatin1Char('.');
+        QStringList liveClonePrefixes;
+        // A loaded session's own debug walk uses `_root`, while its dynamic
+        // instances carry `_levelN` target paths. Preserve both spellings so
+        // the first-frame child filter does not hide a clone already on stage.
+        std::function<void(const AvmObjectPtr &, bool, unsigned)> collectLiveClonePrefixes;
+        collectLiveClonePrefixes = [&](const AvmObjectPtr &object, bool inCloneTree,
+                                       unsigned depth) {
+            if (!object || depth >= 32)
+                return;
+            const bool inLiveCloneTree = inCloneTree ||
+                avmTruthy(object->get(QStringLiteral("__runtimeCreatedDisplayObject")));
+            if (inLiveCloneTree) {
+                for (const auto &pathField : {QStringLiteral("__timelineTargetPath"),
+                                              QStringLiteral("__timelineUniquePath")}) {
+                    const auto path = avmString(object->get(pathField));
+                    if (!path.isEmpty()) {
+                        liveClonePrefixes.push_back(QStringLiteral("avm1.clip.") + path +
+                                                    QLatin1Char('.'));
+                        const auto levelPath = QStringLiteral("_level") + levelNumber;
+                        if (path == levelPath || path.startsWith(levelPath + QLatin1Char('.'))) {
+                            auto relative = path.mid(levelPath.size());
+                            if (relative.startsWith(QLatin1Char('.')))
+                                relative.remove(0, 1);
+                            liveClonePrefixes.push_back(sourcePrefix + relative +
+                                                        QLatin1Char('.'));
+                            if (pathField == QStringLiteral("__timelineTargetPath")) {
+                                auto uniqueRelative = relative;
+                                const auto depth = avmNumber(
+                                    object->get(QStringLiteral("__timelineDepth")));
+                                uniqueRelative += QStringLiteral("#%1").arg(qint64(depth));
+                                liveClonePrefixes.push_back(sourcePrefix + uniqueRelative +
+                                                            QLatin1Char('.'));
+                            }
+                        }
+                    }
+                }
+            }
+            for (size_t childIndex = 0; childIndex < object->childCount(); ++childIndex)
+                collectLiveClonePrefixes(object->childAt(childIndex), inLiveCloneTree,
+                                         depth + 1);
+        };
+        collectLiveClonePrefixes(it->session->avm1Root, false, 0);
+        const auto isLiveCloneScalar = [&liveClonePrefixes](const QString &key) {
+            return std::any_of(liveClonePrefixes.cbegin(), liveClonePrefixes.cend(),
+                               [&key](const QString &prefix) { return key.startsWith(prefix); });
+        };
         // Loaded sessions publish their own root's children using the host-visible
         // `_levelN` target path. Copy those child keys as-is alongside the root
         // scalars remapped below; otherwise the level root appears to have a child
@@ -197,7 +243,7 @@ QJsonObject Session::debugScalarState() const {
             // not fresh this way, which is why host-regeturl-level-playing-demo keeps answering _level3.width /
             // _level3.height 40 at its first host tick (debug-tmp/sweep-levelids4.txt).
             if (it->replacementFresh && it->session->tick == 0ULL) {
-                if (suffix.contains(QLatin1Char('.')))
+                if (suffix.contains(QLatin1Char('.')) && !isLiveCloneScalar(sit.key()))
                     continue;
                 if (suffix == QStringLiteral("width") || suffix == QStringLiteral("height")) {
                     result.insert(targetPrefix + suffix, 0.);
@@ -219,7 +265,7 @@ QJsonObject Session::debugScalarState() const {
             // that published key here would zero the pair again - NSR's tick 0 IS the level's first frame.
             const auto reportedFrame = double(it->session->tick + 1);
             if (reportedFrame < 2.) {
-                if (suffix.contains(QLatin1Char('.')))
+                if (suffix.contains(QLatin1Char('.')) && !isLiveCloneScalar(sit.key()))
                     continue;
                 // The bounds PAIR follows the level's own first run, not its second: once the level
                 // reported frame 1 its display list is bound (the level session's refresh logs
@@ -602,8 +648,8 @@ QJsonObject Session::debugScalarState() const {
             if (!child)
                 continue;
             const auto runtime = avmTruthy(child->get(QStringLiteral("__runtimeCreatedDisplayObject")));
-            const bool trackRuntimeSubtree = inRuntimeSubtree || runtime;
             const auto name = avmString(child->get(QStringLiteral("name")));
+            const bool trackRuntimeSubtree = inRuntimeSubtree || runtime;
             const auto depthValue = avmNumber(child->get(QStringLiteral("__timelineDepth")));
             const auto depthText = QString::number(qint64(depthValue));
             const auto segment = name.isEmpty()
