@@ -4989,7 +4989,10 @@ button_label_tags = (tag(9, bytes([24, 34, 52])) +
                      button_label_button +
                      tag(26, bytes([6]) + u16(1) + u16(124) + matrix(0, 0)) +
                      tag(1) + tag(43, b'highscore\0') + tag(1))
-(out/'avm1-button-label-demo.swf').write_bytes(swf(movie(button_label_tags, 2)))
+# The source uses SWF 6. Its _root lookup is unavailable on the old
+# SWF 3 header, so keep that case as a negative alongside the valid menu.
+(out/'avm1-button-label-demo.swf').write_bytes(swf(movie(button_label_tags, 2), version=6))
+(out/'avm1-button-label-swf3-demo.swf').write_bytes(swf(movie(button_label_tags, 2), version=3))
 badpalette=u16(3)+bytes([3])+u16(1)+u16(1)+bytes([0])+zlib.compress(bytes([55,201,235,1,0,0,0]))
 (out/'badpalette.bin').write_bytes(badpalette)
 (out/'bad-bitmap-demo.swf').write_bytes(

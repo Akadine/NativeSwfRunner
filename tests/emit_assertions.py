@@ -9,6 +9,17 @@ root = pathlib.Path(__file__).resolve().parents[1]
 fixtures = root / 'tests/fixtures'
 
 EXPECT = {
+    'avm1-button-action-queue-frame-order-demo.swf': [
+        (1, [('=', 'avm1.root.x', 0), ('=', 'avm1.clip._root.playing', 0)]),
+        ([['mousemove', 20, 20, False], ['mouse', 20, 20, True], ['mouse', 20, 20, False]], 0,
+         [('=', 'avm1.root.x', 123), ('=', 'avm1.clip._root.x', 0),
+          ('=', 'avm1.clip._root.currentFrame', 2), ('=', 'avm1.clip._root.playing', 0)]),
+    ],
+    **{name: [
+        (0, [('=', 'avm1.clip._root.currentFrame', 1), ('=', 'avm1.clip._root.playing', 0)]),
+        ([['mousemove', 10, 10, False], ['mouse', 10, 10, True], ['mouse', 10, 10, False]], 0,
+         [('=', 'avm1.clip._root.currentFrame', frame), ('=', 'avm1.clip._root.playing', frame - 1)]),
+    ] for name, frame in [('avm1-button-label-demo.swf', 2), ('avm1-button-label-swf3-demo.swf', 1)]},
     'avm1-keypress-toggle-gui-release-swf4-demo.swf': [
         (2, [('no', 'avm1.root.toggleCount', None)]),
         ([['key:SPACE', 0, 0, True], ['key:SPACE', 0, 0, False]], 0,

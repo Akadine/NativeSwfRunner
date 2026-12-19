@@ -6510,17 +6510,17 @@ int main(int argc, char **argv) {
         const auto buttonActionQueueRootValue = s.avm1GlobalProperty("_root");
         const auto buttonActionQueueRoot = std::get_if<nsr::AvmObjectPtr>(
             &buttonActionQueueRootValue);
+        // This movie writes a plain variable named x, independent of _x.
+        const auto buttonActionQueueOrder = s.avm1GlobalProperty("x");
         const auto buttonActionQueueFailure =
             "AVM1 button action queue order mismatch (x=" +
-            (buttonActionQueueRoot && *buttonActionQueueRoot
-                 ? nsr::avmString((*buttonActionQueueRoot)->get("x")).toStdString()
-                 : std::string("missing")) +
+            nsr::avmString(buttonActionQueueOrder).toStdString() +
             ", playing=" +
             (buttonActionQueueRoot && *buttonActionQueueRoot
                  ? nsr::avmString((*buttonActionQueueRoot)->get("playing")).toStdString()
                  : std::string("missing")) + ")";
         check(buttonActionQueueRoot && *buttonActionQueueRoot &&
-                  nsr::avmNumber((*buttonActionQueueRoot)->get("x")) == 123. &&
+                  nsr::avmNumber(buttonActionQueueOrder) == 123. &&
                   !nsr::avmTruthy((*buttonActionQueueRoot)->get("playing")),
               buttonActionQueueFailure.c_str());
         s.open(dir + "/avm1-button-navigation-same-frame-demo.swf");
