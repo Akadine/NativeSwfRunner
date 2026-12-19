@@ -72,17 +72,6 @@ inline QString traceString(const AvmValue &value, uint8_t swfVersion) {
                ? QStringLiteral("undefined") : legacyString(value, swfVersion);
 }
 
-/**
- * Apply the AVM1 primitive conversion used by abstract comparisons and Add2.
- * Ordinary objects stringify in this subset; user-defined valueOf/toString
- * methods remain unsupported.
- */
-inline AvmValue toPrimitive(const AvmValue &value) {
-    if (std::holds_alternative<AvmObjectPtr>(value))
-        return avmString(value);
-    return value;
-}
-
 /** Compare AVM1 primitives, leaving unordered numeric comparisons undefined. */
 inline std::optional<bool> abstractLess(const AvmValue &leftValue,
                                         const AvmValue &rightValue, uint8_t version) {
@@ -105,7 +94,8 @@ inline std::optional<bool> abstractLess(const AvmValue &leftValue,
 }
 
 /** Apply AVM1 abstract equality to primitive and object values. */
-inline bool abstractEquals(const AvmValue &leftValue, const AvmValue &rightValue) {
+inline bool abstractPrimitiveEquals(const AvmValue &leftValue, const AvmValue &rightValue,
+                                    uint8_t version) {
     if (const auto leftObject = std::get_if<AvmObjectPtr>(&leftValue)) {
         if (const auto rightObject = std::get_if<AvmObjectPtr>(&rightValue))
             return *leftObject == *rightObject;
@@ -123,27 +113,44 @@ inline bool abstractEquals(const AvmValue &leftValue, const AvmValue &rightValue
             return *left == std::get<bool>(rightValue);
         if (const auto left = std::get_if<double>(&leftValue)) {
             const auto right = std::get<double>(rightValue);
-            return !std::isnan(*left) && !std::isnan(right) && *left == right;
+            return *left == right || (std::isnan(*left) && std::isnan(right));
         }
         if (const auto left = std::get_if<QString>(&leftValue))
             return *left == std::get<QString>(rightValue);
     }
-    if (std::holds_alternative<AvmObjectPtr>(leftValue) ||
-        std::holds_alternative<AvmObjectPtr>(rightValue))
-        return abstractEquals(toPrimitive(leftValue), toPrimitive(rightValue));
+    if (std::holds_alternative<AvmObjectPtr>(leftValue)) {
+        const auto primitive = numericPrimitive(leftValue);
+        return !std::holds_alternative<AvmObjectPtr>(primitive) &&
+               abstractPrimitiveEquals(primitive, rightValue, version);
+    }
+    if (std::holds_alternative<AvmObjectPtr>(rightValue)) {
+        const auto primitive = numericPrimitive(rightValue);
+        return !std::holds_alternative<AvmObjectPtr>(primitive) &&
+               abstractPrimitiveEquals(leftValue, primitive, version);
+    }
     if (const auto boolean = std::get_if<bool>(&leftValue))
-        return abstractEquals(AvmValue(*boolean ? 1. : 0.), rightValue);
+        return abstractPrimitiveEquals(AvmValue(*boolean ? 1. : 0.), rightValue, version);
     if (const auto boolean = std::get_if<bool>(&rightValue))
-        return abstractEquals(leftValue, AvmValue(*boolean ? 1. : 0.));
+        return abstractPrimitiveEquals(leftValue, AvmValue(*boolean ? 1. : 0.), version);
     if ((std::holds_alternative<double>(leftValue) &&
          std::holds_alternative<QString>(rightValue)) ||
         (std::holds_alternative<QString>(leftValue) &&
          std::holds_alternative<double>(rightValue))) {
-        const auto left = avmNumber(leftValue);
-        const auto right = avmNumber(rightValue);
+        const auto left = legacyNumber(leftValue, version);
+        const auto right = legacyNumber(rightValue, version);
         return !std::isnan(left) && !std::isnan(right) && left == right;
     }
     return false;
+}
+
+/** SWF 5 calls valueOf even when both operands are objects. */
+inline bool abstractEquals(const AvmValue &left, const AvmValue &right, uint8_t version) {
+    if (version && version <= 5) {
+        const auto lhs = numericPrimitive(left);
+        const auto rhs = numericPrimitive(right);
+        return abstractPrimitiveEquals(lhs, rhs, version);
+    }
+    return abstractPrimitiveEquals(left, right, version);
 }
 
 /** Apply the same-type equality used by AVM1 StrictEquals. */
@@ -288,7 +295,7 @@ inline AvmValue evaluateBinary(const VmInstruction &instruction, AvmValue left,
         return result ? AvmValue(*result) : AvmValue(std::monostate{});
     }
     case 0x49:
-        return abstractEquals(left, right);
+        return abstractEquals(left, right, instruction.sourceVersion);
     case 0x66:
         return strictEquals(left, right);
     case 0x67: {

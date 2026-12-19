@@ -870,6 +870,42 @@ void Session::openPreparedMovie(
     if (movie->swf.version >= 5) {
         avm1Globals.insert(QStringLiteral("NaN"), std::numeric_limits<double>::quiet_NaN());
         avm1Globals.insert(QStringLiteral("Infinity"), std::numeric_limits<double>::infinity());
+        const auto version = movie->swf.version;
+        const auto box = [](const AvmValue &value) -> AvmValue {
+            if (std::holds_alternative<AvmObjectPtr>(value))
+                return value;
+            auto object = std::make_shared<AvmObject>();
+            if (!std::holds_alternative<std::monostate>(value) &&
+                !std::holds_alternative<std::nullptr_t>(value))
+                object->set("__avm1BoxedValue", value);
+            return object;
+        };
+        for (const auto &name : {QStringLiteral("Object"), QStringLiteral("Number"),
+                                 QStringLiteral("Boolean"), QStringLiteral("String")}) {
+            const auto convert = [name, version, box](const std::vector<AvmValue> &args) -> AvmValue {
+                const auto value = args.empty() ? AvmValue(std::monostate{}) : args.front();
+                if (name == "Object") {
+                    auto result = box(value);
+                    if (args.empty() || std::holds_alternative<std::monostate>(value) ||
+                        std::holds_alternative<std::nullptr_t>(value))
+                        std::get<AvmObjectPtr>(result)->set("__avm1BareObject", true);
+                    return result;
+                }
+                if (name == "Number")
+                    return args.empty() ? 0. : avm1vm::legacyNumber(value, version);
+                if (name == "Boolean")
+                    return avm1ConditionTruthy(value, version);
+                return args.empty() ? QString{} : avm1vm::legacyString(value, version);
+            };
+            avm1Globals.insert(name, std::make_shared<AvmCallable>(convert,
+                [convert, box, name](const std::vector<AvmValue> &args, const AvmObjectPtr &receiver) -> AvmValue {
+                    if (name == "Object" &&
+                        (args.empty() || std::holds_alternative<std::monostate>(args.front()) ||
+                         std::holds_alternative<std::nullptr_t>(args.front())))
+                        return receiver;
+                    return box(convert(args));
+                }));
+        }
     }
     avm1KeyObject = std::make_shared<AvmObject>();
     avm1Globals.insert(QStringLiteral("Key"), avm1KeyObject);

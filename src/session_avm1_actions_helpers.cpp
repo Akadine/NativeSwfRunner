@@ -41,6 +41,15 @@ AvmValue numericPrimitive(const AvmValue &value) {
     const auto method = (*object)->get("valueOf");
     if (const auto fn = std::get_if<AvmCallablePtr>(&method); fn && *fn)
         return (*fn)->call(*object, {});
+    if ((*object)->contains("valueOf"))
+        return std::monostate{};
+    if ((*object)->contains("__avm1BoxedValue"))
+        return (*object)->get("__avm1BoxedValue");
+    if (avmTruthy((*object)->get("__avm1BareObject")))
+        return std::monostate{};
+    if ((*object)->contains("__proto__") &&
+        !std::holds_alternative<AvmObjectPtr>((*object)->get("__proto__")))
+        return std::monostate{};
     return value;
 }
 
