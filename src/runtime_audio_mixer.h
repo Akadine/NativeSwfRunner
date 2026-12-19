@@ -23,10 +23,13 @@ class RuntimeAudioMixer final : public QObject {
 
     bool available() const;
     bool supports(const Sound &sound) const;
-    void start(const SoundEvent &event, const Sound &sound);
-    void stop(uint16_t assetId);
+    void start(const SoundEvent &event, const Sound &sound, int voiceId = -1);
+    bool startCached(const SoundEvent &event, int voiceId);
+    void startDecoded(const SoundEvent &event, int voiceId, QVector<int16_t> pcm,
+                      int rate, int channels);
+    void stop(int voiceId);
     void stopAll();
-    void transform(uint16_t assetId, double volume, double pan);
+    void transform(int voiceId, double volume, double pan);
     void setPlaybackRate(double rate);
 
   private:
@@ -36,7 +39,9 @@ class RuntimeAudioMixer final : public QObject {
     friend class Device;
 
     qint64 render(char *output, qint64 bytes);
-    std::shared_ptr<const Source> sourceFor(uint16_t assetId, const Sound &sound);
+    std::shared_ptr<const Source> sourceFor(int voiceId, const Sound &sound);
+    void queueVoice(const SoundEvent &event, int voiceId,
+                    std::shared_ptr<const Source> source);
 
     QAudioFormat format;
     QAudioSink *sink = nullptr;

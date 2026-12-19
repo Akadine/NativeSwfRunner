@@ -11,7 +11,6 @@
 #include "worker_client.h"
 #include <QActionGroup>
 #include <QApplication>
-#include <QAudioOutput>
 #include <QAudioDecoder>
 #include <QAudioBuffer>
 #include <QAudioFormat>
@@ -29,7 +28,6 @@
 #include <QFormLayout>
 #include <QLabel>
 #include <QMainWindow>
-#include <QMediaPlayer>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
@@ -50,12 +48,6 @@
 #include <memory>
 using namespace nsr;
 enum class RunnerState { Idle = 0, Running = 1, Paused = 2 };
-static QUrl audioSourceUrl(const QString &format, const QString &prefix) {
-    const auto suffix = format == "MP3" ? "mp3" : format == "WAV" || format == "ADPCM" ? "wav" :
-                        format == "FLAC" ? "flac" : format == "MIDI" ? "mid" :
-                        format.startsWith("Nellymoser") ? "nelly" : format == "Speex" ? "spx" : "wav";
-    return QUrl(prefix + "." + suffix);
-}
 class Window : public QMainWindow {
     Session session;
     bool compileNative = true;
@@ -75,16 +67,9 @@ class Window : public QMainWindow {
     bool autoPauseOnFocusLoss = true;
     bool antiAliasingOn = true;
     RunnerState runnerState = RunnerState::Idle;
-    QMediaPlayer player;
-    QAudioOutput audio;
     std::unique_ptr<RuntimeAudioMixer> runtimeMixer;
-    QBuffer audioBuffer;
-    QVector<QMediaPlayer *> previewChannels;
-    QVector<QAudioOutput *> previewOutputs;
-    QVector<QBuffer *> previewBuffers;
-    QHash<int, QVector<QMediaPlayer *>> runtimeChannels;
-    QHash<int, QVector<QMediaPlayer *>> runtimeStreamChannels;
-    QHash<int, QVector<QMediaPlayer *>> runtimePreloadedChannels;
+    QHash<int, quint64> runtimeAudioDecodeGeneration;
+    quint64 runtimeAudioDecodeEpoch = 0;
     WorkerClient worker;
     GameArtifactManager artifacts;
     QImage workerFrame;
@@ -416,7 +401,7 @@ class Window : public QMainWindow {
             clock.invalidate();
             if (session.movie->sounds.contains(selected)) {
                 auto &sound = session.movie->sounds[selected];
-                playSoundPreview(sound);
+                playSoundPreview(sound, selected);
             }
             refresh();
         });
@@ -535,13 +520,7 @@ class Window : public QMainWindow {
                     }
                     QTimer::singleShot(0, this, [this] { restoreCanvasFocus(); });
                 });
-        player.setAudioOutput(&audio);
-        audio.setVolume(.65);
         runtimeMixer = std::make_unique<RuntimeAudioMixer>(this);
-        connect(&player, &QMediaPlayer::errorOccurred, this,
-                [this](QMediaPlayer::Error, const QString &error) {
-                    log->appendPlainText("Audio preview: " + error);
-                });
         connect(&timer, &QTimer::timeout, this, [this] {
             switch (runnerState) {
             case RunnerState::Running: {
@@ -589,91 +568,22 @@ class Window : public QMainWindow {
      * @param rebuildMixer Whether to immediately create a fresh mixer for the next movie.
      * @remarks Unload passes false so the mixer is destroyed outright; load and
      *          preview pass true. Destruction drops the sink buffer, voices and
-     *          asset-id keyed PCM cache; stopping voices alone would let a new
-     *          movie reuse an old id's PCM. QMediaPlayers are deleted as well,
-     *          not just removed from maps.
+     *          asset-id keyed PCM cache, preventing a new movie from reusing
+     *          stale audio. Previews use the same output path.
      */
     void stopSound(bool rebuildMixer = true) {
-        player.stop();
-        player.setSource(QUrl());
-        audioBuffer.close();
-        audioBuffer.setData(QByteArray());
+        ++runtimeAudioDecodeEpoch;
+        runtimeAudioDecodeGeneration.clear();
         // Destruction is the unload boundary: the sink, its buffered samples,
         // every voice and the sound-id cache all belong to the old movie.
         runtimeMixer.reset();
         if (rebuildMixer)
             runtimeMixer = std::make_unique<RuntimeAudioMixer>(this);
-        // Every runtime player (event, stream, preloaded pool and decoder fallback)
-        // is also registered in previewChannels by createAudioPlayer(). Stop and
-        // schedule deletion there, then drop all the alias maps.
-        for (auto *channel : previewChannels) {
-            if (!channel)
-                continue;
-            channel->blockSignals(true);
-            channel->stop();
-            channel->setSource(QUrl());
-            channel->setAudioOutput(nullptr);
-            channel->deleteLater();
-        }
-        for (auto *output : previewOutputs)
-            if (output)
-                output->deleteLater();
-        for (auto *buffer : previewBuffers)
-            if (buffer)
-                buffer->deleteLater();
-        previewChannels.clear();
-        previewOutputs.clear();
-        previewBuffers.clear();
-        runtimeChannels.clear();
-        runtimeStreamChannels.clear();
-        runtimePreloadedChannels.clear();
-    }
-    void preloadShortRuntimeChannels() {
-        if (!session.movie)
-            return;
-        for (auto it = session.movie->sounds.cbegin(); it != session.movie->sounds.cend(); ++it) {
-            const auto &sound = it.value();
-            if (sound.rate <= 0. || sound.samples * 1000. / sound.rate > 1500. ||
-                !isPlayableSoundFormat(sound.format))
-                continue;
-            const auto payload = audioPayload(sound);
-            if (payload.isEmpty())
-                continue;
-            auto &pool = runtimePreloadedChannels[it.key()];
-            for (int copy = 0; copy < 2; ++copy) {
-                auto *channel = createAudioPlayer(
-                    payload, audioSourceUrl(sound.format, "runtime-preloaded"), 0., it.key());
-                if (!channel)
-                    continue;
-                pool.push_back(channel);
-            }
-            if (NSR_TRACE_ENABLED("NSR_TRACE_AUDIO")) {
-                const auto assetId = it.key();
-                for (auto *channel : pool)
-                    connect(channel, &QMediaPlayer::mediaStatusChanged, this,
-                            [channel, assetId](QMediaPlayer::MediaStatus status) {
-                                if (status == QMediaPlayer::LoadedMedia ||
-                                    status == QMediaPlayer::BufferedMedia ||
-                                    status == QMediaPlayer::InvalidMedia)
-                                    Logger::global().scoped("audio").debug(
-                                        "preloaded cue asset=" + std::to_string(assetId) +
-                                        " mediaStatus=" + std::to_string(int(status)));
-                            });
-            }
-        }
     }
     void updateRuntimeAudioSpeed(double speed) {
         const auto rate = std::clamp(speed, .05, 100.);
         if (runtimeMixer)
             runtimeMixer->setPlaybackRate(rate);
-        for (auto it = runtimeChannels.cbegin(); it != runtimeChannels.cend(); ++it)
-            for (auto *channel : it.value())
-                if (channel)
-                    channel->setPlaybackRate(rate);
-        for (const auto &channels : runtimeStreamChannels)
-            for (auto *channel : channels)
-                if (channel)
-                    channel->setPlaybackRate(rate);
     }
     void handleRuntimeSound(const QJsonObject &event) {
         const auto assetId = event["asset"].toInt();
@@ -681,25 +591,10 @@ class Window : public QMainWindow {
         const auto action = event["action"].toString();
         const auto traceAudio = NSR_TRACE_ENABLED("NSR_TRACE_AUDIO");
         if (action == "stopAll") {
+            ++runtimeAudioDecodeEpoch;
+            runtimeAudioDecodeGeneration.clear();
             if (runtimeMixer)
                 runtimeMixer->stopAll();
-            if (traceAudio) {
-                size_t stopped = 0;
-                for (const auto &channels : runtimeStreamChannels)
-                    stopped += size_t(channels.size());
-                for (const auto &channels : runtimeChannels)
-                    stopped += size_t(channels.size());
-                Logger::global().scoped("audio").debug(
-                    "stopAll channels=" + std::to_string(stopped));
-            }
-            for (const auto &channels : runtimeChannels)
-                for (auto *channel : channels)
-                    channel->stop();
-            for (const auto &channels : runtimeStreamChannels)
-                for (auto *channel : channels)
-                    channel->stop();
-            runtimeChannels.clear();
-            runtimeStreamChannels.clear();
             return;
         }
         if (!session.movie || (isStream ? assetId < 0 ||
@@ -707,379 +602,226 @@ class Window : public QMainWindow {
                                        : !session.movie->sounds.contains(assetId)))
             return;
         if (action == "stop") {
-            if (isStream) {
-                if (traceAudio)
-                    Logger::global().scoped("audio").debug(
-                        "stop stream asset=" + std::to_string(assetId) + " channels=" +
-                        std::to_string(runtimeStreamChannels.value(assetId).size()));
-                for (auto *channel : runtimeStreamChannels.take(assetId))
-                    if (channel)
-                        channel->stop();
-            } else {
-                if (runtimeMixer)
-                    runtimeMixer->stop(uint16_t(assetId));
-                if (traceAudio)
-                    Logger::global().scoped("audio").debug(
-                        "stop asset=" + std::to_string(assetId) + " channels=" +
-                        std::to_string(runtimeChannels.value(assetId).size()));
-                for (auto *channel : runtimeChannels.value(assetId))
-                    channel->stop();
-                runtimeChannels.remove(assetId);
-            }
+            const int voiceId = isStream ? 0x10000 + assetId : assetId;
+            ++runtimeAudioDecodeGeneration[voiceId];
+            if (runtimeMixer)
+                runtimeMixer->stop(voiceId);
             return;
         }
         if (action == "transform") {
-            if (!isStream && runtimeMixer)
-                runtimeMixer->transform(uint16_t(assetId), event["volume"].toDouble(1.),
+            const int voiceId = isStream ? 0x10000 + assetId : assetId;
+            if (runtimeMixer)
+                runtimeMixer->transform(voiceId, event["volume"].toDouble(1.),
                                         event["pan"].toDouble());
-            const auto channels = isStream ? runtimeStreamChannels.value(assetId)
-                                           : runtimeChannels.value(assetId);
-            for (auto *channel : channels)
-                if (auto *output = channel->audioOutput())
-                    output->setVolume(std::clamp(event["volume"].toDouble(), 0., 1.));
             return;
         }
         if (action != "start")
             return;
-        if (!isStream && event["syncNoMultiple"].toBool()) {
-            const auto active = runtimeChannels.value(assetId);
-            if (std::any_of(active.cbegin(), active.cend(), [](const QMediaPlayer *player) {
-                    return player && player->playbackState() == QMediaPlayer::PlayingState;
-                }))
-                return;
-        }
         const auto &sound = isStream ? session.movie->streamSounds[assetId]
                                      : session.movie->sounds[assetId];
         if (!isPlayableSoundFormat(sound.format))
             return;
-        if (!isStream && runtimeMixer && runtimeMixer->supports(sound)) {
-            SoundEvent request;
-            request.action = action;
-            request.assetId = uint16_t(assetId);
-            request.position = event["position"].toDouble();
-            request.volume = event["volume"].toDouble(1.);
-            request.pan = event["pan"].toDouble();
-            request.syncNoMultiple = event["syncNoMultiple"].toBool();
-            request.hasInPoint = event["hasInPoint"].toBool();
-            request.inPoint = uint32_t(std::max(0., event["inPoint"].toDouble()));
-            request.hasOutPoint = event["hasOutPoint"].toBool();
-            request.outPoint = uint32_t(std::max(0., event["outPoint"].toDouble()));
-            request.hasLoops = event["hasLoops"].toBool();
-            request.loopCount = uint16_t(std::clamp(event["loopCount"].toInt(), 0, 65535));
-            for (const auto &value : event["envelopePositions44"].toArray())
-                request.envelopePositions44.push_back(
-                    uint32_t(std::max(0., value.toDouble())));
-            for (const auto &value : event["envelopeLeftLevels"].toArray())
-                request.envelopeLeftLevels.push_back(
-                    uint16_t(std::clamp(value.toInt(), 0, 65535)));
-            for (const auto &value : event["envelopeRightLevels"].toArray())
-                request.envelopeRightLevels.push_back(
-                    uint16_t(std::clamp(value.toInt(), 0, 65535)));
-            runtimeMixer->start(request, sound);
+        const int voiceId = isStream ? 0x10000 + assetId : assetId;
+        SoundEvent request;
+        request.action = action;
+        request.assetId = uint16_t(assetId);
+        request.position = event["position"].toDouble();
+        request.volume = event["volume"].toDouble(1.);
+        request.pan = event["pan"].toDouble();
+        request.syncNoMultiple = event["syncNoMultiple"].toBool();
+        request.hasInPoint = event["hasInPoint"].toBool();
+        request.inPoint = uint32_t(std::max(0., event["inPoint"].toDouble()));
+        request.hasOutPoint = event["hasOutPoint"].toBool();
+        request.outPoint = uint32_t(std::max(0., event["outPoint"].toDouble()));
+        request.hasLoops = event["hasLoops"].toBool();
+        request.loopCount = uint16_t(std::clamp(event["loopCount"].toInt(), 0, 65535));
+        for (const auto &value : event["envelopePositions44"].toArray())
+            request.envelopePositions44.push_back(
+                uint32_t(std::max(0., value.toDouble())));
+        for (const auto &value : event["envelopeLeftLevels"].toArray())
+            request.envelopeLeftLevels.push_back(
+                uint16_t(std::clamp(value.toInt(), 0, 65535)));
+        for (const auto &value : event["envelopeRightLevels"].toArray())
+            request.envelopeRightLevels.push_back(
+                uint16_t(std::clamp(value.toInt(), 0, 65535)));
+        if (runtimeMixer && runtimeMixer->supports(sound)) {
+            runtimeMixer->start(request, sound, voiceId);
             return;
         }
-        if (!isStream && sound.rate > 0. && sound.samples * 1000. / sound.rate <= 1500. &&
-            (!event["hasLoops"].toBool() || event["loopCount"].toInt() <= 1)) {
-            const auto left = event["envelopeLeftLevels"].toArray();
-            const auto right = event["envelopeRightLevels"].toArray();
-            bool constantMonoGain = left.isEmpty() && right.isEmpty();
-            double monoGain = 1.;
-            if (!left.isEmpty() && left.size() == right.size()) {
-                const auto first = std::max(left.at(0).toDouble(), right.at(0).toDouble());
-                constantMonoGain = true;
-                monoGain = first / 32768.;
-                for (qsizetype i = 1; i < left.size(); ++i) {
-                    const auto gain = std::max(left.at(i).toDouble(), right.at(i).toDouble());
-                    if (std::abs(gain - first) > 1.) {
-                        constantMonoGain = false;
-                        break;
-                    }
-                }
-            }
-            if (constantMonoGain) {
-                auto volume = std::clamp(event["volume"].toDouble(1.), 0., 1.);
-                volume *= monoGain;
-                for (auto *channel : runtimePreloadedChannels.value(assetId)) {
-                    if (!channel || channel->playbackState() == QMediaPlayer::PlayingState)
-                        continue;
-                    const auto status = channel->mediaStatus();
-                    if (status != QMediaPlayer::LoadedMedia &&
-                        status != QMediaPlayer::BufferedMedia &&
-                        status != QMediaPlayer::EndOfMedia)
-                        continue;
-                    if (auto *output = channel->audioOutput())
-                        output->setVolume(std::clamp(volume, 0., 1.));
-                    channel->setPlaybackRate(std::clamp(session.speed, .05, 100.));
-                    channel->setPosition(0);
-                    channel->play();
-                    if (traceAudio)
-                        Logger::global().scoped("audio").debug(
-                            "start preloaded cue asset=" + std::to_string(assetId) +
-                            " volume=" + std::to_string(volume) +
-                            " mediaStatus=" + std::to_string(int(status)));
+        if (runtimeMixer && runtimeMixer->available()) {
+            if (runtimeMixer->startCached(request, voiceId))
+                return;
+            const auto movie = session.movie.get();
+            const auto epoch = runtimeAudioDecodeEpoch;
+            const auto generation = runtimeAudioDecodeGeneration.value(voiceId);
+            if (traceAudio)
+                Logger::global().scoped("audio").debug(
+                    "decode for mixer asset=" + std::to_string(assetId) + " stream=" +
+                    std::to_string(isStream ? 1 : 0) + " format=" +
+                    sound.format.toStdString());
+            decodeToPcm(sound, [this, movie, request, voiceId, epoch, generation,
+                                assetId, traceAudio](QVector<int16_t> pcm, int rate,
+                                                     int channels, const QString &error) {
+                if (session.movie.get() != movie || !runtimeMixer ||
+                    epoch != runtimeAudioDecodeEpoch ||
+                    generation != runtimeAudioDecodeGeneration.value(voiceId))
+                    return;
+                if (pcm.isEmpty() || !error.isEmpty()) {
+                    Logger::global().scoped("audio").warn(
+                        "could not decode asset=" + std::to_string(assetId) +
+                        " for shared mixer: " +
+                        (error.isEmpty() ? std::string("decoder returned no samples")
+                                         : error.toStdString()));
                     return;
                 }
-            }
+                const auto frames = pcm.size() / std::max(1, channels);
+                runtimeMixer->startDecoded(request, voiceId, std::move(pcm), rate, channels);
+                if (traceAudio)
+                    Logger::global().scoped("audio").debug(
+                        "decoded asset=" + std::to_string(assetId) + " PCM frames=" +
+                        std::to_string(frames));
+            });
         }
-        const auto payload = audioPayload(sound);
-        const auto loopCount = event["hasLoops"].toBool()
-                                   ? std::max(1, event["loopCount"].toInt())
-                                   : 1;
-        if (traceAudio)
-            Logger::global().scoped("audio").debug(
-                "start asset=" + std::to_string(assetId) + " stream=" +
-                std::to_string(isStream ? 1 : 0) + " format=" + sound.format.toStdString() +
-                " rawBytes=" + std::to_string(sound.data.size()) + " payloadBytes=" +
-                std::to_string(payload.size()) + " samples=" + std::to_string(sound.samples) +
-                " rate=" + std::to_string(sound.rate) + " loops=" +
-                std::to_string(loopCount));
-        auto *channel = createAudioPlayer(payload, audioSourceUrl(sound.format, "runtime"),
-                                           std::clamp(event["volume"].toDouble(1.), 0., 1.),
-                                           isStream ? -1 : assetId);
-        if (!channel)
-            return;
-        channel->setPlaybackRate(std::clamp(session.speed, .05, 100.));
-        if (isStream)
-            runtimeStreamChannels[assetId].push_back(channel);
-        const auto hasInPoint = event["hasInPoint"].toBool();
-        const auto hasOutPoint = event["hasOutPoint"].toBool();
-        const auto sampleRate = std::max(1., sound.rate);
-        const auto inMs = hasInPoint
-                              ? qint64(std::max(0., event["inPoint"].toDouble()) * 1000. / sampleRate)
-                              : 0;
-        const auto outMs = hasOutPoint
-                               ? qint64(std::max(0., event["outPoint"].toDouble()) * 1000. / sampleRate)
-                               : qint64(sound.samples * 1000. / sampleRate);
-        const auto hasSampleRange = (hasInPoint || hasOutPoint) && outMs > inMs;
-        // QMediaPlayer's backend may report EndOfMedia before honoring loops
-        // for a source supplied through setSourceDevice. Keep the backend to
-        // one pass and repeat the source ourselves so SWF StartSound loop
-        // counts work consistently for device-backed audio buffers.
-        channel->setLoops(1);
-        if (!hasSampleRange && loopCount > 1) {
-            auto remainingLoops = std::make_shared<int>(loopCount - 1);
-            connect(channel, &QMediaPlayer::mediaStatusChanged, channel,
-                    [channel, remainingLoops, assetId, traceAudio](QMediaPlayer::MediaStatus status) {
-                        if (status != QMediaPlayer::EndOfMedia || *remainingLoops <= 0)
-                            return;
-                        --*remainingLoops;
-                        if (traceAudio)
-                            Logger::global().scoped("audio").debug(
-                                "repeat asset=" + std::to_string(assetId) +
-                                " remaining=" + std::to_string(*remainingLoops));
-                        channel->setPosition(0);
-                        channel->play();
-                    });
-        }
-        if (traceAudio) {
-            auto audioLogger = Logger::global().scoped("audio");
-            connect(channel, &QMediaPlayer::mediaStatusChanged, channel,
-                    [audioLogger, assetId](QMediaPlayer::MediaStatus status) {
-                        audioLogger.debug("asset=" + std::to_string(assetId) +
-                                          " mediaStatus=" + std::to_string(int(status)));
-                    });
-            connect(channel, &QMediaPlayer::playbackStateChanged, channel,
-                    [audioLogger, assetId](QMediaPlayer::PlaybackState state) {
-                        audioLogger.debug("asset=" + std::to_string(assetId) +
-                                          " playbackState=" + std::to_string(int(state)));
-                    });
-            connect(channel, &QMediaPlayer::durationChanged, channel,
-                    [audioLogger, assetId](qint64 duration) {
-                        audioLogger.debug("asset=" + std::to_string(assetId) +
-                                          " durationMs=" + std::to_string(duration));
-                    });
-        }
-        const auto baseVolume = std::clamp(event["volume"].toDouble(1.), 0., 1.);
-        // A looping StartSound envelope is measured across the complete
-        // played sequence. QMediaPlayer::position() wraps to zero for each
-        // loop, so preserve the elapsed loop count when applying it.
-        const auto envelopeLoopMs = std::max<qint64>(
-            1, qint64(sound.samples * 1000. / sampleRate));
-        auto envelopeLoopIndex = std::make_shared<qint64>(0);
-        auto previousEnvelopePosition = std::make_shared<qint64>(-1);
-        if (hasInPoint)
-            channel->setPosition(inMs);
-        if (hasSampleRange) {
-            auto remaining = std::make_shared<int>(loopCount);
-            connect(channel, &QMediaPlayer::positionChanged, channel,
-                    [channel, inMs, outMs, remaining](qint64 position) {
-                        if (position < outMs)
-                            return;
-                        if (--*remaining > 0) {
-                            channel->setPosition(inMs);
-                            channel->play();
-                        } else {
-                            channel->stop();
-                        }
-                    });
-        }
-        const auto envelopePositions = event["envelopePositions44"].toArray();
-        const auto envelopeLeft = event["envelopeLeftLevels"].toArray();
-        const auto envelopeRight = event["envelopeRightLevels"].toArray();
-        if (envelopePositions.size() && envelopePositions.size() == envelopeLeft.size() &&
-            envelopePositions.size() == envelopeRight.size()) {
-            connect(channel, &QMediaPlayer::positionChanged, channel,
-                    [channel, envelopePositions, envelopeLeft, envelopeRight, baseVolume,
-                     monoSource = sound.channels == 1, envelopeLoopMs,
-                     envelopeLoopIndex, previousEnvelopePosition,
-                     trackLoops = !hasSampleRange && loopCount > 1](qint64 ms) {
-                        if (trackLoops && *previousEnvelopePosition >= 0 &&
-                            ms + envelopeLoopMs / 2 < *previousEnvelopePosition)
-                            ++*envelopeLoopIndex;
-                        *previousEnvelopePosition = ms;
-                        const auto elapsedMs = double(ms) +
-                                               double(*envelopeLoopIndex) * envelopeLoopMs;
-                        const auto position44 = elapsedMs * 44.1;
-                        qsizetype upper = 0;
-                        while (upper < envelopePositions.size() &&
-                               envelopePositions[upper].toDouble() < position44)
-                            ++upper;
-                        const auto lower = std::max<qsizetype>(0, upper - 1);
-                        upper = std::min<qsizetype>(upper, envelopePositions.size() - 1);
-                        const auto x0 = envelopePositions[lower].toDouble();
-                        const auto x1 = envelopePositions[upper].toDouble();
-                        const auto level = [lower, upper, x0, x1, position44,
-                                            &envelopeLeft, &envelopeRight](bool left) {
-                            const auto a = left ? envelopeLeft[lower].toDouble()
-                                                : envelopeRight[lower].toDouble();
-                            const auto b = left ? envelopeLeft[upper].toDouble()
-                                                : envelopeRight[upper].toDouble();
-                            const auto t = x1 > x0 ? std::clamp((position44 - x0) / (x1 - x0),
-                                                                0., 1.) : 0.;
-                            return a + (b - a) * t;
-                        };
-                        const auto left = level(true);
-                        const auto right = level(false);
-                        // QAudioOutput has no balance control. A mono source
-                        // cannot be panned per channel, so averaging a hard-pan
-                        // envelope would attenuate it by half (the cave boom's
-                        // authored envelope does exactly that).
-                        const auto envelopeGain = monoSource
-                                                      ? std::max(left, right) / 32768.
-                                                      : (left + right) / (2. * 32768.);
-                        if (auto *output = channel->audioOutput())
-                            output->setVolume(std::clamp(baseVolume * envelopeGain, 0., 1.));
-                    });
-        }
-        connect(channel, &QMediaPlayer::errorOccurred, this,
-                [this, sound, assetId](QMediaPlayer::Error, const QString &error) {
-                    Logger::global().scoped("audio").warn(error.toStdString());
-                    decodeToWav(sound, [this, assetId](const QByteArray &wav, const QString &error) {
-                        if (!wav.isEmpty()) {
-                            if (auto *fallback = createAudioPlayer(wav, QUrl("runtime-fallback.wav"), 1., assetId))
-                                fallback->play();
-                        }
-                        if (!error.isEmpty())
-                            Logger::global().scoped("audio").warn(error.toStdString());
-                    });
-                });
-        channel->play();
+        return;
     }
-    QMediaPlayer *createAudioPlayer(const QByteArray &payload, const QUrl &source,
-                                    double volume, int assetId = -1) {
-        if (payload.isEmpty())
-            return nullptr;
-        auto *channel = new QMediaPlayer(this);
-        auto *output = new QAudioOutput(this);
-        auto *buffer = new QBuffer(this);
-        output->setVolume(volume);
-        buffer->setData(payload);
-        buffer->open(QIODevice::ReadOnly);
-        channel->setAudioOutput(output);
-        channel->setSourceDevice(buffer, source);
-        previewChannels.push_back(channel);
-        previewOutputs.push_back(output);
-        previewBuffers.push_back(buffer);
-        if (assetId >= 0) {
-            runtimeChannels[assetId].push_back(channel);
-            if (NSR_TRACE_ENABLED("NSR_TRACE_AUDIO")) {
-                connect(channel, &QMediaPlayer::playbackStateChanged, this,
-                        [assetId](QMediaPlayer::PlaybackState state) {
-                            Logger::global().scoped("audio").debug(
-                                "player state asset=" + std::to_string(assetId) +
-                                " state=" + std::to_string(int(state)));
-                        });
-                connect(channel, &QMediaPlayer::errorOccurred, this,
-                        [assetId](QMediaPlayer::Error error, const QString &message) {
-                            Logger::global().scoped("audio").debug(
-                                "player error asset=" + std::to_string(assetId) +
-                                " code=" + std::to_string(int(error)) +
-                                " message=" + message.toStdString());
-                        });
-            }
-        }
-        return channel;
-    }
-    void decodeToWav(const Sound &sound, std::function<void(const QByteArray &, const QString &)> done) {
+
+    void decodeToPcm(const Sound &sound,
+                     std::function<void(QVector<int16_t>, int, int, const QString &)> done) {
         if (sound.data.isEmpty()) {
-            done({}, QStringLiteral("audio payload is empty"));
+            done({}, 0, 0, QStringLiteral("audio payload is empty"));
             return;
         }
         auto *decoder = new QAudioDecoder(this);
         auto *source = new QBuffer(this);
         source->setData(sound.data);
         source->open(QIODevice::ReadOnly);
-        auto pcm = std::make_shared<QByteArray>();
-        auto format = std::make_shared<QAudioFormat>();
-        QObject::connect(decoder, &QAudioDecoder::bufferReady, this, [decoder, pcm, format] {
+        auto pcm = std::make_shared<QVector<int16_t>>();
+        auto outputRate = std::make_shared<int>(0);
+        auto outputChannels = std::make_shared<int>(0);
+        auto decodeError = std::make_shared<QString>();
+        auto completed = std::make_shared<bool>(false);
+        QObject::connect(decoder, &QAudioDecoder::bufferReady, this,
+                         [decoder, pcm, outputRate, outputChannels, decodeError] {
             const auto buffer = decoder->read();
-            if (!buffer.isValid())
+            if (!buffer.isValid() || buffer.frameCount() <= 0)
                 return;
-            if (format->sampleFormat() == QAudioFormat::Unknown)
-                *format = buffer.format();
-            pcm->append(buffer.constData<char>(), buffer.byteCount());
+            const auto format = buffer.format();
+            const auto channels = format.channelCount();
+            if (format.sampleRate() <= 0 || channels <= 0 ||
+                format.sampleFormat() == QAudioFormat::Unknown) {
+                *decodeError = QStringLiteral("decoder returned an unsupported PCM format");
+                return;
+            }
+            const int targetChannels = channels == 1 ? 1 : 2;
+            if ((*outputRate && *outputRate != format.sampleRate()) ||
+                (*outputChannels && *outputChannels != targetChannels)) {
+                *decodeError = QStringLiteral("decoder changed PCM format between buffers");
+                return;
+            }
+            *outputRate = format.sampleRate();
+            *outputChannels = targetChannels;
+            const auto frames = buffer.frameCount();
+            const auto sample = [&format, &buffer](qint64 index, bool &ok) -> int16_t {
+                switch (format.sampleFormat()) {
+                case QAudioFormat::UInt8:
+                    return int16_t((int(buffer.constData<uint8_t>()[index]) - 128) << 8);
+                case QAudioFormat::Int16:
+                    return buffer.constData<int16_t>()[index];
+                case QAudioFormat::Int32:
+                    return int16_t(buffer.constData<int32_t>()[index] >> 16);
+                case QAudioFormat::Float:
+                    return int16_t(std::lrint(std::clamp(
+                        double(buffer.constData<float>()[index]), -1., 1.) * 32767.));
+                default:
+                    ok = false;
+                    return 0;
+                }
+            };
+            bool ok = true;
+            for (qint64 frame = 0; frame < frames && ok; ++frame) {
+                if (channels == 1) {
+                    pcm->push_back(sample(frame, ok));
+                } else {
+                    int left = 0, right = 0, leftCount = 0, rightCount = 0;
+                    for (int channel = 0; channel < channels; ++channel) {
+                        const auto value = int(sample(frame * channels + channel, ok));
+                        if (channel % 2 == 0) {
+                            left += value;
+                            ++leftCount;
+                        } else {
+                            right += value;
+                            ++rightCount;
+                        }
+                    }
+                    if (ok) {
+                        pcm->push_back(int16_t(left / std::max(1, leftCount)));
+                        pcm->push_back(int16_t(right / std::max(1, rightCount)));
+                    }
+                }
+            }
+            if (!ok)
+                *decodeError = QStringLiteral("decoder returned an unsupported PCM sample type");
         });
-        QObject::connect(decoder, &QAudioDecoder::finished, this, [this, decoder, source, pcm, format, done] {
-            Sound decoded;
-            decoded.format = QStringLiteral("PCM LE");
-            decoded.rate = format->sampleRate();
-            decoded.channels = uint8_t(format->channelCount());
-            decoded.bits = format->sampleFormat() == QAudioFormat::UInt8 ? 8 :
-                           format->sampleFormat() == QAudioFormat::Int16 ? 16 : 0;
-            decoded.data = *pcm;
-            if (decoded.bits == 0 || decoded.channels == 0 || decoded.rate <= 0.) {
-                done({}, QStringLiteral("decoder returned an unsupported sample format"));
-            } else {
-                const auto wav = makePcmWave(decoded);
-                done(wav, wav.isEmpty() ? QStringLiteral("decoded PCM could not be wrapped as WAV")
-                                        : QString());
+        QObject::connect(decoder, &QAudioDecoder::finished, this,
+                         [decoder, source, pcm, outputRate, outputChannels, decodeError,
+                          completed, done] {
+            if (!*completed) {
+                *completed = true;
+                done(std::move(*pcm), *outputRate, *outputChannels, *decodeError);
             }
             decoder->deleteLater();
             source->deleteLater();
         });
         QObject::connect(decoder,
-                         static_cast<void (QAudioDecoder::*)(QAudioDecoder::Error)>(&QAudioDecoder::error),
-                         this, [decoder, source, done](QAudioDecoder::Error) {
-                             done({}, decoder->errorString());
-                             decoder->deleteLater();
-                             source->deleteLater();
-                         });
+                         static_cast<void (QAudioDecoder::*)(QAudioDecoder::Error)>(
+                             &QAudioDecoder::error),
+                         this, [decoder, source, decodeError, completed, done](QAudioDecoder::Error) {
+            if (!*completed) {
+                *completed = true;
+                *decodeError = decoder->errorString();
+                done({}, 0, 0, *decodeError);
+            }
+            decoder->deleteLater();
+            source->deleteLater();
+        });
         decoder->setSourceDevice(source);
         decoder->start();
     }
-    void playSoundPreview(const Sound &sound) {
+
+    void playSoundPreview(const Sound &sound, int assetId) {
         if (!isPlayableSoundFormat(sound.format)) {
             log->appendPlainText("Audio preview: unsupported SWF codec " + sound.format);
             return;
         }
-        auto *channel = createAudioPlayer(audioPayload(sound), audioSourceUrl(sound.format, "memory"),
-                                          .65);
-        if (!channel)
+        if (!runtimeMixer || !runtimeMixer->available()) {
+            log->appendPlainText("Audio preview: shared mixer is unavailable");
             return;
-        connect(channel, &QMediaPlayer::errorOccurred, this,
-                [this, sound](QMediaPlayer::Error, const QString &error) {
-                    log->appendPlainText("Audio preview: " + error);
-                    decodeToWav(sound, [this](const QByteArray &wav, const QString &decodeError) {
-                        if (!wav.isEmpty()) {
-                            auto *fallback = createAudioPlayer(wav, QUrl("fallback.wav"), .65);
-                            if (fallback)
-                                fallback->play();
-                        } else if (!decodeError.isEmpty()) {
-                            log->appendPlainText("Audio fallback: " + decodeError);
-                        }
-                    });
-                });
-        channel->play();
+        }
+        SoundEvent request;
+        request.action = QStringLiteral("start");
+        request.assetId = uint16_t(assetId);
+        request.volume = .65;
+        const int voiceId = 0x20000 + assetId;
+        if (runtimeMixer->supports(sound)) {
+            runtimeMixer->start(request, sound, voiceId);
+            return;
+        }
+        const auto movie = session.movie.get();
+        const auto epoch = runtimeAudioDecodeEpoch;
+        decodeToPcm(sound, [this, request, voiceId, movie, epoch](QVector<int16_t> pcm,
+                                                                  int rate, int channels,
+                                                                  const QString &error) {
+            if (session.movie.get() != movie || !runtimeMixer ||
+                epoch != runtimeAudioDecodeEpoch)
+                return;
+            if (pcm.isEmpty() || !error.isEmpty()) {
+                log->appendPlainText("Audio preview: " +
+                                     (error.isEmpty() ? QStringLiteral("decoder returned no samples")
+                                                      : error));
+                return;
+            }
+            runtimeMixer->startDecoded(request, voiceId, std::move(pcm), rate, channels);
+        });
     }
     template <class F> void guard(F f) {
         try {
@@ -1152,7 +894,6 @@ class Window : public QMainWindow {
                 [this](const QJsonObject &event) {
                     handleRuntimeSound(event);
                 }, compileNative);
-            preloadShortRuntimeChannels();
             selected = -1;
             previewing = false;
             populate();

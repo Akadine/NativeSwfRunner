@@ -20,7 +20,7 @@ struct RuntimeAudioMixer::Source {
 };
 
 struct RuntimeAudioMixer::Voice {
-    uint16_t assetId = 0;
+    int voiceId = 0;
     std::shared_ptr<const Source> source;
     qint64 inFrame = 0;
     qint64 outFrame = 0;
@@ -110,10 +110,10 @@ bool RuntimeAudioMixer::supports(const Sound &sound) const {
 }
 
 std::shared_ptr<const RuntimeAudioMixer::Source>
-RuntimeAudioMixer::sourceFor(uint16_t assetId, const Sound &sound) {
+RuntimeAudioMixer::sourceFor(int voiceId, const Sound &sound) {
     {
         QMutexLocker lock(&mutex);
-        if (const auto it = sources.constFind(assetId); it != sources.cend())
+        if (const auto it = sources.constFind(voiceId); it != sources.cend())
             return it.value();
     }
 
@@ -146,21 +146,39 @@ RuntimeAudioMixer::sourceFor(uint16_t assetId, const Sound &sound) {
     }
 
     QMutexLocker lock(&mutex);
-    auto &cached = sources[int(assetId)];
+    auto &cached = sources[voiceId];
     if (!cached)
         cached = decoded;
     return cached;
 }
 
-void RuntimeAudioMixer::start(const SoundEvent &event, const Sound &sound) {
+void RuntimeAudioMixer::start(const SoundEvent &event, const Sound &sound, int voiceId) {
     if (!supports(sound))
         return;
-    auto decoded = sourceFor(event.assetId, sound);
+    if (voiceId < 0)
+        voiceId = event.assetId;
+    queueVoice(event, voiceId, sourceFor(voiceId, sound));
+}
+
+bool RuntimeAudioMixer::startCached(const SoundEvent &event, int voiceId) {
+    std::shared_ptr<const Source> decoded;
+    {
+        QMutexLocker lock(&mutex);
+        decoded = sources.value(voiceId);
+    }
+    if (!decoded)
+        return false;
+    queueVoice(event, voiceId, std::move(decoded));
+    return true;
+}
+
+void RuntimeAudioMixer::queueVoice(const SoundEvent &event, int voiceId,
+                                   std::shared_ptr<const Source> decoded) {
     if (!decoded || decoded->frames <= 0)
         return;
 
     Voice voice;
-    voice.assetId = event.assetId;
+    voice.voiceId = voiceId;
     voice.source = decoded;
     voice.inFrame = event.hasInPoint ? std::min<qint64>(event.inPoint, voice.source->frames) : 0;
     voice.outFrame = event.hasOutPoint
@@ -178,9 +196,9 @@ void RuntimeAudioMixer::start(const SoundEvent &event, const Sound &sound) {
 
     QMutexLocker lock(&mutex);
     if (event.syncNoMultiple && std::any_of(voices.cbegin(), voices.cend(),
-                                             [&event](const Voice &active) {
+                                             [&event, voiceId](const Voice &active) {
                                                  return active.active &&
-                                                        active.assetId == event.assetId;
+                                                        active.voiceId == voiceId;
                                              }))
         return;
     voices.push_back(std::move(voice));
@@ -194,10 +212,32 @@ void RuntimeAudioMixer::start(const SoundEvent &event, const Sound &sound) {
             std::to_string(event.envelopePositions44.size()));
 }
 
-void RuntimeAudioMixer::stop(uint16_t assetId) {
+void RuntimeAudioMixer::startDecoded(const SoundEvent &event, int voiceId,
+                                     QVector<int16_t> pcm, int rate, int channels) {
+    if (!available() || voiceId < 0 || rate <= 0 || channels < 1 || channels > 2 ||
+        pcm.isEmpty() || pcm.size() % channels != 0)
+        return;
+    auto decoded = std::make_shared<Source>();
+    decoded->pcm = std::move(pcm);
+    decoded->channels = channels;
+    decoded->rate = rate;
+    decoded->frames = decoded->pcm.size() / channels;
+    {
+        QMutexLocker lock(&mutex);
+        sources[voiceId] = decoded;
+    }
+    const auto frames = decoded->frames;
+    queueVoice(event, voiceId, decoded);
+    if (NSR_TRACE_ENABLED("NSR_TRACE_AUDIO"))
+        Logger::global().scoped("audio.mixer").debug(
+            "start decoded voice=" + std::to_string(voiceId) + " frames=" +
+            std::to_string(frames) + " rate=" + std::to_string(rate));
+}
+
+void RuntimeAudioMixer::stop(int voiceId) {
     QMutexLocker lock(&mutex);
     for (auto &voice : voices)
-        if (voice.assetId == assetId)
+        if (voice.voiceId == voiceId)
             voice.active = false;
 }
 
@@ -213,10 +253,10 @@ void RuntimeAudioMixer::stopAll() {
             "stopAll voices=" + std::to_string(stopped));
 }
 
-void RuntimeAudioMixer::transform(uint16_t assetId, double volume, double pan) {
+void RuntimeAudioMixer::transform(int voiceId, double volume, double pan) {
     QMutexLocker lock(&mutex);
     for (auto &voice : voices) {
-        if (voice.assetId != assetId)
+        if (voice.voiceId != voiceId)
             continue;
         voice.volume = std::clamp(volume, 0., 1.);
         voice.pan = std::clamp(pan, -1., 1.);
