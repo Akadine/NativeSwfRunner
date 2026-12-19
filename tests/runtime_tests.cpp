@@ -5505,7 +5505,7 @@ int main(int argc, char **argv) {
               "AVM1 comparison opcode cluster mishandled type coercion or stack order");
         for (const auto &fixture : {"typeof_globals", "swf5_encoding", "issue_1086", "lessthan2_swf5",
                                     "equals2_swf5", "string_methods_swfv5", "swf5_global_funcs",
-                                    "swf5_no_closure", "enumerate",
+                                    "swf5_no_closure", "enumerate", "as_set_prop_flags_version_swf5",
                                     "swf4_actions_bool", "divide_swf4", "swf4_function_calls",
                                     "equals_swf4_alt", "lessthan_swf4_alt", "getproperty_swf4",
                                     "target_paths/swf4"})
