@@ -4906,8 +4906,8 @@ def chain_nested_tags(inner_records, outer_records):
 (out/'clip-event-nested-chain-swf5-demo.swf').write_bytes(
     swf(movie(chain_nested_tags(chain_inner_records_v5, chain_outer_records_v5)), version=5))
 # Shared handler bodies: push the target path twice, push the number, add, store.
-def clip_bump(name):
-    path = b'\0_root.' + name.encode() + b'\0'
+def clip_bump(name, prefix='_root.'):
+    path = b'\0' + prefix.encode() + name.encode() + b'\0'
     return (avm1_long_action(0x96, path) + avm1_long_action(0x96, path) + bytes([0x1c]) +
             avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) + bytes([0x47, 0x1d, 0]))
 def clip_zero(name):
@@ -7431,7 +7431,8 @@ keypress_tags = (tag(32, square(shape_id=1)) +
 # a GUI-shaped cycle (a release that carries no typed character) bumps once.
 # A release that fires the handler in a GUI-shaped cycle is what makes SnakeMania's
 # pause stay engaged only while SPACE is held.
-keypress_toggle = button2_tag(200, b'', [(0x4000, clip_bump('toggleCount'))])
+# SWF 4 separates a target and variable with ':'. Dots are literal here.
+keypress_toggle = button2_tag(200, b'', [(0x4000, clip_bump('toggleCount', '/:'))])
 (out/'avm1-keypress-toggle-gui-release-swf4-demo.swf').write_bytes(
     swf(movie(tag(32, square(shape_id=1)) + keypress_toggle +
               tag(26, bytes([0x02]) + u16(1) + u16(200)) + tag(1) * 4, frames=5), version=4))

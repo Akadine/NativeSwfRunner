@@ -9,6 +9,13 @@ root = pathlib.Path(__file__).resolve().parents[1]
 fixtures = root / 'tests/fixtures'
 
 EXPECT = {
+    'avm1-keypress-toggle-gui-release-swf4-demo.swf': [
+        (2, [('no', 'avm1.root.toggleCount', None)]),
+        ([['key:SPACE', 0, 0, True], ['key:SPACE', 0, 0, False]], 0,
+         [('=', 'avm1.root.toggleCount', 2)]),
+        ([['key:SPACE', 0, 0, True], ['key:SPACE', 0, 0, False]], 0,
+         [('=', 'avm1.root.toggleCount', 4)]),
+    ],
     'avm1-numeric-coercion-swf4-demo.swf': [
         (0, [('=', 'avm1.root.numericPrefix', -203), ('=', 'avm1.root.nanEqualsZero', 0)]),
     ],
