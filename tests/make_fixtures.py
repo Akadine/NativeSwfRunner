@@ -1491,6 +1491,9 @@ def avm1_numeric_coercion_actions():
     assign('invalidDivide', 0x0d, two + invalid)
     assign('invalidEqualsZero', 0x0e, invalid + push_number(0.))
     assign('invalidLess', 0x0f, invalid + two)
+    assign('numericPrefix', 0x0a, push_string('  -20.5e1ABC') + two)
+    assign('nanEqualsZero', 0x0e, push_number(float('nan')) + push_number(0.))
+    assign('nanDivisor', 0x0d, two + push_number(float('nan')))
     actions += bytes([0])
     return actions
 

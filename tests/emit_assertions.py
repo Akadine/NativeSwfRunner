@@ -9,6 +9,13 @@ root = pathlib.Path(__file__).resolve().parents[1]
 fixtures = root / 'tests/fixtures'
 
 EXPECT = {
+    'avm1-numeric-coercion-swf4-demo.swf': [
+        (0, [('=', 'avm1.root.numericPrefix', -203), ('=', 'avm1.root.nanEqualsZero', 0)]),
+    ],
+    'avm1-boolean-results-swf4-demo.swf': [
+        (0, [('bool', 'avm1.root.equalsTrue', True), ('bool', 'avm1.root.equalsFalse', False),
+             ('bool', 'avm1.root.lessTrue', True), ('bool', 'avm1.root.notTrue', True)]),
+    ],
     'avm1-clone-parent-position-swf4-demo.swf': [
         (0, [('=', 'avm1.root.parentX', 100), ('=', 'avm1.root.parentY', 120),
              ('=', 'avm1.root.scriptX', 360), ('=', 'avm1.root.scriptY', 300),
@@ -1348,6 +1355,7 @@ for fixture in ruffle_ready:
     source_swf = fixture['swf']
     payload = {
         'source': 'Ruffle AVM1 fixture with Flash expected output',
+        'swf_version': fixture['swf_version'],
         'fixture': 'avm1/' + fixture['name'],
         'iterations': fixture['iterations'],
         'iteration_mode': fixture['iteration_mode'],

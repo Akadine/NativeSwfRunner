@@ -81,6 +81,37 @@ static QByteArray bytes(const QString &p) {
         throw std::runtime_error("Cannot open fixture");
     return f.readAll();
 }
+
+// Single-frame, input-free imports use the same generated expectations as
+// the independent worker runner. Check the full trace including blank lines.
+static void checkImportedStartTrace(const QString &dir, const QString &name) {
+    const auto root = dir + "/ruffle-import/";
+    if (!QDir(root).exists())
+        return; // An independent NSR checkout can build without RuffleTrace.
+    const auto prefix = root + name + '/';
+    const auto pin = QJsonDocument::fromJson(bytes(prefix + "trace.assertions.json")).object();
+    const auto hash = QCryptographicHash::hash(bytes(prefix + "test.swf"),
+                                                QCryptographicHash::Sha256).toHex();
+    check(pin.value("source_swf_sha256").toString().toLatin1() == hash &&
+              pin.value("iterations").toInt() == 1 && pin.value("expected_trace").isString(),
+          "Stale or invalid imported fixture pin");
+    QString trace;
+    auto logger = nsr::Logger::global();
+    logger.setMinimum(nsr::LogLevel::Info);
+    logger.setSink([&trace](const nsr::LogRecord &record) {
+        if (record.scope == "avm1.trace")
+            trace += QString::fromStdString(record.message) + '\n';
+    });
+    nsr::Session session;
+    session.open(prefix + "test.swf");
+    logger.setSink({});
+    logger.setMinimum(nsr::LogLevel::Debug);
+    const auto expected = pin.value("expected_trace").toString();
+    const auto actual = trace.replace("\r\n", "\n");
+    check(session.playable && (actual == expected ||
+              (!expected.endsWith('\n') && actual == expected + '\n')),
+          qPrintable("Imported AVM1 startup trace mismatch for " + name));
+}
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     RuntimeProgress progress;
@@ -5462,13 +5493,13 @@ int main(int argc, char **argv) {
                   comparisonIs("greaterNumber", true) &&
                   comparisonIs("stringGreater", true),
               "AVM1 comparison opcode cluster mishandled type coercion or stack order");
-        const auto avm1LegacyBooleanResultsMatch = [&s](bool swf4) {
-            const auto matches = [&s, swf4](const QString &name, bool expected) {
+        for (const auto &fixture : {"swf4_actions_bool", "divide_swf4", "swf4_function_calls",
+                                    "equals_swf4_alt", "lessthan_swf4_alt", "getproperty_swf4",
+                                    "target_paths/swf4"})
+            checkImportedStartTrace(dir, fixture);
+        const auto avm1LegacyBooleanResultsMatch = [&s]() {
+            const auto matches = [&s](const QString &name, bool expected) {
                 const auto value = s.avm1GlobalProperty(name);
-                if (swf4) {
-                    const auto number = std::get_if<double>(&value);
-                    return number && *number == (expected ? 1. : 0.);
-                }
                 const auto boolean = std::get_if<bool>(&value);
                 return boolean && *boolean == expected;
             };
@@ -5479,10 +5510,10 @@ int main(int argc, char **argv) {
                    matches("stringEqualsTrue", true) && matches("stringLessTrue", true);
         };
         s.open(dir + "/avm1-boolean-results-swf4-demo.swf");
-        check(avm1LegacyBooleanResultsMatch(true),
-              "SWF 4 legacy comparison/logical actions did not return numeric 0/1");
+        check(avm1LegacyBooleanResultsMatch(),
+              "SWF 4 comparison/logical values must remain Boolean before string conversion");
         s.open(dir + "/avm1-boolean-results-swf5-demo.swf");
-        check(avm1LegacyBooleanResultsMatch(false),
+        check(avm1LegacyBooleanResultsMatch(),
               "SWF 5 legacy comparison/logical actions did not return Boolean values");
         s.open(dir + "/avm1-unicode-string-actions-demo.swf");
         const auto unicodeStringLength = s.avm1GlobalProperty("stringLength");
@@ -5517,6 +5548,11 @@ int main(int argc, char **argv) {
         const auto swf4InvalidDivide = s.avm1GlobalProperty("invalidDivide");
         const auto swf4InvalidEquals = s.avm1GlobalProperty("invalidEqualsZero");
         const auto swf4InvalidLess = s.avm1GlobalProperty("invalidLess");
+        const auto nanDivisor = s.avm1GlobalProperty("nanDivisor");
+        check(nsr::avm1vm::strictEquals(s.avm1GlobalProperty("numericPrefix"), -203.) &&
+                  nsr::avm1vm::strictEquals(s.avm1GlobalProperty("nanEqualsZero"), false) &&
+                  std::get_if<double>(&nanDivisor) && std::isnan(std::get<double>(nanDivisor)),
+              "SWF 4 numeric prefixes and numeric NaN must survive arithmetic conversion");
         check(s.playable && std::get_if<double>(&swf4InvalidAdd) &&
                   std::get<double>(swf4InvalidAdd) == 2. &&
                   std::get_if<double>(&swf4InvalidSubtract) &&
@@ -5525,10 +5561,8 @@ int main(int argc, char **argv) {
                   std::get<double>(swf4InvalidMultiply) == 0. &&
                   std::get_if<QString>(&swf4InvalidDivide) &&
                   std::get<QString>(swf4InvalidDivide) == "#ERROR#" &&
-                  std::get_if<double>(&swf4InvalidEquals) &&
-                  std::get<double>(swf4InvalidEquals) == 1. &&
-                  std::get_if<double>(&swf4InvalidLess) &&
-                  std::get<double>(swf4InvalidLess) == 1.,
+                  nsr::avm1vm::strictEquals(swf4InvalidEquals, true) &&
+                  nsr::avm1vm::strictEquals(swf4InvalidLess, true),
               "SWF 4 legacy numeric actions did not convert invalid strings to zero");
         s.open(dir + "/avm1-numeric-coercion-swf5-demo.swf");
         const auto swf5InvalidAdd = s.avm1GlobalProperty("invalidAdd");
