@@ -357,14 +357,23 @@ AvmObjectPtr Session::currentAvm1Target() {
 
 QPair<AvmObjectPtr, QString> Session::resolveAvm1PathVariable(
     const QString &name) {
-    // Adobe SWF v19 uses ':' as the target-path/variable separator wherever
-    // ActionGetVariable exists. Dotted names remain ordinary globals.
-    const auto separator = name.lastIndexOf(QLatin1Char(':'));
+    // SWF 5 introduces dot-qualified variables alongside the original
+    // colon syntax. SWF 4 keeps dots as literal variable-name characters.
+    auto separator = name.lastIndexOf(QLatin1Char(':'));
+    if (movie && movie->swf.version >= 5)
+        separator = std::max(separator, name.lastIndexOf(QLatin1Char('.')));
     if (separator <= 0 || separator + 1 >= name.size())
         return {};
     const auto targetPath = name.left(separator);
     const auto context = avm1ExecutionTarget ? avm1ExecutionTarget : avm1Root;
-    const auto target = resolveAvm1TargetObject(targetPath, context);
+    auto target = resolveAvm1TargetObject(targetPath, context);
+    if (movie && movie->swf.version >= 5 &&
+        targetPath.compare(QStringLiteral("this"), movie->swf.version >= 7
+                           ? Qt::CaseSensitive : Qt::CaseInsensitive) == 0) {
+        const auto receiver = readAvm1Variable(QStringLiteral("this"));
+        if (const auto object = std::get_if<AvmObjectPtr>(&receiver))
+            target = *object;
+    }
     return target ? qMakePair(target, name.mid(separator + 1))
                   : QPair<AvmObjectPtr, QString>{};
 }
