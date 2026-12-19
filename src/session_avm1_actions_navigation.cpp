@@ -309,6 +309,9 @@ bool Session::enterAvm1SpriteDestination(
     target->set("__timelineLastSessionTick", double(targetSession->avm1Clock));
     if (!targetSession->beginAvm1SpriteFrameEntry())
         return false;
+    // StartSound is a frame tag. Dispatch it before a queued action can
+    // redirect the clip or a later player pass advances past the destination.
+    targetSession->queueSpriteFrameSounds(target, sprite, destination, destinationClamped);
     // Only the navigated instance's own destination-frame DoAction runs in
     // this pass: the frame must never reach the renderer with its raw
     // placements. Running the whole subtree's frame scripts instead would

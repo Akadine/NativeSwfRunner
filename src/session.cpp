@@ -765,6 +765,7 @@ void Session::openPreparedMovie(
     // Commit only after parsing and compilation succeed. Old native code is then released.
     avm1LoadedLevels.clear();
     clearTimelineCaches();
+    timelineSoundEvents.clear();
     movie = std::move(next);
     if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE")) {
         QStringList scenes;
@@ -1126,7 +1127,6 @@ void Session::openPreparedMovie(
         }
     }
     finalizeAvm1LevelInstantiations();
-    timelineSoundEvents.clear();
     if (allowed)
         queueFrameSounds(0);
     logger.info("compiled native=" + std::to_string(compilation.compiled) +
@@ -2122,11 +2122,36 @@ void Session::updateAvm1DraggedObject() {
             std::to_string(x) + "," + std::to_string(y));
 }
 
-// A removed instance drops its WHOLE subtree: the reference's RemoveObject2 takes the node and
-// everything attached under it off the display list, and the refresh never walks into an unplaced
-// child, so a stale-placed grandchild would keep answering on the debug surface long after its
-// parent left the stage (leo56's `b` removed at instance1 frame 40 left `b#1.@1` reporting for
-// hundreds of ticks -- 60 nsr-only keys at d70).
+/**
+ * @brief Consume the sound tags of a sprite frame once per entry.
+ *
+ * A seek can leave this frame before the next player pass. Record silent
+ * destinations too, so returning to a cue frame plays it again. A clamped
+ * seek parks the playhead without running the last frame's control tags.
+ */
+void Session::queueSpriteFrameSounds(const AvmObjectPtr &clip, const Timeline &sprite,
+                                     uint64_t frame, bool clamped) {
+    if (sprite.frameSounds.isEmpty())
+        return;
+    clip->set("__timelineLastSoundFrame", double(frame));
+    if (clamped)
+        return;
+    const auto cues = sprite.frameSounds.constFind(frame);
+    if (cues == sprite.frameSounds.cend())
+        return;
+    for (const auto &cue : *cues) {
+        if (!movie->sounds.contains(cue.soundId))
+            continue;
+        timelineSoundEvents.push_back(timelineSoundEvent(cue));
+        if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_LEO"))
+            Logger::global().scoped("session.timeline").debug(
+                "nested cue instance=" + avmString(clip->get("__timelineInstanceKey")).toStdString() +
+                " sprite=" + avmString(clip->get("characterId")).toStdString() +
+                " frame=" + std::to_string(frame + 1) + " sound=" + std::to_string(cue.soundId));
+    }
+}
+
+/** @brief Collect root and placed sprite cues that ordinary playback entered. */
 void Session::queueFrameSounds(uint64_t frame, bool includeRootTimeline) {
     if (!movie)
         return;
@@ -2153,32 +2178,16 @@ void Session::queueFrameSounds(uint64_t frame, bool includeRootTimeline) {
                 const auto id = uint16_t(std::clamp(
                     avmNumber(child->get("characterId")), 0., 65535.));
                 const auto sprite = movie->sprites.constFind(id);
-                if (sprite != movie->sprites.cend() && !sprite->frames.empty()) {
+                if (sprite != movie->sprites.cend() && !sprite->frames.empty() &&
+                    !sprite->frameSounds.isEmpty()) {
                     const auto total = sprite->frames.size();
                     const auto requested = int64_t(std::trunc(
                         avmNumber(child->get("currentFrame")) - 1.));
                     const auto localFrame = size_t(std::clamp<int64_t>(
                         requested, 0, int64_t(total - 1)));
-                    const bool hasLastFrame = child->contains("__timelineLastSoundFrame");
-                    const auto lastFrame = int64_t(std::trunc(
-                        avmNumber(child->get("__timelineLastSoundFrame"))));
-                    if (!hasLastFrame || lastFrame != int64_t(localFrame)) {
-                        for (const auto &cue : sprite->frameSounds.value(localFrame))
-                            if (movie->sounds.contains(cue.soundId)) {
-                                timelineSoundEvents.push_back(timelineSoundEvent(cue));
-                                if ((id == 30 || id == 90 || id == 204 || id == 234 ||
-                                     id == 408 || id == 500) &&
-                                    NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_LEO"))
-                                    Logger::global().scoped("session.timeline").debug(
-                                        "nested cue instance=" +
-                                        avmString(child->get("__timelineInstanceKey"))
-                                            .toStdString() +
-                                        " sprite=" + std::to_string(id) + " frame=" +
-                                        std::to_string(localFrame + 1) + " sound=" +
-                                        std::to_string(cue.soundId));
-                            }
-                        child->set("__timelineLastSoundFrame", double(localFrame));
-                    }
+                    if (!child->contains("__timelineLastSoundFrame") ||
+                        avmNumber(child->get("__timelineLastSoundFrame")) != double(localFrame))
+                        queueSpriteFrameSounds(child, *sprite, localFrame);
                 }
             }
             queueSpriteSounds(child, active);
