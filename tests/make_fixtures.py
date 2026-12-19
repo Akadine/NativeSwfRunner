@@ -10,6 +10,7 @@ copy (see also the header-frame-count rule: the ShowFrame count must match the h
 """
 from pathlib import Path
 import struct, zlib, lzma, math, json, shutil
+import tempfile
 # tests/swf_builder.py carries the corpus-tested tag encoders and payload
 # validator (imported here so generated fixtures can be cross-checked), and
 # tests/logger.py is the Python port of src/logger.cpp that the builder
@@ -17,10 +18,19 @@ import struct, zlib, lzma, math, json, shutil
 # Hand-authored scalar pins and imported Ruffle trace expectations are emitted by
 # tests/emit_assertions.py. Never edit generated assertion JSON by hand.
 import swf_builder
+from fixture_outputs import retire_fixtures
 from logger import Logger
-out=Path(__file__).parent/'fixtures';out.mkdir(exist_ok=True)
+fixture_dir = Path(__file__).resolve().parent / 'fixtures'
+fixture_dir.mkdir(exist_ok=True)
+out = fixture_dir
 _FIXTURE_LOGGER = Logger.global_logger().scoped("fixtures")
 _validation_log = Path(__file__).resolve().parent.parent/'debug-tmp'/'fixture-validation.log'
+_validation_log.parent.mkdir(exist_ok=True)
+if __name__ == '__main__':
+    # A clean output directory makes the validation and count independent
+    # of files left by previous generator revisions.
+    _generation = tempfile.TemporaryDirectory(dir=_validation_log.parent, prefix='make-fixtures-')
+    out = Path(_generation.name)
 _validation_log.unlink(missing_ok=True)
 _FIXTURE_LOGGER.setFile(_validation_log)
 def u16(v):return struct.pack('<H',v)
@@ -7888,7 +7898,7 @@ def import_ruffle_fixtures():
     """Copy fixtures supported by the local Ruffle trace adapter into generated inputs."""
     from import_ruffle_fixtures import RUFFLE_SWFS, discover
 
-    destination = out / 'ruffle-import'
+    destination = fixture_dir / 'ruffle-import'
     shutil.rmtree(destination, ignore_errors=True)
     ready, deferred = discover(None)
     for fixture in ready:
@@ -7907,6 +7917,15 @@ def import_ruffle_fixtures():
 if __name__=='__main__':
     # Corpus authors import this module to reuse its encoders (probe builders under
     # debug-tmp/ do the same), so the gate and the report run only for the sweep itself.
-    import_ruffle_fixtures()
     validate_fixtures()
-    print('Generated', len(list(out.glob('*.swf'))), 'root fixture SWFs in', out)
+    generated = {path.name for path in out.iterdir() if path.is_file()}
+    stale = [path for path in fixture_dir.iterdir()
+             if path.is_file() and path.suffix in {'.swf', '.abc', '.bin'}
+             and path.name not in generated]
+    for name in generated:
+        (out / name).replace(fixture_dir / name)
+    retire_fixtures(fixture_dir, stale)
+    _generation.cleanup()
+    import_ruffle_fixtures()
+    print('Generated', sum(name.endswith('.swf') for name in generated),
+          'root fixture SWFs in', fixture_dir)

@@ -3,6 +3,7 @@
 import json
 import pathlib
 import hashlib
+from fixture_outputs import retire_fixtures
 
 root = pathlib.Path(__file__).resolve().parents[1]
 fixtures = root / 'tests/fixtures'
@@ -1312,12 +1313,19 @@ def stagePayload(entry):
         payload['inputs'] = [[event, x, y, pressed] for (event, x, y, pressed) in inputs]
     return payload
 
+missing = sorted(name for name in EXPECT if not (fixtures / name).is_file())
+if missing:
+    raise SystemExit('Run tests/make_fixtures.py first. Missing SWFs: ' + ', '.join(missing))
 for name, stages in EXPECT.items():
     payload = {'stages': [stagePayload(entry) for entry in stages]}
     stem = name[:-4]  # strip .swf
     path = fixtures / (stem + '.assertions.json')
     path.write_text(json.dumps(payload, indent=1) + '\n')
     print('wrote %s' % path.relative_to(root))
+
+retire_fixtures(fixtures, [
+    path for path in fixtures.glob('*.assertions.json')
+    if path.is_file() and path.name.removesuffix('.assertions.json') + '.swf' not in EXPECT])
 
 # Ruffle's Flash-trace fixtures are imported as generated SWFs by make_fixtures.py.
 # Their expected ActionScript output and execution metadata are emitted here too, so

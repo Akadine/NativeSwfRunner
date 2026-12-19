@@ -1,7 +1,15 @@
 # Runtime demo SWFs
 
-These generated movies are test inputs, not game assets. Run `python3
-tests/make_fixtures.py` to regenerate them.
+Run `python3 tests/make_fixtures.py` and then `python3 tests/emit_assertions.py`
+from the repository root. Keep new movie definitions and expectations in
+those tracked generators. The SWFs and assertion JSON files are local outputs.
+Each generator moves superseded root outputs into a new recovery directory
+under `debug-tmp/retired-fixtures/`. The movie generator validates a fresh
+set before replacing the active files.
+
+- `avm1-sprite-sound-goto-demo.swf` checks ordered sound requests on transient frame entry.
+- `avm1-button-toggle-quality-demo.swf` and `avm1-stage-quality-properties-demo.swf` check stage quality switches and property access.
+- `avm1-clone-parent-position-swf4-demo.swf` checks display coordinates, ordinary variables, and button actions inside a duplicate.
 
 - `avm2-demo.swf`, `avm2-demo-fws.swf`, and `avm2-demo-zws.swf` exercise AVM2 startup, timelines, and all three SWF container encodings.
 - `symbolclass-demo.swf` checks `SymbolClass` document metadata.
