@@ -29,6 +29,15 @@ Session::executeAvm1NonBuiltinMethodCall(
     const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation) {
     using avm1_action_helpers::Avm1ActionGroupResult;
     const auto rootReceiver = std::get_if<AvmObjectPtr>(&receiver);
+    if (rootReceiver && *rootReceiver) {
+        const auto member = getAvm1Member(*rootReceiver, method);
+        if (const auto function = std::get_if<AvmCallablePtr>(&member); function && *function) {
+            avm1FunctionCallSucceeded = true;
+            stack.push_back((*function)->call(*rootReceiver, arguments));
+            return avm1FunctionCallSucceeded ? Avm1ActionGroupResult::Continue
+                                             : Avm1ActionGroupResult::Fail;
+        }
+    }
     const bool asksBytes =
         method.compare(QStringLiteral("getBytesTotal"), Qt::CaseInsensitive) == 0 ||
         method.compare(QStringLiteral("getBytesLoaded"), Qt::CaseInsensitive) == 0;
@@ -346,7 +355,24 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1CallFunctionFallb
         functionName, arguments, stack, readVariable);
     if (builtinResult != Avm1ActionGroupResult::Unhandled)
         return builtinResult;
-    const auto targetFunction = readVariable(functionName);
+    auto targetFunction = readVariable(functionName);
+    auto receiver = avm1ExecutionTarget ? avm1ExecutionTarget : avm1Root;
+    if (movie && movie->swf.version >= 5) {
+        const auto separator = std::max(functionName.lastIndexOf('.'), functionName.lastIndexOf(':'));
+        if (separator > 0) {
+            const auto prefix = functionName.left(separator);
+            auto object = resolveAvm1TargetObject(prefix, receiver);
+            if (!object) {
+                const auto candidate = readVariable(prefix);
+                if (const auto pointer = std::get_if<AvmObjectPtr>(&candidate))
+                    object = *pointer;
+            }
+            if (object) {
+                receiver = object;
+                targetFunction = getAvm1Member(object, functionName.mid(separator + 1));
+            }
+        }
+    }
     if (const auto callable = std::get_if<AvmCallablePtr>(&targetFunction);
         callable && *callable) {
         avm1FunctionCallSucceeded = true;
@@ -354,7 +380,7 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1CallFunctionFallb
             Logger::global().scoped("avm1.function").debug(
                 "call " + functionName.toStdString() + " arguments=" +
                 std::to_string(arguments.size()));
-        stack.push_back((**callable)(arguments));
+        stack.push_back((*callable)->call(receiver, arguments));
         return avm1FunctionCallSucceeded ? Avm1ActionGroupResult::Continue
                                          : Avm1ActionGroupResult::Fail;
     }
@@ -403,8 +429,12 @@ AvmValue Session::executeAvm1FunctionBody(
     avm1FunctionReturns.emplace_back();
     bool succeeded = false;
     try {
+        auto context = target;
+        if (program->swfVersion <= 5 && constructedThis &&
+            constructedThis->contains("__timelineTargetPath"))
+            context = constructedThis;
         succeeded = executeActionRecords(program->instructions, constantPool,
-                                         target, nullptr, registers);
+                                         context, nullptr, registers);
     } catch (...) {
         avm1FunctionReturns.pop_back();
         avm1LocalScopes.pop_back();
