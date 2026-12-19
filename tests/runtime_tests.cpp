@@ -5380,9 +5380,10 @@ int main(int argc, char **argv) {
                   preloadRootRecords[1].offset ==
                       preloadRootRecords[0].offset + 3 + preloadRootRecords[0].payload.size(),
               "DefineFunction2 PreloadRoot body shifted the following action");
-        for (const auto *flagFixture : {
-                 "avm1-function2-suppress-arguments-demo.swf",
-                 "avm1-function2-root-parent-global-demo.swf"}) {
+        s.open(dir + "/avm1-function2-suppress-arguments-demo.swf");
+        check(nsr::avmNumber(s.avm1GlobalProperty("afterFlagProbe")) == 1.,
+              "SuppressArguments should preserve the following action");
+        for (const auto *flagFixture : {"avm1-function2-root-parent-global-demo.swf"}) {
             s.open(dir + "/" + flagFixture);
             const auto flagBlocks = s.movie->timeline.frameScripts.value(0);
             const auto flagRecords = flagBlocks.isEmpty()
@@ -5508,7 +5509,7 @@ int main(int argc, char **argv) {
         for (const auto &fixture : {"typeof_globals", "swf5_encoding", "issue_1086", "lessthan2_swf5",
                                     "equals2_swf5", "string_methods_swfv5", "swf5_global_funcs",
                                     "swf5_no_closure", "enumerate", "as_set_prop_flags_version_swf5",
-                                    "target_clip_swf5",
+                                    "target_clip_swf5", "this_swf5",
                                     "swf4_actions_bool", "divide_swf4", "swf4_function_calls",
                                     "equals_swf4_alt", "lessthan_swf4_alt", "getproperty_swf4",
                                     "target_paths/swf4"})

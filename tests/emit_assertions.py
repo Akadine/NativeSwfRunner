@@ -9,6 +9,9 @@ root = pathlib.Path(__file__).resolve().parents[1]
 fixtures = root / 'tests/fixtures'
 
 EXPECT = {
+    'avm1-function2-suppress-arguments-demo.swf': [
+        (0, [('=', 'avm1.root.afterFlagProbe', 1)]),
+    ],
     'avm1-bitwise-demo.swf': [
         (0, [('=', 'avm1.root.bitOrResult', 7), ('=', 'avm1.root.leftShift', 2),
              ('=', 'avm1.root.signedShift', -2), ('=', 'avm1.root.unsignedShift', 1073741822)]),
