@@ -89,6 +89,15 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
             [this, includePostPlayerEntries, includeAfterChildPassEntries,
              beforeRootTagOrder, loadedLevelEntriesOnly, playerExecutionPass](
                 const DeferredFrameScript &entry) {
+                // A root GotoFrame from a button event queues its destination action
+                // behind the rest of that button action. Binding the destination can
+                // enter nested timelines that request a drain before the action reaches
+                // Play (Bomberman's Exit path); keep only that root entry queued until
+                // executeActionRecords finishes. Child bind entries retain their existing
+                // eligibility and single-handler navigation behavior.
+                if (entry.kind == DeferredFrameScript::Kind::Root &&
+                    avm1ActionExecutionDepth > 0)
+                    return false;
                 if (entry.deferToHostPlayerQueue && avm1ParentSession)
                     return false;
                 if (avm1CollectingPlayerPassEntries && !playerExecutionPass &&

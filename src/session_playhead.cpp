@@ -467,6 +467,23 @@ void Session::advance(double seconds) {
                             queueButtonSounds(actionTarget, 2); // OverUp to OverDown
                         else if (!event.pressed && buttonTarget == pressedButtonTarget)
                             queueButtonSounds(actionTarget, 3); // OverDown to OverUp
+                        const auto actionSets =
+                            movie->buttonActionSets.value(actionTarget);
+                        const auto matchingActionCount = std::count_if(
+                            actionSets.cbegin(), actionSets.cend(),
+                            [buttonMask, &event](const ClipActionSet &set) {
+                                return buttonConditionMatches(set, buttonMask) &&
+                                       (set.keyCode < 0 || set.keyCode == event.x);
+                            });
+                        // Multiple matching BUTTONCONDACTION records belong to one
+                        // player action-queue pass. Hold destination frame entries until
+                        // all have run; otherwise a later button Play can override a
+                        // destination Stop (Bomberman's Exit route). Keep the existing
+                        // bind timing when the transition has only one matching handler.
+                        const bool deferButtonActionQueue = matchingActionCount > 1;
+                        const bool previousDeferFrameScriptDrain = avm1DeferFrameScriptDrain;
+                        if (deferButtonActionQueue)
+                            avm1DeferFrameScriptDrain = true;
                         for (auto it = movie->buttonActionSets.cbegin();
                              it != movie->buttonActionSets.cend(); ++it) {
                             if (it.key() != actionTarget)
@@ -524,6 +541,12 @@ void Session::advance(double seconds) {
                                 break;
                             }
                         }
+                        if (deferButtonActionQueue)
+                            avm1DeferFrameScriptDrain = previousDeferFrameScriptDrain;
+                        if (deferButtonActionQueue && !previousDeferFrameScriptDrain &&
+                            avm1ActionExecutionDepth == 0 &&
+                            !avm1DrainingDeferredFrameScripts)
+                            drainDeferredFrameScripts();
                     }
                     if (!event.pressed) {
                         pressedButtonTarget = 0;

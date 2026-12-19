@@ -6361,6 +6361,30 @@ int main(int argc, char **argv) {
                   std::get<double>(childPlayFrame) == 3. &&
                   nsr::avmTruthy((*childPlay)->get("playing")),
               "AVM1 child gotoAndPlay did not select its requested local frame");
+        s.open(dir + "/avm1-button-action-queue-frame-order-demo.swf");
+        s.resolution = {650, 550};
+        s.resume();
+        s.advance(0.034);
+        s.enqueueInput({"mouse", 20, 20, true});
+        s.advance(0.);
+        s.enqueueInput({"mouse", 20, 20, false});
+        s.advance(0.);
+        const auto buttonActionQueueRootValue = s.avm1GlobalProperty("_root");
+        const auto buttonActionQueueRoot = std::get_if<nsr::AvmObjectPtr>(
+            &buttonActionQueueRootValue);
+        const auto buttonActionQueueFailure =
+            "AVM1 button action queue order mismatch (x=" +
+            (buttonActionQueueRoot && *buttonActionQueueRoot
+                 ? nsr::avmString((*buttonActionQueueRoot)->get("x")).toStdString()
+                 : std::string("missing")) +
+            ", playing=" +
+            (buttonActionQueueRoot && *buttonActionQueueRoot
+                 ? nsr::avmString((*buttonActionQueueRoot)->get("playing")).toStdString()
+                 : std::string("missing")) + ")";
+        check(buttonActionQueueRoot && *buttonActionQueueRoot &&
+                  nsr::avmNumber((*buttonActionQueueRoot)->get("x")) == 123. &&
+                  !nsr::avmTruthy((*buttonActionQueueRoot)->get("playing")),
+              buttonActionQueueFailure.c_str());
         s.open(dir + "/avm1-button-navigation-same-frame-demo.swf");
         s.resolution = {650, 550};
         s.resume();

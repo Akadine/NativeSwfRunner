@@ -3832,6 +3832,34 @@ def append_root_x(digit):
     return order_property_set('_root', 0,
                               order_number(10) + root_property(0) +
                               bytes([0x0c]) + order_number(digit) + bytes([0x0a]))
+
+def append_named_root_value(name, digit):
+    variable = avm1_long_action(0x96, b'\0' + name.encode('ascii') + b'\0')
+    return (variable + order_number(10) + variable +
+            bytes([0x1c, 0x0c]) + order_number(digit) + bytes([0x0a, 0x1d]))
+
+# Button condition actions from one input transition share the player action queue.
+# The first handler seeks the root, the second handler resumes it, and the destination
+# frame stops it. The reference finishes both button handlers before draining the
+# destination frame action, leaving x=123 and the root stopped. Draining the queued
+# frame action after each handler leaves x=132 and resumes the root (Bomberman's Exit
+# button has this shape of competing navigation/playback actions).
+button_action_queue_shape = tag(32, square(shape_id=400))
+button_action_queue_record = (
+    bytes([0x0f]) + u16(400) + u16(1) + matrix(0, 0) + bytes([0]))
+button_action_queue_button = button2_tag(
+    401, button_action_queue_record,
+    [(0x0004, avm1_long_action(0x81, u16(1)) + append_named_root_value('x', 1)),
+     (0x0004, append_named_root_value('x', 2) + bytes([0x06]))])
+button_action_queue_movie = (
+    button_action_queue_shape + button_action_queue_button +
+    tag(26, bytes([0x26]) + u16(1) + u16(401) + matrix(0, 0) + b'exit\0') +
+    doAction(avm1_long_action(0x96, b'\0x\0') + order_number(0) +
+             bytes([0x1d, 0x07])) + tag(1) +
+    doAction(append_named_root_value('x', 3) + bytes([0x07])) + tag(1))
+(out/'avm1-button-action-queue-frame-order-demo.swf').write_bytes(
+    swf(movie(button_action_queue_movie, frames=2), version=3))
+
 frame_goto_child_frame_one = (
     append_root_x(1) + order_property_set('_root', 1, order_number(1)) + bytes([0x07, 0]))
 frame_goto_child_sprite = tag(
