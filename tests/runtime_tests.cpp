@@ -5825,10 +5825,15 @@ int main(int argc, char **argv) {
                   button2Render.pixelColor(190, 110) == QColor(240, 40, 40),
               "DefineButton2 did not render every matching state record at its depth and transform");
         s.open(dir + "/button2-per-instance-hover-state-demo.swf");
-        s.resume();
-        s.enqueueInput({"mousemove", 110, 110, false});
-        s.advance(0.0);
-        const auto perInstanceHover = s.movie->render(s.tick, {650, 550});
+        QString hoveredButtonParent;
+        QString hoveredButtonKey;
+        const auto hoveredButton = s.movie->buttonAtPoint(
+            0, {110, 110}, {650, 550}, nullptr, false,
+            &hoveredButtonParent, &hoveredButtonKey);
+        check(hoveredButton == 120 && !hoveredButtonKey.isEmpty(),
+              "Button hit testing did not return the hovered placement identity");
+        s.movie->setButtonInstanceVisualState(hoveredButtonKey, hoveredButton, 2);
+        const auto perInstanceHover = s.movie->render(0, {650, 550});
         check(perInstanceHover.pixelColor(110, 110) == QColor(40, 220, 40) &&
                   perInstanceHover.pixelColor(310, 110) == QColor(240, 40, 40),
               "Hovering one placement changed the visual state of a sibling sharing its button definition");

@@ -266,6 +266,7 @@ void Session::advance(double seconds) {
             QString hoveredClipActionKey;
             bool buttonConsumesMouseEvent = false;
             QString buttonParentPath;
+            QString buttonInstanceKey;
             const auto buttonParentObject = [this](const QString &path) {
                 if (path.isEmpty() || path == QStringLiteral("root"))
                     return avm1Root;
@@ -279,7 +280,7 @@ void Session::advance(double seconds) {
                                                     event.type == "mouse" &&
                                                         qEnvironmentVariableIsSet(
                                                             "NSR_TRACE_INPUT"),
-                                                    &buttonParentPath);
+                                                    &buttonParentPath, &buttonInstanceKey);
                 if (event.type == "mouse")
                     // Keep every target tied to the display list that received
                     // this physical event. Button actions below can navigate
@@ -304,7 +305,9 @@ void Session::advance(double seconds) {
                 if (event.type == "mouse" && event.pressed)
                     movie->setEditableTextTarget(movie->editableTextAtPoint(
                         tick, QPointF(double(event.x), double(event.y)), resolution));
-                if (event.type == "mousemove" && buttonTarget != pointerButtonTarget) {
+                if (event.type == "mousemove" &&
+                    (buttonTarget != pointerButtonTarget ||
+                     buttonInstanceKey != pointerButtonInstanceKey)) {
                     if (!pointerPressed) {
                         if (pointerButtonTarget)
                             queueButtonSounds(pointerButtonTarget, 0); // OverUp to Idle
@@ -342,11 +345,12 @@ void Session::advance(double seconds) {
                 if (event.type == "mousemove") {
                     pointerButtonTarget = buttonTarget;
                     pointerButtonParentPath = buttonParentPath;
+                    pointerButtonInstanceKey = buttonInstanceKey;
                 }
                 if (buttonTarget)
-                    movie->setButtonVisualState(buttonTarget, event.type == "mousemove"
-                                                          ? 2
-                                                          : (event.pressed ? 4 : 2));
+                    movie->setButtonInstanceVisualState(
+                        buttonInstanceKey, buttonTarget,
+                        event.type == "mousemove" ? 2 : (event.pressed ? 4 : 2));
                 if (event.type == "mouse" && NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
                     Logger::global().scoped("session.input").debug(
                         "pointer " + name.toStdString() + " at=" +

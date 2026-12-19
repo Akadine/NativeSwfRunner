@@ -327,7 +327,8 @@ QJsonObject Session::debugScalarState() const {
     // clip whose frame-0 bounds are empty carries no cached property yet (leo56's `ausg`, `bl`
     // and `display` answered nothing there while the reference answers their frame bounds).
     const auto insertInstanceScalars = [this, &result](const QString &prefix,
-                                                       const QJsonObject &state) {
+                                                       const QJsonObject &state,
+                                                       const QString &instancePath) {
         static const QStringList displayFields = {
             QStringLiteral("alpha"), QStringLiteral("characterId"),
             QStringLiteral("visible"), QStringLiteral("x"), QStringLiteral("y"),
@@ -412,7 +413,8 @@ QJsonObject Session::debugScalarState() const {
         if (movie && characterId > 0. && currentFrame >= 1.)
             bounds = movie->characterBounds(
                 uint16_t(std::clamp(characterId, 1., 65535.)),
-                uint64_t(std::clamp(currentFrame - 1., 0., double(UINT32_MAX))));
+                uint64_t(std::clamp(currentFrame - 1., 0., double(UINT32_MAX))),
+                instancePath);
         // The bounds pair belongs to EVERY placed instance on the surface, the reference worker's
         // `node.bounds(BoundsMode::Script)` rule: an instance whose active frame carries no
         // visible content answers 0, it does not omit the key — leo56's `ausg`, `bl`, `buch`,
@@ -597,12 +599,12 @@ QJsonObject Session::debugScalarState() const {
         const auto uniquePrefix = QStringLiteral("avm1.clip.") +
                                   (uniquePath.isEmpty() ? path + QLatin1Char('#') + depthField
                                                         : uniquePath) + QLatin1Char('.');
-        insertInstanceScalars(uniquePrefix, state);
+        insertInstanceScalars(uniquePrefix, state, key);
         result.insert(uniquePrefix + QStringLiteral("depth"), depthField.toDouble());
         if (collapsedWinner.value(path) == key) {
             const auto scalarPrefix = QStringLiteral("avm1.clip.") +
                                       (path.isEmpty() ? key : path) + QLatin1Char('.');
-            insertInstanceScalars(scalarPrefix, state);
+            insertInstanceScalars(scalarPrefix, state, key);
             result.insert(scalarPrefix + QStringLiteral("depth"), depthField.toDouble());
         }
     }
@@ -698,11 +700,11 @@ QJsonObject Session::debugScalarState() const {
             const auto state = stampRuntimeChildSurface(
                 child, child->debugScalarState(256));
             const auto uniquePrefix = QStringLiteral("avm1.clip.") + childUniquePath + QLatin1Char('.');
-            insertInstanceScalars(uniquePrefix, state);
+            insertInstanceScalars(uniquePrefix, state, childUniquePath);
             result.insert(uniquePrefix + QStringLiteral("depth"), depthValue);
             if (!childPath.isEmpty()) {
                 const auto collapsedPrefix = QStringLiteral("avm1.clip.") + childPath + QLatin1Char('.');
-                insertInstanceScalars(collapsedPrefix, state);
+                insertInstanceScalars(collapsedPrefix, state, childUniquePath);
                 result.insert(collapsedPrefix + QStringLiteral("depth"), depthValue);
             }
             emitRuntimeTree(child, childUniquePath, childPath, level + 1,

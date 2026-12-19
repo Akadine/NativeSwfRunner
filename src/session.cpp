@@ -811,6 +811,7 @@ void Session::openPreparedMovie(
     dragBounds = {};
     pointerButtonTarget = 0;
     pointerButtonParentPath.clear();
+    pointerButtonInstanceKey.clear();
     pressedButtonTarget = 0;
     pressedButtonParentPath.clear();
     input.clear();
@@ -1428,6 +1429,7 @@ void Session::close() {
     dragBounds = {};
     pointerButtonTarget = 0;
     pointerButtonParentPath.clear();
+    pointerButtonInstanceKey.clear();
     pressedButtonTarget = 0;
     pressedButtonParentPath.clear();
     avm1Globals.clear();

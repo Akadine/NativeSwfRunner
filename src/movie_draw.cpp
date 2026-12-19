@@ -82,7 +82,10 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
     --renderBudget;
     if (buttonAssets.contains(id)) {
         const auto records = buttonRecords.value(id);
-        const auto stateMask = buttonVisualStates.value(id, 1);
+        const auto stateMask = buttonInstanceVisualStates.value(
+            instancePath, buttonVisualStates.value(id, 1));
+        const auto visualTick = buttonInstanceVisualFrameTicks.value(
+            instancePath, buttonVisualFrameTicks.value(id, tick));
         QVector<ButtonRecord> visibleRecords;
         for (const auto &record : records)
             if ((record.stateFlags & stateMask) && record.characterId)
@@ -118,7 +121,7 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
             const auto childMul = colorMul * record.colorMul;
             const auto childAdd = colorAdd * record.colorMul + record.colorAdd;
             drawCharacter(p, record.characterId,
-                          buttonVisualFrameTicks.value(id, tick), recursion + 1,
+                          visualTick, recursion + 1,
                           childMul, childAdd,
                           frameOverrides, instancePath, morphRatio);
             p.restore();

@@ -2239,7 +2239,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     avmNumber(parent->get("characterId")), 0., 65535.));
                 const auto currentFrame = std::max(1., avmNumber(parent->get("currentFrame")));
                 const auto bounds = movie->characterBounds(
-                    characterId, uint64_t(currentFrame - 1.));
+                    characterId, uint64_t(currentFrame - 1.),
+                    avmString(parent->get("__timelineInstanceKey")));
                 // A sprite is a container whose own character box is empty in
                 // this model; the reference's bounds() unions the LIVE child
                 // display list. Folding the character's authored frames here

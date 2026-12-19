@@ -611,13 +611,16 @@ struct Movie {
     uint16_t buttonHitCharacter(uint16_t buttonId) const;
     void setButtonVisualState(uint16_t buttonId, uint8_t stateMask) const;
     uint8_t buttonVisualState(uint16_t buttonId) const { return buttonVisualStates.value(buttonId, 1); }
+    void setButtonInstanceVisualState(const QString &instanceKey, uint16_t buttonId,
+                                     uint8_t stateMask) const;
     void setAllButtonVisualStates(uint8_t stateMask) const;
     /** Advance animated MovieClips embedded in the currently visible button state. */
     void advanceButtonVisualStates() const;
     uint16_t buttonAtPoint(
         uint64_t tick, QPointF point, QSize size,
         const QHash<QString, TimelineRenderOverride> *frameOverrides = nullptr,
-        bool traceInput = false, QString *parentInstancePath = nullptr) const;
+        bool traceInput = false, QString *parentInstancePath = nullptr,
+        QString *buttonInstanceKey = nullptr) const;
     /** The placed button instance that a keyPress event reaches, if any.
      *
      * A keyPress is not positional, so it cannot reuse the hit-test walk: the
@@ -645,7 +648,8 @@ struct Movie {
     QVector<ClipActionSet> clipActionsAtPoint(uint64_t tick, QPointF point, QSize size,
                                               const QHash<QString, TimelineRenderOverride> *frameOverrides = nullptr,
                                               QString *hoveredInstanceKey = nullptr) const;
-    QRectF characterBounds(uint16_t id, uint64_t tick = 0) const;
+    QRectF characterBounds(uint16_t id, uint64_t tick = 0,
+                           const QString &instancePath = {}) const;
     bool characterContains(uint16_t id, uint64_t tick, QPointF point,
                           unsigned recursion = 0) const;
     QVector<QByteArray> frameScriptsAt(uint64_t frame) const;
@@ -679,6 +683,8 @@ struct Movie {
     mutable QHash<quint64, QImage> placementBitmapCache;
     mutable QHash<uint16_t, uint8_t> buttonVisualStates;
     mutable QHash<uint16_t, uint64_t> buttonVisualFrameTicks;
+    mutable QHash<QString, uint8_t> buttonInstanceVisualStates;
+    mutable QHash<QString, uint64_t> buttonInstanceVisualFrameTicks;
     mutable QByteArray placementCacheSourceHash;
     mutable QSize placementCacheSize;
     void claim(uint16_t id) {

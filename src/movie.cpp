@@ -64,7 +64,27 @@ void Movie::setButtonVisualState(uint16_t buttonId, uint8_t stateMask) const {
     invalidatePlacementCache();
 }
 
+void Movie::setButtonInstanceVisualState(const QString &instanceKey, uint16_t buttonId,
+                                         uint8_t stateMask) const {
+    if (instanceKey.isEmpty() || !buttonAssets.contains(buttonId))
+        return;
+    if (!(stateMask & 0x07u))
+        stateMask = 1;
+    stateMask &= 0x07u;
+    const auto previousState = buttonInstanceVisualStates.value(instanceKey, 1);
+    if (previousState != stateMask) {
+        if (stateMask == 1)
+            buttonInstanceVisualFrameTicks.remove(instanceKey);
+        else
+            buttonInstanceVisualFrameTicks.insert(instanceKey, 0);
+    }
+    buttonInstanceVisualStates.insert(instanceKey, stateMask);
+    invalidatePlacementCache();
+}
+
 void Movie::setAllButtonVisualStates(uint8_t stateMask) const {
+    buttonInstanceVisualStates.clear();
+    buttonInstanceVisualFrameTicks.clear();
     for (const auto buttonId : buttonAssets)
         setButtonVisualState(buttonId, stateMask);
 }
@@ -73,12 +93,16 @@ void Movie::advanceButtonVisualStates() const {
     for (auto it = buttonVisualFrameTicks.begin(); it != buttonVisualFrameTicks.end(); ++it)
         if (it.value() < std::numeric_limits<uint64_t>::max())
             ++it.value();
+    for (auto it = buttonInstanceVisualFrameTicks.begin();
+         it != buttonInstanceVisualFrameTicks.end(); ++it)
+        if (it.value() < std::numeric_limits<uint64_t>::max())
+            ++it.value();
 }
 
 uint16_t Movie::buttonAtPoint(
     uint64_t tick, QPointF point, QSize size,
     const QHash<QString, TimelineRenderOverride> *frameOverrides, bool traceInput,
-    QString *parentInstancePath) const {
+    QString *parentInstancePath, QString *buttonInstanceKey) const {
     if (size.width() < 1 || size.height() < 1 || timeline.frames.empty())
         return 0;
     const QRectF bounds(swf.x, swf.y, swf.width, swf.height);
@@ -205,6 +229,8 @@ uint16_t Movie::buttonAtPoint(
                             characterContains(hitRecord.characterId, 0, characterPoint)) {
                             if (parentInstancePath)
                                 *parentInstancePath = instancePath;
+                            if (buttonInstanceKey)
+                                *buttonInstanceKey = instanceKey;
                             return it->id;
                         }
                     }
@@ -379,9 +405,11 @@ QVector<ClipActionSet> Movie::clipActionsAtPoint(uint64_t tick, QPointF point,
     return chain;
 }
 
-QRectF Movie::characterBounds(uint16_t id, uint64_t tick) const {
-    std::function<QRectF(uint16_t, uint64_t, unsigned)> boundsFor =
-        [&](uint16_t character, uint64_t frameTick, unsigned depth) -> QRectF {
+QRectF Movie::characterBounds(uint16_t id, uint64_t tick,
+                              const QString &instancePath) const {
+    std::function<QRectF(uint16_t, uint64_t, unsigned, const QString &)> boundsFor =
+        [&](uint16_t character, uint64_t frameTick, unsigned depth,
+            const QString &placementPath) -> QRectF {
         if (!character || depth > 32)
             return {};
         // Map a child rect through a placement matrix the way the reference unions
@@ -456,13 +484,15 @@ QRectF Movie::characterBounds(uint16_t id, uint64_t tick) const {
         // `t#2.@1` answers 41.2/31.9 because it is TEXT 34, not a button.
         if (const auto records = buttonRecords.constFind(character);
             records != buttonRecords.cend()) {
-            const auto state = buttonVisualState(character);
+            const auto state = buttonInstanceVisualStates.value(
+                placementPath, buttonVisualState(character));
             QRectF result;
             for (const auto &record : *records) {
                 if (!(record.stateFlags & state) || (record.stateFlags & 8u) ||
                     !record.characterId)
                     continue;
-                const auto child = boundsFor(record.characterId, 0, depth + 1);
+                const auto child = boundsFor(record.characterId, 0, depth + 1,
+                                             placementPath);
                 if (child.isEmpty())
                     continue;
                 const auto quantized = mapThrough(record.matrix, child);
@@ -475,12 +505,15 @@ QRectF Movie::characterBounds(uint16_t id, uint64_t tick) const {
             return {};
         const auto frame = size_t(frameTick % sprite->frames.size());
         QRectF result;
-        for (const auto &placement : sprite->frames[frame]) {
+        for (auto it = sprite->frames[frame].cbegin();
+             it != sprite->frames[frame].cend(); ++it) {
+            const auto &placement = it.value();
             if (!placement.visible || !placement.id)
                 continue;
+            const auto childPath = timelineInstanceKey(placementPath, it.key(), placement);
             const auto child = boundsFor(placement.id,
                                          frameTick >= placement.birth ? frameTick - placement.birth : 0,
-                                         depth + 1);
+                                         depth + 1, childPath);
             if (child.isEmpty())
                 continue;
             // The reference unions node bounds in integer Twips and maps each corner through
@@ -495,7 +528,7 @@ QRectF Movie::characterBounds(uint16_t id, uint64_t tick) const {
         }
         return result;
     };
-    return boundsFor(id, tick, 0);
+    return boundsFor(id, tick, 0, instancePath);
 }
 
 bool Movie::characterContains(uint16_t id, uint64_t tick, QPointF point,
