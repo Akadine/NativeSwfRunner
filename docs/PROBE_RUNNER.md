@@ -23,10 +23,13 @@ The reference worker is `../RuffleTrace/core/examples/avm1_debug_worker.rs`. Bui
 
 ```bash
 cd ../RuffleTrace
-cargo build --offline -j 10 --package ruffle_core --example avm1_debug_worker
+cargo build --offline -j 10 --package ruffle_core --features default_font --example avm1_debug_worker
 ```
 
 The binary is `../RuffleTrace/target/debug/examples/avm1_debug_worker`.
+The `default_font` feature makes `NullUiBackend` provide Ruffle's bundled fallback font for
+headless device-font requests, so EditText and other device-font text are included in captured
+frames.
 
 The worker needs both pieces below for local external SWFs:
 
