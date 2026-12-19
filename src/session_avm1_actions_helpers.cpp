@@ -29,6 +29,11 @@ double stringNumber(const QString &value, uint8_t swfVersion) {
     return match.capturedView(1).toDouble();
 }
 
+bool isDisplayValue(const AvmValue &value) {
+    const auto object = std::get_if<AvmObjectPtr>(&value);
+    return object && *object && (*object)->contains("__timelineTargetPath");
+}
+
 AvmValue numericPrimitive(const AvmValue &value) {
     const auto object = std::get_if<AvmObjectPtr>(&value);
     if (!object || !*object || (*object)->contains("__timelineTargetPath"))

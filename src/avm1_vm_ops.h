@@ -17,6 +17,7 @@ QString avm1String(const AvmValue &value);
 
 double stringNumber(const QString &value, uint8_t swfVersion);
 AvmValue numericPrimitive(const AvmValue &value);
+bool isDisplayValue(const AvmValue &value);
 
 /** SWF 4 string parse failures become zero. Numeric NaNs remain NaN. */
 inline double legacyNumber(const AvmValue &value, uint8_t swfVersion) {
@@ -86,11 +87,13 @@ inline AvmValue toPrimitive(const AvmValue &value) {
 inline std::optional<bool> abstractLess(const AvmValue &leftValue,
                                         const AvmValue &rightValue, uint8_t version) {
     const auto left = numericPrimitive(leftValue);
-    if (std::holds_alternative<AvmObjectPtr>(left))
+    if (std::holds_alternative<AvmObjectPtr>(left) && !isDisplayValue(left))
         return false;
     const auto right = numericPrimitive(rightValue);
-    if (std::holds_alternative<AvmObjectPtr>(right))
+    if (std::holds_alternative<AvmObjectPtr>(right) && !isDisplayValue(right))
         return false;
+    if (isDisplayValue(left) || isDisplayValue(right))
+        return {};
     if (const auto leftString = std::get_if<QString>(&left);
         leftString && std::holds_alternative<QString>(right))
         return *leftString < std::get<QString>(right);
