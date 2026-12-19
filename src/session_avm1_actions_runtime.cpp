@@ -419,7 +419,8 @@ void Session::storeAvm1Variable(const QString &name, const AvmValue &value) {
     const auto target = avm1ExecutionTarget ? avm1ExecutionTarget : avm1Root;
     if (const auto index = avm1QualityIndex(target, name); index >= 0)
         return setAvm1QualityProperty(index, value);
-    if (name.startsWith(QStringLiteral("_root."),
+    if ((!movie || movie->swf.version >= 5 || !avm1LocalScopes.empty()) &&
+        name.startsWith(QStringLiteral("_root."),
                         caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive) &&
         avm1Root) {
         const auto property = name.mid(6);
@@ -445,11 +446,25 @@ void Session::storeAvm1Variable(const QString &name, const AvmValue &value) {
 
 AvmValue Session::readAvm1Variable(const QString &name) {
     const bool caseSensitive = !movie || movie->swf.version >= 7;
+    const bool legacyPaths = movie && movie->swf.version < 5 && avm1LocalScopes.empty();
+    const auto readSlot = [legacyPaths](const AvmObjectPtr &object, const QString &key) {
+        const auto value = object->get(key);
+        // SWF 4 can address placed clips by target path, but their instance
+        // names become implicit variables only in SWF 5. Preserve real
+        // script variables even when they shadow a display-list name.
+        if (legacyPaths) {
+            if (const auto child = std::get_if<AvmObjectPtr>(&value); child && *child &&
+                (*child)->contains("__timelineTargetPath") &&
+                avmString((*child)->get("name")).compare(key, Qt::CaseInsensitive) == 0)
+                return AvmValue(std::monostate{});
+        }
+        return value;
+    };
     const auto [rootSession, rootProperty] = resolveAvm1RootVariable(name);
     if (rootSession && rootSession->avm1Root) {
         if (const auto index = avm1QualityIndex(rootSession->avm1Root, rootProperty); index >= 0)
             return rootSession->getAvm1DisplayProperty(rootSession->avm1Root, index);
-        return rootSession->avm1Root->get(avm1ExistingKey(
+        return readSlot(rootSession->avm1Root, avm1ExistingKey(
             rootSession->avm1Root, rootProperty,
             !rootSession->movie || rootSession->movie->swf.version >= 7));
     }
@@ -457,8 +472,7 @@ AvmValue Session::readAvm1Variable(const QString &name) {
     if (pathTarget) {
         if (const auto index = avm1QualityIndex(pathTarget, pathProperty); index >= 0)
             return getAvm1DisplayProperty(pathTarget, index);
-        return pathTarget->get(avm1ExistingKey(pathTarget, pathProperty,
-                                               caseSensitive));
+        return readSlot(pathTarget, avm1ExistingKey(pathTarget, pathProperty, caseSensitive));
     }
     for (auto it = avm1WithScopes.rbegin(); it != avm1WithScopes.rend(); ++it) {
         const auto key = avm1ExistingKey(*it, name, caseSensitive);
@@ -473,15 +487,15 @@ AvmValue Session::readAvm1Variable(const QString &name) {
     const auto target = avm1ExecutionTarget ? avm1ExecutionTarget : avm1Root;
     if (const auto index = avm1QualityIndex(target, name); index >= 0)
         return getAvm1DisplayProperty(target, index);
-    if (name.compare(QStringLiteral("_root"),
+    if (!legacyPaths && name.compare(QStringLiteral("_root"),
                       caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive) == 0)
         return avm1Root ? AvmValue(avm1Root) : AvmValue(std::monostate{});
-    if (name.compare(QStringLiteral("this"),
+    if (!legacyPaths && name.compare(QStringLiteral("this"),
                       caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive) == 0)
         return avm1ExecutionTarget ? AvmValue(avm1ExecutionTarget)
                                    : (avm1Root ? AvmValue(avm1Root)
                                                : AvmValue(std::monostate{}));
-    if (name.startsWith(QStringLiteral("_root."),
+    if (!legacyPaths && name.startsWith(QStringLiteral("_root."),
                         caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive) &&
         avm1Root) {
         const auto property = name.mid(6);
@@ -500,8 +514,10 @@ AvmValue Session::readAvm1Variable(const QString &name) {
     if (avm1ExecutionTarget) {
         const auto key = avm1ExistingKey(avm1ExecutionTarget, name, caseSensitive);
         if (avm1ExecutionTarget->contains(key))
-            return avm1ExecutionTarget->get(key);
+            return readSlot(avm1ExecutionTarget, key);
     }
+    if (legacyPaths && name.compare(QStringLiteral("_root"), Qt::CaseInsensitive) == 0)
+        return std::monostate{};
     return avm1Globals.value(avm1ExistingKey(avm1Globals, name, caseSensitive),
                              AvmValue(std::monostate{}));
 }
@@ -595,6 +611,12 @@ AvmValue avm1DisplayMember(const AvmObjectPtr &object, const QString &name,
 
 AvmValue Session::getAvm1DisplayTransformProperty(
     const AvmObjectPtr &object, int index) {
+    // The script sees its own placement in parent space. The rendered
+    // coordinates on a bound instance may include the entire ancestor chain.
+    if ((index == 0 || index == 1) && object->contains("__matrixA")) {
+        const auto key = index == 0 ? QStringLiteral("__matrixTx") : QStringLiteral("__matrixTy");
+        return avmNumber(object->get(key)) / (65536. * 20.);
+    }
     switch (index) {
     case 0: return avm1DisplayMember(object, QStringLiteral("x"), 0.);
     case 1: return avm1DisplayMember(object, QStringLiteral("y"), 0.);

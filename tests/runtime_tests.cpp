@@ -104,13 +104,19 @@ static void checkImportedStartTrace(const QString &dir, const QString &name) {
     });
     nsr::Session session;
     session.open(prefix + "test.swf");
+    session.resume();
+    if (pin.value("iteration_mode").toString() == "frames")
+        session.advanceFrames(1);
+    else if (session.movie && session.movie->swf.fps > 0.)
+        session.advance(1. / session.movie->swf.fps);
     logger.setSink({});
     logger.setMinimum(nsr::LogLevel::Debug);
     const auto expected = pin.value("expected_trace").toString();
     const auto actual = trace.replace("\r\n", "\n");
     check(session.playable && (actual == expected ||
               (!expected.endsWith('\n') && actual == expected + '\n')),
-          qPrintable("Imported AVM1 startup trace mismatch for " + name));
+          qPrintable(QString("Imported AVM1 trace mismatch for %1 (%2 vs %3 characters)")
+                         .arg(name).arg(actual.size()).arg(expected.size())));
 }
 int main(int argc, char **argv) {
     QApplication app(argc, argv);

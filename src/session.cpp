@@ -428,8 +428,17 @@ void Session::openPreparedMovie(
             return message == QStringLiteral(
                                  "Morph-shape placement references an undecoded morph asset");
         });
+    // DefineSprite is length delimited. The decoded ShowFrames remain
+    // usable even if their count disagrees with the header or the trailing
+    // End marker is missing. Keep reporting these diagnostics.
+    const bool spriteFramingWarningsOnly =
+        !next->warnings.isEmpty() &&
+        std::all_of(next->warnings.cbegin(), next->warnings.cend(), [](const QString &message) {
+            return message == QStringLiteral("Sprite frame count mismatch") ||
+                   message == QStringLiteral("Sprite body ended without an End tag");
+        });
     if (!allowed && (methodCount > 1000 || largeMovie || referencesMalformedMorph ||
-                     isolatedMorphRatioWarning) &&
+                     isolatedMorphRatioWarning || spriteFramingWarningsOnly) &&
         !next->timeline.frames.empty()) {
         const auto recoverable = std::all_of(
             next->warnings.cbegin(), next->warnings.cend(), [](const QString &message) {
@@ -442,6 +451,7 @@ void Session::openPreparedMovie(
                        message.startsWith("Scene/frame label data decode failed") ||
                        message.startsWith("Placement references an empty depth") ||
                        message.startsWith("Sprite frame count mismatch") ||
+                       message == QStringLiteral("Sprite body ended without an End tag") ||
                        (message.startsWith("Sprite ") && message.contains(" decode failed:")) ||
                        message.startsWith("Unresolved display character ") ||
                        message.startsWith("Unresolved bitmap ") ||
@@ -1845,6 +1855,10 @@ AvmObjectPtr Session::resolveAvm1TargetObject(const AvmValue &target,
     const bool swf5PathSyntax = movie && movie->swf.version >= 5;
     const bool slashPath = path.contains(QLatin1Char('/'));
     const bool absolute = path.startsWith(QLatin1Char('/'));
+    // A single leading slash selects the movie root. Further slashes
+    // delimit real names, so an empty intermediate name fails resolution.
+    if (path.contains(QStringLiteral("//")))
+        return {};
     QStringList pathParts;
     if (slashPath)
         pathParts = path.split(QLatin1Char('/'), Qt::KeepEmptyParts);
@@ -1910,13 +1924,18 @@ AvmObjectPtr Session::resolveAvm1TargetObject(const AvmValue &target,
     qsizetype firstPathPart = 0;
     while (firstPathPart < pathParts.size() && pathParts[firstPathPart].isEmpty())
         ++firstPathPart;
-    static const QRegularExpression globalLevel(
-        QStringLiteral("^_level([0-9]+)$"),
-        QRegularExpression::CaseInsensitiveOption);
-    if (firstPathPart < pathParts.size()) {
-        const auto match = globalLevel.match(pathParts[firstPathPart]);
+    // The original _flash prefix is an alias of _level. Flash consumes
+    // just the initial signed decimal part of the suffix, including the
+    // SWF 4 case where '.' and ':' are ordinary target-name characters.
+    static const QRegularExpression globalLevel(QStringLiteral("^_(?:level|flash)(-?[0-9]*)"));
+    if ((!absolute || swf5PathSyntax) && firstPathPart < pathParts.size()) {
+        const auto &part = pathParts[firstPathPart];
+        const auto match = globalLevel.match(legacyCaseInsensitiveTargets ? part.toLower() : part);
         bool levelOk = false;
-        const auto levelId = match.hasMatch() ? match.captured(1).toInt(&levelOk) : -1;
+        const auto digits = match.captured(1);
+        const auto levelId = digits.toInt(&levelOk);
+        if (match.hasMatch() && (digits.isEmpty() || digits == "-"))
+            levelOk = true;
         if (levelOk) {
             Session *host = this;
             while (host->avm1ParentSession)
