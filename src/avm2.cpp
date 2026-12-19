@@ -734,9 +734,7 @@ bool avmTruthy(const AvmValue &value) {
 bool avm1ConditionTruthy(const AvmValue &value, uint8_t swfVersion) {
     if (const auto string = std::get_if<QString>(&value)) {
         if (swfVersion > 0 && swfVersion < 7) {
-            auto number = avmNumber(*string);
-            if (swfVersion < 5 && std::isnan(number))
-                number = 0.;
+            const auto number = avm1vm::stringNumber(*string, swfVersion);
             return !std::isnan(number) && number != 0.;
         }
         return !string->isEmpty();

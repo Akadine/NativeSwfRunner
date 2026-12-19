@@ -4245,8 +4245,7 @@ int main(int argc, char **argv) {
             const auto modernBoolLength5 = nsr::avm1vm::evaluateUnary(
                 nsr::lowerAvm1Action(0x14, 5, 0), true,
                 [](const nsr::AvmObjectPtr &) { return false; });
-            check(std::get_if<double>(&legacyEquals4) &&
-                      std::get<double>(legacyEquals4) == 1. &&
+            check(nsr::avm1vm::strictEquals(legacyEquals4, true) &&
                   std::get_if<QString>(&legacyAdd4) &&
                   std::get<QString>(legacyAdd4) == QStringLiteral("x") &&
                   std::get_if<QString>(&modernAdd7) &&

@@ -32,9 +32,14 @@ class AvmCallable {
     using Callback = std::function<AvmValue(const std::vector<AvmValue> &)>;
     using ConstructorCallback =
         std::function<AvmValue(const std::vector<AvmValue> &, const AvmObjectPtr &)>;
-    explicit AvmCallable(Callback callback, ConstructorCallback constructor = {})
-        : callback(std::move(callback)), constructor(std::move(constructor)) {}
+    explicit AvmCallable(Callback callback, ConstructorCallback constructor = {},
+                         ConstructorCallback method = {})
+        : callback(std::move(callback)), constructor(std::move(constructor)),
+          method(std::move(method)) {}
     AvmValue operator()(const std::vector<AvmValue> &args) const { return callback(args); }
+    AvmValue call(const AvmObjectPtr &receiver, const std::vector<AvmValue> &args) const {
+        return method ? method(args, receiver) : callback(args);
+    }
     bool constructible() const { return bool(constructor); }
     AvmValue construct(const std::vector<AvmValue> &args,
                        const AvmObjectPtr &receiver) const {
@@ -44,6 +49,7 @@ class AvmCallable {
   private:
     Callback callback;
     ConstructorCallback constructor;
+    ConstructorCallback method;
 };
 struct SoundEvent {
     QString action;

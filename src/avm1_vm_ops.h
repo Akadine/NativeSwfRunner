@@ -3,28 +3,39 @@
 #include "vm_instruction.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace nsr {
 double avmNumber(const AvmValue &value);
+bool avm1ConditionTruthy(const AvmValue &value, uint8_t swfVersion);
 QString avmString(const AvmValue &value);
 
 namespace avm1vm {
 
 QString avm1String(const AvmValue &value);
 
-/**
- * Apply AVM1 arithmetic coercion: SWF 1–6 null/undefined become zero, and SWF
- * 1–4 also turn NaN conversions into zero. Versionless synthetic records keep
- * the current typed behavior.
- */
+double stringNumber(const QString &value, uint8_t swfVersion);
+AvmValue numericPrimitive(const AvmValue &value);
+
+/** SWF 4 string parse failures become zero. Numeric NaNs remain NaN. */
 inline double legacyNumber(const AvmValue &value, uint8_t swfVersion) {
-    if (swfVersion > 0 && swfVersion < 7 &&
-        (std::holds_alternative<std::monostate>(value) ||
-         std::holds_alternative<std::nullptr_t>(value)))
-        return 0.;
-    const auto number = avmNumber(value);
-    return swfVersion > 0 && swfVersion < 5 && std::isnan(number) ? 0. : number;
+    if (!swfVersion)
+        return avmNumber(value);
+    if (const auto number = std::get_if<double>(&value))
+        return *number;
+    if (const auto string = std::get_if<QString>(&value))
+        return stringNumber(*string, swfVersion);
+    if (std::holds_alternative<AvmObjectPtr>(value)) {
+        const auto primitive = numericPrimitive(value);
+        if (std::holds_alternative<AvmObjectPtr>(primitive))
+            return swfVersion < 5 ? 0. : std::numeric_limits<double>::quiet_NaN();
+        return legacyNumber(primitive, swfVersion);
+    }
+    if (std::holds_alternative<std::monostate>(value) ||
+        std::holds_alternative<std::nullptr_t>(value))
+        return swfVersion < 7 ? 0. : std::numeric_limits<double>::quiet_NaN();
+    return avmNumber(value);
 }
 
 /** Convert an AVM1 integer operand with its source SWF version's coercion. */
@@ -43,27 +54,21 @@ inline int32_t toInt32(const AvmValue &value, uint8_t swfVersion) {
     return int32_t(signedValue);
 }
 
-/** Preserve the lack of a Boolean AVM value in SWF 1–4 action results. */
-inline AvmValue booleanResult(bool value, uint8_t swfVersion) {
-    if (swfVersion > 0 && swfVersion < 5)
-        return value ? 1. : 0.;
-    return value;
-}
-
-/**
- * Apply AVM1's version-gated ToString coercion for string opcodes. SWF 1–6
- * Undefined becomes an empty string, and SWF 1–4 Boolean becomes "1"/"0".
- * Versionless synthetic records keep the current typed behavior.
- */
+/** SWF 4 keeps Boolean values internally and renders them as 1 or 0. */
 inline QString legacyString(const AvmValue &value, uint8_t swfVersion) {
-    if (swfVersion > 0 && swfVersion < 7 &&
-        std::holds_alternative<std::monostate>(value))
-        return QString();
-    if (swfVersion > 0 && swfVersion < 5) {
+    if (swfVersion && swfVersion < 7 && std::holds_alternative<std::monostate>(value))
+        return {};
+    if (swfVersion && swfVersion < 5) {
         if (const auto boolean = std::get_if<bool>(&value))
             return *boolean ? QStringLiteral("1") : QStringLiteral("0");
     }
-    return avmString(value);
+    return avm1String(value);
+}
+
+/** ActionTrace spells undefined explicitly at every version. */
+inline QString traceString(const AvmValue &value, uint8_t swfVersion) {
+    return std::holds_alternative<std::monostate>(value)
+               ? QStringLiteral("undefined") : legacyString(value, swfVersion);
 }
 
 /**
@@ -159,13 +164,10 @@ template <typename IsMovieClip>
 inline AvmValue evaluateUnary(const VmInstruction &instruction, AvmValue value,
                               IsMovieClip &&isMovieClip) {
     switch (instruction.sourceOpcode) {
-    case 0x12: {
-        const auto number = legacyNumber(value, instruction.sourceVersion);
-        return booleanResult(std::isnan(number) || number == 0.,
-                             instruction.sourceVersion);
-    }
+    case 0x12:
+        return !avm1ConditionTruthy(value, instruction.sourceVersion);
     case 0x18: {
-        const auto number = avmNumber(value);
+        const auto number = legacyNumber(value, instruction.sourceVersion);
         return std::isfinite(number) ? std::trunc(number) : 0.;
     }
     case 0x14:
@@ -187,13 +189,13 @@ inline AvmValue evaluateUnary(const VmInstruction &instruction, AvmValue value,
                                         : QStringLiteral("object");
         return QStringLiteral("function");
     case 0x4a:
-        return avmNumber(value);
+        return legacyNumber(value, instruction.sourceVersion);
     case 0x4b:
         return legacyString(value, instruction.sourceVersion);
     case 0x50:
-        return avmNumber(value) + 1.;
+        return legacyNumber(value, instruction.sourceVersion) + 1.;
     case 0x51:
-        return avmNumber(value) - 1.;
+        return legacyNumber(value, instruction.sourceVersion) - 1.;
     default:
         return std::monostate{};
     }
@@ -250,32 +252,28 @@ inline AvmValue evaluateBinary(const VmInstruction &instruction, AvmValue left,
     case 0x21:
         return legacyString(left, instruction.sourceVersion) +
                legacyString(right, instruction.sourceVersion);
-    case 0x0e:
+    case 0x0e: {
+        // ActionEquals coerces the right operand first. ActionLess starts
+        // with the left operand. User-defined valueOf observes this order.
+        const auto rhs = legacyNumber(right, instruction.sourceVersion);
+        return legacyNumber(left, instruction.sourceVersion) == rhs;
+    }
     case 0x0f: {
         const auto lhs = legacyNumber(left, instruction.sourceVersion);
-        const auto rhs = legacyNumber(right, instruction.sourceVersion);
-        return booleanResult(instruction.sourceOpcode == 0x0e ? lhs == rhs : lhs < rhs,
-                             instruction.sourceVersion);
+        return lhs < legacyNumber(right, instruction.sourceVersion);
     }
     case 0x10:
     case 0x11: {
-        const auto lhs = legacyNumber(left, instruction.sourceVersion);
-        const auto rhs = legacyNumber(right, instruction.sourceVersion);
-        const bool leftTruthy = lhs != 0. && !std::isnan(lhs);
-        const bool rightTruthy = rhs != 0. && !std::isnan(rhs);
-        return booleanResult(instruction.sourceOpcode == 0x10
-                                 ? leftTruthy && rightTruthy
-                                 : leftTruthy || rightTruthy,
-                             instruction.sourceVersion);
+        const bool lhs = avm1ConditionTruthy(left, instruction.sourceVersion);
+        const bool rhs = avm1ConditionTruthy(right, instruction.sourceVersion);
+        return instruction.sourceOpcode == 0x10 ? lhs && rhs : lhs || rhs;
     }
     case 0x13:
-        return booleanResult(legacyString(left, instruction.sourceVersion) ==
-                                 legacyString(right, instruction.sourceVersion),
-                             instruction.sourceVersion);
+        return legacyString(left, instruction.sourceVersion) ==
+               legacyString(right, instruction.sourceVersion);
     case 0x29:
-        return booleanResult(legacyString(left, instruction.sourceVersion) <
-                                 legacyString(right, instruction.sourceVersion),
-                             instruction.sourceVersion);
+        return legacyString(left, instruction.sourceVersion) <
+               legacyString(right, instruction.sourceVersion);
     case 0x48: {
         const auto result = abstractLess(left, right);
         return result ? AvmValue(*result) : AvmValue(std::monostate{});

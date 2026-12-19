@@ -18,10 +18,37 @@
 
 namespace nsr::avm1vm {
 
+double stringNumber(const QString &value, uint8_t swfVersion) {
+    // Early arithmetic accepts the leading decimal portion of a string.
+    // Later versions require all characters after leading whitespace to parse.
+    static const QRegularExpression decimal(
+        QStringLiteral(R"(^\s*([+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?))"));
+    const auto match = decimal.match(value);
+    if (!match.hasMatch() || (swfVersion >= 5 && match.capturedEnd() != value.size()))
+        return swfVersion < 5 ? 0. : std::numeric_limits<double>::quiet_NaN();
+    return match.capturedView(1).toDouble();
+}
+
+AvmValue numericPrimitive(const AvmValue &value) {
+    const auto object = std::get_if<AvmObjectPtr>(&value);
+    if (!object || !*object || (*object)->contains("__timelineTargetPath"))
+        return value;
+    const auto method = (*object)->get("valueOf");
+    if (const auto fn = std::get_if<AvmCallablePtr>(&method); fn && *fn)
+        return (*fn)->call(*object, {});
+    return value;
+}
+
 // AVM1 MovieClips coerce to their absolute target path. NSR stores the
 // stage-root alias as `_root`; ActionScript string conversion exposes it as
 // `_level0` instead.
 QString avm1String(const AvmValue &value) {
+    if (const auto number = std::get_if<double>(&value)) {
+        if (std::isnan(*number))
+            return QStringLiteral("NaN");
+        if (std::isinf(*number))
+            return *number < 0 ? QStringLiteral("-Infinity") : QStringLiteral("Infinity");
+    }
     if (const auto object = std::get_if<AvmObjectPtr>(&value);
         object && *object && (*object)->contains("__timelineTargetPath")) {
         auto targetPath = avmString((*object)->get("__timelineTargetPath"));
@@ -490,7 +517,7 @@ Avm1ActionGroupResult executeAvm1StackValueActionGroup(
     case 0x26: { // trace: consume one value and expose it through the AVM1 trace log
         const auto value = pop();
         Logger::global().scoped("avm1.trace")
-            .info(avm1vm::avm1String(value).toStdString());
+            .info(avm1vm::traceString(value, record.swfVersion).toStdString());
         return Avm1ActionGroupResult::Continue;
     }
     case 0x42: // initArray
@@ -863,7 +890,7 @@ Avm1ActionGroupResult executeAvm1AudioTraceRuntimeGroup(
         return Avm1ActionGroupResult::Continue;
     case VmOpcode::TraceOperation:
         Logger::global().scoped("avm1.trace").info(
-            avm1vm::avm1String(pop()).toStdString());
+            avm1vm::traceString(pop(), instruction.sourceVersion).toStdString());
         return Avm1ActionGroupResult::Continue;
     default:
         return Avm1ActionGroupResult::Unhandled;

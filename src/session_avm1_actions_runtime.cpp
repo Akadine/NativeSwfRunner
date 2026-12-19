@@ -668,9 +668,13 @@ AvmValue Session::getAvm1DisplayTimelineProperty(
     case 8:
     case 9:
         return getAvm1DisplayDimensionProperty(object, index);
-    case 11:
-        return avm1DisplayMember(object, QStringLiteral("target"),
-                                 QStringLiteral("_root"));
+    case 11: {
+        const auto path = avmString(object->get("__timelineTargetPath"));
+        const auto firstDot = path.indexOf('.');
+        if (firstDot < 0)
+            return QStringLiteral("/");
+        return path.mid(firstDot).replace('.', '/');
+    }
     case 12:
         return rootTarget && movie
                    ? AvmValue(double(avm1RootFramesLoaded()))
@@ -1103,11 +1107,11 @@ bool Session::executeAvm1DisplayPropertyRuntimeGroup(
     return executeVmDisplayPropertyOperation(
         instruction, stack, pop,
         [&](AvmValue target, AvmValue indexValue) {
-            const auto propertyIndex = avmNumber(indexValue);
+            const auto propertyIndex = avm1vm::legacyNumber(indexValue, instruction.sourceVersion);
             const auto object = resolveTarget(
                 target, avm1ExecutionTarget);
             if (!std::isfinite(propertyIndex) ||
-                propertyIndex < 0. || propertyIndex >= 22.)
+                propertyIndex <= -1. || propertyIndex >= 22.)
                 return AvmValue(std::monostate{});
             const auto index = int(std::trunc(propertyIndex));
             const auto value = getProperty(object, index);
@@ -1128,7 +1132,8 @@ bool Session::executeAvm1DisplayPropertyRuntimeGroup(
             return value;
         },
         [&](AvmValue target, AvmValue indexValue, AvmValue value) {
-            const auto propertyIndex = avmNumber(indexValue);
+            const auto propertyIndex = std::trunc(
+                avm1vm::legacyNumber(indexValue, instruction.sourceVersion));
             const auto object = resolveTarget(
                 target, avm1ExecutionTarget);
             setAvm1DisplayProperty(target, indexValue, value, object,

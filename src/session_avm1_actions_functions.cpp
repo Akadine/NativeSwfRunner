@@ -338,7 +338,7 @@ AvmCallablePtr makeAvm1FunctionCallable(Avm1FunctionInvoker invokeFunction) {
                          const AvmObjectPtr &constructedThis) {
             (void)invokeFunction(arguments, constructedThis);
             return AvmValue(constructedThis);
-        });
+        }, invokeFunction);
 }
 
 } // namespace
@@ -500,7 +500,9 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1DefineFunctionFal
         return Avm1ActionGroupResult::Fail;
     std::shared_ptr<const Avm1Program> bodyProgram;
     try {
-        bodyProgram = resolveProgram(definition->code, record.swfVersion);
+        // Function activations use at least SWF 5 semantics, even when a
+        // hand-authored SWF 4 action stream contains DefineFunction.
+        bodyProgram = resolveProgram(definition->code, std::max<uint8_t>(5, record.swfVersion));
     } catch (const std::exception &error) {
         Logger::global().scoped("avm1.function").debug(
             std::string("rejected DefineFunction body: ") + error.what());
@@ -614,7 +616,7 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1DefineFunction2Fa
     const auto flags = definition->flags;
     std::shared_ptr<const Avm1Program> bodyProgram;
     try {
-        bodyProgram = resolveProgram(definition->code, record.swfVersion);
+        bodyProgram = resolveProgram(definition->code, std::max<uint8_t>(5, record.swfVersion));
     } catch (const std::exception &error) {
         Logger::global().scoped("avm1.function").debug(
             std::string("rejected DefineFunction2 body: ") + error.what());
