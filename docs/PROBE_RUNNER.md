@@ -57,6 +57,22 @@ ruffle = RUFFLE_AVM1_RNG_SEED=123456
 These are separate engine-specific variables; setting only one does not seed the other. Other trace and logging switches can be
 added on the same engine line, for example `nsr = NSR_AVM1_RNG_SEED=123456 NSR_LOG_LEVEL=debug`.
 
+### AVM1 quality comparisons
+
+Both the probe runner and `tests/fixture_tests.py` accept `NSR_BINARY` as an
+absolute path to a specific NSR executable. They default to the Debug tree.
+
+Poll `avm1.player.quality_samples` to compare the stage's requested quality with
+RuffleTrace `1bd3b7b5` or later. Low returns 1, Medium 2, and High and Best 4.
+Use `mouse = x y down` and `mouse = x y up` between shots to avoid advancing
+the movie during a button press. The headless reference uses point coverage
+even at High. Set `NSR_DISABLE_ANTIALIASING=1` for vector-edge comparisons,
+and leave it unset when testing whether a script visibly switches quality.
+
+`python3 debug-tmp/framecmp.py nsr.frame ruffle.frame diff.png` reports
+every unequal RGB pixel. The route's built-in pixel comparison uses a
+channel tolerance, so its count can be lower on gradients and bitmaps.
+
 ### NSR level credit walk trace
 
 Set `NSR_TRACE_LEVEL_CREDIT=1` on the `nsr` line together with `NSR_LOG_LEVEL=debug` to print one line per loaded level per

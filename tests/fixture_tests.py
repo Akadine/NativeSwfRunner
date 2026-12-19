@@ -32,7 +32,7 @@ from sound_cues import SoundCues
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 REFERENCE_WORKER = ROOT.parent / 'RuffleTrace/target/debug/examples/avm1_debug_worker'
-NSR_WORKER = ROOT / 'build-container/native-swf-runner'
+NSR_WORKER = pathlib.Path(os.environ.get('NSR_BINARY', ROOT / 'build-container/native-swf-runner'))
 FIXTURE_DIR = ROOT / 'tests/fixtures'
 
 def load_assertions():
@@ -95,9 +95,8 @@ def run_engine(kind, fixture, stages):
     game = FIXTURE_DIR / fixture
     if kind == 'nsr':
         argv = [str(NSR_WORKER), '--worker', str(game)]
-        # The pins assert the point-sampled surface the hand-rolled software
-        # reference rasterizes; the AA toggle is ON in the product by default,
-        # so the comparison runs opt out explicitly (see tests/runtime_tests.cpp).
+        # Match the headless reference's point coverage. Scripts can still
+        # change stage quality and read back the requested sampling level.
         env = dict(os.environ, QT_QPA_PLATFORM='offscreen', NSR_DISABLE_ANTIALIASING='1')
     else:
         worker_json = ROOT / 'debug-tmp/json/worker.json'
