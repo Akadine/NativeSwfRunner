@@ -2161,13 +2161,11 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
     if (!branchDomainRefusal.isEmpty())
         fail(branchDomainRefusal);
     if (!end) {
-        // The reference's decode_tags simply stops at input exhaustion without
-        // requiring an End tag (tag_utils.rs:74-88), so a truncated root body
-        // keeps the decoded prefix; only a nested sprite payload without its
-        // End tag is a tag-content defect the caller drops.
-        if (recursion)
-            fail("Missing nested End tag");
-        warning("SWF body ended without an End tag");
+        // A DefineSprite has its own bounded payload. Complete ShowFrames
+        // remain usable even when there is no explicit End before that
+        // boundary. Never consume tags from the enclosing timeline here.
+        warning(recursion ? "Sprite body ended without an End tag"
+                          : "SWF body ended without an End tag");
     }
     if (streamSound) {
         timeline.streamSoundIndex = uint16_t(streamSounds.size());
