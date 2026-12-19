@@ -511,17 +511,18 @@ versionless `ActionRecord` callers. Regression cases check type 0 at the SWF
 3/4 boundary and type 2 at the SWF 4/5 boundary, including the following
 record offset.
 
-The SWF 4 result-type transition also applies to legacy `Equals` (0x0E),
-`Less` (0x0F), `And` (0x10), `Or` (0x11), `Not` (0x12), `StringEquals`
-(0x13), and `StringLess` (0x29): [Adobe's SWF v10 action descriptions](https://www.flashrealtime.com/content/dam/Adobe/en/devnet/swf/pdf/swf_file_format_spec_v10.pdf)
-specify numeric 0/1 results in SWF 4 and Boolean results in SWF 5 and later.
-[RuffleTrace `99182b51`](https://github.com/ruffle-rs/ruffle/blob/99182b51/core/src/avm1/activation.rs)
-explicitly documents Boolean results in SWF 4 as a divergence for these actions; the
-runner now follows Adobe's versioned result type. `And`, `Or`, and
-`StringEquals` were previously only safely framed and now execute. Paired SWF
-4 and SWF 5 fixtures check true and false results across the comparison,
-logical, and string operations; the shared operandless-record fixture checks
-that these zero-payload actions do not shift the next action.
+The imported SWF 4 Boolean traces and a live Adobe Player 32 capture
+confirm that `Equals`, `Less`, `And`, `Or`, `Not`, `StringEquals` and
+`StringLess` retain Boolean values. SWF 4 string conversion yields "1"
+or "0". StrictEquals and TypeOf distinguish these from actual numbers.
+This corrects the earlier interpretation of the Adobe format documentation.
+Numeric action coercion accepts decimal prefixes in SWF 4 and preserves
+typed NaN. A function body uses at least SWF 5 semantics.
+
+AVM1 placement transforms are parent-relative. Bare x and y variables
+are independent of _x and _y. Duplicate placement, nested button hit
+testing, local width/height, and fractional twip truncation are covered
+by the generated clone and scaled-parent fixtures.
 
 The machine-readable catalog now indexes the Adobe SWF 3 and 4 action tables,
 the SWF 5 action-model additions, and the SWF 7 AVM1 additions separately.

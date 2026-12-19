@@ -380,7 +380,7 @@
       "payload": "none",
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
-      "versionRules": "SWF 4 pushes numeric 0 or 1; SWF 5 and later push Boolean. Invalid numeric strings coerce to zero before SWF 5 and NaN from SWF 5 onward in RuffleTrace 99182b51 and NativeSwfRunner; Adobe SWF v19 describes nonnumeric operands as zero without stating a version boundary. RuffleTrace 99182b51 explicitly diverges by returning Boolean for SWF 4.",
+      "versionRules": "All versions retain Boolean values. SWF 4 string conversion renders them as 0 or 1 (confirmed by imported Flash traces and Adobe Player 32). Invalid numeric strings coerce to zero before SWF 5 and NaN from SWF 5 onward in RuffleTrace 99182b51 and NativeSwfRunner; Adobe SWF v19 describes nonnumeric operands as zero without stating a version boundary.",
       "runtimeDisposition": "dispatch_runtime_action",
       "operandShape": {
         "kind": "fixed",
@@ -394,7 +394,7 @@
       "payload": "none",
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
-      "versionRules": "SWF 4 pushes numeric 0 or 1; SWF 5 and later push Boolean. Invalid numeric strings coerce to zero before SWF 5 and NaN from SWF 5 onward in RuffleTrace 99182b51 and NativeSwfRunner; Adobe SWF v19 describes nonnumeric operands as zero without stating a version boundary. RuffleTrace 99182b51 explicitly diverges by returning Boolean for SWF 4.",
+      "versionRules": "All versions retain Boolean values. SWF 4 string conversion renders them as 0 or 1 (confirmed by imported Flash traces and Adobe Player 32). Invalid numeric strings coerce to zero before SWF 5 and NaN from SWF 5 onward in RuffleTrace 99182b51 and NativeSwfRunner; Adobe SWF v19 describes nonnumeric operands as zero without stating a version boundary.",
       "runtimeDisposition": "dispatch_runtime_action",
       "operandShape": {
         "kind": "fixed",
@@ -408,7 +408,7 @@
       "payload": "none",
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
-      "versionRules": "SWF 4 pushes numeric 0 or 1; SWF 5 and later push Boolean. Invalid numeric strings coerce to zero before SWF 5 and NaN from SWF 5 onward per RuffleTrace 99182b51 and NativeSwfRunner; Adobe SWF v19 does not state the boundary. RuffleTrace 99182b51 explicitly diverges by returning Boolean for SWF 4.",
+      "versionRules": "All versions retain Boolean values. SWF 4 string conversion renders them as 0 or 1 (confirmed by imported Flash traces and Adobe Player 32). Invalid numeric strings coerce to zero before SWF 5 and NaN from SWF 5 onward per RuffleTrace 99182b51 and NativeSwfRunner; Adobe SWF v19 does not state the boundary.",
       "runtimeDisposition": "dispatch_runtime_action",
       "operandShape": {
         "kind": "fixed",
@@ -422,7 +422,7 @@
       "payload": "none",
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
-      "versionRules": "SWF 4 pushes numeric 0 or 1; SWF 5 and later push Boolean. Invalid numeric strings coerce to zero before SWF 5 and NaN from SWF 5 onward per RuffleTrace 99182b51 and NativeSwfRunner; Adobe SWF v19 does not state the boundary. RuffleTrace 99182b51 explicitly diverges by returning Boolean for SWF 4.",
+      "versionRules": "All versions retain Boolean values. SWF 4 string conversion renders them as 0 or 1 (confirmed by imported Flash traces and Adobe Player 32). Invalid numeric strings coerce to zero before SWF 5 and NaN from SWF 5 onward per RuffleTrace 99182b51 and NativeSwfRunner; Adobe SWF v19 does not state the boundary.",
       "runtimeDisposition": "dispatch_runtime_action",
       "operandShape": {
         "kind": "fixed",
@@ -436,7 +436,7 @@
       "payload": "none",
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
-      "versionRules": "SWF 4 pushes numeric 0 or 1; SWF 5 and later push Boolean. Invalid numeric strings coerce to zero before SWF 5 and NaN from SWF 5 onward per RuffleTrace 99182b51 and NativeSwfRunner; Adobe SWF v19 does not state the boundary. RuffleTrace 99182b51 explicitly diverges by returning Boolean for SWF 4.",
+      "versionRules": "All versions retain Boolean values. SWF 4 string conversion renders them as 0 or 1 (confirmed by imported Flash traces and Adobe Player 32). Invalid numeric strings coerce to zero before SWF 5 and NaN from SWF 5 onward per RuffleTrace 99182b51 and NativeSwfRunner; Adobe SWF v19 does not state the boundary.",
       "runtimeDisposition": "dispatch_runtime_action",
       "operandShape": {
         "kind": "fixed",
@@ -450,7 +450,7 @@
       "payload": "none",
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
-      "versionRules": "SWF 4 pushes numeric 0 or 1; SWF 5 and later push Boolean. RuffleTrace 99182b51 explicitly diverges by returning Boolean for SWF 4.",
+      "versionRules": "All versions retain Boolean values. SWF 4 string conversion renders them as 0 or 1 (confirmed by imported Flash traces and Adobe Player 32).",
       "runtimeDisposition": "dispatch_runtime_action",
       "operandShape": {
         "kind": "fixed",
@@ -776,7 +776,7 @@
       "payload": "none",
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
-      "versionRules": "SWF 4 pushes numeric 0 or 1; SWF 5 and later push Boolean. RuffleTrace 99182b51 explicitly diverges by returning Boolean for SWF 4.",
+      "versionRules": "All versions retain Boolean values. SWF 4 string conversion renders them as 0 or 1 (confirmed by imported Flash traces and Adobe Player 32).",
       "runtimeDisposition": "dispatch_runtime_action",
       "operandShape": {
         "kind": "fixed",
