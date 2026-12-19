@@ -871,6 +871,14 @@ void Session::openPreparedMovie(
         avm1Globals.insert(QStringLiteral("NaN"), std::numeric_limits<double>::quiet_NaN());
         avm1Globals.insert(QStringLiteral("Infinity"), std::numeric_limits<double>::infinity());
         const auto version = movie->swf.version;
+        avm1Globals.insert(QStringLiteral("isNaN"), std::make_shared<AvmCallable>(
+            [version](const std::vector<AvmValue> &args) -> AvmValue {
+                return args.empty() || std::isnan(avm1vm::legacyNumber(args.front(), version));
+            }));
+        avm1Globals.insert(QStringLiteral("isFinite"), std::make_shared<AvmCallable>(
+            [version](const std::vector<AvmValue> &args) -> AvmValue {
+                return !args.empty() && std::isfinite(avm1vm::legacyNumber(args.front(), version));
+            }));
         const auto box = [](const AvmValue &value) -> AvmValue {
             if (std::holds_alternative<AvmObjectPtr>(value))
                 return value;
@@ -894,7 +902,8 @@ void Session::openPreparedMovie(
                 if (name == "Number")
                     return args.empty() ? 0. : avm1vm::legacyNumber(value, version);
                 if (name == "Boolean")
-                    return avm1ConditionTruthy(value, version);
+                    return args.empty() ? AvmValue(std::monostate{})
+                                        : AvmValue(avm1ConditionTruthy(value, version));
                 return args.empty() ? QString{} : avm1vm::legacyString(value, version);
             };
             avm1Globals.insert(name, std::make_shared<AvmCallable>(convert,
@@ -903,6 +912,8 @@ void Session::openPreparedMovie(
                         (args.empty() || std::holds_alternative<std::monostate>(args.front()) ||
                          std::holds_alternative<std::nullptr_t>(args.front())))
                         return receiver;
+                    if (name == "Boolean" && args.empty())
+                        return box(false);
                     return box(convert(args));
                 }));
         }

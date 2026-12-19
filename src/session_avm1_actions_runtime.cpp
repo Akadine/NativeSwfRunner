@@ -1284,6 +1284,17 @@ void Session::pushAvm1Enumeration(std::vector<AvmValue> &stack,
     if (!object || !*object)
         return;
     auto names = (*object)->propertyNames();
+    if (avmTruthy((*object)->get("__avm1Array"))) {
+        // Array indices are enumerated from the largest to the smallest.
+        const auto length = avmNumber((*object)->get("length"));
+        const auto count = std::isfinite(length) ? int(std::clamp(length, 0., 4096.)) : 0;
+        for (int i = 0; i < count; ++i) {
+            const auto key = QString::number(i);
+            if ((*object)->contains(key))
+                stack.emplace_back(key);
+        }
+        return;
+    }
     const bool timelineObject = (*object)->contains("__timelineTargetPath");
     if (timelineObject) {
         // Keep internal timeline bookkeeping and MovieClip built-ins out of enumeration.

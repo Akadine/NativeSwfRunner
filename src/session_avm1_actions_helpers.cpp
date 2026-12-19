@@ -82,7 +82,8 @@ QString avm1String(const AvmValue &value) {
         }
         if (avmTruthy((*object)->get("__avm1Array"))) {
             QStringList parts;
-            const auto count = qsizetype(std::clamp(avmNumber((*object)->get("length")), 0., 4096.));
+            const auto length = avmNumber((*object)->get("length"));
+            const auto count = std::isfinite(length) ? qsizetype(std::clamp(length, 0., 4096.)) : 0;
             for (qsizetype i = 0; i < count; ++i)
                 parts << avmString((*object)->get(QString::number(i)));
             return parts.join(',');
@@ -442,6 +443,7 @@ Avm1ActionGroupResult executeAvm1LiteralInitializerFallback(
         for (size_t element = 0; element < count; ++element)
             object->set(QString::number(qulonglong(element)), pop());
         object->set(QStringLiteral("length"), double(count));
+        object->set(QStringLiteral("__avm1Array"), true);
     } else {
         for (size_t property = 0; property < count; ++property) {
             const auto value = pop();
@@ -1028,8 +1030,10 @@ bool executeAvm1LiteralInitializerRuntimeGroup(
             object->set(avmString(name), std::move(value));
         },
         [](AvmObjectPtr object, uint32_t count, bool isArray) {
-            if (isArray)
+            if (isArray) {
                 object->set(QStringLiteral("length"), double(count));
+                object->set(QStringLiteral("__avm1Array"), true);
+            }
             return AvmValue(std::move(object));
         });
 }
