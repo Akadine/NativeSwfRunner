@@ -279,6 +279,9 @@ EXPECT = {
         ([['mousemove', 110, 110, False], ['mouse', 110, 110, True]], 0,
          [('=', 'avm1.root.hitCount', 1)]),
     ],
+    'button2-per-instance-hover-state-demo.swf': [
+        (0, [('=', 'avm1.clip._root.childCount', 2)]),
+    ],
     'avm1-button-keypress-pointer-visual-demo.swf': [
         (0, [('no', 'avm1.root.keyCount', None)]),
         ([['key:LEFT', 0, 0, True]], 0, [('=', 'avm1.root.keyCount', 1)]),

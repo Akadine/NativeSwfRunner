@@ -5077,6 +5077,22 @@ button_render_demo = (tag(32, square()) + tag(32, square(240, 40, 40, 2)) +
                       tag(26, bytes([6]) + u16(1) + u16(107) + matrix(2000, 2000)) +
                       tag(1))
 (out/'button2-render-records-demo.swf').write_bytes(swf(movie(button_render_demo)))
+# Button visual state belongs to each display-list placement. Reusing one
+# DefineButton2 character at two depths must not make its unhovered sibling
+# display the OverUp state when the pointer enters only one instance.
+button_instance_up = bytes([0x01]) + u16(1) + u16(1) + matrix(0, 0) + bytes([0])
+button_instance_over = bytes([0x02]) + u16(2) + u16(2) + matrix(0, 0) + bytes([0])
+button_instance_hit = bytes([0x08]) + u16(3) + u16(3) + matrix(0, 0) + bytes([0])
+button_instance_tags = (
+    tag(32, square(240, 40, 40, 1)) +
+    tag(32, square(40, 220, 40, 2)) +
+    tag(32, square(40, 40, 240, 3)) +
+    button2_tag(120, button_instance_up + button_instance_over + button_instance_hit, []) +
+    tag(26, bytes([6]) + u16(1) + u16(120) + matrix(2000, 2000)) +
+    tag(26, bytes([6]) + u16(2) + u16(120) + matrix(6000, 2000)) +
+    tag(1))
+(out/'button2-per-instance-hover-state-demo.swf').write_bytes(
+    swf(movie(button_instance_tags), version=4))
 # Stage viewport clipping is distinct from clip-depth masks: the square crosses
 # the SWF stage's lower edge and must not paint into the letterbox in a tall
 # render target.
