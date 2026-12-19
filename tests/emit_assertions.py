@@ -8,6 +8,20 @@ root = pathlib.Path(__file__).resolve().parents[1]
 fixtures = root / 'tests/fixtures'
 
 EXPECT = {
+    'avm1-clone-parent-position-swf4-demo.swf': [
+        (0, [('=', 'avm1.root.parentX', 100), ('=', 'avm1.root.parentY', 120),
+             ('=', 'avm1.root.scriptX', 360), ('=', 'avm1.root.scriptY', 300),
+             ('=', 'avm1.clip._root.field.childDepthAt1', 16384),
+             ('=', 'avm1.clip._root.field.copy.x', 140),
+             ('=', 'avm1.clip._root.field.copy.y', 180),
+             ('=', 'avm1.clip._root.field.copy.scaleX', .5)]),
+        ([['mousemove', 145, 185, False], ['mouse', 145, 185, True]], 0,
+         [('=', 'avm1.root.hit', 40)]),
+        ([['mouse', 145, 185, False]], 1,
+         [('=', 'avm1.root.parentX', 200), ('=', 'avm1.root.scriptX', 360),
+          ('=', 'avm1.clip._root.field.copy.x', 240),
+          ('=', 'avm1.clip._root.field.copy.y', 180)]),
+    ],
     'avm1-button-toggle-quality-demo.swf': [
         (0, [('=', 'avm1.player.quality_samples', 4)]),
         ([['mousemove', 110, 110, False], ['mouse', 110, 110, True]], 0,

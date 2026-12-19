@@ -7687,6 +7687,41 @@ sb_snake_tags = (tag(9, bytes([0, 0, 0])) +
 (out/'avm1-clone-offscreen-body-swf4-demo.swf').write_bytes(
     swf(movie(sb_snake_tags, frames=6), version=4))
 
+# An AVM1 timer can store ordinary x/y variables on a translated parent.
+# Only _x/_y position the duplicate. The button inside it reports its own
+# parent's local _x, so a press must use the live instance as action target.
+def clone_read_property(target, index):
+    return avm1_push_string(target) + avm1_push_property_index(index) + bytes([0x22])
+
+clone_field_report = (
+    avm1_push_string('/:parentX') + clone_read_property('', 0) + bytes([0x1d]) +
+    avm1_push_string('/:parentY') + clone_read_property('', 1) + bytes([0x1d]) +
+    avm1_push_string('/:scriptX') + avm1_push_string('x') + bytes([0x1c, 0x1d]) +
+    avm1_push_string('/:scriptY') + avm1_push_string('y') + bytes([0x1c, 0x1d]))
+clone_field_actions = (
+    avm1_set_property('source', 7, 0) +
+    avm1_push_string('source') + avm1_push_string('copy') +
+    avm1_push_s32(16384) + bytes([0x24]) +
+    avm1_push_string('x') + avm1_push_s32(360) + bytes([0x1d]) +
+    avm1_push_string('y') + avm1_push_s32(300) + bytes([0x1d]) +
+    avm1_set_property('copy', 0, 40) + avm1_set_property('copy', 1, 60) +
+    avm1_set_property('copy', 2, 50) + avm1_set_property('copy', 3, 50))
+clone_field = (
+    tag(9, bytes([24, 34, 52])) + tag(32, square()) +
+    button2_tag(100, button2_state_record[:-1], [
+        (0x0004, avm1_push_string('/:hit') + clone_read_property('', 0) + bytes([0x1d]))]) +
+    swf_builder.addDefineSprite(101, 1, swf_builder.addPlaceObject2(1, 100) +
+                                tag(1) + swf_builder.addEnd()) +
+    swf_builder.addDefineSprite(102, 2,
+        swf_builder.addPlaceObject2(1, 101, name='source') +
+        doAction(clone_field_actions + clone_field_report) + tag(1) +
+        doAction(avm1_set_property('', 0, 200) + clone_field_report +
+                 swf_builder.addStop()) + tag(1) + swf_builder.addEnd()) +
+    swf_builder.addPlaceObject2(9, 102, x=2000, y=2400, name='field') +
+    tag(1) * 3)
+(out/'avm1-clone-parent-position-swf4-demo.swf').write_bytes(
+    swf(movie(clone_field, frames=3), version=4))
+
 gradient_transform_shape = tag(32, gradient_fill_shape(1))
 gradient_transform_tags = (
     tag(9, bytes([51, 51, 51])) +

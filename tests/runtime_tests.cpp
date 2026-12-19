@@ -8376,6 +8376,38 @@ int main(int argc, char **argv) {
                                   ? (*cloneDepthRoot)->childCount() : 0)).c_str());
         const auto cloneTestSpeed = s.speed;
         s.speed = 1.;
+        {
+            nsr::Session field;
+            field.open(dir + "/avm1-clone-parent-position-swf4-demo.swf");
+            field.resolution = {650, 550};
+            field.resume();
+            const auto scene = field.renderFrame(field.resolution);
+            const auto state = field.debugScalarState();
+            check(nsr::avmNumber(field.avm1GlobalProperty("parentX")) == 100. &&
+                      nsr::avmNumber(field.avm1GlobalProperty("parentY")) == 120. &&
+                      nsr::avmNumber(field.avm1GlobalProperty("scriptX")) == 360. &&
+                      nsr::avmNumber(field.avm1GlobalProperty("scriptY")) == 300.,
+                  "Plain x and y variables changed the parent MovieClip transform");
+            check(scene.pixelColor(145, 185) == QColor(55, 201, 235) &&
+                      scene.pixelColor(165, 205) == QColor(24, 34, 52) &&
+                      scene.pixelColor(405, 365) == QColor(24, 34, 52) &&
+                      state.value("avm1.clip._root.field.copy.x").toDouble() == 140. &&
+                      state.value("avm1.clip._root.field.copy.y").toDouble() == 180. &&
+                      state.value("avm1.clip._root.field.childDepthAt1").toInt() == 16384,
+                  "A nested clone lost its parent transform, half scale or live depth");
+            field.enqueueInput({"mousemove", 145, 185, false});
+            field.enqueueInput({"mouse", 145, 185, true});
+            field.advance(0.);
+            check(nsr::avmNumber(field.avm1GlobalProperty("hit")) == 40.,
+                  "A cloned button did not run in the duplicate's scope");
+            field.enqueueInput({"mouse", 145, 185, false});
+            field.advanceFrames(1);
+            const auto moved = field.renderFrame(field.resolution);
+            check(nsr::avmNumber(field.avm1GlobalProperty("scriptX")) == 360. &&
+                      moved.pixelColor(145, 185) == QColor(24, 34, 52) &&
+                      moved.pixelColor(245, 185) == QColor(55, 201, 235),
+                  "Moving the parent overwrote its x variable or left the clone behind");
+        }
         s.open(dir + "/avm1-clone-offscreen-body-swf4-demo.swf");
         // Ruffle's worker leaves the startup frame red; each player tick
         // alternates the duplicated segment to gold and back to red.
