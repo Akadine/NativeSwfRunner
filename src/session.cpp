@@ -1165,6 +1165,147 @@ uint64_t Session::avm2InstructionDispatchCount() const {
     return count;
 }
 
+QVector<RuntimeRenderItem> Session::runtimeRenderItems(const AvmObjectPtr &renderRoot) const {
+    QVector<RuntimeRenderItem> runtimeItems;
+    QHash<QString, uint16_t> linkedClasses;
+    for (auto it = movie->symbolClasses.cbegin(); it != movie->symbolClasses.cend(); ++it)
+        linkedClasses.insert(it.value(), it.key());
+    const auto classId = [&](const AvmObjectPtr &object) {
+        auto id = uint16_t(std::clamp(avmNumber(object->get("characterId")), 0., 65535.));
+        if (!id && object->type()) {
+            auto name = object->type()->metadata().name;
+            if (linkedClasses.contains(name))
+                id = linkedClasses.value(name);
+            else if (name.contains("::")) {
+                name = name.section("::", -1);
+                id = linkedClasses.value(name, 0);
+            }
+        }
+        return id;
+    };
+    std::function<void(const AvmObjectPtr &, const QTransform &, double, bool, unsigned)> collect;
+    collect = [&](const AvmObjectPtr &parent, const QTransform &parentMatrix,
+                  double parentAlpha, bool parentVisible, unsigned depth) {
+        if (!parent || depth > 32)
+            return;
+        for (size_t i = 0; i < parent->childCount(); ++i) {
+            const auto child = parent->childAt(i);
+            if (!child)
+                continue;
+            const bool isTimelineBound = child->contains("__timelineOwner");
+            if (isTimelineBound && avm2Runtimes.empty() && !avmTruthy(child->get("__timelinePlaced")))
+                continue;
+            const auto cached = isTimelineBound && avm2Runtimes.empty()
+                                    ? cachedDisplayMatrix(child) : std::nullopt;
+            const auto local = cached ? *cached : displayMatrixFromProperties(
+                child, avmNumber(child->get("x")), avmNumber(child->get("y")));
+            const auto world = isTimelineBound && !cached ? local : local * parentMatrix;
+            const auto childAlpha = child->contains("alpha")
+                                        ? avmNumber(child->get("alpha")) : 1.;
+            const auto alpha = parentAlpha * std::clamp(childAlpha, 0., 1.);
+            const auto visible = parentVisible &&
+                                 (!child->contains("visible") || avmTruthy(child->get("visible")));
+            if (NSR_TRACE_ENABLED("NSR_TRACE_COLLECT") &&
+                (avmTruthy(child->get("__runtimeCreatedDisplayObject")) ||
+                 avmTruthy(child->get("__timelineDynamicClone")))) {
+                Logger::global().scoped("session.collect").debug(
+                    "candidate name=" + avmString(child->get("name")).toStdString() +
+                    " char=" + std::to_string(avmNumber(child->get("characterId"))) +
+                    " tlOwner=" + std::to_string(int(child->contains("__timelineOwner"))) +
+                    " dynClone=" + std::to_string(avmTruthy(child->get("__timelineDynamicClone"))) +
+                    " runtime=" + std::to_string(avmTruthy(child->get("__runtimeCreatedDisplayObject"))) +
+                    " frame=" + std::to_string(avmNumber(child->get("currentFrame"))) +
+                    " visible=" + std::to_string(int(visible)) +
+                    " alpha=" + std::to_string(alpha) +
+                    " depth=" + std::to_string(depth + 1) +
+                    " world=" + std::to_string(world.dx()) + "," + std::to_string(world.dy()));
+            }
+            if (visible && !isTimelineBound &&
+                avmTruthy(child->get("__runtimeCreatedDisplayObject"))) {
+                const auto id = classId(child);
+                if (id) {
+                    const auto mul = [&](const QString &key, double fallback) {
+                        return child->contains(key) ? avmNumber(child->get(key)) : fallback;
+                    };
+                    runtimeItems.push_back({id,
+                        uint64_t(std::max(0., avmNumber(child->get("currentFrame")) - 1.)),
+                        world, alpha, avmString(child->get("name")),
+                        {},
+                        QVector3D(mul(QStringLiteral("__timelineColorMulR"), 1.),
+                                  mul(QStringLiteral("__timelineColorMulG"), 1.),
+                                  mul(QStringLiteral("__timelineColorMulB"), 1.)),
+                        QVector3D(mul(QStringLiteral("__timelineColorAddR"), 0.),
+                                  mul(QStringLiteral("__timelineColorAddG"), 0.),
+                                  mul(QStringLiteral("__timelineColorAddB"), 0.))});
+                    runtimeItems.last().renderPath = avmString(
+                        child->get(QStringLiteral("__timelineInstanceKey")));
+                    if (runtimeItems.last().renderPath.isEmpty())
+                        runtimeItems.last().renderPath =
+                            QStringLiteral("runtime:%1:%2")
+                                .arg(id)
+                                .arg(qint64(avmNumber(child->get(
+                                    QStringLiteral("__timelineDepth")))));
+                    if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_RABBIT") &&
+                        avmTruthy(child->get("__timelineDynamicClone"))) {
+                        QStringList descendants;
+                        for (size_t childIndex = 0;
+                             childIndex < child->childCount() && descendants.size() < 16;
+                             ++childIndex) {
+                            const auto nested = child->childAt(childIndex);
+                            if (!nested)
+                                continue;
+                            descendants << avmString(nested->get("__timelineInstanceName")) +
+                                QStringLiteral("#") +
+                                QString::number(avmNumber(nested->get("characterId"))) +
+                                QStringLiteral("f") +
+                                QString::number(avmNumber(nested->get("currentFrame"))) +
+                                (avmTruthy(nested->get("visible")) ? QStringLiteral("v")
+                                                                    : QStringLiteral("h"));
+                        }
+                        Logger::global().scoped("session.rabbit").debug(
+                            "movie=" + (movie ? movie->path.toStdString() : std::string("<none>")) +
+                            " "
+                            "clone=" + avmString(child->get("name")).toStdString() +
+                            " path=" + avmString(child->get("__timelineTargetPath")).toStdString() +
+                            " id=" + std::to_string(id) +
+                            " frame=" + std::to_string(avmNumber(child->get("currentFrame"))) +
+                            " local=" + std::to_string(avmNumber(child->get("x"))) + "," +
+                                std::to_string(avmNumber(child->get("y"))) +
+                            " scale=" + std::to_string(avmNumber(child->get("scaleX"))) + "," +
+                                std::to_string(avmNumber(child->get("scaleY"))) +
+                            " world=" + std::to_string(world.dx()) + "," +
+                                std::to_string(world.dy()) +
+                            " matrixScale=" + std::to_string(world.m11()) + "," +
+                                std::to_string(world.m22()) +
+                            " bounds=" + std::to_string(movie->characterBounds(
+                                id, uint64_t(std::max(0., avmNumber(child->get("currentFrame")) - 1.))).width()) +
+                                "x" + std::to_string(movie->characterBounds(
+                                id, uint64_t(std::max(0., avmNumber(child->get("currentFrame")) - 1.))).height()) +
+                            " visible=" + std::to_string(visible) +
+                            " children=" + descendants.join(',').toStdString());
+                    }
+                    if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE")) {
+                        const auto objectName = avmString(child->get("name"));
+                        const auto parentName = avmString(parent->get("name"));
+                        const auto typeName = child->type()
+                                                  ? child->type()->metadata().name
+                                                  : QStringLiteral("<untyped>");
+                        Logger::global().scoped("session.timeline").debug(
+                            "runtime child id=" + std::to_string(id) +
+                            " depth=" + std::to_string(depth + 1) +
+                            " name=" + objectName.toStdString() +
+                            " type=" + typeName.toStdString() +
+                            " parent=" + parentName.toStdString());
+                    }
+                }
+            }
+            collect(child, world, alpha, visible, depth + 1);
+        }
+    };
+    collect(renderRoot, QTransform(), 1., true, 0);
+    return runtimeItems;
+}
+
 QImage Session::renderFrame(QSize size, int asset, bool transparentBackground,
                             unsigned levelDepth) const {
     if (!movie)
@@ -1184,141 +1325,8 @@ QImage Session::renderFrame(QSize size, int asset, bool transparentBackground,
             renderTick = uint64_t(std::clamp(avmNumber(renderRoot->get("currentFrame")), 1.,
                                             double(movie->timeline.frames.size())) - 1.);
     }
-    QVector<RuntimeRenderItem> runtimeItems;
-    if (asset < 0 && renderRoot) {
-            QHash<QString, uint16_t> linkedClasses;
-            for (auto it = movie->symbolClasses.cbegin(); it != movie->symbolClasses.cend(); ++it)
-                linkedClasses.insert(it.value(), it.key());
-            const auto classId = [&](const AvmObjectPtr &object) {
-                auto id = uint16_t(std::clamp(avmNumber(object->get("characterId")), 0., 65535.));
-                if (!id && object->type()) {
-                    auto name = object->type()->metadata().name;
-                    if (linkedClasses.contains(name))
-                        id = linkedClasses.value(name);
-                    else if (name.contains("::")) {
-                        name = name.section("::", -1);
-                        id = linkedClasses.value(name, 0);
-                    }
-                }
-                return id;
-            };
-            std::function<void(const AvmObjectPtr &, const QTransform &, double, bool, unsigned)> collect;
-            collect = [&](const AvmObjectPtr &parent, const QTransform &parentMatrix,
-                          double parentAlpha, bool parentVisible, unsigned depth) {
-                if (!parent || depth > 32)
-                    return;
-                for (size_t i = 0; i < parent->childCount(); ++i) {
-                    const auto child = parent->childAt(i);
-                    if (!child)
-                        continue;
-                    const auto local = displayMatrixFromProperties(
-                        child, avmNumber(child->get("x")), avmNumber(child->get("y")));
-                    const bool isTimelineBound = child->contains("__timelineOwner");
-                    const auto world = isTimelineBound ? local : local * parentMatrix;
-                    const auto childAlpha = child->contains("alpha")
-                                                ? avmNumber(child->get("alpha")) : 1.;
-                    const auto alpha = parentAlpha * std::clamp(childAlpha, 0., 1.);
-                    const auto visible = parentVisible &&
-                                         (!child->contains("visible") || avmTruthy(child->get("visible")));
-                    if (NSR_TRACE_ENABLED("NSR_TRACE_COLLECT") &&
-                        (avmTruthy(child->get("__runtimeCreatedDisplayObject")) ||
-                         avmTruthy(child->get("__timelineDynamicClone")))) {
-                        Logger::global().scoped("session.collect").debug(
-                            "candidate name=" + avmString(child->get("name")).toStdString() +
-                            " char=" + std::to_string(avmNumber(child->get("characterId"))) +
-                            " tlOwner=" + std::to_string(int(child->contains("__timelineOwner"))) +
-                            " dynClone=" + std::to_string(avmTruthy(child->get("__timelineDynamicClone"))) +
-                            " runtime=" + std::to_string(avmTruthy(child->get("__runtimeCreatedDisplayObject"))) +
-                            " frame=" + std::to_string(avmNumber(child->get("currentFrame"))) +
-                            " visible=" + std::to_string(int(visible)) +
-                            " alpha=" + std::to_string(alpha) +
-                            " depth=" + std::to_string(depth + 1) +
-                            " world=" + std::to_string(world.dx()) + "," + std::to_string(world.dy()));
-                    }
-                    if (visible && !isTimelineBound &&
-                        avmTruthy(child->get("__runtimeCreatedDisplayObject"))) {
-                        const auto id = classId(child);
-                        if (id) {
-                            const auto mul = [&](const QString &key, double fallback) {
-                                return child->contains(key) ? avmNumber(child->get(key)) : fallback;
-                            };
-                            runtimeItems.push_back({id,
-                                uint64_t(std::max(0., avmNumber(child->get("currentFrame")) - 1.)),
-                                world, alpha, avmString(child->get("name")),
-                                {},
-                                QVector3D(mul(QStringLiteral("__timelineColorMulR"), 1.),
-                                          mul(QStringLiteral("__timelineColorMulG"), 1.),
-                                          mul(QStringLiteral("__timelineColorMulB"), 1.)),
-                                QVector3D(mul(QStringLiteral("__timelineColorAddR"), 0.),
-                                          mul(QStringLiteral("__timelineColorAddG"), 0.),
-                                          mul(QStringLiteral("__timelineColorAddB"), 0.))});
-                            runtimeItems.last().renderPath = avmString(
-                                child->get(QStringLiteral("__timelineInstanceKey")));
-                            if (runtimeItems.last().renderPath.isEmpty())
-                                runtimeItems.last().renderPath =
-                                    QStringLiteral("runtime:%1:%2")
-                                        .arg(id)
-                                        .arg(qint64(avmNumber(child->get(
-                                            QStringLiteral("__timelineDepth")))));
-                            if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_RABBIT") &&
-                                avmTruthy(child->get("__timelineDynamicClone"))) {
-                                QStringList descendants;
-                                for (size_t childIndex = 0;
-                                     childIndex < child->childCount() && descendants.size() < 16;
-                                     ++childIndex) {
-                                    const auto nested = child->childAt(childIndex);
-                                    if (!nested)
-                                        continue;
-                                    descendants << avmString(nested->get("__timelineInstanceName")) +
-                                        QStringLiteral("#") +
-                                        QString::number(avmNumber(nested->get("characterId"))) +
-                                        QStringLiteral("f") +
-                                        QString::number(avmNumber(nested->get("currentFrame"))) +
-                                        (avmTruthy(nested->get("visible")) ? QStringLiteral("v")
-                                                                            : QStringLiteral("h"));
-                                }
-                                Logger::global().scoped("session.rabbit").debug(
-                                    "movie=" + (movie ? movie->path.toStdString() : std::string("<none>")) +
-                                    " "
-                                    "clone=" + avmString(child->get("name")).toStdString() +
-                                    " path=" + avmString(child->get("__timelineTargetPath")).toStdString() +
-                                    " id=" + std::to_string(id) +
-                                    " frame=" + std::to_string(avmNumber(child->get("currentFrame"))) +
-                                    " local=" + std::to_string(avmNumber(child->get("x"))) + "," +
-                                        std::to_string(avmNumber(child->get("y"))) +
-                                    " scale=" + std::to_string(avmNumber(child->get("scaleX"))) + "," +
-                                        std::to_string(avmNumber(child->get("scaleY"))) +
-                                    " world=" + std::to_string(world.dx()) + "," +
-                                        std::to_string(world.dy()) +
-                                    " matrixScale=" + std::to_string(world.m11()) + "," +
-                                        std::to_string(world.m22()) +
-                                    " bounds=" + std::to_string(movie->characterBounds(
-                                        id, uint64_t(std::max(0., avmNumber(child->get("currentFrame")) - 1.))).width()) +
-                                        "x" + std::to_string(movie->characterBounds(
-                                        id, uint64_t(std::max(0., avmNumber(child->get("currentFrame")) - 1.))).height()) +
-                                    " visible=" + std::to_string(visible) +
-                                    " children=" + descendants.join(',').toStdString());
-                            }
-                            if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE")) {
-                                const auto objectName = avmString(child->get("name"));
-                                const auto parentName = avmString(parent->get("name"));
-                                const auto typeName = child->type()
-                                                          ? child->type()->metadata().name
-                                                          : QStringLiteral("<untyped>");
-                                Logger::global().scoped("session.timeline").debug(
-                                    "runtime child id=" + std::to_string(id) +
-                                    " depth=" + std::to_string(depth + 1) +
-                                    " name=" + objectName.toStdString() +
-                                    " type=" + typeName.toStdString() +
-                                    " parent=" + parentName.toStdString());
-                            }
-                        }
-                    }
-                    collect(child, world, alpha, visible, depth + 1);
-                }
-            };
-            collect(renderRoot, QTransform(), 1., true, 0);
-    }
+    const auto runtimeItems = asset < 0 && renderRoot
+                                  ? runtimeRenderItems(renderRoot) : QVector<RuntimeRenderItem>{};
     if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE")) {
         QStringList ids;
         for (const auto &item : runtimeItems) {
@@ -1700,7 +1708,10 @@ AvmValue Session::avm1GlobalProperty(const QString &name) const {
     const auto global = avm1Globals.constFind(name);
     if (global != avm1Globals.cend())
         return global.value();
-    return avm1Root ? avm1Root->get(name) : AvmValue(std::monostate{});
+    if (!avm1Root)
+        return std::monostate{};
+    const auto key = avm1VariableKey(avm1Root, name, !movie || movie->swf.version >= 7);
+    return avm1Root->get(avm1Root->contains(key) ? key : name);
 }
 
 // A placement's instance name is an alias for the placed child inside its parent

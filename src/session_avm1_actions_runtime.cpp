@@ -43,6 +43,8 @@ QString avm1ExistingKey(const QHash<QString, AvmValue> &values,
 
 QString avm1ExistingKey(const AvmObjectPtr &object, const QString &name,
                         bool caseSensitive) {
+    if (const auto key = avm1VariableKey(object, name, caseSensitive); key != name)
+        return key;
     if (!object || object->contains(name) || caseSensitive)
         return name;
     for (const auto &key : object->propertyNames())
@@ -944,8 +946,10 @@ AvmValue Session::getAvm1Member(const AvmObjectPtr &object,
         QStringLiteral("_visible"), QStringLiteral("_width"),
         QStringLiteral("_height"), QStringLiteral("_rotation")};
     const auto index = names.indexOf(name.toLower());
-    return index >= 0 ? getAvm1DisplayProperty(object, index)
-                      : (object ? object->get(name) : AvmValue(std::monostate{}));
+    if (index >= 0)
+        return getAvm1DisplayProperty(object, index);
+    return object ? object->get(avm1ExistingKey(object, name, !movie || movie->swf.version >= 7))
+                  : AvmValue(std::monostate{});
 }
 
 void Session::setAvm1Member(const AvmObjectPtr &object, const QString &name,
@@ -981,7 +985,10 @@ void Session::setAvm1Member(const AvmObjectPtr &object, const QString &name,
     } else if (lower == "_height") {
         object->set("height", avmNumber(value));
     } else {
-        object->set(name, value);
+        const auto key = avm1ExistingKey(object, name, !movie || movie->swf.version >= 7);
+        object->set(key, value);
+        if (object == avm1Root && key.startsWith("__avm1Variable_"))
+            avm1RootVariableNames.insert(key);
     }
     if (!transform.isEmpty())
         syncDisplayMatrixCache(object, transform);
@@ -1267,8 +1274,7 @@ void Session::pushAvm1Enumeration(std::vector<AvmValue> &stack,
     if (!object || !*object)
         return;
     auto names = (*object)->propertyNames();
-    const bool timelineObject = *object == avm1Root ||
-                                (*object)->contains("__timelineOwner");
+    const bool timelineObject = (*object)->contains("__timelineTargetPath");
     if (timelineObject) {
         // Keep internal timeline bookkeeping and MovieClip built-ins out of enumeration.
         static const QSet<QString> builtInProperties = {
@@ -1286,11 +1292,15 @@ void Session::pushAvm1Enumeration(std::vector<AvmValue> &stack,
             QStringLiteral("mousex"), QStringLiteral("mousey")};
         names.erase(std::remove_if(names.begin(), names.end(),
                                    [&](const QString &name) {
-                                       return name.startsWith(QStringLiteral("__")) ||
+                                       return (name.startsWith(QStringLiteral("__")) &&
+                                               !name.startsWith(QStringLiteral("__avm1Variable_"))) ||
                                               builtInProperties.contains(name.toLower());
                                    }),
                     names.end());
     }
+    if (timelineObject)
+        for (auto &name : names)
+            name = avm1VariableName(name);
     names.sort(Qt::CaseSensitive);
     for (auto it = names.crbegin(); it != names.crend(); ++it)
         stack.emplace_back(*it);

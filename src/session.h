@@ -313,6 +313,8 @@ class Session {
                              int keyCode = -1, AvmObjectPtr target = {});
 
   private:
+    /** Collect visible runtime placements in paint order for drawing and picking. */
+    QVector<RuntimeRenderItem> runtimeRenderItems(const AvmObjectPtr &root) const;
     Session *findLoadedAvm1LevelSession(int levelId);
     Session *findAvm1TargetSession(const AvmObjectPtr &object);
     AvmObjectPtr currentAvm1Target();

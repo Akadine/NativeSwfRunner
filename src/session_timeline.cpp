@@ -251,24 +251,6 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
     // = 65538/65536 against the reference's exact 1.0) and the pair is
     // PARENT-relative integer Twips, exactly the local override the draw pass
     // concatenates with the parent CTM.
-    const auto cacheMatrix = [](const AvmObjectPtr &instance)
-        -> std::optional<QTransform> {
-        if (!instance || !instance->contains(QStringLiteral("__matrixA")))
-            return std::nullopt;
-        const auto raw = [&instance](const QString &name) {
-            return avmNumber(instance->get(name));
-        };
-        return QTransform(DisplayMatrix::fromRawFixed16(std::int32_t(raw(
-                            QStringLiteral("__matrixA")))),
-                          DisplayMatrix::fromRawFixed16(std::int32_t(raw(
-                            QStringLiteral("__matrixB")))),
-                          DisplayMatrix::fromRawFixed16(std::int32_t(raw(
-                            QStringLiteral("__matrixC")))),
-                          DisplayMatrix::fromRawFixed16(std::int32_t(raw(
-                            QStringLiteral("__matrixD")))),
-                          raw(QStringLiteral("__matrixTx")) / 65536. / 20.,
-                          raw(QStringLiteral("__matrixTy")) / 65536. / 20.);
-    };
     struct RefreshProfile {
         SessionExecutionMetrics *metrics = nullptr;
         bool subtree = false;
@@ -1451,7 +1433,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         // reference); the previous world-space conversion
                         // treated the written pair as stage coordinates and
                         // left them one parent translation short.
-                        const auto cached = cacheMatrix(child);
+                        const auto cached = cachedDisplayMatrix(child);
                         if (cached)
                             *renderOverride.matrix = *cached;
                         world = *renderOverride.matrix * parentWorld;
@@ -2223,6 +2205,10 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         // translation is Twips-rounded at every level, and a container
         // contributes its children's mapped AABBs, not its own static
         // character box.
+        const auto isPlaced = [](const AvmObjectPtr &child) {
+            return child && (avmTruthy(child->get("__timelinePlaced")) ||
+                             avmTruthy(child->get("__timelineDynamicClone")));
+        };
         auto localMatrix = [](const AvmObjectPtr &child) {
             DisplayMatrix local{};
             if (child->contains("__matrixA")) {
@@ -2289,7 +2275,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     return;
                 for (size_t i = 0; i < parent->childCount(); ++i) {
                     const auto child = parent->childAt(i);
-                    if (!child || !avmTruthy(child->get("__timelinePlaced")))
+                    if (!isPlaced(child))
                         continue;
                     walk(child, chain.mul(localMatrix(child)), acc, depth + 1);
                 }
@@ -2339,8 +2325,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     return;
                 for (size_t i = 0; i < parent->childCount(); ++i) {
                     const auto child = parent->childAt(i);
-                    if (!child || !avmTruthy(child->get("__timelinePlaced")) ||
-                        !child->contains("__timelineOwner"))
+                    if (!isPlaced(child))
                         continue;
                     const auto local = localMatrix(child);
                     // The reference's debug walk answers `local_to_global_matrix().tx/ty`,
@@ -2427,7 +2412,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 std::to_string(avmNumber(entry.instance->get("y"))));
         // Same authoritative source as the walk's store above: the reference's
         // single fixed16 display matrix for the instance (post-script writes).
-        const auto cached = cacheMatrix(entry.instance);
+        const auto cached = cachedDisplayMatrix(entry.instance);
         overrideIt->matrix = cached ? *cached : *refreshed.matrix;
     }
     // Keep the runtime clone list free of detached clips. Active clone playheads

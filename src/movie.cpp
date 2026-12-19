@@ -102,7 +102,8 @@ void Movie::advanceButtonVisualStates() const {
 uint16_t Movie::buttonAtPoint(
     uint64_t tick, QPointF point, QSize size,
     const QHash<QString, TimelineRenderOverride> *frameOverrides, bool traceInput,
-    QString *parentInstancePath, QString *buttonInstanceKey) const {
+    QString *parentInstancePath, QString *buttonInstanceKey,
+    const QVector<RuntimeRenderItem> &runtimeItems) const {
     if (size.width() < 1 || size.height() < 1 || timeline.frames.empty())
         return 0;
     const QRectF bounds(swf.x, swf.y, swf.width, swf.height);
@@ -253,6 +254,18 @@ uint16_t Movie::buttonAtPoint(
             }
             return uint16_t(0);
         };
+    // Runtime sprites are painted over the authored timeline. Traverse them
+    // front to back using the same matrix and child override path as drawing.
+    for (auto it = runtimeItems.crbegin(); it != runtimeItems.crend(); ++it) {
+        const auto sprite = sprites.constFind(it->characterId);
+        if (sprite == sprites.cend())
+            continue;
+        const auto query = it->matrix.inverted(&valid).map(localPoint);
+        if (valid) {
+            if (const auto button = hit(*sprite, it->frame, query, 1, it->matrix, it->renderPath))
+                return button;
+        }
+    }
     return hit(timeline, tick, localPoint, 0, QTransform(), QStringLiteral("root"));
 }
 

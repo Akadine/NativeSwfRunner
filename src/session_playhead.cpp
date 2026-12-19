@@ -270,17 +270,28 @@ void Session::advance(double seconds) {
             const auto buttonParentObject = [this](const QString &path) {
                 if (path.isEmpty() || path == QStringLiteral("root"))
                     return avm1Root;
-                return avm1TimelineInstances.value(path);
+                if (const auto placed = avm1TimelineInstances.value(path))
+                    return placed;
+                for (const auto &weak : avm1DynamicClones) {
+                    if (const auto clone = weak.lock(); clone &&
+                        avmString(clone->get("__timelineInstanceKey")) == path)
+                        return clone;
+                }
+                return AvmObjectPtr{};
             };
             if (pointerEvent && movie) {
                 movie->setAllButtonVisualStates(1);
+                const auto runtimeItems = avm1DynamicClones.isEmpty()
+                                              ? QVector<RuntimeRenderItem>{}
+                                              : runtimeRenderItems(avm1Root);
                 buttonTarget = movie->buttonAtPoint(tick,
                                                     QPointF(double(event.x), double(event.y)),
                                                     resolution, &timelineFrameOverrides,
                                                     event.type == "mouse" &&
                                                         qEnvironmentVariableIsSet(
                                                             "NSR_TRACE_INPUT"),
-                                                    &buttonParentPath, &buttonInstanceKey);
+                                                    &buttonParentPath, &buttonInstanceKey,
+                                                    runtimeItems);
                 if (event.type == "mouse")
                     // Keep every target tied to the display list that received
                     // this physical event. Button actions below can navigate

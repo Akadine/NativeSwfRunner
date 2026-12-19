@@ -630,7 +630,8 @@ struct Movie {
         uint64_t tick, QPointF point, QSize size,
         const QHash<QString, TimelineRenderOverride> *frameOverrides = nullptr,
         bool traceInput = false, QString *parentInstancePath = nullptr,
-        QString *buttonInstanceKey = nullptr) const;
+        QString *buttonInstanceKey = nullptr,
+        const QVector<RuntimeRenderItem> &runtimeItems = {}) const;
     /** The placed button instance that a keyPress event reaches, if any.
      *
      * A keyPress is not positional, so it cannot reuse the hit-test walk: the

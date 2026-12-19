@@ -139,6 +139,39 @@ inline double matrixSkewDegrees(const QTransform &matrix) {
  * clip stays mirrored rather than turning upside down when a script rewrites
  * either scale property.
  */
+/** Separate bare x/y variables from the MovieClip's _x/_y display properties. */
+inline QString avm1VariableKey(const AvmObjectPtr &object, const QString &name, bool caseSensitive) {
+    if (name.size() != 1 || !object)
+        return name;
+    const auto axis = caseSensitive ? name.front() : name.front().toLower();
+    if ((axis != 'x' && axis != 'y') || !object->contains("__timelineTargetPath"))
+        return name;
+    return QStringLiteral("__avm1Variable_") + axis;
+}
+
+inline QString avm1VariableName(const QString &key) {
+    return key.startsWith(QStringLiteral("__avm1Variable_")) ? key.right(1) : key;
+}
+
+/** Read a bound clip's parent-relative fixed-point placement. */
+inline std::optional<QTransform> cachedDisplayMatrix(const AvmObjectPtr &instance) {
+    if (!instance || !instance->contains(QStringLiteral("__matrixA")))
+        return std::nullopt;
+    const auto raw = [&instance](const QString &name) {
+        return avmNumber(instance->get(name));
+    };
+    return QTransform(DisplayMatrix::fromRawFixed16(std::int32_t(raw(
+                        QStringLiteral("__matrixA")))),
+                      DisplayMatrix::fromRawFixed16(std::int32_t(raw(
+                        QStringLiteral("__matrixB")))),
+                      DisplayMatrix::fromRawFixed16(std::int32_t(raw(
+                        QStringLiteral("__matrixC")))),
+                      DisplayMatrix::fromRawFixed16(std::int32_t(raw(
+                        QStringLiteral("__matrixD")))),
+                      raw(QStringLiteral("__matrixTx")) / 65536. / 20.,
+                      raw(QStringLiteral("__matrixTy")) / 65536. / 20.);
+}
+
 inline QTransform displayMatrixFromProperties(const AvmObjectPtr &instance,
                                               double x, double y) {
     const auto property = [&instance](const QString &name, double fallback) {

@@ -77,6 +77,8 @@ QByteArray Session::debugStateDigest() const {
 QJsonObject Session::debugScalarState() const {
     QJsonObject result;
     const auto childTimelineDepth = [](const AvmObjectPtr &child) {
+        if (avmTruthy(child->get("__timelineDynamicClone")))
+            return avmNumber(child->get("__timelineDepth"));
         const auto instanceKey = avmString(child->get(QStringLiteral("__timelineInstanceKey")));
         bool hasDepth = false;
         const auto keyDepth = instanceKey.section(QLatin1Char('/'), -1)
@@ -122,6 +124,7 @@ QJsonObject Session::debugScalarState() const {
         // echoing our internal bookkeeping under `avm1.root.*` would add keys the
         // reference never answers.
         static const QSet<QString> rootInternalFields{
+            QStringLiteral("x"), QStringLiteral("y"),
             QStringLiteral("currentFrame"), QStringLiteral("playing"),
             QStringLiteral("width"), QStringLiteral("height")};
         for (auto it = rootState.begin(); it != rootState.end(); ++it) {
@@ -137,7 +140,7 @@ QJsonObject Session::debugScalarState() const {
             if (!avm1Root->contains(name))
                 continue;
             const auto numeric = avmNumber(avm1Root->get(name));
-            result.insert(QStringLiteral("avm1.root.") + name,
+            result.insert(QStringLiteral("avm1.root.") + avm1VariableName(name),
                           std::isfinite(numeric) ? numeric : 0.);
         }
     }
