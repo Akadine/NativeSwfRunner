@@ -308,8 +308,13 @@ void Session::advance(double seconds) {
                 if (event.type == "mousemove" &&
                     (buttonTarget != pointerButtonTarget ||
                      buttonInstanceKey != pointerButtonInstanceKey)) {
+                    const auto previousButtonInstance =
+                        avm1TimelineInstances.value(pointerButtonInstanceKey);
+                    const bool previousButtonIsPlaced =
+                        pointerButtonTarget && previousButtonInstance &&
+                        avmTruthy(previousButtonInstance->get("__timelinePlaced"));
                     if (!pointerPressed) {
-                        if (pointerButtonTarget)
+                        if (previousButtonIsPlaced)
                             queueButtonSounds(pointerButtonTarget, 0); // OverUp to Idle
                         if (buttonTarget)
                             queueButtonSounds(buttonTarget, 1); // Idle to OverUp
@@ -326,8 +331,9 @@ void Session::advance(double seconds) {
                                 executeActionRecords(set.records, {}, parent))
                                 break;
                     };
-                    dispatchButtonMask(pointerButtonTarget, pointerButtonParentPath,
-                                       pointerPressed ? 0x0010u : 0x0002u);
+                    if (previousButtonIsPlaced)
+                        dispatchButtonMask(pointerButtonTarget, pointerButtonParentPath,
+                                           pointerPressed ? 0x0010u : 0x0002u);
                     dispatchButtonMask(buttonTarget, buttonParentPath,
                                        pointerPressed ? 0x0020u : 0x0001u);
                     // Adobe CLIPEVENTFLAGS names the hover pair ClipEventRollOver

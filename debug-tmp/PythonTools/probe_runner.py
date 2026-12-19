@@ -560,6 +560,10 @@ def main() -> int:
                     x, y = float(tokens[0]), float(tokens[1])
                 for worker in workers.values():
                     worker.input("mousemove", x, y)
+                    # Both worker protocols intentionally omit an input reply for
+                    # mousemove. A state query is a zero-time barrier so a following
+                    # tracecmp observes this hover before later inputs are queued.
+                    worker.state()
                     report.append(f"  {worker.name}.hover x={x} y={y}")
             elif verb == "key":
                 tokens = rest.split()
