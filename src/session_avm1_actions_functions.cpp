@@ -75,28 +75,108 @@ namespace {
 std::optional<avm1_action_helpers::Avm1ActionGroupResult>
 executeAvm1StringBuiltinMethodCall(
     const QString &method, const AvmValue &receiver,
-    const std::vector<AvmValue> &arguments, std::vector<AvmValue> &stack) {
+    const std::vector<AvmValue> &arguments, std::vector<AvmValue> &stack,
+    uint8_t version) {
     using avm1_action_helpers::Avm1ActionGroupResult;
-    if (method.compare(QStringLiteral("substring"), Qt::CaseInsensitive) != 0 ||
-        !std::holds_alternative<QString>(receiver))
+    const auto source = std::get_if<QString>(&receiver);
+    if (!source)
         return std::nullopt;
-    if (arguments.empty()) {
-        stack.push_back(std::monostate{});
-        return Avm1ActionGroupResult::Continue;
-    }
-    const auto &source = std::get<QString>(receiver);
-    const auto length = source.size();
-    const auto normalizeIndex = [length](const AvmValue &value) {
-        const auto number = avmNumber(value);
-        if (!std::isfinite(number))
-            return qsizetype(0);
-        return qsizetype(std::clamp(std::trunc(number), 0., double(length)));
+    const auto name = version >= 7 ? method : method.toLower();
+    const auto arg = [&](size_t index) -> AvmValue {
+        return index < arguments.size() ? arguments[index] : AvmValue(std::monostate{});
     };
-    auto start = normalizeIndex(arguments.front());
-    auto end = arguments.size() > 1 ? normalizeIndex(arguments[1]) : length;
-    if (end < start)
-        std::swap(start, end);
-    stack.push_back(source.mid(start, end - start));
+    const auto missing = [&](size_t index) {
+        return std::holds_alternative<std::monostate>(arg(index));
+    };
+    const auto index = [&](size_t i) {
+        return qsizetype(avm1vm::toInt32(arg(i), version));
+    };
+    const auto length = source->size();
+    const auto bounded = [length](qsizetype value, bool fromEnd) {
+        if (fromEnd && value < 0)
+            value += length;
+        return std::clamp(value, qsizetype(0), length);
+    };
+    AvmValue result;
+    if (name == "charAt" || name == "charat") {
+        const auto position = index(0);
+        result = position >= 0 && position < length ? source->mid(position, 1) : QString{};
+    } else if (name == "charCodeAt" || name == "charcodeat") {
+        const auto position = index(0);
+        result = position >= 0 && position < length ? double(source->at(position).unicode())
+                 : version == 5 && position >= 0 ? 0. : std::numeric_limits<double>::quiet_NaN();
+    } else if (name == "concat") {
+        auto joined = *source;
+        for (const auto &value : arguments)
+            joined += avm1vm::legacyString(value, version);
+        result = joined;
+    } else if (name == "indexOf" || name == "indexof" ||
+               name == "lastIndexOf" || name == "lastindexof") {
+        if (!arguments.empty()) {
+            const auto pattern = avm1vm::legacyString(arg(0), version);
+            const bool last = name.startsWith("last");
+            const auto start = missing(1) ? (last ? length : 0) : index(1);
+            if (last) {
+                if (start < 0)
+                    result = -1.;
+                else {
+                    const auto end = std::min(length, start + pattern.size());
+                    result = double(source->left(end).lastIndexOf(pattern));
+                }
+            } else {
+                result = double(start > length ? -1 : source->indexOf(pattern, std::max(qsizetype(0), start)));
+            }
+        }
+    } else if (name == "slice" || name == "substr" || name == "substring") {
+        if (!arguments.empty()) {
+            const bool fromEnd = name != "substring";
+            auto start = bounded(index(0), fromEnd);
+            auto end = missing(1) ? length : bounded(index(1), fromEnd);
+            if (name == "substr") {
+                const auto count = missing(1) ? length : index(1);
+                end = bounded(start + count, true);
+            } else if (name == "substring" && end < start) {
+                std::swap(start, end);
+            }
+            result = source->mid(start, std::max(qsizetype(0), end - start));
+        }
+    } else if (name == "split") {
+        const auto limit = missing(1) ? qsizetype(4096) : std::clamp(index(1), qsizetype(0), qsizetype(4096));
+        const auto delimiter = missing(0) && version == 5 ? QStringLiteral(",") : avm1vm::legacyString(arg(0), version);
+        QStringList pieces;
+        if ((missing(0) && version != 5) || (delimiter.isEmpty() && version == 5))
+            pieces = {*source};
+        else if (delimiter.isEmpty()) {
+            for (qsizetype i = 0; i < std::min(length, limit); ++i)
+                pieces << source->mid(i, 1);
+        } else {
+            qsizetype from = 0;
+            while (pieces.size() < limit) {
+                const auto next = source->indexOf(delimiter, from);
+                if (next < 0) {
+                    pieces << source->mid(from);
+                    break;
+                }
+                pieces << source->mid(from, next - from);
+                from = next + delimiter.size();
+            }
+        }
+        if (pieces.size() > limit)
+            pieces = pieces.mid(0, limit);
+        auto array = std::make_shared<AvmObject>();
+        array->set("__avm1Array", true);
+        array->set("length", double(pieces.size()));
+        for (qsizetype i = 0; i < pieces.size(); ++i)
+            array->set(QString::number(i), pieces[i]);
+        result = array;
+    } else if (name == "toLowerCase" || name == "tolowercase") {
+        result = source->toLower();
+    } else if (name == "toUpperCase" || name == "touppercase") {
+        result = source->toUpper();
+    } else {
+        return std::nullopt;
+    }
+    stack.push_back(std::move(result));
     return Avm1ActionGroupResult::Continue;
 }
 
@@ -108,8 +188,24 @@ Session::executeAvm1BuiltinMethodCall(
     const std::vector<AvmValue> &arguments,
     std::vector<AvmValue> &stack) {
     using avm1_action_helpers::Avm1ActionGroupResult;
+    const auto version = movie ? movie->swf.version : uint8_t(6);
+    if (const auto callable = std::get_if<AvmCallablePtr>(&receiver);
+        callable && method.compare("fromCharCode", version < 7 ? Qt::CaseInsensitive : Qt::CaseSensitive) == 0) {
+        const auto stringClass = avm1Globals.value("String");
+        if (const auto klass = std::get_if<AvmCallablePtr>(&stringClass); klass && *klass == *callable) {
+            QString result;
+            for (const auto &arg : arguments) {
+                const auto code = uint16_t(avm1vm::toInt32(arg, version));
+                if (!code)
+                    break;
+                result.append(QChar(code));
+            }
+            stack.push_back(result);
+            return Avm1ActionGroupResult::Continue;
+        }
+    }
     if (const auto result = executeAvm1StringBuiltinMethodCall(
-            method, receiver, arguments, stack))
+            method, receiver, arguments, stack, version))
         return result;
     if (const auto result = executeAvm1KeyIsDownMethodCall(
             method, receiver, arguments, stack))

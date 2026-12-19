@@ -72,6 +72,22 @@ QString avm1String(const AvmValue &value) {
             targetPath.replace(0, 5, QStringLiteral("_level0"));
         return targetPath;
     }
+    if (const auto object = std::get_if<AvmObjectPtr>(&value); object && *object) {
+        const auto method = (*object)->get("toString");
+        if (const auto callable = std::get_if<AvmCallablePtr>(&method); callable && *callable) {
+            const auto result = (*callable)->call(*object, {});
+            if (const auto string = std::get_if<QString>(&result))
+                return *string;
+            return QStringLiteral("[type Object]");
+        }
+        if (avmTruthy((*object)->get("__avm1Array"))) {
+            QStringList parts;
+            const auto count = qsizetype(std::clamp(avmNumber((*object)->get("length")), 0., 4096.));
+            for (qsizetype i = 0; i < count; ++i)
+                parts << avmString((*object)->get(QString::number(i)));
+            return parts.join(',');
+        }
+    }
     return avmString(value);
 }
 
