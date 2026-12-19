@@ -1390,25 +1390,41 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     const auto stage = std::get_if<AvmObjectPtr>(&stageValue);
                     child->setOnStage(parent->onStage(), stage ? *stage : AvmObjectPtr{});
                     TimelineRenderOverride renderOverride;
-                    if (movie->editableTextVariables.contains(id)) {
-                        const auto variableName = movie->editableTextVariables.value(id);
+                    const auto resolveTextVariable = [&](uint16_t textId) -> std::optional<QString> {
+                        if (!movie->editableTextVariables.contains(textId))
+                            return std::nullopt;
+                        const auto variableName = movie->editableTextVariables.value(textId);
                         const auto binding = resolveAvm1TextFieldBinding(parent, variableName);
                         std::optional<AvmValue> variable;
                         if (binding.first && !binding.second.isEmpty()) {
                             if (binding.first->contains(binding.second))
                                 variable = binding.first->get(binding.second);
                         }
-                        if (variable) {
-                            renderOverride.text = avm1EditTextString(*variable);
+                        if (variable)
+                            return avm1EditTextString(*variable);
+                        return std::nullopt;
+                    };
+                    if (movie->editableTextVariables.contains(id)) {
+                        const auto variableName = movie->editableTextVariables.value(id);
+                        const auto value = resolveTextVariable(id);
+                        if (value) {
+                            renderOverride.text = *value;
                             if (NSR_TRACE_ENABLED("NSR_TRACE_TEXT"))
                                 Logger::global().scoped("avm1.editText").debug(
                                     "instance=" + instanceKey.toStdString() +
                                     " variable=" + variableName.toStdString() +
-                                    " value=" + renderOverride.text->toStdString());
+                                    " value=" + value->toStdString());
                         } else if (NSR_TRACE_ENABLED("NSR_TRACE_TEXT")) {
                             Logger::global().scoped("avm1.editText").debug(
                                 "instance=" + instanceKey.toStdString() +
                                 " unresolved variable=" + variableName.toStdString());
+                        }
+                    }
+                    if (movie->buttonRecords.contains(id)) {
+                        for (const auto &record : movie->buttonRecords.value(id)) {
+                            const auto value = resolveTextVariable(record.characterId);
+                            if (value)
+                                renderOverride.nestedEditText.insert(record.characterId, *value);
                         }
                     }
                     // Qt stores QTransform row-vector style (point * matrix, translation in m31/m32),

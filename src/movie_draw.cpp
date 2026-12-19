@@ -687,8 +687,12 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                                    : content;
         if (kind == QStringLiteral("EditText") && frameOverrides) {
             const auto overrideIt = frameOverrides->constFind(instancePath);
-            if (overrideIt != frameOverrides->cend() && overrideIt->text)
-                editableDisplay = *overrideIt->text;
+            if (overrideIt != frameOverrides->cend()) {
+                if (overrideIt->text)
+                    editableDisplay = *overrideIt->text;
+                else if (overrideIt->nestedEditText.contains(id))
+                    editableDisplay = overrideIt->nestedEditText.value(id);
+            }
         }
         // Empty EditText fields are valid and should remain visually empty.
         // Showing labels such as "EditText 372" is an inspector aid, not

@@ -277,6 +277,7 @@ struct TimelineRenderOverride {
     std::optional<double> alpha;
     std::optional<bool> visible;
     std::optional<QString> text;
+    QHash<uint16_t, QString> nestedEditText;
 };
 struct RuntimeRenderItem {
     uint16_t characterId = 0;
