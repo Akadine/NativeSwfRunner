@@ -25,6 +25,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -33,10 +34,10 @@ RUFFLE_SWFS = RUFFLE / "tests/tests/swfs"
 RUFFLE_TESTUTILS = RUFFLE / "target/debug/tests"
 FLASH_CONFIG = RUFFLE / ".flash_players.toml"
 RUFFLE_TEST_BIN_GLOB = RUFFLE / "target/debug/build/tests/*/out/tests-*"
-NSR = ROOT / "build-container/native-swf-runner"
+NSR = pathlib.Path(os.environ.get("NSR_BINARY", ROOT / "build-container/native-swf-runner"))
 REPORT_ROOT = ROOT / "debug-tmp/ruffle-import"
 sys.path.insert(0, str(ROOT / "tests"))
-from swf_action_instrumenter import instrument_swf_bytes
+from swf_action_instrumenter import instrument_swf_bytes, swf_body, swf_frame_header_end
 
 SUPPORTED_KEYS = {
     "num_ticks", "num_frames", "tick_rate", "known_failure", "player_options",
@@ -50,6 +51,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--runner", choices=("nsr", "ruffle", "adobe", "duel", "triple"),
                         default="triple")
     parser.add_argument("--fixture", help="fixture ID/name substring, e.g. avm1/call")
+    parser.add_argument("--swf-version", type=int, action="append", metavar="N",
+                        help="select movies by SWF header version (repeatable)")
     parser.add_argument("--limit", type=int, help="run at most N compatible fixtures")
     parser.add_argument("--list", action="store_true", help="list candidates without running")
     parser.add_argument("--action-trace", action="store_true",
@@ -97,6 +100,12 @@ def discover(filter_text: str | None) -> tuple[list[dict], list[dict]]:
         except Exception as error:
             deferred.append({"name": name, "reason": f"invalid test.toml: {error}"})
             continue
+        version = None
+        if swf:
+            with swf.open("rb") as handle:
+                header = handle.read(4)
+            if len(header) == 4:
+                version = header[3]
         iteration_mode = "frames" if "num_frames" in options else "ticks"
         count = options.get("num_frames", options.get("num_ticks"))
         extra = sorted(set(options) - SUPPORTED_KEYS)
@@ -113,7 +122,7 @@ def discover(filter_text: str | None) -> tuple[list[dict], list[dict]]:
         elif player_extra:
             reason = "uses unsupported player options: " + ", ".join(player_extra)
         if reason:
-            deferred.append({"name": name, "reason": reason})
+            deferred.append({"name": name, "swf_version": version, "reason": reason})
             continue
         ready.append({
             "name": name,
@@ -124,6 +133,7 @@ def discover(filter_text: str | None) -> tuple[list[dict], list[dict]]:
             "toml": toml_path,
             "options": options,
             "swf": swf,
+            "swf_version": version,
             "expected": output,
             "iterations": count,
             "iteration_mode": iteration_mode,
@@ -260,14 +270,9 @@ def first_divergence_line(transcript: str) -> str:
 
 
 def frame_rate(swf: pathlib.Path) -> float:
-    with swf.open("rb") as handle:
-        header = handle.read(32)
-    if header[:3] not in (b"FWS", b"CWS", b"ZWS"):
-        return 30.0
-    bits = "".join(f"{byte:08b}" for byte in header[8:])
-    nbits = int(bits[:5], 2)
-    rate_offset = 8 + (5 + 4 * nbits + 7) // 8
-    raw_rate = int.from_bytes(header[rate_offset:rate_offset + 2], "little")
+    _, body, _ = swf_body(swf.read_bytes())
+    rate_offset = swf_frame_header_end(body) - 4
+    raw_rate = int.from_bytes(body[rate_offset:rate_offset + 2], "little")
     return max(raw_rate / 256.0, 1.0)
 
 
@@ -284,7 +289,11 @@ def read_worker_message(proc: subprocess.Popen[bytes]) -> dict | None:
         if not line:
             return None
         if line.lstrip().startswith(b"{"):
-            return json.loads(line)
+            message = json.loads(line)
+            if message.get("type") == "error":
+                raise RuntimeError(f"NSR worker error: {message!r}")
+            if message.get("type") != "sound":
+                return message
 
 
 def consume_frame(proc: subprocess.Popen[bytes]) -> None:
@@ -331,6 +340,8 @@ def run_nsr(fixture: dict, log_path: pathlib.Path) -> tuple[str, str]:
         proc = subprocess.Popen([str(NSR), "--worker", str(fixture["swf"])], cwd=ROOT,
                                 env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 stderr=log)
+        watchdog = threading.Timer(120, proc.kill)
+        watchdog.start()
         try:
             assert proc.stdin is not None
             proc.stdin.write(b'{"command":"negotiate","frames":"raw-rgba8888"}\n')
@@ -351,11 +362,12 @@ def run_nsr(fixture: dict, log_path: pathlib.Path) -> tuple[str, str]:
             if read_worker_message(proc) is None:
                 raise RuntimeError("NSR exited while resuming the movie")
             event_index = 0
+            seconds = iteration_seconds(fixture) if fixture["iteration_mode"] == "ticks" else None
             for _ in range(fixture["iterations"]):
                 if fixture["iteration_mode"] == "frames":
                     command = {"command": "frame"}
                 else:
-                    command = {"command": "tick", "seconds": iteration_seconds(fixture)}
+                    command = {"command": "tick", "seconds": seconds}
                 proc.stdin.write((json.dumps(command) + "\n").encode())
                 proc.stdin.flush()
                 message = read_worker_message(proc)
@@ -387,10 +399,14 @@ def run_nsr(fixture: dict, log_path: pathlib.Path) -> tuple[str, str]:
             proc.stdin.write(b'{"command":"quit"}\n')
             proc.stdin.flush()
             proc.wait(timeout=10)
+            if proc.returncode:
+                raise RuntimeError(f"NSR exited with status {proc.returncode}")
         except Exception:
             proc.kill()
             proc.wait()
             raise
+        finally:
+            watchdog.cancel()
     trace = []
     for line in log_path.read_text(errors="replace").splitlines():
         match = re.match(r"\[INFO\] \[avm1\.trace\] (.*)$", line)
@@ -422,6 +438,10 @@ def without_action_trace_markers(trace: str) -> str:
 def main() -> int:
     args = parse_args()
     ready, deferred = discover(args.fixture)
+    if args.swf_version:
+        ready = [f for f in ready if f["swf_version"] in args.swf_version]
+        deferred = [f for f in deferred if f.get("swf_version") in args.swf_version]
+    ready.sort(key=lambda f: (f["swf_version"] or 0, f["name"]))
     if args.ruffle_red_only:
         previous_reports = sorted(REPORT_ROOT.glob("*/report.json"), key=lambda path: path.stat().st_mtime,
                                   reverse=True)
@@ -437,7 +457,7 @@ def main() -> int:
         for fixture in ready:
             mark = " RUFFLE_KNOWN_FAILURE" if fixture["known_failure"] else ""
             unit = "frames" if fixture["iteration_mode"] == "frames" else "ticks"
-            print(f"avm1/{fixture['name']} {unit}={fixture['iterations']}{mark}")
+            print(f"avm1/{fixture['name']} swf={fixture['swf_version']} {unit}={fixture['iterations']}{mark}")
         for fixture in deferred:
             print(f"SKIP avm1/{fixture['name']}: {fixture['reason']}")
         print(f"{len(ready)} runnable; {len(deferred)} need adapter support")
@@ -530,7 +550,10 @@ def main() -> int:
         if "nsr" in selected:
             nsr_fixture = dict(fixture)
             nsr_fixture["swf"] = target / fixture["swf"].relative_to(fixture["path"])
-            nsr_status, nsr_output = run_nsr(nsr_fixture, item_dir / "nsr.log")
+            try:
+                nsr_status, nsr_output = run_nsr(nsr_fixture, item_dir / "nsr.log")
+            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+                nsr_status, nsr_output = "ERROR", str(error)
             if nsr_status == "OK":
                 nsr_status, details["nsr"] = compare(expected, nsr_output)
                 (item_dir / "nsr.trace.txt").write_text(nsr_output)
@@ -541,7 +564,8 @@ def main() -> int:
         # is an actual comparison to Adobe output rather than Ruffle's alternate
         # output.ruffle.txt baseline.
         ruffle_red = ruffle_status == "RED"
-        rows.append({"fixture": fixture["name"], "ruffle_known_failure": fixture["known_failure"],
+        rows.append({"fixture": fixture["name"], "swf_version": fixture["swf_version"],
+                     "ruffle_known_failure": fixture["known_failure"],
                      "player_version": int(fixture["options"].get("player_options", {}).get("version", 32)),
                      "adobe": adobe_status, "ruffle": ruffle_status, "nsr": nsr_status,
                      "baseline_source": baseline_source,
@@ -552,10 +576,14 @@ def main() -> int:
                      "first_divergence": {engine: detail for engine, detail in details.items()
                                            if "line " in str(detail)},
                      "details": details})
-    rows.sort(key=lambda row: (row["ruffle_red_review"], row["fixture"]))
+    rows.sort(key=lambda row: (row["ruffle_red_review"], row["swf_version"] or 0, row["fixture"]))
     for row in rows:
         marker = " [RUFFLE-RED REVIEW]" if row["ruffle_red_review"] else ""
         print(f"{row['fixture']}: Adobe={row['adobe']} Ruffle={row['ruffle']} NSR={row['nsr']}{marker}")
+    if "nsr" in selected:
+        for version in sorted({row["swf_version"] for row in rows}, key=lambda v: v or 0):
+            statuses = [row["nsr"] for row in rows if row["swf_version"] == version]
+            print(f"SWF {version}: NSR passed {statuses.count('PASS')}/{len(statuses)}")
     groups = {}
     for row in rows:
         for engine, location in row["first_divergence"].items():
@@ -565,7 +593,7 @@ def main() -> int:
     (run_dir / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     print(f"report: {run_dir / 'report.json'}")
     print("Ruffle-red / known-failure fixtures are listed last in report.json and need Adobe review.")
-    return 1 if any(row["nsr"] == "RED" for row in rows) else 0
+    return 1 if "nsr" in selected and any(row["nsr"] != "PASS" for row in rows) else 0
 
 
 if __name__ == "__main__":

@@ -73,6 +73,20 @@ Run one imported trace fixture against Adobe, Ruffle, and NSR inside `strata-box
 python3 tests/import_ruffle_fixtures.py --runner triple --fixture avm1/call
 ```
 
+The importer runs in ascending SWF header version order. Use `--swf-version`
+once or more to select versions, independently of the Flash player version
+in the test metadata. For example, to compare SWF 4 traces with both engines
+and the checked-in Flash output, run the following in `strata-box`.
+
+```sh
+python3 tests/import_ruffle_fixtures.py --runner duel --swf-version 4
+```
+
+`--list` includes the header version and reports deferred cases separately.
+`NSR_BINARY` selects an alternate worker, such as the Release build.
+An NSR crash, timeout or unsupported input is recorded in the report and
+makes the run fail. The remaining fixtures still run.
+
 Add `--action-trace` only for a diagnostic run that should compare instrumented copies:
 
 ```sh
