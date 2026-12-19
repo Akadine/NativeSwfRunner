@@ -93,7 +93,7 @@ static void checkImportedStartTrace(const QString &dir, const QString &name) {
     const auto hash = QCryptographicHash::hash(bytes(prefix + "test.swf"),
                                                 QCryptographicHash::Sha256).toHex();
     check(pin.value("source_swf_sha256").toString().toLatin1() == hash &&
-              pin.value("iterations").toInt() == 1 && pin.value("expected_trace").isString(),
+              pin.value("iterations").toInt() > 0 && pin.value("expected_trace").isString(),
           "Stale or invalid imported fixture pin");
     QString trace;
     auto logger = nsr::Logger::global();
@@ -105,10 +105,12 @@ static void checkImportedStartTrace(const QString &dir, const QString &name) {
     nsr::Session session;
     session.open(prefix + "test.swf");
     session.resume();
-    if (pin.value("iteration_mode").toString() == "frames")
-        session.advanceFrames(1);
-    else if (session.movie && session.movie->swf.fps > 0.)
-        session.advance(1. / session.movie->swf.fps);
+    for (int i = 0; i < pin.value("iterations").toInt(); ++i) {
+        if (pin.value("iteration_mode").toString() == "frames")
+            session.advanceFrames(1);
+        else if (session.movie && session.movie->swf.fps > 0.)
+            session.advance(1. / session.movie->swf.fps);
+    }
     logger.setSink({});
     logger.setMinimum(nsr::LogLevel::Debug);
     const auto expected = pin.value("expected_trace").toString();
@@ -5506,6 +5508,7 @@ int main(int argc, char **argv) {
         for (const auto &fixture : {"typeof_globals", "swf5_encoding", "issue_1086", "lessthan2_swf5",
                                     "equals2_swf5", "string_methods_swfv5", "swf5_global_funcs",
                                     "swf5_no_closure", "enumerate", "as_set_prop_flags_version_swf5",
+                                    "target_clip_swf5",
                                     "swf4_actions_bool", "divide_swf4", "swf4_function_calls",
                                     "equals_swf4_alt", "lessthan_swf4_alt", "getproperty_swf4",
                                     "target_paths/swf4"})
