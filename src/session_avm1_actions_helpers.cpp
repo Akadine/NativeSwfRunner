@@ -484,7 +484,11 @@ Avm1ActionGroupResult executeAvm1ValueOperationFallbackGroup(
     case 0x0d: // divide
     case 0x3f: // modulo: arg2 % arg1
     case 0x60: // bitAnd
+    case 0x61: // bitOr
     case 0x62: // bitXor
+    case 0x63: // bitLShift
+    case 0x64: // bitRShift
+    case 0x65: // bitURShift
     case 0x47: // add2: ECMA-262 addition with AVM1 operand ordering
     case 0x21: // stringAdd: SWF 4 string concatenation
     case 0x0e: // equals: legacy numeric equality

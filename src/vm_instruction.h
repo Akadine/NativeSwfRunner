@@ -396,7 +396,11 @@ inline VmInstruction lowerAvm1Action(uint8_t opcode, uint8_t swfVersion,
     case 0x48:
     case 0x49:
     case 0x60:
+    case 0x61:
     case 0x62:
+    case 0x63:
+    case 0x64:
+    case 0x65:
     case 0x66:
     case 0x67:
     case 0x68:

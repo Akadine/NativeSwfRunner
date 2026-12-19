@@ -256,10 +256,27 @@ inline AvmValue evaluateBinary(const VmInstruction &instruction, AvmValue left,
                legacyNumber(rightValue, instruction.sourceVersion);
     }
     case 0x60:
-    case 0x62: {
+    case 0x61:
+    case 0x62:
+    case 0x63:
+    case 0x64:
+    case 0x65: {
         const auto lhs = uint32_t(toInt32(left, instruction.sourceVersion));
         const auto rhs = uint32_t(toInt32(right, instruction.sourceVersion));
-        const auto bits = instruction.sourceOpcode == 0x60 ? (lhs & rhs) : (lhs ^ rhs);
+        uint32_t bits = 0;
+        const auto shift = rhs & 31u;
+        switch (instruction.sourceOpcode) {
+        case 0x60: bits = lhs & rhs; break;
+        case 0x61: bits = lhs | rhs; break;
+        case 0x62: bits = lhs ^ rhs; break;
+        case 0x63: bits = lhs << shift; break;
+        case 0x64:
+            bits = lhs >> shift;
+            if (shift && (lhs & 0x80000000u))
+                bits |= UINT32_MAX << (32u - shift);
+            break;
+        case 0x65: return double(lhs >> shift);
+        }
         const auto signedValue = bits < 0x80000000u
                                      ? int64_t(bits)
                                      : int64_t(bits) - int64_t(0x100000000ull);
