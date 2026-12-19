@@ -40,6 +40,7 @@ class AvmCallable {
     AvmValue call(const AvmObjectPtr &receiver, const std::vector<AvmValue> &args) const {
         return method ? method(args, receiver) : callback(args);
     }
+    AvmObjectPtr avm1Properties();
     bool constructible() const { return bool(constructor); }
     AvmValue construct(const std::vector<AvmValue> &args,
                        const AvmObjectPtr &receiver) const {
@@ -50,6 +51,7 @@ class AvmCallable {
     Callback callback;
     ConstructorCallback constructor;
     ConstructorCallback method;
+    AvmObjectPtr functionProperties;
 };
 struct SoundEvent {
     QString action;

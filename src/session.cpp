@@ -870,6 +870,11 @@ void Session::openPreparedMovie(
     if (movie->swf.version >= 5) {
         avm1Globals.insert(QStringLiteral("NaN"), std::numeric_limits<double>::quiet_NaN());
         avm1Globals.insert(QStringLiteral("Infinity"), std::numeric_limits<double>::infinity());
+        avm1Globals.insert(QStringLiteral("MovieClip"), std::make_shared<AvmCallable>(
+            [](const std::vector<AvmValue> &) -> AvmValue { return std::monostate{}; },
+            [](const std::vector<AvmValue> &, const AvmObjectPtr &receiver) -> AvmValue {
+                return receiver;
+            }));
         const auto version = movie->swf.version;
         avm1Globals.insert(QStringLiteral("ASSetPropFlags"), std::make_shared<AvmCallable>(
             [version](const std::vector<AvmValue> &args) -> AvmValue {

@@ -197,6 +197,14 @@ QString avmJsonStringify(const AvmValue &value) {
     return QString::fromUtf8(wrapped).mid(1, wrapped.size() - 2);
 }
 
+AvmObjectPtr AvmCallable::avm1Properties() {
+    if (!functionProperties) {
+        functionProperties = std::make_shared<AvmObject>();
+        functionProperties->set("prototype", std::make_shared<AvmObject>());
+    }
+    return functionProperties;
+}
+
 AvmValue AvmObject::get(const QString &name) const {
     auto it = properties.find(name);
     return it == properties.end() ? AvmValue(std::monostate{}) : it.value();
