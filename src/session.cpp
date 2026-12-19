@@ -871,6 +871,23 @@ void Session::openPreparedMovie(
         avm1Globals.insert(QStringLiteral("NaN"), std::numeric_limits<double>::quiet_NaN());
         avm1Globals.insert(QStringLiteral("Infinity"), std::numeric_limits<double>::infinity());
         const auto version = movie->swf.version;
+        avm1Globals.insert(QStringLiteral("ASSetPropFlags"), std::make_shared<AvmCallable>(
+            [version](const std::vector<AvmValue> &args) -> AvmValue {
+                if (args.size() < 2)
+                    return std::monostate{};
+                const auto object = std::get_if<AvmObjectPtr>(&args.front());
+                if (!object || !*object)
+                    return std::monostate{};
+                const auto flags = [&](size_t index) {
+                    return index < args.size() ? uint16_t(avm1vm::toInt32(args[index], version)) : uint16_t(0);
+                };
+                const auto names = std::holds_alternative<std::nullptr_t>(args[1])
+                                       ? (*object)->propertyNames()
+                                       : avm1vm::legacyString(args[1], version).split(',');
+                for (const auto &name : names)
+                    (*object)->changeAvm1PropertyFlags(name, flags(2), flags(3));
+                return std::monostate{};
+            }));
         avm1Globals.insert(QStringLiteral("isNaN"), std::make_shared<AvmCallable>(
             [version](const std::vector<AvmValue> &args) -> AvmValue {
                 return args.empty() || std::isnan(avm1vm::legacyNumber(args.front(), version));

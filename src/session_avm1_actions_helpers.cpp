@@ -752,6 +752,13 @@ Avm1ActionGroupResult executeAvm1DeleteVariableActionGroup(
     std::vector<QHash<QString, AvmValue>> &localScopes,
     std::vector<AvmObjectPtr> &withScopes,
     const AvmObjectPtr &executionTarget, const AvmObjectPtr &root) {
+    if (opcode == 0x3a) {
+        const auto name = avmString(pop());
+        const auto target = pop();
+        const auto object = std::get_if<AvmObjectPtr>(&target);
+        stack.emplace_back(object && *object && (*object)->removeAvm1Property(name));
+        return Avm1ActionGroupResult::Continue;
+    }
     if (opcode != 0x3b)
         return Avm1ActionGroupResult::Unhandled;
     // Ruffle's AVM1 stack returns undefined on underflow. Some real SWF3 button
@@ -760,8 +767,7 @@ Avm1ActionGroupResult executeAvm1DeleteVariableActionGroup(
     bool removed = false;
     for (auto it = withScopes.rbegin(); it != withScopes.rend(); ++it) {
         if (*it && (*it)->contains(name)) {
-            (*it)->remove(name);
-            removed = true;
+            removed = (*it)->removeAvm1Property(name);
             break;
         }
     }
@@ -774,8 +780,7 @@ Avm1ActionGroupResult executeAvm1DeleteVariableActionGroup(
         }
     }
     if (!removed && executionTarget && executionTarget->contains(name)) {
-        executionTarget->remove(name);
-        removed = true;
+        removed = executionTarget->removeAvm1Property(name);
     }
     if (globals.remove(name) > 0) {
         if (root)

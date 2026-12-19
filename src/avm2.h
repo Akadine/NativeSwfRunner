@@ -93,6 +93,11 @@ class AvmObject : public std::enable_shared_from_this<AvmObject> {
     QStringList propertyNames() const;
     void remove(const QString &name);
     void clear();
+    void changeAvm1PropertyFlags(const QString &name, uint16_t setFlags, uint16_t clearFlags);
+    bool avm1PropertyVisible(const QString &name, uint8_t version) const;
+    bool avm1PropertyEnumerable(const QString &name) const;
+    bool removeAvm1Property(const QString &name);
+    void setAvm1Property(const QString &name, const AvmValue &value);
     void setDictionaryValue(const AvmValue &key, AvmValue value);
     AvmValue dictionaryValue(const AvmValue &key) const;
     bool containsDictionaryValue(const AvmValue &key) const;
@@ -133,6 +138,7 @@ class AvmObject : public std::enable_shared_from_this<AvmObject> {
   private:
     QJsonObject snapshot(QSet<const AvmObject *> &active, int &budget) const;
     QHash<QString, AvmValue> properties;
+    QHash<QString, uint16_t> avm1PropertyFlags;
     QHash<QString, AvmValue> dictionaryProperties;
     QHash<QString, QVector<AvmFunction>> listeners;
     QHash<QString, QVector<AvmEventFunction>> eventListeners;

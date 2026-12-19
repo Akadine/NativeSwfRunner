@@ -245,11 +245,50 @@ QStringList AvmObject::propertyNames() const {
 
 void AvmObject::remove(const QString &name) {
     properties.remove(name);
+    avm1PropertyFlags.remove(name);
 }
 
 void AvmObject::clear() {
     properties.clear();
+    avm1PropertyFlags.clear();
     dictionaryProperties.clear();
+}
+
+void AvmObject::changeAvm1PropertyFlags(const QString &name, uint16_t setFlags, uint16_t clearFlags) {
+    if (!properties.contains(name))
+        return;
+    const auto flags = uint16_t((avm1PropertyFlags.value(name) & ~clearFlags) | setFlags);
+    if (flags)
+        avm1PropertyFlags.insert(name, flags);
+    else
+        avm1PropertyFlags.remove(name);
+}
+
+bool AvmObject::avm1PropertyVisible(const QString &name, uint8_t version) const {
+    // Flash's availability bits are historical and not a simple minimum
+    // version field. For example bit 8 is ignored by SWF 5 but hides in 6.
+    const uint16_t mask = version < 5 ? 0x7ff8 : version == 5 ? 0x7480
+                        : version == 6 ? 0x7500 : version == 7 ? 0x7000
+                        : version == 8 ? 0x6000 : version == 9 ? 0x4000 : 0;
+    return (avm1PropertyFlags.value(name) & mask) == 0;
+}
+
+bool AvmObject::avm1PropertyEnumerable(const QString &name) const {
+    return (avm1PropertyFlags.value(name) & 1u) == 0;
+}
+
+bool AvmObject::removeAvm1Property(const QString &name) {
+    if (!contains(name) || (avm1PropertyFlags.value(name) & 2u))
+        return false;
+    remove(name);
+    return true;
+}
+
+void AvmObject::setAvm1Property(const QString &name, const AvmValue &value) {
+    if (avm1PropertyFlags.value(name) & 4u)
+        return;
+    set(name, value);
+    changeAvm1PropertyFlags(name, 0, 0xfff8);
 }
 
 void AvmObject::setDictionaryValue(const AvmValue &key, AvmValue value) {
@@ -304,6 +343,12 @@ QJsonObject AvmObject::snapshot(QSet<const AvmObject *> &active, int &budget) co
             values.insert(it.key(), QJsonObject{{"object", (*object)->snapshot(active, budget)}});
     }
     result.insert("properties", values);
+    if (!avm1PropertyFlags.isEmpty()) {
+        QJsonObject flags;
+        for (auto it = avm1PropertyFlags.cbegin(); it != avm1PropertyFlags.cend(); ++it)
+            flags.insert(it.key(), int(it.value()));
+        result.insert("avm1PropertyFlags", flags);
+    }
     QJsonArray childValues;
     for (const auto &child : children)
         if (child)
@@ -376,6 +421,11 @@ void AvmObject::restoreSnapshot(const QJsonObject &snapshot) {
             }
         }
     }
+    avm1PropertyFlags.clear();
+    const auto flags = snapshot.value("avm1PropertyFlags").toObject();
+    for (auto it = flags.constBegin(); it != flags.constEnd(); ++it)
+        if (properties.contains(it.key()))
+            avm1PropertyFlags.insert(it.key(), uint16_t(it.value().toInt()));
     const auto childValues = snapshot.value("children").toArray();
     for (int i = 0; i < childValues.size() && i < children.size(); ++i)
         if (children[i])

@@ -399,7 +399,7 @@ void Session::storeAvm1Variable(const QString &name, const AvmValue &value) {
                                        rootSession->movie->swf.version >= 7;
         const auto key = avm1ExistingKey(rootSession->avm1Root, rootProperty,
                                          rootCaseSensitive);
-        rootSession->avm1Root->set(key, value);
+        rootSession->avm1Root->setAvm1Property(key, value);
         rootSession->avm1RootVariableNames.insert(key);
         return;
     }
@@ -408,7 +408,7 @@ void Session::storeAvm1Variable(const QString &name, const AvmValue &value) {
         if (const auto index = avm1QualityIndex(pathTarget, pathProperty); index >= 0)
             return setAvm1QualityProperty(index, value);
         const auto key = avm1ExistingKey(pathTarget, pathProperty, caseSensitive);
-        pathTarget->set(key, value);
+        pathTarget->setAvm1Property(key, value);
         if (pathTarget == avm1Root)
             avm1RootVariableNames.insert(key);
         return;
@@ -416,7 +416,7 @@ void Session::storeAvm1Variable(const QString &name, const AvmValue &value) {
     for (auto it = avm1WithScopes.rbegin(); it != avm1WithScopes.rend(); ++it) {
         const auto key = avm1ExistingKey(*it, name, caseSensitive);
         if (*it && (*it)->contains(key)) {
-            (*it)->set(key, value);
+            (*it)->setAvm1Property(key, value);
             return;
         }
     }
@@ -438,15 +438,15 @@ void Session::storeAvm1Variable(const QString &name, const AvmValue &value) {
         if (const auto index = avm1QualityIndex(avm1Root, property); index >= 0)
             return setAvm1QualityProperty(index, value);
         const auto key = avm1ExistingKey(avm1Root, property, caseSensitive);
-        avm1Root->set(key, value);
+        avm1Root->setAvm1Property(key, value);
         avm1RootVariableNames.insert(key);
     } else if (avm1ExecutionTarget && avm1ExecutionTarget != avm1Root) {
-        avm1ExecutionTarget->set(
+        avm1ExecutionTarget->setAvm1Property(
             avm1ExistingKey(avm1ExecutionTarget, name, caseSensitive), value);
     } else {
         if (avm1Root) {
             const auto key = avm1ExistingKey(avm1Root, name, caseSensitive);
-            avm1Root->set(key, value);
+            avm1Root->setAvm1Property(key, value);
             avm1RootVariableNames.insert(key);
         } else {
             avm1Globals.insert(avm1ExistingKey(avm1Globals, name, caseSensitive),
@@ -458,7 +458,10 @@ void Session::storeAvm1Variable(const QString &name, const AvmValue &value) {
 AvmValue Session::readAvm1Variable(const QString &name) {
     const bool caseSensitive = !movie || movie->swf.version >= 7;
     const bool legacyPaths = movie && movie->swf.version < 5 && avm1LocalScopes.empty();
-    const auto readSlot = [legacyPaths](const AvmObjectPtr &object, const QString &key) {
+    const auto version = movie ? movie->swf.version : uint8_t(6);
+    const auto readSlot = [legacyPaths, version](const AvmObjectPtr &object, const QString &key) {
+        if (!object->avm1PropertyVisible(key, version))
+            return AvmValue(std::monostate{});
         const auto value = object->get(key);
         // SWF 4 can address placed clips by target path, but their instance
         // names become implicit variables only in SWF 5. Preserve real
@@ -967,8 +970,11 @@ AvmValue Session::getAvm1Member(const AvmObjectPtr &object,
     const auto index = names.indexOf(name.toLower());
     if (index >= 0)
         return getAvm1DisplayProperty(object, index);
-    return object ? object->get(avm1ExistingKey(object, name, !movie || movie->swf.version >= 7))
-                  : AvmValue(std::monostate{});
+    if (!object)
+        return std::monostate{};
+    const auto key = avm1ExistingKey(object, name, !movie || movie->swf.version >= 7);
+    return object->avm1PropertyVisible(key, movie ? movie->swf.version : 6)
+               ? object->get(key) : AvmValue(std::monostate{});
 }
 
 void Session::setAvm1Member(const AvmObjectPtr &object, const QString &name,
@@ -1005,7 +1011,7 @@ void Session::setAvm1Member(const AvmObjectPtr &object, const QString &name,
         object->set("height", avmNumber(value));
     } else {
         const auto key = avm1ExistingKey(object, name, !movie || movie->swf.version >= 7);
-        object->set(key, value);
+        object->setAvm1Property(key, value);
         if (object == avm1Root && key.startsWith("__avm1Variable_"))
             avm1RootVariableNames.insert(key);
     }
@@ -1293,6 +1299,10 @@ void Session::pushAvm1Enumeration(std::vector<AvmValue> &stack,
     if (!object || !*object)
         return;
     auto names = (*object)->propertyNames();
+    names.erase(std::remove_if(names.begin(), names.end(), [&](const QString &name) {
+        return !(*object)->avm1PropertyEnumerable(name) ||
+               !(*object)->avm1PropertyVisible(name, movie ? movie->swf.version : 6);
+    }), names.end());
     if (avmTruthy((*object)->get("__avm1Array"))) {
         // Array indices are enumerated from the largest to the smallest.
         const auto length = avmNumber((*object)->get("length"));
