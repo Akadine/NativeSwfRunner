@@ -1428,6 +1428,18 @@ avm1_comparison_actions += bytes([0])
 (out/'avm1-comparison-demo.swf').write_bytes(
     swf(movie(doAction(avm1_comparison_actions) + tag(1)), version=6))
 
+global_values = b''
+for name in ('NaN', 'Infinity'):
+    global_values += (avm1_long_action(0x96, b'\0type' + name.encode() + b'\0') +
+                      avm1_long_action(0x96, b'\0' + name.encode() + b'\0') +
+                      bytes([0x1c, 0x44, 0x1d]))
+global_values += (avm1_long_action(0x96, b'\0lessUndefined\0') +
+                  avm1_comparison_push(('number', 0)) +
+                  avm1_comparison_push(('undefined', None)) + bytes([0x48, 0x1d, 0]))
+for version in (4, 5):
+    (out/f'avm1-global-values-swf{version}-demo.swf').write_bytes(
+        swf(movie(doAction(global_values) + tag(1)), version=version))
+
 def avm1_boolean_version_actions():
     actions = b''
 

@@ -5498,10 +5498,19 @@ int main(int argc, char **argv) {
                   comparisonIs("greaterNumber", true) &&
                   comparisonIs("stringGreater", true),
               "AVM1 comparison opcode cluster mishandled type coercion or stack order");
-        for (const auto &fixture : {"swf4_actions_bool", "divide_swf4", "swf4_function_calls",
+        for (const auto &fixture : {"typeof_globals", "swf5_encoding", "issue_1086",
+                                    "swf4_actions_bool", "divide_swf4", "swf4_function_calls",
                                     "equals_swf4_alt", "lessthan_swf4_alt", "getproperty_swf4",
                                     "target_paths/swf4"})
             checkImportedStartTrace(dir, fixture);
+        for (const auto version : {4, 5}) {
+            s.open(dir + QString("/avm1-global-values-swf%1-demo.swf").arg(version));
+            const auto expected = version == 4 ? QStringLiteral("undefined") : QStringLiteral("number");
+            check(nsr::avmString(s.avm1GlobalProperty("typeNaN")) == expected &&
+                      nsr::avmString(s.avm1GlobalProperty("typeInfinity")) == expected &&
+                      nsr::avm1vm::strictEquals(s.avm1GlobalProperty("lessUndefined"), false),
+                  "AVM1 global numeric constants or comparison version gate failed");
+        }
         const auto avm1LegacyBooleanResultsMatch = [&s]() {
             const auto matches = [&s](const QString &name, bool expected) {
                 const auto value = s.avm1GlobalProperty(name);

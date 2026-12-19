@@ -9,6 +9,9 @@ root = pathlib.Path(__file__).resolve().parents[1]
 fixtures = root / 'tests/fixtures'
 
 EXPECT = {
+    **{f'avm1-global-values-swf{version}-demo.swf': [
+        (0, [('=', 'avm1.root.lessUndefined', 0)]),
+    ] for version in (4, 5)},
     'avm1-scaled-parent-metrics-swf4-demo.swf': [
         (0, [('=', 'avm1.root.childWidth', 40), ('=', 'avm1.root.childHeight', 40),
              ('=', 'avm1.root.sx', 100), ('=', 'avm1.root.sy', 100),
