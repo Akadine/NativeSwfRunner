@@ -3853,6 +3853,35 @@ int main(int argc, char **argv) {
         check(s.tick == 1 && spriteSoundEvents.size() == 1 &&
                   spriteSoundEvents.front().assetId == 7,
               "Nested frame-one sound did not follow the sprite playhead");
+        s.open(dir + "/avm1-sprite-sound-goto-demo.swf");
+        const auto isHitCue = [](const nsr::SoundEvent &event) {
+            return event.action == "start" && event.assetId == 7 && !event.stream &&
+                   !event.syncNoMultiple;
+        };
+        spriteSoundEvents = s.takeSoundEvents();
+        check(s.playable && spriteSoundEvents.size() == 2 &&
+                  std::all_of(spriteSoundEvents.begin(), spriteSoundEvents.end(), isHitCue),
+              "Startup goto lost the two StartSound tags before the clip returned to idle");
+        s.advanceFrames(1);
+        spriteSoundEvents = s.takeSoundEvents();
+        check(spriteSoundEvents.size() == 2 &&
+                  std::all_of(spriteSoundEvents.begin(), spriteSoundEvents.end(), isHitCue),
+              "GotoFrame2 must cue both tags immediately and ignore the same-frame goto");
+        s.advanceFrames(1);
+        spriteSoundEvents = s.takeSoundEvents();
+        check(spriteSoundEvents.size() == 1 && spriteSoundEvents.front().action == "stop" &&
+                  spriteSoundEvents.front().assetId == 7 && !spriteSoundEvents.front().stream,
+              "Ordinary advance must emit only the following frame's SyncStop");
+        s.advanceFrames(1);
+        spriteSoundEvents = s.takeSoundEvents();
+        check(spriteSoundEvents.size() == 3 && spriteSoundEvents[0].assetId == 8 &&
+                  spriteSoundEvents[0].action == "start" && spriteSoundEvents[0].syncNoMultiple &&
+                  isHitCue(spriteSoundEvents[1]) && isHitCue(spriteSoundEvents[2]),
+              "Multiple sprite seeks did not preserve the authored order of sound requests");
+        s.advanceFrames(1);
+        check(s.takeSoundEvents().empty(), "A clamped goto must skip the final frame's sound");
+        s.advanceFrames(1);
+        check(s.takeSoundEvents().empty(), "A parked clip replayed a skipped sound on the next tick");
         s.open(dir + "/clip-entry-order-demo.swf");
         s.advance(1.01 / (s.movie->swf.fps * s.speed));
         const auto entryOrderX = s.avm1GlobalProperty("x");

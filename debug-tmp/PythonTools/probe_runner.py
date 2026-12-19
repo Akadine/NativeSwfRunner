@@ -24,14 +24,13 @@ from typing import Any
 # knows that layout, so every image read out of Ruffle goes through it.
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "ruffletrace"))
 from bmp2png import read_bmp, write_png
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
+from sound_cues import SoundCues
 
 
 _TRACE_FIELDS = re.compile(
     r"offset=(\d+) opcode=0x([0-9a-fA-F]+) stack=(\d+)"
     r"(?: functionDepth=(\d+))? target=(\S+)"
-)
-_SOUND_FIELDS = re.compile(
-    r"\[ruffle\.audio\] action=(start|stop) asset=(\d+) .*?syncNoMultiple=([01])"
 )
 
 
@@ -155,8 +154,7 @@ class ProbeWorker:
         self.log = log_path.open("wb")
         env = os.environ.copy()
         env.update(environment)
-        self.sound_offset = 0
-        self.sound_cues: list[str] | None = [] if capture_sounds else None
+        self.sound_cues = SoundCues(log_path if name == "ruffle" else None) if capture_sounds else None
         if name == "ruffle" and capture_sounds:
             env["RUFFLE_TRACE_AUDIO"] = "1"
         self.process = subprocess.Popen(
@@ -221,11 +219,8 @@ class ProbeWorker:
                 continue
             if reply.get("type") == "error":
                 raise RuntimeError(f"{self.name}: worker error {reply!r}")
-            if (self.sound_cues is not None and reply.get("type") == "sound"
-                    and not reply.get("stream") and reply.get("action") in {"start", "stop"}):
-                self.sound_cues.append(
-                    f"{reply['action']} asset={reply['asset']} syncNoMultiple={int(reply['syncNoMultiple'])}"
-                )
+            if self.sound_cues is not None:
+                self.sound_cues.observe(reply)
             if reply.get("type") in wanted:
                 return reply
 
@@ -312,18 +307,8 @@ class ProbeWorker:
         # NSR writes sound replies after the command acknowledgement. A state
         # query orders both pipes without advancing either player.
         self.state()
-        if self.name == "nsr":
-            cues, self.sound_cues = self.sound_cues, []
-            return cues or []
-        cues = []
-        with self.log_path.open("rb") as log:
-            log.seek(self.sound_offset)
-            for line in log:
-                if match := _SOUND_FIELDS.search(line.decode("utf-8", "replace")):
-                    action, asset, sync = match.groups()
-                    cues.append(f"{action} asset={asset} syncNoMultiple={sync}")
-            self.sound_offset = log.tell()
-        return cues
+        assert self.sound_cues is not None
+        return self.sound_cues.take()
 
     def read_trace_lines(self) -> list[str]:
         self.log.flush()

@@ -8,6 +8,23 @@ root = pathlib.Path(__file__).resolve().parents[1]
 fixtures = root / 'tests/fixtures'
 
 EXPECT = {
+    # Each stage drains the authored cue requests. RuffleTrace bdbb5882 logs
+    # both tags on the hit frame, including an entry left before ShowFrame.
+    'avm1-sprite-sound-goto-demo.swf': [
+        (0, [('=', 'avm1.clip._root.fx.currentFrame', 1),
+             ('=', 'sound.requests', ['start asset=7 syncNoMultiple=0'] * 2)]),
+        (1, [('=', 'avm1.clip._root.fx.currentFrame', 2),
+             ('=', 'sound.requests', ['start asset=7 syncNoMultiple=0'] * 2)]),
+        (1, [('=', 'avm1.clip._root.fx.currentFrame', 3),
+             ('=', 'sound.requests', ['stop asset=7 syncNoMultiple=0'])]),
+        (1, [('=', 'avm1.clip._root.fx.currentFrame', 1),
+             ('=', 'sound.requests', ['start asset=8 syncNoMultiple=1',
+                                      'start asset=7 syncNoMultiple=0',
+                                      'start asset=7 syncNoMultiple=0'])]),
+        (1, [('=', 'avm1.clip._root.fx.currentFrame', 4),
+             ('=', 'sound.requests', [])]),
+        (1, [('=', 'sound.requests', [])]),
+    ],
     # Placed-clip clock under a one-frame-per-tick host: rabbitkiller's halted root answers
     # `avm1.clip._root.schild.currentFrame` with its own timeline continuing, and this gate
     # pins the small SWF analogue. Values are the reference worker's own answers on the

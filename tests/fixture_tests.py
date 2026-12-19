@@ -19,7 +19,8 @@ with kinds '=', '~' (1e-2), '>' (greater), 'bool' (truthiness), 'has', 'no',
 the previous stage and `inputs` (optional, runs BEFORE the stage's ticks) is the same
 command shape the duel runner sends: `event` is `mouse`/`mousemove` (with `pressed`
 for `mouse`) or `key:NAME`, so a stage can press, drag, and release instead of only
-waiting for frames.
+waiting for frames. The special key `sound.requests` compares the ordered cue
+list since the previous stage, including startup on the first stage.
 """
 
 import json
@@ -27,6 +28,7 @@ import os
 import pathlib
 import subprocess
 import sys
+from sound_cues import SoundCues
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 REFERENCE_WORKER = ROOT.parent / 'RuffleTrace/target/debug/examples/avm1_debug_worker'
@@ -110,8 +112,17 @@ def run_engine(kind, fixture, stages):
         worker_json.write_text(json.dumps(config))
         argv = [str(REFERENCE_WORKER), str(ROOT), str((ROOT / "debug-tmp/json/worker.json").resolve())]
         env = dict(os.environ)
-    proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                            stderr=subprocess.DEVNULL, env=env)
+    capture_sounds = any(key == 'sound.requests' for stage in stages
+                         for _, key, _ in stage['checks'])
+    reference_log = None
+    if capture_sounds and kind == 'ruffle':
+        env['RUFFLE_TRACE_AUDIO'] = '1'
+        reference_log = ROOT / 'debug-tmp' / 'fixture-sounds' / (fixture + '.log')
+        reference_log.parent.mkdir(parents=True, exist_ok=True)
+    cues = SoundCues(reference_log) if capture_sounds else None
+    with open(reference_log or os.devnull, 'wb') as log:
+        proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=log, env=env)
 
     def read_json():
         while True:
@@ -120,7 +131,11 @@ def run_engine(kind, fixture, stages):
                 return None
             text = line.decode('utf-8', 'replace').strip()
             if text.startswith('{'):
-                return json.loads(text)
+                reply = json.loads(text)
+                if reply.get('type') != 'sound':
+                    return reply
+                if cues is not None:
+                    cues.observe(reply)
 
     def send(obj):
         proc.stdin.write((json.dumps(obj) + '\n').encode())
@@ -185,7 +200,10 @@ def run_engine(kind, fixture, stages):
             send_input(event, x, y, bool(pressed))
         for _ in range(stage['ticks']):
             tick(0.034)
-        states.append(dump())
+        state = dump()
+        if cues is not None:
+            state['sound.requests'] = cues.take()
+        states.append(state)
     send({'command': 'quit'})
     read_json()
     proc.wait(timeout=10)
@@ -200,7 +218,9 @@ def check_state(state, checks, tol):
             if actual is None:
                 fails.append('%s: %s missing' % (key, key))
                 continue
-            if kind == '>':
+            if key == 'sound.requests':
+                ok = actual == expected
+            elif kind == '>':
                 ok = _num(actual) is not None and _num(actual) > expected
             else:
                 ok = numeric_eq(actual, expected, tol if kind == '=' else 1e-2)

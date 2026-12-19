@@ -1244,6 +1244,32 @@ def avm1_push_s32(value):
 def avm1_push_string(value):
     return avm1_long_action(0x96, b'\0' + value.encode('ascii') + b'\0')
 
+# A sound clip can be visited and left inside one DoAction. Its two event
+# tags fire on each real entry, even if the player never renders that frame.
+# Frame 3 stops the sound on ordinary advance. A clamped goto to the last
+# frame must not dispatch its guarded start.
+sound_seek_sprite = swf_builder.addDefineSprite(
+    90, 4,
+    doAction(swf_builder.addStop()) + tag(1) +
+    swf_builder.addFrameLabel('hit') + tag(15, u16(7) + b'\x00') * 2 + tag(1) +
+    tag(15, u16(7) + b'\x20') + doAction(swf_builder.addStop()) + tag(1) +
+    tag(15, u16(8) + b'\x10') + tag(1) + tag(0))
+sound_seek_target = avm1_long_action(0x8b, b'fx\0')
+sound_seek_hit = avm1_push_string('hit') + avm1_long_action(0x9f, b'\x01')
+sound_seek_reset = avm1_long_action(0x81, u16(0))
+sound_seek_movie = (
+    sound + tag(14, u16(8) + b'\x30' + u32(2) + bytes([0, 255])) +
+    sound_seek_sprite + swf_builder.addPlaceObject2(1, 90, name='fx') +
+    doAction(sound_seek_target + sound_seek_hit + sound_seek_reset) + tag(1) +
+    doAction(sound_seek_target + sound_seek_hit * 2) + tag(1) +
+    tag(1) +
+    doAction(sound_seek_target + avm1_long_action(0x81, u16(3)) + swf_builder.addPlay() +
+             sound_seek_reset + sound_seek_hit + sound_seek_reset) + tag(1) +
+    doAction(sound_seek_target + avm1_long_action(0x81, u16(98))) + tag(1) +
+    doAction(swf_builder.addStop()) + tag(1))
+(out/'avm1-sprite-sound-goto-demo.swf').write_bytes(
+    swf(movie(sound_seek_movie, frames=6), version=4))
+
 # AVM1 string opcodes coerce Undefined to "" before SWF 7 and Boolean to "1"/"0"
 # before SWF 5 (reference: coerce_to_string in Ruffle's AVM1 value module).
 # I-Pong's SWF 4 frame-1 guard `if (recordcount ne "")` depends on the first rule.
