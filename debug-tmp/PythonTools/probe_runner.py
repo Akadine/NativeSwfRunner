@@ -30,6 +30,17 @@ _TRACE_FIELDS = re.compile(
     r"offset=(\d+) opcode=0x([0-9a-fA-F]+) stack=(\d+)"
     r"(?: functionDepth=(\d+))? target=(\S+)"
 )
+_SOUND_FIELDS = re.compile(
+    r"\[ruffle\.audio\] action=(start|stop) asset=(\d+) .*?syncNoMultiple=([01])"
+)
+
+
+def first_difference(a: list[str], b: list[str]) -> int | None:
+    """Return the first differing entry, including a missing tail on either side."""
+    for index, (left, right) in enumerate(zip(a, b)):
+        if left != right:
+            return index
+    return None if len(a) == len(b) else min(len(a), len(b))
 
 
 def normalize_trace_lines(lines: list[str]) -> list[str]:
@@ -136,6 +147,7 @@ class ProbeWorker:
         environment: dict[str, str],
         root: pathlib.Path,
         log_path: pathlib.Path,
+        capture_sounds: bool = False,
     ) -> None:
         self.name = name
         self.root = root
@@ -143,6 +155,10 @@ class ProbeWorker:
         self.log = log_path.open("wb")
         env = os.environ.copy()
         env.update(environment)
+        self.sound_offset = 0
+        self.sound_cues: list[str] | None = [] if capture_sounds else None
+        if name == "ruffle" and capture_sounds:
+            env["RUFFLE_TRACE_AUDIO"] = "1"
         self.process = subprocess.Popen(
             command,
             cwd=root,
@@ -205,6 +221,11 @@ class ProbeWorker:
                 continue
             if reply.get("type") == "error":
                 raise RuntimeError(f"{self.name}: worker error {reply!r}")
+            if (self.sound_cues is not None and reply.get("type") == "sound"
+                    and not reply.get("stream") and reply.get("action") in {"start", "stop"}):
+                self.sound_cues.append(
+                    f"{reply['action']} asset={reply['asset']} syncNoMultiple={int(reply['syncNoMultiple'])}"
+                )
             if reply.get("type") in wanted:
                 return reply
 
@@ -285,6 +306,24 @@ class ProbeWorker:
     def render(self) -> bytes:
         self.send({"command": "render"})
         return self.read_frame()
+
+    def take_sound_cues(self) -> list[str]:
+        """Drain cue replies and the reference's stderr through the last input or frame."""
+        # NSR writes sound replies after the command acknowledgement. A state
+        # query orders both pipes without advancing either player.
+        self.state()
+        if self.name == "nsr":
+            cues, self.sound_cues = self.sound_cues, []
+            return cues or []
+        cues = []
+        with self.log_path.open("rb") as log:
+            log.seek(self.sound_offset)
+            for line in log:
+                if match := _SOUND_FIELDS.search(line.decode("utf-8", "replace")):
+                    action, asset, sync = match.groups()
+                    cues.append(f"{action} asset={asset} syncNoMultiple={sync}")
+            self.sound_offset = log.tell()
+        return cues
 
     def read_trace_lines(self) -> list[str]:
         self.log.flush()
@@ -405,6 +444,7 @@ def main() -> int:
     home = (root / args.home).resolve()
     home.mkdir(parents=True, exist_ok=True)
     route = parse_probe(root / args.file)
+    capture_sounds = any(verb == "soundcmp" for verb, _ in route["steps"])
     names = ["nsr", "ruffle"] if args.runner == "both" else [args.runner]
 
     # The reference debug worker still resolves its movie through
@@ -429,7 +469,8 @@ def main() -> int:
             command = [str(nsr_binary), "--worker", args.game]
         else:
             command = [str(root / "../RuffleTrace/target/debug/examples/avm1_debug_worker"), str(root), str((root / "debug-tmp/json/worker.json").resolve())]
-        workers[name] = ProbeWorker(name, command, env, root, home / f"{name}-{args.tag}.worker.log")
+        workers[name] = ProbeWorker(name, command, env, root, home / f"{name}-{args.tag}.worker.log",
+                                    capture_sounds=capture_sounds)
 
     report: list[str] = [
         f"dual probe tag={args.tag} game={args.game} runner={args.runner}",
@@ -644,6 +685,24 @@ def main() -> int:
                     worker.send({"command":"trace","what":what,"on":on})
                     reply = worker.read_json({"traced"})
                     report.append(f"  {worker.name}.trace what={what} on={on} reply={reply.get('type')}")
+            elif verb == "soundcmp":
+                cues = {name: worker.take_sound_cues() for name, worker in workers.items()}
+                for name, lines in cues.items():
+                    report.append(f"  [{name} sounds {rest}] cues={len(lines)}")
+                    (home / f"{name}-{args.tag}-{rest}.sounds.log").write_text(
+                        "".join(line + "\n" for line in lines), encoding="utf-8")
+                if len(cues) == 2:
+                    a, b = cues["nsr"], cues["ruffle"]
+                    div = first_difference(a, b)
+                    report.append(
+                        f"  [soundcmp {rest}] verdict={'MATCH' if div is None else 'DIFF'} "
+                        f"nsr={len(a)} ruffle={len(b)} first_div={div}"
+                    )
+                    if div is not None:
+                        for name, lines in cues.items():
+                            report.append(f"    {name}: {lines[div] if div < len(lines) else '<end>'}")
+                        if not args.keep_going:
+                            break
             elif verb == "tracecmp":
                 # tracecmp = after-p1-t1  (compare opcode logs since last trace on/reset)
                 states = {name: worker.read_trace_lines() for name, worker in workers.items()}
@@ -659,13 +718,7 @@ def main() -> int:
                 if len(states)==2:
                     raw_a, raw_b = states["nsr"], states["ruffle"]
                     a, b = normalize_trace_lines(raw_a), normalize_trace_lines(raw_b)
-                    n=min(len(a),len(b))
-                    div=None
-                    for i in range(n):
-                        if a[i]!=b[i]:
-                            div=i; break
-                    if div is None and len(a)!=len(b):
-                        div=n
+                    div = first_difference(a, b)
                     report.append(
                         f"  [tracecmp {rest}] verdict={'MATCH' if div is None else 'DIFF'} "
                         f"raw_nsr={len(raw_a)} raw_ruffle={len(raw_b)} "

@@ -106,9 +106,16 @@ This is debug output only; it changes no engine behavior.
 | `dump` | `label` | Capture both workers' debug scalars, print `[poll]` values, compare shared keys, and save state JSON files. |
 | `trace` | `[opcodes|display] [on|off]` | Enable or disable the worker's opcode or display trace gate. Defaults to `opcodes on`. |
 | `tracecmp` | `label` | Compare normalized opcode traces collected since the last trace window and save both raw and normalized logs. |
+| `soundcmp` | `label` | Compare ordered sound requests since startup or the previous sound checkpoint and write per-engine `.sounds.log` files. Reports the first differing index, including a missing tail. |
 | `shot` | `label` | Render both workers, save frame captures, and report a pixel comparison. The label becomes part of the capture filenames. |
 
 These are the verbs supported by the current `probe_runner.py`. An unknown verb is reported as `SKIP unsupported step` and does not perform an action. A `click` sends mouse move, press, one deterministic frame of held input, then release. Use `frame` rather than elapsed-time `tick` when comparing the same authored frame on slow or differently paced hosts. `shot` captures the current stage from both engines and reports a pixel comparison. `dump` compares shared debug scalars; keys reported by only one engine are advisory.
+
+Use `soundcmp` after a frame or input step to compare timeline and button cues. The runner enables
+`RUFFLE_TRACE_AUDIO` automatically with RuffleTrace `bdbb5882` or later. It reads NSR's worker replies
+and the reference's resolved sound tags, comparing start/stop, asset ID and SyncNoMultiple. The
+reference trace also gives the owner and local frame in its worker log. Stream blocks, global stops
+and transforms are excluded. A cue match alone cannot establish that a decoder or speaker produced audio.
 
 Example route:
 
