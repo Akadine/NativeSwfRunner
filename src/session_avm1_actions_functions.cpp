@@ -520,7 +520,7 @@ AvmCallablePtr Session::createAvm1DefinedFunction2(
          bodyProgram = std::move(bodyProgram)](
             const std::vector<AvmValue> &arguments,
             const AvmObjectPtr &constructedThis) -> AvmValue {
-            std::vector<AvmValue> functionRegisters(registerCount);
+            std::vector<AvmValue> functionRegisters(size_t(registerCount) + 1);
             const auto result = executeAvm1FunctionBody(
                 bodyProgram, functionConstantPool, target, &functionRegisters,
                 constructedThis, [&] {
@@ -535,8 +535,13 @@ AvmCallablePtr Session::createAvm1DefinedFunction2(
                             avm1LocalScopes.back().insert(parameters[index].second,
                                                           value);
                     }
+                    size_t preload = 1;
+                    if (flags & 0x0001)
+                        functionRegisters[preload++] = constructedThis
+                            ? AvmValue(constructedThis)
+                            : (avm1ExecutionTarget ? AvmValue(avm1ExecutionTarget) : AvmValue(avm1Root));
                     if (flags & 0x0040)
-                        functionRegisters[1] = avm1Root
+                        functionRegisters[preload++] = avm1Root
                                                    ? AvmValue(avm1Root)
                                                    : AvmValue(std::monostate{});
                 });
@@ -694,14 +699,16 @@ std::optional<Avm1Function2Definition> parseAvm1Function2Definition(
     const auto parameterCount = readU16();
     definition.registerCount = readU8();
     definition.flags = readU16();
-    constexpr uint16_t preloadRootFlag = 0x0040;
-    if (definition.flags & ~preloadRootFlag) {
+    constexpr uint16_t supportedFlags = 0x0001 | 0x0008 | 0x0020 | 0x0040;
+    if (definition.flags & ~supportedFlags) {
         Logger::global().scoped("avm1.function").debug(
             "unsupported DefineFunction2 preload/suppress flags " +
             std::to_string(definition.flags));
         return std::nullopt;
     }
-    if ((definition.flags & preloadRootFlag) && definition.registerCount < 2) {
+    const auto preloadCount = int(bool(definition.flags & 0x0001)) +
+                              int(bool(definition.flags & 0x0040));
+    if (preloadCount > definition.registerCount) {
         Logger::global().scoped("avm1.function").debug(
             "DefineFunction2 PreloadRootFlag needs register 1");
         return std::nullopt;
@@ -711,7 +718,7 @@ std::optional<Avm1Function2Definition> parseAvm1Function2Definition(
         Avm1Function2Parameter entry;
         entry.registerIndex = readU8();
         entry.name = readString();
-        if (entry.registerIndex && entry.registerIndex >= definition.registerCount) {
+        if (entry.registerIndex > definition.registerCount) {
             Logger::global().scoped("avm1.function").debug(
                 "DefineFunction2 parameter register exceeds RegisterCount");
             return std::nullopt;

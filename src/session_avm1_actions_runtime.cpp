@@ -498,7 +498,9 @@ AvmValue Session::readAvm1Variable(const QString &name) {
     }
     for (auto it = avm1LocalScopes.rbegin(); it != avm1LocalScopes.rend(); ++it) {
         const auto key = avm1ExistingKey(*it, name, caseSensitive);
-        if (it->contains(key))
+        const bool mismatchedThis = movie && movie->swf.version <= 5 &&
+                                    key == "this" && name != "this";
+        if (it->contains(key) && !mismatchedThis)
             return it->value(key);
     }
     const auto target = avm1ExecutionTarget ? avm1ExecutionTarget : avm1Root;
@@ -508,7 +510,8 @@ AvmValue Session::readAvm1Variable(const QString &name) {
                       caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive) == 0)
         return avm1Root ? AvmValue(avm1Root) : AvmValue(std::monostate{});
     if (!legacyPaths && name.compare(QStringLiteral("this"),
-                      caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive) == 0)
+                      (caseSensitive || (movie && movie->swf.version <= 5 && !avm1LocalScopes.empty()))
+                          ? Qt::CaseSensitive : Qt::CaseInsensitive) == 0)
         return avm1ExecutionTarget ? AvmValue(avm1ExecutionTarget)
                                    : (avm1Root ? AvmValue(avm1Root)
                                                : AvmValue(std::monostate{}));

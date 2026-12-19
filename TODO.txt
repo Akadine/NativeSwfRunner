@@ -2,7 +2,7 @@
 
 ## Open
 
-- Imported AVM1 traces: SWF 1–3 have no imported fixtures. SWF 4 passes all 11. SWF 5 passes 11 of 36. Continue by SWF header version using tests/import_ruffle_fixtures.py --swf-version N --runner duel.
+- Imported AVM1 traces: SWF 1–3 have no imported fixtures. SWF 4 passes all 11. SWF 5 passes 20 of 36 in the 2026-12-19 duel (`debug-tmp/ruffle-import/20261219-142207-167081/report.json`). Next inspect the remaining SWF 5 NSR-red groups, starting with the shared missing built-in properties reported by `sound_props_swf5`, `textsnapshot_props_swf5`, `printjob_props_swf5`, and `textfield_props_swf5`; keep Ruffle-red cases separate for Adobe review. Continue by SWF header version using `tests/import_ruffle_fixtures.py --swf-version N --runner duel`.
 - Nerdhunter: quality toggle, target placement, hit actions, score and quota bar match on the seeded route. Exact pixels still differ. Direct framecmp.py reports 34,909 of 175,000 hover pixels changed.
 - Tetris: the user verified the current Release build runs in lockstep with Ruffle. A seeded opcode probe still puts one repeated action block at Ruffle +18 versus NSR +21 after New Game; investigate this startup phase only if it reproduces in normal gameplay, and do not infer a speed defect from the traced route alone. Button 55 is confirmed at the New Game slot on the first player frame after Start.
 - Bomberman and HappyPill cue playback matches the seeded reference routes. User playback confirmation remains open.
@@ -13,6 +13,7 @@
 
 ## Verified
 
+- Imported Ruffle AVM1 traces: the SWF 5 duel now passes 20/36, including `this_swf5` and `swf5_no_closure`; 12 NSR-red fixtures remain and four Ruffle-red fixtures are flagged for Adobe review. SWF 4 remains 11/11.
 - HappyPill: 25/25 movement, launch and wall cues, 27/27 on the face-impact route. Bomberman: 235/235 requests including MP3 bombs and explosions. All decoded formats feed the shared PCM mixer.
 - Generated fixtures and assertion metadata are regenerated from tracked scripts. Retired stale generated fixtures removed from the active suite. The 118-fixture dual run after the clone and scaled-parent fixes passed.
 - Adobe Player 32 traces `2` for a child's explicit `..:score` read and `undefined` for its bare `score` read after writing the parent. Ruffle agrees; the new fixture currently catches NSR returning the prior global value.
