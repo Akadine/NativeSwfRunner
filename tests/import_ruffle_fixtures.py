@@ -346,8 +346,12 @@ def run_nsr(fixture: dict, log_path: pathlib.Path) -> tuple[str, str]:
             assert proc.stdin is not None
             proc.stdin.write(b'{"command":"negotiate","frames":"raw-rgba8888"}\n')
             proc.stdin.flush()
-            if read_worker_message(proc) is None:
+            ready = read_worker_message(proc)
+            if ready is None:
                 raise RuntimeError("NSR exited before worker negotiation")
+            if ready.get("type") != "ready":
+                raise RuntimeError(f"unexpected NSR greeting: {ready!r}")
+            fixture["worker_playable"] = ready.get("playable")
             while True:
                 message = read_worker_message(proc)
                 if message is None:
@@ -561,6 +565,9 @@ def main() -> int:
             if nsr_status == "OK":
                 nsr_status, details["nsr"] = compare(expected, nsr_output)
                 (item_dir / "nsr.trace.txt").write_text(nsr_output)
+                if nsr_status == "PASS" and nsr_fixture.get("worker_playable") is False:
+                    nsr_status = "UNSUPPORTED"
+                    details["nsr"] = "trace matched but NSR reported the movie as unplayable"
             else:
                 details["nsr"] = nsr_output
 
@@ -572,6 +579,7 @@ def main() -> int:
                      "ruffle_known_failure": fixture["known_failure"],
                      "player_version": int(fixture["options"].get("player_options", {}).get("version", 32)),
                      "adobe": adobe_status, "ruffle": ruffle_status, "nsr": nsr_status,
+                     "nsr_playable": nsr_fixture.get("worker_playable") if "nsr" in selected else None,
                      "baseline_source": baseline_source,
                      "action_trace_markers": fixture.get("action_trace_markers", []),
                      "action_trace_requested": args.action_trace,

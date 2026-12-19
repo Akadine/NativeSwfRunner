@@ -317,4 +317,5 @@ Options:
           (len(fixtures), len(engines), total_fail))
     return 1 if total_fail else 0
 
-sys.exit(main())
+if __name__ == '__main__':
+    sys.exit(main())
