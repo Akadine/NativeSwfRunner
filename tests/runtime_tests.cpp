@@ -6190,6 +6190,60 @@ int main(int argc, char **argv) {
                   toggleQualityRecords[1].opcode == 0x04 &&
                   toggleQualityRecords[2].opcode == 0x07,
               "Known AVM1 ToggleQuality action stopped execution before the next action");
+        {
+            // Deliberately exercise stage coverage on a half-pixel edge. The
+            // other pixel checks use forced point sampling for comparisons.
+            qunsetenv("NSR_DISABLE_ANTIALIASING");
+            nsr::Session quality;
+            quality.open(dir + "/avm1-button-toggle-quality-demo.swf");
+            qputenv("NSR_DISABLE_ANTIALIASING", "1");
+            quality.resolution = {650, 550};
+            quality.resume();
+            const auto samples = [&quality] {
+                return quality.debugScalarState().value("avm1.player.quality_samples").toInt();
+            };
+            const auto input = [&quality](const QString &event, bool pressed) {
+                quality.enqueueInput({event, 110, 110, pressed});
+                quality.advance(0.);
+            };
+            input("mousemove", false);
+            const auto high = quality.renderFrame(quality.resolution);
+            const auto before = quality.renderRevision;
+            input("mouse", true);
+            const auto low = quality.renderFrame(quality.resolution);
+            check(samples() == 1 && quality.renderRevision != before &&
+                      high.pixel(100, 110) != low.pixel(100, 110) &&
+                      high.pixel(110, 110) == low.pixel(110, 110),
+                  "Button ToggleQuality did not redraw an unchanged frame at Low");
+            input("mouse", false);
+            check(samples() == 1 && quality.renderFrame(quality.resolution) == low,
+                  "Button release changed quality without an authored action");
+            input("mouse", true);
+            check(samples() == 4 && quality.renderFrame(quality.resolution) == high,
+                  "Second ToggleQuality press did not restore High coverage");
+            quality.open(dir + "/avm1-stage-quality-properties-demo.swf");
+            quality.resume();
+            for (const auto expected : {1, 2, 0, 2, 0, 1, 0, 0, 2}) {
+                check(nsr::avmNumber(quality.avm1GlobalProperty("numericQuality")) == expected &&
+                          nsr::avmNumber(quality.avm1GlobalProperty("memberHigh")) == expected &&
+                          nsr::avmTruthy(quality.avm1GlobalProperty("readQuality")) &&
+                          nsr::avmTruthy(quality.avm1GlobalProperty("namedQuality")),
+                      "AVM1 quality properties disagreed across target, member or variable access");
+                quality.advanceFrames(1);
+            }
+            quality.advanceFrames(2);
+            quality.pause();
+            const auto qualityState = tmp.path() + "/quality.nsstate";
+            quality.save(qualityState);
+            nsr::Session reloaded;
+            reloaded.restore(qualityState);
+            check(reloaded.debugScalarState().value("avm1.player.quality_samples").toInt() == 1,
+                  "Low stage quality did not survive a saved state");
+            reloaded.resume();
+            reloaded.advanceFrames(1);
+            check(nsr::avmNumber(reloaded.avm1GlobalProperty("numericQuality")) == 2,
+                  "A restored ToggleQuality lost its return to Best");
+        }
         s.open(dir + "/unknown-tag-payload-boundary-demo.swf");
         check(s.movie->background == QColor(0x12, 0x34, 0x56),
               "Unknown SWF tag payload was not skipped at its declared boundary");
@@ -9154,7 +9208,7 @@ int main(int argc, char **argv) {
                       swf3Schema->actions[0x08].available &&
                       swf3Schema->actions[0x8b].available &&
                       swf3Schema->actions[0x08].disposition ==
-                          nsr::Avm1ActionDisposition::IgnoreAndContinue &&
+                          nsr::Avm1ActionDisposition::Implemented &&
                       swf3Schema->actions[0x81].operandShape.value("kind").toString() ==
                           QStringLiteral("fixed") &&
                       gotoFrameFields.size() == 1 &&

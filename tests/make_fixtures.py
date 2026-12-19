@@ -7087,6 +7087,52 @@ def avm1_set_property(target, index, value):
     return (avm1_push_string(target) + avm1_push_property_index(index) +
             avm1_push_s32(value) + bytes([0x23]))
 
+# All button states use the same square. Its half-pixel left edge isolates
+# the effect of the stage quality from pointer artwork and timeline changes.
+quality_button = (
+    tag(9, bytes([24, 34, 52])) + tag(32, square()) +
+    button2_tag(100, button2_state_record[:-1], [(0x0004, bytes([0x08]))]) +
+    swf_builder.addPlaceObject2(1, 100, x=2010, y=2000, name='switcher') +
+    doAction(swf_builder.addStop()) + tag(1))
+(out/'avm1-button-toggle-quality-demo.swf').write_bytes(
+    swf(movie(quality_button), version=4))
+
+# The two legacy property indices describe the same stage on every clip.
+# Record numeric answers so that the reference's scalar dump can check both
+# string spelling and _highquality, including the return to Best after Low.
+def quality_observations(expected):
+    child = avm1_push_string('child')
+    read_quality = child + avm1_push_property_index(19) + bytes([0x22])
+    read_high = avm1_push_string('/') + avm1_push_property_index(16) + bytes([0x22])
+    member = child + bytes([0x1c]) + avm1_push_string('_highquality') + bytes([0x4e])
+    return (avm1_push_string('namedQuality') + read_quality +
+            avm1_push_string(expected) + bytes([0x13, 0x1d]) +
+            avm1_push_string('numericQuality') + read_high + bytes([0x1d]) +
+            avm1_push_string('memberHigh') + member + bytes([0x1d]) +
+            avm1_push_string('readQuality') + avm1_push_string('_quality') +
+            bytes([0x1c]) + avm1_push_string(expected) + bytes([0x13, 0x1d]))
+
+quality_steps = [
+    (b'', 'HIGH'),
+    (avm1_set_property('child', 16, 2), 'BEST'),
+    (bytes([0x08]), 'LOW'),
+    (bytes([0x08]), 'BEST'),
+    (avm1_push_string('/') + avm1_push_property_index(19) +
+     avm1_push_string('mEdIuM') + bytes([0x23]), 'MEDIUM'),
+    (avm1_push_string('child') + bytes([0x1c]) + avm1_push_string('_quality') +
+     avm1_push_string('high') + bytes([0x4f]), 'HIGH'),
+    (avm1_push_string('_highquality') + avm1_push_s32(0) + bytes([0x1d]), 'LOW'),
+    (avm1_push_string('_quality') + avm1_push_string('invalid') + bytes([0x1d]), 'LOW'),
+    (avm1_push_string('_quality') + avm1_push_string('best') + bytes([0x1d]), 'BEST'),
+]
+quality_properties = (
+    swf_builder.addDefineSprite(101, 1, tag(1) + swf_builder.addEnd()) +
+    swf_builder.addPlaceObject2(1, 101, name='child') +
+    b''.join(doAction(actions + quality_observations(expected)) + tag(1)
+             for actions, expected in quality_steps))
+(out/'avm1-stage-quality-properties-demo.swf').write_bytes(
+    swf(movie(quality_properties, len(quality_steps)), version=5))
+
 # A MovieClip keeps receiving player-frame entries after AVM1 `_visible` hides
 # it. Visibility only affects drawing and hit testing; it does not remove the
 # clip from the player's execution list or suppress its frame actions.

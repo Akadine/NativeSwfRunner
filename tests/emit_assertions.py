@@ -8,6 +8,22 @@ root = pathlib.Path(__file__).resolve().parents[1]
 fixtures = root / 'tests/fixtures'
 
 EXPECT = {
+    'avm1-button-toggle-quality-demo.swf': [
+        (0, [('=', 'avm1.player.quality_samples', 4)]),
+        ([['mousemove', 110, 110, False], ['mouse', 110, 110, True]], 0,
+         [('=', 'avm1.player.quality_samples', 1)]),
+        ([['mouse', 110, 110, False]], 0, [('=', 'avm1.player.quality_samples', 1)]),
+        ([['mouse', 110, 110, True]], 0, [('=', 'avm1.player.quality_samples', 4)]),
+    ],
+    'avm1-stage-quality-properties-demo.swf': [
+        (int(i != 0), [('=', 'avm1.player.quality_samples', samples),
+                       ('=', 'avm1.root.namedQuality', 1),
+                       ('=', 'avm1.root.readQuality', 1),
+                       ('=', 'avm1.root.memberHigh', high),
+                       ('=', 'avm1.root.numericQuality', high)])
+        for i, (samples, high) in enumerate([
+            (4, 1), (4, 2), (1, 0), (4, 2), (2, 0), (4, 1), (1, 0), (1, 0), (4, 2)])
+    ],
     # Each stage drains the authored cue requests. RuffleTrace bdbb5882 logs
     # both tags on the hit frame, including an entry left before ShowFrame.
     'avm1-sprite-sound-goto-demo.swf': [
