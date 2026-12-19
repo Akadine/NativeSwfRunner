@@ -80,8 +80,15 @@ int runWorker(int argc, char **argv, bool compileNative) {
                                                        Qt::CaseInsensitive) == 0
                               ? LogLevel::Info
                               : LogLevel::Debug);
-        logger.setSink([](const LogRecord &record) {
+        const bool jsonTrace = qEnvironmentVariableIntValue("NSR_AVM1_TRACE_JSON") == 1;
+        logger.setSink([jsonTrace](const LogRecord &record) {
             QTextStream error(stderr);
+            if (jsonTrace && record.scope == "avm1.trace") {
+                // A single trace() may contain newlines, empty text, or a log prefix.
+                const QJsonObject entry{{"trace", QString::fromStdString(record.message)}};
+                reply(error, entry);
+                return;
+            }
             error << '[' << logLevelName(record.level) << ']';
             if (!record.scope.empty())
                 error << " [" << QString::fromStdString(record.scope) << ']';

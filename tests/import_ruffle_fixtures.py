@@ -51,7 +51,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--runner", choices=("nsr", "ruffle", "adobe", "duel", "triple"),
                         default="triple")
     parser.add_argument("--fixture", help="fixture ID/name substring, e.g. avm1/call")
-    parser.add_argument("--swf-version", type=int, action="append", metavar="N",
+    parser.add_argument("--swf-version", "--onlyVersion", type=int, action="append", metavar="N",
                         help="select movies by SWF header version (repeatable)")
     parser.add_argument("--limit", type=int, help="run at most N compatible fixtures")
     parser.add_argument("--list", action="store_true", help="list candidates without running")
@@ -335,7 +335,7 @@ def run_nsr(fixture: dict, log_path: pathlib.Path) -> tuple[str, str]:
     except NotImplementedError as error:
         return "UNSUPPORTED", str(error)
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen", NSR_LOG_LEVEL="info",
-               NSR_DISABLE_ANTIALIASING="1")
+               NSR_DISABLE_ANTIALIASING="1", NSR_AVM1_TRACE_JSON="1")
     with log_path.open("w") as log:
         proc = subprocess.Popen([str(NSR), "--worker", str(fixture["swf"])], cwd=ROOT,
                                 env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -408,7 +408,11 @@ def run_nsr(fixture: dict, log_path: pathlib.Path) -> tuple[str, str]:
         finally:
             watchdog.cancel()
     trace = []
-    for line in log_path.read_text(errors="replace").splitlines():
+    for line in log_path.read_text(errors="replace").split("\n"):
+        if line.startswith('{"trace":'):
+            trace.append(json.loads(line)["trace"])
+            continue
+        # Older workers expose only single-line records.
         match = re.match(r"\[INFO\] \[avm1\.trace\] (.*)$", line)
         if match:
             trace.append(match.group(1))
