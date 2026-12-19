@@ -1365,7 +1365,11 @@ avm1_bitwise_actions = (
     avm1_push_string('xorResult') + avm1_push_s32(-1) +
     avm1_push_s32(0x0f0f0f0f) + bytes([0x62, 0x1d]) +
     avm1_push_string('coercedAnd') + avm1_push_string('12.9') +
-    avm1_push_s32(7) + bytes([0x60, 0x1d, 0]))
+    avm1_push_s32(7) + bytes([0x60, 0x1d]) +
+    avm1_push_string('bitOrResult') + avm1_push_s32(4) + avm1_push_s32(3) + bytes([0x61, 0x1d]) +
+    avm1_push_string('leftShift') + avm1_push_s32(1) + avm1_push_s32(33) + bytes([0x63, 0x1d]) +
+    avm1_push_string('signedShift') + avm1_push_s32(-8) + avm1_push_s32(2) + bytes([0x64, 0x1d]) +
+    avm1_push_string('unsignedShift') + avm1_push_s32(-8) + avm1_push_s32(2) + bytes([0x65, 0x1d, 0]))
 (out/'avm1-bitwise-demo.swf').write_bytes(
     swf(movie(doAction(avm1_bitwise_actions) + tag(1)), version=5))
 for version in (6, 7):

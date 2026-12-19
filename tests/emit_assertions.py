@@ -9,6 +9,10 @@ root = pathlib.Path(__file__).resolve().parents[1]
 fixtures = root / 'tests/fixtures'
 
 EXPECT = {
+    'avm1-bitwise-demo.swf': [
+        (0, [('=', 'avm1.root.bitOrResult', 7), ('=', 'avm1.root.leftShift', 2),
+             ('=', 'avm1.root.signedShift', -2), ('=', 'avm1.root.unsignedShift', 1073741822)]),
+    ],
     **{f'avm1-global-values-swf{version}-demo.swf': [
         (0, [('=', 'avm1.root.lessUndefined', 0)]),
     ] for version in (4, 5)},

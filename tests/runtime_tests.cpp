@@ -4197,6 +4197,11 @@ int main(int argc, char **argv) {
                   std::get_if<double>(&coercedAnd) &&
                   std::get<double>(coercedAnd) == 4. && bitwiseBoundariesValid,
               "AVM1 BitAnd/BitXor conversion, result, or one-byte record boundary was wrong");
+        check(nsr::avmNumber(s.avm1GlobalProperty("bitOrResult")) == 7. &&
+                  nsr::avmNumber(s.avm1GlobalProperty("leftShift")) == 2. &&
+                  nsr::avmNumber(s.avm1GlobalProperty("signedShift")) == -2. &&
+                  nsr::avmNumber(s.avm1GlobalProperty("unsignedShift")) == 1073741822.,
+              "AVM1 bitwise shifts and OR must use 32-bit integer wrapping");
         {
             QStringList traceMessages;
             auto logger = nsr::Logger::global();
