@@ -334,7 +334,8 @@ def run_nsr(fixture: dict, log_path: pathlib.Path) -> tuple[str, str]:
         input_events = fixture_mouse_events(fixture)
     except NotImplementedError as error:
         return "UNSUPPORTED", str(error)
-    env = dict(os.environ, QT_QPA_PLATFORM="offscreen", NSR_LOG_LEVEL="info",
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen",
+               NSR_LOG_LEVEL=os.environ.get("NSR_LOG_LEVEL", "info"),
                NSR_DISABLE_ANTIALIASING="1", NSR_AVM1_TRACE_JSON="1")
     with log_path.open("w") as log:
         proc = subprocess.Popen([str(NSR), "--worker", str(fixture["swf"])], cwd=ROOT,
