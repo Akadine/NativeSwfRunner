@@ -26,6 +26,8 @@ class QtDisplaySurface final : public QWidget, public DisplaySurface {
     void present(const QImage &frame) override;
     void showMessage(const QString &message) override;
     void setPausedOverlay(bool paused);
+    /** @brief Smooth the finished frame when scaling it into the window. */
+    void setDisplayAntiAliasing(bool enabled);
     void setInputHandler(std::function<void(const QString &, int, int, bool)> handler) override;
     void setFocusHandler(std::function<void(bool)> handler) override;
     QPoint framePoint(const QPoint &widgetPoint) const override;
@@ -44,6 +46,7 @@ class QtDisplaySurface final : public QWidget, public DisplaySurface {
     QImage frame;
     QString message = "Open a SWF to begin";
     bool pausedOverlay = false;
+    bool displayAntiAliasing = false;
     std::function<void(const QString &, int, int, bool)> inputHandler;
     std::function<void(bool)> focusHandler;
     QTimer mouseMoveThrottle;

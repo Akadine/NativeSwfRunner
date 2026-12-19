@@ -575,6 +575,31 @@ bool Movie::characterContains(uint16_t id, uint64_t tick, QPointF point,
     return false;
 }
 
+namespace {
+const std::array<QString, 6> qualityNames{
+    QStringLiteral("LOW"), QStringLiteral("MEDIUM"), QStringLiteral("HIGH"),
+    QStringLiteral("BEST"), QStringLiteral("8X8"), QStringLiteral("16X16")};
+}
+
+std::optional<StageQuality::Mode> StageQuality::parse(const QString &value) {
+    const auto upper = value.toUpper();
+    if (upper == QStringLiteral("8X8LINEAR"))
+        return High8;
+    if (upper == QStringLiteral("16X16LINEAR"))
+        return High16;
+    for (size_t i = 0; i < qualityNames.size(); ++i)
+        if (upper == qualityNames[i])
+            return Mode(i);
+    return std::nullopt;
+}
+
+QString StageQuality::name() const { return qualityNames[mode]; }
+
+int StageQuality::samples() const {
+    constexpr std::array<int, 6> counts{1, 2, 4, 4, 8, 16};
+    return counts[mode];
+}
+
 std::unique_ptr<Movie> Movie::load(const QString &path) {
     auto logger = Logger::global().scoped("movie");
     logger.debug("loading " + path.toStdString());
@@ -595,11 +620,7 @@ std::unique_ptr<Movie> Movie::loadBytes(const QByteArray &bytes, QString virtual
     auto movie = std::make_unique<Movie>();
     movie->path = std::move(virtualPath);
     movie->hash = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
-    // Stage AA default: ON (see the member comment in movie.h). `NSR_DISABLE_
-    // ANTIALIASING=1` selects the binary center-sampled surface here so every
-    // load path — the worker, the pin suites and the app — honors the env var.
-    if (qEnvironmentVariableIsSet("NSR_DISABLE_ANTIALIASING"))
-        movie->setAntiAliasing(false);
+    movie->forcePointSampling = qEnvironmentVariableIsSet("NSR_DISABLE_ANTIALIASING");
     movie->swf = flashlite::Swf::parse(
         std::span(reinterpret_cast<const uint8_t *>(bytes.constData()), size_t(bytes.size())));
     auto &swf = movie->swf;

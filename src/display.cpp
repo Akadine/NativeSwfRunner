@@ -66,6 +66,13 @@ void QtDisplaySurface::setPausedOverlay(bool paused) {
     update();
 }
 
+void QtDisplaySurface::setDisplayAntiAliasing(bool enabled) {
+    if (displayAntiAliasing == enabled)
+        return;
+    displayAntiAliasing = enabled;
+    update();
+}
+
 void QtDisplaySurface::paintEvent(QPaintEvent *) {
     QPainter painter(this);
     painter.fillRect(rect(), Qt::black);
@@ -81,7 +88,7 @@ void QtDisplaySurface::paintEvent(QPaintEvent *) {
     auto targetSize = frame.size().scaled(this->size(), Qt::KeepAspectRatio);
     QRect target(QPoint((width() - targetSize.width()) / 2, (height() - targetSize.height()) / 2),
                  targetSize);
-    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform, displayAntiAliasing);
     painter.drawImage(target, frame);
     if (pausedOverlay) {
         auto textFont = font();

@@ -450,6 +450,27 @@ struct Asset {
     QString kind;
     QString detail;
 };
+/** @brief The stage quality seen by all AVM1 timelines and loaded levels. */
+struct StageQuality {
+    enum Mode { Low, Medium, High, Best, High8, High16 };
+    Mode mode = High;
+    bool returnToBest = false;
+
+    /** @brief Resolve a case-insensitive AVM quality name. */
+    static std::optional<Mode> parse(const QString &value);
+    QString name() const;
+    int samples() const;
+    double highQuality() const { return mode == Best ? 2. : mode == High ? 1. : 0.; }
+    void set(Mode next) {
+        mode = next;
+        returnToBest = next == Best || next == High8 || next == High16;
+    }
+    /** @brief ToggleQuality preserves a previously selected Best across Low. */
+    void toggle() {
+        mode = mode == High || mode == Best ? Low : returnToBest ? Best : High;
+    }
+};
+
 struct Movie {
     static constexpr qsizetype kDegradedRecoveryBytes = 256 * 1024;
     static QVector<ActionRecord> decodeActionRecords(const QByteArray &bytes,
@@ -583,21 +604,9 @@ struct Movie {
     QMap<QString, QMap<uint16_t, QString>> imports;
     QColor background = Qt::white;
     QMap<uint64_t, QColor> backgroundFrames;
-    /** Stage anti-aliasing toggle: the reference's rendered surface applies
-     * stage AA (../RuffleTrace/render/src/quality.rs:22 default High and
-     * :65 `sample_count()` 4), so diagonal and off-grid edges — SnakeMania's
-     * morph hairlines and rotated body segments — land softly, and NSR
-     * mirrors that by default with Qt's Antialiasing hint ON.
-     * `NSR_DISABLE_ANTIALIASING=1` (and Options → Anti-aliasing in the app)
-     * switches to the binary center-sampled software surface that our
-     * hand-rolled reference rasterizes — its write loop tests only the pixel
-     * center (px + 0.5, py + 0.5), ../RuffleTrace/core/examples/
-     * swBackendRenderer.rs:510-512 — which is the surface the pixel-exact
-     * fixture pins and comparison runs reproduce. `Movie::loadBytes` seeds
-     * this from the environment and QSettings; the Options menu changes it
-     * live on the open movie. */
-    bool antiAliasing = true;
-    void setAntiAliasing(bool enabled) { antiAliasing = enabled; }
+    std::shared_ptr<StageQuality> stageQuality = std::make_shared<StageQuality>();
+    /** Pixel comparisons can force point coverage without changing AVM state. */
+    bool forcePointSampling = false;
     bool scripts = false, complete = true;
     size_t decodedBytes = 0, placements = 0, geometryRecords = 0;
     static std::unique_ptr<Movie> load(const QString &path);
@@ -682,6 +691,7 @@ struct Movie {
     QSet<uint16_t> defined;
     mutable unsigned renderBudget = 0;
     mutable QHash<quint64, QImage> placementBitmapCache;
+    mutable StageQuality::Mode placementCacheQuality = StageQuality::High;
     mutable QHash<uint16_t, uint8_t> buttonVisualStates;
     mutable QHash<uint16_t, uint64_t> buttonVisualFrameTicks;
     mutable QHash<QString, uint8_t> buttonInstanceVisualStates;

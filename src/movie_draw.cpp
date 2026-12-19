@@ -986,8 +986,9 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
                     QImage layer(QSize(width, height), QImage::Format_ARGB32_Premultiplied);
                     layer.fill(Qt::transparent);
                     QPainter layerPainter(&layer);
-                    layerPainter.setRenderHint(QPainter::Antialiasing, antiAliasing);
-                    layerPainter.setRenderHint(QPainter::SmoothPixmapTransform);
+                    layerPainter.setRenderHints(p.renderHints());
+                    layerPainter.setRenderHint(QPainter::TextAntialiasing,
+                                               p.testRenderHint(QPainter::TextAntialiasing));
                     layerPainter.setTransform(p.transform());
                     layerPainter.setOpacity(p.opacity());
                     drawCharacter(layerPainter, placement.id, childTick, recursion + 1,
@@ -1035,10 +1036,12 @@ QImage Movie::render(uint64_t tick, QSize size, int asset,
                      bool transparentBackground) const {
     if (size.width() < 1 || size.height() < 1 || int64_t(size.width()) * size.height() > 16777216)
         fail("Invalid render resolution");
-    if (placementCacheSourceHash != hash || placementCacheSize != size) {
+    if (placementCacheSourceHash != hash || placementCacheSize != size ||
+        placementCacheQuality != stageQuality->mode) {
         placementBitmapCache.clear();
         placementCacheSourceHash = hash;
         placementCacheSize = size;
+        placementCacheQuality = stageQuality->mode;
     }
     renderBudget = 20000;
     QImage image(size, QImage::Format_ARGB32_Premultiplied);
@@ -1052,21 +1055,11 @@ QImage Movie::render(uint64_t tick, QSize size, int asset,
     image.fill(transparentBackground ? QColor(Qt::transparent)
                                      : asset < 0 ? QColor(Qt::black) : QColor("#151d2c"));
     QPainter p(&image);
-    // The reference applies stage AA: its default quality asks for coverage
-    // sampling (../RuffleTrace/render/src/quality.rs:22 default High and
-    // :65 `sample_count()` 4), and AA is baked in BEFORE the write loop —
-    // SnakeMania's morph hairlines and rotated body segments land softly on
-    // the reference frames, so the product default here is Qt's Antialiasing
-    // hint ON. The hand-rolled software write loop tests one center point per
-    // pixel (px + 0.5, py + 0.5), ../RuffleTrace/core/examples/
-    // swBackendRenderer.rs:510-512, and that binary inside-or-outside surface
-    // is what the pixel-exact fixture pins and comparison runs reproduce:
-    // they set NSR_DISABLE_ANTIALIASING=1 (Options → Anti-aliasing mirrors it
-    // in the app, see the Movie::render hint and movie.h), where grid-aligned
-    // edges such as avm1-define-text-glyph-ink-demo's glyph borders are
-    // identical either way.
-    p.setRenderHint(QPainter::Antialiasing, antiAliasing);
-    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    // Qt has one coverage rasterizer for all antialiased quality levels.
+    const bool smooth = stageQuality->mode != StageQuality::Low;
+    p.setRenderHint(QPainter::Antialiasing, smooth && !forcePointSampling);
+    p.setRenderHint(QPainter::TextAntialiasing, smooth);
+    p.setRenderHint(QPainter::SmoothPixmapTransform, smooth);
     QRectF bounds(swf.x, swf.y, swf.width, swf.height);
     if (asset >= 0) {
         if (shapes.contains(asset))

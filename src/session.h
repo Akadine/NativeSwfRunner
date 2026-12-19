@@ -323,6 +323,8 @@ class Session {
     void setAvm1ActionTarget(const AvmValue &target,
                             const AvmObjectPtr &baseExecutionTarget);
     AvmValue getAvm1DisplayProperty(const AvmObjectPtr &object, int index);
+    void changeAvm1StageQuality(std::optional<StageQuality::Mode> requested);
+    void setAvm1QualityProperty(int index, const AvmValue &value);
     AvmValue getAvm1DisplayTransformProperty(const AvmObjectPtr &object,
                                             int index);
     AvmValue getAvm1DisplayDimensionProperty(const AvmObjectPtr &object,

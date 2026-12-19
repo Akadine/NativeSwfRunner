@@ -1403,6 +1403,8 @@ void Session::save(const QString &path) const {
                       {"paused", paused}};
     state.insert("avm1ElapsedMs", QString::number(avm1ElapsedMilliseconds()));
     state.insert("avm1RandomState", QString::number(avm1RandomState));
+    state.insert("stageQuality", movie->stageQuality->name());
+    state.insert("qualityReturnToBest", movie->stageQuality->returnToBest);
     QJsonArray inputState;
     for (const auto &event : input)
         inputState.append(QJsonObject{{"type", event.type}, {"x", event.x}, {"y", event.y},
@@ -1502,6 +1504,15 @@ void Session::restore(const QString &path) {
         fail("Invalid AVM1 elapsed-time save-state field");
     restored.avm1ElapsedBaseMs = avm1ElapsedOffset;
     restored.avm1ClockStart = std::chrono::steady_clock::now();
+    if (o.contains("stageQuality")) {
+        const auto mode = StageQuality::parse(o.value("stageQuality").toString());
+        if (!mode)
+            fail("Invalid stage quality in save state");
+        auto &quality = *restored.movie->stageQuality;
+        quality.set(*mode);
+        if (*mode == StageQuality::Low)
+            quality.returnToBest = o.value("qualityReturnToBest").toBool();
+    }
     bool avm1RandomStateOk = true;
     if (!o.value("avm1RandomState").isUndefined()) {
         const auto restoredRandomState = o.value("avm1RandomState").toString().toULongLong(

@@ -3354,6 +3354,22 @@ int main(int argc, char **argv) {
             check(presented.pixelColor(300, 20) == QColor(Qt::black) &&
                       presented.pixelColor(300, 300) == QColor(240, 40, 40),
                   "Runner letterbox bars were not black around the aspect-fitted movie stage");
+            QImage edge(2, 2, QImage::Format_ARGB32_Premultiplied);
+            edge.fill(Qt::black);
+            edge.setPixelColor(1, 0, Qt::white);
+            edge.setPixelColor(1, 1, Qt::white);
+            canvas.present(edge);
+            const auto sharp = canvas.grab().toImage();
+            canvas.setDisplayAntiAliasing(true);
+            const auto filtered = canvas.grab().toImage();
+            canvas.setDisplayAntiAliasing(false);
+            check(sharp.pixelColor(250, 300) == QColor(Qt::black) &&
+                      sharp.pixelColor(350, 300) == QColor(Qt::white),
+                  "Display smoothing must default off");
+            check(filtered.pixelColor(250, 300).red() > 0 &&
+                      filtered.pixelColor(250, 300).red() < 255 &&
+                      canvas.grab().toImage() == sharp,
+                  "Display smoothing must update the current frame live");
             canvas.hide();
         }
         const auto levelTestSpeed = s.speed;

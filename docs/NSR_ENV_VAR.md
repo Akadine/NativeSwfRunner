@@ -42,7 +42,7 @@ records are suppressed): `src/main.cpp:449`, `src/worker.cpp:78`.
 | `NSR_TRACE_TIMELINE_TAGS` / `_PLAYER` / `_GEN` / `_MRS` / `_TIMER` / `_LEO` / `_SUBTREE` / `_INSTANCE` / `_RABBIT` | set (narrow filters) | the same walk restricted to tag ids, the player frame, the timer clip (id 157), the `leo56`/`rabbitkiller` instance shapes, or one subtree | `src/session.cpp:2549-2671`, `:3597`, `:3604`, `src/movie.cpp:149` |
 | `NSR_TRACE_BINDINGS` | set | display-list binding and the instance name/matrix pairs | bind sites |
 | `NSR_TRACE_DISPLAY_MATCH`, `NSR_TRACE_DRAW`, `NSR_TRACE_BUTTON_RENDER`, `NSR_TRACE_BUTTON_SCAN`, `NSR_TRACE_SHAPE`, `NSR_TRACE_TEXT`, `NSR_TRACE_MORPH`, `NSR_TRACE_COLLECT` | set | renderer-side records (draw list, shapes/text/morphs, button hit scanning) | `src/movie_draw.cpp`, `src/movie_tags.cpp`, `src/movie_text.cpp` |
-| `NSR_DISABLE_ANTIALIASING` | set | behaviour switch (not a trace): forces anti-aliasing off for reproducible pixel diffs | `src/movie.cpp:565`, `src/movie_draw.cpp`, `src/session.cpp:132` |
+| `NSR_DISABLE_ANTIALIASING` | set | Force point coverage for vector comparisons while leaving the AVM stage quality unchanged. The GUI's final scaling filter is independent and defaults off. | `src/movie.cpp`, `src/movie_draw.cpp`, `src/display.cpp` |
 
 ## Runner, worker and input
 

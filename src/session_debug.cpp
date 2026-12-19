@@ -714,6 +714,8 @@ QJsonObject Session::debugScalarState() const {
     if (avm1Root)
         emitRuntimeTree(avm1Root, QStringLiteral("_root"), QStringLiteral("_root"), 0,
                         false);
+    if (movie)
+        result.insert(QStringLiteral("avm1.player.quality_samples"), movie->stageQuality->samples());
     if (movie && movie->swf.fps > 0.)
         result.insert(QStringLiteral("avm1.player.frame_rate"), double(movie->swf.fps));
     result.insert(QStringLiteral("avm1.player.frames_advanced_total"),

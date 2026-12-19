@@ -94,9 +94,9 @@ decoder has already kept the next record aligned.
 
 | Status | Actions |
 | --- | --- |
-| **Implemented or intentionally consumed** | 0x09 `StopSounds`; 0x04 `NextFrame`; 0x05 `PreviousFrame`; 0x06 `Play`; 0x07 `Stop`; 0x0A `Add`; 0x0B `Subtract`; 0x0C `Multiply`; 0x0D `Divide`; 0x0E `Equals`; 0x0F `Less`; 0x10 `And`; 0x11 `Or`; 0x12 `Not`; 0x13 `StringEquals`; 0x14 `StringLength`; 0x15 `StringExtract`; 0x17 `Pop`; 0x18 `ToInteger`; 0x1C `GetVariable`; 0x1D `SetVariable`; 0x20 `SetTarget2`; 0x21 `StringAdd`; 0x22 `GetProperty`; 0x23 `SetProperty`; 0x24 `CloneSprite`; 0x25 `RemoveSprite`; 0x26 `Trace`; 0x27 `StartDrag`; 0x28 `EndDrag`; 0x29 `StringLess`; 0x30 `RandomNumber`; 0x31 `MBStringLength`; 0x34 `GetTime`; 0x35 `MBStringExtract`; 0x3B `Delete2` (known action accepted across SWF versions per Ruffle; deletes supported variable bindings and returns a Boolean); 0x3C `DefineLocal`; 0x3D `CallFunction`; 0x3E `Return`; 0x3F `Modulo`; 0x40 `NewObject` (user-defined `DefineFunction` constructors only); 0x41 `DefineLocal2`; 0x42 `InitArray`; 0x43 `InitObject`; 0x44 `TypeOf`; 
+| **Implemented or intentionally consumed** | 0x08 `ToggleQuality`, 0x09 `StopSounds`; 0x04 `NextFrame`; 0x05 `PreviousFrame`; 0x06 `Play`; 0x07 `Stop`; 0x0A `Add`; 0x0B `Subtract`; 0x0C `Multiply`; 0x0D `Divide`; 0x0E `Equals`; 0x0F `Less`; 0x10 `And`; 0x11 `Or`; 0x12 `Not`; 0x13 `StringEquals`; 0x14 `StringLength`; 0x15 `StringExtract`; 0x17 `Pop`; 0x18 `ToInteger`; 0x1C `GetVariable`; 0x1D `SetVariable`; 0x20 `SetTarget2`; 0x21 `StringAdd`; 0x22 `GetProperty`; 0x23 `SetProperty`; 0x24 `CloneSprite`; 0x25 `RemoveSprite`; 0x26 `Trace`; 0x27 `StartDrag`; 0x28 `EndDrag`; 0x29 `StringLess`; 0x30 `RandomNumber`; 0x31 `MBStringLength`; 0x34 `GetTime`; 0x35 `MBStringExtract`; 0x3B `Delete2` (known action accepted across SWF versions per Ruffle; deletes supported variable bindings and returns a Boolean); 0x3C `DefineLocal`; 0x3D `CallFunction`; 0x3E `Return`; 0x3F `Modulo`; 0x40 `NewObject` (user-defined `DefineFunction` constructors only); 0x41 `DefineLocal2`; 0x42 `InitArray`; 0x43 `InitObject`; 0x44 `TypeOf`;
 0x46 `Enumerate`; 0x47 `Add2`; 0x48 `Less2`; 0x49 `Equals2`; 0x4A `ToNumber`; 0x4B `ToString`; 0x4C `PushDuplicate`; 0x4D `StackSwap`; 0x4E `GetMember`; 0x4F `SetMember`; 0x50 `Increment`; 0x51 `Decrement`; 0x52 `CallMethod`; 0x55 `Enumerate2`; 0x66 `StrictEquals`; 0x67 `Greater`; 0x68 `StringGreater`; 0x81 `GotoFrame`; 0x83 `GetURL`; 0x87 `StoreRegister`; 0x88 `ConstantPool`; 0x8A `WaitForFrame`; 0x8B `SetTarget`; 0x8C `GotoLabel`; 0x8D `WaitForFrame2`; 0x8E `DefineFunction2` (zero preload/suppress flags); 0x94 `With`; 0x96 `Push`; 0x99 `Jump`; 0x9A `GetURL2`; 0x9B `DefineFunction`; 0x9D `If`; 0x9E `Call` (runs the resolved frame's DoAction records as a subroutine, then resumes); 0x9F `GotoFrame2`. |
-| **Known and safely ignored while execution continues** | 0x08 `ToggleQuality` (standard SWF 3 action; no visual-quality effect in the fixed-quality renderer); 0x89 `StrictMode` (Flash Lite extension; its one-byte flag is bounded, but the runner does not change strictness). |
+| **Known and safely ignored while execution continues** | 0x89 `StrictMode` (the runner consumes the Flash Lite flag and keeps its current strictness). |
 | **Known, safely bounded, but execution stops** | 0x2A `Throw`; 0x2B `CastOp`; 0x2C `ImplementsOp`; 0x2D `FSCommand2` (JPEXS Flash Lite extension; short action, one byte total); 0x32 `CharToAscii`; 0x33 `AsciiToChar`; 0x36 `MBCharToAscii`; 0x37 `MBAsciiToChar`; 0x3A `Delete`; 0x45 `TargetPath`; 0x53 `NewMethod`; 0x54 `InstanceOf`; 0x61 `BitOr`; 0x63 `BitLShift`; 0x64 `BitRShift`; 0x65 `BitURShift`; 0x69 `Extends`; 0x8F `Try`. |
 | **Unknown/reserved code** | Any opcode not assigned in the current Adobe/Ruffle AVM1 catalog or the identified JPEXS Flash Lite extensions. The generic action record can still be bounded from the high bit and ActionLength; execution stops at the first such action. If an extension has bytes outside ActionLength and no verified extension rule, do not infer its body size or execute past it. |
 
@@ -110,14 +110,27 @@ separately from the encoded operand shape. `avm1-drag-start-end-demo.swf`,
 `avm1-drag-horizontal-demo.swf`, and `avm1-drag-vertical-demo.swf` check
 unconstrained and constrained movement, grab offset, and drag termination. `avm1-drag-press-release-swf6-demo.swf` places the `startDrag` inside a SWF 6 ClipAction so a `ClipEventPress 0x400` record starts the drag through a mouse transition, and `avm1-drag-press-release-outside-swf6-demo.swf` releases past the constrained bounds: the drag clamps at 200 twips, the release answers `ClipEventReleaseOutside 0x1000` (counter 1) while `ClipEventRelease 0x800` stays silent, and the instance stays frozen at 200 afterwards. A drag writes the script `x`/`y` the same way `sprite._x = …` does, so the display matrix cache is re-synced after the write; leaving it stale lets the next refresh re-bind the authored placement matrix and answers the instance's original position on the debug surface and in the render chain.
 
-`ToggleQuality` (0x08) is a one-byte SWF 3 action. Adobe defines it as switching
-the stage between low and high/best quality. RuffleTrace performs that stage
-quality transition and continues the action block; Lightspark `c24acca` logs
-the action as unimplemented. The fixed-quality NativeSwfRunner renderer has no
-quality mode to switch, so it consumes the verified operandless action and
-continues without changing render state. A generated SWF 3 fixture places
-`SetVariable` immediately after ToggleQuality and verifies the value is set.
-JPEXS's action mapping confirms recognition and width, not runtime behavior.
+Adobe defines `ToggleQuality` (0x08) as an operandless stage switch
+(`swf-spec-19.txt` lines 1824–1827). NSR starts at High. A press in
+`avm1-button-toggle-quality-demo.swf` selects Low immediately, release keeps
+Low, and the next press restores High. A previous Best setting survives the
+round trip. A stage change invalidates cached layers and requests a redraw
+even on a stopped timeline.
+
+The stage is shared by all clips and loaded AVM1 levels. The numeric property
+`_highquality` (index 16) reads 1 at High, 2 at Best and 0 otherwise.
+The named property `_quality` (index 19, SWF 5+) returns uppercase names.
+`avm1-stage-quality-properties-demo.swf` checks property, variable and member
+access from the root and a child. Invalid names leave the mode unchanged.
+RuffleTrace `1bd3b7b5` exposes the requested sampling level for comparisons.
+Qt provides a single coverage mode above Low. The GUI's optional final
+scaling filter defaults off and operates independently of the SWF.
+
+AVM1 sprite navigation queues a destination frame's `StartSound` tags before
+its actions can move the playhead again. A seek past the last frame skips that
+frame's cues. Seeking to the current frame preserves the play state requested
+by the caller without replaying cues. `avm1-sprite-sound-goto-demo.swf` checks
+startup, repeated entry, stop requests, and the absence of duplicate events.
 
 `BitAnd` (0x60) and `BitXor` (0x62) are one-byte `ACTIONRECORDHEADER`s with
 two runtime stack inputs and no encoded payload. Adobe specifies conversion to
@@ -1262,9 +1275,12 @@ Button2 target changes, so a clip entered with no button under it gets no ClipEv
   `Cell<Matrix>`/`Cell<ColorTransform>` and its authored Name across a character swap, and a `Replace` spends no fresh `instanceN` slot. NSR's authored decode started from a fresh `Placement{}` for any tag that carried a character id, so SnakeMania's pause overlay — `PlaceObject2 (chid: 117, dpt: 3) len=5 bytes 03 03 00 75 00` right after the `FrameLabel "pause"` of its per-player clips, whose depth 3 has held a matrix-bearing placement since the clip's first frame and was never `RemoveObject2`'d — drew the glyph at the clip origin instead of the score panel below the playfield. Verified on the reference FIRST: `avm1-placeobject2-replace-inherits-matrix-swf3-demo.swf` (frame 1 places the named `overlay` at depth 3 with `matrix(5000,2000)`, frame 2 re-places character id 2 at depth 3 with the game's verbatim flags-`0x03` payload and adds a second flags-`0x03` place at the never-occupied depth 9) answers `overlay#3.characterId = 2` at x=250 y=100 on the reference's frame-2 dump and emits
   nothing for depth 9, which the fixture's `no*` pins hold; those same pins failed 4 checks on the pre-fix NSR gate. The renamed `placeobject2-replace-keeps-name-demo.swf` pins the Name half, the reference answering `a#1.characterId = 2` at x=5 for a Replace that carries a matrix but no Name. `src/movie_tags.cpp` now tracks the frame's display list across frame boundaries (`standing`), inherits the standing child's matrix/color transform/ratio and name for `Replace`, drops the tag at an empty depth, and keeps the standing child's authored slot; `tests/runtime_tests.cpp` pins both fixtures. SnakeMania duel `sp11` then agrees: the paused-screen `framecmp` drops to changed=6711 (3.8%, the body residual), and the region framecmps (`debug-tmp/snakemania/regioncmp.py`, probe_runner's own `compare_frames` on crops) plus the red-glyph bboxes (`debug-tmp/snakemania/redbbox.py`) now land in the same place — reference red 90 px at (53..106, 301..307), NSR 88 px at the same box, against the
   pre-fix `sp6` red 55 px at (2..38, 57..63).
-- AVM1 shape and text FILLS are binary pixel-center samples on the reference's software surface: `SwBackend::paintPrepared` tests only the point `(px + 0.5, py + 0.5)` per pixel, accepts edge equality under a top-left ownership rule, and never consults a subsample grid (../RuffleTrace/core/examples/swBackendRenderer.rs:456-458, :498-505, :508-515), while the stage quality's anti-aliasing flag is documented to have no effect on that surface (../RuffleTrace/render/src/quality.rs:6-10). So a fill's fractional edge contributes NOTHING: an edge at 19.53125 px keeps column 19 (center 19.5 inside) and drops column 20 with no blended pixel between. NSR's stage painter carried Qt's `Antialiasing` hint, whose area-coverage fill paints exactly that fractional remainder as a gray -- SnakeMania's title line read white x279..282 on the reference against white x280..281 plus (217,217,217)/(253,253,253) fringe columns on NSR. `Movie::render` (`src/movie_draw.cpp`) now carries a `Movie::antiAliasing`
-  toggle — ON by default to follow the reference's quality-driven AA (`../RuffleTrace/render/src/quality.rs:22` default `High` and `:65` `sample_count()` 4), with `NSR_DISABLE_ANTIALIASING=1` (Options → Anti-aliasing in the app, `qputenv` in `tests/runtime_tests.cpp`, and the env line in `tests/fixture_tests.py` and the duel routes) selecting the binary center-sampled surface these pins and comparison runs reproduce. Proven by `avm1-define-text-glyph-ink-demo.swf`: two legacy DefineFont (tag 10) rectangle glyphs at font height 800 twips with a 1000 twips advance put the right edge at 19.53125 px and the bottom edge at 30.859375 px; the reference worker paints pure runs (scanlines white x0..19 and x50..69 on black, `debug-tmp/snakemania/scanruns.py`), the pre-fix NSR painted coverage grays (136,136,136 on the edge column, (220,220,220) on the bottom row) and failed 7 pixel pins in `tests/runtime_tests.cpp`; after the fix the fixture framecmp answers `changed=0` and the SnakeMania duel's
-  `title_line` region crop collapses from changed=1194 (14%) to changed=31 (0.4%) on the sp18 route.
+- The headless Ruffle software renderer samples the pixel center on vector edges.
+  NSR can force the same coverage rule with `NSR_DISABLE_ANTIALIASING=1`.
+  This keeps the script-visible stage quality intact. In
+  `avm1-define-text-glyph-ink-demo.swf`, an edge at 19.53125 px covers column
+  19 and leaves column 20 black in this mode. Qt's antialiased path gives
+  the edge fractional coverage during normal High-quality playback.
 
 ## Loaded-level navigation: goto flags, pool continuation and fixture well-formedness
 

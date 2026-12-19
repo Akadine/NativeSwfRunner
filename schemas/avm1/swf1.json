@@ -65,7 +65,7 @@
         "kind": "fixed",
         "fields": []
       },
-      "disposition": "ignore_and_continue",
+      "disposition": "dispatch_runtime_action",
       "recordLayout": "standard",
       "available": true
     },

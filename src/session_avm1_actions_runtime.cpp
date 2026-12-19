@@ -21,6 +21,16 @@ namespace nsr {
 
 namespace {
 
+/** @brief Only display objects expose the stage's two quality properties. */
+int avm1QualityIndex(const AvmObjectPtr &object, const QString &name) {
+    if (!object || !name.startsWith(QLatin1Char('_')))
+        return -1;
+    const int index = name.compare(QStringLiteral("_quality"), Qt::CaseInsensitive) == 0 ? 19
+                    : name.compare(QStringLiteral("_highquality"), Qt::CaseInsensitive) == 0 ? 16
+                    : -1;
+    return index >= 0 && object->contains(QStringLiteral("__timelineTargetPath")) ? index : -1;
+}
+
 QString avm1ExistingKey(const QHash<QString, AvmValue> &values,
                         const QString &name, bool caseSensitive) {
     if (values.contains(name) || caseSensitive)
@@ -372,6 +382,8 @@ void Session::storeAvm1Variable(const QString &name, const AvmValue &value) {
     const bool caseSensitive = !movie || movie->swf.version >= 7;
     const auto [rootSession, rootProperty] = resolveAvm1RootVariable(name);
     if (rootSession && rootSession->avm1Root) {
+        if (const auto index = avm1QualityIndex(rootSession->avm1Root, rootProperty); index >= 0)
+            return rootSession->setAvm1QualityProperty(index, value);
         const bool rootCaseSensitive = !rootSession->movie ||
                                        rootSession->movie->swf.version >= 7;
         const auto key = avm1ExistingKey(rootSession->avm1Root, rootProperty,
@@ -382,6 +394,8 @@ void Session::storeAvm1Variable(const QString &name, const AvmValue &value) {
     }
     const auto [pathTarget, pathProperty] = resolveAvm1PathVariable(name);
     if (pathTarget) {
+        if (const auto index = avm1QualityIndex(pathTarget, pathProperty); index >= 0)
+            return setAvm1QualityProperty(index, value);
         const auto key = avm1ExistingKey(pathTarget, pathProperty, caseSensitive);
         pathTarget->set(key, value);
         if (pathTarget == avm1Root)
@@ -402,10 +416,15 @@ void Session::storeAvm1Variable(const QString &name, const AvmValue &value) {
             return;
         }
     }
+    const auto target = avm1ExecutionTarget ? avm1ExecutionTarget : avm1Root;
+    if (const auto index = avm1QualityIndex(target, name); index >= 0)
+        return setAvm1QualityProperty(index, value);
     if (name.startsWith(QStringLiteral("_root."),
                         caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive) &&
         avm1Root) {
         const auto property = name.mid(6);
+        if (const auto index = avm1QualityIndex(avm1Root, property); index >= 0)
+            return setAvm1QualityProperty(index, value);
         const auto key = avm1ExistingKey(avm1Root, property, caseSensitive);
         avm1Root->set(key, value);
         avm1RootVariableNames.insert(key);
@@ -427,14 +446,20 @@ void Session::storeAvm1Variable(const QString &name, const AvmValue &value) {
 AvmValue Session::readAvm1Variable(const QString &name) {
     const bool caseSensitive = !movie || movie->swf.version >= 7;
     const auto [rootSession, rootProperty] = resolveAvm1RootVariable(name);
-    if (rootSession && rootSession->avm1Root)
+    if (rootSession && rootSession->avm1Root) {
+        if (const auto index = avm1QualityIndex(rootSession->avm1Root, rootProperty); index >= 0)
+            return rootSession->getAvm1DisplayProperty(rootSession->avm1Root, index);
         return rootSession->avm1Root->get(avm1ExistingKey(
             rootSession->avm1Root, rootProperty,
             !rootSession->movie || rootSession->movie->swf.version >= 7));
+    }
     const auto [pathTarget, pathProperty] = resolveAvm1PathVariable(name);
-    if (pathTarget)
+    if (pathTarget) {
+        if (const auto index = avm1QualityIndex(pathTarget, pathProperty); index >= 0)
+            return getAvm1DisplayProperty(pathTarget, index);
         return pathTarget->get(avm1ExistingKey(pathTarget, pathProperty,
                                                caseSensitive));
+    }
     for (auto it = avm1WithScopes.rbegin(); it != avm1WithScopes.rend(); ++it) {
         const auto key = avm1ExistingKey(*it, name, caseSensitive);
         if (*it && (*it)->contains(key))
@@ -445,6 +470,9 @@ AvmValue Session::readAvm1Variable(const QString &name) {
         if (it->contains(key))
             return it->value(key);
     }
+    const auto target = avm1ExecutionTarget ? avm1ExecutionTarget : avm1Root;
+    if (const auto index = avm1QualityIndex(target, name); index >= 0)
+        return getAvm1DisplayProperty(target, index);
     if (name.compare(QStringLiteral("_root"),
                       caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive) == 0)
         return avm1Root ? AvmValue(avm1Root) : AvmValue(std::monostate{});
@@ -462,7 +490,10 @@ AvmValue Session::readAvm1Variable(const QString &name) {
             const auto object = std::get_if<AvmObjectPtr>(&value);
             if (!object || !*object)
                 return std::monostate{};
-            value = (*object)->get(avm1ExistingKey(*object, part, caseSensitive));
+            if (const auto index = avm1QualityIndex(*object, part); index >= 0)
+                value = getAvm1DisplayProperty(*object, index);
+            else
+                value = (*object)->get(avm1ExistingKey(*object, part, caseSensitive));
         }
         return value;
     }
@@ -663,16 +694,13 @@ AvmValue Session::getAvm1DisplayMetadataProperty(
         return avm1DisplayMember(object, QStringLiteral("dropTarget"),
                                  QString{});
     case 15: return movie ? AvmValue(movie->path) : AvmValue(QString{});
-    case 16:
-        return avm1DisplayMember(object, QStringLiteral("highQuality"), true);
+    case 16: return movie ? movie->stageQuality->highQuality() : 1.;
     case 17:
         return avm1DisplayMember(object, QStringLiteral("focusRect"), true);
     case 18:
         return avm1DisplayMember(object, QStringLiteral("soundBufferTime"),
                                  5.);
-    case 19:
-        return avm1DisplayMember(object, QStringLiteral("quality"),
-                                 QStringLiteral("HIGH"));
+    case 19: return movie ? movie->stageQuality->name() : QStringLiteral("HIGH");
     case 20:
         return avm1DisplayMember(object, QStringLiteral("mouseX"), 0.);
     case 21:
@@ -732,20 +760,12 @@ QString applyAvm1DisplayPropertyValue(
     case 13:
         object->set(QStringLiteral("name"), avmString(value));
         break;
-    case 16:
-        object->set(QStringLiteral("highQuality"),
-                    avmTruthy(value));
-        break;
     case 17:
         object->set(QStringLiteral("focusRect"), value);
         break;
     case 18:
         object->set(QStringLiteral("soundBufferTime"),
                     avmNumber(value));
-        break;
-    case 19:
-        object->set(QStringLiteral("quality"),
-                    avmString(value));
         break;
     default:
         Logger::global().scoped("avm1.display").debug(
@@ -757,6 +777,38 @@ QString applyAvm1DisplayPropertyValue(
 }
 
 } // namespace
+
+/** @brief A missing explicit mode executes the operandless ToggleQuality action. */
+void Session::changeAvm1StageQuality(std::optional<StageQuality::Mode> requested) {
+    if (!movie)
+        return;
+    auto &quality = *movie->stageQuality;
+    const auto before = quality.mode;
+    if (requested)
+        quality.set(*requested);
+    else
+        quality.toggle();
+    if (quality.mode != before) {
+        for (auto *session = this; session; session = session->avm1ParentSession)
+            ++session->renderRevision;
+    }
+}
+
+/** @brief Coerce the numeric _highquality and named _quality stage properties. */
+void Session::setAvm1QualityProperty(int index, const AvmValue &value) {
+    if (index == 19) {
+        if (const auto requested = StageQuality::parse(avmString(value)))
+            changeAvm1StageQuality(requested);
+        return;
+    }
+    if (std::holds_alternative<std::monostate>(value) ||
+        std::holds_alternative<std::nullptr_t>(value))
+        return;
+    const auto number = avmNumber(value);
+    if (!std::isnan(number))
+        changeAvm1StageQuality(number > 1.5 ? StageQuality::Best
+                               : number == 0. ? StageQuality::Low : StageQuality::High);
+}
 
 void Session::setAvm1DisplayProperty(
     const AvmValue &target, const AvmValue &indexValue,
@@ -774,6 +826,8 @@ void Session::setAvm1DisplayProperty(
         return;
     }
     const auto index = int(std::trunc(propertyIndex));
+    if (index == 16 || index == 19)
+        return setAvm1QualityProperty(index, value);
     const auto previousName = index == 13 ? avmString(object->get("name")) : QString{};
     const auto transform = applyAvm1DisplayPropertyValue(
         object, index, value);
@@ -855,6 +909,8 @@ void Session::setAvm1DisplayProperty(
 
 AvmValue Session::getAvm1Member(const AvmObjectPtr &object,
                                 const QString &name) {
+    if (const auto index = avm1QualityIndex(object, name); index >= 0)
+        return getAvm1DisplayProperty(object, index);
     static const QStringList names = {
         QStringLiteral("_x"), QStringLiteral("_y"), QStringLiteral("_xscale"),
         QStringLiteral("_yscale"), QStringLiteral("_currentframe"),
@@ -870,6 +926,8 @@ void Session::setAvm1Member(const AvmObjectPtr &object, const QString &name,
                             const AvmValue &value) {
     if (!object)
         return;
+    if (const auto index = avm1QualityIndex(object, name); index >= 0)
+        return setAvm1QualityProperty(index, value);
     const auto lower = name.toLower();
     QString transform;
     if (lower == "_x") {
@@ -922,12 +980,11 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1HostFallbackGroup
     switch (record.opcode) {
     case 0x01: // reserved/no-op action emitted by some button records
         return Avm1ActionGroupResult::Continue;
-    case 0x08: // ToggleQuality has no effect in the fixed-quality renderer
-        if (record.schemaDefined &&
-            record.disposition != Avm1ActionDisposition::IgnoreAndContinue)
+    case 0x08: // ToggleQuality
+        if (!payload.isEmpty())
             return Avm1ActionGroupResult::Fail;
-        return payload.isEmpty() ? Avm1ActionGroupResult::Continue
-                                 : Avm1ActionGroupResult::Fail;
+        changeAvm1StageQuality(std::nullopt);
+        return Avm1ActionGroupResult::Continue;
     case 0x09: // stopSounds
         {
             SoundEvent event;

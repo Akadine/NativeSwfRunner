@@ -65,7 +65,6 @@ class Window : public QMainWindow {
     bool previewing = false;
     bool canvasWantsFocus = true;
     bool autoPauseOnFocusLoss = true;
-    bool antiAliasingOn = true;
     RunnerState runnerState = RunnerState::Idle;
     std::unique_ptr<RuntimeAudioMixer> runtimeMixer;
     QHash<int, quint64> runtimeAudioDecodeGeneration;
@@ -130,8 +129,9 @@ class Window : public QMainWindow {
     explicit Window(bool compileNative = true) : compileNative(compileNative) {
         autoPauseOnFocusLoss =
             QSettings().value(QStringLiteral("runner/autoPauseOnFocusLoss"), true).toBool();
-        antiAliasingOn =
-            QSettings().value(QStringLiteral("runner/antiAliasing"), true).toBool();
+        const bool antiAliasingOn =
+            QSettings().value(QStringLiteral("runner/antiAliasing"), false).toBool();
+        canvas->setDisplayAntiAliasing(antiAliasingOn);
         setWindowTitle("Native SWF Runner — development build");
         resize(1120, 800);
         setAcceptDrops(true);
@@ -279,14 +279,12 @@ class Window : public QMainWindow {
             statusBar()->showMessage(enabled ? "Auto-pause on focus loss enabled"
                                              : "Auto-pause on focus loss disabled", 3000);
         });
-        auto antiAliasing = options->addAction("Anti-aliasing");
+        auto antiAliasing = options->addAction("Anti-aliasing (display scaling)");
         antiAliasing->setCheckable(true);
         antiAliasing->setChecked(antiAliasingOn);
         connect(antiAliasing, &QAction::toggled, this, [this](bool enabled) {
-            antiAliasingOn = enabled;
             QSettings().setValue(QStringLiteral("runner/antiAliasing"), enabled);
-            if (session.movie)
-                session.movie->setAntiAliasing(enabled);
+            canvas->setDisplayAntiAliasing(enabled);
             statusBar()->showMessage(enabled ? "Anti-aliasing enabled"
                                              : "Anti-aliasing disabled", 3000);
         });
