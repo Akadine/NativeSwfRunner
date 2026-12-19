@@ -133,12 +133,6 @@ inline double matrixSkewDegrees(const QTransform &matrix) {
     const auto rotationY = std::atan2(-matrix.m21(), matrix.m22());
     return (rotationY - rotationX) * 180. / std::numbers::pi;
 }
-/**
- * Rebuild the local linear transform from the reference's cached decomposition.
- * The X angle is `_rotation`; the Y axis keeps the authored skew so a mirrored
- * clip stays mirrored rather than turning upside down when a script rewrites
- * either scale property.
- */
 /** Separate bare x/y variables from the MovieClip's _x/_y display properties. */
 inline QString avm1VariableKey(const AvmObjectPtr &object, const QString &name, bool caseSensitive) {
     if (name.size() != 1 || !object)
@@ -172,6 +166,12 @@ inline std::optional<QTransform> cachedDisplayMatrix(const AvmObjectPtr &instanc
                       raw(QStringLiteral("__matrixTy")) / 65536. / 20.);
 }
 
+/**
+ * Rebuild the local linear transform from the reference's cached decomposition.
+ * The X angle is `_rotation`; the Y axis keeps the authored skew so a mirrored
+ * clip stays mirrored rather than turning upside down when a script rewrites
+ * either scale property.
+ */
 inline QTransform displayMatrixFromProperties(const AvmObjectPtr &instance,
                                               double x, double y) {
     const auto property = [&instance](const QString &name, double fallback) {

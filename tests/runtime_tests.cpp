@@ -7769,11 +7769,10 @@ int main(int argc, char **argv) {
                                      ? (*matOrderM)->get("q")
                                      : nsr::AvmValue(std::monostate{});
         const auto matOrderQ = std::get_if<nsr::AvmObjectPtr>(&matOrderQValue);
-        const auto matOrderQX = matOrderQ && *matOrderQ
-                                 ? (*matOrderQ)->get("x")
-                                 : nsr::AvmValue(std::monostate{});
+        const auto matOrderQX = s.debugScalarState().value("avm1.clip._root.m.q.x").toDouble(-1.);
         check(s.playable && matOrderM && *matOrderM && matOrderQ && *matOrderQ &&
-                  std::abs(nsr::avmNumber(matOrderQX) - 13.0) < 1e-9,
+                  nsr::avmNumber((*matOrderQ)->get("x")) == 0. &&
+                  std::abs(matOrderQX - 13.0) < 1e-9,
               "The goto-hijacked child clock left the container off its frame-1 identity phase (the reference's enter_frame steps placed clips once per Player frame; the sweep's 4-tick stage answers 13.0, and the Move-phase 159.3 composition is pinned by the cf31 duel)");
         const auto matOrderQPlaying = matOrderQ && *matOrderQ
                                           ? (*matOrderQ)->get("playing")

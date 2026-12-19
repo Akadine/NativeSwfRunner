@@ -986,7 +986,7 @@ void Session::openPreparedMovie(
                                    (instanceHandle.isEmpty()
                                         ? QStringLiteral("@%1").arg(placementIt.key())
                                         : instanceHandle + QLatin1Char('#') + QString::number(placementIt.key())));
-                        initializeTimelineProperties(child, placement.matrix * parentWorld,
+                        initializeTimelineProperties(child, placement.matrix,
                                                      placement.alpha, placement.visible);
                         setTimelinePlacementColor(child, placement.colorMul, placement.colorAdd);
                         child->set("name", placement.instanceName);
@@ -1199,7 +1199,8 @@ QVector<RuntimeRenderItem> Session::runtimeRenderItems(const AvmObjectPtr &rende
                                     ? cachedDisplayMatrix(child) : std::nullopt;
             const auto local = cached ? *cached : displayMatrixFromProperties(
                 child, avmNumber(child->get("x")), avmNumber(child->get("y")));
-            const auto world = isTimelineBound && !cached ? local : local * parentMatrix;
+            const auto world = isTimelineBound && !avm2Runtimes.empty()
+                                   ? local : local * parentMatrix;
             const auto childAlpha = child->contains("alpha")
                                         ? avmNumber(child->get("alpha")) : 1.;
             const auto alpha = parentAlpha * std::clamp(childAlpha, 0., 1.);

@@ -1414,9 +1414,15 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     // reversed product scales the PARENT's translation by the child's matrix --
                     // leo56's depth-13 child answered 2937.3157 twips against the reference's exact
                     // 2939 = 13 + 2926 (13 * 0.8704376220703125 + 2926 for the reversed order).
-                    const auto worldBase = placement.matrix * parentWorld;
-                    world = timelineMatrix(worldBase, placement.alpha, placement.visible,
+                    // AVM1 getters, including _width and _xscale, use the
+                    // clip's own placement. Only the draw/bounds walk needs
+                    // the parent transform. AVM2 stores the composed base.
+                    const auto base = avm2Runtimes.empty() ? placement.matrix
+                                                          : placement.matrix * parentWorld;
+                    world = timelineMatrix(base, placement.alpha, placement.visible,
                                            child, renderOverride);
+                    if (avm2Runtimes.empty())
+                        world *= parentWorld;
                     if (renderOverride.matrix) {
                         // A script rewrite of _x/_y/scale/rotation reaches the
                         // reference's single display matrix IN PLACE, in the
@@ -1507,7 +1513,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         }
                         if (renderOverride.matrix)
                             propDrivenOverrides.push_back(
-                                PropDrivenOverride{child, worldBase, parentWorld,
+                                PropDrivenOverride{child, base, parentWorld,
                                                    placement.alpha, placement.visible,
                                                    instanceKey});
                     }

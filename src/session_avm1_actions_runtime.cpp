@@ -739,16 +739,26 @@ AvmValue Session::getAvm1DisplayMetadataProperty(
 
 namespace {
 
+/** Script positions are signed integer twips, truncated toward zero. */
+void setAvm1Coordinate(const AvmObjectPtr &object, const QString &axis, const AvmValue &value) {
+    const auto position = avmNumber(value);
+    if (std::isnan(position) || std::holds_alternative<std::nullptr_t>(value))
+        return;
+    const double twips = std::isinf(position) ? double(INT32_MIN)
+                         : std::clamp(position * 20., double(INT32_MIN), double(INT32_MAX));
+    object->set(axis, std::trunc(twips) / 20.);
+}
+
 QString applyAvm1DisplayPropertyValue(
     const AvmObjectPtr &object, int index, const AvmValue &value) {
     QString transform;
     switch (index) {
     case 0:
-        object->set(QStringLiteral("x"), avmNumber(value));
+        setAvm1Coordinate(object, QStringLiteral("x"), value);
         transform = QStringLiteral("x");
         break;
     case 1:
-        object->set(QStringLiteral("y"), avmNumber(value));
+        setAvm1Coordinate(object, QStringLiteral("y"), value);
         transform = QStringLiteral("y");
         break;
     case 2:
@@ -961,10 +971,10 @@ void Session::setAvm1Member(const AvmObjectPtr &object, const QString &name,
     const auto lower = name.toLower();
     QString transform;
     if (lower == "_x") {
-        object->set("x", avmNumber(value));
+        setAvm1Coordinate(object, QStringLiteral("x"), value);
         transform = QStringLiteral("x");
     } else if (lower == "_y") {
-        object->set("y", avmNumber(value));
+        setAvm1Coordinate(object, QStringLiteral("y"), value);
         transform = QStringLiteral("y");
     } else if (lower == "_xscale") {
         object->set("scaleX", avmNumber(value) / 100.);
