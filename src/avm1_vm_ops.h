@@ -84,14 +84,18 @@ inline AvmValue toPrimitive(const AvmValue &value) {
 
 /** Compare AVM1 primitives, leaving unordered numeric comparisons undefined. */
 inline std::optional<bool> abstractLess(const AvmValue &leftValue,
-                                        const AvmValue &rightValue) {
-    const auto left = toPrimitive(leftValue);
-    const auto right = toPrimitive(rightValue);
+                                        const AvmValue &rightValue, uint8_t version) {
+    const auto left = numericPrimitive(leftValue);
+    if (std::holds_alternative<AvmObjectPtr>(left))
+        return false;
+    const auto right = numericPrimitive(rightValue);
+    if (std::holds_alternative<AvmObjectPtr>(right))
+        return false;
     if (const auto leftString = std::get_if<QString>(&left);
         leftString && std::holds_alternative<QString>(right))
         return *leftString < std::get<QString>(right);
-    const auto lhs = avmNumber(left);
-    const auto rhs = avmNumber(right);
+    const auto lhs = legacyNumber(left, version);
+    const auto rhs = legacyNumber(right, version);
     if (std::isnan(lhs) || std::isnan(rhs))
         return {};
     return lhs < rhs;
@@ -124,8 +128,10 @@ inline bool abstractEquals(const AvmValue &leftValue, const AvmValue &rightValue
     if (std::holds_alternative<AvmObjectPtr>(leftValue) ||
         std::holds_alternative<AvmObjectPtr>(rightValue))
         return abstractEquals(toPrimitive(leftValue), toPrimitive(rightValue));
-    if (std::holds_alternative<bool>(leftValue) || std::holds_alternative<bool>(rightValue))
-        return abstractEquals(avmNumber(leftValue), avmNumber(rightValue));
+    if (const auto boolean = std::get_if<bool>(&leftValue))
+        return abstractEquals(AvmValue(*boolean ? 1. : 0.), rightValue);
+    if (const auto boolean = std::get_if<bool>(&rightValue))
+        return abstractEquals(leftValue, AvmValue(*boolean ? 1. : 0.));
     if ((std::holds_alternative<double>(leftValue) &&
          std::holds_alternative<QString>(rightValue)) ||
         (std::holds_alternative<QString>(leftValue) &&
@@ -275,7 +281,7 @@ inline AvmValue evaluateBinary(const VmInstruction &instruction, AvmValue left,
         return legacyString(left, instruction.sourceVersion) <
                legacyString(right, instruction.sourceVersion);
     case 0x48: {
-        const auto result = abstractLess(left, right);
+        const auto result = abstractLess(left, right, instruction.sourceVersion);
         return result ? AvmValue(*result) : AvmValue(std::monostate{});
     }
     case 0x49:
@@ -283,7 +289,7 @@ inline AvmValue evaluateBinary(const VmInstruction &instruction, AvmValue left,
     case 0x66:
         return strictEquals(left, right);
     case 0x67: {
-        const auto result = abstractLess(right, left);
+        const auto result = abstractLess(right, left, instruction.sourceVersion);
         return result ? AvmValue(*result) : AvmValue(std::monostate{});
     }
     case 0x68:

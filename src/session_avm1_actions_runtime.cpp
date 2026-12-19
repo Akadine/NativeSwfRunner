@@ -1324,6 +1324,9 @@ bool Session::executeAvm1MemberRuntimeGroup(
     return avm1vm::executeMemberOperation(
         instruction, stack, pop,
         [&](AvmValue target, const QString &name) {
+            if (const auto string = std::get_if<QString>(&target);
+                string && name.compare(QStringLiteral("length"), Qt::CaseInsensitive) == 0)
+                return AvmValue(double(string->size()));
             if (const auto object = std::get_if<AvmObjectPtr>(&target);
                 object && *object) {
                 const auto value = getMember(*object, name);

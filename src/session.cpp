@@ -867,6 +867,10 @@ void Session::openPreparedMovie(
     avm1Root->set("width", 0.);
     avm1Root->set("height", 0.);
     avm1Globals.insert(QStringLiteral("_root"), avm1Root);
+    if (movie->swf.version >= 5) {
+        avm1Globals.insert(QStringLiteral("NaN"), std::numeric_limits<double>::quiet_NaN());
+        avm1Globals.insert(QStringLiteral("Infinity"), std::numeric_limits<double>::infinity());
+    }
     avm1KeyObject = std::make_shared<AvmObject>();
     avm1Globals.insert(QStringLiteral("Key"), avm1KeyObject);
     avm1MathObject = std::make_shared<AvmObject>();
