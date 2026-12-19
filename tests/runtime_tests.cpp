@@ -9739,6 +9739,18 @@ int main(int argc, char **argv) {
               "DefineEditText VariableName did not bind to its AVM1 timeline variable");
         check(boundEditTextGlyphPixels >= 4,
               "AVM1 variable value was not rendered into its bound EditText field");
+        s.open(dir + "/avm1-button-state-edittext-variable-demo.swf");
+        const auto buttonEditTextImage = s.renderFrame({650, 550});
+        int buttonEditTextGlyphPixels = 0;
+        for (int y = 100; y < 140; ++y) {
+            for (int x = 100; x < 300; ++x) {
+                if (buttonEditTextImage.pixelColor(x, y).value() < 180)
+                    ++buttonEditTextGlyphPixels;
+            }
+        }
+        check(s.movie->editableTextVariables.value(150) == "caption" &&
+                  buttonEditTextGlyphPixels >= 4,
+              "AVM1 clip variable was not rendered by an EditText nested in a button state");
         s.open(dir + "/edit-text-initial-variable-demo.swf");
         const auto initialEditTextRootState = s.debugScalarState();
         s.advance(1.01 / (s.movie->swf.fps * s.speed));
