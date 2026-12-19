@@ -8447,6 +8447,16 @@ int main(int argc, char **argv) {
                       moved.pixelColor(245, 185) == QColor(55, 201, 235),
                   "Moving the parent overwrote its x variable or left the clone behind");
         }
+        s.open(dir + "/avm1-scaled-parent-metrics-swf4-demo.swf");
+        check(nsr::avmNumber(s.avm1GlobalProperty("childWidth")) == 40. &&
+                  nsr::avmNumber(s.avm1GlobalProperty("childHeight")) == 40. &&
+                  nsr::avmNumber(s.avm1GlobalProperty("sx")) == 100. &&
+                  nsr::avmNumber(s.avm1GlobalProperty("sy")) == 100. &&
+                  nsr::avmNumber(s.avm1GlobalProperty("copyStart")) == 20. &&
+                  nsr::avmNumber(s.avm1GlobalProperty("copyScale")) == 100. &&
+                  nsr::avmNumber(s.avm1GlobalProperty("copyX")) == -40.9 &&
+                  nsr::avmNumber(s.avm1GlobalProperty("copyY")) == 43.5,
+              "A child inherited stage scale or a clone failed to truncate fractional twips");
         s.open(dir + "/avm1-clone-offscreen-body-swf4-demo.swf");
         // Ruffle's worker leaves the startup frame red; each player tick
         // alternates the duplicated segment to gold and back to red.

@@ -7739,6 +7739,31 @@ clone_field = (
 (out/'avm1-clone-parent-position-swf4-demo.swf').write_bytes(
     swf(movie(clone_field, frames=3), version=4))
 
+# Read a child under a half-width, double-height container. A duplicate
+# starts with the source's placement in that same coordinate system.
+def child_metric(name, target, index):
+    return avm1_push_string('/:' + name) + clone_read_property(target, index) + bytes([0x1d])
+
+def set_fraction(target, index, value):
+    return (avm1_push_string(target) + avm1_push_property_index(index) +
+            avm1_long_action(0x96, bytes([1]) + struct.pack('<f', value)) + bytes([0x23]))
+
+scaled_measures = (
+    child_metric('childWidth', 'box', 8) + child_metric('childHeight', 'box', 9) +
+    child_metric('sx', 'box', 2) + child_metric('sy', 'box', 3) +
+    avm1_push_string('box') + avm1_push_string('copy') + avm1_push_s32(16384) + bytes([0x24]) +
+    child_metric('copyStart', 'copy', 0) + child_metric('copyScale', 'copy', 2) +
+    set_fraction('copy', 0, -40.9375) + set_fraction('copy', 1, 43.546875) +
+    child_metric('copyX', 'copy', 0) + child_metric('copyY', 'copy', 1) + swf_builder.addStop())
+scaled_parent = (
+    tag(32, square()) +
+    swf_builder.addDefineSprite(2, 1, swf_builder.addPlaceObject2(1, 1) + tag(1) + swf_builder.addEnd()) +
+    swf_builder.addDefineSprite(3, 1, swf_builder.addPlaceObject2(1, 2, x=400, y=600, name='box') +
+                                doAction(scaled_measures) + tag(1) + swf_builder.addEnd()) +
+    swf_builder.addPlaceObject2(1, 3, name='holder',
+        transform=swf_builder.matrix(2000, 2400, 32768, 131072)) + tag(1))
+(out/'avm1-scaled-parent-metrics-swf4-demo.swf').write_bytes(swf(movie(scaled_parent), version=4))
+
 gradient_transform_shape = tag(32, gradient_fill_shape(1))
 gradient_transform_tags = (
     tag(9, bytes([51, 51, 51])) +

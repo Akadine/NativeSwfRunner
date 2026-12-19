@@ -9,6 +9,14 @@ root = pathlib.Path(__file__).resolve().parents[1]
 fixtures = root / 'tests/fixtures'
 
 EXPECT = {
+    'avm1-scaled-parent-metrics-swf4-demo.swf': [
+        (0, [('=', 'avm1.root.childWidth', 40), ('=', 'avm1.root.childHeight', 40),
+             ('=', 'avm1.root.sx', 100), ('=', 'avm1.root.sy', 100),
+             ('=', 'avm1.root.copyStart', 20), ('=', 'avm1.root.copyScale', 100),
+             ('=', 'avm1.root.copyX', -40.9), ('=', 'avm1.root.copyY', 43.5),
+             ('=', 'avm1.clip._root.holder.copy.x', 79.55),
+             ('=', 'avm1.clip._root.holder.copy.y', 207)]),
+    ],
     'avm1-button-action-queue-frame-order-demo.swf': [
         (1, [('=', 'avm1.root.x', 0), ('=', 'avm1.clip._root.playing', 0)]),
         ([['mousemove', 20, 20, False], ['mouse', 20, 20, True], ['mouse', 20, 20, False]], 0,
