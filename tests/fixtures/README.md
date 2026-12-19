@@ -44,6 +44,7 @@ tests/make_fixtures.py` to regenerate them.
 - `clip-action-short-flags-demo.swf` checks legacy 16-bit ClipAction event flags.
 - `clip-action-truncated-tail-demo.swf` checks recovery of valid handlers before a truncated tail.
 - `button2-key-condition-demo.swf` checks Button2 key-press condition masks.
+- `button2-removed-hover-navigation-demo.swf` checks that a removed button does not run its rollout action after the parent navigates away.
 - `text-placeholder-demo.swf` checks static text compatibility warnings.
 - `bad-bitmap-demo.swf` checks rejection of corrupted lossless bitmap data.
 - `bad-jpeg-demo.swf` checks rejection of malformed JPEG image data.

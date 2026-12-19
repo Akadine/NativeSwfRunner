@@ -282,6 +282,17 @@ EXPECT = {
     'button2-per-instance-hover-state-demo.swf': [
         (0, [('=', 'avm1.clip._root.childCount', 2)]),
     ],
+    'button2-removed-hover-navigation-demo.swf': [
+        (0, [('=', 'avm1.clip._root.currentFrame', 1)]),
+        ([['mousemove', 110, 110, False]], 0,
+         [('=', 'avm1.clip._root.currentFrame', 1)]),
+        ([['mouse', 110, 110, True]], 0,
+         [('=', 'avm1.clip._root.currentFrame', 2)]),
+        ([['mouse', 110, 110, False]], 0,
+         [('=', 'avm1.clip._root.currentFrame', 2)]),
+        ([['mousemove', 10, 10, False]], 0,
+         [('=', 'avm1.clip._root.currentFrame', 2)]),
+    ],
     'avm1-button-keypress-pointer-visual-demo.swf': [
         (0, [('no', 'avm1.root.keyCount', None)]),
         ([['key:LEFT', 0, 0, True]], 0, [('=', 'avm1.root.keyCount', 1)]),

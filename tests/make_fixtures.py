@@ -4305,6 +4305,22 @@ button2_hover_demo = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
                       tag(26, bytes([6]) + u16(1) + u16(100) + matrix(2000, 2000)) +
                       tag(1) + tag(1))
 (out/'button2-hover-actions-demo.swf').write_bytes(swf(movie(button2_hover_demo, 2)))
+# A press navigates away from a placed button and removes it from the display list.
+# A later pointer move must not send the removed instance's rollout action to its
+# former parent. This matches RabbitKiller's Start button, whose rollout seeks its
+# parent back to frame 1.
+button2_removed_hover_nav = (
+    tag(32, square()) +
+    button2_tag(133, button2_state_record[:-1], [
+        (0x0004, avm1_long_action(0x81, u16(1)) + bytes([0x06, 0])),
+        (0x0002, avm1_long_action(0x81, u16(0)) + bytes([0x06, 0])),
+    ]) +
+    tag(26, bytes([0x26]) + u16(1) + u16(133) + matrix(2000, 2000) + b'nav\0') +
+    doAction(bytes([0x07])) + tag(1) +
+    tag(28, u16(1)) + doAction(bytes([0x07])) + tag(1)
+)
+(out/'button2-removed-hover-navigation-demo.swf').write_bytes(
+    swf(movie(button2_removed_hover_nav, 2)))
 # One action can list more than one ButtonCondAction transition. After a pointer
 # hover the button is OverUp, so clicking must not replay an action that only
 # lists IdleToOverUp and IdleToOverDown; the first condition has already fired.
