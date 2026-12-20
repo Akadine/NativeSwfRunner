@@ -5614,6 +5614,7 @@ int main(int argc, char **argv) {
                                     "form_loader_encoding_2",
                                     "target_clip_swf5", "this_swf5",
                                     "swf5_to_6_cross_call",
+                                    "swf5_xml_event_handler_context",
                                     "swf4_actions_bool", "divide_swf4", "swf4_function_calls",
                                     "equals_swf4_alt", "lessthan_swf4_alt", "getproperty_swf4",
                                     "target_paths/swf4"})
