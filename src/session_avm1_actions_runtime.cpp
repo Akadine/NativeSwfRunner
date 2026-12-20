@@ -1516,22 +1516,22 @@ bool Session::executeAvm1OfflineRequestRuntimeGroup(
                 loadAvm1Variables(urlText, target);
                 return;
             }
+            static const QRegularExpression levelPattern(
+                QStringLiteral("^_level([0-9]+)$"),
+                QRegularExpression::CaseInsensitiveOption);
+            const auto levelMatch = levelPattern.match(targetText);
+            bool levelOk = false;
+            const auto levelId = levelMatch.hasMatch()
+                                     ? levelMatch.captured(1).toInt(&levelOk)
+                                     : -1;
+            if (levelOk && levelId > 0) {
+                if (urlText.isEmpty())
+                    unloadAvm1Level(levelId);
+                else
+                    loadAvm1Level(levelId, urlText);
+                return;
+            }
             if (flags & 0x40u) {
-                static const QRegularExpression levelPattern(
-                    QStringLiteral("^_level([0-9]+)$"),
-                    QRegularExpression::CaseInsensitiveOption);
-                const auto match = levelPattern.match(targetText);
-                bool ok = false;
-                const auto level = match.hasMatch()
-                                       ? match.captured(1).toInt(&ok)
-                                       : -1;
-                if (ok && level > 0) {
-                    if (urlText.isEmpty())
-                        unloadAvm1Level(level);
-                    else
-                        loadAvm1Level(level, urlText);
-                    return;
-                }
                 const auto contextTarget = avm1ExecutionTarget ? avm1ExecutionTarget
                                                                : avm1Root;
                 auto targetObject = resolveAvm1TargetObject(target, contextTarget);

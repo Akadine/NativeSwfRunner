@@ -89,7 +89,12 @@ the target's child timeline while retaining its placed instance; its loaded
 timeline runs with the loaded SWF's AVM1 version and resolves `_root` to the
 host movie. Member-function calls preserve the clip/root execution context
 across a SWF 5-to-SWF 6 boundary. The generated target-clip fixture and imported
-`swf5_to_6_cross_call` trace pin the local load and callback path.
+`swf5_to_6_cross_call` trace pin the local load and callback path. Pending local
+level and target-clip loads settle before a player pass and at each boundary
+between frames in `advanceFrames(n)`, so startup loads and loads requested by a
+frame do not depend on loader-thread scheduling. The generated two-tick
+target-clip fixture and imported `swf5_xml_event_handler_context` trace pin the
+handoff.
 
 ### AVM1 / AS1-AS2 opcode status ledger
 
@@ -229,9 +234,10 @@ to advance delay loops. Adobe specifies elapsed integer milliseconds and no
 call-count adjustment, so NSR deliberately does not copy that heuristic or
 special-case RabbitKiller. In the seed-13 probe, child actions run before the
 host-root Stop through record 34; at record 35, NSR takes the `GetTime`-conditioned
-`ToggleQuality` branch while Ruffle skips it. The NSR worker now drains pending
-local level loads after each `Session::advance`, matching the boundary where the
-Ruffle worker calls `run_until_stalled()` after `Player::tick`. This moves the
+`ToggleQuality` branch while Ruffle skips it. NSR now settles pending local
+level loads before the next player pass and after each `Session::advance` pass,
+matching the boundary where the Ruffle worker calls `run_until_stalled()` after
+`Player::tick`. This moves the
 trace's first divergence from record 15 to 35 and makes `_level3` available at
 the route's `levels-ready` checkpoint. NSR's first two child clock reads were
 1250 and 4952 ms (3702 ms apart); the archived Ruffle reads were 7569 and 7654
@@ -502,7 +508,7 @@ answers through a player-wide `instanceN` handle (`__timelineInstanceHandle`, `s
 | 0x9F `gotoFrame2` | UI8 flags: bit 0 is Play, bit 1 is SceneBiasFlag, bits 2–7 are reserved; UI16 scene offset follows only when bit 1 is set | Adobe SWF v19 and RuffleTrace's reader agree on the conditional UI16. NativeSwfRunner rejects reserved bits and requires exactly one or three payload bytes; tests cover flag combinations, malformed lengths, and the next-action offset. Root and nested-target numeric navigation now follow the current target stack through the shared child-navigation pass. |
 | 0x94 `with` | UI16 body size in the declared payload; then that many body bytes outside `ActionLength` | The body executes in a nested object scope. Null/undefined skip the body; primitive boxing and lexical closure capture remain partial. |
 | 0x96 `push` | repeated type byte plus type-dependent payload | String: C string; float: 32-bit IEEE little-endian; null/undefined: none; register: UI8; boolean: UI8; double: SWF `DOUBLE` (two little-endian U32 words, high word first); integer: UI32 bit pattern interpreted as signed int; constant-pool reference: UI8/UI16. The implemented runtime handles known types and rejects unknown types. |
-| 0x9A `getURL2` | UI8 flags | Pops target first, then URL. With `LOAD_TARGET`, `_levelN` targets load/unload sibling levels and placed MovieClip targets replace their child timeline from the local asset root. Network navigation remains offline. Ruffle's flag definitions note that the SWF v19 field ordering is reversed in the spec; the runner uses the load-target bit for local loads. |
+| 0x9A `getURL2` | UI8 flags | Pops target first, then URL. With `LOAD_TARGET`, `_levelN` targets load/unload sibling levels and placed MovieClip targets replace their child timeline from the local asset root. Pending local level and target-clip loads settle before the next player pass, including the initial pass after startup, and between frames during batched advances. Network navigation remains offline. Ruffle's flag definitions note that the SWF v19 field ordering is reversed in the spec; the runner uses the load-target bit for local loads. |
 | 0x99 `jump`; 0x9D `if` | SI16 displacement | Base is the first byte after the complete action record; `if` pops one stack value. |
 
 Six malformed SWF fixtures now check the fixed payload widths for `GetURL2`,

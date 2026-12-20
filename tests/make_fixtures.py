@@ -1164,6 +1164,47 @@ avm1_loadmovie_target_clip_tags = (
     doAction(avm1_loadmovie_target_clip_actions) + tag(1))
 (out / 'avm1-loadmovie-target-clip-swf5-demo.swf').write_bytes(
     swf(movie(avm1_loadmovie_target_clip_tags), version=5))
+# SWF 5's loadMovieNum bytecode uses a numeric _levelN target with the send-vars
+# GET flag (0x01), not GetURL2's target-sprite flag (0x40). The loaded child
+# performs a local XML.load and calls an onLoad function after its frame action,
+# pinning both level selection and the callback's loaded-clip execution context.
+avm1_xml_load_child_name = 'avm1-xml-load-callback-child-swf5-demo.swf'
+avm1_xml_load_data_name = 'avm1-xml-load-callback-data-demo.xml'
+avm1_xml_load_handler_body = (
+    avm1_long_action(0x96, b'\0xmlDoc.onLoad(success: \0') +
+    avm1_long_action(0x96, b'\0success\0') + bytes([0x1c, 0x47]) +
+    avm1_long_action(0x96, b'\0)\0') + bytes([0x47, 0x26]) +
+    avm1_long_action(0x96, b'\0callback called from \0') +
+    avm1_long_action(0x96, b'\0ctxName\0') + bytes([0x1c, 0x47, 0x26]))
+avm1_xml_load_handler_metadata = (
+    b'\0' + u16(1) + b'success\0' + u16(len(avm1_xml_load_handler_body)))
+avm1_xml_load_handler = (
+    avm1_long_action(0x9b, avm1_xml_load_handler_metadata) +
+    avm1_xml_load_handler_body)
+avm1_xml_load_child_actions = (
+    avm1_long_action(0x96, b'\0ctxName\0') +
+    avm1_long_action(0x96, b'\0child\0') + bytes([0x1d]) +
+    avm1_long_action(0x96, b'\0xmlDoc\0') +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 0)) +
+    avm1_long_action(0x96, b'\0XML\0') + bytes([0x40, 0x1d]) +
+    avm1_long_action(0x96, b'\0xmlDoc\0') + bytes([0x1c]) +
+    avm1_long_action(0x96, b'\0onLoad\0') + avm1_xml_load_handler +
+    bytes([0x4f]) +
+    avm1_long_action(0x96, b'\0' + avm1_xml_load_data_name.encode('ascii') + b'\0') +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) +
+    avm1_long_action(0x96, b'\0xmlDoc\0') + bytes([0x1c]) +
+    avm1_long_action(0x96, b'\0load\0') + bytes([0x52]) +
+    swf_builder.addStop())
+(out / avm1_xml_load_data_name).write_text('<test>success</test>', encoding='utf-8')
+(out / avm1_xml_load_child_name).write_bytes(
+    swf(movie(doAction(avm1_xml_load_child_actions) + tag(1) + tag(1),
+              frames=2), version=5))
+avm1_loadmovienum_xml_actions = (
+    avm1_long_action(0x96, b'\0' + avm1_xml_load_child_name.encode('ascii') + b'\0') +
+    avm1_long_action(0x96, b'\0_level2\0') +
+    avm1_long_action(0x9a, bytes([0x01])) + swf_builder.addStop())
+(out / 'avm1-loadmovienum-xml-callback-swf5-demo.swf').write_bytes(
+    swf(movie(doAction(avm1_loadmovienum_xml_actions) + tag(1)), version=5))
 for label, opcode, payload in (
         ('get-url2-empty', 0x9a, b''),
         ('get-url2-extra', 0x9a, bytes([0, 1])),

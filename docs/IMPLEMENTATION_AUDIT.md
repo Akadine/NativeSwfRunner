@@ -6,11 +6,17 @@ Imported `swf5_to_6_cross_call` stopped at EOF because its SWF 5 root used
 `GetURL2` with a placed MovieClip target, which NSR previously ignored.
 `LOAD_TARGET` now resolves local target-clip SWFs under the host asset root,
 replaces the target's child timeline while preserving its placed instance, and
-advances the loaded timeline in its own SWF-version context. Loaded-clip
-`_root` access and member-function invocation preserve the host/clip context
-across the SWF 5-to-6 call. The generated target-clip fixture and imported
-trace pin the behavior; the complete SWF 5 duel now passes 31/32
-Ruffle-green fixtures. External requests remain disabled.
+advances the loaded timeline in its own SWF-version context. Batched frame
+advances settle local level and target-clip load tasks before the next player
+pass, including the initial pass after startup, so child entry no longer
+depends on loader-thread scheduling. The generated target-clip fixture and
+imported XML trace pin this handoff. Loaded-clip `_root` access and
+member-function invocation preserve the host/clip context across the SWF
+5-to-6 call; the complete SWF 5 duel passes all 32 Ruffle-green
+fixtures (the four known Ruffle-red cases remain for Adobe review). The imported
+XML fixture passes 10/10 repeated NSR runs and the Ruffle/NSR duel; runtime-tests
+passes 2,562 assertions. External requests remain disabled. Report:
+`debug-tmp/ruffle-import/20261220-072829-888789/report.json`.
 
 ## 2026-12-20: SWF 5 root `loadMovie` and `_focusrect` persistence
 

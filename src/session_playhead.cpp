@@ -125,6 +125,11 @@ void Session::advance(double seconds) {
                 " clock=" + std::to_string(avm1Clock));
         return;
     }
+    // Startup frame actions run during openPreparedMovie and may start a local
+    // AVM1 load. Resolve that load before the next player pass so the worker
+    // thread's completion speed cannot decide whether the loaded clip enters
+    // on this frame or is deferred to the following one.
+    pollAvm1LevelLoads();
     const bool profileFrames = NSR_TIMING_ENABLED("NSR_PROFILE_FRAMES");
     if (profileFrames && !metrics.enabled)
         setExecutionMetricsEnabled(true);
@@ -773,6 +778,7 @@ void Session::advance(double seconds) {
                     std::to_string(avm1Clock));
                 paused = true;
                 pauseReason = PauseReason::Unsupported;
+                pollAvm1LevelLoads();
                 break;
             }
             if (avm1ParentSession && avm1DeferLoadedLevelFrameScriptsToHostPass) {
@@ -790,6 +796,7 @@ void Session::advance(double seconds) {
                 // destinations in that same post-player drain.
                 drainDeferredFrameScripts(true, true);
                 dispatchAvm1TargetClipLoadEvents();
+                dispatchAvm1XmlLoadEvents();
             }
             // A stopped root freezes only its own playhead: the reference's
             // clip_exec_list runs every placed clip's run_frame_avm1 regardless
@@ -800,6 +807,7 @@ void Session::advance(double seconds) {
             // frame pass, so a child frame action's startDrag follows the
             // current pointer even though the root playhead stays parked.
             updateAvm1DraggedObject();
+            pollAvm1LevelLoads();
             continue;
         }
         const bool enteringInitialLevelFrame = avm1FirstLevelFramePending;
@@ -823,6 +831,7 @@ void Session::advance(double seconds) {
                 "stopped by timeline clip action dispatch at tick " + std::to_string(tick));
             paused = true;
             pauseReason = PauseReason::Unsupported;
+            pollAvm1LevelLoads();
             break;
         }
         for (const auto &runtime : avm2Runtimes)
@@ -878,6 +887,7 @@ void Session::advance(double seconds) {
                     "stopped by root frame script at tick " + std::to_string(tick));
                 paused = true;
                 pauseReason = PauseReason::Unsupported;
+                pollAvm1LevelLoads();
                 break;
             }
             // Ruffle enters the current frame before determine_next_frame()
@@ -899,6 +909,7 @@ void Session::advance(double seconds) {
         drainDeferredFrameScripts(
             !avm1DeferLoadedLevelFrameScriptsToHostPass, true);
         dispatchAvm1TargetClipLoadEvents();
+        dispatchAvm1XmlLoadEvents();
         // A frame script can jump the playhead and stop it. `frames` was
         // computed from the elapsed wall time before this loop, so consuming
         // another iteration here would advance past that stop even though
@@ -908,8 +919,10 @@ void Session::advance(double seconds) {
         // the rest of the elapsed time (the clip_exec_list runs every clip's
         // run_frame_avm1 regardless of the stage's stop flag), so a Game pause
         // re-enters the loop's stopped-root path instead of ending the advance.
-        if (paused && pauseReason != PauseReason::Game)
+        if (paused && pauseReason != PauseReason::Game) {
+            pollAvm1LevelLoads();
             break;
+        }
         if (movie && !avm2Runtimes.empty()) {
             for (auto it = movie->clipActionSets.cbegin();
                  it != movie->clipActionSets.cend(); ++it) {
@@ -924,16 +937,21 @@ void Session::advance(double seconds) {
                     pauseReason = PauseReason::Unsupported;
                     break;
                 }
-            if (paused)
+                if (paused)
                     break;
             }
-        if (paused)
+            if (paused) {
+                pollAvm1LevelLoads();
                 break;
+            }
         }
         // Ruffle's Player::run_frame wraps its AVM1 phase in Player::update,
         // which synchronizes startDrag after the frame actions have completed.
         // A frame action may create the drag without another pointer event.
         updateAvm1DraggedObject();
+        // Batched advances still represent separate player ticks. Resolve
+        // loads started in this frame before processing the next frame.
+        pollAvm1LevelLoads();
     }
     if (profileFrames && ++profileFrameCount % 25 == 0) {
         const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
@@ -1327,6 +1345,43 @@ void Session::dispatchAvm1TargetClipLoadEvents() {
             callable && *callable)
             (*callable)->call(it->targetObject, {});
     }
+}
+
+void Session::dispatchAvm1XmlLoadEvents() {
+    std::vector<Avm1PendingXmlLoad> ready;
+    for (auto it = avm1PendingXmlLoads.begin();
+         it != avm1PendingXmlLoads.end();) {
+        if (it->dueFrame > simulationFrameSequence) {
+            ++it;
+            continue;
+        }
+        ready.push_back(std::move(*it));
+        it = avm1PendingXmlLoads.erase(it);
+    }
+    for (const auto &load : ready) {
+        if (!load.document)
+            continue;
+        load.document->set(QStringLiteral("loaded"), load.success);
+        if (load.success) {
+            load.document->set(QStringLiteral("_bytesLoaded"),
+                               double(load.byteLength));
+            load.document->set(QStringLiteral("_bytesTotal"),
+                               double(load.byteLength));
+        }
+        const auto onLoad = getAvm1Member(
+            load.document, QStringLiteral("onLoad"));
+        if (const auto callable = std::get_if<AvmCallablePtr>(&onLoad);
+            callable && *callable)
+            (*callable)->call(load.document, {load.success});
+    }
+
+    QVector<std::shared_ptr<Session>> loadedSessions;
+    for (auto it = avm1LoadedLevels.cbegin();
+         it != avm1LoadedLevels.cend(); ++it)
+        if (it->session)
+            loadedSessions.push_back(it->session);
+    for (const auto &loaded : loadedSessions)
+        loaded->dispatchAvm1XmlLoadEvents();
 }
 
 void Session::finalizeAvm1LevelInstantiations() {

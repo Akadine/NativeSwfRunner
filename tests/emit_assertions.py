@@ -9,6 +9,9 @@ root = pathlib.Path(__file__).resolve().parents[1]
 fixtures = root / 'tests/fixtures'
 
 EXPECT = {
+    'avm1-loadmovienum-xml-callback-swf5-demo.swf': [
+        (4, []),
+    ],
     'avm1-loadmovie-target-clip-swf5-demo.swf': [
         (2, [('=', 'avm1.clip._root.clip.childCount', 1)]),
     ],
@@ -982,6 +985,11 @@ EXPECT = {
             ('=', 'avm1.clip._level3.frameEntries', 2),
             ('=', 'avm1.clip._level3.x', 77),
         ]),
+        (1, [
+            ('=', 'avm1.clip._level3.currentFrame', 1),
+            ('=', 'avm1.clip._level3.frameEntries', 3),
+            ('=', 'avm1.clip._level3.x', 77),
+        ]),
     ],
     # A parked host continues running its player's AVM1 clip list. The loaded
     # level's frame-2 self-goto must still drain the destination frame-1 action.
@@ -1346,6 +1354,8 @@ EXPECT = {
 
 AVM1_TRACE_EXPECT = {
     'avm1-loadmovie-target-clip-swf5-demo.swf': 'target clip loaded',
+    'avm1-loadmovienum-xml-callback-swf5-demo.swf':
+        'xmlDoc.onLoad(success: true)\ncallback called from child',
 }
 
 # A stage is (ticks, checks) or ([inputs], ticks, checks), where each input is

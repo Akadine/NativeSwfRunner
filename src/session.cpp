@@ -768,6 +768,7 @@ void Session::openPreparedMovie(
     logPhase("bootstrap");
     // Commit only after parsing and compilation succeed. Old native code is then released.
     avm1LoadedLevels.clear();
+    avm1PendingXmlLoads.clear();
     nextAvm1TargetClipLoadId = -1;
     clearTimelineCaches();
     timelineSoundEvents.clear();
@@ -885,6 +886,36 @@ void Session::openPreparedMovie(
             });
         dateConstructor->avm1Properties()->set("prototype", std::make_shared<AvmObject>());
         avm1Globals.insert(QStringLiteral("Date"), dateConstructor);
+        auto xmlConstructor = std::make_shared<AvmCallable>(
+            [](const std::vector<AvmValue> &) -> AvmValue {
+                return std::monostate{};
+            },
+            [this](const std::vector<AvmValue> &arguments,
+                   const AvmObjectPtr &receiver) -> AvmValue {
+                if (!receiver)
+                    return std::monostate{};
+                receiver->set(QStringLiteral("__avm1BuiltinClass"), QStringLiteral("XML"));
+                receiver->set(QStringLiteral("loaded"), false);
+                receiver->set(QStringLiteral("ignoreWhite"), false);
+                receiver->set(QStringLiteral("status"), 0.);
+                if (!arguments.empty())
+                    receiver->set(QStringLiteral("__xml"), avmString(arguments.front()));
+                auto loadMethod = std::make_shared<AvmCallable>(
+                    [](const std::vector<AvmValue> &) -> AvmValue {
+                        return false;
+                    },
+                    AvmCallable::ConstructorCallback{},
+                    [this](const std::vector<AvmValue> &args,
+                           const AvmObjectPtr &document) -> AvmValue {
+                        if (args.empty() ||
+                            std::holds_alternative<std::nullptr_t>(args.front()))
+                            return false;
+                        return loadAvm1Xml(document, avmString(args.front()));
+                    });
+                receiver->set(QStringLiteral("load"), std::move(loadMethod));
+                return receiver;
+            });
+        avm1Globals.insert(QStringLiteral("XML"), std::move(xmlConstructor));
         for (const auto &className : {QStringLiteral("Sound"), QStringLiteral("TextSnapshot")}) {
             const QStringList methodNames = className == "Sound"
                 ? QStringList{ "getPan", "getTransform", "setPan", "setTransform", "setVolume", "getVolume", "stop", "attachSound", "start" }
@@ -1565,6 +1596,7 @@ void Session::close() {
     avm1MathObject.reset();
     timelineSoundEvents.clear();
     avm1LoadedLevels.clear();
+    avm1PendingXmlLoads.clear();
     nextAvm1TargetClipLoadId = -1;
     clearTimelineCaches();
     timelineFrameOverrides.clear();
@@ -1774,6 +1806,29 @@ void Session::unloadAvm1TargetClip(const AvmObjectPtr &target) {
             loadedIds.push_back(it.key());
     for (const auto loadedId : loadedIds)
         unloadAvm1Level(loadedId);
+}
+
+bool Session::loadAvm1Xml(const AvmObjectPtr &document, const QString &url) {
+    if (!movie || !document || url.isEmpty())
+        return false;
+    document->set(QStringLiteral("loaded"), false);
+    document->set(QStringLiteral("_bytesLoaded"), 0.);
+    document->set(QStringLiteral("_bytesTotal"), std::monostate{});
+
+    AssetResolveOptions options;
+    options.enforceAssetRoot = true;
+    const auto assetRoot = QFileInfo(movie->path).absolutePath();
+    const auto resolved = AssetResolver::resolve(url, assetRoot, options);
+    const bool success = resolved.ok &&
+                         resolved.source == QStringLiteral("local");
+    avm1PendingXmlLoads.push_back(Avm1PendingXmlLoad{
+        document, success, success ? resolved.data.size() : 0,
+        simulationFrameSequence});
+    if (!success)
+        Logger::global().scoped("avm1.xml").debug(
+            "local XML.load failed URL=" + url.toStdString() + "; " +
+            resolved.error.toStdString());
+    return true;
 }
 
 void Session::waitForAvm1LevelLoadTasks() {

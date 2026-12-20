@@ -188,6 +188,7 @@ class Session {
     void advanceAvm1LoadedLevels(uint64_t hostFrames);
     void appendDeferredLoadedLevelFrameScripts(bool afterPlayerPass = true);
     void dispatchAvm1TargetClipLoadEvents();
+    void dispatchAvm1XmlLoadEvents();
     void finalizeAvm1LevelInstantiations();
     bool gotoLabel(const QString &label, bool play = false);
     void enqueueInput(InputEvent event) {
@@ -703,9 +704,16 @@ class Session {
         QVector<std::weak_ptr<AvmObject>> namedAliasChildren;
         QVector<std::weak_ptr<AvmObject>> timelineNamingCandidates;
     };
+    struct Avm1PendingXmlLoad {
+        AvmObjectPtr document;
+        bool success = false;
+        qint64 byteLength = 0;
+        uint64_t dueFrame = 0;
+    };
     bool loadAvm1Level(int level, const QString &url);
     bool loadAvm1TargetClip(const QString &url, const AvmObjectPtr &target);
     void unloadAvm1TargetClip(const AvmObjectPtr &target);
+    bool loadAvm1Xml(const AvmObjectPtr &document, const QString &url);
     bool loadAvm1Variables(const QString &url, const AvmValue &target);
     void pollAvm1LevelLoads();
     void completeAvm1LevelLoads();
@@ -898,6 +906,7 @@ class Session {
     std::vector<std::unique_ptr<Avm2Interpreter>> avm2Runtimes;
     std::vector<SoundEvent> timelineSoundEvents;
     QHash<int, Avm1LoadedLevel> avm1LoadedLevels;
+    std::vector<Avm1PendingXmlLoad> avm1PendingXmlLoads;
     int nextAvm1TargetClipLoadId = -1;
     std::vector<std::shared_future<void>> avm1LevelLoadTasks;
     // A locally loaded AVM1 level can address the host movie with `_level0/:var`.

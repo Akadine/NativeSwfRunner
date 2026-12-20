@@ -78,7 +78,7 @@ static void check(bool v, const char *s) {
 static QByteArray bytes(const QString &p) {
     QFile f(p);
     if (!f.open(QIODevice::ReadOnly))
-        throw std::runtime_error("Cannot open fixture");
+        throw std::runtime_error("Cannot open fixture: " + p.toStdString());
     return f.readAll();
 }
 
@@ -3422,7 +3422,7 @@ int main(int argc, char **argv) {
         s.advance(frameSecondsAt30Fps);
         const auto levelGotoReentryState = s.debugScalarState();
         check(levelGotoReentryState.value("avm1.clip._level3.currentFrame").toDouble(-1.) == 1. &&
-                  levelGotoReentryState.value("avm1.clip._level3.frameEntries").toDouble(-1.) == 2. &&
+                  levelGotoReentryState.value("avm1.clip._level3.frameEntries").toDouble(-1.) == 3. &&
                   levelGotoReentryState.value("avm1.clip._level3.x").toDouble(-1.) == 77.,
               ("A loaded-level GotoFrame did not enter the destination frame action: frame=" +
                std::to_string(levelGotoReentryState.value("avm1.clip._level3.currentFrame").toDouble(-1.)) +
@@ -3442,9 +3442,15 @@ int main(int argc, char **argv) {
              ++clonePlayerOrderTick)
             s.advance(frameSecondsAt30Fps);
         const auto loadedClonePlayerOrderState = s.debugScalarState();
-        check(loadedClonePlayerOrderState.value("avm1.clip._level2.x").toDouble(-1.) == 99.,
-              ("A clone created before level 3 did not retain its older player-list position: x=" +
+        check(loadedClonePlayerOrderState.value("avm1.clip._level2.x").toDouble(-1.) == 30.,
+              ("A loaded-level child did not retain its frame-3 player-list position: x=" +
                std::to_string(loadedClonePlayerOrderState.value(
+                   "avm1.clip._level2.x").toDouble(-1.))).c_str());
+        s.advance(frameSecondsAt30Fps);
+        const auto loadedClonePlayerOrderSettledState = s.debugScalarState();
+        check(loadedClonePlayerOrderSettledState.value("avm1.clip._level2.x").toDouble(-1.) == 99.,
+              ("A clone created before level 3 did not retain its older player-list position: x=" +
+               std::to_string(loadedClonePlayerOrderSettledState.value(
                    "avm1.clip._level2.x").toDouble(-1.))).c_str());
         s.open(dir + "/loaded-level-inline-clone-order-demo.swf");
         for (int inlineCloneOrderTick = 0; inlineCloneOrderTick < 4;
@@ -3537,7 +3543,7 @@ int main(int argc, char **argv) {
             s.advance(frameSecondsAt30Fps);
         const auto stoppedLevelGotoState = s.debugScalarState();
         check(stoppedLevelGotoState.value("avm1.clip._root.playing").toDouble(-1.) == 0. &&
-                  stoppedLevelGotoState.value("avm1.clip._level3.frameEntries").toDouble(-1.) == 5. &&
+                  stoppedLevelGotoState.value("avm1.clip._level3.frameEntries").toDouble(-1.) == 6. &&
                   stoppedLevelGotoState.value("avm1.clip._level3.x").toDouble(-1.) == 77.,
               ("A stopped host did not drain its loaded level's same-pass destination action: host=" +
                std::to_string(stoppedLevelGotoState.value("avm1.clip._root.playing").toDouble(-1.)) +
@@ -3619,7 +3625,7 @@ int main(int argc, char **argv) {
             s.advance(frameSecondsAt30Fps);
         const auto levelGotoState = s.debugScalarState();
         check(levelGotoState.value("avm1.clip._level3.currentFrame").toDouble(-1.) == 2. &&
-                  levelGotoState.value("avm1.clip._level3.frameEntries").toDouble(-1.) == 2. &&
+                  levelGotoState.value("avm1.clip._level3.frameEntries").toDouble(-1.) == 3. &&
                   levelGotoState.value("avm1.clip._level3.playing").toDouble(-1.) == 0. &&
                   levelGotoState.value("avm1.clip._level3.childCount").toDouble(-1.) == 1. &&
                   levelGotoState.value("avm1.clip._level3.width").toDouble(-1.) == 40.,
@@ -5598,8 +5604,7 @@ int main(int argc, char **argv) {
             nsr::Session targetClipLoadSession;
             targetClipLoadSession.open(dir + "/avm1-loadmovie-target-clip-swf5-demo.swf");
             targetClipLoadSession.resume();
-            for (int frame = 0; frame < 4; ++frame)
-                targetClipLoadSession.advanceFrames(1);
+            targetClipLoadSession.advanceFrames(2);
             logger.setSink({});
             logger.setMinimum(nsr::LogLevel::Debug);
             check(targetClipLoadSession.playable && !targetClipLoadSession.paused &&
@@ -5607,6 +5612,29 @@ int main(int argc, char **argv) {
                   qPrintable(QString("SWF 5 GetURL2 did not load the local SWF 6 movie into its target clip; trace=%1")
                                  .arg(traceMessages.join(QStringLiteral(" | "))) +
                              QStringLiteral("\n") + loadDiagnostics.join(QStringLiteral("\n"))));
+        }
+        {
+            const auto pin = QJsonDocument::fromJson(bytes(
+                dir + "/avm1-loadmovienum-xml-callback-swf5-demo.assertions.json")).object();
+            QStringList traceMessages;
+            auto logger = nsr::Logger::global();
+            logger.setMinimum(nsr::LogLevel::Info);
+            logger.setSink([&traceMessages](const nsr::LogRecord &record) {
+                if (record.scope == "avm1.trace")
+                    traceMessages << QString::fromStdString(record.message);
+            });
+            nsr::Session xmlLoadSession;
+            xmlLoadSession.open(dir + "/avm1-loadmovienum-xml-callback-swf5-demo.swf");
+            xmlLoadSession.resume();
+            xmlLoadSession.advanceFrames(4);
+            logger.setSink({});
+            logger.setMinimum(nsr::LogLevel::Debug);
+            const auto expectedTrace =
+                pin.value("avm1_trace").toString().split('\n');
+            check(xmlLoadSession.playable && xmlLoadSession.movie->swf.version == 5 &&
+                      traceMessages == expectedTrace,
+                  qPrintable(QString("SWF 5 loadMovieNum/XML.load callback mismatch: %1")
+                                 .arg(traceMessages.join(QStringLiteral(" | ")))));
         }
         for (const auto &fixture : {"typeof_globals", "swf5_encoding", "issue_1086", "lessthan2_swf5",
                                     "equals2_swf5", "string_methods_swfv5", "swf5_global_funcs",
