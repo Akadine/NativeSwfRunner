@@ -1539,6 +1539,16 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 }
             }
             const auto sprite = movie->sprites.constFind(id);
+            if (sprite != movie->sprites.cend() && sprite->frames.empty() &&
+                !sprite->frameScripts.isEmpty() && placementAgeStarted &&
+                !avmTruthy(child->get("__timelinePlayheadStarted"))) {
+                // Action-only sprites have no ShowFrame to enter, but Ruffle
+                // still registers their first DoAction when the clip is placed.
+                child->set("__timelinePlayheadStarted", true);
+                child->set("__timelinePlayheadStartTick", double(sessionTick));
+                child->set("__timelineLastFrameSequence",
+                           double(simulationFrameSequence));
+            }
             if (sprite != movie->sprites.cend() && !sprite->frames.empty()) {
                 const auto total = sprite->frames.size();
                 child->set("totalFrames", double(total));
@@ -1608,6 +1618,21 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         // <= 1, so the clip freezes at its only frame instead of replaying
                         // it (cf14's q under the oscillating container answers playing=false).
                         child->set("playing", false);
+                        if (!sprite->frameScripts.value(1).isEmpty() &&
+                            !avmTruthy(child->get("__timelineTerminalFrameActionExecuted")))
+                            child->set("__timelineTerminalFrameActionPending", true);
+                    } else if (!sprite->hasEndTag) {
+                        // A sprite without EndTag is not a looping clip. It can
+                        // still advance through all complete ShowFrame records,
+                        // then stops on its last loaded frame (Ruffle's
+                        // determine_next_frame_avm1 checks has_end_tag only after
+                        // the current frame reaches frames_loaded).
+                        if (current >= double(total)) {
+                            child->set("playing", false);
+                        } else {
+                            current = std::min(double(total), current +
+                                double(simulationFrameSequence - lastSequence));
+                        }
                     } else {
                         current = double((uint64_t(current - 1.) +
                                          simulationFrameSequence - lastSequence) % total + 1);
@@ -1741,10 +1766,45 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             // actions while detached (leo56's `instance3.bl.t` frame-1 Stop after the
             // frame-202 room change).
             if (runScripts && parentOwner != 0 && parentTimeline &&
-                !parentTimeline->frames.empty() &&
+                (!parentTimeline->frames.empty() ||
+                 !parentTimeline->frameScripts.isEmpty()) &&
                 timelineClipReachableFromRoot(parent, rootObject) &&
                 avmTruthy(parent->get("__timelinePlayheadStarted"))) {
-                const auto scriptFrame = localTick % parentTimeline->frames.size();
+                auto scriptFrame = parentTimeline->frames.empty()
+                                       ? uint64_t(0)
+                                       : localTick % parentTimeline->frames.size();
+                const bool terminalActionExecuted =
+                    avmTruthy(parent->get("__timelineTerminalFrameActionExecuted")) &&
+                    parentTimeline->frames.size() == 1 &&
+                    !parentTimeline->frameScripts.value(1).isEmpty();
+                const bool terminalActionPending =
+                    parentTimeline->frames.size() == 1 &&
+                    avmTruthy(parent->get("__timelineTerminalFrameActionPending")) &&
+                    !parentTimeline->frameScripts.value(1).isEmpty();
+                if (terminalActionExecuted)
+                    scriptFrame = 1;
+                if (terminalActionPending) {
+                    scriptFrame = 1;
+                    parent->set("__timelineTerminalFrameActionPending", false);
+                    parent->set("__timelineTerminalFrameActionExecuted", true);
+                    parent->set("__lastAvm1FrameScript", QString::number(scriptFrame));
+                    parent->set("__timelineEntryMarkerSequence",
+                                QString::number(avm1ActionSequenceId));
+                    DeferredFrameScript deferred;
+                    deferred.kind = DeferredFrameScript::Kind::Clip;
+                    deferred.order = ++avm1DeferredFrameScriptOrder;
+                    deferred.targetSession = this;
+                    deferred.target = parent;
+                    deferred.frameIndex = 1;
+                    deferred.executionSequence = uint64_t(std::max(
+                        0., avmNumber(parent->get("__avm1ClipExecutionSequence"))));
+                    deferred.afterPlayerPass = true;
+                    deferred.afterChildPass = true;
+                    deferred.playerExecutionPass = true;
+                    deferred.countPlayerFrameEntry = true;
+                    avm1DeferredFrameScripts.push_back(std::move(deferred));
+                    return;
+                }
                 if (!avm2Runtimes.empty()) {
                     avm2Runtimes.front()->executeTimelineFrame(parent, scriptFrame);
                 } else if (executeFrameScripts &&

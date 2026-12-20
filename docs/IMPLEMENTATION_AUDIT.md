@@ -1,5 +1,19 @@
 # NativeSwfRunner implementation audit
 
+## 2026-12-20: explicit sprite-stream termination and terminal actions
+
+`looping_child_swf5` showed that the declared frame count cannot establish
+whether a DefineSprite loops: sprites 22–24 contain two ShowFrame tags but no
+End tag, while sprites 19–21 include End and continue looping. `Timeline` now
+retains explicit End-tag presence, and the AVM1 child clock stops an unclosed
+clip after its last loaded frame. One-frame clips dispatch a trailing DoAction
+once; action-only sprites dispatch their frame-0 DoAction when placed. The
+imported trace now matches all 141 lines. The NSR fixture harness also counts
+the startup frame as Ruffle's first `num_frames` pass, avoiding a one-frame
+overrun. Validation: focused `looping_child_swf5` passes; SWF 5 duel is 27/36
+(five Ruffle-green failures remain); `runtime-tests` passes 2,544 assertions
+and the dual-engine fixture suite passes 122 fixtures.
+
 ## 2026-12-18: nested host-root NextFrame destination ordering
 
 The SWF3 fixture `avm1-nextframe-nested-destination-play-demo.swf` places a

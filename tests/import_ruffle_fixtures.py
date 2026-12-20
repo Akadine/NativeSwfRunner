@@ -367,17 +367,9 @@ def run_nsr(fixture: dict, log_path: pathlib.Path) -> tuple[str, str]:
             if read_worker_message(proc) is None:
                 raise RuntimeError("NSR exited while resuming the movie")
             event_index = 0
-            seconds = iteration_seconds(fixture) if fixture["iteration_mode"] == "ticks" else None
-            for _ in range(fixture["iterations"]):
-                if fixture["iteration_mode"] == "frames":
-                    command = {"command": "frame"}
-                else:
-                    command = {"command": "tick", "seconds": seconds}
-                proc.stdin.write((json.dumps(command) + "\n").encode())
-                proc.stdin.flush()
-                message = read_worker_message(proc)
-                if message is None or message.get("type") != "advanced":
-                    raise RuntimeError(f"unexpected NSR tick response: {message!r}")
+
+            def consume_frame_inputs():
+                nonlocal event_index
                 while event_index < len(input_events):
                     event = input_events[event_index]
                     event_index += 1
@@ -401,6 +393,26 @@ def run_nsr(fixture: dict, log_path: pathlib.Path) -> tuple[str, str]:
                                 raise RuntimeError("NSR exited while applying fixture input")
                             if input_reply.get("type") == "input-accepted":
                                 break
+
+            # Session.open already evaluates the initial frame; Ruffle's
+            # regression runner includes it in `num_frames`.
+            if fixture["iteration_mode"] == "frames":
+                consume_frame_inputs()
+            iteration_count = fixture["iterations"] - (
+                1 if fixture["iteration_mode"] == "frames" else 0
+            )
+            seconds = iteration_seconds(fixture) if fixture["iteration_mode"] == "ticks" else None
+            for _ in range(iteration_count):
+                if fixture["iteration_mode"] == "frames":
+                    command = {"command": "frame"}
+                else:
+                    command = {"command": "tick", "seconds": seconds}
+                proc.stdin.write((json.dumps(command) + "\n").encode())
+                proc.stdin.flush()
+                message = read_worker_message(proc)
+                if message is None or message.get("type") != "advanced":
+                    raise RuntimeError(f"unexpected NSR tick response: {message!r}")
+                consume_frame_inputs()
             proc.stdin.write(b'{"command":"quit"}\n')
             proc.stdin.flush()
             proc.wait(timeout=10)

@@ -515,6 +515,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             if (length)
                 fail("Invalid End tag");
             end = true;
+            timeline.hasEndTag = true;
             break;
         }
         ++parsedTagCount;
