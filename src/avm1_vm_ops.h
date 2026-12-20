@@ -63,13 +63,22 @@ inline QString legacyString(const AvmValue &value, uint8_t swfVersion) {
         if (const auto boolean = std::get_if<bool>(&value))
             return *boolean ? QStringLiteral("1") : QStringLiteral("0");
     }
+    if (swfVersion && swfVersion <= 5 &&
+        std::holds_alternative<AvmObjectPtr>(value)) {
+        const auto primitive = numericPrimitive(value);
+        if (!std::holds_alternative<AvmObjectPtr>(primitive))
+            return legacyString(primitive, swfVersion);
+    }
     return avm1String(value);
 }
 
 /** ActionTrace spells undefined explicitly at every version. */
 inline QString traceString(const AvmValue &value, uint8_t swfVersion) {
-    return std::holds_alternative<std::monostate>(value)
-               ? QStringLiteral("undefined") : legacyString(value, swfVersion);
+    if (std::holds_alternative<std::monostate>(value))
+        return QStringLiteral("undefined");
+    if (std::holds_alternative<AvmObjectPtr>(value))
+        return avm1String(value);
+    return legacyString(value, swfVersion);
 }
 
 /** Compare AVM1 primitives, leaving unordered numeric comparisons undefined. */
@@ -242,9 +251,12 @@ inline AvmValue evaluateBinary(const VmInstruction &instruction, AvmValue left,
         return std::fmod(avmNumber(left), avmNumber(right));
     case 0x47: {
         const auto add2Primitive = [](const AvmValue &value) -> AvmValue {
-            return std::holds_alternative<AvmObjectPtr>(value)
+            if (!std::holds_alternative<AvmObjectPtr>(value))
+                return value;
+            const auto primitive = numericPrimitive(value);
+            return std::holds_alternative<AvmObjectPtr>(primitive)
                        ? AvmValue(avm1String(value))
-                       : value;
+                       : primitive;
         };
         const auto leftValue = add2Primitive(left);
         const auto rightValue = add2Primitive(right);

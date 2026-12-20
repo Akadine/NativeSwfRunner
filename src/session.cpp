@@ -875,6 +875,14 @@ void Session::openPreparedMovie(
             [](const std::vector<AvmValue> &, const AvmObjectPtr &receiver) -> AvmValue {
                 return receiver;
             }));
+        auto dateConstructor = std::make_shared<AvmCallable>(
+            [](const std::vector<AvmValue> &) -> AvmValue { return std::monostate{}; },
+            [](const std::vector<AvmValue> &, const AvmObjectPtr &receiver) -> AvmValue {
+                receiver->set("__avm1BuiltinClass", QStringLiteral("Date"));
+                return receiver;
+            });
+        dateConstructor->avm1Properties()->set("prototype", std::make_shared<AvmObject>());
+        avm1Globals.insert(QStringLiteral("Date"), dateConstructor);
         for (const auto &className : {QStringLiteral("Sound"), QStringLiteral("TextSnapshot")}) {
             const QStringList methodNames = className == "Sound"
                 ? QStringList{ "getPan", "getTransform", "setPan", "setTransform", "setVolume", "getVolume", "stop", "attachSound", "start" }

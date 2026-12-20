@@ -80,6 +80,8 @@ QString avm1String(const AvmValue &value) {
                 return *string;
             return QStringLiteral("[type Object]");
         }
+        if ((*object)->contains("toString"))
+            return QStringLiteral("[type Object]");
         if (avmTruthy((*object)->get("__avm1Array"))) {
             QStringList parts;
             const auto length = avmNumber((*object)->get("length"));
