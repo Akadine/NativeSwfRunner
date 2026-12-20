@@ -2152,7 +2152,16 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             break;
         }
         } catch (const std::exception &e) {
-            warning(QString("Tag %1 decode failed: %2").arg(code).arg(e.what()));
+            const auto message = QString("Tag %1 decode failed: %2").arg(code).arg(e.what());
+            // Optional embedded font data is not required to execute a movie's
+            // timelines or AVM1 actions. Keep a malformed font diagnostic, but
+            // do not let it suppress otherwise valid startup frame scripts.
+            if (code == 48 || code == 75) {
+                if (!warnings.contains(message) && warnings.size() < 150)
+                    warnings << message;
+            } else {
+                warning(message);
+            }
             Logger::global().scoped("movie.tags").warn(
                 "tag " + std::to_string(code) + " decode failed: " + e.what());
             continue;

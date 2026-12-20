@@ -5506,6 +5506,14 @@ int main(int argc, char **argv) {
                   comparisonIs("greaterNumber", true) &&
                   comparisonIs("stringGreater", true),
               "AVM1 comparison opcode cluster mishandled type coercion or stack order");
+        {
+            nsr::Session rootActionSession;
+            rootActionSession.open(dir + "/ruffle-import/tell_target/test.swf");
+            check(rootActionSession.playable &&
+                      nsr::avmString(rootActionSession.avm1GlobalProperty(QStringLiteral("n"))) ==
+                          QStringLiteral("root"),
+                  "SWF 5 root frame DoAction did not initialize the root variable before child actions");
+        }
         for (const auto &fixture : {"typeof_globals", "swf5_encoding", "issue_1086", "lessthan2_swf5",
                                     "equals2_swf5", "string_methods_swfv5", "swf5_global_funcs",
                                     "swf5_no_closure", "enumerate", "as_set_prop_flags_version_swf5",
