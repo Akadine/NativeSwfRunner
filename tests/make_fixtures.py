@@ -4859,6 +4859,39 @@ ink_text = (u16(61) + rect(0, 1600, 0, 900) + matrix(0, 0) + bytes([4, 12]) +
 ink_tags = (tag(9, bytes([0, 0, 0])) + ink_font + ink_info + tag(11, ink_text) +
             tag(26, bytes([6]) + u16(1) + u16(61) + matrix(0, 0)) + tag(1) + tag(1))
 (out/'avm1-define-text-glyph-ink-demo.swf').write_bytes(swf(movie(ink_tags, frames=2)))
+# Preserve each MoveTo-delimited glyph segment while linking fill contours. In
+# Ruffle, A->P and B->P->C remain separate: the second path fills triangle BPC.
+# Treating each edge as its own segment can instead splice P->C onto A->P and
+# fill triangle APC. This glyph makes that distinction visible at one pixel.
+junction_glyph_bits = Bits()
+junction_glyph_bits.put(1, 4); junction_glyph_bits.put(0, 4)
+junction_glyph_bits.put(0, 1); junction_glyph_bits.put(4, 5)
+junction_glyph_bits.put(1, 1)  # SetFillStyle1 = 1
+def junction_move(x, y):
+    n = max(abs(x).bit_length() + 1, abs(y).bit_length() + 1)
+    junction_glyph_bits.put(0, 1); junction_glyph_bits.put(1, 5)
+    junction_glyph_bits.put(n, 5); junction_glyph_bits.put(x, n); junction_glyph_bits.put(y, n)
+def junction_edge(dx, dy):
+    n = max(2, abs(dx).bit_length() + 1, abs(dy).bit_length() + 1)
+    junction_glyph_bits.put(1, 1); junction_glyph_bits.put(1, 1)
+    junction_glyph_bits.put(n - 2, 4); junction_glyph_bits.put(1, 1)
+    junction_glyph_bits.put(dx, n); junction_glyph_bits.put(dy, n)
+junction_move(0, 0); junction_edge(600, 0)       # contour 1: A -> P
+junction_move(0, 600); junction_edge(600, -600)  # contour 2: B -> P -> C
+junction_edge(0, 600)
+junction_glyph_bits.put(0, 6)
+junction_font_id, junction_text_id = 64, 65
+junction_font = tag(10, u16(junction_font_id) + u16(2) + junction_glyph_bits.data())
+junction_info = tag(13, u16(junction_font_id) + bytes([8]) + b'Junction' + bytes([0, 65]))
+junction_text_bits = Bits(); junction_text_bits.put(0, 4); junction_text_bits.put(600, 12)
+junction_text = (u16(junction_text_id) + rect(0, 2000, 0, 2000) + matrix(1000, 1000) +
+                 bytes([4, 12]) + bytes([0x8c]) + u16(junction_font_id) +
+                 bytes([255, 0, 0]) + u16(800) + bytes([1]) +
+                 junction_text_bits.data() + bytes([0]))
+junction_tags = (tag(9, bytes([0, 0, 0])) + junction_font + junction_info +
+                 tag(11, junction_text) +
+                 tag(26, bytes([6]) + u16(1) + u16(junction_text_id) + matrix(0, 0)) + tag(1))
+(out/'embedded-font-moveto-junction-demo.swf').write_bytes(swf(movie(junction_tags)))
 font_info2_tags = (legacy_font +
                    tag(62, u16(60) + bytes([8]) + font_name + bytes([1, 1]) + u16(65)) +
                    tag(1))

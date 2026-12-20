@@ -10087,6 +10087,19 @@ int main(int argc, char **argv) {
                   defaultOutlineImage.pixelColor(115, 100) == QColor(20, 40, 60) &&
                   defaultOutlineImage.pixelColor(100, 80) == QColor(255, 255, 255),
               "Complete embedded glyph outlines were not used by default");
+        s.open(dir + "/embedded-font-moveto-junction-demo.swf");
+        const auto junctionCommands = s.movie->buildTextCommands(65);
+        const auto junctionImage = s.movie->render(0, {650, 550});
+        check(s.movie->textContent.value(65) == "A" && junctionCommands.size() == 1,
+              "MoveTo-junction fixture did not resolve its authored glyph");
+        check(junctionCommands.front().glyphs.contains(QPointF(55, 70)),
+              "Ruffle's lower-left junction triangle interior is missing");
+        check(!junctionCommands.front().glyphs.contains(QPointF(60, 55)),
+              "Glyph contours were spliced across a MoveTo boundary");
+        check(junctionImage.pixelColor(55, 70) == QColor(255, 0, 0) &&
+                  junctionImage.pixelColor(60, 55) == QColor(0, 0, 0) &&
+                  junctionImage.pixelColor(55, 55) == QColor(0, 0, 0),
+              "MoveTo-junction glyph raster differs from the Ruffle desktop reference");
         s.open(dir + "/embedded-font-text2-demo.swf");
         check(s.movie->textColors.value(56) == QColor(30, 50, 70, 128) &&
                   s.movie->textGlyphs.value(56).value(0) == 0,

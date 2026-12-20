@@ -88,6 +88,9 @@ EXPECT = {
         for i, (samples, high) in enumerate([
             (4, 1), (4, 2), (1, 0), (4, 2), (2, 0), (4, 1), (1, 0), (1, 0), (4, 2)])
     ],
+    'embedded-font-moveto-junction-demo.swf': [
+        (0, []),
+    ],
     # Each stage drains the authored cue requests. RuffleTrace bdbb5882 logs
     # both tags on the hit frame, including an entry left before ShowFrame.
     'avm1-sprite-sound-goto-demo.swf': [
