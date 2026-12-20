@@ -187,6 +187,7 @@ class Session {
     void advanceFrames(uint64_t frames);
     void advanceAvm1LoadedLevels(uint64_t hostFrames);
     void appendDeferredLoadedLevelFrameScripts(bool afterPlayerPass = true);
+    void dispatchAvm1TargetClipLoadEvents();
     void finalizeAvm1LevelInstantiations();
     bool gotoLabel(const QString &label, bool play = false);
     void enqueueInput(InputEvent event) {
@@ -638,6 +639,7 @@ class Session {
     bool avm1LevelInstantiatedThisVisit = false;
     bool avm1FirstLevelFramePending = false;
     bool levelSession = false;
+    bool avm1TargetClipSession = false;
     struct Avm1LoadedLevel {
         struct PendingLoad {
             std::future<std::unique_ptr<Movie>> movie;
@@ -647,12 +649,18 @@ class Session {
             std::chrono::steady_clock::time_point clockStart;
             uint64_t elapsedBaseMs = 0;
             bool traceOpcodes = false;
+            AvmObjectPtr targetObject;
+            QString targetPath;
         };
         std::shared_ptr<PendingLoad> pending;
         std::shared_ptr<Session> session;
         AvmObjectPtr levelObject;
+        AvmObjectPtr targetObject;
+        QString targetPath;
         QHash<int, int> soundIds;
         QHash<int, int> streamIds;
+        bool targetClip = false;
+        bool targetClipLoadEventPending = false;
         // Vanilla Ruffle keeps a loaded level at frame 0 with its frame-1 tags unapplied and
         // the stage never auto-advances it (core/src/avm1/runtime.rs:510 walks the clip
         // execution list, not stage children), so its artwork stays invisible until an
@@ -696,6 +704,8 @@ class Session {
         QVector<std::weak_ptr<AvmObject>> timelineNamingCandidates;
     };
     bool loadAvm1Level(int level, const QString &url);
+    bool loadAvm1TargetClip(const QString &url, const AvmObjectPtr &target);
+    void unloadAvm1TargetClip(const AvmObjectPtr &target);
     bool loadAvm1Variables(const QString &url, const AvmValue &target);
     void pollAvm1LevelLoads();
     void completeAvm1LevelLoads();
@@ -888,6 +898,7 @@ class Session {
     std::vector<std::unique_ptr<Avm2Interpreter>> avm2Runtimes;
     std::vector<SoundEvent> timelineSoundEvents;
     QHash<int, Avm1LoadedLevel> avm1LoadedLevels;
+    int nextAvm1TargetClipLoadId = -1;
     std::vector<std::shared_future<void>> avm1LevelLoadTasks;
     // A locally loaded AVM1 level can address the host movie with `_level0/:var`.
     Session *avm1ParentSession = nullptr;

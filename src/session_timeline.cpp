@@ -1705,8 +1705,17 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             }
             // The global AVM1 clip list advances placed hidden clips too;
             // visibility gates drawing and hit testing, not frame actions.
-            if (!onlySubtree || withinSubtree || child == onlySubtree ||
-                ancestors.contains(child.get()))
+            const bool loadedTargetClip = std::any_of(
+                avm1LoadedLevels.cbegin(), avm1LoadedLevels.cend(),
+                [&child](const auto &level) {
+                    return level.targetClip && level.targetObject == child;
+                });
+            // Loading into a MovieClip replaces its timeline data and children
+            // (`MovieClip::replace_with_movie` in Ruffle), so the host sprite
+            // must not recurse into the old definition after the loaded Session
+            // has taken ownership of the target's child timeline.
+            if ((!onlySubtree || withinSubtree || child == onlySubtree ||
+                 ancestors.contains(child.get())) && !loadedTargetClip)
                 pendingRefresh.push_back(PendingRefresh{child, world, childTick,
                         withinSubtree || child == onlySubtree, placed,
                         freshPlayheadOnThisRefresh});

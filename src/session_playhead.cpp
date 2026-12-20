@@ -789,6 +789,7 @@ void Session::advance(double seconds) {
                 // Include queued clone entries and their after-child goto
                 // destinations in that same post-player drain.
                 drainDeferredFrameScripts(true, true);
+                dispatchAvm1TargetClipLoadEvents();
             }
             // A stopped root freezes only its own playhead: the reference's
             // clip_exec_list runs every placed clip's run_frame_avm1 regardless
@@ -897,6 +898,7 @@ void Session::advance(double seconds) {
         appendDeferredLoadedLevelFrameScripts();
         drainDeferredFrameScripts(
             !avm1DeferLoadedLevelFrameScriptsToHostPass, true);
+        dispatchAvm1TargetClipLoadEvents();
         // A frame script can jump the playhead and stop it. `frames` was
         // computed from the elapsed wall time before this loop, so consuming
         // another iteration here would advance past that stop even though
@@ -1312,6 +1314,19 @@ void Session::appendDeferredLoadedLevelFrameScripts(bool afterPlayerPass) {
         avm1DeferredFrameScripts.push_back(std::move(entry));
     }
     avm1DeferredLoadedLevelFrameScripts.clear();
+}
+
+void Session::dispatchAvm1TargetClipLoadEvents() {
+    for (auto it = avm1LoadedLevels.begin(); it != avm1LoadedLevels.end(); ++it) {
+        if (!it->targetClip || !it->targetClipLoadEventPending || !it->session ||
+            it->session->avm1FirstLevelFramePending || !it->targetObject)
+            continue;
+        it->targetClipLoadEventPending = false;
+        const auto onLoad = it->targetObject->get(QStringLiteral("onLoad"));
+        if (const auto callable = std::get_if<AvmCallablePtr>(&onLoad);
+            callable && *callable)
+            (*callable)->call(it->targetObject, {});
+    }
 }
 
 void Session::finalizeAvm1LevelInstantiations() {

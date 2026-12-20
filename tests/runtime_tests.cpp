@@ -118,7 +118,9 @@ static void checkImportedStartTrace(const QString &dir, const QString &name) {
     check(session.playable && (actual == expected ||
               (!expected.endsWith('\n') && actual == expected + '\n')),
           qPrintable(QString("Imported AVM1 trace mismatch for %1 (%2 vs %3 characters)")
-                         .arg(name).arg(actual.size()).arg(expected.size())));
+                         .arg(name).arg(actual.size()).arg(expected.size()) +
+                     QStringLiteral("\nactual:\n") + actual +
+                     QStringLiteral("\nexpected:\n") + expected));
 }
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
@@ -5582,21 +5584,29 @@ int main(int argc, char **argv) {
             const auto pin = QJsonDocument::fromJson(bytes(
                 dir + "/avm1-loadmovie-target-clip-swf5-demo.assertions.json")).object();
             QStringList traceMessages;
+            QStringList loadDiagnostics;
             auto logger = nsr::Logger::global();
-            logger.setMinimum(nsr::LogLevel::Info);
-            logger.setSink([&traceMessages](const nsr::LogRecord &record) {
+            logger.setMinimum(nsr::LogLevel::Debug);
+            logger.setSink([&traceMessages, &loadDiagnostics](const nsr::LogRecord &record) {
                 if (record.scope == "avm1.trace")
                     traceMessages << QString::fromStdString(record.message);
+                if (record.scope.starts_with("avm1.loadmovie") ||
+                    record.scope.starts_with("avm1.queue") ||
+                    record.scope.starts_with("avm1.level"))
+                    loadDiagnostics << QString::fromStdString(record.scope + ":" + record.message);
             });
             nsr::Session targetClipLoadSession;
             targetClipLoadSession.open(dir + "/avm1-loadmovie-target-clip-swf5-demo.swf");
             targetClipLoadSession.resume();
-            targetClipLoadSession.advanceFrames(2);
+            for (int frame = 0; frame < 4; ++frame)
+                targetClipLoadSession.advanceFrames(1);
             logger.setSink({});
             logger.setMinimum(nsr::LogLevel::Debug);
             check(targetClipLoadSession.playable && !targetClipLoadSession.paused &&
                       traceMessages == QStringList{pin.value("avm1_trace").toString()},
-                  "SWF 5 GetURL2 did not load the local SWF 6 movie into its target clip");
+                  qPrintable(QString("SWF 5 GetURL2 did not load the local SWF 6 movie into its target clip; trace=%1")
+                                 .arg(traceMessages.join(QStringLiteral(" | "))) +
+                             QStringLiteral("\n") + loadDiagnostics.join(QStringLiteral("\n"))));
         }
         for (const auto &fixture : {"typeof_globals", "swf5_encoding", "issue_1086", "lessthan2_swf5",
                                     "equals2_swf5", "string_methods_swfv5", "swf5_global_funcs",

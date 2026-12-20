@@ -79,10 +79,17 @@ root and keeps remote requests inert. A newly requested root movie skips the
 player pass that issued the load. The imported `focusrect_property_swf5` fixture
 verifies that the loaded movie observes the host's `_focusrect` state (`0`) and
 that its frame-1 trace runs once. `_focusrect` is stored on the top-level host
-root so loaded-level sessions share reads and writes. This is a compatibility
-bridge, not full target-clip loading: the loaded content currently uses the
-existing `_level1` session representation rather than replacing the host root
-timeline in place.
+root so loaded-level sessions share reads and writes. Root loading still uses
+the existing `_level1` session representation rather than replacing the host
+root timeline in place.
+
+Separately, `GetURL2` with `LOAD_TARGET` now accepts a placed MovieClip target
+as well as an `_levelN` target. A local SWF under the host asset root replaces
+the target's child timeline while retaining its placed instance; its loaded
+timeline runs with the loaded SWF's AVM1 version and resolves `_root` to the
+host movie. Member-function calls preserve the clip/root execution context
+across a SWF 5-to-SWF 6 boundary. The generated target-clip fixture and imported
+`swf5_to_6_cross_call` trace pin the local load and callback path.
 
 ### AVM1 / AS1-AS2 opcode status ledger
 
@@ -268,8 +275,9 @@ legacy multibyte string indexing (0x14/0x15/0x31/0x35), incomplete
 `SetProperty` IDs (0x23), clone/remove edge cases (0x24/0x25),
 `CallFunction`/`CallMethod`/`NewObject` function and method coverage
 (0x3D/0x40/0x52), and progressive frame readiness for `WaitForFrame` and
-`WaitForFrame2` (0x8A/0x8D). `GetURL`/`GetURL2` navigation remains offline
-under the repository's security boundary. `GetURL2` with LoadVariables enabled
+`WaitForFrame2` (0x8A/0x8D). External `GetURL`/`GetURL2` navigation remains
+offline under the repository's security boundary; `GetURL2` can load local
+assets into `_levelN` or a placed MovieClip target. `GetURL2` with LoadVariables enabled
 can read a local form-encoded asset under the movie's asset root; it decodes
 names and values using the SWF header version and rejects network or escaping
 paths. The imported SWF 5 `form_loader_encoding_2` fixture pins the Windows-1252
@@ -494,7 +502,7 @@ answers through a player-wide `instanceN` handle (`__timelineInstanceHandle`, `s
 | 0x9F `gotoFrame2` | UI8 flags: bit 0 is Play, bit 1 is SceneBiasFlag, bits 2–7 are reserved; UI16 scene offset follows only when bit 1 is set | Adobe SWF v19 and RuffleTrace's reader agree on the conditional UI16. NativeSwfRunner rejects reserved bits and requires exactly one or three payload bytes; tests cover flag combinations, malformed lengths, and the next-action offset. Root and nested-target numeric navigation now follow the current target stack through the shared child-navigation pass. |
 | 0x94 `with` | UI16 body size in the declared payload; then that many body bytes outside `ActionLength` | The body executes in a nested object scope. Null/undefined skip the body; primitive boxing and lexical closure capture remain partial. |
 | 0x96 `push` | repeated type byte plus type-dependent payload | String: C string; float: 32-bit IEEE little-endian; null/undefined: none; register: UI8; boolean: UI8; double: SWF `DOUBLE` (two little-endian U32 words, high word first); integer: UI32 bit pattern interpreted as signed int; constant-pool reference: UI8/UI16. The implemented runtime handles known types and rejects unknown types. |
-| 0x9A `getURL2` | UI8 flags | Pops target first, then URL. With `LOAD_TARGET`, `_levelN` targets load or unload sibling SWFs from the local asset root. Network navigation remains offline. Ruffle's flag definitions note that the SWF v19 field ordering is reversed in the spec; the runner uses the load-target bit for local levels. |
+| 0x9A `getURL2` | UI8 flags | Pops target first, then URL. With `LOAD_TARGET`, `_levelN` targets load/unload sibling levels and placed MovieClip targets replace their child timeline from the local asset root. Network navigation remains offline. Ruffle's flag definitions note that the SWF v19 field ordering is reversed in the spec; the runner uses the load-target bit for local loads. |
 | 0x99 `jump`; 0x9D `if` | SI16 displacement | Base is the first byte after the complete action record; `if` pops one stack value. |
 
 Six malformed SWF fixtures now check the fixed payload widths for `GetURL2`,
@@ -636,7 +644,7 @@ is pinned as MATCH with no engine change: `avm1-seek-back-reentry-demo.swf` (SWF
 `__timelinePlayheadStarted` false, `currentFrame` 1 and `playing` true, so a loop's re-placement after an unplace is a NEW object at frame 1 that re-runs its frame-1 entry (cf17 `avm1-fresh-replacement-entry-restart-demo.swf`: the re-placed `c` sits stopped at 1 on every loop pass; the goto's explicit-frame mark from the instance that left the display list must NOT survive onto the replacement, while a seek in the SAME refresh overwrites the fresh playhead below — cf10's `m/c` goto parks `c` at its frame-3 entry; clearing `__timelineExplicitFrame` at the fresh branch instead regressed cf10 and was reverted). The drain leg cf16 `avm1-seek-replacement-after-remove-entry-demo.swf` pins the seek re-placement of a removed grandchild: the frame-1 entry runs AT the placement refresh, the frame-2 RemoveObject2 drops `c`, and the frame-3 `k`→1 / `k/c`→2 seek leaves `c` stopped at its seek frame 2. An authored `RemoveObject2` is the discriminator for BUTTON-driven seeks too: 
 `unplaceRemovedTimelineSubtree` stamps `__timelineRemovedByTag` at each tag-driven unplace and the placement visit clears it, so the seeked-placement descendant-entry gate admits a re-instantiated child's frame-1 entry even when `avm1TimelineScriptSource` is false (an event, not a timeline DoAction). A child that merely appears in the seeked frame still runs no entry — the room-manager Button2 fixture's `rope` stays unset — while `avm1-button-seek-removed-child-entry-demo.swf` (SWFv3, verified on the reference first) answers with the re-placed `box.t` stopped by its frame-1 `Stop` at the end of the button action sequence; leo56's hub-exit button seek of `bl` then re-runs the removed `t`'s `Stop` (d143 false/0.0, d142/d145 no `t.playing` split). |
 | 0x8D `waitForFrame2` | UI8 skip count and one stack frame target | The target is popped and the wait is satisfied after full local load; no actions are skipped. |
-| 0x9A `getURL2` | One flags byte plus target and URL stack values | `_levelN` loads are supported from the local asset root when `LOAD_TARGET` is set; external navigation remains offline. |
+| 0x9A `getURL2` | One flags byte plus target and URL stack values | `_levelN` and placed MovieClip targets load/unload from the local asset root when `LOAD_TARGET` is set; external navigation remains offline. |
 | 0x23 `setProperty` | Value, property index, target | Invalid targets/indices and properties without setters are ignored with a diagnostic. Writable indices are implemented. |
 | 0x81 `gotoFrame`, 0x8C `gotoLabel`, 0x9F `gotoFrame2` | Their encoded frame/label/flags and any stack frame value | Root and child-target navigation are both applied. A child-target entry installs its destination atomically: the destination frame's entry DoAction runs in the same navigation pass (bounded by a 16-level navigation-depth guard); unresolved navigations remain logged. Clip ENTRY ORDER is pre-order like the reference: a clip binds its placed children, runs its own frame action, then descends into those children, so a container's own `StopSounds`/seek precedes its children's cues and an ancestor-authored `GotoFrame`+`Play` on a child only moves that child's playhead (its destination frame's entry actions wait for the child's next advance; pinned by `clip-entry-order-demo.swf`). The DESCENT after the seek must follow the moved playhead, not the bind pass's stale local tick: a seeked clip descends at its own `currentFrame`, so its pre-seek frame's entry actions never replay 
 (a frame-1 `Stop` otherwise re-stops the clip and freezes every remove behind it), and the seek stamps its own tick as the child's last-advanced tick so the child's next tick advances normally — pinned by `avm1-ancestor-seek-stop-reentry-demo.swf`. A placement's first-frame ENTRY likewise waits for its own playhead: the bind pass attaches every authored placement at load, but the refresh runs a child's frame scripts only once `__timelinePlayheadStarted` is set — which happens at the placing tick (`localTick >= placement.birth`) — so a clip placed beyond frame 1 keeps its frame-1 actions (a `Stop` included) out of the startup ticks; the reference ran leo56's container-placed `a` entry only after the placement landed, and ours ran it at startup in root context, freezing the root behind it — pinned by `avm1-placed-child-entry-defer-demo.swf` (duel-e6: the placing tick's stream `Stop, SetTarget, GotoFrame, Play` aligns to the reference's first four opcodes). The seek-back re-entry variant 

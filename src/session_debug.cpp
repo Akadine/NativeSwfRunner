@@ -146,6 +146,8 @@ QJsonObject Session::debugScalarState() const {
     }
 
     for (auto it = avm1LoadedLevels.constBegin(); it != avm1LoadedLevels.constEnd(); ++it) {
+        if (it->targetClip)
+            continue;
         // The reference snapshots every stage child, so a loaded external level answers
         // `avm1.clip._levelN.*` with its own playhead pair (reference naming: activation.rs
         // attaches the level clip at its level ID as the stage depth). Map each loaded

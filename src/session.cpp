@@ -135,6 +135,7 @@ void Session::open(const QString &path, bool compileNative) {
     waitForAvm1LevelLoadTasks();
     auto logger = Logger::global().scoped("session");
     levelSession = false;
+    avm1TargetClipSession = false;
     avm1FirstLevelFramePending = false;
     executionStart = std::chrono::steady_clock::now();
     avm1ClockStart = executionStart;
@@ -767,6 +768,7 @@ void Session::openPreparedMovie(
     logPhase("bootstrap");
     // Commit only after parsing and compilation succeed. Old native code is then released.
     avm1LoadedLevels.clear();
+    nextAvm1TargetClipLoadId = -1;
     clearTimelineCaches();
     timelineSoundEvents.clear();
     movie = std::move(next);
@@ -1470,7 +1472,8 @@ QImage Session::renderFrame(QSize size, int asset, bool transparentBackground,
         std::sort(levelIds.begin(), levelIds.end());
         for (const auto levelId : levelIds) {
             const auto level = avm1LoadedLevels.constFind(levelId);
-            if (level == avm1LoadedLevels.cend() || !level->session || !level->navigated)
+            if (level == avm1LoadedLevels.cend() || level->targetClip ||
+                !level->session || !level->navigated)
                 continue;
             const auto levelFrame = level->session->renderFrame(size, -1, true, levelDepth + 1);
             if (!levelFrame.isNull())
@@ -1562,6 +1565,7 @@ void Session::close() {
     avm1MathObject.reset();
     timelineSoundEvents.clear();
     avm1LoadedLevels.clear();
+    nextAvm1TargetClipLoadId = -1;
     clearTimelineCaches();
     timelineFrameOverrides.clear();
 }
@@ -1677,6 +1681,101 @@ bool Session::loadAvm1Level(int level, const QString &url) {
     return true;
 }
 
+bool Session::loadAvm1TargetClip(const QString &url, const AvmObjectPtr &target) {
+    if (!movie || !target || target == avm1Root)
+        return false;
+    if (url.isEmpty()) {
+        unloadAvm1TargetClip(target);
+        return true;
+    }
+    const auto targetPathValue = target->get(QStringLiteral("__timelineTargetPath"));
+    const auto targetPathString = std::get_if<QString>(&targetPathValue);
+    if (!targetPathString || targetPathString->isEmpty())
+        return false;
+
+    const auto assetRoot = QFileInfo(movie->path).absolutePath();
+    AssetResolveOptions options;
+    options.enforceAssetRoot = true;
+    const auto resolved = AssetResolver::resolve(url, assetRoot, options);
+    if (!resolved.ok || resolved.source != QStringLiteral("local")) {
+        Logger::global().scoped("avm1.loadmovie").debug(
+            "could not load target clip URL=" + url.toStdString() + "; " +
+            resolved.error.toStdString());
+        return false;
+    }
+    const auto candidates = AssetResolver::plan(url, assetRoot);
+    if (candidates.isEmpty() || candidates.front().remote)
+        return false;
+    const auto sourcePath = candidates.front().location;
+
+    for (auto it = avm1LoadedLevels.begin(); it != avm1LoadedLevels.end(); ++it) {
+        if (!it->targetClip || it->targetObject != target)
+            continue;
+        if (it->pending && it->pending->sourcePath == sourcePath)
+            return true;
+        const auto previousKey = it.key();
+        unloadAvm1Level(previousKey);
+        break;
+    }
+
+    if (nextAvm1TargetClipLoadId == std::numeric_limits<int>::min())
+        return false;
+    const auto loadId = nextAvm1TargetClipLoadId--;
+    auto pending = std::make_shared<Avm1LoadedLevel::PendingLoad>();
+    pending->sourcePath = sourcePath;
+    pending->targetObject = target;
+    pending->targetPath = *targetPathString;
+    if (pending->targetPath == QStringLiteral("_root"))
+        pending->targetPath = QStringLiteral("_level0");
+    else if (pending->targetPath.startsWith(QStringLiteral("_root.")))
+        pending->targetPath.replace(0, 5, QStringLiteral("_level0"));
+    pending->clockStart = avm1ClockStart;
+    pending->elapsedBaseMs = avm1ElapsedBaseMs;
+    pending->traceOpcodes = avm1TraceOpcodesRuntime;
+    auto promise = std::make_shared<std::promise<std::unique_ptr<Movie>>>();
+    pending->movie = promise->get_future();
+    auto completed = std::make_shared<std::promise<void>>();
+    avm1LevelLoadTasks.push_back(completed->get_future().share());
+
+    Avm1LoadedLevel clipState;
+    clipState.pending = pending;
+    clipState.levelObject = target;
+    clipState.targetObject = target;
+    clipState.targetPath = pending->targetPath;
+    clipState.targetClip = true;
+    clipState.lastHostSequence = simulationFrameSequence;
+    clipState.executionSequence = nextAvm1ClipExecutionSequence();
+    avm1LoadedLevels.insert(loadId, std::move(clipState));
+
+    const auto movieBytes = resolved.data;
+    std::thread([promise, completed, sourcePath, movieBytes]() mutable {
+        try {
+            promise->set_value(Movie::loadBytes(movieBytes, sourcePath));
+        } catch (...) {
+            try {
+                promise->set_exception(std::current_exception());
+            } catch (...) {
+            }
+        }
+        completed->set_value();
+    }).detach();
+    Logger::global().scoped("avm1.loadmovie").info(
+        "started local target-clip load URL=" + url.toStdString() +
+        " SWF=" + sourcePath.toStdString());
+    return true;
+}
+
+void Session::unloadAvm1TargetClip(const AvmObjectPtr &target) {
+    if (!target)
+        return;
+    QList<int> loadedIds;
+    for (auto it = avm1LoadedLevels.cbegin(); it != avm1LoadedLevels.cend(); ++it)
+        if (it->targetClip && it->targetObject == target)
+            loadedIds.push_back(it.key());
+    for (const auto loadedId : loadedIds)
+        unloadAvm1Level(loadedId);
+}
+
 void Session::waitForAvm1LevelLoadTasks() {
     for (const auto &task : avm1LevelLoadTasks)
         task.wait();
@@ -1706,6 +1805,7 @@ void Session::completeAvm1LevelLoads() {
 
         const auto levelId = it.key();
         const auto pending = it->pending;
+        const bool targetClip = it->targetClip && pending->targetObject;
         std::unique_ptr<Movie> preparedMovie;
         try {
             preparedMovie = pending->movie.get();
@@ -1723,7 +1823,9 @@ void Session::completeAvm1LevelLoads() {
         auto loaded = std::make_shared<Session>();
         loaded->levelSession = true;
         loaded->avm1ParentSession = this;
-        loaded->avm1TargetPath = QStringLiteral("_level%1").arg(levelId);
+        loaded->avm1TargetPath = targetClip
+                                     ? pending->targetPath
+                                     : QStringLiteral("_level%1").arg(levelId);
         loaded->avm1FirstLevelFramePending = true;
         loaded->avm1ClockStart = pending->clockStart;
         loaded->avm1ElapsedBaseMs = pending->elapsedBaseMs;
@@ -1731,6 +1833,42 @@ void Session::completeAvm1LevelLoads() {
         loaded->avm1PendingLevelExecutionSequence = it->executionSequence;
         loaded->openPreparedMovie(pending->sourcePath, false,
                                   std::move(preparedMovie));
+        if (targetClip) {
+            const auto loadedRoot = loaded->avm1Root;
+            const auto target = pending->targetObject;
+            QVector<AvmObjectPtr> loadedChildren;
+            if (loadedRoot) {
+                for (size_t index = 0; index < loadedRoot->childCount(); ++index)
+                    if (auto child = loadedRoot->childAt(index))
+                        loadedChildren.push_back(std::move(child));
+                loadedRoot->removeChildren();
+            }
+            target->removeChildren();
+            for (const auto &child : loadedChildren)
+                target->addChild(child);
+            loaded->avm1Root = target;
+            loaded->avm1TargetClipSession = true;
+            loaded->avm1Globals.insert(QStringLiteral("_root"), avm1Root);
+            loaded->avm1Globals.insert(QStringLiteral("_level0"), avm1Root);
+            target->set(QStringLiteral("currentFrame"), 1.);
+            target->set(QStringLiteral("totalFrames"),
+                        double(loaded->movie->timeline.frames.size()));
+            target->set(QStringLiteral("framesLoaded"),
+                        double(loaded->avm1RootFramesLoaded()));
+            target->set(QStringLiteral("playing"), true);
+            target->set(QStringLiteral("url"), pending->sourcePath);
+            target->set(QStringLiteral("_url"), pending->sourcePath);
+            if (!target->contains(QStringLiteral("getDepth")))
+                target->set(QStringLiteral("getDepth"), std::make_shared<AvmCallable>(
+                    [](const std::vector<AvmValue> &) -> AvmValue {
+                        return std::monostate{};
+                    }, AvmCallable::ConstructorCallback{}, [](const std::vector<AvmValue> &,
+                              const AvmObjectPtr &receiver) -> AvmValue {
+                        return receiver && receiver->contains(QStringLiteral("__timelineDepth"))
+                                   ? receiver->get(QStringLiteral("__timelineDepth"))
+                                   : AvmValue(std::monostate{});
+                    }));
+        }
         loaded->speed = speed;
         loaded->avm1FrameEntries = pending->carriedFrameEntries;
         loaded->levelSession = true;
@@ -1745,33 +1883,42 @@ void Session::completeAvm1LevelLoads() {
         it->pending.reset();
         it->lastHostSequence = simulationFrameSequence;
         it->replacementFresh = pending->replacement;
+        it->targetClipLoadEventPending = targetClip;
 
-        const auto levelName = QStringLiteral("_level%1").arg(levelId);
         const auto frames = double(it->session->movie->timeline.frames.size());
-        it->levelObject->set("__timelineOwner", true);
-        it->session->avm1TargetPath = levelName;
-        it->levelObject->set("__timelineTargetPath", levelName);
-        it->levelObject->set("name", QString());
-        it->levelObject->set("_name", QString());
-        it->levelObject->set("url", pending->sourcePath);
-        it->levelObject->set("_url", pending->sourcePath);
-        it->levelObject->set("currentFrame", 0.);
-        it->levelObject->set("_currentframe", 0.);
-        it->levelObject->set("totalFrames", frames);
-        it->levelObject->set("_totalframes", frames);
         const auto loadedFrames = double(it->session->avm1RootFramesLoaded());
-        it->levelObject->set("framesLoaded", loadedFrames);
-        it->levelObject->set("_framesloaded", loadedFrames);
-        it->levelObject->set("playing", true);
         const auto levelBytes = double(QFileInfo(pending->sourcePath).size());
-        it->levelObject->set("bytesLoaded", levelBytes);
-        it->levelObject->set("bytesTotal", levelBytes);
-        avm1Globals.insert(levelName, it->levelObject);
-        if (avm1Root)
-            avm1Root->set(levelName, it->levelObject);
+        if (targetClip) {
+            it->levelObject->set("totalFrames", frames);
+            it->levelObject->set("framesLoaded", loadedFrames);
+            it->levelObject->set("bytesLoaded", levelBytes);
+            it->levelObject->set("bytesTotal", levelBytes);
+        } else {
+            const auto levelName = QStringLiteral("_level%1").arg(levelId);
+            it->levelObject->set("__timelineOwner", true);
+            it->session->avm1TargetPath = levelName;
+            it->levelObject->set("__timelineTargetPath", levelName);
+            it->levelObject->set("name", QString());
+            it->levelObject->set("_name", QString());
+            it->levelObject->set("url", pending->sourcePath);
+            it->levelObject->set("_url", pending->sourcePath);
+            it->levelObject->set("currentFrame", 0.);
+            it->levelObject->set("_currentframe", 0.);
+            it->levelObject->set("totalFrames", frames);
+            it->levelObject->set("_totalframes", frames);
+            it->levelObject->set("framesLoaded", loadedFrames);
+            it->levelObject->set("_framesloaded", loadedFrames);
+            it->levelObject->set("playing", true);
+            it->levelObject->set("bytesLoaded", levelBytes);
+            it->levelObject->set("bytesTotal", levelBytes);
+            avm1Globals.insert(levelName, it->levelObject);
+            if (avm1Root)
+                avm1Root->set(levelName, it->levelObject);
+        }
 
-        Logger::global().scoped("avm1.level").info(
-            "loaded local level " + std::to_string(levelId) + " URL=" +
+        Logger::global().scoped(targetClip ? "avm1.loadmovie" : "avm1.level").info(
+            std::string("loaded local ") + (targetClip ? "target clip" : "level") +
+            " " + std::to_string(levelId) + " URL=" +
             pending->sourcePath.toStdString() + " sounds=" +
             std::to_string(it->soundIds.size()) + " streams=" +
             std::to_string(it->streamIds.size()) + " playable=" +

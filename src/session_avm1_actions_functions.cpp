@@ -452,9 +452,15 @@ AvmValue Session::executeAvm1FunctionBody(
     bool succeeded = false;
     try {
         auto context = target;
-        if (program->swfVersion <= 5 && constructedThis &&
-            constructedThis->contains("__timelineTargetPath"))
-            context = constructedThis;
+        if (constructedThis) {
+            const auto callTarget = constructedThis->get("__avm1CallFunctionTarget");
+            if (const auto owner = std::get_if<AvmObjectPtr>(&callTarget);
+                owner && *owner) {
+                context = *owner;
+            } else if (constructedThis->contains("__timelineTargetPath")) {
+                context = constructedThis;
+            }
+        }
         succeeded = executeActionRecords(program->instructions, constantPool,
                                          context, nullptr, registers);
     } catch (...) {

@@ -1,5 +1,17 @@
 # NativeSwfRunner implementation audit
 
+## 2026-12-20: SWF 5 local MovieClip target loading
+
+Imported `swf5_to_6_cross_call` stopped at EOF because its SWF 5 root used
+`GetURL2` with a placed MovieClip target, which NSR previously ignored.
+`LOAD_TARGET` now resolves local target-clip SWFs under the host asset root,
+replaces the target's child timeline while preserving its placed instance, and
+advances the loaded timeline in its own SWF-version context. Loaded-clip
+`_root` access and member-function invocation preserve the host/clip context
+across the SWF 5-to-6 call. The generated target-clip fixture and imported
+trace pin the behavior; the complete SWF 5 duel now passes 31/32
+Ruffle-green fixtures. External requests remain disabled.
+
 ## 2026-12-20: SWF 5 root `loadMovie` and `_focusrect` persistence
 
 The final `CallMethod` in imported `focusrect_property_swf5` called

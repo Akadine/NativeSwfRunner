@@ -134,7 +134,9 @@ VmExecutionResult Session::executeAvm1VmInstruction(
                 if (!avm1vm::executeValueOperation(
                         instruction, stack, pop,
                         [](const AvmObjectPtr &object) {
-                            return object && object->contains("__timelineTargetPath");
+                            return object &&
+                                   object->contains("__timelineTargetPath") &&
+                                   !avmTruthy(object->get("__avm1BareObject"));
                         }))
                     throw std::runtime_error("unsupported lowered AVM1 value action");
                 return true;
@@ -294,8 +296,35 @@ bool Session::executeAvm1VmObjectOperation(
     };
     const auto getMember = [this](const AvmValue &target,
                                   const QString &name) -> AvmValue {
-        if (const auto object = std::get_if<AvmObjectPtr>(&target))
-            return getAvm1Member(*object, name);
+        if (const auto object = std::get_if<AvmObjectPtr>(&target); object && *object) {
+            const auto member = getAvm1Member(*object, name);
+            const auto function = std::get_if<AvmCallablePtr>(&member);
+            if (!function || !*function)
+                return member;
+            const auto boundFunction = *function;
+            const auto boundReceiver = *object;
+            return std::make_shared<AvmCallable>(
+                [boundFunction, boundReceiver](const std::vector<AvmValue> &arguments) {
+                    return boundFunction->call(boundReceiver, arguments);
+                },
+                AvmCallable::ConstructorCallback{},
+                [boundFunction, boundReceiver](
+                    const std::vector<AvmValue> &arguments,
+                    const AvmObjectPtr &callTarget) -> AvmValue {
+                    auto thisValue = boundReceiver;
+                    if (boundReceiver->contains("__timelineTargetPath")) {
+                        const auto actionTarget =
+                            callTarget && callTarget->contains("__timelineTargetPath")
+                                ? callTarget : boundReceiver;
+                        thisValue = std::make_shared<AvmObject>();
+                        thisValue->set("__avm1BareObject", true);
+                        thisValue->set("__timelineTargetPath",
+                                       boundReceiver->get("__timelineTargetPath"));
+                        thisValue->set("__avm1CallFunctionTarget", actionTarget);
+                    }
+                    return boundFunction->call(thisValue, arguments);
+                });
+        }
         if (const auto callable = std::get_if<AvmCallablePtr>(&target);
             callable && *callable)
             return (*callable)->avm1Properties()->get(name);
@@ -419,6 +448,9 @@ QPair<Session *, QString> Session::resolveAvm1RootVariable(
 
 void Session::storeAvm1Variable(const QString &name, const AvmValue &value) {
     const bool caseSensitive = !movie || movie->swf.version >= 7;
+    const auto avm1RootScope = avm1TargetClipSession && avm1ParentSession
+                                   ? avm1ParentSession->avm1Root
+                                   : avm1Root;
     const auto [rootSession, rootProperty] = resolveAvm1RootVariable(name);
     if (rootSession && rootSession->avm1Root) {
         if (const auto index = avm1DisplayIndex(rootSession->avm1Root, rootProperty); index >= 0)
@@ -461,13 +493,16 @@ void Session::storeAvm1Variable(const QString &name, const AvmValue &value) {
     if ((!movie || movie->swf.version >= 5 || !avm1LocalScopes.empty()) &&
         name.startsWith(QStringLiteral("_root."),
                         caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive) &&
-        avm1Root) {
+        avm1RootScope) {
         const auto property = name.mid(6);
-        if (const auto index = avm1DisplayIndex(avm1Root, property); index >= 0)
-            return setAvm1DisplayProperty(QString{}, double(index), value, avm1Root, index);
-        const auto key = avm1ExistingKey(avm1Root, property, caseSensitive);
-        avm1Root->setAvm1Property(key, value);
-        avm1RootVariableNames.insert(key);
+        if (const auto index = avm1DisplayIndex(avm1RootScope, property); index >= 0)
+            return setAvm1DisplayProperty(QString{}, double(index), value, avm1RootScope, index);
+        const auto key = avm1ExistingKey(avm1RootScope, property, caseSensitive);
+        avm1RootScope->setAvm1Property(key, value);
+        const auto variableOwner = avm1TargetClipSession && avm1ParentSession
+                                       ? avm1ParentSession
+                                       : this;
+        variableOwner->avm1RootVariableNames.insert(key);
     } else if (avm1ExecutionTarget && avm1ExecutionTarget != avm1Root) {
         avm1ExecutionTarget->setAvm1Property(
             avm1ExistingKey(avm1ExecutionTarget, name, caseSensitive), value);
@@ -486,6 +521,9 @@ void Session::storeAvm1Variable(const QString &name, const AvmValue &value) {
 AvmValue Session::readAvm1Variable(const QString &name) {
     const bool caseSensitive = !movie || movie->swf.version >= 7;
     const bool legacyPaths = movie && movie->swf.version < 5 && avm1LocalScopes.empty();
+    const auto avm1RootScope = avm1TargetClipSession && avm1ParentSession
+                                   ? avm1ParentSession->avm1Root
+                                   : avm1Root;
     const auto version = movie ? movie->swf.version : uint8_t(6);
     const auto readSlot = [legacyPaths, version](const AvmObjectPtr &object, const QString &key) {
         if (!object->avm1PropertyVisible(key, version))
@@ -533,7 +571,7 @@ AvmValue Session::readAvm1Variable(const QString &name) {
         return getAvm1DisplayProperty(target, index);
     if (!legacyPaths && name.compare(QStringLiteral("_root"),
                       caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive) == 0)
-        return avm1Root ? AvmValue(avm1Root) : AvmValue(std::monostate{});
+        return avm1RootScope ? AvmValue(avm1RootScope) : AvmValue(std::monostate{});
     if (!legacyPaths && name.compare(QStringLiteral("this"),
                       (caseSensitive || (movie && movie->swf.version <= 5 && !avm1LocalScopes.empty()))
                           ? Qt::CaseSensitive : Qt::CaseInsensitive) == 0)
@@ -542,9 +580,9 @@ AvmValue Session::readAvm1Variable(const QString &name) {
                                                : AvmValue(std::monostate{}));
     if (!legacyPaths && name.startsWith(QStringLiteral("_root."),
                         caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive) &&
-        avm1Root) {
+        avm1RootScope) {
         const auto property = name.mid(6);
-        auto value = AvmValue(avm1Root);
+        auto value = AvmValue(avm1RootScope);
         for (const auto &part : property.split('.', Qt::SkipEmptyParts)) {
             const auto object = std::get_if<AvmObjectPtr>(&value);
             if (!object || !*object)
@@ -1052,6 +1090,18 @@ AvmValue Session::getAvm1Member(const AvmObjectPtr &object, const QString &name)
         const auto pointer = std::get_if<AvmObjectPtr>(&prototype);
         current = pointer ? *pointer : AvmObjectPtr{};
     }
+    if (object == avm1Root) {
+        const Avm1LoadedLevel *latestTargetClip = nullptr;
+        for (auto it = avm1LoadedLevels.cbegin(); it != avm1LoadedLevels.cend(); ++it) {
+            if (it->targetClip && it->session && it->session->avm1Root &&
+                it->session->avm1Root->contains(name) &&
+                (!latestTargetClip || it->executionSequence > latestTargetClip->executionSequence))
+                latestTargetClip = &it.value();
+        }
+        if (latestTargetClip)
+            return latestTargetClip->session->getAvm1Member(
+                latestTargetClip->session->avm1Root, name);
+    }
     return std::monostate{};
 }
 
@@ -1480,6 +1530,24 @@ bool Session::executeAvm1OfflineRequestRuntimeGroup(
                         unloadAvm1Level(level);
                     else
                         loadAvm1Level(level, urlText);
+                    return;
+                }
+                const auto contextTarget = avm1ExecutionTarget ? avm1ExecutionTarget
+                                                               : avm1Root;
+                auto targetObject = resolveAvm1TargetObject(target, contextTarget);
+                if (targetObject == avm1Root && avm1Root) {
+                    if (urlText.isEmpty())
+                        unloadAvm1Level(1);
+                    else
+                        loadAvm1Level(1, urlText);
+                    return;
+                }
+                if (targetObject && targetObject->contains(
+                                        QStringLiteral("__timelineTargetPath"))) {
+                    if (urlText.isEmpty())
+                        unloadAvm1TargetClip(targetObject);
+                    else
+                        loadAvm1TargetClip(urlText, targetObject);
                     return;
                 }
             }
