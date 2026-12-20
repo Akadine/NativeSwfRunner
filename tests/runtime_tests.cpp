@@ -5578,6 +5578,26 @@ int main(int argc, char **argv) {
                           QStringLiteral("root"),
                   "SWF 5 root frame DoAction did not initialize the root variable before child actions");
         }
+        {
+            const auto pin = QJsonDocument::fromJson(bytes(
+                dir + "/avm1-loadmovie-target-clip-swf5-demo.assertions.json")).object();
+            QStringList traceMessages;
+            auto logger = nsr::Logger::global();
+            logger.setMinimum(nsr::LogLevel::Info);
+            logger.setSink([&traceMessages](const nsr::LogRecord &record) {
+                if (record.scope == "avm1.trace")
+                    traceMessages << QString::fromStdString(record.message);
+            });
+            nsr::Session targetClipLoadSession;
+            targetClipLoadSession.open(dir + "/avm1-loadmovie-target-clip-swf5-demo.swf");
+            targetClipLoadSession.resume();
+            targetClipLoadSession.advanceFrames(2);
+            logger.setSink({});
+            logger.setMinimum(nsr::LogLevel::Debug);
+            check(targetClipLoadSession.playable && !targetClipLoadSession.paused &&
+                      traceMessages == QStringList{pin.value("avm1_trace").toString()},
+                  "SWF 5 GetURL2 did not load the local SWF 6 movie into its target clip");
+        }
         for (const auto &fixture : {"typeof_globals", "swf5_encoding", "issue_1086", "lessthan2_swf5",
                                     "equals2_swf5", "string_methods_swfv5", "swf5_global_funcs",
                                     "swf5_no_closure", "enumerate", "as_set_prop_flags_version_swf5",

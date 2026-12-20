@@ -1140,6 +1140,30 @@ avm1_get_url2_actions = (avm1_long_action(0x96, b'\0https://offline.invalid/scor
                          bytes([0x1d, 0]))
 (out/'avm1-get-url2-demo.swf').write_bytes(
     swf(movie(doAction(avm1_get_url2_actions) + tag(1))))
+avm1_loadmovie_target_child_name = 'avm1-loadmovie-target-clip-child-swf6-demo.swf'
+avm1_loadmovie_target_child_actions = (
+    avm1_long_action(0x96, b'\0loadCount\0') +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) + bytes([0x1d]) +
+    avm1_long_action(0x96, b'\0target clip loaded\0') + bytes([0x26]) +
+    swf_builder.addStop())
+(out / avm1_loadmovie_target_child_name).write_bytes(
+    swf(movie(
+        swf_builder.addDefineSprite(
+            201, 1, swf_builder.addShowFrame() + swf_builder.addEnd()) +
+        swf_builder.addPlaceObject2(1, 201, name='loadedContent') +
+        doAction(avm1_loadmovie_target_child_actions) + tag(1),
+    ), version=6))
+avm1_loadmovie_target_clip_actions = (
+    avm1_long_action(0x96, b'\0' + avm1_loadmovie_target_child_name.encode('ascii') + b'\0') +
+    avm1_long_action(0x96, b'\0clip\0') + bytes([0x1c]) +
+    avm1_long_action(0x9a, bytes([0x40])) + swf_builder.addStop())
+avm1_loadmovie_target_clip_tags = (
+    swf_builder.addDefineSprite(
+        102, 1, swf_builder.addShowFrame() + swf_builder.addEnd()) +
+    swf_builder.addPlaceObject2(1, 102, name='clip') +
+    doAction(avm1_loadmovie_target_clip_actions) + tag(1))
+(out / 'avm1-loadmovie-target-clip-swf5-demo.swf').write_bytes(
+    swf(movie(avm1_loadmovie_target_clip_tags), version=5))
 for label, opcode, payload in (
         ('get-url2-empty', 0x9a, b''),
         ('get-url2-extra', 0x9a, bytes([0, 1])),

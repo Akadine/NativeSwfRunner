@@ -9,6 +9,9 @@ root = pathlib.Path(__file__).resolve().parents[1]
 fixtures = root / 'tests/fixtures'
 
 EXPECT = {
+    'avm1-loadmovie-target-clip-swf5-demo.swf': [
+        (2, [('=', 'avm1.clip._root.clip.childCount', 1)]),
+    ],
     'avm1-function2-suppress-arguments-demo.swf': [
         (0, [('=', 'avm1.root.afterFlagProbe', 1)]),
     ],
@@ -1341,6 +1344,10 @@ EXPECT = {
     ],
 }
 
+AVM1_TRACE_EXPECT = {
+    'avm1-loadmovie-target-clip-swf5-demo.swf': 'target clip loaded',
+}
+
 # A stage is (ticks, checks) or ([inputs], ticks, checks), where each input is
 # [event, x, y, pressed] and runs before the stage's frame advances (fixture_tests.py
 # sends the same `input` command as the duel runner). Values are the REFERENCE worker's
@@ -1361,6 +1368,8 @@ if missing:
     raise SystemExit('Run tests/make_fixtures.py first. Missing SWFs: ' + ', '.join(missing))
 for name, stages in EXPECT.items():
     payload = {'stages': [stagePayload(entry) for entry in stages]}
+    if name in AVM1_TRACE_EXPECT:
+        payload['avm1_trace'] = AVM1_TRACE_EXPECT[name]
     stem = name[:-4]  # strip .swf
     path = fixtures / (stem + '.assertions.json')
     path.write_text(json.dumps(payload, indent=1) + '\n')
