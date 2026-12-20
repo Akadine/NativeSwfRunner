@@ -23,7 +23,8 @@ namespace {
 
 /** @brief Built-in display properties are separate from script variables. */
 int avm1DisplayIndex(const AvmObjectPtr &object, const QString &name) {
-    if (!object || !name.startsWith(QLatin1Char('_')) ||
+    if (!object || (!name.startsWith(QLatin1Char('_')) &&
+                    name.compare(QStringLiteral("focusrect"), Qt::CaseInsensitive) != 0) ||
         !object->contains("__timelineTargetPath"))
         return -1;
     static const QStringList names = {
@@ -31,7 +32,10 @@ int avm1DisplayIndex(const AvmObjectPtr &object, const QString &name) {
         "_visible", "_width", "_height", "_rotation", "_target", "_framesloaded",
         "_name", "_droptarget", "_url", "_highquality", "_focusrect", "_soundbuftime",
         "_quality", "_xmouse", "_ymouse"};
-    return names.indexOf(name.toLower());
+    const auto normalized = name.startsWith(QLatin1Char('_'))
+                                ? name.toLower()
+                                : QLatin1Char('_') + name.toLower();
+    return names.indexOf(normalized);
 }
 
 QString avm1ExistingKey(const QHash<QString, AvmValue> &values,
@@ -54,6 +58,21 @@ QString avm1ExistingKey(const AvmObjectPtr &object, const QString &name,
         if (key.compare(name, Qt::CaseInsensitive) == 0)
             return key;
     return name;
+}
+
+double avm1FocusRectFlag(const AvmValue &value) {
+    if (const auto boolean = std::get_if<bool>(&value))
+        return *boolean ? 1. : 0.;
+    if (const auto number = std::get_if<double>(&value))
+        return *number == 0. ? 0. : 1.;
+    if (const auto string = std::get_if<QString>(&value)) {
+        const auto normalized = string->trimmed().toLower();
+        return normalized == QStringLiteral("0") ||
+                       normalized == QStringLiteral("false")
+                   ? 0.
+                   : 1.;
+    }
+    return 0.;
 }
 
 } // namespace
@@ -555,10 +574,13 @@ AvmValue Session::readAvm1Variable(const QString &name) {
 
 void Session::setAvm1ActionTarget(const AvmValue &target,
                                   const AvmObjectPtr &baseExecutionTarget) {
-    const auto pathForContext =
-        std::holds_alternative<std::monostate>(target)
-            ? QString()
-            : avmString(target).trimmed();
+    const auto targetString = [this](const AvmValue &value) {
+        return avm1vm::avm1String(value);
+    };
+    const auto path = std::holds_alternative<std::monostate>(target)
+                          ? QString()
+                          : targetString(target).trimmed();
+    const auto pathForContext = path;
     if (std::holds_alternative<std::monostate>(target)) {
         if (movie && movie->swf.version <= 6) {
             avm1ExecutionTarget = baseExecutionTarget;
@@ -570,11 +592,30 @@ void Session::setAvm1ActionTarget(const AvmValue &target,
             avm1TargetPath.clear();
         }
     } else {
-        const auto path = avmString(target).trimmed();
         // SetTarget paths in one DoAction use its original timeline as their base.
-        const auto resolved = path.isEmpty()
-                                  ? baseExecutionTarget
-                                  : resolveAvm1TargetObject(target, baseExecutionTarget);
+        auto resolved = path.isEmpty()
+                            ? baseExecutionTarget
+                            : resolveAvm1TargetObject(AvmValue(path),
+                                                      baseExecutionTarget);
+        // Invalid SWF 5 tellTarget paths leave execution in the root timeline;
+        // SWF 6+ keeps the unresolved target instead.
+        if (!resolved && movie && movie->swf.version == 5)
+            resolved = avm1Root;
+        if (resolved && resolved != avm1Root &&
+            avmString(resolved->get("name")).isEmpty()) {
+            auto placementName = avmString(resolved->get("__timelineInstanceName"));
+            if (placementName.isEmpty())
+                placementName = avmString(resolved->get("__timelineInstanceHandle"));
+            if (placementName.isEmpty()) {
+                placementName = path;
+                const auto separator = std::max(placementName.lastIndexOf(QLatin1Char('.')),
+                                                placementName.lastIndexOf(QLatin1Char('/')));
+                if (separator >= 0)
+                    placementName = placementName.mid(separator + 1);
+            }
+            if (!placementName.isEmpty())
+                resolved->set(QStringLiteral("name"), placementName);
+        }
         avm1ExecutionTarget = resolved;
         auto globalPath = path;
         if (globalPath.startsWith(QLatin1Char('/')))
@@ -753,7 +794,7 @@ AvmValue Session::getAvm1DisplayMetadataProperty(
     case 15: return movie ? AvmValue(movie->path) : AvmValue(QString{});
     case 16: return movie ? movie->stageQuality->highQuality() : 1.;
     case 17:
-        return avm1DisplayMember(object, QStringLiteral("focusRect"), true);
+        return avm1DisplayMember(avm1Root, QStringLiteral("focusRect"), 1.);
     case 18:
         return avm1DisplayMember(object, QStringLiteral("soundBufferTime"),
                                  5.);
@@ -828,7 +869,6 @@ QString applyAvm1DisplayPropertyValue(
         object->set(QStringLiteral("name"), avmString(value));
         break;
     case 17:
-        object->set(QStringLiteral("focusRect"), value);
         break;
     case 18:
         object->set(QStringLiteral("soundBufferTime"),
@@ -898,6 +938,10 @@ void Session::setAvm1DisplayProperty(
     const auto previousName = index == 13 ? avmString(object->get("name")) : QString{};
     const auto transform = applyAvm1DisplayPropertyValue(
         object, index, value);
+    if (index == 17 && avm1Root &&
+        !std::holds_alternative<std::monostate>(value) &&
+        !std::holds_alternative<std::nullptr_t>(value))
+        avm1Root->set(QStringLiteral("focusRect"), avm1FocusRectFlag(value));
     if (index == 13 && previousName != avmString(object->get("name")) &&
         (object->contains(QStringLiteral("__timelineOwner")) ||
          avmTruthy(object->get(QStringLiteral("__timelineDynamicClone"))))) {

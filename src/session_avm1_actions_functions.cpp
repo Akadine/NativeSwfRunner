@@ -198,6 +198,16 @@ Session::executeAvm1BuiltinMethodCall(
     std::vector<AvmValue> &stack) {
     using avm1_action_helpers::Avm1ActionGroupResult;
     const auto version = movie ? movie->swf.version : uint8_t(6);
+    if (method.compare(QStringLiteral("hasOwnProperty"),
+                       version < 7 ? Qt::CaseInsensitive : Qt::CaseSensitive) == 0) {
+        const auto object = std::get_if<AvmObjectPtr>(&receiver);
+        const auto name = arguments.empty() ? QString{} : avmString(arguments.front());
+        if (object && *object && (*object)->contains(name))
+            stack.emplace_back(true);
+        else
+            stack.emplace_back(std::monostate{});
+        return Avm1ActionGroupResult::Continue;
+    }
     if (const auto callable = std::get_if<AvmCallablePtr>(&receiver);
         callable && method.compare("fromCharCode", version < 7 ? Qt::CaseInsensitive : Qt::CaseSensitive) == 0) {
         const auto stringClass = avm1Globals.value("String");
@@ -537,9 +547,12 @@ AvmCallablePtr Session::createAvm1DefinedFunction2(
                     }
                     size_t preload = 1;
                     if (flags & 0x0001)
-                        functionRegisters[preload++] = constructedThis
-                            ? AvmValue(constructedThis)
-                            : (avm1ExecutionTarget ? AvmValue(avm1ExecutionTarget) : AvmValue(avm1Root));
+                        functionRegisters[preload++] = (flags & 0x0002)
+                            ? AvmValue(std::monostate{})
+                            : constructedThis
+                                  ? AvmValue(constructedThis)
+                                  : (avm1ExecutionTarget ? AvmValue(avm1ExecutionTarget)
+                                                         : AvmValue(avm1Root));
                     if (flags & 0x0040)
                         functionRegisters[preload++] = avm1Root
                                                    ? AvmValue(avm1Root)
@@ -699,7 +712,7 @@ std::optional<Avm1Function2Definition> parseAvm1Function2Definition(
     const auto parameterCount = readU16();
     definition.registerCount = readU8();
     definition.flags = readU16();
-    constexpr uint16_t supportedFlags = 0x0001 | 0x0008 | 0x0020 | 0x0040;
+    constexpr uint16_t supportedFlags = 0x0001 | 0x0002 | 0x0008 | 0x0020 | 0x0040;
     if (definition.flags & ~supportedFlags) {
         Logger::global().scoped("avm1.function").debug(
             "unsupported DefineFunction2 preload/suppress flags " +

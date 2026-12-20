@@ -1750,6 +1750,9 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 } else if (executeFrameScripts &&
                            avmString(parent->get("__lastAvm1FrameScript")) !=
                            QString::number(scriptFrame)) {
+                    const bool firstFrameUnrun =
+                        std::holds_alternative<std::monostate>(
+                            parent->get("__lastAvm1FrameScript"));
                     parent->set("__lastAvm1FrameScript", QString::number(scriptFrame));
                     parent->set("__timelineEntryMarkerSequence",
                                 QString::number(avm1ActionSequenceId));
@@ -1811,6 +1814,17 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                 "__timelinePlacementAuthoredOrder"))));
                         if (childEntry && placementOrder)
                             entryOrder = placementOrder;
+                        if (firstFrameUnrun &&
+                            scriptFrame != 0 &&
+                            !parentTimeline->frameScripts.value(0).isEmpty()) {
+                            // A first refresh may be deferred until the placing
+                            // root's DoAction has run. If the clip has already
+                            // advanced by the time it enters the regular collector,
+                            // retain its unrun frame-1 initialization before the
+                            // currently reached frame action.
+                            regularFrameEntries.push_back({parent, 0, sequence,
+                                                          entryOrder, childEntry});
+                        }
                         regularFrameEntries.push_back({parent, uint32_t(scriptFrame), sequence,
                                                       entryOrder, childEntry});
                         return;
