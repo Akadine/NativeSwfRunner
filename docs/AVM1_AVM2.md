@@ -254,9 +254,13 @@ legacy multibyte string indexing (0x14/0x15/0x31/0x35), incomplete
 `SetProperty` IDs (0x23), clone/remove edge cases (0x24/0x25),
 `CallFunction`/`CallMethod`/`NewObject` function and method coverage
 (0x3D/0x40/0x52), and progressive frame readiness for `WaitForFrame` and
-`WaitForFrame2` (0x8A/0x8D). `GetURL`/`GetURL2` navigation remains deliberately
-offline under the repository's security boundary. These are open coverage
-items, not reasons to add title-specific behavior.
+`WaitForFrame2` (0x8A/0x8D). `GetURL`/`GetURL2` navigation remains offline
+under the repository's security boundary. `GetURL2` with LoadVariables enabled
+can read a local form-encoded asset under the movie's asset root; it decodes
+names and values using the SWF header version and rejects network or escaping
+paths. The imported SWF 5 `form_loader_encoding_2` fixture pins the Windows-1252
+behavior. These are open coverage items, not reasons to add title-specific
+behavior.
 
 `ActionSetProperty` property ID 13 is `_name` in Adobe's SWF v19 table
 (`docs/swf-spec-19.txt`, pp. 87-88). Setting it changes the live movie-clip

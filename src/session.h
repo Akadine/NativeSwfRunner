@@ -696,6 +696,7 @@ class Session {
         QVector<std::weak_ptr<AvmObject>> timelineNamingCandidates;
     };
     bool loadAvm1Level(int level, const QString &url);
+    bool loadAvm1Variables(const QString &url, const AvmValue &target);
     void pollAvm1LevelLoads();
     void completeAvm1LevelLoads();
     void waitForAvm1LevelLoadTasks();

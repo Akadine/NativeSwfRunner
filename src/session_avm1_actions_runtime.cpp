@@ -1453,6 +1453,10 @@ bool Session::executeAvm1OfflineRequestRuntimeGroup(
             const auto flags = uint8_t(payload[0]);
             const auto urlText = avmString(url);
             const auto targetText = avmString(target);
+            if (flags & 0x80u) {
+                loadAvm1Variables(urlText, target);
+                return;
+            }
             if (flags & 0x40u) {
                 static const QRegularExpression levelPattern(
                     QStringLiteral("^_level([0-9]+)$"),

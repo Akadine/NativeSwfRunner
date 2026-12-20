@@ -1980,7 +1980,7 @@
         ],
         "mustEndAfterFields": true
       },
-      "behavior": "validated; navigation intentionally offline",
+      "behavior": "local LoadVariables responses are read within the movie asset root; network navigation remains offline",
       "introducedSwfVersion": 1,
       "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
       "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionGetURL in action.swf1; Adobe's SWF 3 model is cumulative.",

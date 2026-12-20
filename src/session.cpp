@@ -1780,6 +1780,68 @@ void Session::completeAvm1LevelLoads() {
     }
 }
 
+bool Session::loadAvm1Variables(const QString &url, const AvmValue &target) {
+    if (!movie || url.isEmpty())
+        return false;
+    auto targetObject = std::holds_alternative<std::monostate>(target)
+                            ? (avm1ExecutionTarget ? avm1ExecutionTarget : avm1Root)
+                            : resolveAvm1TargetObject(target, avm1ExecutionTarget);
+    if (!targetObject)
+        return false;
+    AssetResolveOptions options;
+    options.enforceAssetRoot = true;
+    options.maxBytes = 1024 * 1024;
+    const auto loaded = AssetResolver::resolve(
+        url, QFileInfo(movie->path).absolutePath(), options);
+    if (!loaded.ok || loaded.source != QStringLiteral("local"))
+        return false;
+
+    const auto decodeComponent = [](const QByteArray &component) {
+        QByteArray decoded;
+        decoded.reserve(component.size());
+        for (qsizetype index = 0; index < component.size(); ++index) {
+            const auto value = uint8_t(component[index]);
+            if (value == '+') {
+                decoded.push_back(' ');
+            } else if (value == '%' && index + 2 < component.size()) {
+                bool valid = false;
+                const auto byte = component.mid(index + 1, 2).toUShort(&valid, 16);
+                if (valid) {
+                    decoded.push_back(char(byte));
+                    index += 2;
+                } else {
+                    decoded.push_back(component[index]);
+                }
+            } else {
+                decoded.push_back(component[index]);
+            }
+        }
+        return decoded;
+    };
+    const auto fields = loaded.data.split('&');
+    const auto count = std::min<qsizetype>(fields.size(), 4096);
+    for (qsizetype index = 0; index < count; ++index) {
+        const auto equals = fields[index].indexOf('=');
+        if (equals <= 0)
+            continue;
+        const auto name = decodeSwfText(decodeComponent(fields[index].left(equals)),
+                                        movie->swf.version);
+        const auto value = decodeSwfText(decodeComponent(fields[index].mid(equals + 1)),
+                                         movie->swf.version);
+        auto key = name;
+        if (movie->swf.version < 7)
+            for (const auto &existing : targetObject->propertyNames())
+                if (existing.compare(name, Qt::CaseInsensitive) == 0) {
+                    key = existing;
+                    break;
+                }
+        targetObject->setAvm1Property(key, value);
+        if (targetObject == avm1Root)
+            avm1RootVariableNames.insert(key);
+    }
+    return true;
+}
+
 void Session::unloadAvm1Level(int level) {
     const auto it = avm1LoadedLevels.find(level);
     if (it == avm1LoadedLevels.end())
