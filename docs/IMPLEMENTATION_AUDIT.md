@@ -1,5 +1,19 @@
 # NativeSwfRunner implementation audit
 
+## 2026-12-20: DefineButton2 sprite-state frame entry
+
+The SWF 5 `issue_9885` fixture places a one-frame sprite in an active
+DefineButton2 Up-state record. Ruffle's `Avm1Button::set_state` initializes a
+new MovieClip record child and calls `run_frame_avm1`; NSR rendered that button
+record but omitted the child's frame-1 DoAction. Fresh button placement now
+runs frame-1 actions for sprite records in the active state with the sprite as
+the AVM1 target. `tests/runtime_tests.cpp` pins the two expected `foo` traces,
+and the focused imported duel passes. SWF 5 improved from 27/36 to 28/36; the
+four remaining Ruffle-green failures are button_v5, focusrect_property_swf5,
+swf5_to_6_cross_call and swf5_xml_event_handler_context. Pointer-driven button
+state transition lifecycle remains unpinned. The dual-engine fixture suite
+passes 122 fixtures and runtime-tests pass 2,545 assertions.
+
 ## 2026-12-20: explicit sprite-stream termination and terminal actions
 
 `looping_child_swf5` showed that the declared frame count cannot establish

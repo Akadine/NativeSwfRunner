@@ -1728,6 +1728,52 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             }
             refresh(step.child, step.world, stepTick, sessionTick, depth + 1,
                     step.within, allowCachedChildren, step.scripts);
+            if (!step.freshPlayhead || !step.child)
+                return;
+            const auto buttonId = uint16_t(std::clamp(
+                avmNumber(step.child->get("characterId")), 0., 65535.));
+            const auto buttonRecords = movie->buttonRecords.constFind(buttonId);
+            if (buttonRecords == movie->buttonRecords.cend())
+                return;
+            const auto instanceKey = avmString(step.child->get("__timelineInstanceKey"));
+            const auto state = movie->buttonInstanceVisualState(instanceKey, buttonId);
+            const auto parentPath = avmString(step.child->get("__timelineTargetPath"));
+            for (const auto &record : *buttonRecords) {
+                if (!(record.stateFlags & state) || !record.characterId)
+                    continue;
+                const auto sprite = movie->sprites.constFind(record.characterId);
+                if (sprite == movie->sprites.cend() ||
+                    sprite->frameScripts.value(0).isEmpty())
+                    continue;
+                auto scriptClip = std::make_shared<AvmObject>();
+                const auto childHandle = QStringLiteral("instance%1")
+                                             .arg(avm1InstanceCounter++);
+                scriptClip->set("characterId", double(record.characterId));
+                scriptClip->set("name", childHandle);
+                scriptClip->set("parent", step.child);
+                scriptClip->set("currentFrame", 1.);
+                scriptClip->set("playing", true);
+                scriptClip->set("visible", false);
+                scriptClip->set("__timelineOwner", double(buttonId));
+                scriptClip->set("__timelinePlaced", true);
+                scriptClip->set("__timelineInstanceHandle", childHandle);
+                scriptClip->set("__timelineInstanceKey",
+                                instanceKey + QStringLiteral(".button%1:%2")
+                                                  .arg(record.depth)
+                                                  .arg(record.characterId));
+                scriptClip->set("__timelineTargetPath",
+                                parentPath.isEmpty()
+                                    ? childHandle
+                                    : parentPath + QLatin1Char('.') + childHandle);
+                for (const auto &bytes : sprite->frameScripts.value(0)) {
+                    const auto program = movie->avm1Program(bytes);
+                    if (!executeActionRecords(program->instructions, {}, scriptClip)) {
+                        paused = true;
+                        pauseReason = PauseReason::Unsupported;
+                        break;
+                    }
+                }
+            }
         };
         // The reference runs frame actions from its global clip execution list.
         // A child that already existed before this frame is on that list ahead of

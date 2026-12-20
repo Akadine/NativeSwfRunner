@@ -626,6 +626,10 @@ struct Movie {
     uint8_t buttonVisualState(uint16_t buttonId) const { return buttonVisualStates.value(buttonId, 1); }
     void setButtonInstanceVisualState(const QString &instanceKey, uint16_t buttonId,
                                      uint8_t stateMask) const;
+    uint8_t buttonInstanceVisualState(const QString &instanceKey, uint16_t buttonId) const {
+        return buttonInstanceVisualStates.value(instanceKey,
+                                                buttonVisualStates.value(buttonId, 1));
+    }
     void setAllButtonVisualStates(uint8_t stateMask) const;
     /** Advance animated MovieClips embedded in the currently visible button state. */
     void advanceButtonVisualStates() const;

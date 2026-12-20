@@ -2,7 +2,7 @@
 
 ## Open
 
-- Imported Ruffle AVM1 traces: SWF 4 remains 11/11 green. SWF 5 is now 27/36 (27/32 Ruffle-green pass); five Ruffle-green fixtures remain: `button_v5`, `focusrect_property_swf5`, `issue_9885`, `swf5_to_6_cross_call`, and `swf5_xml_event_handler_context`. Four Ruffle-red fixtures remain separate for Adobe review. Latest report: `debug-tmp/ruffle-import/20261220-021733-719587/report.json`. Next: inspect `issue_9885`'s remaining trace mismatch, then continue through the other four green failures.
+- Imported Ruffle AVM1 traces: SWF 4 remains 11/11 green. SWF 5 is now 28/36 (28/32 Ruffle-green pass); four Ruffle-green fixtures remain: `button_v5`, `focusrect_property_swf5`, `swf5_to_6_cross_call`, and `swf5_xml_event_handler_context`. Four Ruffle-red fixtures remain separate for Adobe review. Latest report: `debug-tmp/ruffle-import/20261220-024701-384322/report.json`. Next: inspect `button_v5`, then continue through the other three green failures.
 - Nerdhunter: quality toggle, target placement, hit actions, score and quota bar match on the seeded route. Exact pixels still differ. Direct framecmp.py reports 34,909 of 175,000 hover pixels changed.
 - Tetris: the user verified the current Release build runs in lockstep with Ruffle. A seeded opcode probe still puts one repeated action block at Ruffle +18 versus NSR +21 after New Game; investigate this startup phase only if it reproduces in normal gameplay, and do not infer a speed defect from the traced route alone. Button 55 is confirmed at the New Game slot on the first player frame after Start.
 - Bin Laden Liquors, Bomberman and HappyPill: closed by the user; no remaining follow-up.
@@ -12,7 +12,7 @@
 
 ## Verified
 
-- `looping_child_swf5`: retained explicit `End`-tag state per timeline; clips without `End` now stop at their final loaded frame, one-frame clips consume a trailing `DoAction` once, and action-only sprites enter frame-0 actions. The importer now counts the initial NSR frame as Ruffle's first `num_frames` pass. The focused 141-line trace matches exactly, and SWF 5 improved from 26/36 to 27/36 (the other five Ruffle-green failures remain open). SWF 4 remains 11/11; the 122-fixture dual-engine suite passes and runtime-tests pass 2,544 assertions.
+- `looping_child_swf5` and `issue_9885`: sprite streams retain explicit `End` state; unclosed clips stop after their loaded frames, trailing/action-only frame scripts execute, and a sprite in an active button record runs its initial frame action when the button is placed. The importer counts NSR's startup frame as Ruffle's first `num_frames` pass. Both focused duels pass; SWF 5 improved to 28/36 with four Ruffle-green failures remaining. SWF 4 remains 11/11; 122 fixture pairs pass and runtime-tests pass 2,545 assertions.
 - HappyPill: 25/25 movement, launch and wall cues, 27/27 on the face-impact route. Bomberman: 235/235 requests including MP3 bombs and explosions. All decoded formats feed the shared PCM mixer.
 - Generated fixtures and assertion metadata are regenerated from tracked scripts. Retired stale generated fixtures removed from the active suite. The 118-fixture dual run after the clone and scaled-parent fixes passed.
 - Adobe Player 32 traces `2` for a child's explicit `..:score` read and `undefined` for its bare `score` read after writing the parent. Ruffle agrees; the new fixture currently catches NSR returning the prior global value.

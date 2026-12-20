@@ -4236,6 +4236,25 @@ int main(int argc, char **argv) {
                       std::next(trace)->offset == trace->offset + 1,
                   "AVM1 Trace did not consume its stack value, preserve its one-byte boundary, and continue");
         }
+        {
+            QStringList traceMessages;
+            auto logger = nsr::Logger::global();
+            logger.setMinimum(nsr::LogLevel::Debug);
+            logger.setSink([&traceMessages](const nsr::LogRecord &record) {
+                if (record.scope == "avm1.trace")
+                    traceMessages << QString::fromStdString(record.message);
+            });
+            s.open(dir + "/ruffle-import/issue_9885/test.swf");
+            s.advance(1.0 / 24.0);
+            logger.setSink({});
+            bool buttonTraceMatches = true;
+#if defined(NSR_ENABLE_DIAGNOSTICS) && NSR_ENABLE_DIAGNOSTICS
+            buttonTraceMatches = traceMessages == QStringList{QStringLiteral("foo"),
+                                                              QStringLiteral("foo")};
+#endif
+            check(buttonTraceMatches,
+                  "AVM1 sprite placed in an active DefineButton2 state did not run its frame-1 action");
+        }
         s.open(dir + "/avm1-undefined-add2-swf6-demo.swf");
         const auto swf6UndefinedAdd = s.avm1GlobalProperty("undefinedAdd");
         s.open(dir + "/avm1-undefined-add2-swf7-demo.swf");
