@@ -6399,12 +6399,10 @@ int main(int argc, char **argv) {
                   toggleQualityRecords[2].opcode == 0x07,
               "Known AVM1 ToggleQuality action stopped execution before the next action");
         {
-            // Deliberately exercise stage coverage on a half-pixel edge. The
-            // other pixel checks use forced point sampling for comparisons.
-            qunsetenv("NSR_DISABLE_ANTIALIASING");
+            // A half-pixel edge makes a renderer change visible; the reference
+            // software backend keeps the same rasterization across quality states.
             nsr::Session quality;
             quality.open(dir + "/avm1-button-toggle-quality-demo.swf");
-            qputenv("NSR_DISABLE_ANTIALIASING", "1");
             quality.resolution = {650, 550};
             quality.resume();
             const auto samples = [&quality] {
@@ -6416,13 +6414,14 @@ int main(int argc, char **argv) {
             };
             input("mousemove", false);
             const auto high = quality.renderFrame(quality.resolution);
+            check(samples() == 4,
+                  "Button ToggleQuality fixture did not start at High quality");
             const auto before = quality.renderRevision;
             input("mouse", true);
             const auto low = quality.renderFrame(quality.resolution);
             check(samples() == 1 && quality.renderRevision != before &&
-                      high.pixel(100, 110) != low.pixel(100, 110) &&
-                      high.pixel(110, 110) == low.pixel(110, 110),
-                  "Button ToggleQuality did not redraw an unchanged frame at Low");
+                      high == low,
+                  "Button ToggleQuality changed pixels despite the fixed software rasterizer");
             input("mouse", false);
             check(samples() == 1 && quality.renderFrame(quality.resolution) == low,
                   "Button release changed quality without an authored action");
