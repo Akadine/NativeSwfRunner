@@ -1349,6 +1349,14 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                    pathHandle.isEmpty()
                                        ? parentTargetPath
                                        : parentTargetPath + QLatin1Char('.') + pathHandle);
+                        if (movie->buttonRecords.contains(id)) {
+                            child->set("__timelineIsButton", true);
+                            if (!pathHandle.isEmpty() &&
+                                avmString(child->get("__timelineInstanceName")).isEmpty()) {
+                                child->set("name", pathHandle);
+                                bindAvm1InstanceName(parent, pathHandle, child);
+                            }
+                        }
                         // The widened key rebuilds beside the target path: named segment
                         // `handle#depth`, nameless segment `@depth`, so a nameless child keeps
                         // its own key instead of collapsing onto the parent's.
@@ -1745,15 +1753,24 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 if (sprite == movie->sprites.cend() ||
                     sprite->frameScripts.value(0).isEmpty())
                     continue;
+                const auto stateEntryKey = QStringLiteral("__timelineButtonStateScript_%1_%2")
+                                               .arg(record.depth)
+                                               .arg(record.characterId);
+                if (avmString(step.child->get(stateEntryKey)) == QString::number(state))
+                    continue;
+                step.child->set(stateEntryKey, QString::number(state));
                 auto scriptClip = std::make_shared<AvmObject>();
                 const auto childHandle = QStringLiteral("instance%1")
                                              .arg(avm1InstanceCounter++);
                 scriptClip->set("characterId", double(record.characterId));
                 scriptClip->set("name", childHandle);
                 scriptClip->set("parent", step.child);
+                const auto buttonParentValue = step.child->get("parent");
+                if (const auto parent = std::get_if<AvmObjectPtr>(
+                        &buttonParentValue); parent && *parent)
+                    scriptClip->set("_parent", *parent);
                 scriptClip->set("currentFrame", 1.);
                 scriptClip->set("playing", true);
-                scriptClip->set("visible", false);
                 scriptClip->set("__timelineOwner", double(buttonId));
                 scriptClip->set("__timelinePlaced", true);
                 scriptClip->set("__timelineInstanceHandle", childHandle);
@@ -1765,6 +1782,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                 parentPath.isEmpty()
                                     ? childHandle
                                     : parentPath + QLatin1Char('.') + childHandle);
+                initializeTimelineProperties(scriptClip, record.matrix, 1., false);
                 for (const auto &bytes : sprite->frameScripts.value(0)) {
                     const auto program = movie->avm1Program(bytes);
                     if (!executeActionRecords(program->instructions, {}, scriptClip)) {

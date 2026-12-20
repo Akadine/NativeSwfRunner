@@ -1,5 +1,19 @@
 # NativeSwfRunner implementation audit
 
+## 2026-12-20: DefineButton2 record transforms and AVM1 context
+
+The imported SWF 5 `button_v5` trace first diverged because a sprite frame
+script in a DefineButton2 record saw `_x=0` rather than the authored record
+matrix's 71. The synthetic AVM1 frame target now receives the record transform
+and the nearest MovieClip parent (`_parent`), while unnamed button instances
+bind their `instanceN` member and stringify to their parent target path. A
+per-button/record state marker prevents duplicate frame-1 actions when the
+placement is refreshed. The exact 18-value `button_v5` trace is pinned in
+`runtime_tests.cpp`; its focused duel now passes and SWF 5 improved from 28/36
+to 29/36. Three Ruffle-green failures remain: focusrect_property_swf5,
+swf5_to_6_cross_call, and swf5_xml_event_handler_context. Later button state
+transitions remain unpinned.
+
 ## 2026-12-20: DefineButton2 sprite-state frame entry
 
 The SWF 5 `issue_9885` fixture places a one-frame sprite in an active

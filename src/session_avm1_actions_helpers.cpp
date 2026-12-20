@@ -65,6 +65,18 @@ QString avm1String(const AvmValue &value) {
     }
     if (const auto object = std::get_if<AvmObjectPtr>(&value);
         object && *object && (*object)->contains("__timelineTargetPath")) {
+        if (avmTruthy((*object)->get("__timelineIsButton"))) {
+            const auto parentValue = (*object)->get("parent");
+            if (const auto parent = std::get_if<AvmObjectPtr>(&parentValue);
+                parent && *parent) {
+                auto parentPath = avmString((*parent)->get("__timelineTargetPath"));
+                if (parentPath == "_root")
+                    return QStringLiteral("_level0");
+                if (parentPath.startsWith("_root."))
+                    parentPath.replace(0, 5, QStringLiteral("_level0"));
+                return parentPath;
+            }
+        }
         auto targetPath = avmString((*object)->get("__timelineTargetPath"));
         if (targetPath == "_root")
             return QStringLiteral("_level0");

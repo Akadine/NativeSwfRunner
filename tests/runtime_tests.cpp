@@ -4255,6 +4255,32 @@ int main(int argc, char **argv) {
             check(buttonTraceMatches,
                   "AVM1 sprite placed in an active DefineButton2 state did not run its frame-1 action");
         }
+        {
+            QStringList traceMessages;
+            auto logger = nsr::Logger::global();
+            logger.setMinimum(nsr::LogLevel::Debug);
+            logger.setSink([&traceMessages](const nsr::LogRecord &record) {
+                if (record.scope == "avm1.trace")
+                    traceMessages << QString::fromStdString(record.message);
+            });
+            s.open(dir + "/ruffle-import/button_v5/test.swf");
+            logger.setSink({});
+            bool buttonStatePropertiesMatch = true;
+#if defined(NSR_ENABLE_DIAGNOSTICS) && NSR_ENABLE_DIAGNOSTICS
+            buttonStatePropertiesMatch = traceMessages == QStringList{
+                QStringLiteral("this:"),
+                QStringLiteral("_level0.instance1.instance2"),
+                QStringLiteral("_x:"), QStringLiteral("71"), QString{},
+                QStringLiteral("_parent:"), QStringLiteral("_level0"),
+                QStringLiteral("_parent._x:"), QStringLiteral("0"),
+                QStringLiteral("typeof _parent:"), QStringLiteral("movieclip"),
+                QStringLiteral("_parent.instance2:"), QStringLiteral("undefined"),
+                QString{}, QStringLiteral("_root.instance1:"), QStringLiteral("_level0"),
+                QStringLiteral("_root.instance1.instance2:"), QStringLiteral("undefined")};
+#endif
+            check(buttonStatePropertiesMatch,
+                  "DefineButton2 sprite child did not expose its record transform and parent clip");
+        }
         s.open(dir + "/avm1-undefined-add2-swf6-demo.swf");
         const auto swf6UndefinedAdd = s.avm1GlobalProperty("undefinedAdd");
         s.open(dir + "/avm1-undefined-add2-swf7-demo.swf");
