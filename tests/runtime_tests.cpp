@@ -204,6 +204,71 @@ int main(int argc, char **argv) {
                   "Worker did not render immediately after its completed simulation tick");
         }
         {
+            nsr::WorkerClient worker;
+            QEventLoop loop;
+            QTimer timeout;
+            timeout.setSingleShot(true);
+            QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+            bool initialFrameSeen = false;
+            bool playbackPaused = true;
+            bool blockedDispatch = false;
+            bool advancedWhilePaused = false;
+            bool resumedFrameSeen = false;
+            quint64 initialTick = 0;
+            quint64 resumedTick = 0;
+            const auto workerExecutable =
+                QDir(QCoreApplication::applicationDirPath()).filePath("native-swf-runner");
+            const auto cadenceFixture =
+                QDir(argv[1]).absoluteFilePath("avm1-worker-playback-cadence-demo.swf");
+            worker.start(
+                workerExecutable, cadenceFixture,
+                [&](const QImage &frame, uint64_t tick) {
+                    if (frame.isNull())
+                        return;
+                    if (!initialFrameSeen) {
+                        initialFrameSeen = true;
+                        initialTick = tick;
+                        worker.advance(1. / 30., 1., 30.);
+                        worker.requestRender();
+                        worker.setPlaybackEnabled(false);
+                        worker.advance(1. / 30., 1., 30.);
+                        worker.requestRender();
+                        blockedDispatch = !worker.dispatchIfIdle();
+                        QTimer::singleShot(50, &loop, [&] {
+                            playbackPaused = false;
+                            worker.setPlaybackEnabled(true);
+                            worker.advance(1. / 30., 1., 30.);
+                            worker.dispatchIfIdle();
+                        });
+                    } else if (!playbackPaused) {
+                        resumedFrameSeen = true;
+                        loop.quit();
+                    }
+                },
+                [&](const QString &status) {
+                    if (!status.startsWith("advanced:"))
+                        return;
+                    const auto fields = status.split(':');
+                    if (fields.size() != 3)
+                        return;
+                    bool ok = false;
+                    const auto tick = fields[1].toULongLong(&ok);
+                    if (!ok)
+                        return;
+                    if (playbackPaused)
+                        advancedWhilePaused = true;
+                    else
+                        resumedTick = tick;
+                });
+            timeout.start(3000);
+            loop.exec();
+            timeout.stop();
+            worker.stop();
+            check(initialFrameSeen && blockedDispatch && !advancedWhilePaused &&
+                      resumedFrameSeen && resumedTick > initialTick,
+                  "Paused GUI state dispatched worker frames or failed to resume playback");
+        }
+        {
             QImage source(2, 1, QImage::Format_ARGB32);
             source.setPixel(0, 0, 0xffff0000);
             source.setPixel(1, 0, 0xff00ff00);

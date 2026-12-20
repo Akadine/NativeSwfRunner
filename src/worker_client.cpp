@@ -119,7 +119,7 @@ WorkerClient::WorkerClient() {
                 const auto simulationFrames =
                     object["simulationFrameSequence"].toString().toULongLong(&ok);
                 if (ok) {
-                    if (simulationFrames > lastSimulationFrameSequence)
+                    if (simulationFrames > lastSimulationFrameSequence && playbackEnabled)
                         renderAfterSimulationStep = true;
                     lastSimulationFrameSequence = simulationFrames;
                 }
@@ -228,6 +228,7 @@ void WorkerClient::start(const QString &workerExecutable, const QString &swfPath
     awaitingNegotiation = false;
     tickInFlight = false;
     renderInFlight = false;
+    playbackEnabled = true;
     renderRequested = false;
     pendingTickSeconds = 0.;
     pendingTickSpeed = 1.;
@@ -256,8 +257,17 @@ void WorkerClient::send(const QJsonObject &command) {
     process.write("\n");
 }
 
+void WorkerClient::setPlaybackEnabled(bool enabled) {
+    playbackEnabled = enabled;
+    if (enabled)
+        return;
+    pendingTickSeconds = 0.;
+    renderRequested = false;
+    renderAfterSimulationStep = false;
+}
+
 void WorkerClient::advance(double seconds, double speed, double frameRate) {
-    if (!running() || !std::isfinite(seconds) || seconds <= 0.)
+    if (!running() || !playbackEnabled || !std::isfinite(seconds) || seconds <= 0.)
         return;
     pendingTickSeconds += seconds;
     pendingTickSpeed = speed;
@@ -265,11 +275,12 @@ void WorkerClient::advance(double seconds, double speed, double frameRate) {
 }
 
 void WorkerClient::requestRender() {
-    renderRequested = true;
+    if (playbackEnabled)
+        renderRequested = true;
 }
 
 bool WorkerClient::dispatchIfIdle() {
-    if (!running())
+    if (!running() || !playbackEnabled)
         return false;
     const auto decision =
         workerNextDispatch(renderAfterSimulationStep, renderRequested, pendingTickSeconds,
@@ -324,6 +335,7 @@ void WorkerClient::stop() {
     exitedUnexpectedly = false;
     tickInFlight = false;
     renderInFlight = false;
+    playbackEnabled = true;
     renderRequested = false;
     renderAfterSimulationStep = false;
     pendingTickSeconds = 0.;

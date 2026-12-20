@@ -103,6 +103,8 @@ class WorkerClient {
     void start(const QString &workerExecutable, const QString &swfPath, FrameHandler frame,
                StatusHandler status, SoundHandler sound = {}, bool compileNative = true);
     void send(const QJsonObject &command);
+    /** Gate GUI-driven ticks/renders without changing the worker's AVM pause state. */
+    void setPlaybackEnabled(bool enabled);
     void advance(double seconds, double speed, double frameRate);
     void requestRender();
     bool dispatchIfIdle();
@@ -139,6 +141,7 @@ class WorkerClient {
     bool compileNative = true;
     bool tickInFlight = false;
     bool renderInFlight = false;
+    bool playbackEnabled = true;
     bool renderRequested = false;
     bool renderAfterSimulationStep = false;
     double pendingTickSeconds = 0.;

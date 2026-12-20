@@ -77,6 +77,24 @@ class Window : public QMainWindow {
     int workerMouseX = 0;
     int workerMouseY = 0;
 
+    /**
+     * @brief Apply one GUI playback state to its clock, timer, and worker request gate.
+     * @param state The requested idle, running, or paused state.
+     * @remarks Only Running advances the GUI clock or dispatches worker requests.
+     *          This does not change the worker session's AVM pause reason.
+     */
+    void setRunnerState(RunnerState state) {
+        runnerState = state;
+        if (state == RunnerState::Running) {
+            clock.start();
+            timer.start();
+        } else {
+            timer.stop();
+            clock.invalidate();
+        }
+        worker.setPlaybackEnabled(state == RunnerState::Running && !previewing);
+    }
+
     void flushWorkerMouseMove() {
         if (!workerMouseMovePending)
             return;
@@ -101,12 +119,10 @@ class Window : public QMainWindow {
     }
 
     void pauseForFocusLoss() {
-        if (!autoPauseOnFocusLoss || !session.movie || !session.playable ||
-            runnerState != RunnerState::Running)
+        if (!autoPauseOnFocusLoss || !session.movie ||
+            (!session.playable && !previewing) || runnerState != RunnerState::Running)
             return;
-        runnerState = RunnerState::Paused;
-        clock.invalidate();
-        session.pause();
+        setRunnerState(RunnerState::Paused);
         refresh();
     }
 
@@ -163,8 +179,7 @@ class Window : public QMainWindow {
             workerFrame = {};
             workerFrameReady = false;
             session.close();
-            runnerState = RunnerState::Idle;
-            clock.invalidate();
+            setRunnerState(RunnerState::Idle);
             previewing = false;
             selected = -1;
             showLibrary();
@@ -191,13 +206,9 @@ class Window : public QMainWindow {
         play->setShortcut(QKeySequence("Ctrl+P"));
         connect(play, &QAction::triggered, this, [this] {
             if (runnerState == RunnerState::Paused) {
-                session.resume();
-                runnerState = RunnerState::Running;
-                clock.start();
+                setRunnerState(RunnerState::Running);
             } else if (runnerState == RunnerState::Running) {
-                session.pause();
-                runnerState = RunnerState::Paused;
-                clock.invalidate();
+                setRunnerState(RunnerState::Paused);
             }
             refresh();
         });
@@ -213,8 +224,7 @@ class Window : public QMainWindow {
             selected = -1;
             previewing = true;
             session.resume();
-            runnerState = RunnerState::Running;
-            clock.restart();
+            setRunnerState(RunnerState::Running);
             refresh();
         });
         auto states = menuBar()->addMenu("&States");
@@ -238,13 +248,13 @@ class Window : public QMainWindow {
             if (!path.isEmpty())
                 guard([&] {
                     session.restore(path);
-                    runnerState = session.playable ? RunnerState::Paused : RunnerState::Idle;
                     worker.send({{"command", "restore"}, {"path", path}});
                     stopSound();
                     selected = -1;
                     previewing = false;
                     populate();
-                    clock.invalidate();
+                    setRunnerState(session.playable ? RunnerState::Paused
+                                                    : RunnerState::Idle);
                     refresh();
                 });
         });
@@ -395,8 +405,7 @@ class Window : public QMainWindow {
             selected = item->data(0, Qt::UserRole).toInt();
             previewing = true;
             session.pause();
-            runnerState = RunnerState::Paused;
-            clock.invalidate();
+            setRunnerState(RunnerState::Paused);
             if (session.movie->sounds.contains(selected)) {
                 auto &sound = session.movie->sounds[selected];
                 playSoundPreview(sound, selected);
@@ -557,7 +566,6 @@ class Window : public QMainWindow {
             }
         });
         timer.setTimerType(Qt::PreciseTimer);
-        timer.start(16);
         refresh();
         showLibrary();
     }
@@ -838,11 +846,12 @@ class Window : public QMainWindow {
                                          : "Loading SWF through the interpreter (-nocompile)…");
             QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
             session.open(gamePath, compileNative);
+            previewing = false;
             // Clear the previous movie's audio before the new worker can emit
             // its first sound events.
             stopSound();
-            runnerState = session.playable ? RunnerState::Running : RunnerState::Idle;
             updateTimerInterval();
+            setRunnerState(session.playable ? RunnerState::Running : RunnerState::Idle);
             if (!session.playable) {
                 // A refused movie must tell the user why it will not load/play:
                 // the parser's rejection warning when there is one, otherwise the
@@ -879,12 +888,12 @@ class Window : public QMainWindow {
                     refresh();
                 },
                 [this](const QString &status) {
-                    if (status.startsWith("advanced:")) {
-                        const auto fields = status.split(':');
-                        if (fields.size() == 3) {
-                            session.tick = fields[1].toULongLong();
-                            session.paused = fields[2] == "1";
-                        }
+            if (status.startsWith("advanced:")) {
+                const auto fields = status.split(':');
+                if (fields.size() == 3) {
+                    session.tick = fields[1].toULongLong();
+                    session.paused = fields[2] == "1";
+                }
                     } else if (status != "input-accepted") {
                         Logger::global().scoped("worker").debug(status.toStdString());
                     }
@@ -892,13 +901,9 @@ class Window : public QMainWindow {
                 [this](const QJsonObject &event) {
                     handleRuntimeSound(event);
                 }, compileNative);
+            worker.setPlaybackEnabled(runnerState == RunnerState::Running && !previewing);
             selected = -1;
-            previewing = false;
             populate();
-            if (runnerState == RunnerState::Running)
-                clock.start();
-            else
-                clock.invalidate();
             refresh();
         });
     }
@@ -993,11 +998,16 @@ class Window : public QMainWindow {
             setWindowTitle("Native SWF Runner — development build");
         } else {
             canvas->setPausedOverlay(runnerState == RunnerState::Paused && session.playable);
+            const auto playbackState =
+                runnerState == RunnerState::Running
+                    ? QStringLiteral("Running")
+                    : runnerState == RunnerState::Paused ? QStringLiteral("Paused")
+                                                         : QStringLiteral("Idle");
             banner->setText(
                 previewing
                     ? "ASSET / TIMELINE PREVIEW — scripts are not running; this is not gameplay."
                 : session.playable ? "Supported movie • Native compilation complete • " +
-                                         QString(session.paused ? "Paused" : "Running")
+                                         playbackState
                                    : "PLAYBACK NOT SUPPORTED YET — inspect assets or preview the "
                                      "timeline. See compatibility details below.");
             info->setText(QString("Frame %1 • %2× speed • Render %3 × %4 • %5 native methods")
