@@ -13,7 +13,7 @@
         "kind": "fixed",
         "fields": []
       },
-      "disposition": "stop_action_block_unsupported",
+      "disposition": "dispatch_runtime_action",
       "recordLayout": "standard",
       "available": true
     },
@@ -339,6 +339,19 @@
         "fields": []
       },
       "disposition": "stop_action_block_unsupported",
+      "recordLayout": "standard",
+      "available": true
+    },
+    {
+      "opcode": 85,
+      "name": "Enumerate2",
+      "introducedVersion": 5,
+      "operandSchema": "none",
+      "operandShape": {
+        "kind": "fixed",
+        "fields": []
+      },
+      "disposition": "dispatch_runtime_action",
       "recordLayout": "standard",
       "available": true
     },

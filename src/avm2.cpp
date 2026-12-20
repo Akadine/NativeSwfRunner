@@ -811,6 +811,8 @@ QString avmString(const AvmValue &value) {
         return *boolean ? "true" : "false";
     if (auto string = std::get_if<QString>(&value))
         return *string;
+    if (const auto callable = std::get_if<AvmCallablePtr>(&value); callable && *callable)
+        return QStringLiteral("[type Function]");
     return "[object Object]";
 }
 
@@ -3732,7 +3734,9 @@ AvmValue Avm2Interpreter::run(const Body &body, const std::vector<AvmValue> &arg
         }
         case 0x95: {
             QString type = "undefined";
-            if (std::holds_alternative<std::nullptr_t>(value) ||
+            if (std::holds_alternative<AvmCallablePtr>(value))
+                type = "function";
+            else if (std::holds_alternative<std::nullptr_t>(value) ||
                 std::holds_alternative<AvmObjectPtr>(value))
                 type = "object";
             else if (std::holds_alternative<QString>(value))

@@ -1088,11 +1088,11 @@
     {
       "code": "0x3A",
       "name": "Delete",
-      "status": "safely_bounded_ignored",
+      "status": "implemented",
       "payload": "none",
       "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 5 actions overview, pp. 93-94",
-      "runtimeDisposition": "stop_action_block_unsupported",
+      "runtimeDisposition": "dispatch_runtime_action",
       "operandShape": {
         "kind": "fixed",
         "fields": []
@@ -1462,7 +1462,7 @@
       "name": "Enumerate2",
       "status": "implemented",
       "payload": "none",
-      "introducedSwfVersion": 6,
+      "introducedSwfVersion": 5,
       "availabilityEvidence": "Adobe SWF v10, SWF 6 action model, pp. 111-114",
       "runtimeDisposition": "dispatch_runtime_action",
       "operandShape": {

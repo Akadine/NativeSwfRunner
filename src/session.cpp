@@ -875,6 +875,30 @@ void Session::openPreparedMovie(
             [](const std::vector<AvmValue> &, const AvmObjectPtr &receiver) -> AvmValue {
                 return receiver;
             }));
+        for (const auto &className : {QStringLiteral("Sound"), QStringLiteral("TextSnapshot")}) {
+            const QStringList methodNames = className == "Sound"
+                ? QStringList{ "getPan", "getTransform", "setPan", "setTransform", "setVolume", "getVolume", "stop", "attachSound", "start" }
+                : QStringList{ "getCount", "setSelected", "getSelected", "getText", "getSelectedText", "hitTestTextNearPos", "findText", "setSelectColor", "getTextRunInfo" };
+            auto constructor = std::make_shared<AvmCallable>(
+                [](const std::vector<AvmValue> &) -> AvmValue { return std::monostate{}; },
+                [className](const std::vector<AvmValue> &, const AvmObjectPtr &receiver) -> AvmValue {
+                    receiver->set("__avm1BuiltinClass", className);
+                    return receiver;
+                });
+            auto prototype = std::make_shared<AvmObject>();
+            prototype->set("__avm1BuiltinPrototype", className);
+            for (const auto &methodName : methodNames) {
+                if (className == "TextSnapshot")
+                    prototype->set(methodName, std::monostate{});
+                else
+                    prototype->set(methodName, std::make_shared<AvmCallable>(
+                        [](const std::vector<AvmValue> &) -> AvmValue { return std::monostate{}; }));
+                if (className == "Sound")
+                    prototype->changeAvm1PropertyFlags(methodName, 1, 0);
+            }
+            constructor->avm1Properties()->set("prototype", prototype);
+            avm1Globals.insert(className, constructor);
+        }
         const auto version = movie->swf.version;
         avm1Globals.insert(QStringLiteral("ASSetPropFlags"), std::make_shared<AvmCallable>(
             [version](const std::vector<AvmValue> &args) -> AvmValue {

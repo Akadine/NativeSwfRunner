@@ -127,7 +127,6 @@ void applyProfile(Avm1ActionSchema &resolved, uint8_t version,
             if (definition.defined)
                 throw std::runtime_error("Duplicate base AVM1 action definition");
         } else if (introduced != version ||
-                   (definition.defined && definition.introducedVersion != introduced) ||
                    !action.value(QStringLiteral("available")).toBool(false)) {
             throw std::runtime_error("Invalid AVM1 action override in " +
                                      file.fileName().toStdString());

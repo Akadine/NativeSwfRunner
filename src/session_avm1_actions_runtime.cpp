@@ -273,14 +273,20 @@ bool Session::executeAvm1VmObjectOperation(
                                            int propertyIndex) {
         return getAvm1DisplayProperty(object, propertyIndex);
     };
-    const auto getMember = [this](const AvmObjectPtr &object,
-                                  const QString &name) {
-        return getAvm1Member(object, name);
+    const auto getMember = [this](const AvmValue &target,
+                                  const QString &name) -> AvmValue {
+        if (const auto object = std::get_if<AvmObjectPtr>(&target))
+            return getAvm1Member(*object, name);
+        if (const auto callable = std::get_if<AvmCallablePtr>(&target);
+            callable && *callable)
+            return (*callable)->avm1Properties()->get(name);
+        return std::monostate{};
     };
-    const auto setMember = [this](const AvmObjectPtr &object,
+    const auto setMember = [this](const AvmValue &target,
                                   const QString &name,
                                   const AvmValue &value) {
-        setAvm1Member(object, name, value);
+        if (const auto object = std::get_if<AvmObjectPtr>(&target))
+            setAvm1Member(*object, name, value);
     };
     switch (instruction.opcode) {
     case VmOpcode::GetMember:
@@ -982,7 +988,9 @@ AvmValue Session::getAvm1Member(const AvmObjectPtr &object, const QString &name)
                        ? current->get(key) : AvmValue(std::monostate{});
         auto prototype = current->get("__proto__");
         if (!current->contains("__proto__") && current == object && version >= 5) {
-            const auto className = current->contains("__timelineTargetPath")
+            const auto className = current->contains("__avm1BuiltinClass")
+                                       ? avmString(current->get("__avm1BuiltinClass"))
+                                       : current->contains("__timelineTargetPath")
                                        ? QStringLiteral("MovieClip") : QStringLiteral("Object");
             const auto klass = avm1Globals.value(className);
             if (const auto callable = std::get_if<AvmCallablePtr>(&klass); callable && *callable)
@@ -1274,20 +1282,22 @@ bool Session::executeAvm1EnumerationRuntimeGroup(
     return executeVmEnumeration(
         instruction, pop,
         [&](AvmValue nameValue) { return readVariable(avmString(nameValue)); },
-        [&](AvmValue value) { pushAvm1Enumeration(stack, value); });
+        [&](AvmValue value) { pushAvm1Enumeration(stack, value, instruction.sourceVersion); });
 }
 
 void Session::pushAvm1Enumeration(std::vector<AvmValue> &stack,
-                                  const AvmValue &value) const {
+                                  const AvmValue &value, uint8_t sourceVersion) const {
     // Ruffle's AVM1 reader uses undefined as the for-in end sentinel;
     // Adobe's SWF v10 text instead describes a null sentinel.
+    Q_UNUSED(sourceVersion);
     stack.emplace_back(std::monostate{});
     const auto object = std::get_if<AvmObjectPtr>(&value);
     if (!object || !*object)
         return;
     auto names = (*object)->propertyNames();
     names.erase(std::remove_if(names.begin(), names.end(), [&](const QString &name) {
-        return !(*object)->avm1PropertyEnumerable(name) ||
+        return (name.startsWith(QStringLiteral("__avm1Builtin"))) ||
+               !(*object)->avm1PropertyEnumerable(name) ||
                !(*object)->avm1PropertyVisible(name, movie ? movie->swf.version : 6);
     }), names.end());
     if (avmTruthy((*object)->get("__avm1Array"))) {
@@ -1302,6 +1312,15 @@ void Session::pushAvm1Enumeration(std::vector<AvmValue> &stack,
         return;
     }
     const bool timelineObject = (*object)->contains("__timelineTargetPath");
+    const auto builtinClass = (*object)->contains("__avm1BuiltinClass")
+        ? avmString((*object)->get("__avm1BuiltinClass"))
+        : avmString((*object)->get("__avm1BuiltinPrototype"));
+    if (builtinClass == "TextSnapshot") {
+        names = { "getTextRunInfo", "setSelectColor", "findText", "hitTestTextNearPos",
+                  "getSelectedText", "getText", "getSelected", "setSelected", "getCount" };
+    } else if (builtinClass == "Sound") {
+        names.clear();
+    }
     if (timelineObject) {
         // Keep internal timeline bookkeeping and MovieClip built-ins out of enumeration.
         static const QSet<QString> builtInProperties = {
@@ -1328,6 +1347,11 @@ void Session::pushAvm1Enumeration(std::vector<AvmValue> &stack,
     if (timelineObject)
         for (auto &name : names)
             name = avm1VariableName(name);
+    if (builtinClass == "TextSnapshot") {
+        for (auto it = names.crbegin(); it != names.crend(); ++it)
+            stack.emplace_back(*it);
+        return;
+    }
     names.sort(Qt::CaseSensitive);
     for (auto it = names.crbegin(); it != names.crend(); ++it)
         stack.emplace_back(*it);

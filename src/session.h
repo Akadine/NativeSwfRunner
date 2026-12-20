@@ -503,7 +503,7 @@ class Session {
         const std::function<AvmValue()> &pop,
         const std::function<AvmValue(const QString &)> &readVariable);
     void pushAvm1Enumeration(std::vector<AvmValue> &stack,
-                             const AvmValue &value) const;
+                             const AvmValue &value, uint8_t sourceVersion) const;
     AvmValue executeAvm1FunctionBody(
         const std::shared_ptr<const Avm1Program> &program,
         const std::vector<AvmValue> &constantPool,
