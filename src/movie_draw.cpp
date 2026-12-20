@@ -1055,7 +1055,7 @@ QImage Movie::render(uint64_t tick, QSize size, int asset,
     image.fill(transparentBackground ? QColor(Qt::transparent)
                                      : asset < 0 ? QColor(Qt::black) : QColor("#151d2c"));
     QPainter p(&image);
-    // Qt has one coverage rasterizer for all antialiased quality levels.
+    // Stage quality selects coverage and bitmap filtering before presentation.
     const bool smooth = stageQuality->mode != StageQuality::Low;
     p.setRenderHint(QPainter::Antialiasing, smooth && !forcePointSampling);
     p.setRenderHint(QPainter::TextAntialiasing, smooth);

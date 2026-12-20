@@ -125,15 +125,9 @@ static void checkImportedStartTrace(const QString &dir, const QString &name) {
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     RuntimeProgress progress;
-    // The pixel-exact fixture pins reproduce the hand-rolled reference
-    // surface, whose write loop tests only the pixel center (px + 0.5, py +
-    // 0.5) per pixel (../RuffleTrace/core/examples/swBackendRenderer.rs:510-
-    // 512). The AA toggle is ON in the product by default
-    // (../RuffleTrace/render/src/quality.rs:22 default High and :65
-    // `sample_count()` 4 ask for coverage sampling), so the suite pins run
-    // with the toggle OFF through the same env var the app and duel routes
-    // use; grid-aligned fixtures such as avm1-define-text-glyph-ink-demo
-    // answer identically in either mode.
+    // Keep pixel-exact fixture pins deterministic by disabling stage-quality
+    // coverage for the suite. The live ToggleQuality test temporarily removes
+    // this override; GUI post-render scaling AA is a separate setting.
     qputenv("NSR_DISABLE_ANTIALIASING", "1");
     try {
         if (argc != 2)
@@ -6464,8 +6458,11 @@ int main(int argc, char **argv) {
                   toggleQualityRecords[2].opcode == 0x07,
               "Known AVM1 ToggleQuality action stopped execution before the next action");
         {
-            // A half-pixel edge makes a renderer change visible; the reference
-            // software backend keeps the same rasterization across quality states.
+            // A half-pixel edge makes the High/Low coverage difference visible.
+            const bool pointSamplingOverride = qEnvironmentVariableIsSet(
+                "NSR_DISABLE_ANTIALIASING");
+            const auto previousPointSamplingValue = qgetenv("NSR_DISABLE_ANTIALIASING");
+            qunsetenv("NSR_DISABLE_ANTIALIASING");
             nsr::Session quality;
             quality.open(dir + "/avm1-button-toggle-quality-demo.swf");
             quality.resolution = {650, 550};
@@ -6485,8 +6482,8 @@ int main(int argc, char **argv) {
             input("mouse", true);
             const auto low = quality.renderFrame(quality.resolution);
             check(samples() == 1 && quality.renderRevision != before &&
-                      high == low,
-                  "Button ToggleQuality changed pixels despite the fixed software rasterizer");
+                      high != low,
+                  "Button ToggleQuality did not change the half-pixel edge coverage");
             input("mouse", false);
             check(samples() == 1 && quality.renderFrame(quality.resolution) == low,
                   "Button release changed quality without an authored action");
@@ -6515,6 +6512,10 @@ int main(int argc, char **argv) {
             reloaded.advanceFrames(1);
             check(nsr::avmNumber(reloaded.avm1GlobalProperty("numericQuality")) == 2,
                   "A restored ToggleQuality lost its return to Best");
+            if (pointSamplingOverride)
+                qputenv("NSR_DISABLE_ANTIALIASING", previousPointSamplingValue);
+            else
+                qunsetenv("NSR_DISABLE_ANTIALIASING");
         }
         s.open(dir + "/unknown-tag-payload-boundary-demo.swf");
         check(s.movie->background == QColor(0x12, 0x34, 0x56),

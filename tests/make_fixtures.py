@@ -7184,8 +7184,8 @@ def avm1_set_property(target, index, value):
     return (avm1_push_string(target) + avm1_push_property_index(index) +
             avm1_push_s32(value) + bytes([0x23]))
 
-# All button states use the same square. Its half-pixel left edge catches any
-# raster change when the stage quality state toggles.
+# All button states use the same square. Its half-pixel edge exercises fixed
+# path coverage while ToggleQuality changes only the stage-quality state.
 quality_button = (
     tag(9, bytes([24, 34, 52])) + tag(32, square()) +
     button2_tag(100, button2_state_record[:-1], [(0x0004, bytes([0x08]))]) +
