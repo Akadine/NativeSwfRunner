@@ -1,5 +1,20 @@
 # NativeSwfRunner implementation audit
 
+## 2026-12-20: SWF 5 root `loadMovie` and `_focusrect` persistence
+
+The final `CallMethod` in imported `focusrect_property_swf5` called
+`_root.loadMovie("test2.swf")`; NSR stopped at the unsupported method and the
+trace was missing `After load movie: 0`. Root `MovieClip.loadMovie` now sends
+local URLs through the existing asset-root-confined AVM1 movie loader. The
+loaded level skips the player pass that issued the load, so its first-frame
+trace appears once. `_focusrect` is a host-stage property: reads and writes
+from loaded-level sessions now resolve through their top-level host session.
+The imported fixture passes in Ruffle/NSR duel mode, and the SWF 5 suite moved
+from 29/36 to 30/36 (30/32 Ruffle-green fixtures). The full SWF 5 duel and
+runtime-tests passed. The current root-load implementation represents loaded
+content through the existing `_level1` session machinery; it does not yet
+replace the host root timeline in place.
+
 ## 2026-12-20: DefineButton2 record transforms and AVM1 context
 
 The imported SWF 5 `button_v5` trace first diverged because a sprite frame

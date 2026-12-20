@@ -29,6 +29,18 @@ Session::executeAvm1NonBuiltinMethodCall(
     const std::function<bool(const AvmObjectPtr &, const AvmValue &, bool)> &childNavigation) {
     using avm1_action_helpers::Avm1ActionGroupResult;
     const auto rootReceiver = std::get_if<AvmObjectPtr>(&receiver);
+    if (rootReceiver && *rootReceiver && *rootReceiver == avm1Root &&
+        method.compare(QStringLiteral("loadMovie"), Qt::CaseInsensitive) == 0) {
+        if (!arguments.empty() && loadAvm1Level(1, avmString(arguments.front()))) {
+            // A root replacement is requested by the host frame's action
+            // block; the loaded movie first participates in the following
+            // player pass, not the pass that issued the load.
+            if (auto level = avm1LoadedLevels.find(1); level != avm1LoadedLevels.end())
+                level->advanceSkip = 1;
+        }
+        stack.push_back(std::monostate{});
+        return Avm1ActionGroupResult::Continue;
+    }
     if (rootReceiver && *rootReceiver) {
         const auto member = getAvm1Member(*rootReceiver, method);
         if (const auto function = std::get_if<AvmCallablePtr>(&member); function && *function) {

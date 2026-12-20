@@ -1757,7 +1757,6 @@ void Session::completeAvm1LevelLoads() {
         it->levelObject->set("_url", pending->sourcePath);
         it->levelObject->set("currentFrame", 0.);
         it->levelObject->set("_currentframe", 0.);
-        it->advanceSkip = 0;
         it->levelObject->set("totalFrames", frames);
         it->levelObject->set("_totalframes", frames);
         const auto loadedFrames = double(it->session->avm1RootFramesLoaded());

@@ -70,6 +70,20 @@ opcode traces through frame 120.
 Reference: [Adobe, *Learning ActionScript 2.0 in Flash*, “About case
 sensitivity”](https://open-flash.github.io/mirrors/learning-as2.pdf#page=117).
 
+### SWF 5 root movie loading and stage focus rectangle
+
+`CallMethod` (0x52) has no encoded operands; the method name, receiver, and
+arguments come from the AVM1 stack. Root `MovieClip.loadMovie(url)` now routes
+through `loadAvm1Level`, which accepts local assets under the host movie's asset
+root and keeps remote requests inert. A newly requested root movie skips the
+player pass that issued the load. The imported `focusrect_property_swf5` fixture
+verifies that the loaded movie observes the host's `_focusrect` state (`0`) and
+that its frame-1 trace runs once. `_focusrect` is stored on the top-level host
+root so loaded-level sessions share reads and writes. This is a compatibility
+bridge, not full target-clip loading: the loaded content currently uses the
+existing `_level1` session representation rather than replacing the host root
+timeline in place.
+
 ### AVM1 / AS1-AS2 opcode status ledger
 
 The action-record envelope is shared by ActionScript 1 and 2; their runtime

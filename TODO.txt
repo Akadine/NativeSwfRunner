@@ -2,7 +2,7 @@
 
 ## Open
 
-- Imported Ruffle AVM1 traces: SWF 4 remains 11/11 green. SWF 5 is now 29/36 (29/32 Ruffle-green pass); three Ruffle-green fixtures remain: `focusrect_property_swf5`, `swf5_to_6_cross_call`, and `swf5_xml_event_handler_context`. Four Ruffle-red fixtures remain separate for Adobe review. Latest report: `debug-tmp/ruffle-import/20261220-030555-975766/report.json`. Next: inspect `focusrect_property_swf5`, then continue through the other two green failures.
+- Imported Ruffle AVM1 traces: SWF 4 remains 11/11 green. SWF 5 is now 30/36 (30/32 Ruffle-green pass); the remaining Ruffle-green fixtures are `swf5_to_6_cross_call` and `swf5_xml_event_handler_context`. Four Ruffle-red fixtures remain separate for Adobe review. Latest report: `debug-tmp/ruffle-import/20261220-032434-489215/report.json`. Next: inspect `swf5_to_6_cross_call`, then `swf5_xml_event_handler_context`.
 - Nerdhunter: quality toggle, target placement, hit actions, score and quota bar match on the seeded route. Exact pixels still differ. Direct framecmp.py reports 34,909 of 175,000 hover pixels changed.
 - Tetris: the user verified the current Release build runs in lockstep with Ruffle. A seeded opcode probe still puts one repeated action block at Ruffle +18 versus NSR +21 after New Game; investigate this startup phase only if it reproduces in normal gameplay, and do not infer a speed defect from the traced route alone. Button 55 is confirmed at the New Game slot on the first player frame after Start.
 - Bin Laden Liquors, Bomberman and HappyPill: closed by the user; no remaining follow-up.
@@ -11,6 +11,8 @@
 - Apply SWF-requested pre-render quality changes live (`Q` in Bloody Rage); make GUI post-render AA changes live without reloading the movie.
 
 ## Verified
+
+- `focusrect_property_swf5`: root `MovieClip.loadMovie` now uses the local, asset-root-confined loaded-movie path; `_focusrect` reads and writes from loaded-level sessions resolve to the host stage state. A root load skips the player pass that issued it, preventing duplicate child frame-1 traces. The imported fixture passes on NSR and Ruffle; SWF 5 improved from 29/36 to 30/36. Current limitation: root load content uses the existing `_level1` session representation rather than replacing the host root timeline in place.
 
 - `looping_child_swf5`, `issue_9885`, and `button_v5`: sprite streams retain explicit `End` state; terminal/action-only frame scripts execute, and active DefineButton2 sprite-state scripts receive their record transform and AVM1 parent context exactly once on entry. Auto-named button instances are bound to their parent and coerce to the parent target path. Focused duels pass; SWF 5 improved to 29/36 with three Ruffle-green failures remaining. SWF 4 remains 11/11; 122 fixture pairs pass and runtime-tests pass 2,546 assertions.
 - HappyPill: 25/25 movement, launch and wall cues, 27/27 on the face-impact route. Bomberman: 235/235 requests including MP3 bombs and explosions. All decoded formats feed the shared PCM mixer.

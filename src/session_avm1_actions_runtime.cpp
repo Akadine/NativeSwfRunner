@@ -794,7 +794,13 @@ AvmValue Session::getAvm1DisplayMetadataProperty(
     case 15: return movie ? AvmValue(movie->path) : AvmValue(QString{});
     case 16: return movie ? movie->stageQuality->highQuality() : 1.;
     case 17:
-        return avm1DisplayMember(avm1Root, QStringLiteral("focusRect"), 1.);
+        {
+            auto *stageSession = this;
+            while (stageSession->avm1ParentSession)
+                stageSession = stageSession->avm1ParentSession;
+            return avm1DisplayMember(stageSession->avm1Root,
+                                     QStringLiteral("focusRect"), 1.);
+        }
     case 18:
         return avm1DisplayMember(object, QStringLiteral("soundBufferTime"),
                                  5.);
@@ -938,10 +944,13 @@ void Session::setAvm1DisplayProperty(
     const auto previousName = index == 13 ? avmString(object->get("name")) : QString{};
     const auto transform = applyAvm1DisplayPropertyValue(
         object, index, value);
-    if (index == 17 && avm1Root &&
+    auto *stageSession = this;
+    while (stageSession->avm1ParentSession)
+        stageSession = stageSession->avm1ParentSession;
+    if (index == 17 && stageSession->avm1Root &&
         !std::holds_alternative<std::monostate>(value) &&
         !std::holds_alternative<std::nullptr_t>(value))
-        avm1Root->set(QStringLiteral("focusRect"), avm1FocusRectFlag(value));
+        stageSession->avm1Root->set(QStringLiteral("focusRect"), avm1FocusRectFlag(value));
     if (index == 13 && previousName != avmString(object->get("name")) &&
         (object->contains(QStringLiteral("__timelineOwner")) ||
          avmTruthy(object->get(QStringLiteral("__timelineDynamicClone"))))) {
