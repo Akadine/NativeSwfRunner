@@ -91,6 +91,9 @@ EXPECT = {
     'embedded-font-moveto-junction-demo.swf': [
         (0, []),
     ],
+    'embedded-font-fill0-glyph-demo.swf': [
+        (0, []),
+    ],
     'embedded-font-edittext-outline-demo.swf': [
         (0, []),
     ],

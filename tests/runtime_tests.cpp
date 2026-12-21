@@ -10068,6 +10068,12 @@ int main(int argc, char **argv) {
               "DefineText run semantics were not preserved into the render command");
         check(s.movie->fontGlyphEmScales.value(50) == 1024.,
               "DefineFont2 em-square scale was not retained");
+        s.open(dir + "/embedded-font-fill0-glyph-demo.swf");
+        const auto fill0GlyphPaths = s.movie->fontGlyphPaths.value(68);
+        check(fill0GlyphPaths.size() == 1 &&
+                  fill0GlyphPaths.front().contains(QPointF(20, 10)) &&
+                  !fill0GlyphPaths.front().contains(QPointF(20, 40)),
+              "FillStyle0 embedded glyph contour did not retain its filled triangle");
         s.open(dir + "/embedded-font-curved-glyph-demo.swf");
         const auto curvedGlyphPaths = s.movie->fontGlyphPaths.value(61);
         check(curvedGlyphPaths.size() == 1 &&

@@ -4660,6 +4660,31 @@ define_text = (u16(51) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([8, 8]) +
                bytes([1]) + text_bits.data() + bytes([0]))
 embedded_text = tag(48, define_font2) + tag(11, define_text) + tag(26, bytes([6]) + u16(1) + u16(51) + matrix(2000, 2000))
 (out/'embedded-font-text-demo.swf').write_bytes(swf(movie(embedded_text + tag(1))))
+# A Font2 glyph that assigns its only contour to FillStyle0. FillStyle0 edges
+# must be reversed as a connected contour; this catches glyph paths that lose
+# the fill while stitching the reversed edges.
+fill0_glyph_bits = Bits(); fill0_glyph_bits.put(1, 4); fill0_glyph_bits.put(0, 4)
+fill0_glyph_bits.put(0, 1); fill0_glyph_bits.put(3, 5)
+fill0_glyph_bits.put(1, 5); fill0_glyph_bits.put(0, 1); fill0_glyph_bits.put(0, 1)
+fill0_glyph_bits.put(1, 1)
+for dx, dy in ((800, 0), (-400, 700), (-400, -700)):
+    fill0_glyph_bits.put(1, 1); fill0_glyph_bits.put(1, 1); fill0_glyph_bits.put(9, 4)
+    fill0_glyph_bits.put(1, 1); fill0_glyph_bits.put(dx, 11); fill0_glyph_bits.put(dy, 11)
+fill0_glyph_bits.put(0, 1); fill0_glyph_bits.put(0, 5)
+fill0_glyph_shape = fill0_glyph_bits.data()
+fill0_font_id, fill0_text_id = 68, 69
+fill0_font_offset = u16(4) + u16(4 + len(fill0_glyph_shape))
+fill0_define_font2 = (
+    u16(fill0_font_id) + bytes([0x00, 0x00, len(font_name)]) + font_name + u16(1) +
+    fill0_font_offset + fill0_glyph_shape + bytes([65]))
+fill0_define_text = (
+    u16(fill0_text_id) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([8, 8]) +
+    bytes([0x8c]) + u16(fill0_font_id) + bytes([20, 40, 60]) + u16(800) +
+    bytes([1]) + text_bits.data() + bytes([0]))
+fill0_glyph_tags = (
+    tag(48, fill0_define_font2) + tag(11, fill0_define_text) +
+    tag(26, bytes([6]) + u16(1) + u16(fill0_text_id) + matrix(2000, 2000)) + tag(1))
+(out/'embedded-font-fill0-glyph-demo.swf').write_bytes(swf(movie(fill0_glyph_tags)))
 # DefineEditText border semantics (swf-spec-19.txt:6996-7043): the border flag is
 # bit 11 and there is no separate draw-background flag, so the reference forces
 # HAS_BACKGROUND whenever BORDER is set (edit_text.rs:303-306) and paints the
