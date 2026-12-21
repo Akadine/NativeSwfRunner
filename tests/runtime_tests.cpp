@@ -6484,6 +6484,9 @@ int main(int argc, char **argv) {
             check(samples() == 1 && quality.renderRevision != before &&
                       high != low,
                   "Button ToggleQuality did not change the half-pixel edge coverage");
+            check(low.pixelColor(100, 120) == QColor(55, 201, 235) &&
+                      low.pixelColor(140, 120) == QColor(24, 34, 52),
+                  "Low-quality ToggleQuality edges did not follow WebGPU top-left ownership");
             input("mouse", false);
             check(samples() == 1 && quality.renderFrame(quality.resolution) == low,
                   "Button release changed quality without an authored action");
