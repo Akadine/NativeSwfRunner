@@ -340,9 +340,9 @@ int runWorker(int argc, char **argv, bool compileNative) {
                 const auto event = command["event"].toString();
                 // The probe protocol keeps the reference worker behavior
                 // (../RuffleTrace/core/examples/avm1_debug_worker.rs:582-591 emits
-                // `TextInput` for press AND release of a printable token) unless the
-                // GUI front explicitly marks the release as text-free
-                // (`textinput: false`, mirroring desktop/src/app.rs:283-297).
+                // `TextInput` for press AND release of a printable token). The GUI
+                // sends text as a separate `text:` command and marks its `key:`
+                // identity events text-free, matching desktop/src/app.rs:283-297.
                 const QPointF inputPoint(command["x"].toDouble(), command["y"].toDouble());
                 const auto point = command["physicalPixels"].toBool()
                                        ? inputPoint

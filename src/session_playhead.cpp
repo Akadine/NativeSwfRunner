@@ -164,6 +164,7 @@ void Session::advance(double seconds) {
     // batch; clearing it here prevents stale clicks and unbounded growth while
     // a movie is paused or waiting for unsupported APIs.
     auto frameInput = takeInput();
+    bool pointerStateMayHaveChanged = false;
     if (!frameInput.empty()) {
         if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
             Logger::global()
@@ -209,10 +210,6 @@ void Session::advance(double seconds) {
                             focusedEditableTextParentKey.clear();
                         Logger::global().scoped("session.text").debug(
                             "advanced editable focus");
-                    } else if (flash.legacyCode && movie->applyEditableKey(flash.legacyCode, event.modifiers)) {
-                        syncFocusedEditableTextVariable();
-                        Logger::global().scoped("session.text").debug(
-                            "applied editable key " + std::to_string(flash.legacyCode));
                     }
                 }
                 name = event.pressed ? "keyDown" : "keyUp";
@@ -230,6 +227,8 @@ void Session::advance(double seconds) {
             }
             size_t delivered = 0;
             const auto pointerEvent = event.type == "mouse" || event.type == "mousemove";
+            if (event.type == "mouse")
+                pointerStateMayHaveChanged = true;
             if (pointerEvent && movie && resolution.width() > 0 && resolution.height() > 0) {
                 eventStagePosition = movie->viewportPointToStage(
                     QPointF(double(event.x), double(event.y)), resolution);
@@ -335,6 +334,7 @@ void Session::advance(double seconds) {
                 if (event.type == "mousemove" &&
                     (buttonTarget != pointerButtonTarget ||
                      buttonInstanceKey != pointerButtonInstanceKey)) {
+                    pointerStateMayHaveChanged = true;
                     const auto previousButtonInstance =
                         avm1TimelineInstances.value(pointerButtonInstanceKey);
                     const bool previousButtonIsPlaced =
@@ -480,6 +480,32 @@ void Session::advance(double seconds) {
                                      : pointerEvent ? 0
                                                     : runtime->dispatchGlobalEvent(secondary, args);
                 }
+            // Dispatch the Flash keyboard event before the EditText default
+            // action. In particular, Enter must let game key handlers observe
+            // the current field value before the editor submits/clears it. A
+            // physical Qt printable key has a separate following `text:` event;
+            // portable worker key tokens carry their character in `hasTextInput`.
+            if (event.type.startsWith("key:") && event.pressed && movie &&
+                flash.legacyCode && flash.legacyCode != 9) {
+                const bool groupSwitch = event.modifiers & int(Qt::GroupSwitchModifier);
+                const bool commandModifier = !groupSwitch &&
+                    (event.modifiers & (int(Qt::ControlModifier) | int(Qt::MetaModifier)));
+                bool textChanged = false;
+                if (flash.codepoint && event.hasTextInput && !commandModifier) {
+                    textChanged = movie->applyEditableText(
+                        QString(QChar(ushort(flash.codepoint))));
+                } else if (!flash.codepoint || commandModifier) {
+                    textChanged = movie->applyEditableKey(flash.legacyCode,
+                                                          event.modifiers);
+                }
+                if (textChanged) {
+                    syncFocusedEditableTextVariable();
+                    Logger::global().scoped("session.text").debug(
+                        "applied editable key " + std::to_string(flash.legacyCode));
+                }
+            }
+            if (pointerEvent && delivered)
+                pointerStateMayHaveChanged = true;
             if (delivered && NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
                 Logger::global()
                     .scoped("session.input")
@@ -718,9 +744,12 @@ void Session::advance(double seconds) {
     // a pointer edge that changes a button's visual state has to be visible in the
     // SAME state snapshot. `advance(0.)` is the worker's immediate-input path: it
     // consumes the event without entering the frame loop below, which is where the
-    // cached debug bounds are normally refreshed. Rebind without running scripts
-    // or advancing children so only the button-driven display-state changes land.
-    if (!frameInput.empty() && seconds == 0.)
+    // cached debug bounds are normally refreshed. Keyboard actions execute
+    // directly and do not change Button2 artwork, so do not rebind the whole
+    // timeline for them. Mouse moves need that rebind only when hover changes a
+    // button's artwork (or a dispatched listener may have changed display state);
+    // moving across empty space or within one button must not stall a large movie.
+    if (pointerStateMayHaveChanged && seconds == 0.)
         refreshBoundTimeline(avm1Clock, false, {}, false);
     const auto refreshButtonPointerTarget = [this]() {
         if (!movie || !hasPointerStagePosition || resolution.width() <= 0 ||

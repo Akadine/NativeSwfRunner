@@ -20,6 +20,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QKeyEvent>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <algorithm>
@@ -151,6 +152,62 @@ int main(int argc, char **argv) {
                   nsr::playbackTimerIntervalMs(30., 2.) == 16 &&
                   nsr::playbackTimerIntervalMs(0., 1.) == 16,
               "GUI timer interval must follow the SWF frame rate and speed");
+        {
+            nsr::QtDisplaySurface surface;
+            QVector<QPair<QString, bool>> keyEvents;
+            surface.setInputHandler([&](const QString &type, int, int, bool pressed, int) {
+                keyEvents.push_back({type, pressed});
+            });
+            QKeyEvent zPress(QEvent::KeyPress, Qt::Key_Z, Qt::NoModifier,
+                             QStringLiteral("z"));
+            QKeyEvent zRelease(QEvent::KeyRelease, Qt::Key_Z, Qt::NoModifier,
+                               QStringLiteral("z"));
+            QKeyEvent shiftedZ(QEvent::KeyPress, Qt::Key_Z, Qt::ShiftModifier,
+                               QStringLiteral("Z"));
+            QCoreApplication::sendEvent(&surface, &zPress);
+            QCoreApplication::sendEvent(&surface, &zRelease);
+            QCoreApplication::sendEvent(&surface, &shiftedZ);
+            const auto lower = keyEvents.size() > 0
+                                   ? nsr::decodeHostKey(keyEvents[0].first.mid(4))
+                                   : nsr::FlashKey{};
+            const auto upper = keyEvents.size() > 3
+                                   ? nsr::decodeHostKey(keyEvents[3].first.mid(4))
+                                   : nsr::FlashKey{};
+            check(keyEvents.size() == 5 && keyEvents[0].first == QStringLiteral("key:z") &&
+                      keyEvents[0].second && keyEvents[1].first == QStringLiteral("text:z") &&
+                      keyEvents[1].second && keyEvents[2].first == QStringLiteral("key:z") &&
+                      !keyEvents[2].second && keyEvents[3].first == QStringLiteral("key:Z") &&
+                      keyEvents[3].second && keyEvents[4].first == QStringLiteral("text:Z") &&
+                      keyEvents[4].second && lower.buttonCode == 'z' &&
+                      lower.legacyCode == 'Z' && upper.buttonCode == 'Z' &&
+                      upper.legacyCode == 'Z',
+                  "GUI key input must preserve typed text separately from case-sensitive keyPress");
+        }
+        {
+            nsr::Session editor;
+            editor.open(QDir(argv[1]).absoluteFilePath("edit-text-demo.swf"));
+            editor.resume();
+            editor.movie->setEditableTextTarget(31);
+            nsr::QtDisplaySurface surface;
+            surface.setInputHandler([&](const QString &type, int x, int y, bool pressed,
+                                        int modifiers) {
+                editor.enqueueInput({type, double(x), double(y), pressed, modifiers,
+                                     !type.startsWith(QStringLiteral("key:"))});
+                editor.advance(0.);
+            });
+            QKeyEvent selectAll(QEvent::KeyPress, Qt::Key_A, Qt::ControlModifier,
+                                QStringLiteral("a"));
+            QKeyEvent letter(QEvent::KeyPress, Qt::Key_A, Qt::NoModifier,
+                             QStringLiteral("a"));
+            QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier,
+                            QStringLiteral("\r"));
+            QCoreApplication::sendEvent(&surface, &selectAll);
+            QCoreApplication::sendEvent(&surface, &letter);
+            QCoreApplication::sendEvent(&surface, &enter);
+            check(editor.movie->textContent.value(31).isEmpty() &&
+                      editor.movie->takeEditableSubmission() == QStringLiteral("a"),
+                  "Physical text followed by Enter must submit the typed value before clearing it");
+        }
         check(nsr::workerNextDispatch(false, false, 0., 26., 1., false, false) ==
                   nsr::WorkerDispatch::None &&
                   nsr::workerNextDispatch(false, false, .25, 26., 1., false, false) ==
@@ -10492,8 +10549,11 @@ int main(int argc, char **argv) {
         s.enqueueInput({"key:RIGHT", 0, 0, true, 0x02000000});
         s.enqueueInput({"key:Y", 0, 0, true});
         s.advance(0.0);
-        check(s.movie->textContent.value(31) == "Yubble Tans!",
-              "Editable text Shift selection did not replace the selected range");
+        const auto shiftedEditText = s.movie->textContent.value(31);
+        check(shiftedEditText == "Yubble Tans!",
+              qPrintable(QStringLiteral("Editable text Shift selection did not replace the "
+                                         "selected range: %1")
+                             .arg(shiftedEditText)));
         s.enqueueInput({"key:A", 0, 0, true, 0x04000000});
         s.enqueueInput({"key:X", 0, 0, true});
         s.advance(0.0);

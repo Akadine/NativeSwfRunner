@@ -27,12 +27,14 @@
  *    what the probe routes and a hand-authored replay use, and it is the
  *    vocabulary the SWF spec itself documents for `CondKeyPress`
  *    (docs/swf-spec-19.txt:5501-5522),
- *  - a bare decimal is Qt's `QKeyEvent::key()`, which `QtDisplaySurface::keyPressEvent`
- *    (src/display.cpp:133) already puts on the wire and which a replay recorded
- *    from the GUI replays. Qt keeps its custom keys at 0x01000000 and above
- *    precisely so that they never clash with a Unicode value
- *    (debug-tmp/QtReference/qnamespace.h:661-663), so the bit decides whether a
- *    number is a special key or a typed character.
+ *  - the GUI sends the printable character from `QKeyEvent::text()` as the
+ *    `key:` token, so a lowercase key like `z` remains lowercase for
+ *    case-sensitive `keyPress` traps. It sends EditText contents separately as
+ *    `text:`; a key with no printable text sends Qt's numeric `key()` value.
+ *    Qt keeps custom keys at 0x01000000 and above so they never clash with a
+ *    Unicode value (debug-tmp/QtReference/qnamespace.h:661-663), and the shared
+ *    decoder maps typed letters to uppercase `legacyCode` values for
+ *    `Key.isDown` while retaining the typed case in `buttonCode`.
  */
 #pragma once
 

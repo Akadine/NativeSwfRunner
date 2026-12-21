@@ -1,5 +1,16 @@
 # NativeSwfRunner implementation audit
 
+## 2026-12-21: desktop EditText typing and Enter ordering
+
+Physical Qt key identity and typed content now travel separately: key events
+preserve case-sensitive AVM1 `keyPress` behavior, while printable `QKeyEvent`
+text is sent as a `text:` input on press. The editor's default key action runs
+after keyboard handlers, so Enter submits only after game scripts can read the
+current field value. Selection replacement also inserts over the selected
+range even when the editor is in overwrite mode. Runtime tests cover the Qt
+event sequence and type-then-Enter submission (`edit-text-demo.swf`); the
+destdeux Enter route is recorded under `debug-tmp/destdeux/name-entry/`.
+
 ## 2026-12-21: EditText and Button2 instance-name parity in `destdeux`
 
 The longer seeded duel first exposed a 4,096-instance recursive binding cap:
@@ -10,7 +21,7 @@ divergence came from Button258's Over/Down child: Ruffle dispatches RollOut to
 Up and DragOver back to Down after an EditText hover, removing and recreating
 the child. NSR now retains per-instance pointer state, rechecks hover after
 timeline refreshes, and forces this Up transition past its quiet-rebind cache
-so the later Down refresh spends a new handle. The generated
+so the later Down refresh spends a new handle. The same zero-time input path now avoids rebinding the full timeline for mouse moves that do not change a hovered button, preserving hover transitions without the former input stall. The generated
 `avm1-edittext-button-state-cycle-demo.swf` pins that counter behavior, while
 the EditText variable/name tests keep `VariableName` scope separate from
 display-name metadata. The full 40-second duel matches both normalized opcode

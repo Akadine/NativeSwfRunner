@@ -9,6 +9,43 @@
 
 namespace nsr {
 
+/**
+ * Preserve the character a physical key event typed for Flash `keyPress`
+ * conditions, which are case-sensitive. Qt's `key()` is an identity code and
+ * reports letters uppercase even when `text()` is lowercase. Special keys do
+ * not have printable text, so keep their numeric Qt identity for the shared
+ * host-key decoder.
+ * @param event Physical Qt keyboard event.
+ * @return A portable typed-character token or a numeric Qt key token.
+ */
+static QString keyInputToken(const QKeyEvent &event) {
+    const auto text = event.text();
+    if (text.size() == 1 && text.front().unicode() >= 0x20 &&
+        text.front().unicode() <= 0x7e)
+        return text;
+    return QString::number(event.key());
+}
+
+/**
+ * Decide whether a Qt key press also carries actual text for an EditText.
+ * Control/Alt/Meta shortcuts are not text; AltGr remains eligible so layouts
+ * that use it to type a printable character continue to work.
+ * @param event Physical Qt keyboard event.
+ * @return True when a separate `text:` input should be sent.
+ */
+static bool hasPrintableTextInput(const QKeyEvent &event) {
+    const auto modifiers = event.modifiers();
+    const bool groupSwitch = modifiers.testFlag(Qt::GroupSwitchModifier);
+    if (!groupSwitch &&
+        int(modifiers & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) != 0)
+        return false;
+    const auto text = event.text();
+    return !text.isEmpty() &&
+           std::all_of(text.cbegin(), text.cend(), [](QChar character) {
+               return character.isPrint();
+           });
+}
+
 QtDisplaySurface::QtDisplaySurface(QWidget *parent) : QWidget(parent) {
     setMinimumSize(320, 240);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
@@ -22,12 +59,12 @@ QtDisplaySurface::QtDisplaySurface(QWidget *parent) : QWidget(parent) {
         const auto point = pendingMouseMove;
         hasPendingMouseMove = false;
         if (inputHandler)
-            inputHandler("mousemove", point.x(), point.y(), false);
+            inputHandler("mousemove", point.x(), point.y(), false, 0);
     });
 }
 
 void QtDisplaySurface::setInputHandler(
-    std::function<void(const QString &, int, int, bool)> handler) {
+    std::function<void(const QString &, int, int, bool, int)> handler) {
     inputHandler = std::move(handler);
 }
 
@@ -117,12 +154,12 @@ void QtDisplaySurface::mousePressEvent(QMouseEvent *event) {
     if (focusHandler)
         focusHandler(true);
     if (inputHandler)
-        inputHandler("mouse", event->position().x(), event->position().y(), true);
+        inputHandler("mouse", event->position().x(), event->position().y(), true, 0);
 }
 
 void QtDisplaySurface::mouseReleaseEvent(QMouseEvent *event) {
     if (inputHandler)
-        inputHandler("mouse", event->position().x(), event->position().y(), false);
+        inputHandler("mouse", event->position().x(), event->position().y(), false, 0);
 }
 
 void QtDisplaySurface::mouseMoveEvent(QMouseEvent *event) {
@@ -133,19 +170,25 @@ void QtDisplaySurface::mouseMoveEvent(QMouseEvent *event) {
         return;
     }
     if (inputHandler)
-        inputHandler("mousemove", point.x(), point.y(), false);
+        inputHandler("mousemove", point.x(), point.y(), false, 0);
     mouseMoveThrottle.start();
 }
 
 void QtDisplaySurface::keyPressEvent(QKeyEvent *event) {
-    if (inputHandler)
-        inputHandler("key:" + QString::number(event->key()), 0, 0, true);
+    if (inputHandler) {
+        inputHandler("key:" + keyInputToken(*event), 0, 0, true,
+                     int(event->modifiers()));
+        if (hasPrintableTextInput(*event))
+            inputHandler("text:" + event->text(), 0, 0, true,
+                         int(event->modifiers()));
+    }
     event->accept();
 }
 
 void QtDisplaySurface::keyReleaseEvent(QKeyEvent *event) {
     if (inputHandler)
-        inputHandler("key:" + QString::number(event->key()), 0, 0, false);
+        inputHandler("key:" + keyInputToken(*event), 0, 0, false,
+                     int(event->modifiers()));
     event->accept();
 }
 

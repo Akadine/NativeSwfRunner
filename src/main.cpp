@@ -469,16 +469,18 @@ class Window : public QMainWindow {
             logger.setFile("debug-tmp/input-trace.log");
         if (NSR_TRACE_ENABLED("NSR_TRACE_AUDIO"))
             logger.setFile("debug-tmp/audio-playback.log");
-        canvas->setInputHandler([this](const QString &type, int x, int y, bool pressed) {
+        canvas->setInputHandler([this](const QString &type, int x, int y, bool pressed,
+                                       int modifiers) {
             if (runnerState != RunnerState::Running)
                 return;
             const auto mapped = canvas->framePoint({x, y});
             if (!worker.running() || previewing)
                 // The desktop reference frontend (../RuffleTrace/desktop/src/app.rs:283-297)
-                // emits `TextInput` only on Press, so a key release from the GUI carries
-                // no typed character.
+                // sends text as a separate `TextInput` event on Press. The GUI key event
+                // itself carries only key identity/state; this keeps the typed character
+                // (including lowercase) separate from `Key.isDown`'s legacy code.
                 session.enqueueInput({type, double(mapped.x()), double(mapped.y()), pressed,
-                                      0, type.startsWith("key:") ? pressed : true});
+                                      modifiers, !type.startsWith("key:")});
             if (worker.running() && !previewing) {
                 if (type == "mousemove") {
                     workerMouseX = mapped.x();
@@ -490,7 +492,8 @@ class Window : public QMainWindow {
                     workerMouseMovePending = false;
                     worker.send({{"command", "input"}, {"event", type}, {"x", mapped.x()},
                                  {"y", mapped.y()}, {"pressed", pressed},
-                                 {"textinput", type.startsWith("key:") ? pressed : true},
+                                 {"modifiers", modifiers},
+                                 {"textinput", !type.startsWith("key:")},
                                  {"physicalPixels", workerFrameReady}});
                 }
                 worker.requestRender();
