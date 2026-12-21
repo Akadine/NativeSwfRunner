@@ -3094,7 +3094,10 @@ avm1_clone_playhead_movie = (
     tag(32, square(red=220, green=40, blue=40, shape_id=1)) +
     tag(32, square(red=40, green=80, blue=220, shape_id=2)) +
     tag(39, avm1_clone_playhead_sprite) +
-    tag(26, bytes([0x26]) + u16(1) + u16(91) + matrix(500, 500) + b'source\0') +
+    tag(26, bytes([0x2e]) + u16(1) + u16(91) + matrix(500, 500) +
+        swf_builder.color_transform(
+            multipliers=(256, 256, 256, 256), addends=(0, 0, 0, -64), alpha=True) +
+        b'source\0') +
     doAction(avm1_clone_playhead_actions) + tag(1) + tag(1) +
     doAction(avm1_clone_playhead_remove_actions) + tag(1) + tag(1))
 (out/'avm1-clone-playhead-swf4-demo.swf').write_bytes(

@@ -263,6 +263,8 @@ static void readButtonColorTransform(Reader &r, ButtonRecord &record) {
     // blue hover, red press); keeping the channels is what paints them.
     record.colorMul = QVector3D(1, 1, 1);
     record.colorAdd = QVector3D(0, 0, 0);
+    record.alpha = 1.;
+    record.alphaAdd = 0.;
     const auto hasAdd = r.ub(1);
     const auto hasMult = r.ub(1);
     const auto bits = r.ub(4);
@@ -276,6 +278,8 @@ static void readButtonColorTransform(Reader &r, ButtonRecord &record) {
             add[channel] = float(r.sb(bits));
     record.colorMul = QVector3D(mul[0], mul[1], mul[2]);
     record.colorAdd = QVector3D(add[0], add[1], add[2]);
+    record.alpha = mul[3];
+    record.alphaAdd = add[3];
     r.align();
 }
 static QVector<ButtonRecord> decodeButtonRecords(const QByteArray &bytes, bool button2,
@@ -791,6 +795,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 p.alpha = std::clamp(transform.alpha, 0., 1.);
                 p.colorMul = transform.mul;
                 p.colorAdd = transform.add;
+                p.alphaAdd = transform.alphaAdd;
             }
             if (flags & 16) {
                 p.morphRatio = std::clamp(t.u16() / 65535., 0., 1.);
@@ -2298,7 +2303,7 @@ QString Movie::structureDump() const {
                 const auto &p = it.value();
                 line(QString("  %1 frame=%2 depth=%3 char=%4 name=%5 class=%6 alpha=%7 visible=%8 "
                              "clipDepth=%9 clipDepthFlag=%10 morphRatio=%11 birth=%12 order=%13 "
-                             "clipActions=%14 matrix=%15,%16,%17,%18,%19,%20 mul=%21,%22,%23 add=%24,%25,%26")
+                             "clipActions=%14 matrix=%15,%16,%17,%18,%19,%20 mul=%21,%22,%23 add=%24,%25,%26 alphaAdd=%27")
                          .arg(name)
                          .arg(f)
                          .arg(it.key())
@@ -2324,7 +2329,8 @@ QString Movie::structureDump() const {
                          .arg(double(p.colorMul.z()))
                          .arg(double(p.colorAdd.x()))
                          .arg(double(p.colorAdd.y()))
-                         .arg(double(p.colorAdd.z())));
+                         .arg(double(p.colorAdd.z()))
+                         .arg(p.alphaAdd));
             }
         }
         for (auto it = value.frameScripts.cbegin(); it != value.frameScripts.cend(); ++it) {

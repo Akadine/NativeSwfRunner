@@ -1132,7 +1132,8 @@ void Session::openPreparedMovie(
                                         : instanceHandle + QLatin1Char('#') + QString::number(placementIt.key())));
                         initializeTimelineProperties(child, placement.matrix,
                                                      placement.alpha, placement.visible);
-                        setTimelinePlacementColor(child, placement.colorMul, placement.colorAdd);
+                        setTimelinePlacementColor(child, placement.colorMul, placement.colorAdd,
+                                                  placement.alphaAdd);
                         child->set("name", placement.instanceName);
                         child->set("currentFrame", 1.);
                         child->set("playing", true);
@@ -1381,7 +1382,8 @@ QVector<RuntimeRenderItem> Session::runtimeRenderItems(const AvmObjectPtr &rende
                                   mul(QStringLiteral("__timelineColorMulB"), 1.)),
                         QVector3D(mul(QStringLiteral("__timelineColorAddR"), 0.),
                                   mul(QStringLiteral("__timelineColorAddG"), 0.),
-                                  mul(QStringLiteral("__timelineColorAddB"), 0.))});
+                                  mul(QStringLiteral("__timelineColorAddB"), 0.)),
+                        mul(QStringLiteral("__timelineAlphaAdd"), 0.)});
                     runtimeItems.last().renderPath = avmString(
                         child->get(QStringLiteral("__timelineInstanceKey")));
                     if (runtimeItems.last().renderPath.isEmpty())
@@ -2166,7 +2168,7 @@ void Session::instantiateAvm1DynamicCloneSubtree(const AvmObjectPtr &clone,
                     initializeTimelineProperties(child, placement.matrix,
                                                  placement.alpha, placement.visible);
                     setTimelinePlacementColor(child, placement.colorMul,
-                                              placement.colorAdd);
+                                              placement.colorAdd, placement.alphaAdd);
                     child->set("name", placement.instanceName);
                     child->set("currentFrame", 1.);
                     child->set("playing", true);

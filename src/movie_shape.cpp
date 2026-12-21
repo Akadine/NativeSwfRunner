@@ -449,7 +449,7 @@ Cxform cxform(Reader &r, bool alpha) {
             if (i < 3)
                 result.add[int(i)] = float(r.sb(n));
             else
-                r.sb(n);
+                result.alphaAdd = r.sb(n);
     }
     r.align();
     return result;

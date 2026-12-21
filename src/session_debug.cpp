@@ -395,16 +395,17 @@ QJsonObject Session::debugScalarState() const {
                 result.insert(prefix + field, value);
         }
         // The placement's OWN color transform, mirroring the reference worker's
-        // `node.base().color_transform()` pair: the multipliers are the Fixed8 256ths the
-        // tag carries and the addends are raw signed units, so a fixture can assert where
-        // a tint's authored mul/add actually lives instead of only that the movie loads.
+        // `node.base().color_transform()`: the RGB multipliers are Fixed8 256ths and the
+        // addends (including alphaAdd) are raw signed units, so a fixture can assert where
+        // an authored tint/alpha adjustment lives instead of only that the movie loads.
         static const QList<std::pair<QString, QString>> colorFields = {
             {QStringLiteral("colorMul.r"), QStringLiteral("__timelineColorMulR")},
             {QStringLiteral("colorMul.g"), QStringLiteral("__timelineColorMulG")},
             {QStringLiteral("colorMul.b"), QStringLiteral("__timelineColorMulB")},
             {QStringLiteral("colorAdd.r"), QStringLiteral("__timelineColorAddR")},
             {QStringLiteral("colorAdd.g"), QStringLiteral("__timelineColorAddG")},
-            {QStringLiteral("colorAdd.b"), QStringLiteral("__timelineColorAddB")}};
+            {QStringLiteral("colorAdd.b"), QStringLiteral("__timelineColorAddB")},
+            {QStringLiteral("alphaAdd"), QStringLiteral("__timelineAlphaAdd")}};
         for (const auto &[field, internal] : colorFields)
             result.insert(prefix + field,
                           state.contains(internal) ? state.value(internal)

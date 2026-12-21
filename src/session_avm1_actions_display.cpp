@@ -66,6 +66,8 @@ void initializeAvm1DynamicCloneFrameAndDisplayState(
                sourceProperty(QStringLiteral("__timelineColorAddG"), 0.));
     clone->set(QStringLiteral("__timelineColorAddB"),
                sourceProperty(QStringLiteral("__timelineColorAddB"), 0.));
+    clone->set(QStringLiteral("__timelineAlphaAdd"),
+               sourceProperty(QStringLiteral("__timelineAlphaAdd"), 0.));
 }
 
 } // namespace

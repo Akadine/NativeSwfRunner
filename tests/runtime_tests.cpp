@@ -8694,6 +8694,12 @@ int main(int argc, char **argv) {
                   nsr::avmNumber((*clonePlayhead)->get("currentFrame")) == 1. &&
                   nsr::avmTruthy((*clonePlayhead)->get("playing")),
               "SWF4 CloneSprite did not create a playing frame-1 instance");
+        const auto cloneTransformState = s.debugScalarState();
+        check(cloneTransformState.value(
+                  "avm1.clip._root.source#1.alphaAdd").toDouble(-1000.) == -64. &&
+                  cloneTransformState.value(
+                  "avm1.clip._root.clone#2.alphaAdd").toDouble(-1000.) == -64.,
+              "SWF4 CloneSprite did not preserve its source additive alpha transform");
         s.advance(1. / (s.movie->swf.fps * s.speed));
         const auto cloneFrameAfterAdvance =
             nsr::avmNumber((*clonePlayhead)->get("currentFrame"));

@@ -254,6 +254,9 @@ struct Placement {
     std::optional<double> morphRatio;
     QVector3D colorMul{1, 1, 1};
     QVector3D colorAdd{0, 0, 0};
+    // CXFORMWITHALPHA's fourth additive channel is a raw signed alpha unit,
+    // applied after the multiplier to each rendered source color.
+    double alphaAdd = 0;
     uint64_t birth = 0;
     // Monotonic PlaceObject tag order within this timeline. The reference assigns an
     // unnamed display object's `instanceN` when the PLACEMENT TAG instantiates it, so
@@ -297,6 +300,7 @@ struct RuntimeRenderItem {
     // every player's snake by tiling the black body symbol with a red/blue CT).
     QVector3D colorMul{1, 1, 1};
     QVector3D colorAdd{0, 0, 0};
+    double alphaAdd = 0;
 };
 struct ButtonRecord {
     uint8_t stateFlags = 0;
@@ -311,6 +315,8 @@ struct ButtonRecord {
     // pair renders every chip black and hides the state feedback.
     QVector3D colorMul{1, 1, 1};
     QVector3D colorAdd{0, 0, 0};
+    double alpha = 1.;
+    double alphaAdd = 0.;
 };
 using Frame = QMap<uint16_t, Placement>;
 struct Timeline {
@@ -361,6 +367,7 @@ inline bool timelineFramesBindEquivalent(const Frame &left, const Frame &right) 
         if (!a.clipActions.isEmpty() || !b.clipActions.isEmpty())
             return false;
         if (a.id != b.id || a.matrix != b.matrix || a.alpha != b.alpha ||
+            a.alphaAdd != b.alphaAdd ||
             a.blendMode != b.blendMode || a.className != b.className ||
             a.instanceName != b.instanceName || a.image != b.image ||
             a.cacheAsBitmap != b.cacheAsBitmap || a.visible != b.visible ||
@@ -688,11 +695,13 @@ struct Movie {
                        QVector3D colorMul = {1, 1, 1}, QVector3D colorAdd = {0, 0, 0},
                        const QHash<QString, TimelineRenderOverride> *frameOverrides = nullptr,
                        const QString &instancePath = {},
-                       std::optional<double> morphRatio = {}) const;
+                       std::optional<double> morphRatio = {},
+                       double alphaMul = 1., double alphaAdd = 0.) const;
     void drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned recursion = 0,
                       QVector3D colorMul = {1, 1, 1}, QVector3D colorAdd = {0, 0, 0},
                       const QHash<QString, TimelineRenderOverride> *frameOverrides = nullptr,
-                      const QString &instancePath = {}) const;
+                      const QString &instancePath = {},
+                      double alphaMul = 1., double alphaAdd = 0.) const;
     QString summary() const;
     /** Serialize the decoded structure (timelines, placements, action blocks) for a debug dump. */
     QString structureDump() const;

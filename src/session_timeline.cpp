@@ -1709,7 +1709,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     // transform (`node.base().color_transform()`), the same pair the render pass
                     // composes down the tree, so a tinted placement answers its own multipliers
                     // and addends rather than only the alpha the surface already carried.
-                    setTimelinePlacementColor(child, placement.colorMul, placement.colorAdd);
+                    setTimelinePlacementColor(child, placement.colorMul, placement.colorAdd,
+                                              placement.alphaAdd);
                     // The reference's debug worker decomposes the node's LOCAL matrix for the
                     // scale/rotation triple while x/y come from the global matrix, so a chain of
                     // distinct per-level scales answers each level's own placement scale, not the

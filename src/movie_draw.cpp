@@ -25,7 +25,8 @@
 #include <functional>
 #include <limits>
 namespace nsr {
-static QColor transformedColor(const QColor &source, const QVector3D &mul, const QVector3D &add) {
+static QColor transformedColor(const QColor &source, const QVector3D &mul, const QVector3D &add,
+                               double alphaMul = 1., double alphaAdd = 0.) {
     auto channel = [&](int value, int axis) {
         return std::clamp(int(std::lround(value * mul[axis] + add[axis])), 0, 255);
     };
@@ -33,6 +34,7 @@ static QColor transformedColor(const QColor &source, const QVector3D &mul, const
     result.setRed(channel(source.red(), 0));
     result.setGreen(channel(source.green(), 1));
     result.setBlue(channel(source.blue(), 2));
+    result.setAlpha(std::clamp(int(std::lround(source.alpha() * alphaMul + alphaAdd)), 0, 255));
     return result;
 }
 /** Device pixels per shape pixel for the placement a painter is currently at.
@@ -115,7 +117,8 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                           QVector3D colorMul, QVector3D colorAdd,
                           const QHash<QString, TimelineRenderOverride> *frameOverrides,
                           const QString &instancePath,
-                          std::optional<double> morphRatio) const {
+                          std::optional<double> morphRatio,
+                          double alphaMul, double alphaAdd) const {
     if (recursion > 64 || !renderBudget)
         return;
     --renderBudget;
@@ -159,10 +162,13 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
             // state while plain-CT label text keeps the parent colour.
             const auto childMul = colorMul * record.colorMul;
             const auto childAdd = colorAdd * record.colorMul + record.colorAdd;
+            const auto childAlphaMul = alphaMul * record.alpha;
+            const auto childAlphaAdd = alphaAdd + alphaMul * record.alphaAdd;
             drawCharacter(p, record.characterId,
                           visualTick, recursion + 1,
                           childMul, childAdd,
-                          frameOverrides, instancePath, morphRatio);
+                          frameOverrides, instancePath, morphRatio,
+                          childAlphaMul, childAlphaAdd);
             p.restore();
         }
         return;
@@ -216,7 +222,7 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                 // edge records) lands on the (255,102,102) ring under the head
                 // placement's ct=0.398+0.600,0,0 — white × 0.398 + 153 — not the
                 // authored pure white.
-                pen.setColor(transformedColor(pen.color(), colorMul, colorAdd));
+                pen.setColor(transformedColor(pen.color(), colorMul, colorAdd, alphaMul, alphaAdd));
                 if (layer.strokeFill.bitmap && images.contains(layer.strokeFill.bitmap)) {
                     QBrush brush(images[layer.strokeFill.bitmap]);
                     brush.setTransform(layer.strokeFill.transform);
@@ -238,20 +244,24 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                     // every paint style, bitmap texels included (SnakeMania
                     // never tints its field, so the identity guard keeps the
                     // huge background free of a per-texel pass).
-                    if (colorMul != QVector3D(1, 1, 1) || colorAdd != QVector3D(0, 0, 0)) {
+                    if (colorMul != QVector3D(1, 1, 1) || colorAdd != QVector3D(0, 0, 0) ||
+                        alphaMul != 1. || alphaAdd != 0.) {
                         auto image = images[layer.fill.bitmap].convertToFormat(QImage::Format_ARGB32);
                         for (int y = 0; y < image.height(); ++y)
                             for (int x = 0; x < image.width(); ++x)
                                 image.setPixelColor(x, y,
-                                                    transformedColor(image.pixelColor(x, y), colorMul, colorAdd));
+                                                    transformedColor(image.pixelColor(x, y), colorMul, colorAdd,
+                                                                     alphaMul, alphaAdd));
                         brush = QBrush(image);
                         brush.setTransform(layer.fill.transform);
                     }
                 }
                 if (brush.style() == Qt::SolidPattern)
-                    brush.setColor(transformedColor(brush.color(), colorMul, colorAdd));
+                    brush.setColor(transformedColor(brush.color(), colorMul, colorAdd,
+                                                    alphaMul, alphaAdd));
                 else if ((layer.fill.style == 1 || layer.fill.style == 2) &&
-                         (colorMul != QVector3D(1, 1, 1) || colorAdd != QVector3D(0, 0, 0))) {
+                         (colorMul != QVector3D(1, 1, 1) || colorAdd != QVector3D(0, 0, 0) ||
+                          alphaMul != 1. || alphaAdd != 0.)) {
                     // Gradient fills take the transform per stop, rebuilt from
                     // the authored fill table beside the brush: one shape
                     // (SnakeMania's egg shape 19, a white->black radial
@@ -261,7 +271,8 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                     QGradientStops gs;
                     for (const auto &stop : layer.fill.stops)
                         gs << QGradientStop(stop.ratio / 255.,
-                                            transformedColor(stop.color, colorMul, colorAdd));
+                                            transformedColor(stop.color, colorMul, colorAdd,
+                                                             alphaMul, alphaAdd));
                     const auto spread = layer.fill.spread == 1   ? QGradient::ReflectSpread
                                         : layer.fill.spread == 2 ? QGradient::RepeatSpread
                                                                  : QGradient::PadSpread;
@@ -286,19 +297,21 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
             p.drawPath(layer.path);
         }
     } else if (bitmap != images.cend()) {
-        if (colorMul == QVector3D(1, 1, 1) && colorAdd == QVector3D(0, 0, 0)) {
+        if (colorMul == QVector3D(1, 1, 1) && colorAdd == QVector3D(0, 0, 0) &&
+            alphaMul == 1. && alphaAdd == 0.) {
             p.drawImage(QPointF(0, 0), *bitmap);
         } else {
             auto image = bitmap->convertToFormat(QImage::Format_ARGB32);
             for (int y = 0; y < image.height(); ++y)
                 for (int x = 0; x < image.width(); ++x)
                     image.setPixelColor(x, y,
-                                        transformedColor(image.pixelColor(x, y), colorMul, colorAdd));
+                                        transformedColor(image.pixelColor(x, y), colorMul, colorAdd,
+                                                         alphaMul, alphaAdd));
             p.drawImage(QPointF(0, 0), image);
         }
     } else if (sprite != sprites.cend())
         drawTimeline(p, *sprite, tick, recursion + 1, colorMul, colorAdd,
-                     frameOverrides, instancePath);
+                     frameOverrides, instancePath, alphaMul, alphaAdd);
     else if (staticTexts.contains(id)) {
         // Text remains a typed run through layout; only its resolved glyph
         // paths/text fallback are submitted to the QImage painter here.
@@ -319,7 +332,7 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
             // as well (Ruffle paints glyph fills through the world transform),
             // so SnakeMania's black-authored title and score runs answer their
             // placement's tint -- exactly as the solid-fill branch above does.
-            p.setBrush(transformedColor(command.color, colorMul, colorAdd));
+            p.setBrush(transformedColor(command.color, colorMul, colorAdd, alphaMul, alphaAdd));
             p.setPen(Qt::NoPen);
             p.drawPath(command.glyphs);
         }
@@ -336,8 +349,11 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
         p.save();
         const auto kind = buttonAssets.contains(id) ? QStringLiteral("Button") : textAssets.value(id);
         const auto isText = kind == "Text" || kind == "EditText";
-        p.setBrush(isText ? QColor(25, 35, 48, 235) : QColor(90, 45, 120, 180));
-        p.setPen(QColor(230, 210, 255));
+        const auto placeholderColor =
+            isText ? QColor(25, 35, 48, 235) : QColor(90, 45, 120, 180);
+        p.setBrush(transformedColor(placeholderColor, colorMul, colorAdd, alphaMul, alphaAdd));
+        p.setPen(transformedColor(QColor(230, 210, 255), colorMul, colorAdd,
+                                  alphaMul, alphaAdd));
         const auto fontId = textFontIds.value(id, 0);
         const auto embeddedFont = fontNames.value(
             fontId, fontNames.isEmpty() ? QStringLiteral("Sans Serif") : fontNames.first());
@@ -350,7 +366,8 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                 std::clamp(int(std::lround(declaredHeight)), 6, 96));
         fallbackFont.setStyleHint(QFont::SansSerif);
         p.setFont(fallbackFont);
-        const auto textColor = textColors.value(id, QColor(230, 210, 255));
+        const auto textColor = transformedColor(textColors.value(id, QColor(230, 210, 255)),
+                                                colorMul, colorAdd, alphaMul, alphaAdd);
         if (isText) {
             // Static text and editable text render as filled glyph outlines;
             // stroking them with the text color around the fallback brush
@@ -396,9 +413,9 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
             p.save();
             p.setTransform(QTransform());
             p.setPen(Qt::NoPen);
-            p.setBrush(transformedColor(Qt::white, colorMul, colorAdd));
+            p.setBrush(transformedColor(Qt::white, colorMul, colorAdd, alphaMul, alphaAdd));
             p.drawRect(QRect(x0, y0, x1 - x0 + 1, y1 - y0 + 1));
-            p.setBrush(transformedColor(Qt::black, colorMul, colorAdd));
+            p.setBrush(transformedColor(Qt::black, colorMul, colorAdd, alphaMul, alphaAdd));
             p.drawRect(QRect(x0, y0, x1 - x0 + 1, 1));
             p.drawRect(QRect(x0, y1, x1 - x0 + 1, 1));
             p.drawRect(QRect(x0, y0, 1, y1 - y0 + 1));
@@ -488,7 +505,8 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                         // Flash composes the placement's color transform over the
                         // interpolated morph fill, which is how SnakeMania tints
                         // every cloned body segment with its per-player addend.
-                        pathFill = transformedColor(pathFill, colorMul, colorAdd);
+                        pathFill = transformedColor(pathFill, colorMul, colorAdd,
+                                                    alphaMul, alphaAdd);
                         QPainterPath contour;
                         QPointF controlPoint;
                         bool pendingControl = false;
@@ -544,7 +562,8 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                                     transformedColor(QColor(mix(line.startColor.red(), line.endColor.red()),
                                            mix(line.startColor.green(), line.endColor.green()),
                                            mix(line.startColor.blue(), line.endColor.blue()),
-                                           mix(line.startColor.alpha(), line.endColor.alpha())), colorMul, colorAdd),
+                                           mix(line.startColor.alpha(), line.endColor.alpha())),
+                                                      colorMul, colorAdd, alphaMul, alphaAdd),
                                     lineProgress));
                                 pen.setWidthF(std::max(.25, (line.startWidth +
                                     (line.endWidth - line.startWidth) * ratio) / 20.));
@@ -568,7 +587,8 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                             QPen pen(transformedColor(QColor(mix(style.startColor.red(), style.endColor.red()),
                                             mix(style.startColor.green(), style.endColor.green()),
                                             mix(style.startColor.blue(), style.endColor.blue()),
-                                            mix(style.startColor.alpha(), style.endColor.alpha())), colorMul, colorAdd));
+                                            mix(style.startColor.alpha(), style.endColor.alpha())),
+                                            colorMul, colorAdd, alphaMul, alphaAdd));
                             pen.setWidthF(std::max(.25, (style.startWidth +
                                 (style.endWidth - style.startWidth) * ratio) / 20.));
                             floorPenToOneDevicePixel(p, pen);
@@ -609,7 +629,7 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                                          channel(from.color.green(), to.color.green()),
                                          channel(from.color.blue(), to.color.blue()),
                                          channel(from.color.alpha(), to.color.alpha()));
-                                c = transformedColor(c, colorMul, colorAdd);
+                                c = transformedColor(c, colorMul, colorAdd, alphaMul, alphaAdd);
                                 stops << QGradientStop(lerp(from.ratio, to.ratio) / 255., c);
                             }
                             const auto spread = gradient.spread == 1 ? QGradient::ReflectSpread
@@ -661,7 +681,8 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                             QPen pen(transformedColor(QColor(mix(style.startColor.red(), style.endColor.red()),
                                             mix(style.startColor.green(), style.endColor.green()),
                                             mix(style.startColor.blue(), style.endColor.blue()),
-                                            mix(style.startColor.alpha(), style.endColor.alpha())), colorMul, colorAdd));
+                                            mix(style.startColor.alpha(), style.endColor.alpha())),
+                                            colorMul, colorAdd, alphaMul, alphaAdd));
                             pen.setWidthF(std::max(1., (style.startWidth +
                                           (style.endWidth - style.startWidth) * ratio) / 20.));
                             // The reference's software backend folds the morph's
@@ -913,7 +934,8 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
             else if (layout.alignment == 2)
                 textLeft = left + std::max(0., right - left - textWidth) / 2.;
             const qreal x = textLeft + metrics.horizontalAdvance(prefix);
-            p.setPen(QPen(QColor(255, 240, 120), 1.5));
+            p.setPen(QPen(transformedColor(QColor(255, 240, 120), colorMul, colorAdd,
+                                           alphaMul, alphaAdd), 1.5));
             p.save();
             p.setClipRect(bounds, Qt::IntersectClip);
             const qreal baseline = bounds.top() + 2. + metrics.ascent();
@@ -927,7 +949,8 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
 void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned recursion,
                          QVector3D colorMul, QVector3D colorAdd,
                          const QHash<QString, TimelineRenderOverride> *frameOverrides,
-                         const QString &instancePath) const {
+                         const QString &instancePath,
+                         double alphaMul, double alphaAdd) const {
     if (t.frames.empty() || recursion > 64)
         return;
     auto index = tick % t.frames.size();
@@ -1053,12 +1076,15 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
                 std::to_string(transform.m22()) + "," + std::to_string(transform.dx()) + "," +
                 std::to_string(transform.dy()));
         }
-        p.setOpacity(p.opacity() *
-                     (hasOverride && overrideIt->alpha ? *overrideIt->alpha : placement.alpha));
+        const auto localAlphaMul = hasOverride && overrideIt->alpha
+                                       ? *overrideIt->alpha
+                                       : placement.alpha;
         const auto combinedMul = QVector3D(colorMul.x() * placement.colorMul.x(),
                                            colorMul.y() * placement.colorMul.y(),
                                            colorMul.z() * placement.colorMul.z());
         const auto combinedAdd = colorAdd + placement.colorAdd;
+        const auto combinedAlphaMul = alphaMul * localAlphaMul;
+        const auto combinedAlphaAdd = alphaAdd + alphaMul * placement.alphaAdd;
         // Child timelines continue advancing after placement. Using the
         // parent's modulo frame index here freezes long nested timelines when
         // the parent has only a short root timeline (Bubble Tanks reaches
@@ -1076,14 +1102,16 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
                 const auto height = p.device()->height();
                 const quint64 cacheKey = (quint64(it.key()) << 48) ^
                                          (quint64(placement.id) << 32) ^ childTick;
-                const auto transformKey = qHash(QStringLiteral("%1,%2,%3,%4,%5,%6,%7")
+                const auto transformKey = qHash(QStringLiteral("%1,%2,%3,%4,%5,%6,%7,%8,%9")
                                                     .arg(p.transform().m11())
                                                     .arg(p.transform().m12())
                                                     .arg(p.transform().m21())
                                                     .arg(p.transform().m22())
                                                     .arg(p.transform().dx())
                                                     .arg(p.transform().dy())
-                                                    .arg(p.opacity()));
+                                                    .arg(p.opacity())
+                                                    .arg(combinedAlphaMul)
+                                                    .arg(combinedAlphaAdd));
                 const auto keyedCache = cacheKey ^ (quint64(transformKey) << 1);
                 QImage filtered;
                 const auto cached = placement.cacheAsBitmap
@@ -1103,7 +1131,7 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
                     layerPainter.setOpacity(p.opacity());
                     drawCharacter(layerPainter, placement.id, childTick, recursion + 1,
                                   combinedMul, combinedAdd, frameOverrides, instanceKey,
-                                  placement.morphRatio);
+                                  placement.morphRatio, combinedAlphaMul, combinedAlphaAdd);
                     layerPainter.end();
                     filtered = layer;
                 if (filterType == 1 && placement.filterData.size() >= 6) {
@@ -1134,7 +1162,7 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
             } else {
                 drawCharacter(p, placement.id, childTick, recursion + 1,
                               combinedMul, combinedAdd, frameOverrides, instanceKey,
-                              placement.morphRatio);
+                              placement.morphRatio, combinedAlphaMul, combinedAlphaAdd);
             }
         }
         p.restore();
@@ -1236,7 +1264,6 @@ QImage Movie::render(uint64_t tick, QSize size, int asset,
                         std::to_string(p.transform().mapRect(bounds).height()));
             }
             p.save();
-            p.setOpacity(p.opacity() * std::clamp(item.alpha, 0., 1.));
             p.setTransform(item.matrix, true);
             if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_RABBIT") &&
                 (item.characterId == 71 || item.characterId == 106)) {
@@ -1252,7 +1279,8 @@ QImage Movie::render(uint64_t tick, QSize size, int asset,
                           frameOverrides,
                           item.renderPath.isEmpty()
                               ? QStringLiteral("runtime:%1").arg(item.characterId)
-                              : item.renderPath);
+                              : item.renderPath,
+                          std::nullopt, item.alpha, item.alphaAdd);
             p.restore();
         }
     }

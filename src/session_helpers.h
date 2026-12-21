@@ -372,16 +372,18 @@ inline void initializeTimelineProperties(const AvmObjectPtr &instance,
 /**
  * Record the authored PlaceObject color transform on a bound instance. The display
  * surface renders with this transform, and the debug surface answers the same RGB
- * multipliers and addends as the reference's per-placement `color_transform()`.
+ * multipliers/addends and additive alpha as the reference's per-placement
+ * `color_transform()`.
  */
 inline void setTimelinePlacementColor(const AvmObjectPtr &instance, const QVector3D &mul,
-                                      const QVector3D &add) {
+                                      const QVector3D &add, double alphaAdd = 0.) {
     instance->set(QStringLiteral("__timelineColorMulR"), double(mul.x()));
     instance->set(QStringLiteral("__timelineColorMulG"), double(mul.y()));
     instance->set(QStringLiteral("__timelineColorMulB"), double(mul.z()));
     instance->set(QStringLiteral("__timelineColorAddR"), double(add.x()));
     instance->set(QStringLiteral("__timelineColorAddG"), double(add.y()));
     instance->set(QStringLiteral("__timelineColorAddB"), double(add.z()));
+    instance->set(QStringLiteral("__timelineAlphaAdd"), alphaAdd);
 }
 inline bool restoreCompilationPlan(const QJsonObject &plan, std::vector<Abc> &files) {
     if (plan.isEmpty() || !plan.value("methods").isArray())

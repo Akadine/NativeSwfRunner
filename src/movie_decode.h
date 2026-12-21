@@ -31,6 +31,7 @@ using EdgeSegment = std::deque<Edge>;
 
 struct Cxform {
     double alpha = 1;
+    double alphaAdd = 0;
     QVector3D mul{1, 1, 1};
     QVector3D add{0, 0, 0};
 };
