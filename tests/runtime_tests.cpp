@@ -12,6 +12,7 @@
 #include "timer.h"
 #include "vm_instruction.h"
 #include "worker_client.h"
+#include "worker_viewport.h"
 #include <QApplication>
 #include <QCryptographicHash>
 #include <QDir>
@@ -284,6 +285,12 @@ int main(int argc, char **argv) {
                           .isNull(),
                   "Worker raw frame decoding is invalid");
         }
+        check(nsr::workerScaleFactorFromValue(QStringLiteral("2.25")) == 2.25 &&
+                  nsr::workerScaleFactorFromValue(QStringLiteral("invalid")) == 2.25 &&
+                  nsr::workerViewportForScale({500, 350}, 2.25) == QSize(1125, 788) &&
+                  nsr::workerInputPointForScale(QPointF(455, 7), 2.25) ==
+                      QPointF(1023.75, 15.75),
+              "Worker physical-scale viewport dimensions or input mapping are invalid");
         {
             const auto registration = nsr::Abc::parse(
                 bytes(QString::fromLocal8Bit(argv[1]) + "/frame-script-registration.abc"),
@@ -6458,8 +6465,8 @@ int main(int argc, char **argv) {
                   toggleQualityRecords[2].opcode == 0x07,
               "Known AVM1 ToggleQuality action stopped execution before the next action");
         {
-            // The square edge pins Low's 2x2 base grid; a curved fixture below
-            // keeps the requested Low and High sample grids observably distinct.
+            // A half-pixel edge makes the direct-session High/Low coverage
+            // difference visible; worker captures scale the physical viewport.
             const bool pointSamplingOverride = qEnvironmentVariableIsSet(
                 "NSR_DISABLE_ANTIALIASING");
             const auto previousPointSamplingValue = qgetenv("NSR_DISABLE_ANTIALIASING");
@@ -6482,11 +6489,11 @@ int main(int argc, char **argv) {
             const auto before = quality.renderRevision;
             input("mouse", true);
             const auto low = quality.renderFrame(quality.resolution);
-            check(samples() == 1 && quality.renderRevision != before,
-                  "Button ToggleQuality did not switch to Low quality");
-            check(low.pixelColor(100, 120) == QColor(40, 118, 144) &&
-                      low.pixelColor(140, 120) == QColor(40, 118, 144),
-                  "Low-quality ToggleQuality edges did not use the reference 2x2 base grid");
+            check(samples() == 1 && quality.renderRevision != before && high != low,
+                  "Button ToggleQuality did not change the half-pixel edge coverage");
+            check(low.pixelColor(100, 120) == QColor(55, 201, 235) &&
+                      low.pixelColor(140, 120) == QColor(24, 34, 52),
+                  "Low-quality ToggleQuality did not retain one-sample edge ownership");
             input("mouse", false);
             check(samples() == 1 && quality.renderFrame(quality.resolution) == low,
                   "Button release changed quality without an authored action");
@@ -10138,10 +10145,10 @@ int main(int argc, char **argv) {
               "MoveTo-junction glyph raster differs from the Ruffle desktop reference");
         s.movie->stageQuality->set(nsr::StageQuality::Low);
         const auto junctionLowImage = s.movie->render(0, {650, 550});
-        check(junctionImage.pixelColor(56, 66) == QColor(48, 0, 0),
-              "High stage quality did not resolve the Ruffle 4x4 edge coverage");
-        check(junctionLowImage.pixelColor(56, 66) == QColor(64, 0, 0),
-              "Low stage quality did not resolve the Ruffle 2x2 edge coverage");
+        check(junctionImage.pixelColor(56, 66) == QColor(64, 0, 0),
+              "High stage quality did not resolve the Ruffle 2x2 edge coverage");
+        check(junctionLowImage.pixelColor(56, 66) == QColor(0, 0, 0),
+              "Low stage quality did not retain one-sample edge coverage");
         s.movie->stageQuality->set(nsr::StageQuality::High);
         s.open(dir + "/embedded-font-text2-demo.swf");
         check(s.movie->textColors.value(56) == QColor(30, 50, 70, 128) &&
