@@ -74,6 +74,7 @@ class Window : public QMainWindow {
     QImage workerFrame;
     bool workerFrameReady = false;
     bool workerMouseMovePending = false;
+    bool workerMouseCoordinatesPhysical = false;
     int workerMouseX = 0;
     int workerMouseY = 0;
 
@@ -104,7 +105,8 @@ class Window : public QMainWindow {
         }
         workerMouseMovePending = false;
         worker.send({{"command", "input"}, {"event", "mousemove"},
-                     {"x", workerMouseX}, {"y", workerMouseY}, {"pressed", false}});
+                     {"x", workerMouseX}, {"y", workerMouseY}, {"pressed", false},
+                     {"physicalPixels", workerMouseCoordinatesPhysical}});
     }
 
     void restoreCanvasFocus() {
@@ -481,13 +483,15 @@ class Window : public QMainWindow {
                 if (type == "mousemove") {
                     workerMouseX = mapped.x();
                     workerMouseY = mapped.y();
+                    workerMouseCoordinatesPhysical = workerFrameReady;
                     workerMouseMovePending = true;
                 } else {
                     flushWorkerMouseMove();
                     workerMouseMovePending = false;
                     worker.send({{"command", "input"}, {"event", type}, {"x", mapped.x()},
                                  {"y", mapped.y()}, {"pressed", pressed},
-                                 {"textinput", type.startsWith("key:") ? pressed : true}});
+                                 {"textinput", type.startsWith("key:") ? pressed : true},
+                                 {"physicalPixels", workerFrameReady}});
                 }
                 worker.requestRender();
             }

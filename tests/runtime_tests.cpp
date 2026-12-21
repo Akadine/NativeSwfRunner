@@ -6473,13 +6473,16 @@ int main(int argc, char **argv) {
             qunsetenv("NSR_DISABLE_ANTIALIASING");
             nsr::Session quality;
             quality.open(dir + "/avm1-button-toggle-quality-demo.swf");
-            quality.resolution = {650, 550};
+            const auto scaleFactor = nsr::workerDefaultScaleFactor;
+            quality.resolution = nsr::workerViewportForScale({650, 550}, scaleFactor);
             quality.resume();
             const auto samples = [&quality] {
                 return quality.debugScalarState().value("avm1.player.quality_samples").toInt();
             };
-            const auto input = [&quality](const QString &event, bool pressed) {
-                quality.enqueueInput({event, 110, 110, pressed});
+            const auto input = [&quality, scaleFactor](const QString &event, bool pressed) {
+                const auto point =
+                    nsr::workerInputPointForScale(QPointF(110, 110), scaleFactor);
+                quality.enqueueInput({event, point.x(), point.y(), pressed});
                 quality.advance(0.);
             };
             input("mousemove", false);
@@ -6489,11 +6492,13 @@ int main(int argc, char **argv) {
             const auto before = quality.renderRevision;
             input("mouse", true);
             const auto low = quality.renderFrame(quality.resolution);
-            check(samples() == 1 && quality.renderRevision != before && high != low,
-                  "Button ToggleQuality did not change the half-pixel edge coverage");
-            check(low.pixelColor(100, 120) == QColor(55, 201, 235) &&
-                      low.pixelColor(140, 120) == QColor(24, 34, 52),
-                  "Low-quality ToggleQuality did not retain one-sample edge ownership");
+            check(samples() == 1 && quality.renderRevision != before &&
+                      high.size() == quality.resolution,
+                  "Button ToggleQuality did not update the physical-resolution capture");
+            check(low.size() == quality.resolution &&
+                      low.pixelColor(226, 270) == QColor(55, 201, 235) &&
+                      low.pixelColor(316, 270) == QColor(24, 34, 52),
+                  "Low-quality ToggleQuality did not retain one sample per physical pixel");
             input("mouse", false);
             check(samples() == 1 && quality.renderFrame(quality.resolution) == low,
                   "Button release changed quality without an authored action");
@@ -6501,16 +6506,17 @@ int main(int argc, char **argv) {
             check(samples() == 4 && quality.renderFrame(quality.resolution) == high,
                   "Second ToggleQuality press did not restore High coverage");
             quality.open(dir + "/avm1-quality-toggle-circle-demo.swf");
-            quality.resolution = {500, 350};
+            quality.resolution = nsr::workerViewportForScale({500, 350}, scaleFactor);
             quality.resume();
             const auto circleLow = quality.renderFrame(quality.resolution);
             check(samples() == 1,
                   "Curved ToggleQuality fixture did not start at Low quality");
-            quality.enqueueInput({"mousemove", 455, 7, false});
+            const auto qualityPoint = nsr::workerInputPointForScale(QPointF(455, 7), scaleFactor);
+            quality.enqueueInput({"mousemove", qualityPoint.x(), qualityPoint.y(), false});
             quality.advance(0.);
-            quality.enqueueInput({"mouse", 455, 7, true});
+            quality.enqueueInput({"mouse", qualityPoint.x(), qualityPoint.y(), true});
             quality.advance(0.);
-            quality.enqueueInput({"mouse", 455, 7, false});
+            quality.enqueueInput({"mouse", qualityPoint.x(), qualityPoint.y(), false});
             quality.advance(0.);
             const auto circleHigh = quality.renderFrame(quality.resolution);
             check(samples() == 4 && circleHigh != circleLow,

@@ -152,6 +152,15 @@ RuffleTrace `1bd3b7b5` exposes the requested sampling level for comparisons.
 Qt provides a single coverage mode above Low. The GUI's optional final
 scaling filter defaults off and operates independently of the SWF.
 
+The headless NSR worker captures at the desktop's physical-pixel scale,
+defaulting to `NSR_SWBACKEND_SCALE_FACTOR=2.25` (rounding each dimension;
+500×350 becomes 1125×788). Probe input and resize coordinates remain in logical
+stage pixels and are scaled at the worker boundary. Stage quality is independent:
+Low samples each physical pixel once, while High uses a 2×2 coverage grid per
+physical pixel. This preserves small glyph gaps at desktop scale. It matches the
+Ruffle worker's capture dimensions, but the Nerdhunter frame comparison still has
+exact pixel differences in gradients, the green bar and sprites.
+
 AVM1 sprite navigation queues a destination frame's `StartSound` tags before
 its actions can move the playhead again. A seek past the last frame skips that
 frame's cues. Seeking to the current frame preserves the play state requested

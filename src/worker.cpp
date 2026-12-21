@@ -5,6 +5,7 @@
 #include "runnable.h"
 #include "session.h"
 #include "worker_frame.h"
+#include "worker_viewport.h"
 #include <QBuffer>
 #include <QCoreApplication>
 #include <QDataStream>
@@ -110,12 +111,17 @@ int runWorker(int argc, char **argv, bool compileNative) {
         }
         Session session;
         session.open(sourcePath, compileNative);
-        // The reference worker's headless canvas is its Player's default viewport — the
-        // movie size at 1:1 — so a shared probe route clicks in movie-pixel space on both
-        // engines. A letterboxed worker canvas would map the same probe point to a
-        // different stage point, and a recorded route would press different content.
+        const auto scaleFactor = workerScaleFactorFromValue(
+            qEnvironmentVariable("NSR_SWBACKEND_SCALE_FACTOR"));
+        // The logical viewport follows the movie stage so probe points stay in movie-pixel
+        // space. The physical worker surface and incoming pointer coordinates are both
+        // multiplied by the desktop scale factor below.
+        auto logicalResolution = session.resolution;
         if (session.movie && session.movie->swf.width > 0 && session.movie->swf.height > 0)
-            session.resolution = QSize(session.movie->swf.width, session.movie->swf.height);
+            logicalResolution = QSize(session.movie->swf.width, session.movie->swf.height);
+        session.resolution = workerViewportForScale(logicalResolution, scaleFactor);
+        if (session.resolution.isEmpty())
+            fail("Invalid physical worker resolution");
         const auto artifact = GameArtifactManager().inspect(sourcePath);
         QTextStream in(stdin), out(stdout);
         const bool traceTiming = NSR_TRACE_ENABLED("NSR_TRACE_WORKER_TIMING");
@@ -295,8 +301,15 @@ int runWorker(int argc, char **argv, bool compileNative) {
             if (name == "resize") {
                 const auto width = std::clamp(command["width"].toInt(), 1, 4096);
                 const auto height = std::clamp(command["height"].toInt(), 1, 4096);
-                session.resolution = {width, height};
-                reply(out, {{"type", "resized"}, {"width", width}, {"height", height}});
+                const auto physicalSize = workerViewportForScale({width, height}, scaleFactor);
+                if (physicalSize.isEmpty()) {
+                    reply(out, {{"type", "error"}, {"message", "invalid physical resolution"}});
+                    continue;
+                }
+                session.resolution = physicalSize;
+                reply(out, {{"type", "resized"},
+                            {"width", physicalSize.width()},
+                            {"height", physicalSize.height()}});
                 continue;
             }
             if (name == "goto") {
@@ -330,8 +343,11 @@ int runWorker(int argc, char **argv, bool compileNative) {
                 // `TextInput` for press AND release of a printable token) unless the
                 // GUI front explicitly marks the release as text-free
                 // (`textinput: false`, mirroring desktop/src/app.rs:283-297).
-                session.enqueueInput({event, command["x"].toDouble(),
-                                      command["y"].toDouble(), command["pressed"].toBool(),
+                const QPointF inputPoint(command["x"].toDouble(), command["y"].toDouble());
+                const auto point = command["physicalPixels"].toBool()
+                                       ? inputPoint
+                                       : workerInputPointForScale(inputPoint, scaleFactor);
+                session.enqueueInput({event, point.x(), point.y(), command["pressed"].toBool(),
                                       command["modifiers"].toInt(),
                                       command.contains("textinput")
                                           ? command["textinput"].toBool()

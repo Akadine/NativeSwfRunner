@@ -293,9 +293,9 @@
       "introducedSwfVersion": 1,
       "availabilityEvidence": "Adobe SWF v10, SWF 3 action model, pp. 69-71",
       "fileAvailabilityEvidence": "JPEXS FFDec SWFInputStream groups ActionToggleQuality in action.swf1; Adobe's SWF 3 model is cumulative.",
-      "semantics": "Toggle the stage between Low and High, preserving an explicit Best setting on the return from Low. Redraw the stage and continue the action block.",
+      "semantics": "Toggle the stage between Low and High, preserving an explicit Best setting on the return from Low. Redraw the stage and continue the action block. Worker capture resolution is independent of the requested quality sample count.",
       "runtimeDisposition": "dispatch_runtime_action",
-      "crossReference": "RuffleTrace toggles stage quality and continues; Lightspark c24acca logs the action as not implemented; JPEXS recognizes the standard action mapping.",
+      "crossReference": "RuffleTrace toggles stage quality and continues; the NSR worker defaults to a 2.25x physical viewport with NSR_SWBACKEND_SCALE_FACTOR override; Lightspark c24acca logs the action as not implemented; JPEXS recognizes the standard action mapping.",
       "operandShape": {
         "kind": "fixed",
         "fields": []

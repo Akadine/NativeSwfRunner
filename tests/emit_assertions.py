@@ -604,7 +604,8 @@ EXPECT = {
     ],
     # ActionStartDrag starts in a release handler. Ruffle synchronizes a locked-center
     # drag after the release action runs; the pointer does not move again, so the target
-    # position at this boundary pins the post-action drag update.
+    # position at this boundary pins the post-action drag update. At the worker's 2.25x
+    # physical viewport, rounded stage dimensions map the logical center to 109.95.
     'avm1-drag-lock-center-release-demo.swf': [
         (0, [
             ('~', 'avm1.clip._root.dragger.x', 100.),
@@ -613,8 +614,8 @@ EXPECT = {
         ([('mousemove', 110., 110., False),
           ('mouse', 110., 110., True),
           ('mouse', 110., 110., False)], 0, [
-            ('~', 'avm1.clip._root.dragger.x', 110.),
-            ('~', 'avm1.clip._root.dragger.y', 110.),
+            ('~', 'avm1.clip._root.dragger.x', 109.95),
+            ('~', 'avm1.clip._root.dragger.y', 109.95),
             ('bool', 'avm1.root.dragStarted', True)]),
     ],
     # startDrag runs during frame execution after the pointer has moved. The
@@ -624,8 +625,8 @@ EXPECT = {
             ('~', 'avm1.clip._root.dragger.x', 100.),
             ('~', 'avm1.clip._root.dragger.y', 100.)]),
         ([('mousemove', 110., 110., False)], 1, [
-            ('~', 'avm1.clip._root.dragger.x', 110.),
-            ('~', 'avm1.clip._root.dragger.y', 110.)]),
+            ('~', 'avm1.clip._root.dragger.x', 109.95),
+            ('~', 'avm1.clip._root.dragger.y', 109.95)]),
     ],
     # The stage root is stopped while its placed clip advances and starts a
     # drag. Ruffle updates the drag after that stopped-root frame pass too.
@@ -634,8 +635,8 @@ EXPECT = {
             ('~', 'avm1.clip._root.dragger.x', 100.),
             ('~', 'avm1.clip._root.dragger.y', 100.)]),
         ([('mousemove', 110., 110., False)], 1, [
-            ('~', 'avm1.clip._root.dragger.x', 110.),
-            ('~', 'avm1.clip._root.dragger.y', 110.)]),
+            ('~', 'avm1.clip._root.dragger.x', 109.95),
+            ('~', 'avm1.clip._root.dragger.y', 109.95)]),
     ],
     # Same fixture shape with a CONSTRAINED startDrag (pixel bounds 0..200 px): the
     # pointer drags past the clamp, so the instance is held at x=200 while the pointer

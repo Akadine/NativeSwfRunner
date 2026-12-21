@@ -128,6 +128,13 @@ advertises `frameFormats`; `png-binary` payloads are PNG images, while `raw-rgba
 `width*height*4` tightly packed RGBA bytes declared by the preceding frame reply. The GUI negotiates
 raw frames automatically; probes and legacy clients keep using PNG.
 
+The native worker captures at physical-pixel scale by default. `NSR_SWBACKEND_SCALE_FACTOR`
+overrides the default 2.25; a 500×350 stage therefore produces a 1125×788 frame. Probe pointer
+coordinates and `resize` dimensions remain logical and are scaled inside the worker. The GUI
+marks coordinates already mapped from a physical frame with `physicalPixels: true`, preventing a
+second scale. Low quality uses one sample per physical pixel; High adds its 2×2 quality grid at
+that physical resolution.
+
 `debug-state` returns `tick`, a `digest`, and `scalars`: every runtime movie-clip property as a key
 such as `avm1.clip._root.a.seil.currentFrame` or `…visible`. Diffing those scalars between steps
 names the placement that changed instead of guessing from a screenshot.
