@@ -8198,9 +8198,9 @@ int main(int argc, char **argv) {
                   depthKeyState.value(QStringLiteral("avm1.clip._root.twin#1.height")).toDouble() > 0. &&
                   depthKeyState.contains(QStringLiteral("avm1.clip._root.twin#1.currentFrame")),
                   "AVM1 debug-state field set disagreed with the reference's playhead and bounds rules");
-        // The AVM1 auto-naming sites are movie clips AND buttons: `set_default_instance_name`
-        // runs unconditionally in `post_instantiation` for both `movie_clip.rs:2765` and
-        // `avm1_button.rs:275` (only the shape/text/morph/bitmap/video variants guard on
+        // The AVM1 auto-naming sites include movie clips, buttons, and EditText:
+        // `set_default_instance_name` runs for `movie_clip.rs:2824`, `avm1_button.rs:275`,
+        // and `edit_text.rs:2577` (static shape/text/morph/bitmap/video variants guard on
         // `is_action_script_3()`), so leo56's unnamed buttons at container depths 71 (id 190)
         // and 79 (id 72) answer `instance16`/`instance11` in the reference and the button
         // children inside ids 64/67/70/75/85/91 consume `instance6/8/10/13/14/15` before the
@@ -8231,6 +8231,45 @@ int main(int argc, char **argv) {
                   buttonNamingState.contains(QStringLiteral("avm1.clip._root.x")) &&
                   buttonNamingState.value(QStringLiteral("avm1.clip._root.depth")).toDouble() == 0.,
                   "AVM1 nested unnamed button took no depth-first handle, answered a playhead pair, the empty sprite omitted its bounds pair, or the root answered no canon field set");
+        s.open(dir + "/avm1-button-state-instance-naming-demo.swf");
+        s.advance(2. / (s.movie->swf.fps * s.speed));
+        const auto buttonStateNamingState = s.debugScalarState();
+        check(buttonStateNamingState.value(
+                  QStringLiteral("avm1.clip._root.instance1#1.characterId")).toDouble() == 206. &&
+                  buttonStateNamingState.value(
+                  QStringLiteral("avm1.clip._root.instance5#2.characterId")).toDouble() == 209.,
+              "AVM1 Button2 Up/hit-area children and the Up child's first-frame clip did not spend handles depth-first");
+        s.open(dir + "/avm1-edittext-instance-naming-demo.swf");
+        s.advance(2. / (s.movie->swf.fps * s.speed));
+        const auto editTextNamingState = s.debugScalarState();
+        check(editTextNamingState.value(
+                  QStringLiteral("avm1.clip._root.instance1#1.characterId")).toDouble() == 220. &&
+                  editTextNamingState.value(
+                  QStringLiteral("avm1.clip._root.instance2#2.characterId")).toDouble() == 222. &&
+                  editTextNamingState.value(
+                  QStringLiteral("avm1.clip._root.instance3#3.characterId")).toDouble() == 221.,
+              "AVM1 EditText did not take its authored-order handle before the following Button and MovieClip");
+        s.open(dir + "/avm1-edittext-button-state-cycle-demo.swf");
+        s.advance(1. / (s.movie->swf.fps * s.speed));
+        const auto initialButtonCycleFrame =
+            s.debugScalarState().value(QStringLiteral("avm1.clip._root.currentFrame")).toInt();
+        check(initialButtonCycleFrame >= 1 && initialButtonCycleFrame < 3,
+              "AVM1 focused-EditText Button2 cycle fixture did not start before its counter probe");
+        s.enqueueInput({"mouse", 10, 10, true});
+        s.advance(0.);
+        s.enqueueInput({"mouse", 10, 10, false});
+        s.advance(0.);
+        s.enqueueInput({"mousemove", 70, 10, false});
+        s.advance(0.);
+        s.enqueueInput({"mouse", 70, 10, true});
+        s.advance(0.);
+        s.advance(3. / (s.movie->swf.fps * s.speed));
+        s.enqueueInput({"mouse", 70, 10, false});
+        s.advance(0.);
+        const auto editTextButtonCycleState = s.debugScalarState();
+        check(editTextButtonCycleState.value(
+                  QStringLiteral("avm1.clip._root.instance5#3.characterId")).toDouble() == 225.,
+              "AVM1 Button2 did not spend a fresh child handle on focused-EditText RollOut/DragOver");
         // The player-wide `instanceN` counter is spent while scanning each frame's
         // PlaceObject TAGS, not while walking NSR's depth-keyed display list. Mirroring
         // alcohol&ammo's depth-44-then-42 opening with depths 4 then 1 here, the two
@@ -8342,11 +8381,9 @@ int main(int argc, char **argv) {
                   std::get<double>(handleRootFrame) == 1.,
               ("AVM1 SetTarget instance1 moved the root timeline to " +
                std::to_string(nsr::avmNumber(handleRootFrame))).c_str());
-        // The `instanceN` counter is not movie-clip-only: the reference names EVERY display object
-        // the counter is MOVIE-CLIP-ONLY in AVM1: `set_default_instance_name` runs in
-        // `post_instantiation`, and the shape/text/button variants call it only for AVM2 movies
-        // (`graphic.rs:302 if self.movie().is_action_script_3()`), while `movie_clip.rs:2765`
-        // names unconditionally. Measured on leo56 with an instrumented naming site: the named
+        // In AVM1, static graphics/text/morph/bitmap/video don't receive `instanceN` names,
+        // while movie clips, buttons, and EditText do (EditText is tested above). Measured on
+        // leo56 with an instrumented naming site: the named
         // ids are 0 (root), 10, 21, 234, 61, ... — the root's frame-1 shape and clip definition
         // consume NOTHING and the container (id 234) is `instance3`. So the unnamed shape placed
         // first stays NAMELESS (its debug path collapses onto the parent's, the reference worker's
@@ -10321,6 +10358,17 @@ int main(int argc, char **argv) {
         s.advance(0.);
         check(s.movie->editableTextTargetId() == 52,
               "Resized viewport click did not focus an EditText nested in a clip");
+        const auto editTextRootValue = s.avm1GlobalProperty("_root");
+        const auto editTextRoot = std::get_if<nsr::AvmObjectPtr>(&editTextRootValue);
+        const auto mainValue = editTextRoot && *editTextRoot
+                                   ? (*editTextRoot)->get("main") : nsr::AvmValue{};
+        const auto mainClip = std::get_if<nsr::AvmObjectPtr>(&mainValue);
+        s.enqueueInput({"text:Akadine", 0, 0, true});
+        s.advance(0.);
+        check(s.movie->textContent.value(52) == "Akadine" && mainClip && *mainClip &&
+                  (*mainClip)->hasAvm1Property("name") &&
+                  nsr::avmString((*mainClip)->getAvm1Property("name")) == "Akadine",
+              "Typed nested EditText content was not written to its AVM1 variable scope");
         s.resolution = originalEditTextResolution;
         s.open(dir + "/avm1-button-state-edittext-variable-demo.swf");
         const auto buttonEditTextImage = s.renderFrame({650, 550});
@@ -11292,6 +11340,23 @@ int main(int argc, char **argv) {
                   deepState.value(QStringLiteral("avm1.clip._root.deep.characterId")).toDouble() == 2. &&
                   deepState.value(QStringLiteral("avm1.clip._root.deep.depth")).toDouble() == 900.,
               "AVM1 debug-state dropped a named placement beyond the old 128-instance cap while the reference still reported it");
+        nsr::Session bindingBudgetSession;
+        bindingBudgetSession.open(dir + "/avm1-timeline-binding-budget-demo.swf");
+        bindingBudgetSession.advance(1. / bindingBudgetSession.movie->swf.fps);
+        const auto bindingBudgetRootValue = bindingBudgetSession.avm1GlobalProperty("_root");
+        const auto bindingBudgetRoot =
+            std::get_if<nsr::AvmObjectPtr>(&bindingBudgetRootValue);
+        const auto bindingBudgetLateValue = bindingBudgetRoot && *bindingBudgetRoot
+                                                ? (*bindingBudgetRoot)->get("late")
+                                                : nsr::AvmValue(std::monostate{});
+        const auto bindingBudgetLate =
+            std::get_if<nsr::AvmObjectPtr>(&bindingBudgetLateValue);
+        check(bindingBudgetSession.playable && bindingBudgetLate && *bindingBudgetLate &&
+                  (*bindingBudgetLate)->childCount() == 1 &&
+                  (*bindingBudgetLate)->childAt(0) &&
+                  nsr::avmNumber((*bindingBudgetLate)->childAt(0)->get("characterId")) == 1.,
+              "AVM1 timeline binding truncated the nested child of a late placement after 4096 instances");
+        bindingBudgetSession.close();
         s.close();
         check(!s.compiler && !s.movie, "Close did not discard native code and assets");
 

@@ -134,6 +134,8 @@ class Session {
     QPointF pointerStagePosition;
     QPointF dragOffset;
     bool hasPointerStagePosition = false;
+    /// Timeline instance key of the clip that owns the focused EditText field.
+    QString focusedEditableTextParentKey;
     bool dragConstrained = false;
     QRectF dragBounds;
     uint16_t pointerButtonTarget = 0;
@@ -740,6 +742,8 @@ class Session {
     /// Initialize an absent bound variable from the field's authored InitialText
     /// at instantiation, without overwriting a value already set by a script.
     void initializeAvm1EditTextVariable(const AvmObjectPtr &scope, uint16_t characterId);
+    /// Write an accepted editor change back through the focused field's AVM1 binding.
+    void syncFocusedEditableTextVariable();
     void updateAvm1DraggedObject();
     /// Whether a goto between two timeline positions can keep its bound display list.
     /// Equivalent placements still move the playhead and queue the destination frame

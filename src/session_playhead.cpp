@@ -203,10 +203,14 @@ void Session::advance(double seconds) {
                     avm1Input.release(flash);
                 if (event.pressed && movie) {
                     if (flash.legacyCode == 9) {
+                        const auto previousTarget = movie->editableTextTargetId();
                         movie->focusEditableText(tick, event.modifiers & 0x02000000);
+                        if (movie->editableTextTargetId() != previousTarget)
+                            focusedEditableTextParentKey.clear();
                         Logger::global().scoped("session.text").debug(
                             "advanced editable focus");
                     } else if (flash.legacyCode && movie->applyEditableKey(flash.legacyCode, event.modifiers)) {
+                        syncFocusedEditableTextVariable();
                         Logger::global().scoped("session.text").debug(
                             "applied editable key " + std::to_string(flash.legacyCode));
                     }
@@ -216,8 +220,10 @@ void Session::advance(double seconds) {
             } else if (event.type.startsWith("text:")) {
                 if (!focused)
                     continue;
-                if (movie && movie->applyEditableText(event.type.mid(5)))
+                if (movie && movie->applyEditableText(event.type.mid(5))) {
+                    syncFocusedEditableTextVariable();
                     Logger::global().scoped("session.text").debug("applied text input payload");
+                }
                 name = "textInput";
             } else {
                 name = event.type;
@@ -262,6 +268,7 @@ void Session::advance(double seconds) {
                                                       : double(event.x);
             const auto pointerY = eventStagePosition ? eventStagePosition->y()
                                                       : double(event.y);
+            bool mousePressFromFocusedEditableText = false;
             QVector<ClipActionSet> mouseClipActionTargets;
             QString hoveredClipActionKey;
             bool buttonConsumesMouseEvent = false;
@@ -280,7 +287,6 @@ void Session::advance(double seconds) {
                 return AvmObjectPtr{};
             };
             if (pointerEvent && movie) {
-                movie->setAllButtonVisualStates(1);
                 const auto runtimeItems = avm1DynamicClones.isEmpty()
                                               ? QVector<RuntimeRenderItem>{}
                                               : runtimeRenderItems(avm1Root);
@@ -313,10 +319,19 @@ void Session::advance(double seconds) {
                     buttonConsumesMouseEvent = movie->swf.version < 9 &&
                                                (buttonTarget != 0 ||
                                                 (!event.pressed && pressedButtonTarget != 0));
-                if (event.type == "mouse" && event.pressed)
-                    movie->setEditableTextTarget(movie->editableTextAtPoint(
+                if (event.type == "mouse" && event.pressed) {
+                    const bool hadFocusedEditableText =
+                        !focusedEditableTextParentKey.isEmpty();
+                    mousePressFromFocusedEditableText =
+                        hadFocusedEditableText && buttonTarget != 0;
+                    const auto target = movie->editableTextAtPoint(
                         tick, QPointF(double(event.x), double(event.y)), resolution,
-                        &timelineFrameOverrides, runtimeItems));
+                        &timelineFrameOverrides, runtimeItems,
+                        &focusedEditableTextParentKey);
+                    movie->setEditableTextTarget(target);
+                    if (!target)
+                        focusedEditableTextParentKey.clear();
+                }
                 if (event.type == "mousemove" &&
                     (buttonTarget != pointerButtonTarget ||
                      buttonInstanceKey != pointerButtonInstanceKey)) {
@@ -325,6 +340,10 @@ void Session::advance(double seconds) {
                     const bool previousButtonIsPlaced =
                         pointerButtonTarget && previousButtonInstance &&
                         avmTruthy(previousButtonInstance->get("__timelinePlaced"));
+                    if (previousButtonIsPlaced)
+                        movie->setButtonInstanceVisualState(
+                            pointerButtonInstanceKey, pointerButtonTarget,
+                            pointerPressed ? 2 : 1);
                     if (!pointerPressed) {
                         if (previousButtonIsPlaced)
                             queueButtonSounds(pointerButtonTarget, 0); // OverUp to Idle
@@ -365,10 +384,26 @@ void Session::advance(double seconds) {
                     pointerButtonParentPath = buttonParentPath;
                     pointerButtonInstanceKey = buttonInstanceKey;
                 }
-                if (buttonTarget)
+                if (buttonTarget) {
+                    const auto nextState =
+                        event.type == "mousemove" ? (pointerPressed ? 4 : 2)
+                                                   : (event.pressed ? 4 : 2);
                     movie->setButtonInstanceVisualState(
-                        buttonInstanceKey, buttonTarget,
-                        event.type == "mousemove" ? 2 : (event.pressed ? 4 : 2));
+                        buttonInstanceKey, buttonTarget, nextState);
+                    if (mousePressFromFocusedEditableText && event.pressed) {
+                        // Ruffle can run RollOut to Up followed by DragOver
+                        // back to Down when a focused EditText was under the
+                        // pointer's previous hover. Force the Up state through
+                        // the quiet-rebind cache so the next frame's Down state
+                        // gets a fresh handle for its re-instantiated child.
+                        movie->setButtonInstanceVisualState(
+                            buttonInstanceKey, buttonTarget, 1);
+                        lastQuietRefreshFrame = UINT64_MAX;
+                        refreshBoundTimeline(avm1Clock, false, {}, false);
+                        movie->setButtonInstanceVisualState(
+                            buttonInstanceKey, buttonTarget, 4);
+                    }
+                }
                 if (event.type == "mouse" && NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
                     Logger::global().scoped("session.input").debug(
                         "pointer " + name.toStdString() + " at=" +
@@ -687,6 +722,52 @@ void Session::advance(double seconds) {
     // or advancing children so only the button-driven display-state changes land.
     if (!frameInput.empty() && seconds == 0.)
         refreshBoundTimeline(avm1Clock, false, {}, false);
+    const auto refreshButtonPointerTarget = [this]() {
+        if (!movie || !hasPointerStagePosition || resolution.width() <= 0 ||
+            resolution.height() <= 0)
+            return;
+        const QRectF stage(movie->swf.x, movie->swf.y,
+                           movie->swf.width, movie->swf.height);
+        if (stage.width() <= 0. || stage.height() <= 0.)
+            return;
+        const auto scale = std::min(resolution.width() / stage.width(),
+                                    resolution.height() / stage.height());
+        if (scale <= 0.)
+            return;
+        const QPointF viewportOffset(
+            (resolution.width() - stage.width() * scale) / 2.,
+            (resolution.height() - stage.height() * scale) / 2.);
+        const auto viewportPosition =
+            (pointerStagePosition - QPointF(stage.left(), stage.top())) * scale +
+            viewportOffset;
+        const auto runtimeItems = avm1DynamicClones.isEmpty()
+                                      ? QVector<RuntimeRenderItem>{}
+                                      : runtimeRenderItems(avm1Root);
+        QString nextParentPath;
+        QString nextInstanceKey;
+        const auto nextButton = movie->buttonAtPoint(
+            tick, viewportPosition, resolution, &timelineFrameOverrides, false,
+            &nextParentPath, &nextInstanceKey, runtimeItems);
+        if (nextButton == pointerButtonTarget &&
+            nextInstanceKey == pointerButtonInstanceKey)
+            return;
+        const auto previousButton = pointerButtonTarget;
+        const auto previousInstanceKey = pointerButtonInstanceKey;
+        if (previousButton && !previousInstanceKey.isEmpty())
+            movie->setButtonInstanceVisualState(previousInstanceKey, previousButton, 1);
+        if (nextButton && !nextInstanceKey.isEmpty())
+            movie->setButtonInstanceVisualState(nextInstanceKey, nextButton,
+                                                pointerPressed ? 4 : 2);
+        if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
+            Logger::global().scoped("session.input").debug(
+                "frame pointer button old=" + std::to_string(previousButton) +
+                " new=" + std::to_string(nextButton) +
+                " pressed=" + std::to_string(pointerPressed ? 1 : 0) +
+                " tick=" + std::to_string(tick));
+        pointerButtonTarget = nextButton;
+        pointerButtonParentPath = nextParentPath;
+        pointerButtonInstanceKey = nextInstanceKey;
+    };
     // Drain worker-initiated label gotos before the clip execution list runs, just
     // as Ruffle's player drains queued actions at the start of `run_frame`. An
     // authored Stop then parks the playhead on the destination frame; an authored
@@ -772,6 +853,7 @@ void Session::advance(double seconds) {
             // Bind-only first: a full refresh here would advance the placed
             // clips, and the post-action refresh below advances them again.
             refreshBoundTimeline(avm1Clock, false);
+            refreshButtonPointerTarget();
             if (!dispatchAvm1TimelineClipActions(2u)) {
                 Logger::global().scoped("session.playhead").debug(
                     "stopped by stopped-root clip action dispatch at clock " +
@@ -783,11 +865,13 @@ void Session::advance(double seconds) {
             }
             if (avm1ParentSession && avm1DeferLoadedLevelFrameScriptsToHostPass) {
                 refreshBoundTimeline(avm1Clock);
+                refreshButtonPointerTarget();
                 appendDeferredLoadedLevelFrameScripts();
             } else {
                 appendDeferredLoadedLevelFrameScripts(false);
                 refreshBoundTimeline(avm1Clock, true, {}, true, false, UINT64_MAX,
                                      false, true);
+                refreshButtonPointerTarget();
                 playerPassCollection.finish();
                 drainDeferredFrameScripts(true, false, UINT64_MAX, false, true);
                 // The reference drains its player action queue to empty after
@@ -826,6 +910,7 @@ void Session::advance(double seconds) {
         // action: the root's own scripts run below, and placed clips run
         // theirs in the second refresh after that (reference pre-order).
         refreshBoundTimeline(tick, false);
+        refreshButtonPointerTarget();
         if (avm2Runtimes.empty() && !dispatchAvm1TimelineClipActions(2u)) {
             Logger::global().scoped("session.playhead").debug(
                 "stopped by timeline clip action dispatch at tick " + std::to_string(tick));
@@ -864,10 +949,12 @@ void Session::advance(double seconds) {
         // global instantiation sequence even when clips belong to loaded levels.
         if (avm1ParentSession && avm1DeferLoadedLevelFrameScriptsToHostPass) {
             refreshBoundTimeline(tick);
+            refreshButtonPointerTarget();
             appendDeferredLoadedLevelFrameScripts();
         } else {
             appendDeferredLoadedLevelFrameScripts();
             refreshBoundTimeline(tick, true, {}, true, false, UINT64_MAX, false, true);
+            refreshButtonPointerTarget();
             playerPassCollection.finish();
             drainDeferredFrameScripts(true, false, UINT64_MAX, false, true);
         }
@@ -905,6 +992,7 @@ void Session::advance(double seconds) {
         // would select the preceding frame and discard the frame that ran Stop.
         if (!(avm1ParentSession && paused && pauseReason == PauseReason::Game))
             refreshBoundTimeline(tick, false, {}, false, false, UINT64_MAX, true);
+        refreshButtonPointerTarget();
         appendDeferredLoadedLevelFrameScripts();
         drainDeferredFrameScripts(
             !avm1DeferLoadedLevelFrameScriptsToHostPass, true);
@@ -1528,6 +1616,7 @@ void Session::save(const QString &path) const {
     state.insert("timers", timers.snapshot());
     state.insert("editableText", movie->editableTextState());
     state.insert("editableTextTarget", int(movie->editableTextTargetId()));
+    state.insert("editableTextParentKey", focusedEditableTextParentKey);
     QJsonArray avm2State;
     for (const auto &runtime : avm2Runtimes)
         avm2State.append(runtime->snapshot());
@@ -1619,6 +1708,8 @@ void Session::restore(const QString &path) {
     const auto editableTarget = o.value("editableTextTarget").toInt();
     if (editableTarget >= 0 && editableTarget <= 65535)
         restored.movie->setEditableTextTarget(uint16_t(editableTarget));
+    restored.focusedEditableTextParentKey =
+        o.value("editableTextParentKey").toString();
     restored.timelineSoundEvents.clear();
     const auto soundState = o.value("timelineSounds").toArray();
     if (soundState.size() > 1024)

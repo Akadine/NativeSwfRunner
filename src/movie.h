@@ -494,7 +494,8 @@ struct Movie {
     uint16_t editableTextAtPoint(
         uint64_t tick, QPointF point, QSize size,
         const QHash<QString, TimelineRenderOverride> *frameOverrides = nullptr,
-        const QVector<RuntimeRenderItem> &runtimeItems = {}) const;
+        const QVector<RuntimeRenderItem> &runtimeItems = {},
+        QString *parentInstanceKey = nullptr) const;
     bool focusEditableText(uint64_t tick, bool backwards = false) const;
     QString editableTextDisplayValue(uint16_t id) const;
     void setEditableTextTarget(uint16_t id) const { editableTextTarget = id; }

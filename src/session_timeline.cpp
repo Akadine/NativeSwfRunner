@@ -383,6 +383,28 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
     unsigned displayRecords = 0;
     const auto displayTraced = avm1TraceDisplayRuntime ||
                                NSR_TRACE_ENABLED("NSR_TRACE_AVM1_DISPLAY");
+    unsigned namingTraceRecords = 0;
+    const auto traceNameAssignment = [&](const QString &source,
+                                         const AvmObjectPtr &parentClip,
+                                         const AvmObjectPtr &childClip,
+                                         uint16_t owner, uint64_t localFrame,
+                                         int placementDepth) {
+        if (!NSR_TRACE_ENABLED("NSR_TRACE_AVM1_NAMING") ||
+            namingTraceRecords >= 10000 || !childClip)
+            return;
+        ++namingTraceRecords;
+        Logger::global().scoped("avm1.naming").debug(
+            "assign source=" + source.toStdString() +
+            " parent=" + avmString(parentClip ? parentClip->get("__timelineInstanceKey")
+                                               : AvmValue{}).toStdString() +
+            " owner=" + std::to_string(owner) + " frame=" +
+            std::to_string(localFrame + 1) + " depth=" +
+            std::to_string(placementDepth) + " id=" +
+            std::to_string(uint16_t(std::clamp(
+                avmNumber(childClip->get("characterId")), 0., 65535.))) +
+            " handle=" + avmString(childClip->get("__timelineInstanceHandle")).toStdString() +
+            " key=" + avmString(childClip->get("__timelineInstanceKey")).toStdString());
+    };
     // The reference numbers an unnamed instance when it is ADDED, and a clip's frame
     // children are added DURING that clip's instantiation, so the add order is depth-first:
     // leo56's container places sprite 64 at depth 73 and sprite 64's own timeline places
@@ -408,6 +430,191 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                       return left.second < right.second;
                   });
         return ordered;
+    };
+    const auto hasAvm1DefaultInstanceName = [&](uint16_t id) {
+        // EditText::post_instantiation names AVM1 fields too; static graphics/text
+        // only consume the counter for AVM2.
+        return movie->sprites.contains(id) || movie->buttonRecords.contains(id) ||
+               movie->editableTextAssets.contains(id);
+    };
+    const auto allocateDetachedInstanceName = [&](const QString &source,
+                                                  const QString &parentKey,
+                                                  uint16_t owner, uint64_t localFrame,
+                                                  uint16_t placementDepth, uint16_t id,
+                                                  const QString &childKey) {
+        const auto handle = QStringLiteral("instance%1").arg(avm1InstanceCounter++);
+        auto parentClip = std::make_shared<AvmObject>();
+        parentClip->set("__timelineInstanceKey", parentKey);
+        auto childClip = std::make_shared<AvmObject>();
+        childClip->set("characterId", double(id));
+        childClip->set("__timelineInstanceHandle", handle);
+        childClip->set("__timelineInstanceKey", childKey);
+        traceNameAssignment(source, parentClip, childClip, owner, localFrame,
+                            placementDepth);
+        return handle;
+    };
+    std::function<void(uint16_t, const QString &, unsigned, QSet<uint16_t> &)> countTimelineNames;
+    std::function<void(uint16_t, const QString &, unsigned, QSet<uint16_t> &,
+                       const AvmObjectPtr &)> countButtonNames;
+    countTimelineNames = [&](uint16_t owner, const QString &parentKey, unsigned depth,
+                             QSet<uint16_t> &activeOwners) {
+        if (depth > 16 || activeOwners.contains(owner))
+            return;
+        const auto sprite = movie->sprites.constFind(owner);
+        if (sprite == movie->sprites.cend() || sprite->frames.empty())
+            return;
+        activeOwners.insert(owner);
+        const auto &placements = sprite->frames.front();
+        for (const auto &entry : authoredPlacementDepths(placements)) {
+            const auto placementIt = placements.constFind(entry.second);
+            if (placementIt == placements.cend())
+                continue;
+            const auto &placement = placementIt.value();
+            const auto childKey = parentKey + QStringLiteral("/%1:%2:%3:%4")
+                .arg(entry.second).arg(placement.id).arg(placement.birth)
+                .arg(placement.instanceName);
+            if (placement.instanceName.isEmpty() &&
+                hasAvm1DefaultInstanceName(placement.id))
+                allocateDetachedInstanceName(QStringLiteral("button-timeline"), parentKey,
+                                             owner, 0, entry.second, placement.id, childKey);
+            if (movie->sprites.contains(placement.id))
+                countTimelineNames(placement.id, childKey, depth + 1, activeOwners);
+            else if (movie->buttonRecords.contains(placement.id))
+                countButtonNames(placement.id, childKey, depth + 1, activeOwners, {});
+        }
+        activeOwners.remove(owner);
+    };
+    countButtonNames = [&](uint16_t buttonId, const QString &parentKey, unsigned depth,
+                           QSet<uint16_t> &activeOwners,
+                           const AvmObjectPtr &liveButton) {
+        if (depth > 16 || activeOwners.contains(buttonId))
+            return;
+        const auto records = movie->buttonRecords.value(buttonId);
+        if (records.isEmpty())
+            return;
+        activeOwners.insert(buttonId);
+        // Ruffle instantiates Up-state children in record order (running each
+        // MovieClip's first frame), then separately instantiates hit-area children.
+        QSet<QString> countedUpRecords;
+        for (const auto &record : records) {
+            if (!(record.stateFlags & 1u) || !record.characterId)
+                continue;
+            const auto recordIdentity = QStringLiteral("%1:%2")
+                .arg(record.depth).arg(record.characterId);
+            if (countedUpRecords.contains(recordIdentity))
+                continue;
+            countedUpRecords.insert(recordIdentity);
+            const auto childKey = parentKey + QStringLiteral(".button%1:%2")
+                .arg(record.depth).arg(record.characterId);
+            QString childHandle;
+            if (hasAvm1DefaultInstanceName(record.characterId))
+                childHandle = allocateDetachedInstanceName(
+                    QStringLiteral("button-state"), parentKey, buttonId, 0,
+                    record.depth, record.characterId, childKey);
+            if (liveButton)
+                liveButton->set(QStringLiteral("__timelineButtonStateChild_%1")
+                                    .arg(record.depth), double(record.characterId));
+            if (liveButton)
+                liveButton->set(QStringLiteral("__timelineButtonStateHandle_%1_%2")
+                                    .arg(record.depth).arg(record.characterId), childHandle);
+            if (movie->sprites.contains(record.characterId))
+                countTimelineNames(record.characterId, childKey, depth + 1, activeOwners);
+            else if (movie->buttonRecords.contains(record.characterId))
+                countButtonNames(record.characterId, childKey, depth + 1, activeOwners, {});
+        }
+        QSet<QString> countedHitRecords;
+        for (const auto &record : records) {
+            if (!(record.stateFlags & 8u) || !record.characterId)
+                continue;
+            const auto recordIdentity = QStringLiteral("%1:%2")
+                .arg(record.depth).arg(record.characterId);
+            if (countedHitRecords.contains(recordIdentity))
+                continue;
+            countedHitRecords.insert(recordIdentity);
+            const auto childKey = parentKey + QStringLiteral(".hit%1:%2")
+                .arg(record.depth).arg(record.characterId);
+            if (hasAvm1DefaultInstanceName(record.characterId))
+                allocateDetachedInstanceName(QStringLiteral("button-hit"), parentKey,
+                                             buttonId, 0, record.depth,
+                                             record.characterId, childKey);
+            if (movie->buttonRecords.contains(record.characterId))
+                countButtonNames(record.characterId, childKey, depth + 1, activeOwners, {});
+        }
+        if (liveButton)
+            liveButton->set("__timelineButtonStateNamesInitialized", true);
+        if (liveButton)
+            liveButton->set("__timelineButtonNamingState", 1.);
+        activeOwners.remove(buttonId);
+    };
+    const auto syncLiveButtonStateNames = [&](uint16_t buttonId, const QString &parentKey,
+                                              const AvmObjectPtr &button,
+                                              uint8_t state, unsigned depth) {
+        if (!button)
+            return;
+        const auto previousState = button->get("__timelineButtonNamingState");
+        if (std::get_if<double>(&previousState) &&
+            uint8_t(avmNumber(previousState)) == state)
+            return;
+        if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_NAMING")) {
+            Logger::global().scoped("avm1.naming").debug(
+                "button-state owner=" + std::to_string(buttonId) +
+                " previous=" + std::to_string(avmNumber(previousState)) +
+                " next=" + std::to_string(state) +
+                " parent=" + parentKey.toStdString());
+        }
+        const auto records = movie->buttonRecords.value(buttonId);
+        QSet<uint16_t> activeDepths;
+        QSet<QString> seenRecords;
+        for (const auto &record : records) {
+            if (!(record.stateFlags & state) || !record.characterId)
+                continue;
+            const auto identity = QStringLiteral("%1:%2")
+                .arg(record.depth).arg(record.characterId);
+            if (seenRecords.contains(identity))
+                continue;
+            seenRecords.insert(identity);
+            activeDepths.insert(record.depth);
+            const auto childKey = parentKey + QStringLiteral(".button%1:%2")
+                .arg(record.depth).arg(record.characterId);
+            const auto activeKey = QStringLiteral("__timelineButtonStateChild_%1")
+                .arg(record.depth);
+            const auto previousValue = button->get(activeKey);
+            const auto previousId = std::get_if<double>(&previousValue);
+            if (previousId && uint16_t(*previousId) == record.characterId)
+                continue;
+            if (previousId) {
+                button->remove(QStringLiteral("__timelineButtonStateHandle_%1_%2")
+                                   .arg(record.depth).arg(uint16_t(*previousId)));
+            }
+            button->set(activeKey, double(record.characterId));
+            if (hasAvm1DefaultInstanceName(record.characterId)) {
+                const auto handle = allocateDetachedInstanceName(
+                    QStringLiteral("button-state"), parentKey, buttonId, 0,
+                    record.depth, record.characterId, childKey);
+                button->set(QStringLiteral("__timelineButtonStateHandle_%1_%2")
+                                .arg(record.depth).arg(record.characterId), handle);
+            }
+            QSet<uint16_t> activeOwners{buttonId};
+            if (movie->sprites.contains(record.characterId))
+                countTimelineNames(record.characterId, childKey, depth + 1, activeOwners);
+            else if (movie->buttonRecords.contains(record.characterId))
+                countButtonNames(record.characterId, childKey, depth + 1,
+                                 activeOwners, {});
+        }
+        for (const auto &record : records) {
+            if (activeDepths.contains(record.depth))
+                continue;
+            const auto activeKey = QStringLiteral("__timelineButtonStateChild_%1")
+                .arg(record.depth);
+            const auto previousValue = button->get(activeKey);
+            const auto previousId = std::get_if<double>(&previousValue);
+            if (!previousId)
+                continue;
+            button->remove(activeKey);
+            button->remove(QStringLiteral("__timelineButtonStateHandle_%1_%2")
+                               .arg(record.depth).arg(uint16_t(*previousId)));
+        }
+        button->set("__timelineButtonNamingState", double(state));
     };
     std::function<void(const AvmObjectPtr &, uint64_t, unsigned)> assignInstantiationSequences;
     assignInstantiationSequences = [&](const AvmObjectPtr &instance, uint64_t localTick,
@@ -458,6 +665,23 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         if (!instance || depth > 16)
             return;
         const auto ownerId = uint16_t(std::clamp(avmNumber(instance->get("characterId")), 0., 65535.));
+        // A nested clip's host-local tick can be ahead of its own playhead after
+        // Stop/goto navigation. Use the clip's currentFrame when numbering its
+        // subtree; otherwise a newly placed main clip at frame 1 can pre-number
+        // its frame-41 actor before it has added the frame-12 EditText/Button.
+        const auto instanceTick = ownerId == 0
+            ? localTick
+            : uint64_t(std::max(0., avmNumber(instance->get("currentFrame")) - 1.));
+        const auto parentPath = avmString(instance->get("__timelineInstanceKey"));
+        if (movie->buttonRecords.contains(ownerId) &&
+            !avmTruthy(instance->get("__timelineButtonStateNamesInitialized"))) {
+            QSet<uint16_t> activeButtonOwners;
+            countButtonNames(ownerId, parentPath, depth, activeButtonOwners, instance);
+        }
+        if (movie->buttonRecords.contains(ownerId)) {
+            const auto state = movie->buttonInstanceVisualState(parentPath, ownerId);
+            syncLiveButtonStateNames(ownerId, parentPath, instance, state, depth);
+        }
         const Timeline *timeline = nullptr;
         if (ownerId == 0)
             timeline = &movie->timeline;
@@ -466,10 +690,10 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             timeline = &*sprite;
         if (!timeline || timeline->frames.empty())
             return;
-        const auto parentPath = avmString(instance->get("__timelineInstanceKey"));
         if (parentPath.isEmpty())
             return;
-        const auto &placements = timeline->frames[frameIndex(*timeline, localTick, ownerId == 0)];
+        const auto &placements = timeline->frames[
+            frameIndex(*timeline, instanceTick, ownerId == 0)];
         const auto orderedDepths = authoredPlacementDepths(placements);
         for (const auto &entry : orderedDepths) {
             const auto placementIt = placements.constFind(entry.second);
@@ -483,11 +707,14 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 continue;
             if (avmString(child->get("__timelineInstanceName")).isEmpty() &&
                 avmString(child->get("__timelineInstanceHandle")).isEmpty() &&
-                (movie->sprites.contains(placement.id) || movie->buttonRecords.contains(placement.id)))
+                hasAvm1DefaultInstanceName(placement.id)) {
                 child->set("__timelineInstanceHandle",
                            QStringLiteral("instance%1").arg(avm1InstanceCounter++));
+                traceNameAssignment(QStringLiteral("subtree"), instance, child,
+                                    ownerId, instanceTick, placementDepth);
+            }
             const auto childTick = avmTruthy(child->get("__timelinePlayheadStarted"))
-                                       ? localTick
+                                       ? instanceTick
                                        : uint64_t(std::max(0., avmNumber(child->get("currentFrame")) - 1.));
             numberPlacedSubtree(child, childTick, depth + 1);
         }
@@ -573,7 +800,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         avmNumber(child->get("characterId")), 0., 65535.));
                     if (!avmTruthy(child->get("__timelineDynamicClone")) &&
                         (movie->sprites.contains(childId) ||
-                         movie->buttonRecords.contains(childId)))
+                         movie->buttonRecords.contains(childId) ||
+                         movie->editableTextAssets.contains(childId)))
                         parentCache->timelineNamingCandidates.push_back(child);
                     if (avmTruthy(child->get("__timelinePlaced")) &&
                         !avmTruthy(child->get("__timelineDynamicClone")))
@@ -755,6 +983,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             uint64_t order = 0;
             AvmObjectPtr child;
             bool assignHandle = false;
+            int depth = 0;
         };
         QVector<AuthoredNaming> authoredNaming;
         QSet<const AvmObject *> authoredNamingSeen;
@@ -785,8 +1014,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             // recursion-only entries (only sprites host placed children).
             if (!instanceName.isEmpty() && !movie->sprites.contains(id))
                 continue;
-            if (instanceName.isEmpty() && !movie->sprites.contains(id) &&
-                !movie->buttonRecords.contains(id))
+            if (instanceName.isEmpty() && !hasAvm1DefaultInstanceName(id))
                 continue;
             const auto owner = uint16_t(std::clamp(avmNumber(child->get("__timelineOwner")),
                                                   0., 65535.));
@@ -808,7 +1036,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                      timelineInstanceKey(parentPath, placementDepth, placement) != wantedKey))
                     return false;
                 authoredNamingSeen.insert(child.get());
-                authoredNaming.push_back({placement.authoredOrder, child, instanceName.isEmpty()});
+                authoredNaming.push_back({placement.authoredOrder, child,
+                                          instanceName.isEmpty(), placementDepth});
                 return true;
             });
         }
@@ -821,9 +1050,12 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             if (!child)
                 continue;
             if (naming.assignHandle &&
-                avmString(child->get("__timelineInstanceHandle")).isEmpty())
+                avmString(child->get("__timelineInstanceHandle")).isEmpty()) {
                 child->set("__timelineInstanceHandle",
                            QStringLiteral("instance%1").arg(avm1InstanceCounter++));
+                traceNameAssignment(QStringLiteral("authored"), parent, child,
+                                    parentOwner, localTick, naming.depth);
+            }
             // The sweep walks the child's OWN frame: an unstarted playhead answers
             // its frame `currentFrame` (1 at bind), not the parent refresh's tick --
             // rabbitkiller's named Hilfe places its depth-20 button on ITS frame 1,
@@ -1309,11 +1541,10 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         // object takes its `instanceN` handle from the player-wide counter HERE,
                         // in add order, so leo56's unnamed root container (character 234, the
                         // third clip instantiated) answers `instance3` like the reference's
-                        // `_level0.instance3`. The AVM1 naming sites are movie clips AND buttons:
-                        // `set_default_instance_name` runs unconditionally in `post_instantiation`
-                        // for both `movie_clip.rs:2765` and `avm1_button.rs:275`, while the shape
-                        // /text/morph/bitmap/video variants call it only `if self.movie().is_action
-                        // _script_3()` (`graphic.rs:302`), so shapes and texts stay nameless and
+                        // `_level0.instance3`. The AVM1 naming sites include movie clips, buttons,
+                        // and EditText (`movie_clip.rs:2824`, `avm1_button.rs:275`,
+                        // `edit_text.rs:2577`); static graphics/text/morph/bitmap/video variants
+                        // only call it for AVM2, so those stay nameless and
                         // their debug paths collapse onto the parent's, exactly like the reference
                         // worker's `emit_clips` (`name.is_empty() ? path : path.name`). Measured on
                         // leo56: the buttons at container depths 71 (id 190) and 79 (id 72) answer
@@ -1326,10 +1557,13 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         // an unplace keeps the name.
                         if (avmString(child->get("__timelineInstanceName")).isEmpty() &&
                             avmString(child->get("__timelineInstanceHandle")).isEmpty() &&
-                            (movie->sprites.contains(id) || movie->buttonRecords.contains(id)))
+                            hasAvm1DefaultInstanceName(id)) {
                             child->set("__timelineInstanceHandle",
                                        QStringLiteral("instance%1")
                                            .arg(avm1InstanceCounter++));
+                            traceNameAssignment(QStringLiteral("place"), parent, child,
+                                                parentOwner, localTick, placementDepth);
+                        }
                         // Depth-first add order: the reference instantiated this instance's own
                         // frame children during its instantiation, so they take their numbers
                         // before the sibling sweep continues (`instance5` then `instance6`).
@@ -1745,7 +1979,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             }
             refresh(step.child, step.world, stepTick, sessionTick, depth + 1,
                     step.within, allowCachedChildren, step.scripts);
-            if (!step.freshPlayhead || !step.child)
+            if (!step.child)
                 return;
             const auto buttonId = uint16_t(std::clamp(
                 avmNumber(step.child->get("characterId")), 0., 65535.));
@@ -1753,11 +1987,18 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             if (buttonRecords == movie->buttonRecords.cend())
                 return;
             const auto instanceKey = avmString(step.child->get("__timelineInstanceKey"));
+            if (!avmTruthy(step.child->get("__timelineButtonStateNamesInitialized"))) {
+                QSet<uint16_t> activeButtonOwners;
+                countButtonNames(buttonId, instanceKey, 0, activeButtonOwners, step.child);
+            }
             const auto state = movie->buttonInstanceVisualState(instanceKey, buttonId);
+            syncLiveButtonStateNames(buttonId, instanceKey, step.child, state, 0);
             const auto parentPath = avmString(step.child->get("__timelineTargetPath"));
             for (const auto &record : *buttonRecords) {
                 if (!(record.stateFlags & state) || !record.characterId)
                     continue;
+                const auto childKey = instanceKey + QStringLiteral(".button%1:%2")
+                    .arg(record.depth).arg(record.characterId);
                 const auto sprite = movie->sprites.constFind(record.characterId);
                 if (sprite == movie->sprites.cend() ||
                     sprite->frameScripts.value(0).isEmpty())
@@ -1765,12 +2006,17 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 const auto stateEntryKey = QStringLiteral("__timelineButtonStateScript_%1_%2")
                                                .arg(record.depth)
                                                .arg(record.characterId);
-                if (avmString(step.child->get(stateEntryKey)) == QString::number(state))
+                const auto stateHandleKey = QStringLiteral("__timelineButtonStateHandle_%1_%2")
+                    .arg(record.depth).arg(record.characterId);
+                auto childHandle = avmString(step.child->get(stateHandleKey));
+                if (childHandle.isEmpty())
+                    childHandle = allocateDetachedInstanceName(
+                        QStringLiteral("button-state"), instanceKey, buttonId, 0,
+                        record.depth, record.characterId, childKey);
+                if (avmString(step.child->get(stateEntryKey)) == childHandle)
                     continue;
-                step.child->set(stateEntryKey, QString::number(state));
+                step.child->set(stateEntryKey, childHandle);
                 auto scriptClip = std::make_shared<AvmObject>();
-                const auto childHandle = QStringLiteral("instance%1")
-                                             .arg(avm1InstanceCounter++);
                 scriptClip->set("characterId", double(record.characterId));
                 scriptClip->set("name", childHandle);
                 scriptClip->set("parent", step.child);
@@ -1783,10 +2029,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 scriptClip->set("__timelineOwner", double(buttonId));
                 scriptClip->set("__timelinePlaced", true);
                 scriptClip->set("__timelineInstanceHandle", childHandle);
-                scriptClip->set("__timelineInstanceKey",
-                                instanceKey + QStringLiteral(".button%1:%2")
-                                                  .arg(record.depth)
-                                                  .arg(record.characterId));
+                scriptClip->set("__timelineInstanceKey", childKey);
                 scriptClip->set("__timelineTargetPath",
                                 parentPath.isEmpty()
                                     ? childHandle

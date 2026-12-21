@@ -1,5 +1,24 @@
 # NativeSwfRunner implementation audit
 
+## 2026-12-21: EditText and Button2 instance-name parity in `destdeux`
+
+The longer seeded duel first exposed a 4,096-instance recursive binding cap:
+`destdeux` binds 4,199 instances, so later ID 402 actors were shells without
+their ID 401 child and frame-1 Stop. The shared timeline bind budget is now
+65,536, pinned by `avm1-timeline-binding-budget-demo.swf`. The next trace
+divergence came from Button258's Over/Down child: Ruffle dispatches RollOut to
+Up and DragOver back to Down after an EditText hover, removing and recreating
+the child. NSR now retains per-instance pointer state, rechecks hover after
+timeline refreshes, and forces this Up transition past its quiet-rebind cache
+so the later Down refresh spends a new handle. The generated
+`avm1-edittext-button-state-cycle-demo.swf` pins that counter behavior, while
+the EditText variable/name tests keep `VariableName` scope separate from
+display-name metadata. The full 40-second duel matches both normalized opcode
+trace windows (20/20 and 16/16 raw records, `first_div=None`); CTest passes
+4/4, and the separate Release targets build with the prescribed command.
+Residual visual/state comparison remains open at 1.0% changed pixels and
+child-order differences; no first trace divergence remains.
+
 ## 2026-12-20: SWF 5 local MovieClip target loading
 
 Imported `swf5_to_6_cross_call` stopped at EOF because its SWF 5 root used

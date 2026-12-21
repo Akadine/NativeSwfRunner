@@ -278,7 +278,10 @@ void Movie::restoreEditableTextState(const QJsonObject &state) {
 uint16_t Movie::editableTextAtPoint(
     uint64_t tick, QPointF point, QSize size,
     const QHash<QString, TimelineRenderOverride> *frameOverrides,
-    const QVector<RuntimeRenderItem> &runtimeItems) const {
+    const QVector<RuntimeRenderItem> &runtimeItems,
+    QString *parentInstanceKey) const {
+    if (parentInstanceKey)
+        parentInstanceKey->clear();
     if (timeline.frames.empty())
         return 0;
     const auto local = viewportPointToStage(point, size);
@@ -319,8 +322,11 @@ uint16_t Movie::editableTextAtPoint(
                 continue;
             if (editableTextAssets.contains(placement.id) &&
                 editableTextBounds.contains(placement.id) &&
-                editableTextBounds.value(placement.id).contains(childPoint))
+                editableTextBounds.value(placement.id).contains(childPoint)) {
+                if (parentInstanceKey)
+                    *parentInstanceKey = instancePath;
                 return placement.id;
+            }
             const auto sprite = sprites.constFind(placement.id);
             if (sprite == sprites.cend())
                 continue;

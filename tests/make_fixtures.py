@@ -2790,10 +2790,9 @@ unnamed_handle_tags = (tag(9, bytes([0, 0, 0])) +
                        tag(1) + tag(1) + tag(1) + tag(1))
 (out/'avm1-unnamed-instance-handle-demo.swf').write_bytes(
     swf(movie(unnamed_handle_tags, frames=4)))
-# The `instanceN` counter is MOVIE-CLIP-ONLY in AVM1: the reference names an object in
-# `post_instantiation`, and the shape/text/button variants call `set_default_instance_name`
-# only for AVM2 movies (`../RuffleTrace/core/src/display_object/graphic.rs:302`
-# `if self.movie().is_action_script_3()`), while `movie_clip.rs:2765` names unconditionally.
+# In AVM1, movie clips, buttons, and EditText receive default `instanceN` names. EditText
+# does so unconditionally (`edit_text.rs:2577`); static graphics/text/morph/bitmap/video
+# only do so for AVM2 (`graphic.rs:302` and the sibling post_instantiation implementations).
 # Measured directly on leo56 with an instrumented `set_default_instance_name`: the named ids
 # are 0 (root), 10, 21, 234, 61, 64, ... — the root's frame-1 shape (id 2) and its clip
 # definition (id 1) consume NOTHING, and the game's container (id 234) is `instance3`. So an
@@ -2864,7 +2863,7 @@ clipdepth_tags = (tag(9, bytes([0, 0, 0])) +
                   tag(1) + tag(1))
 (out/'avm1-clipdepth-not-a-child-demo.swf').write_bytes(
     swf(movie(clipdepth_tags, frames=3)))
-# The AVM1 auto-naming sites are movie clips AND buttons: `set_default_instance_name` runs
+# The AVM1 auto-naming sites include movie clips, buttons, and EditText: `set_default_instance_name` runs
 # unconditionally in `post_instantiation` for both `movie_clip.rs:2765` and `avm1_button.rs:275`,
 # while the shape/text/morph/bitmap/video variants call it only for AVM2 movies (`graphic.rs:302
 # if self.movie().is_action_script_3()`). Measured on leo56: the unnamed buttons at container
@@ -2892,6 +2891,67 @@ button_naming_tags = (tag(9, bytes([0, 0, 0])) +
                       tag(1) + tag(1))
 (out/'avm1-unnamed-button-instance-naming-demo.swf').write_bytes(
     swf(movie(button_naming_tags, frames=2)))
+# Ruffle instantiates a Button2's Up-state children (and separate hit-area
+# children) during button post-instantiation. Their unnamed MovieClips spend
+# the same player-wide counter as ordinary timeline placements, including the
+# first-frame children of an Up-state MovieClip.
+button_state_record = bytes([0x09]) + u16(207) + u16(1) + matrix(0, 0) + bytes([0])
+button_state_button = tag(34, u16(206) + bytes([0]) + u16(0) +
+                          button_state_record + bytes([0]))
+button_state_inner = tag(39, u16(208) + u16(1) + tag(1) + tag(0))
+button_state_sprite = (tag(39, u16(207) + u16(1) +
+                           tag(26, bytes([6]) + u16(1) + u16(208) + matrix(0, 0)) +
+                           tag(1) + tag(0)))
+button_state_outer = tag(39, u16(209) + u16(1) + tag(1) + tag(0))
+button_state_naming_tags = (tag(9, bytes([0, 0, 0])) +
+                            tag(32, square(blue=235, shape_id=1)) +
+                            button_state_button + button_state_inner +
+                            button_state_sprite + button_state_outer +
+                            tag(26, bytes([6]) + u16(1) + u16(206) + matrix(0, 0)) +
+                            tag(26, bytes([6]) + u16(2) + u16(209) + matrix(2000, 0)) +
+                            tag(1))
+(out/'avm1-button-state-instance-naming-demo.swf').write_bytes(
+    swf(movie(button_state_naming_tags)))
+# EditText's post_instantiation also assigns an AVM1 `instanceN` handle even
+# though static text and graphics do not. Pin authored order before a Button and MovieClip.
+edit_text_naming_tags = (tag(9, bytes([0, 0, 0])) +
+                         tag(32, square(blue=220, shape_id=1)) +
+                         tag(37, u16(220) + rect(0, 1000, 0, 400) +
+                             u16(0x0000) + b'field\0') +
+                         tag(34, u16(222) + bytes([0]) + u16(0) +
+                             bytes([0x01]) + u16(1) + u16(1) + matrix(0, 0) +
+                             bytes([0]) + bytes([0])) +
+                         tag(39, u16(221) + u16(1) + tag(1) + tag(0)) +
+                         tag(26, bytes([6]) + u16(1) + u16(220) + matrix(0, 0)) +
+                         tag(26, bytes([6]) + u16(2) + u16(222) + matrix(1000, 0)) +
+                         tag(26, bytes([6]) + u16(3) + u16(221) + matrix(2000, 0)) +
+                         tag(1))
+(out/'avm1-edittext-instance-naming-demo.swf').write_bytes(
+    swf(movie(edit_text_naming_tags)))
+# Pressing a Button2 after hovering/focusing an EditText can move its Over/Down
+# child through Up and back to Down in one player pass (Ruffle's RollOut then
+# DragOver). Keep a later root placement as a counter probe for that re-entry.
+edit_text_button_state_records = (
+    bytes([0x01]) + u16(1) + u16(1) + matrix(0, 0) + bytes([0]) +
+    bytes([0x06]) + u16(223) + u16(1) + matrix(0, 0) + bytes([0]) +
+    bytes([0x08]) + u16(1) + u16(1) + matrix(0, 0) + bytes([0]))
+edit_text_button_state_button = tag(
+    34, u16(222) + bytes([0]) + u16(0) + edit_text_button_state_records + bytes([0]))
+edit_text_button_state_sprite = (tag(39, u16(223) + u16(1) +
+                                      tag(26, bytes([6]) + u16(1) + u16(1) + matrix(0, 0)) +
+                                      tag(1) + tag(0)))
+edit_text_button_state_later_sprite = tag(39, u16(225) + u16(1) + tag(1) + tag(0))
+edit_text_button_state_tags = (
+    tag(9, bytes([0, 0, 0])) + tag(32, square(blue=220, shape_id=1)) +
+    tag(37, u16(220) + rect(0, 1000, 0, 400) + u16(0x0000) + b'field\0') +
+    edit_text_button_state_button + edit_text_button_state_sprite +
+    edit_text_button_state_later_sprite +
+    tag(26, bytes([6]) + u16(1) + u16(220) + matrix(0, 0)) +
+    tag(26, bytes([6]) + u16(2) + u16(222) + matrix(1200, 0)) +
+    tag(1) + tag(1) + tag(26, bytes([6]) + u16(3) + u16(225) + matrix(2400, 0)) +
+    tag(12, bytes([0x07, 0x00])) + tag(1))
+(out/'avm1-edittext-button-state-cycle-demo.swf').write_bytes(
+    swf(movie(edit_text_button_state_tags, frames=3)))
 # The add-order counter follows the AUTHORS' PlaceObject sequence, not the display-list depth
 # order NSR builds from its QMap. `alcohol&ammo.swf` opens with depth 44 (button id 9) BEFORE
 # depth 42 (button id 14): the reference answers `instance1`/`instance2` in that tag order,
@@ -7165,6 +7225,23 @@ for depth in range(1, 151):
 debug_cap_tags += tag(26, bytes([0x26]) + u16(900) + u16(2) + matrix(0, 2000) + b'deep\0')
 debug_cap_tags += tag(1)
 (out/'avm1-debug-state-deep-placement-demo.swf').write_bytes(swf(movie(debug_cap_tags)))
+
+# The AVM1 timeline binder must not cut off nested children at the old 4096
+# instance ceiling. Each root sprite owns one shape; the last sprite would be
+# left as an empty shell when the recursive binding budget is exhausted.
+binding_budget_sprite = (tag(39, u16(40) + u16(1) +
+                             tag(26, bytes([0x06]) + u16(1) + u16(1) + matrix(0, 0)) +
+                             tag(1) + tag(0)))
+binding_budget_tags = (tag(9, bytes([24, 34, 52])) +
+                       tag(32, square(240, 40, 40)) + binding_budget_sprite)
+for depth in range(1, 2050):
+    is_last = depth == 2049
+    flags = 0x26 if is_last else 0x06
+    binding_budget_tags += (tag(26, bytes([flags]) + u16(depth) + u16(40) + matrix(0, 0) +
+                                (b'late\0' if is_last else b'')))
+binding_budget_tags += tag(1)
+(out/'avm1-timeline-binding-budget-demo.swf').write_bytes(
+    swf(movie(binding_budget_tags)))
 
 # Ruffle applies a goto's Play request BEFORE the destination frame's actions, so
 # an authored Stop on that frame wins and the root stays parked. The worker's

@@ -33,6 +33,11 @@ namespace {
 // as a deterministic work proxy; opaque payload size alone does not represent
 // the amount of work needed to reach later ShowFrame boundaries.
 constexpr uint64_t kAvm1PreloadTagsPerFrame = 800;
+// Timeline instances are pre-bound across authored frames so a later placement
+// can reuse its stable AVM1 object. Keep enough room for moderately large games:
+// the old 4096 ceiling left later sprite shells without their nested timelines
+// (destdeux binds 4199 instances).
+constexpr size_t kMaxAvm1TimelineBindings = 65536;
 }
 
 uint64_t Session::avm1RootFramesLoaded() const {
@@ -814,6 +819,7 @@ void Session::openPreparedMovie(
     pointerStagePosition = {};
     dragOffset = {};
     hasPointerStagePosition = false;
+    focusedEditableTextParentKey.clear();
     dragConstrained = false;
     dragBounds = {};
     pointerButtonTarget = 0;
@@ -1017,7 +1023,7 @@ void Session::openPreparedMovie(
         bindTimeline = [&](const AvmObjectPtr &parent, const Timeline &timeline,
                            uint16_t ownerId, const QString &parentKey,
                            const QTransform &parentWorld, unsigned depth) {
-            if (!parent || depth > 8 || boundInstances >= 4096)
+            if (!parent || depth > 8 || boundInstances >= kMaxAvm1TimelineBindings)
                 return;
             QSet<QString> visited;
             for (size_t frameIndex = 0; frameIndex < timeline.frames.size(); ++frameIndex) {
@@ -2118,7 +2124,7 @@ void Session::instantiateAvm1DynamicCloneSubtree(const AvmObjectPtr &clone,
     std::function<void(const AvmObjectPtr &, uint16_t, const QString &, unsigned)> bind;
     bind = [&](const AvmObjectPtr &parent, uint16_t ownerId,
                const QString &parentKey, unsigned depth) {
-        if (!parent || depth > 8 || bound >= 4096)
+        if (!parent || depth > 8 || bound >= kMaxAvm1TimelineBindings)
             return;
         const auto timelineIt = movie->sprites.constFind(ownerId);
         if (timelineIt == movie->sprites.cend())
@@ -2441,6 +2447,34 @@ void Session::initializeAvm1EditTextVariable(const AvmObjectPtr &scope,
         Logger::global().scoped("avm1.editText").debug(
             "initialized variable=" + variable->toStdString() + " initial=" +
             initial->toStdString());
+}
+
+void Session::syncFocusedEditableTextVariable() {
+    if (!movie || !avm1Root)
+        return;
+    const auto characterId = movie->editableTextTargetId();
+    const auto variable = movie->editableTextVariables.constFind(characterId);
+    if (!characterId || variable == movie->editableTextVariables.cend())
+        return;
+    AvmObjectPtr scope;
+    if (focusedEditableTextParentKey.isEmpty() ||
+        focusedEditableTextParentKey == QStringLiteral("root"))
+        scope = avm1Root;
+    else
+        scope = avm1TimelineInstances.value(focusedEditableTextParentKey);
+    if (!scope)
+        return;
+    const auto binding = resolveAvm1TextFieldBinding(scope, *variable);
+    if (!binding.first || binding.second.isEmpty())
+        return;
+    const auto value = movie->textContent.value(characterId);
+    binding.first->setAvm1Property(binding.second, value);
+    if (binding.first == avm1Root)
+        avm1RootVariableNames.insert(binding.second);
+    if (NSR_TRACE_ENABLED("NSR_TRACE_TEXT"))
+        Logger::global().scoped("avm1.editText").debug(
+            "updated variable=" + variable->toStdString() + " value=" +
+            value.toStdString());
 }
 
 std::vector<SoundEvent> Session::takeSoundEvents() {
