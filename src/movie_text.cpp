@@ -275,29 +275,77 @@ void Movie::restoreEditableTextState(const QJsonObject &state) {
     }
 }
 
-uint16_t Movie::editableTextAtPoint(uint64_t tick, QPointF point, QSize size) const {
-    if (size.isEmpty() || timeline.frames.empty())
+uint16_t Movie::editableTextAtPoint(
+    uint64_t tick, QPointF point, QSize size,
+    const QHash<QString, TimelineRenderOverride> *frameOverrides,
+    const QVector<RuntimeRenderItem> &runtimeItems) const {
+    if (timeline.frames.empty())
         return 0;
-    const QRectF bounds(swf.x, swf.y, swf.width, swf.height);
-    const auto scale = std::min(size.width() / bounds.width(), size.height() / bounds.height());
-    QTransform view;
-    view.translate((size.width() - bounds.width() * scale) / 2,
-                   (size.height() - bounds.height() * scale) / 2);
-    view.scale(scale, scale);
-    view.translate(-bounds.left(), -bounds.top());
-    bool valid = false;
-    const auto local = view.inverted(&valid).map(point);
-    if (!valid)
+    const auto local = viewportPointToStage(point, size);
+    if (!local)
         return 0;
-    const auto &frame = timeline.frames[size_t(tick % timeline.frames.size())];
-    for (auto it = frame.cend(); it != frame.cbegin();) {
-        --it;
-        if (!editableTextAssets.contains(it->id) || !editableTextBounds.contains(it->id))
+    std::function<uint16_t(const Timeline &, uint64_t, QPointF, unsigned, const QString &)> hit;
+    hit = [&](const Timeline &current, uint64_t frameTick, QPointF query,
+              unsigned depth, const QString &instancePath) -> uint16_t {
+        if (depth > 32 || current.frames.empty())
+            return 0;
+        auto frameIndex = size_t(frameTick % current.frames.size());
+        if (depth == 0 && current.frames[frameIndex].isEmpty()) {
+            const auto populated = std::find_if(
+                current.frames.cbegin(), current.frames.cend(),
+                [](const auto &placements) { return !placements.isEmpty(); });
+            if (populated != current.frames.cend())
+                frameIndex = size_t(std::distance(current.frames.cbegin(), populated));
+        }
+        const auto &frame = current.frames[frameIndex];
+        auto it = frame.cend();
+        while (it != frame.cbegin()) {
+            --it;
+            const auto &placement = it.value();
+            if (!placement.visible || !placement.id)
+                continue;
+            const auto instanceKey = timelineInstanceKey(instancePath, it.key(), placement);
+            const auto overrideIt = frameOverrides
+                                        ? frameOverrides->constFind(instanceKey)
+                                        : QHash<QString, TimelineRenderOverride>::const_iterator{};
+            const bool hasOverride = frameOverrides && overrideIt != frameOverrides->cend();
+            if (hasOverride && overrideIt->visible && !*overrideIt->visible)
+                continue;
+            const auto matrix = hasOverride && overrideIt->matrix
+                                    ? *overrideIt->matrix : placement.matrix;
+            bool invertible = false;
+            const auto childPoint = matrix.inverted(&invertible).map(query);
+            if (!invertible)
+                continue;
+            if (editableTextAssets.contains(placement.id) &&
+                editableTextBounds.contains(placement.id) &&
+                editableTextBounds.value(placement.id).contains(childPoint))
+                return placement.id;
+            const auto sprite = sprites.constFind(placement.id);
+            if (sprite == sprites.cend())
+                continue;
+            const auto childTick = hasOverride && overrideIt->frame
+                                       ? *overrideIt->frame
+                                       : frameTick >= placement.birth
+                                             ? frameTick - placement.birth : 0;
+            if (const auto nested = hit(*sprite, childTick, childPoint, depth + 1,
+                                        instanceKey))
+                return nested;
+        }
+        return 0;
+    };
+    for (auto it = runtimeItems.crbegin(); it != runtimeItems.crend(); ++it) {
+        const auto sprite = sprites.constFind(it->characterId);
+        if (sprite == sprites.cend())
             continue;
-        if (it->matrix.mapRect(editableTextBounds.value(it->id)).contains(local))
-            return it->id;
+        bool invertible = false;
+        const auto query = it->matrix.inverted(&invertible).map(*local);
+        if (invertible) {
+            if (const auto nested = hit(*sprite, it->frame, query, 1, it->renderPath))
+                return nested;
+        }
     }
-    return 0;
+    return hit(timeline, tick, *local, 0, QStringLiteral("root"));
 }
 
 bool Movie::focusEditableText(uint64_t tick, bool backwards) const {

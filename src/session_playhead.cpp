@@ -180,6 +180,7 @@ void Session::advance(double seconds) {
             uint16_t buttonTarget = 0;
             QString name;
             QString secondary;
+            std::optional<QPointF> eventStagePosition;
             // One host key event, decoded once into every code space the rest of
             // this iteration asks for: `buttonCode` for a `keyPress` condition and
             // `legacyCode` for `Key.isDown` and the editable-text editor.
@@ -224,20 +225,20 @@ void Session::advance(double seconds) {
             size_t delivered = 0;
             const auto pointerEvent = event.type == "mouse" || event.type == "mousemove";
             if (pointerEvent && movie && resolution.width() > 0 && resolution.height() > 0) {
-                const QRectF stage(movie->swf.x, movie->swf.y,
-                                   movie->swf.width, movie->swf.height);
-                if (!stage.isEmpty()) {
+                eventStagePosition = movie->viewportPointToStage(
+                    QPointF(double(event.x), double(event.y)), resolution);
+                if (eventStagePosition) {
+                    pointerStagePosition = *eventStagePosition;
+                    hasPointerStagePosition = true;
+                    updateAvm1DraggedObject();
+
+                    const QRectF stage(movie->swf.x, movie->swf.y,
+                                       movie->swf.width, movie->swf.height);
                     const auto scale = std::min(resolution.width() / stage.width(),
                                                 resolution.height() / stage.height());
                     const QPointF viewportOffset(
                         (resolution.width() - stage.width() * scale) / 2.,
                         (resolution.height() - stage.height() * scale) / 2.);
-                    pointerStagePosition = QPointF(event.x / scale, event.y / scale) -
-                                           viewportOffset / scale +
-                                           QPointF(stage.left(), stage.top());
-                    hasPointerStagePosition = true;
-                    updateAvm1DraggedObject();
-
                     const auto viewportPosition =
                         (pointerStagePosition - QPointF(stage.left(), stage.top())) * scale +
                         viewportOffset;
@@ -247,26 +248,20 @@ void Session::advance(double seconds) {
                         if (!loaded || !loaded->movie)
                             continue;
                         loaded->resolution = resolution;
-                        const QRectF loadedStage(loaded->movie->swf.x,
-                                                 loaded->movie->swf.y,
-                                                 loaded->movie->swf.width,
-                                                 loaded->movie->swf.height);
-                        if (loadedStage.isEmpty())
+                        const auto loadedStagePosition = loaded->movie->viewportPointToStage(
+                            viewportPosition, resolution);
+                        if (!loadedStagePosition)
                             continue;
-                        const auto loadedScale = std::min(
-                            resolution.width() / loadedStage.width(),
-                            resolution.height() / loadedStage.height());
-                        const QPointF loadedViewportOffset(
-                            (resolution.width() - loadedStage.width() * loadedScale) / 2.,
-                            (resolution.height() - loadedStage.height() * loadedScale) / 2.);
-                        loaded->pointerStagePosition =
-                            (viewportPosition - loadedViewportOffset) / loadedScale +
-                            QPointF(loadedStage.left(), loadedStage.top());
+                        loaded->pointerStagePosition = *loadedStagePosition;
                         loaded->hasPointerStagePosition = true;
                         loaded->updateAvm1DraggedObject();
                     }
                 }
             }
+            const auto pointerX = eventStagePosition ? eventStagePosition->x()
+                                                      : double(event.x);
+            const auto pointerY = eventStagePosition ? eventStagePosition->y()
+                                                      : double(event.y);
             QVector<ClipActionSet> mouseClipActionTargets;
             QString hoveredClipActionKey;
             bool buttonConsumesMouseEvent = false;
@@ -320,7 +315,8 @@ void Session::advance(double seconds) {
                                                 (!event.pressed && pressedButtonTarget != 0));
                 if (event.type == "mouse" && event.pressed)
                     movie->setEditableTextTarget(movie->editableTextAtPoint(
-                        tick, QPointF(double(event.x), double(event.y)), resolution));
+                        tick, QPointF(double(event.x), double(event.y)), resolution,
+                        &timelineFrameOverrides, runtimeItems));
                 if (event.type == "mousemove" &&
                     (buttonTarget != pointerButtonTarget ||
                      buttonInstanceKey != pointerButtonInstanceKey)) {
@@ -425,22 +421,26 @@ void Session::advance(double seconds) {
             for (const auto &runtime : avm2Runtimes) {
                 const std::vector<double> args{event.type.startsWith("key:")
                                                    ? double(flash.legacyCode)
-                                                   : double(event.x),
-                                               event.type.startsWith("key:") ? 0. : double(event.y),
+                                                   : pointerEvent ? pointerX : double(event.x),
+                                               event.type.startsWith("key:")
+                                                   ? 0.
+                                                   : pointerEvent ? pointerY : double(event.y),
                                                event.pressed ? 1. : 0., double(event.modifiers)};
             delivered += pointerEvent && !buttonConsumesMouseEvent
-                                 ? runtime->dispatchPointerEvent(name, event.x, event.y, args)
+                                 ? runtime->dispatchPointerEvent(name, pointerX, pointerY, args)
                              : pointerEvent ? 0 : runtime->dispatchGlobalEvent(name, args);
             }
             if (!secondary.isEmpty())
                 for (const auto &runtime : avm2Runtimes) {
                     const std::vector<double> args{event.type.startsWith("key:")
                                                        ? double(flash.legacyCode)
-                                                       : double(event.x),
-                                                   event.type.startsWith("key:") ? 0. : double(event.y),
+                                                       : pointerEvent ? pointerX : double(event.x),
+                                                   event.type.startsWith("key:")
+                                                       ? 0.
+                                                       : pointerEvent ? pointerY : double(event.y),
                                                    event.pressed ? 1. : 0., double(event.modifiers)};
                     delivered += pointerEvent && !buttonConsumesMouseEvent
-                                     ? runtime->dispatchPointerEvent(secondary, event.x, event.y,
+                                     ? runtime->dispatchPointerEvent(secondary, pointerX, pointerY,
                                                                      args)
                                      : pointerEvent ? 0
                                                     : runtime->dispatchGlobalEvent(secondary, args);

@@ -3903,6 +3903,44 @@ int main(int argc, char **argv) {
         s.advance(frameSecondsAt30Fps);
         check(nsr::avmNumber(s.avm2GlobalProperty(0, "hit")) == 42.,
               "SWF startup listener did not receive launcher input");
+        const auto stageValue = s.avm2GlobalProperty(0, "stage");
+        const auto stageObject = std::get_if<nsr::AvmObjectPtr>(&stageValue);
+        double receivedPointerX = std::numeric_limits<double>::quiet_NaN();
+        double receivedPointerY = std::numeric_limits<double>::quiet_NaN();
+        if (stageObject && *stageObject) {
+            (*stageObject)->addEventListener(
+                "mouseDown", [&receivedPointerX, &receivedPointerY](const std::vector<double> &args) {
+                    if (args.size() >= 2) {
+                        receivedPointerX = args[0];
+                        receivedPointerY = args[1];
+                    }
+                    return 0.;
+                });
+        }
+        const auto originalPointerResolution = s.resolution;
+        s.resolution = nsr::workerViewportForScale({800, 500}, nsr::workerDefaultScaleFactor);
+        const QRectF pointerStage(s.movie->swf.x, s.movie->swf.y,
+                                  s.movie->swf.width, s.movie->swf.height);
+        const auto pointerScale = std::min(s.resolution.width() / pointerStage.width(),
+                                           s.resolution.height() / pointerStage.height());
+        const QPointF pointerOffset(
+            (s.resolution.width() - pointerStage.width() * pointerScale) / 2.,
+            (s.resolution.height() - pointerStage.height() * pointerScale) / 2.);
+        const QPointF expectedStagePoint(pointerStage.left() + 180., pointerStage.top() + 140.);
+        const QPointF resizedPointer(
+            pointerOffset.x() + (expectedStagePoint.x() - pointerStage.left()) * pointerScale,
+            pointerOffset.y() + (expectedStagePoint.y() - pointerStage.top()) * pointerScale);
+        s.enqueueInput({"mouse", resizedPointer.x(), resizedPointer.y(), false});
+        s.advance(0.);
+        s.enqueueInput({"mouse", resizedPointer.x(), resizedPointer.y(), true});
+        s.advance(0.);
+        check(stageObject && *stageObject &&
+                  std::abs(receivedPointerX - expectedStagePoint.x()) < 0.01 &&
+                  std::abs(receivedPointerY - expectedStagePoint.y()) < 0.01 &&
+                  std::abs(s.pointerStagePosition.x() - expectedStagePoint.x()) < 0.01 &&
+                  std::abs(s.pointerStagePosition.y() - expectedStagePoint.y()) < 0.01,
+              "Resized physical viewport coordinates were not mapped back to stage space");
+        s.resolution = originalPointerResolution;
         s.open(dir + "/avm2-long-demo.swf");
         check(s.playable && s.movie->swf.frames == 24,
               "Long AVM2 corpus fixture was not playable");
@@ -10266,6 +10304,24 @@ int main(int argc, char **argv) {
         check(s.movie->editableTextVariables.value(52) == "name" &&
                   instanceNameEditTextGlyphPixels == 0,
               "AVM1 EditText treated its owning clip's instance name as a script variable");
+        const auto originalEditTextResolution = s.resolution;
+        s.resolution = nsr::workerViewportForScale({800, 500}, nsr::workerDefaultScaleFactor);
+        const auto fieldStage = QRectF(s.movie->swf.x, s.movie->swf.y,
+                                       s.movie->swf.width, s.movie->swf.height);
+        const auto fieldScale = std::min(s.resolution.width() / fieldStage.width(),
+                                         s.resolution.height() / fieldStage.height());
+        const QPointF fieldOffset(
+            (s.resolution.width() - fieldStage.width() * fieldScale) / 2.,
+            (s.resolution.height() - fieldStage.height() * fieldScale) / 2.);
+        const QPointF fieldClick(
+            fieldOffset.x() + (160. - fieldStage.left()) * fieldScale,
+            fieldOffset.y() + (110. - fieldStage.top()) * fieldScale);
+        s.resume();
+        s.enqueueInput({"mouse", fieldClick.x(), fieldClick.y(), true});
+        s.advance(0.);
+        check(s.movie->editableTextTargetId() == 52,
+              "Resized viewport click did not focus an EditText nested in a clip");
+        s.resolution = originalEditTextResolution;
         s.open(dir + "/avm1-button-state-edittext-variable-demo.swf");
         const auto buttonEditTextImage = s.renderFrame({650, 550});
         int buttonEditTextGlyphPixels = 0;

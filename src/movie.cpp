@@ -99,25 +99,33 @@ void Movie::advanceButtonVisualStates() const {
             ++it.value();
 }
 
+std::optional<QPointF> Movie::viewportPointToStage(QPointF point, QSize size) const {
+    const QRectF bounds(swf.x, swf.y, swf.width, swf.height);
+    if (size.width() < 1 || size.height() < 1 || bounds.isEmpty() ||
+        !std::isfinite(point.x()) || !std::isfinite(point.y()))
+        return std::nullopt;
+    const auto scale = std::min(size.width() / bounds.width(), size.height() / bounds.height());
+    if (!std::isfinite(scale) || scale <= 0.)
+        return std::nullopt;
+    QTransform view;
+    view.translate((size.width() - bounds.width() * scale) / 2.,
+                   (size.height() - bounds.height() * scale) / 2.);
+    view.scale(scale, scale);
+    view.translate(-bounds.left(), -bounds.top());
+    bool valid = false;
+    const auto stagePoint = view.inverted(&valid).map(point);
+    return valid ? std::optional<QPointF>(stagePoint) : std::nullopt;
+}
+
 uint16_t Movie::buttonAtPoint(
     uint64_t tick, QPointF point, QSize size,
     const QHash<QString, TimelineRenderOverride> *frameOverrides, bool traceInput,
     QString *parentInstancePath, QString *buttonInstanceKey,
     const QVector<RuntimeRenderItem> &runtimeItems) const {
-    if (size.width() < 1 || size.height() < 1 || timeline.frames.empty())
+    if (timeline.frames.empty())
         return 0;
-    const QRectF bounds(swf.x, swf.y, swf.width, swf.height);
-    if (bounds.isEmpty())
-        return 0;
-    const auto scale = std::min(size.width() / bounds.width(), size.height() / bounds.height());
-    QTransform view;
-    view.translate((size.width() - bounds.width() * scale) / 2,
-                   (size.height() - bounds.height() * scale) / 2);
-    view.scale(scale, scale);
-    view.translate(-bounds.left(), -bounds.top());
-    bool valid = false;
-    const auto localPoint = view.inverted(&valid).map(point);
-    if (!valid)
+    const auto localPoint = viewportPointToStage(point, size);
+    if (!localPoint)
         return 0;
     std::function<uint16_t(const Timeline &, uint64_t, QPointF, unsigned, const QTransform &,
                            const QString &)> hit =
@@ -260,13 +268,14 @@ uint16_t Movie::buttonAtPoint(
         const auto sprite = sprites.constFind(it->characterId);
         if (sprite == sprites.cend())
             continue;
-        const auto query = it->matrix.inverted(&valid).map(localPoint);
+        bool valid = false;
+        const auto query = it->matrix.inverted(&valid).map(*localPoint);
         if (valid) {
             if (const auto button = hit(*sprite, it->frame, query, 1, it->matrix, it->renderPath))
                 return button;
         }
     }
-    return hit(timeline, tick, localPoint, 0, QTransform(), QStringLiteral("root"));
+    return hit(timeline, tick, *localPoint, 0, QTransform(), QStringLiteral("root"));
 }
 
 uint16_t Movie::buttonForKeyPress(
@@ -325,20 +334,10 @@ QVector<ClipActionSet> Movie::clipActionsAtPoint(uint64_t tick, QPointF point,
                                                  QSize size,
                                                  const QHash<QString, TimelineRenderOverride> *frameOverrides,
                                                  QString *hoveredInstanceKey) const {
-    if (size.width() < 1 || size.height() < 1 || timeline.frames.empty())
+    if (timeline.frames.empty())
         return {};
-    const QRectF bounds(swf.x, swf.y, swf.width, swf.height);
-    if (bounds.isEmpty())
-        return {};
-    const auto scale = std::min(size.width() / bounds.width(), size.height() / bounds.height());
-    QTransform view;
-    view.translate((size.width() - bounds.width() * scale) / 2,
-                   (size.height() - bounds.height() * scale) / 2);
-    view.scale(scale, scale);
-    view.translate(-bounds.left(), -bounds.top());
-    bool valid = false;
-    const auto localPoint = view.inverted(&valid).map(point);
-    if (!valid)
+    const auto localPoint = viewportPointToStage(point, size);
+    if (!localPoint)
         return {};
 
     // A pointer edge answers inside-out and keeps bubbling outward. The
@@ -414,7 +413,7 @@ QVector<ClipActionSet> Movie::clipActionsAtPoint(uint64_t tick, QPointF point,
             }
             return false;
         };
-    answer(timeline, tick, localPoint, 0, QStringLiteral("root"));
+    answer(timeline, tick, *localPoint, 0, QStringLiteral("root"));
     return chain;
 }
 
