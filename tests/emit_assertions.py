@@ -79,6 +79,12 @@ EXPECT = {
         ([['mouse', 110, 110, False]], 0, [('=', 'avm1.player.quality_samples', 1)]),
         ([['mouse', 110, 110, True]], 0, [('=', 'avm1.player.quality_samples', 4)]),
     ],
+    'avm1-quality-toggle-circle-demo.swf': [
+        (0, [('=', 'avm1.player.quality_samples', 1)]),
+        ([['mousemove', 455, 7, False], ['mouse', 455, 7, True]], 0,
+         [('=', 'avm1.player.quality_samples', 4)]),
+        ([['mouse', 455, 7, False]], 0, [('=', 'avm1.player.quality_samples', 4)]),
+    ],
     'avm1-stage-quality-properties-demo.swf': [
         (int(i != 0), [('=', 'avm1.player.quality_samples', samples),
                        ('=', 'avm1.root.namedQuality', 1),

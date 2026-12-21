@@ -6458,7 +6458,8 @@ int main(int argc, char **argv) {
                   toggleQualityRecords[2].opcode == 0x07,
               "Known AVM1 ToggleQuality action stopped execution before the next action");
         {
-            // A half-pixel edge makes the High/Low coverage difference visible.
+            // The square edge pins Low's 2x2 base grid; a curved fixture below
+            // keeps the requested Low and High sample grids observably distinct.
             const bool pointSamplingOverride = qEnvironmentVariableIsSet(
                 "NSR_DISABLE_ANTIALIASING");
             const auto previousPointSamplingValue = qgetenv("NSR_DISABLE_ANTIALIASING");
@@ -6481,19 +6482,34 @@ int main(int argc, char **argv) {
             const auto before = quality.renderRevision;
             input("mouse", true);
             const auto low = quality.renderFrame(quality.resolution);
-            check(samples() == 1 && quality.renderRevision != before &&
-                      high != low,
-                  "Button ToggleQuality did not change the half-pixel edge coverage");
-            check(low.pixelColor(100, 120) == QColor(55, 201, 235) &&
-                      low.pixelColor(140, 120) == QColor(24, 34, 52),
-                  "Low-quality ToggleQuality edges did not follow WebGPU top-left ownership");
+            check(samples() == 1 && quality.renderRevision != before,
+                  "Button ToggleQuality did not switch to Low quality");
+            check(low.pixelColor(100, 120) == QColor(40, 118, 144) &&
+                      low.pixelColor(140, 120) == QColor(40, 118, 144),
+                  "Low-quality ToggleQuality edges did not use the reference 2x2 base grid");
             input("mouse", false);
             check(samples() == 1 && quality.renderFrame(quality.resolution) == low,
                   "Button release changed quality without an authored action");
             input("mouse", true);
             check(samples() == 4 && quality.renderFrame(quality.resolution) == high,
                   "Second ToggleQuality press did not restore High coverage");
+            quality.open(dir + "/avm1-quality-toggle-circle-demo.swf");
+            quality.resolution = {500, 350};
+            quality.resume();
+            const auto circleLow = quality.renderFrame(quality.resolution);
+            check(samples() == 1,
+                  "Curved ToggleQuality fixture did not start at Low quality");
+            quality.enqueueInput({"mousemove", 455, 7, false});
+            quality.advance(0.);
+            quality.enqueueInput({"mouse", 455, 7, true});
+            quality.advance(0.);
+            quality.enqueueInput({"mouse", 455, 7, false});
+            quality.advance(0.);
+            const auto circleHigh = quality.renderFrame(quality.resolution);
+            check(samples() == 4 && circleHigh != circleLow,
+                  "Curved ToggleQuality fixture did not distinguish Low's 2x2 grid from High's 4x4 grid");
             quality.open(dir + "/avm1-stage-quality-properties-demo.swf");
+            quality.resolution = {650, 550};
             quality.resume();
             for (const auto expected : {1, 2, 0, 2, 0, 1, 0, 0, 2}) {
                 check(nsr::avmNumber(quality.avm1GlobalProperty("numericQuality")) == expected &&
