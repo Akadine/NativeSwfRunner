@@ -7081,6 +7081,35 @@ drag_start_end_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)
                            b'dragger\0' + drag_clip_actions) + tag(1))
 (out/'avm1-drag-start-end-demo.swf').write_bytes(swf(movie(drag_start_end_tags)))
 
+# `_droptarget` reports the named object under an active dragged clip, not the
+# clip itself. Put the dropzone behind the moving dragger so a hit test must
+# temporarily ignore the dragger to discover the correct target.
+drop_target_actions = (
+    avm1_long_action(0x96, b'\0_droptarget\0') + bytes([0x1c]) +
+    avm1_long_action(0x96, b'\0/dropzone\0') + bytes([0x13]) +
+    avm1_long_action(0x96, b'\0_root.dropMatched\0') +
+    bytes([0x4d, 0x1d, 0x28, 0]))
+drop_target_button = button2_tag(
+    4, button2_state_record[:-1],
+    [(0x0004, drag_start_actions), (0x0008, drop_target_actions)])
+drop_dragger_sprite = (
+    tag(39, u16(2) + u16(1) +
+        tag(26, bytes([0x06]) + u16(1) + u16(4) + matrix(0, 0)) +
+        tag(1) + tag(0)))
+drop_target_sprite = (
+    tag(39, u16(3) + u16(1) +
+        tag(26, bytes([0x06]) + u16(1) + u16(1) + matrix(0, 0)) +
+        tag(1) + tag(0)))
+drop_target_tags = (
+    tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)) +
+    drop_target_button + drop_dragger_sprite + drop_target_sprite +
+    tag(26, bytes([0x26]) + u16(1) + u16(3) + matrix(4000, 2000) +
+        b'dropzone\0') +
+    tag(26, bytes([0x26]) + u16(2) + u16(2) + matrix(2000, 2000) +
+        b'dragger\0') + tag(1))
+(out/'avm1-drag-drop-target-swf6-demo.swf').write_bytes(
+    swf(movie(drop_target_tags), version=6))
+
 # Starting a lock-center drag from a release action must synchronize it to the
 # pointer at the end of that event, without requiring a later mouse move.
 lock_center_drag_actions = (

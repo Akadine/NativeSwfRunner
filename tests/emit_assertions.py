@@ -589,6 +589,18 @@ EXPECT = {
              ('=', 'avm1.clip._root.hidden.currentFrame', 1),
              ('=', 'avm1.clip._root.hidden.frameEntries', 4)]),
     ],
+    # The dragged clip overlaps a named target behind it. `_droptarget` must
+    # identify that target rather than the moving clip when the release handler
+    # copies the property into `dropPath`.
+    'avm1-drag-drop-target-swf6-demo.swf': [
+        (0, [('no', 'avm1.root.dropMatched', None)]),
+        ([['mousemove', 110., 110., False], ['mouse', 110., 110., True],
+          ['mousemove', 210., 110., False], ['mouse', 210., 110., False]], 0,
+         [('bool', 'avm1.root.dropMatched', True),
+          ('bool', 'avm1.root.dragStarted', True),
+          ('~', 'avm1.clip._root.dragger.x', 200.),
+          ('~', 'avm1.clip._root.dragger.y', 100.)]),
+    ],
     # SWF 6 ClipAction PRESS 0x400 starts a startDrag on the placement and RELEASE 0x800
     # runs EndDrag. The route hovers inside the box (the reference fires PRESS only from
     # the hit-test hover, core/src/player.rs:1749 `mouse_data.hovered`), presses, drags
