@@ -641,7 +641,7 @@
         "kind": "fixed",
         "fields": []
       },
-      "disposition": "stop_action_block_unsupported",
+      "disposition": "dispatch_runtime_action",
       "recordLayout": "standard",
       "available": true
     },

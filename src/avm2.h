@@ -96,6 +96,8 @@ class AvmObject : public std::enable_shared_from_this<AvmObject> {
     void remove(const QString &name);
     void clear();
     void changeAvm1PropertyFlags(const QString &name, uint16_t setFlags, uint16_t clearFlags);
+    bool hasAvm1Property(const QString &name) const;
+    AvmValue getAvm1Property(const QString &name) const;
     bool avm1PropertyVisible(const QString &name, uint8_t version) const;
     bool avm1PropertyEnumerable(const QString &name) const;
     bool removeAvm1Property(const QString &name);
@@ -141,6 +143,9 @@ class AvmObject : public std::enable_shared_from_this<AvmObject> {
     QJsonObject snapshot(QSet<const AvmObject *> &active, int &budget) const;
     QHash<QString, AvmValue> properties;
     QHash<QString, uint16_t> avm1PropertyFlags;
+    // AVM1 script variables named `name` shadow a MovieClip's internal display
+    // name without changing the identity used by its timeline.
+    QHash<QString, AvmValue> avm1VariableOverrides;
     QHash<QString, AvmValue> dictionaryProperties;
     QHash<QString, QVector<AvmFunction>> listeners;
     QHash<QString, QVector<AvmEventFunction>> eventListeners;

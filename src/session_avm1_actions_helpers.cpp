@@ -780,7 +780,7 @@ Avm1ActionGroupResult executeAvm1DeleteVariableActionGroup(
     const auto name = avmString(stack.empty() ? AvmValue(std::monostate{}) : pop());
     bool removed = false;
     for (auto it = withScopes.rbegin(); it != withScopes.rend(); ++it) {
-        if (*it && (*it)->contains(name)) {
+        if (*it && (*it)->hasAvm1Property(name)) {
             removed = (*it)->removeAvm1Property(name);
             break;
         }
@@ -793,7 +793,7 @@ Avm1ActionGroupResult executeAvm1DeleteVariableActionGroup(
             }
         }
     }
-    if (!removed && executionTarget && executionTarget->contains(name)) {
+    if (!removed && executionTarget && executionTarget->hasAvm1Property(name)) {
         removed = executionTarget->removeAvm1Property(name);
     }
     if (globals.remove(name) > 0) {

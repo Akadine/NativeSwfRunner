@@ -512,6 +512,7 @@
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
       "runtimeDisposition": "dispatch_runtime_action",
+      "semantics": "Reads from the resolved AVM1 variable scope. Display instance-name metadata is not an implicit variable; explicit script bindings with the same spelling remain readable.",
       "operandShape": {
         "kind": "fixed",
         "fields": []
@@ -525,6 +526,7 @@
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
       "runtimeDisposition": "dispatch_runtime_action",
+      "semantics": "Writes to the resolved AVM1 variable scope. An explicit script binding named name shadows internal display-name metadata without changing the clip's identity.",
       "operandShape": {
         "kind": "fixed",
         "fields": []

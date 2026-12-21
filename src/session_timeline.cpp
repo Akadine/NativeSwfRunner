@@ -1387,8 +1387,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         const auto binding = resolveAvm1TextFieldBinding(parent, variableName);
                         std::optional<AvmValue> variable;
                         if (binding.first && !binding.second.isEmpty()) {
-                            if (binding.first->contains(binding.second))
-                                variable = binding.first->get(binding.second);
+                            if (binding.first->hasAvm1Property(binding.second))
+                                variable = binding.first->getAvm1Property(binding.second);
                         }
                         if (variable)
                             return avm1EditTextString(*variable);

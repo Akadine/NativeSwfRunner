@@ -2432,9 +2432,9 @@ void Session::initializeAvm1EditTextVariable(const AvmObjectPtr &scope,
     // A value already set by a script (or a previous instance) wins. The
     // reference overwrites the field's text from that value instead of
     // re-seeding the authored InitialText.
-    if (binding.first->contains(binding.second))
+    if (binding.first->hasAvm1Property(binding.second))
         return;
-    binding.first->set(binding.second, *initial);
+    binding.first->setAvm1Property(binding.second, *initial);
     if (rootBinding)
         avm1RootVariableNames.insert(binding.second);
     if (NSR_TRACE_ENABLED("NSR_TRACE_TEXT"))

@@ -252,18 +252,38 @@ QStringList AvmObject::propertyNames() const {
 }
 
 void AvmObject::remove(const QString &name) {
-    properties.remove(name);
+    const bool internalDisplayName =
+        name == QStringLiteral("name") &&
+        properties.contains(QStringLiteral("__timelineInstanceName"));
+    if (!internalDisplayName)
+        properties.remove(name);
     avm1PropertyFlags.remove(name);
+    avm1VariableOverrides.remove(name);
 }
 
 void AvmObject::clear() {
     properties.clear();
     avm1PropertyFlags.clear();
+    avm1VariableOverrides.clear();
     dictionaryProperties.clear();
 }
 
+bool AvmObject::hasAvm1Property(const QString &name) const {
+    if (name == QStringLiteral("name") &&
+        properties.contains(QStringLiteral("__timelineInstanceName")))
+        return avm1VariableOverrides.contains(name);
+    return properties.contains(name);
+}
+
+AvmValue AvmObject::getAvm1Property(const QString &name) const {
+    if (name == QStringLiteral("name") &&
+        properties.contains(QStringLiteral("__timelineInstanceName")))
+        return avm1VariableOverrides.value(name, AvmValue(std::monostate{}));
+    return get(name);
+}
+
 void AvmObject::changeAvm1PropertyFlags(const QString &name, uint16_t setFlags, uint16_t clearFlags) {
-    if (!properties.contains(name))
+    if (!hasAvm1Property(name))
         return;
     const auto flags = uint16_t((avm1PropertyFlags.value(name) & ~clearFlags) | setFlags);
     if (flags)
@@ -273,6 +293,8 @@ void AvmObject::changeAvm1PropertyFlags(const QString &name, uint16_t setFlags, 
 }
 
 bool AvmObject::avm1PropertyVisible(const QString &name, uint8_t version) const {
+    if (!hasAvm1Property(name))
+        return false;
     // Flash's availability bits are historical and not a simple minimum
     // version field. For example bit 8 is ignored by SWF 5 but hides in 6.
     const uint16_t mask = version < 5 ? 0x7ff8 : version == 5 ? 0x7480
@@ -282,12 +304,18 @@ bool AvmObject::avm1PropertyVisible(const QString &name, uint8_t version) const 
 }
 
 bool AvmObject::avm1PropertyEnumerable(const QString &name) const {
-    return (avm1PropertyFlags.value(name) & 1u) == 0;
+    return hasAvm1Property(name) && (avm1PropertyFlags.value(name) & 1u) == 0;
 }
 
 bool AvmObject::removeAvm1Property(const QString &name) {
-    if (!contains(name) || (avm1PropertyFlags.value(name) & 2u))
+    if (!hasAvm1Property(name) || (avm1PropertyFlags.value(name) & 2u))
         return false;
+    if (name == QStringLiteral("name") &&
+        properties.contains(QStringLiteral("__timelineInstanceName"))) {
+        avm1VariableOverrides.remove(name);
+        avm1PropertyFlags.remove(name);
+        return true;
+    }
     remove(name);
     return true;
 }
@@ -295,7 +323,11 @@ bool AvmObject::removeAvm1Property(const QString &name) {
 void AvmObject::setAvm1Property(const QString &name, const AvmValue &value) {
     if (avm1PropertyFlags.value(name) & 4u)
         return;
-    set(name, value);
+    if (name == QStringLiteral("name") &&
+        properties.contains(QStringLiteral("__timelineInstanceName")))
+        avm1VariableOverrides.insert(name, value);
+    else
+        set(name, value);
     changeAvm1PropertyFlags(name, 0, 0xfff8);
 }
 
@@ -357,6 +389,29 @@ QJsonObject AvmObject::snapshot(QSet<const AvmObject *> &active, int &budget) co
             flags.insert(it.key(), int(it.value()));
         result.insert("avm1PropertyFlags", flags);
     }
+    if (!avm1VariableOverrides.isEmpty()) {
+        QJsonObject overrides;
+        for (auto it = avm1VariableOverrides.cbegin();
+             it != avm1VariableOverrides.cend(); ++it) {
+            const auto &value = it.value();
+            if (const auto number = std::get_if<double>(&value))
+                overrides.insert(it.key(), *number);
+            else if (const auto boolean = std::get_if<bool>(&value))
+                overrides.insert(it.key(), *boolean);
+            else if (const auto string = std::get_if<QString>(&value))
+                overrides.insert(it.key(), *string);
+            else if (std::holds_alternative<std::nullptr_t>(value))
+                overrides.insert(it.key(), QJsonValue::Null);
+            else if (std::holds_alternative<std::monostate>(value))
+                overrides.insert(it.key(), QJsonObject{{"undefined", true}});
+            else if (const auto object = std::get_if<AvmObjectPtr>(&value);
+                     object && *object) {
+                overrides.insert(
+                    it.key(), QJsonObject{{"object", (*object)->snapshot(active, budget)}});
+            }
+        }
+        result.insert("avm1VariableOverrides", overrides);
+    }
     QJsonArray childValues;
     for (const auto &child : children)
         if (child)
@@ -372,7 +427,8 @@ QByteArray AvmObject::debugScalarDigest() const {
     QByteArray result;
     result.append("children=").append(QByteArray::number(children.size())).append(';');
     for (const auto &name : names) {
-        const auto &value = properties[name];
+        const auto value = avm1VariableOverrides.contains(name)
+                               ? avm1VariableOverrides.value(name) : properties.value(name);
         result.append(name.toUtf8()).append('=');
         if (const auto number = std::get_if<double>(&value))
             result.append(QByteArray::number(*number, 'g', 17));
@@ -391,7 +447,8 @@ QJsonObject AvmObject::debugScalarState(int maxProperties) const {
     names.sort();
     for (int i = 0; i < names.size() && i < maxProperties; ++i) {
         const auto name = names[i];
-        const auto value = properties.value(name);
+        const auto value = avm1VariableOverrides.contains(name)
+                               ? avm1VariableOverrides.value(name) : properties.value(name);
         if (const auto number = std::get_if<double>(&value))
             result.insert(name, *number);
         else if (const auto boolean = std::get_if<bool>(&value))
@@ -434,6 +491,28 @@ void AvmObject::restoreSnapshot(const QJsonObject &snapshot) {
     for (auto it = flags.constBegin(); it != flags.constEnd(); ++it)
         if (properties.contains(it.key()))
             avm1PropertyFlags.insert(it.key(), uint16_t(it.value().toInt()));
+    avm1VariableOverrides.clear();
+    const auto overrides = snapshot.value("avm1VariableOverrides").toObject();
+    for (auto it = overrides.constBegin(); it != overrides.constEnd(); ++it) {
+        if (it->isBool())
+            avm1VariableOverrides.insert(it.key(), it->toBool());
+        else if (it->isDouble())
+            avm1VariableOverrides.insert(it.key(), it->toDouble());
+        else if (it->isString())
+            avm1VariableOverrides.insert(it.key(), it->toString());
+        else if (it->isNull())
+            avm1VariableOverrides.insert(it.key(), nullptr);
+        else if (it->isObject()) {
+            const auto value = it->toObject();
+            if (value.value("undefined").toBool())
+                avm1VariableOverrides.insert(it.key(), std::monostate{});
+            else if (value.contains("object")) {
+                auto object = std::make_shared<AvmObject>();
+                object->restoreSnapshot(value.value("object").toObject());
+                avm1VariableOverrides.insert(it.key(), std::move(object));
+            }
+        }
+    }
     const auto childValues = snapshot.value("children").toArray();
     for (int i = 0; i < childValues.size() && i < children.size(); ++i)
         if (children[i])

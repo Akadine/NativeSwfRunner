@@ -475,7 +475,7 @@ void Session::storeAvm1Variable(const QString &name, const AvmValue &value) {
     }
     for (auto it = avm1WithScopes.rbegin(); it != avm1WithScopes.rend(); ++it) {
         const auto key = avm1ExistingKey(*it, name, caseSensitive);
-        if (*it && (*it)->contains(key)) {
+        if (*it && (*it)->hasAvm1Property(key)) {
             (*it)->setAvm1Property(key, value);
             return;
         }
@@ -528,7 +528,7 @@ AvmValue Session::readAvm1Variable(const QString &name) {
     const auto readSlot = [legacyPaths, version](const AvmObjectPtr &object, const QString &key) {
         if (!object->avm1PropertyVisible(key, version))
             return AvmValue(std::monostate{});
-        const auto value = object->get(key);
+        const auto value = object->getAvm1Property(key);
         // SWF 4 can address placed clips by target path, but their instance
         // names become implicit variables only in SWF 5. Preserve real
         // script variables even when they shadow a display-list name.
@@ -556,8 +556,8 @@ AvmValue Session::readAvm1Variable(const QString &name) {
     }
     for (auto it = avm1WithScopes.rbegin(); it != avm1WithScopes.rend(); ++it) {
         const auto key = avm1ExistingKey(*it, name, caseSensitive);
-        if (*it && (*it)->contains(key))
-            return (*it)->get(key);
+        if (*it && (*it)->hasAvm1Property(key))
+            return (*it)->getAvm1Property(key);
     }
     for (auto it = avm1LocalScopes.rbegin(); it != avm1LocalScopes.rend(); ++it) {
         const auto key = avm1ExistingKey(*it, name, caseSensitive);
@@ -590,13 +590,14 @@ AvmValue Session::readAvm1Variable(const QString &name) {
             if (const auto index = avm1DisplayIndex(*object, part); index >= 0)
                 value = getAvm1DisplayProperty(*object, index);
             else
-                value = (*object)->get(avm1ExistingKey(*object, part, caseSensitive));
+                value = (*object)->getAvm1Property(
+                    avm1ExistingKey(*object, part, caseSensitive));
         }
         return value;
     }
     if (avm1ExecutionTarget) {
         const auto key = avm1ExistingKey(avm1ExecutionTarget, name, caseSensitive);
-        if (avm1ExecutionTarget->contains(key))
+        if (avm1ExecutionTarget->hasAvm1Property(key))
             return readSlot(avm1ExecutionTarget, key);
         if (!legacyPaths) {
             const auto inherited = getAvm1Member(avm1ExecutionTarget, name);
@@ -1074,9 +1075,9 @@ AvmValue Session::getAvm1Member(const AvmObjectPtr &object, const QString &name)
     auto current = object;
     for (unsigned depth = 0; current && depth < 32; ++depth) {
         const auto key = avm1ExistingKey(current, name, version >= 7);
-        if (current->contains(key))
+        if (current->hasAvm1Property(key))
             return current->avm1PropertyVisible(key, version)
-                       ? current->get(key) : AvmValue(std::monostate{});
+                       ? current->getAvm1Property(key) : AvmValue(std::monostate{});
         auto prototype = current->get("__proto__");
         if (!current->contains("__proto__") && current == object && version >= 5) {
             const auto className = current->contains("__avm1BuiltinClass")
@@ -1094,7 +1095,7 @@ AvmValue Session::getAvm1Member(const AvmObjectPtr &object, const QString &name)
         const Avm1LoadedLevel *latestTargetClip = nullptr;
         for (auto it = avm1LoadedLevels.cbegin(); it != avm1LoadedLevels.cend(); ++it) {
             if (it->targetClip && it->session && it->session->avm1Root &&
-                it->session->avm1Root->contains(name) &&
+                it->session->avm1Root->hasAvm1Property(name) &&
                 (!latestTargetClip || it->executionSequence > latestTargetClip->executionSequence))
                 latestTargetClip = &it.value();
         }

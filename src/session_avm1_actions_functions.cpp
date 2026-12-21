@@ -214,7 +214,7 @@ Session::executeAvm1BuiltinMethodCall(
                        version < 7 ? Qt::CaseInsensitive : Qt::CaseSensitive) == 0) {
         const auto object = std::get_if<AvmObjectPtr>(&receiver);
         const auto name = arguments.empty() ? QString{} : avmString(arguments.front());
-        if (object && *object && (*object)->contains(name))
+        if (object && *object && (*object)->hasAvm1Property(name))
             stack.emplace_back(true);
         else
             stack.emplace_back(std::monostate{});

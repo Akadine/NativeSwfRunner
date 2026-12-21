@@ -1467,6 +1467,30 @@ int main(int argc, char **argv) {
             object->set("score", 42.);
             check(object->contains("score") && nsr::avmNumber(object->get("score")) == 42.,
                   "AVM2 object property storage failed");
+            auto namedClip = std::make_shared<nsr::AvmObject>();
+            namedClip->set("name", QStringLiteral("main"));
+            namedClip->set("__timelineInstanceName", QStringLiteral("main"));
+            check(!namedClip->hasAvm1Property("name") &&
+                      std::holds_alternative<std::monostate>(
+                          namedClip->getAvm1Property("name")),
+                  "A timeline instance name leaked into AVM1 variable scope");
+            namedClip->setAvm1Property("name", QStringLiteral("guest"));
+            auto restoredNamedClip = std::make_shared<nsr::AvmObject>();
+            restoredNamedClip->restoreSnapshot(namedClip->snapshot());
+            check(restoredNamedClip->hasAvm1Property("name") &&
+                      nsr::avmString(restoredNamedClip->getAvm1Property("name")) == "guest" &&
+                      nsr::avmString(restoredNamedClip->get("__timelineInstanceName")) == "main",
+                  "A script name variable did not shadow instance-name metadata in state restore");
+            check(restoredNamedClip->removeAvm1Property("name") &&
+                      !restoredNamedClip->hasAvm1Property("name") &&
+                      nsr::avmString(restoredNamedClip->get("name")) == "main",
+                  "Deleting a script name variable removed the clip's instance identity");
+            namedClip->setAvm1Property("name", std::monostate{});
+            restoredNamedClip->restoreSnapshot(namedClip->snapshot());
+            check(restoredNamedClip->hasAvm1Property("name") &&
+                      std::holds_alternative<std::monostate>(
+                          restoredNamedClip->getAvm1Property("name")),
+                  "An explicit undefined name variable was lost in state restore");
             auto namespaceAbc = abc;
             namespaceAbc.names.resize(2);
             namespaceAbc.names[1] = "game::score";
