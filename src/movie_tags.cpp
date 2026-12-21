@@ -1787,6 +1787,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 constexpr uint16_t password = 0x0010u;
                 constexpr uint16_t multiline = 0x0020u;
                 constexpr uint16_t hasText = 0x0080u;
+                constexpr uint16_t useOutlines = 0x0100u;
                 constexpr uint16_t border = 0x0800u;
                 constexpr uint16_t hasLayout = 0x2000u;
                 constexpr uint16_t hasFontClass = 0x8000u;
@@ -1837,6 +1838,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 editableTextMultiline.insert(id, (editFlags & multiline) != 0);
                 editableTextReadOnly.insert(id, (editFlags & readOnly) != 0);
                 editableTextPassword.insert(id, (editFlags & password) != 0);
+                editableTextUseOutlines.insert(id, (editFlags & useOutlines) != 0);
                 if (!candidate.isEmpty())
                     textContent.insert(id, candidate);
                 editableTextEditors.insert(id, TextEditor(textContent.value(id)));
@@ -2032,6 +2034,23 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 fontGlyphCodes.insert(id, std::move(codes));
             } else {
                 warning(QString("Font %1 code table is truncated").arg(id));
+            }
+            const auto codeWidth = wideCodes ? 2 : 1;
+            const auto layoutPos = codePos + qsizetype(glyphCount) * codeWidth;
+            if ((flags & 0x80) && layoutPos >= shapeBase && layoutPos <= t.data.size()) {
+                try {
+                    Reader layoutReader(t.data.mid(layoutPos));
+                    fontGlyphAscents.insert(id, layoutReader.u16());
+                    layoutReader.u16(); // FontDescent
+                    layoutReader.u16(); // FontLeading
+                    QVector<int> advances;
+                    advances.reserve(glyphCount);
+                    for (uint16_t i = 0; i < glyphCount; ++i)
+                        advances.push_back(int16_t(layoutReader.u16()));
+                    fontGlyphAdvances.insert(id, std::move(advances));
+                } catch (const std::exception &e) {
+                    warning(QString("Font %1 layout decode failed: %2").arg(id).arg(e.what()));
+                }
             }
             fontGlyphPaths.insert(id, std::move(paths));
             if (!name.isEmpty())

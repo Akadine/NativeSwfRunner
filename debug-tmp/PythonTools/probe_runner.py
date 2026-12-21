@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimal shared dual-probe driver for the worker JSON protocol.
+"""Shared NSR/Ruffle worker probe with an optional Adobe32 screenshot side.
 
 This is a focused replacement for the deleted generic driver. It reads the same
 [env]/[poll]/[points]/[steps] route files, sends every step to both engines with
@@ -26,6 +26,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "ruffletrac
 from bmp2png import read_bmp, write_png
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from sound_cues import SoundCues
+from adobe_screenshot import capture_adobe_screenshot
 
 
 _TRACE_FIELDS = re.compile(
@@ -72,7 +73,14 @@ def normalize_trace_lines(lines: list[str]) -> list[str]:
     return normalized
 
 
-def compare_frames(nsr_bytes: bytes, ruffle_bytes: bytes, home: pathlib.Path, tag: str, label: str) -> list[str]:
+def compare_frames(
+    nsr_bytes: bytes,
+    ruffle_bytes: bytes,
+    home: pathlib.Path,
+    tag: str,
+    label: str,
+    pair: str = "nsr-ruffle",
+) -> list[str]:
     """Compare both engines' rendered stage pixels and report where they differ.
 
     The reference worker answers `render` with a BMP and the native worker with a
@@ -111,8 +119,9 @@ def compare_frames(nsr_bytes: bytes, ruffle_bytes: bytes, home: pathlib.Path, ta
     mask = mask.point(lambda value: 255 if value > 8 else 0)
     differing = mask.histogram()[255]
     total = first.width * first.height
+    heading = f"[framecmp {label}]" if pair == "nsr-ruffle" else f"[framecmp {pair} {label}]"
     lines.append(
-        f"  [framecmp {label}] verdict={'MATCH' if differing == 0 else 'DIFF'} "
+        f"  {heading} verdict={'MATCH' if differing == 0 else 'DIFF'} "
         f"size={first.size} pixels={total} changed={differing} "
         f"changed_pct={100. * differing / total:.1f}"
     )
@@ -130,7 +139,8 @@ def compare_frames(nsr_bytes: bytes, ruffle_bytes: bytes, home: pathlib.Path, ta
                     cells.append((gx, gy, share))
         for gx, gy, share in sorted(cells, key=lambda item: -item[2])[:12]:
             lines.append(f"    cell {gx},{gy} changed={share:.0f}%")
-        diff_path = home / f"framecmp-{tag}-{label}-diff.png"
+        suffix = "" if pair == "nsr-ruffle" else f"-{pair}"
+        diff_path = home / f"framecmp-{tag}-{label}{suffix}-diff.png"
         ImageOps.invert(delta.convert("RGB").convert("L")).save(diff_path)
         lines.append(f"    diff={diff_path}")
     return lines
@@ -417,7 +427,8 @@ def compare_states(first: dict[str, Any], second: dict[str, Any], ignore_substri
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--file", required=True, help="route file")
-    parser.add_argument("--runner", choices=("nsr", "ruffle", "both"), default="both")
+    parser.add_argument("--runner", choices=("nsr", "ruffle", "both", "triple"), default="both",
+                        help="triple adds an Adobe32 startup screenshot at each shot step; Adobe input is not replayed")
     parser.add_argument("--game", required=True, help="movie path relative to the repo root")
     parser.add_argument("--dir", dest="home", required=True, help="run output directory")
     parser.add_argument("--tag", required=True, help="run tag")
@@ -430,7 +441,9 @@ def main() -> int:
     home.mkdir(parents=True, exist_ok=True)
     route = parse_probe(root / args.file)
     capture_sounds = any(verb == "soundcmp" for verb, _ in route["steps"])
-    names = ["nsr", "ruffle"] if args.runner == "both" else [args.runner]
+    names = ["nsr", "ruffle"] if args.runner in {"both", "triple"} else [args.runner]
+    if args.runner == "triple" and not any(verb == "shot" for verb, _ in route["steps"]):
+        parser.error("--runner triple requires at least one `shot` step for Adobe32 capture")
 
     # The reference debug worker still resolves its movie through
     # debug-tmp/json/worker.json. Point that file at this route's game and
@@ -457,10 +470,17 @@ def main() -> int:
         workers[name] = ProbeWorker(name, command, env, root, home / f"{name}-{args.tag}.worker.log",
                                     capture_sounds=capture_sounds)
 
+    runner_label = {"both": "dual", "triple": "triple"}.get(args.runner, args.runner)
     report: list[str] = [
-        f"dual probe tag={args.tag} game={args.game} runner={args.runner}",
+        f"{runner_label} probe tag={args.tag} game={args.game} runner={args.runner}",
         "steps=" + str(len(route['steps'])),
     ]
+    if args.runner == "triple":
+        report.append(
+            "Adobe32 side: xdotool replays the route prefix from startup; frame/tick waits are wall-clock approximations"
+        )
+    adobe_failed = False
+    adobe_actions: list[dict[str, object]] = []
     try:
         # No frame handshake: the probe only needs JSON replies. Negotiating a
         # PNG frame here can deadlock this minimal driver on a large stage.
@@ -473,6 +493,8 @@ def main() -> int:
             if verb == "frame":
                 tokens = rest.split()
                 count = int(tokens[0]) if tokens else 1
+                if args.runner == "triple":
+                    adobe_actions.append({"type": "frames", "count": count})
                 previous_sequences = {
                     worker.name: int(getattr(worker, "simulation_frame_sequence", 0))
                     for worker in workers.values()
@@ -504,6 +526,8 @@ def main() -> int:
                     if "=" not in token:
                         count = int(token)
                         break
+                if args.runner == "triple":
+                    adobe_actions.append({"type": "wait", "seconds": count * seconds})
                 replies: dict[str, dict[str, Any]] = {}
                 previous_sequences = {
                     worker.name: int(getattr(worker, "simulation_frame_sequence", 0))
@@ -535,6 +559,8 @@ def main() -> int:
                     x, y = route["points"][tokens[0]]
                 else:
                     x, y = float(tokens[0]), float(tokens[1])
+                if args.runner == "triple":
+                    adobe_actions.append({"type": "click", "x": x, "y": y, "frames": 1})
                 for worker in workers.values():
                     worker.input("mousemove", x, y)
                     worker.input("mouse", x, y, True)
@@ -552,6 +578,8 @@ def main() -> int:
                     raise ValueError("mouse expects x y down|up")
                 x, y = float(tokens[0]), float(tokens[1])
                 pressed = tokens[2].lower() in {"down", "1", "true"}
+                if args.runner == "triple":
+                    adobe_actions.append({"type": "mouse", "x": x, "y": y, "pressed": pressed})
                 for worker in workers.values():
                     worker.input("mouse", x, y, pressed)
                     report.append(
@@ -566,6 +594,10 @@ def main() -> int:
                     x1, y1, x2, y2 = map(float, tokens)
                 else:
                     raise ValueError("drag expects two named points or x1 y1 x2 y2")
+                if args.runner == "triple":
+                    adobe_actions.append(
+                        {"type": "drag", "x1": x1, "y1": y1, "x2": x2, "y2": y2}
+                    )
                 for worker in workers.values():
                     worker.input("mousemove", x1, y1)
                     worker.input("mouse", x1, y1, True)
@@ -584,6 +616,8 @@ def main() -> int:
                     x, y = route["points"][tokens[0]]
                 else:
                     x, y = float(tokens[0]), float(tokens[1])
+                if args.runner == "triple":
+                    adobe_actions.append({"type": "move", "x": x, "y": y})
                 for worker in workers.values():
                     worker.input("mousemove", x, y)
                     # Both worker protocols intentionally omit an input reply for
@@ -595,6 +629,10 @@ def main() -> int:
                 tokens = rest.split()
                 token = tokens[0]
                 release = len(tokens) > 1 and tokens[1].lower() in {"1", "true", "release"}
+                if args.runner == "triple":
+                    adobe_actions.append({"type": "key", "token": token, "pressed": True})
+                    if release:
+                        adobe_actions.append({"type": "key", "token": token, "pressed": False})
                 for worker in workers.values():
                     worker.key(token, True)
                     if release:
@@ -603,6 +641,11 @@ def main() -> int:
             elif verb == "keysweep":
                 xpoll, ypoll = rest.split()
                 for position, (token, trapped) in enumerate(route["keys"].items(), start=1):
+                    if args.runner == "triple":
+                        adobe_actions.extend((
+                            {"type": "key", "token": token, "pressed": True},
+                            {"type": "key", "token": token, "pressed": False},
+                        ))
                     for worker in workers.values():
                         worker.key(token, True)
                         worker.key(token, False)
@@ -622,6 +665,8 @@ def main() -> int:
                 tokens = rest.split()
                 label = tokens[0]
                 play = len(tokens) > 1 and tokens[1].lower() in {"1", "true", "play"}
+                if args.runner == "triple":
+                    report.append("  adobe32.goto skipped (direct timeline navigation is not replayed)")
                 for worker in workers.values():
                     reply = worker.goto(label, play)
                     report.append(
@@ -651,7 +696,7 @@ def main() -> int:
                     for key in advisory[:40]:
                         owner = states["nsr"] if key in states["nsr"] else states["ruffle"]
                         report.append(f"    advisory {key}={owner[key]}")
-                    if diffs and not args.keep_going:
+                    if diffs and not args.keep_going and args.runner != "triple":
                         report.append("  stopping at first shared scalar difference")
                         break
                 # Single-engine runs also dump state, so a one-sided route can still
@@ -686,7 +731,7 @@ def main() -> int:
                     if div is not None:
                         for name, lines in cues.items():
                             report.append(f"    {name}: {lines[div] if div < len(lines) else '<end>'}")
-                        if not args.keep_going:
+                        if not args.keep_going and args.runner != "triple":
                             break
             elif verb == "tracecmp":
                 # tracecmp = after-p1-t1  (compare opcode logs since last trace on/reset)
@@ -716,7 +761,7 @@ def main() -> int:
                             mark='>>' if j==div else '  '
                             report.append(f"    {mark} {j} nsr: {la[:180]}")
                             report.append(f"    {mark} {j} ruf: {lb[:180]}")
-                        if not args.keep_going:
+                        if not args.keep_going and args.runner != "triple":
                             report.append('  stopping at first trace divergence')
                             break
             elif verb == "shot":
@@ -741,6 +786,22 @@ def main() -> int:
                         report.append(f"  {name}.shot label={label} bytes={len(payload)} file={frame_path}")
                 if len(payloads) == 2:
                     report.extend(compare_frames(payloads["nsr"], payloads["ruffle"], home, args.tag, label))
+                if args.runner == "triple":
+                    adobe_path = home / f"adobe32-{args.tag}-{label}.png"
+                    ok, detail = capture_adobe_screenshot(
+                        root / args.game, adobe_path, actions=adobe_actions
+                    )
+                    if ok:
+                        report.append(f"  adobe32.shot label={label} file={detail} mode=replayed-prefix")
+                        report.extend(
+                            compare_frames(
+                                payloads["nsr"], adobe_path.read_bytes(), home, args.tag, label,
+                                pair="nsr-adobe32",
+                            )
+                        )
+                    else:
+                        adobe_failed = True
+                        report.append(f"  adobe32.shot label={label} ERROR {detail}")
             else:
                 report.append(f"  SKIP unsupported step {verb}")
         for worker in workers.values():
@@ -765,7 +826,7 @@ def main() -> int:
     destination.write_text("\n".join(report) + "\n", encoding="utf-8")
     print("\n".join(report))
     print(f"report={destination}")
-    return 0
+    return 1 if adobe_failed else 0
 
 
 if __name__ == "__main__":

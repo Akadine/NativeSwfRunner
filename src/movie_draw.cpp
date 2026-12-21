@@ -71,6 +71,45 @@ static QPainter::CompositionMode blendMode(uint8_t mode) {
     default: return QPainter::CompositionMode_SourceOver;
     }
 }
+static QSize stageSampleGrid(const StageQuality &quality, bool forcePointSampling) {
+    if (forcePointSampling)
+        return {1, 1};
+    switch (quality.samples()) {
+    case 2: return {2, 1};
+    case 4: return {2, 2};
+    case 8: return {4, 2};
+    case 16: return {4, 4};
+    default: return {1, 1};
+    }
+}
+static QImage resolveStageSamples(const QImage &surface, QSize outputSize, QSize grid) {
+    if (grid.width() == 1 && grid.height() == 1)
+        return surface;
+    QImage output(outputSize, QImage::Format_ARGB32_Premultiplied);
+    const int sampleCount = grid.width() * grid.height();
+    for (int y = 0; y < outputSize.height(); ++y) {
+        auto *destination = reinterpret_cast<QRgb *>(output.scanLine(y));
+        for (int x = 0; x < outputSize.width(); ++x) {
+            int red = 0, green = 0, blue = 0, alpha = 0;
+            for (int sampleY = 0; sampleY < grid.height(); ++sampleY) {
+                const auto *source = reinterpret_cast<const QRgb *>(
+                    surface.constScanLine(y * grid.height() + sampleY));
+                for (int sampleX = 0; sampleX < grid.width(); ++sampleX) {
+                    const auto pixel = source[x * grid.width() + sampleX];
+                    red += qRed(pixel);
+                    green += qGreen(pixel);
+                    blue += qBlue(pixel);
+                    alpha += qAlpha(pixel);
+                }
+            }
+            destination[x] = qRgba((red + sampleCount / 2) / sampleCount,
+                                   (green + sampleCount / 2) / sampleCount,
+                                   (blue + sampleCount / 2) / sampleCount,
+                                   (alpha + sampleCount / 2) / sampleCount);
+        }
+    }
+    return output;
+}
 
 void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recursion,
                           QVector3D colorMul, QVector3D colorAdd,
@@ -703,7 +742,23 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
         const bool hasCompleteEmbeddedGlyphs =
             !embeddedGlyphs.isEmpty() && !embeddedPaths.isEmpty() &&
             missingTextGlyphCount(id) == 0;
-        if (kind == QStringLiteral("EditText") && !editableDisplay.isEmpty()) {
+        const auto embeddedCodes = fontGlyphCodes.value(fontId);
+        const auto editGlyphIndex = [&embeddedCodes, &embeddedPaths](QChar character) -> int {
+            const auto index = embeddedCodes.indexOf(character.unicode());
+            if (index < 0 || index >= embeddedPaths.size() ||
+                (embeddedPaths[index].isEmpty() && !character.isSpace()))
+                return -1;
+            return int(index);
+        };
+        const bool hasEditTextOutlines =
+            kind == QStringLiteral("EditText") &&
+            editableTextUseOutlines.value(id, false) && !editableDisplay.isEmpty() &&
+            std::all_of(editableDisplay.cbegin(), editableDisplay.cend(),
+                        [&editGlyphIndex](QChar character) {
+                            return editGlyphIndex(character) >= 0;
+                        });
+        if (kind == QStringLiteral("EditText") && !editableDisplay.isEmpty() &&
+            !hasEditTextOutlines) {
             const auto bounds = editableTextBounds.value(id, QRectF(0, 0, 240, 32)).normalized();
             const auto layout = editableTextLayouts.value(id);
             if (NSR_TRACE_ENABLED("NSR_TRACE_TEXT")) {
@@ -756,6 +811,61 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                 }
             }
             p.drawPath(glyphs);
+            p.restore();
+        } else if (hasEditTextOutlines) {
+            const auto bounds = editableTextBounds.value(id, QRectF(0, 0, 240, 32)).normalized();
+            const auto layout = editableTextLayouts.value(id);
+            const auto emScale = fontGlyphEmScales.value(fontId, 1024.);
+            const auto fontHeightTwips = textFontHeights.value(id, 11.) * 20.;
+            const auto glyphScale = fontHeightTwips / std::max(1., emScale);
+            const auto ascent = fontGlyphAscents.value(fontId, int(fontHeightTwips * 0.8));
+            const auto advances = fontGlyphAdvances.value(fontId);
+            constexpr qreal deviceInset = 2.;
+            const qreal fieldLeft = bounds.left() + deviceInset + layout.leftMargin / 20.;
+            const qreal fieldRight = bounds.right() - deviceInset - layout.rightMargin / 20.;
+            const auto lines = editableDisplay.split('\n');
+            p.save();
+            p.setClipRect(bounds, Qt::IntersectClip);
+            for (int line = 0; line < lines.size(); ++line) {
+                qreal textWidth = 0.;
+                for (const auto character : lines[line]) {
+                    const auto glyph = editGlyphIndex(character);
+                    if (glyph < 0)
+                        continue;
+                    const auto advance = glyph < advances.size()
+                                             ? advances[glyph]
+                                             : embeddedPaths[glyph].boundingRect().width();
+                    textWidth += advance * glyphScale / 20.;
+                }
+                const qreal indent = line == 0 ? layout.indent / 20. : 0.;
+                const qreal lineLeft = fieldLeft + indent;
+                const qreal lineAvailable = std::max(0., fieldRight - lineLeft);
+                const qreal horizontalFit = textWidth > lineAvailable && textWidth > 0.
+                                                ? lineAvailable / textWidth
+                                                : 1.;
+                qreal x = lineLeft;
+                if (layout.alignment == 1)
+                    x = std::max(lineLeft, fieldRight - textWidth * horizontalFit);
+                else if (layout.alignment == 2)
+                    x = lineLeft + std::max(0., lineAvailable - textWidth * horizontalFit) / 2.;
+                qreal baseline = bounds.top() + deviceInset + ascent * glyphScale / 20.;
+                baseline += line * (fontHeightTwips + layout.leading) / 20.;
+                for (const auto character : lines[line]) {
+                    const auto glyph = editGlyphIndex(character);
+                    if (glyph < 0)
+                        continue;
+                    if (!embeddedPaths[glyph].isEmpty()) {
+                        QTransform glyphTransform;
+                        glyphTransform.translate(x, baseline);
+                        glyphTransform.scale(glyphScale * horizontalFit, glyphScale);
+                        p.drawPath(glyphTransform.map(embeddedPaths[glyph]));
+                    }
+                    const auto advance = glyph < advances.size()
+                                             ? advances[glyph]
+                                             : embeddedPaths[glyph].boundingRect().width();
+                    x += advance * glyphScale * horizontalFit / 20.;
+                }
+            }
             p.restore();
         } else if (isText && hasCompleteEmbeddedGlyphs) {
             // DefineText positions glyphs in twips. The path parser retains
@@ -989,7 +1099,7 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
                     layerPainter.setRenderHints(p.renderHints());
                     layerPainter.setRenderHint(QPainter::TextAntialiasing,
                                                p.testRenderHint(QPainter::TextAntialiasing));
-                    layerPainter.setTransform(p.transform());
+                    layerPainter.setTransform(p.combinedTransform());
                     layerPainter.setOpacity(p.opacity());
                     drawCharacter(layerPainter, placement.id, childTick, recursion + 1,
                                   combinedMul, combinedAdd, frameOverrides, instanceKey,
@@ -1020,7 +1130,7 @@ void Movie::drawTimeline(QPainter &p, const Timeline &t, uint64_t tick, unsigned
                 }
                 p.resetTransform();
                 p.setOpacity(1.0);
-                p.drawImage(0, 0, filtered);
+                p.drawImage(QRectF(p.window()), filtered);
             } else {
                 drawCharacter(p, placement.id, childTick, recursion + 1,
                               combinedMul, combinedAdd, frameOverrides, instanceKey,
@@ -1034,8 +1144,13 @@ QImage Movie::render(uint64_t tick, QSize size, int asset,
                      const QHash<QString, TimelineRenderOverride> *frameOverrides,
                      const QVector<RuntimeRenderItem> &runtimeItems,
                      bool transparentBackground) const {
-    if (size.width() < 1 || size.height() < 1 || int64_t(size.width()) * size.height() > 16777216)
+    if (size.width() < 1 || size.height() < 1)
         fail("Invalid render resolution");
+    const auto sampleGrid = stageSampleGrid(*stageQuality, forcePointSampling);
+    const auto surfacePixels = int64_t(size.width()) * sampleGrid.width() *
+                               size.height() * sampleGrid.height();
+    if (surfacePixels > 16777216)
+        fail("Invalid sampled render resolution");
     if (placementCacheSourceHash != hash || placementCacheSize != size ||
         placementCacheQuality != stageQuality->mode) {
         placementBitmapCache.clear();
@@ -1044,7 +1159,9 @@ QImage Movie::render(uint64_t tick, QSize size, int asset,
         placementCacheQuality = stageQuality->mode;
     }
     renderBudget = 20000;
-    QImage image(size, QImage::Format_ARGB32_Premultiplied);
+    const QSize surfaceSize(size.width() * sampleGrid.width(),
+                            size.height() * sampleGrid.height());
+    QImage image(surfaceSize, QImage::Format_ARGB32_Premultiplied);
     auto frameBackground = background;
     if (asset < 0 && !backgroundFrames.isEmpty()) {
         const auto frame = timeline.frames.empty() ? 0 : tick % timeline.frames.size();
@@ -1055,10 +1172,13 @@ QImage Movie::render(uint64_t tick, QSize size, int asset,
     image.fill(transparentBackground ? QColor(Qt::transparent)
                                      : asset < 0 ? QColor(Qt::black) : QColor("#151d2c"));
     QPainter p(&image);
+    p.setWindow(QRect(QPoint(0, 0), size));
+    p.setViewport(QRect(QPoint(0, 0), surfaceSize));
     // Stage quality selects coverage and bitmap filtering before presentation.
     const bool smooth = stageQuality->mode != StageQuality::Low;
-    p.setRenderHint(QPainter::Antialiasing, smooth && !forcePointSampling);
-    p.setRenderHint(QPainter::TextAntialiasing, smooth);
+    // Each supersample is a point; resolve the grid once after the full scene is drawn.
+    p.setRenderHint(QPainter::Antialiasing, false);
+    p.setRenderHint(QPainter::TextAntialiasing, false);
     p.setRenderHint(QPainter::SmoothPixmapTransform, smooth);
     QRectF bounds(swf.x, swf.y, swf.width, swf.height);
     if (asset >= 0) {
@@ -1067,8 +1187,10 @@ QImage Movie::render(uint64_t tick, QSize size, int asset,
         else if (images.contains(asset))
             bounds = images[asset].rect();
     }
-    if (bounds.isEmpty())
-        return image;
+    if (bounds.isEmpty()) {
+        p.end();
+        return resolveStageSamples(image, size, sampleGrid);
+    }
     double scale = std::min(size.width() / bounds.width(), size.height() / bounds.height()) *
                    (asset >= 0 ? .85 : 1.);
     p.translate((size.width() - bounds.width() * scale) / 2,
@@ -1134,7 +1256,8 @@ QImage Movie::render(uint64_t tick, QSize size, int asset,
             p.restore();
         }
     }
-    return image;
+    p.end();
+    return resolveStageSamples(image, size, sampleGrid);
 }
 std::optional<uint64_t> Movie::frameIndexForLabel(const QString &label) const {
     return timeline.frameIndexForLabel(label, !actionScript3);

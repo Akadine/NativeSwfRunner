@@ -10087,8 +10087,19 @@ int main(int argc, char **argv) {
                   defaultOutlineImage.pixelColor(115, 100) == QColor(20, 40, 60) &&
                   defaultOutlineImage.pixelColor(100, 80) == QColor(255, 255, 255),
               "Complete embedded glyph outlines were not used by default");
+        s.open(dir + "/embedded-font-edittext-outline-demo.swf");
+        const auto outlineEditTextImage = s.renderFrame({650, 550});
+        check(s.movie->textFontIds.value(73) == 72 &&
+                  s.movie->editableTextInitialValues.value(73) == QStringLiteral("A") &&
+                  s.movie->fontGlyphCodes.value(72) == QVector<uint16_t>{65},
+              "Embedded-outline EditText fixture did not retain its font and initial value");
+        check(outlineEditTextImage.pixelColor(115, 142) == QColor(20, 40, 60) &&
+                  outlineEditTextImage.pixelColor(115, 120) == QColor(Qt::white),
+              "DefineEditText USE_OUTLINES did not draw the embedded glyph shape");
         s.open(dir + "/embedded-font-moveto-junction-demo.swf");
         const auto junctionCommands = s.movie->buildTextCommands(65);
+        s.movie->forcePointSampling = false;
+        s.movie->stageQuality->set(nsr::StageQuality::High);
         const auto junctionImage = s.movie->render(0, {650, 550});
         check(s.movie->textContent.value(65) == "A" && junctionCommands.size() == 1,
               "MoveTo-junction fixture did not resolve its authored glyph");
@@ -10100,6 +10111,13 @@ int main(int argc, char **argv) {
                   junctionImage.pixelColor(60, 55) == QColor(0, 0, 0) &&
                   junctionImage.pixelColor(55, 55) == QColor(0, 0, 0),
               "MoveTo-junction glyph raster differs from the Ruffle desktop reference");
+        s.movie->stageQuality->set(nsr::StageQuality::Low);
+        const auto junctionLowImage = s.movie->render(0, {650, 550});
+        check(junctionImage.pixelColor(56, 66) == QColor(64, 0, 0),
+              "High stage quality did not resolve the Ruffle 2x2 edge coverage");
+        check(junctionLowImage.pixelColor(56, 66) == QColor(0, 0, 0),
+              "Low stage quality did not retain point-sampled edge coverage");
+        s.movie->stageQuality->set(nsr::StageQuality::High);
         s.open(dir + "/embedded-font-text2-demo.swf");
         check(s.movie->textColors.value(56) == QColor(30, 50, 70, 128) &&
                   s.movie->textGlyphs.value(56).value(0) == 0,

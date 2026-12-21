@@ -65,9 +65,12 @@ absolute path to a specific NSR executable. They default to the Debug tree.
 Poll `avm1.player.quality_samples` to compare the stage's requested quality with
 RuffleTrace `1bd3b7b5` or later. Low returns 1, Medium 2, and High and Best 4.
 Use `mouse = x y down` and `mouse = x y up` between shots to avoid advancing
-the movie during a button press. The headless reference uses point coverage
-even at High. Set `NSR_DISABLE_ANTIALIASING=1` for vector-edge comparisons,
-and leave it unset when testing whether a script visibly switches quality.
+the movie during a button press. The headless worker's `SwBackend` now uses
+that sample count and downsamples its supersampled surface for the capture.
+`NSR_DISABLE_ANTIALIASING=1` forces NSR's stage renderer to point sampling; it
+is not the GUI's post-render scaling AA setting. Leave it unset when testing
+whether a script visibly switches stage quality. GUI post-render AA is not
+applied to worker screenshots.
 
 `python3 debug-tmp/framecmp.py nsr.frame ruffle.frame diff.png` reports
 every unequal RGB pixel. The route's built-in pixel comparison uses a

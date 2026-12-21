@@ -4699,6 +4699,29 @@ default_define_text = (u16(default_text_id) + rect(0, 1000, 0, 1000) + matrix(0,
 (out/'embedded-font-default-outline-demo.swf').write_bytes(
     swf(movie(tag(48, default_define_font2) + tag(11, default_define_text) +
               tag(26, bytes([6]) + u16(1) + u16(default_text_id) + matrix(2000, 2000)) + tag(1))))
+# DefineEditText with USE_OUTLINES must render the embedded glyph shape, rather
+# than a host-font character that happens to have the same code point. Include
+# Font2 layout metrics so the reference also supplies the authored advance and
+# baseline for the dynamic text run.
+outline_edit_font_id, outline_edit_text_id = 72, 73
+outline_edit_font_offset = u16(4) + u16(4 + len(glyph_shape))
+outline_edit_font = (
+    u16(outline_edit_font_id) + bytes([0x80, 0x00, len(font_name)]) + font_name +
+    u16(1) + outline_edit_font_offset + glyph_shape + bytes([65]) +
+    u16(800) + u16(200) + u16(0) + u16(900) + rect(0, 600, -800, 0) + u16(0))
+outline_edit_flags = 0x218D  # HasFont, HasTextColor, ReadOnly, HasText, UseOutlines, HasLayout
+outline_edit_fields = (
+    u16(outline_edit_text_id) + rect(0, 1300, 0, 1000) +
+    bytes([outline_edit_flags & 0xFF, outline_edit_flags >> 8]) +
+    u16(outline_edit_font_id) + u16(800) + bytes([20, 40, 60, 255]) +
+    bytes([0]) + u16(0) + u16(0) + u16(0) + u16(0) +
+    b'outline\0A\0')
+outline_edit_tags = (
+    tag(48, outline_edit_font) + tag(37, outline_edit_fields) +
+    tag(26, bytes([6]) + u16(1) + u16(outline_edit_text_id) + matrix(2000, 2000)) +
+    tag(1))
+(out/'embedded-font-edittext-outline-demo.swf').write_bytes(
+    swf(movie(outline_edit_tags), version=4))
 (out/'embedded-font-curved-glyph-demo.swf').write_bytes(
     swf(movie(tag(48, define_curved_font2) + tag(1))))
 define_text2 = (u16(56) + rect(0, 1000, 0, 1000) + matrix(0, 0) + bytes([8, 8]) +
@@ -7226,6 +7249,136 @@ quality_button = (
     doAction(swf_builder.addStop()) + tag(1))
 (out/'avm1-button-toggle-quality-demo.swf').write_bytes(
     swf(movie(quality_button), version=4))
+
+# These are the compact authored visual dependencies of Nerdhunter's Quality button
+# (DefineButton2 198): font 189, shapes 82/188, text states 195/196/197, and
+# the original ToggleQuality action. The full game SWF is not embedded.
+nerdhunter_quality_tags = (
+    (10, bytes.fromhex(
+        "bd001c001e006200d1004401c4013a029502c302e5027503d2030d045d041000"
+        "102d68deb8f92f36b14b358259c2efebfcb35f659c886b6884ec9415207ae782"
+        "dc846eccf71b1ad903d6cc6ecc6c9415287ae702dc946eceb71f1ad882d6d06e"
+        "df09d000102d6a4ab8f821e9b00037c826df21ff44e161660144212198848100"
+        "0381079550125ca44b3161c45ac539dc56c9c53f57aff54dd94eb055640aa229"
+        "e0983657f4afce967cdc54eeb123037278f2788372692560f1bc9bee0d5c333c"
+        "9fd44ef211baa0f0255ad902d6cc6edf09d000102d67daf6785999015b7264e0"
+        "9affcca6dcba2d89fda6cbdb15d2560f1bc9bee0d5c333c9fd44ef211baa0ee2"
+        "fa457f20990927f5815a95b2336ff06000704f9360006f904dbe43fe89c2c2cc"
+        "028842433109020006e39769525ec306dd6b5d47f3200010f04c43be0379c33d"
+        "cdff79bfbe00102d47a5fddc5e6ea524052e4993922fff72c525e0f3c49cee05"
+        "db31f20168fc483f08800a88b99b810cd298ba464b45f8c0cd174da2ee4165ac"
+        "0328e9730fe6926f3250041980108349251a94d0e94d8f55ff71bb2340a1ac88"
+        "6a5c788b58865b8a4d7e6bcbf7380adbb0c9802f78f865c582181e095b6faa96"
+        "b5ddf5a8fc00102d669ab8f58753b40d0f65cf2334eb467a463d6afed36fdb92"
+        "996180c47e6e21f0043dd6fcc00863c3f29e3ef406e37e450037390dd05b3116"
+        "b16b77163afcd797ee7015b96eeee5101532535c88fe39120e4fe970a0b20297"
+        "24c9c917ffb96292f079e24e7702ee1bee402e1f7907e1107713c000102d4c94"
+        "d7911fc72241c9fd2d963dc92eccec805c3ef20fc220ee278150831f4dc43e00"
+        "87badf98010c787e53c7de80e06e36875769885d3303c16549783cf1273c016e"
+        "cd57031bbb649802f78f865c586180e0aca5860311f000102d610abef65cf715"
+        "9b31bb9540541e491b40d0f8509dbfa87afca9dc6349de1f4f2fdce02b70d17b"
+        "944d61d480102d63c6b8f7289ac3a9da0687c2dbedfd43d7e54ee31a4ef0fa79"
+        "7ee7015b96ee80102d4804d7dc446964790727f4b8507dbfa87afca9dc636bf3"
+        "5e5fb9c056e1be6402e1f7d2c73b888912fc72241c9fd2e141f6fea1ebf2a771"
+        "8dafcd797ee7015b76193005ef1f0cb8b0c301b93492aff32e4d0ad5a938972d"
+        "a5e5dad81dc85e9b02cf1467a3f4eec626d7f27ee53b58753b40d0f8509dbfa8"
+        "7afca9dc636bf35e5fb9c056e1be6402e1f7907e110400102d46bc3fdca76b0e"
+        "a7681a1f0a13b7f50f5f953b8c6d7e6bcbf7380adc37cc805c3ef20fc220ee26"
+        "2447f1c89072404b8507dbfa87afca9dc6349de1f4f2fdce02b6ec32600bde2e"
+        "1971618603724b255fe65c9a17bb989b5fc9e000102d6172de7658f628f651f6"
+        "17785129805187c8653e85b00e041b68854ebba236df81ec5bc9483aed26da81"
+        "1f0dc7b8add9b9dca9ecc36fa705c0102d09bc394f1f7a0371b722c09bac866a"
+        "4c988b58463b8b293bc3e9e5fb9c056e1a2f7289ac3a9da0687c283c8025c932"
+        "7245ffee5a24bc1e78939dc0bb868ddca26b0ea7681a1eebd2600431e1f00010"
+        "2d09fc594f9e6c0371b1a55f634f8f9d265fa49a31a5b2db200eec549a974ffb"
+        "91adb7df9aeaf9da1aafc0d7cad801fbf30fef80dcf2df1dca16b128b486df0a"
+        "7f181983e9a46dcb247406751e320a70d09b943d62516909be14d2502d4f1d00"
+    )),
+    (13, bytes.fromhex(
+        "bd001153657270656e74696e65204d656469756d1020454751616465696c6d6e"
+        "747579"
+    )),
+    (2, bytes.fromhex(
+        "520065f79b2f9f08500100ff00000010156d979f785cce888ae18d3a1dd800"
+    )),
+    (2, bytes.fromhex(
+        "bc005d8f4e9d5c55000100666666021400cccccc1400000000123569abb0ee14"
+        "ffa2cbc8786c1e84d100"
+    )),
+    (11, bytes.fromhex(
+        "c3006191bcd822094816c5800004098fbd00ffffff0100f70018010736562d51"
+        "61053729da1f56a000"
+    )),
+    (11, bytes.fromhex(
+        "c4006191bcd822094816c5800004098fbd00ffff000100f70018010736562d51"
+        "61053729da1f56a000"
+    )),
+    (11, bytes.fromhex(
+        "c5006191bcd822094816c5800004098fbd000000000100f70018010736562d51"
+        "61053729da1f56a000"
+    )),
+    (34, bytes.fromhex(
+        "c60000440003bc000100c969a2400007eeb40401c3000200195c1ef80402c400"
+        "0200195c1ef8040cbc000100ca965ec00007eeb40404c5000200195d9f100408"
+        "52000200000400000004000800"
+    )),
+)
+quality_button_visuals = b"".join(
+    tag(code, payload) for code, payload in nerdhunter_quality_tags
+)
+
+def quality_circle_shape(shape_id=300, radius=480, segments=32):
+    """Build a filled low-resolution polygon circle for the quality-toggle fixture."""
+    points = [
+        (round(radius * math.cos(2 * math.pi * index / segments)),
+         round(radius * math.sin(2 * math.pi * index / segments)))
+        for index in range(segments)
+    ]
+    records = Bits()
+    records.put(1, 4)
+    records.put(0, 4)
+    start_x, start_y = points[0]
+    move_bits = max(abs(start_x).bit_length() + 1, abs(start_y).bit_length() + 1)
+    records.put(0, 1)
+    records.put(5, 5)
+    records.put(move_bits, 5)
+    records.put(start_x, move_bits)
+    records.put(start_y, move_bits)
+    records.put(1, 1)
+    current_x, current_y = start_x, start_y
+    for next_x, next_y in points[1:] + [points[0]]:
+        delta_x, delta_y = next_x - current_x, next_y - current_y
+        edge_bits = max(abs(delta_x).bit_length() + 1,
+                        abs(delta_y).bit_length() + 1)
+        records.put(1, 1)
+        records.put(1, 1)
+        records.put(edge_bits - 2, 4)
+        records.put(1, 1)
+        records.put(delta_x, edge_bits)
+        records.put(delta_y, edge_bits)
+        current_x, current_y = next_x, next_y
+    records.put(0, 6)
+    bounds = rect(min(x for x, _ in points), max(x for x, _ in points),
+                  min(y for _, y in points), max(y for _, y in points))
+    fill = bytes([1, 0, 55, 190, 235, 255, 0])
+    return tag(32, u16(shape_id) + bounds + fill + records.data())
+
+quality_circle_init = (
+    avm1_push_string('/') + avm1_push_property_index(19) +
+    avm1_push_string('Low') + bytes([0x23]) + swf_builder.addStop()
+)
+quality_circle_movie = (
+    swf_builder.addHeader(10000, 7000, 30, 1) +
+    tag(9, bytes([8, 12, 22])) +
+    quality_button_visuals +
+    quality_circle_shape() +
+    swf_builder.addPlaceObject2(1, 300, x=5000, y=3500, name='circle') +
+    swf_builder.addPlaceObject2(
+        2, 198, transform=matrix_scale(62259, 62259, 9179, 118), name='quality') +
+    doAction(quality_circle_init) + tag(1) + tag(0)
+)
+(out/'avm1-quality-toggle-circle-demo.swf').write_bytes(
+    swf(quality_circle_movie, version=4))
 
 # The two legacy property indices describe the same stage on every clip.
 # Record numeric answers so that the reference's scalar dump can check both

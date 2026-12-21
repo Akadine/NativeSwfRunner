@@ -595,26 +595,77 @@ QPainterPath connectEdges(std::vector<Edge> edges) {
         segments.push_back({std::move(edge)});
     return connectEdgeSegments(std::move(segments));
 }
+QPainterPath connectGlyphSegments(std::vector<std::vector<Edge>> segments) {
+    auto path = connectEdgeSegments(std::move(segments));
+    // Glyph fill contours use the nonzero rule even though ordinary shapes use
+    // the even-odd fallback in connectEdgeSegments.
+    path.setFillRule(Qt::WindingFill);
+    return path;
+}
 QPainterPath parseGlyphPath(Reader &r) {
     const auto fillBits = r.ub(4);
     const auto lineBits = r.ub(4);
-    QMap<uint32_t, std::vector<Edge>> filledEdges;
+    QMap<uint32_t, std::vector<std::vector<Edge>>> filledSegments;
+    std::map<uint32_t, std::vector<Edge>> activeFill0;
+    std::map<uint32_t, std::vector<Edge>> activeFill1;
     QPointF point;
     uint32_t fill0 = 0;
     uint32_t fill1 = 0;
+    const auto flushFill0 = [&filledSegments, &activeFill0](uint32_t style) {
+        const auto active = activeFill0.find(style);
+        if (!style || active == activeFill0.end() || active->second.empty())
+            return;
+        auto segment = std::move(active->second);
+        active->second.clear();
+        std::reverse(segment.begin(), segment.end());
+        for (auto &edge : segment)
+            std::swap(edge.from, edge.to);
+        filledSegments[style].push_back(std::move(segment));
+    };
+    const auto flushFill1 = [&filledSegments, &activeFill1](uint32_t style) {
+        const auto active = activeFill1.find(style);
+        if (!style || active == activeFill1.end() || active->second.empty())
+            return;
+        auto segment = std::move(active->second);
+        active->second.clear();
+        filledSegments[style].push_back(std::move(segment));
+    };
+    const auto flushFills = [&activeFill0, &activeFill1, &flushFill0, &flushFill1]() {
+        for (const auto &[style, segment] : activeFill0) {
+            Q_UNUSED(segment);
+            flushFill0(style);
+        }
+        for (const auto &[style, segment] : activeFill1) {
+            Q_UNUSED(segment);
+            flushFill1(style);
+        }
+    };
     while (r.remaining()) {
         if (!r.ub(1)) {
             const auto flags = r.ub(5);
-            if (!flags)
+            if (!flags) {
+                flushFills();
                 break;
+            }
             if (flags & 1) {
+                flushFills();
                 const auto n = r.ub(5);
                 point = {double(r.sb(n)), double(r.sb(n))};
             }
-            if (flags & 2) fill0 = r.ub(fillBits);
-            if (flags & 4) fill1 = r.ub(fillBits);
+            if (flags & 2) {
+                flushFill0(fill0);
+                fill0 = r.ub(fillBits);
+            }
+            if (flags & 4) {
+                flushFill1(fill1);
+                fill1 = r.ub(fillBits);
+            }
             if (flags & 8) r.ub(lineBits);
-            if (flags & 16) { r.align(); break; }
+            if (flags & 16) {
+                flushFills();
+                r.align();
+                break;
+            }
             continue;
         }
         Edge edge;
@@ -639,15 +690,16 @@ QPainterPath parseGlyphPath(Reader &r) {
         if (fill0) {
             auto reversed = edge;
             std::swap(reversed.from, reversed.to);
-            filledEdges[fill0].push_back(reversed);
+            activeFill0[fill0].push_back(reversed);
         }
         if (fill1)
-            filledEdges[fill1].push_back(edge);
+            activeFill1[fill1].push_back(edge);
     }
     r.align();
+    flushFills();
     QPainterPath path;
-    for (auto it = filledEdges.begin(); it != filledEdges.end(); ++it)
-        path.addPath(connectEdges(std::move(it.value())));
+    for (auto it = filledSegments.begin(); it != filledSegments.end(); ++it)
+        path.addPath(connectGlyphSegments(std::move(it.value())));
     // addPath may import a source path's fill rule; reassert the glyph shape's
     // nonzero rule after combining the per-style contours.
     path.setFillRule(Qt::WindingFill);

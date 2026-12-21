@@ -536,6 +536,7 @@ struct Movie {
     QMap<uint16_t, bool> editableTextMultiline;
     QMap<uint16_t, bool> editableTextReadOnly;
     QMap<uint16_t, bool> editableTextPassword;
+    QMap<uint16_t, bool> editableTextUseOutlines;
     QMap<uint16_t, int> editableTextMaxLength;
     QMap<uint16_t, QString> editableTextVariables;
     /// Authored InitialText for bound fields. Kept separate from `textContent`,
@@ -547,6 +548,8 @@ struct Movie {
     QMap<uint16_t, QString> fontNames;
     QMap<uint16_t, bool> fontBold;
     QMap<uint16_t, bool> fontItalic;
+    QMap<uint16_t, QVector<int>> fontGlyphAdvances;
+    QMap<uint16_t, int> fontGlyphAscents;
     QMap<uint16_t, QByteArray> fontAlignZones;
     QMap<uint16_t, QByteArray> font4Data;
     QMap<uint16_t, QByteArray> textSettings;
