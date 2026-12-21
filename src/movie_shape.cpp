@@ -687,11 +687,10 @@ QPainterPath parseGlyphPath(Reader &r) {
             edge.curve = true;
         }
         edge.to = point;
-        if (fill0) {
-            auto reversed = edge;
-            std::swap(reversed.from, reversed.to);
-            activeFill0[fill0].push_back(reversed);
-        }
+        // FillStyle0 contours are reversed once when flushed, matching the
+        // regular shape parser. Keep the glyph edges in authored order here.
+        if (fill0)
+            activeFill0[fill0].push_back(edge);
         if (fill1)
             activeFill1[fill1].push_back(edge);
     }
