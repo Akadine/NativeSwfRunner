@@ -682,6 +682,17 @@ struct Movie {
     QVector<ClipActionSet> clipActionsAtPoint(uint64_t tick, QPointF point, QSize size,
                                               const QHash<QString, TimelineRenderOverride> *frameOverrides = nullptr,
                                               QString *hoveredInstanceKey = nullptr) const;
+    /** Resolve the MovieClip or button under a stage-space point, front to back.
+     *
+     * `ignoredInstanceKey` excludes a dragged display subtree from the pick so
+     * `_droptarget` can resolve the object beneath it. The returned key matches
+     * the keys used by timeline bindings and runtime render items.
+     */
+    QString displayTargetInstanceKeyAtStagePoint(
+        uint64_t tick, QPointF point,
+        const QHash<QString, TimelineRenderOverride> *frameOverrides = nullptr,
+        const QString &ignoredInstanceKey = {},
+        const QVector<RuntimeRenderItem> &runtimeItems = {}) const;
     QRectF characterBounds(uint16_t id, uint64_t tick = 0,
                            const QString &instancePath = {}) const;
     bool characterContains(uint16_t id, uint64_t tick, QPointF point,

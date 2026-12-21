@@ -735,13 +735,13 @@
         "constrain",
         "yMax, xMax, yMin, xMin (if constrain)"
       ],
-      "semanticStatus": "Unconstrained and rectangular constrained dragging have generated runtime coverage; broader target and coordinate edge cases remain open.",
+      "semanticStatus": "Unconstrained and rectangular constrained dragging plus named drop-target resolution have generated runtime coverage; broader coordinate edge cases remain open.",
       "referenceBehavior": {
         "adobe": "SWF 4 action with no encoded payload. Pops target, lockCenter, constrain, then (when constrained) yMax, xMax, yMin, xMin.",
         "ruffle": "The reader creates an operandless ActionStartDrag; runtime pops target, lock-center, and constrain, then conditionally pops the four bounds.",
         "jpexs": "Maps ActionStartDrag as a small action without an ActionLength payload; confirms framing, not player semantics.",
         "lightspark": "Runtime behavior was not confirmed in the pinned source snapshot.",
-        "nativeSwfRunner": "The operandless width and stack pop order are implemented. Generated positive and constrained/unconstrained drag fixtures verify movement, grab offset, bounds, and subsequent EndDrag behavior; the drag re-syncs the display matrix cache after its script x/y write so a later refresh cannot re-bind the authored placement matrix, and a drag started by ClipEventPress 0x400 stops through ClipEventReleaseOutside 0x1000 when the release is made outside the pressed placement (avm1-drag-press-release-swf6-demo.swf, avm1-drag-press-release-outside-swf6-demo.swf)."
+        "nativeSwfRunner": "The operandless width and stack pop order are implemented. Generated positive and constrained/unconstrained drag fixtures verify movement, grab offset, bounds, and subsequent EndDrag behavior; the drag re-syncs the display matrix cache after its script x/y write so a later refresh cannot re-bind the authored placement matrix. `_droptarget` resolves the frontmost named target under the dragged subtree using bound transforms and the selected root frame (`avm1-drag-drop-target-swf6-demo.swf`); a drag started by ClipEventPress 0x400 stops through ClipEventReleaseOutside 0x1000 when the release is made outside the pressed placement."
       },
       "operandShape": {
         "kind": "fixed",
@@ -756,7 +756,7 @@
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
       "runtimeDisposition": "dispatch_runtime_action",
-      "behavior": "Encoded as one byte with no payload or stack inputs; updates the active dragged object to the latest pointer position, then ends the drag.",
+      "behavior": "Encoded as one byte with no payload or stack inputs; updates the active dragged object and its `_droptarget` to the release position, then ends the drag.",
       "stack": [],
       "semanticStatus": "Drag termination and no further pointer following have generated runtime coverage.",
       "referenceBehavior": {
@@ -764,7 +764,7 @@
         "ruffle": "The reader creates an operandless ActionEndDrag; runtime updates the active drag once before clearing it.",
         "jpexs": "Maps ActionEndDrag as a small action without an ActionLength payload; confirms framing, not player semantics.",
         "lightspark": "Runtime behavior was not confirmed in the pinned source snapshot.",
-        "nativeSwfRunner": "The operandless width and no-stack-input contract are implemented. The generated drag fixture verifies that pointer motion no longer moves the target after EndDrag."
+        "nativeSwfRunner": "The operandless width and no-stack-input contract are implemented. The generated drag fixture verifies that pointer motion no longer moves the target after EndDrag; the release handler can read the final `_droptarget` before the drag ends."
       },
       "operandShape": {
         "kind": "fixed",

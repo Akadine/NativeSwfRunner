@@ -2548,6 +2548,59 @@ void Session::updateAvm1DraggedObject() {
     syncDisplayMatrixCache(avm1DraggedObject, QStringLiteral("x"));
     syncDisplayMatrixCache(avm1DraggedObject, QStringLiteral("y"));
     refreshBoundTimeline(avm1Clock);
+    QString dropTargetKey;
+    QString dropTargetPath;
+    if (movie) {
+        const auto ignoredInstanceKey =
+            avmString(avm1DraggedObject->get("__timelineInstanceKey"));
+        auto dropTargetTick = avm1Clock;
+        if (avm1Root && !movie->timeline.frames.empty() &&
+            avmTruthy(avm1Root->get("__timelineExplicitFrame")))
+            dropTargetTick = uint64_t(std::clamp(
+                avmNumber(avm1Root->get("currentFrame")), 1.,
+                double(movie->timeline.frames.size())) - 1.);
+        dropTargetKey = movie->displayTargetInstanceKeyAtStagePoint(
+            dropTargetTick, pointerStagePosition, &timelineFrameOverrides,
+            ignoredInstanceKey, runtimeRenderItems(avm1Root));
+        AvmObjectPtr targetObject;
+        if (dropTargetKey == QStringLiteral("root"))
+            targetObject = avm1Root;
+        else if (!dropTargetKey.isEmpty()) {
+            targetObject = avm1TimelineInstances.value(dropTargetKey);
+            if (!targetObject) {
+                for (const auto &weak : avm1DynamicClones) {
+                    const auto clone = weak.lock();
+                    if (clone &&
+                        avmString(clone->get("__timelineInstanceKey")) == dropTargetKey) {
+                        targetObject = clone;
+                        break;
+                    }
+                }
+            }
+        }
+        if (targetObject) {
+            const auto rootPath = avm1Root
+                                      ? avmString(avm1Root->get("__timelineTargetPath"))
+                                      : QString{};
+            const auto targetPath =
+                avmString(targetObject->get("__timelineTargetPath"));
+            const bool namedLevelRoot = rootPath.startsWith(QStringLiteral("_level")) &&
+                                        rootPath != QStringLiteral("_level0");
+            if (targetPath == rootPath) {
+                dropTargetPath = namedLevelRoot ? rootPath : QStringLiteral("/");
+            } else if (targetPath.startsWith(rootPath + QLatin1Char('.'))) {
+                const auto suffix = targetPath.mid(rootPath.size() + 1)
+                                        .replace(QLatin1Char('.'), QLatin1Char('/'));
+                dropTargetPath = (namedLevelRoot ? rootPath + QLatin1Char('/')
+                                                 : QStringLiteral("/")) + suffix;
+            }
+        }
+        avm1DraggedObject->set(
+            QStringLiteral("__avm1DropTarget"),
+            targetObject || movie->swf.version >= 6
+                ? AvmValue(dropTargetPath)
+                : AvmValue(std::monostate{}));
+    }
     if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
         Logger::global().scoped("avm1.drag").debug(
             "moved target=" +

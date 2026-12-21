@@ -148,6 +148,14 @@ separately from the encoded operand shape. `avm1-drag-start-end-demo.swf`,
 `avm1-drag-horizontal-demo.swf`, and `avm1-drag-vertical-demo.swf` check
 unconstrained and constrained movement, grab offset, and drag termination. `avm1-drag-press-release-swf6-demo.swf` places the `startDrag` inside a SWF 6 ClipAction so a `ClipEventPress 0x400` record starts the drag through a mouse transition, and `avm1-drag-press-release-outside-swf6-demo.swf` releases past the constrained bounds: the drag clamps at 200 twips, the release answers `ClipEventReleaseOutside 0x1000` (counter 1) while `ClipEventRelease 0x800` stays silent, and the instance stays frozen at 200 afterwards. A drag writes the script `x`/`y` the same way `sprite._x = …` does, so the display matrix cache is re-synced after the write; leaving it stale lets the next refresh re-bind the authored placement matrix and answers the instance's original position on the debug surface and in the render chain.
 
+AVM1 display property index 14 (`_droptarget`) resolves the frontmost named
+display object under the dragged clip, excluding the dragged subtree itself.
+The hit test uses bound transforms and the same explicitly selected root frame
+as rendering, so a stopped or sought root does not accidentally test the global
+clock's adjacent frame. `avm1-drag-drop-target-swf6-demo.swf` places its named
+dropzone on root frame 2, seeks and stops there, advances the global clock, then
+drags over the dropzone; its release action pins the slash target `/dropzone`.
+
 Adobe defines `ToggleQuality` (0x08) as an operandless stage switch
 (`swf-spec-19.txt` lines 1824–1827). NSR starts at High. A press in
 `avm1-button-toggle-quality-demo.swf` selects Low immediately, release keeps

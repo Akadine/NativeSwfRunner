@@ -593,7 +593,10 @@ EXPECT = {
     # identify that target rather than the moving clip when the release handler
     # copies the property into `dropPath`.
     'avm1-drag-drop-target-swf6-demo.swf': [
-        (0, [('no', 'avm1.root.dropMatched', None)]),
+        (0, [('no', 'avm1.root.dropMatched', None),
+             ('=', 'avm1.clip._root.currentFrame', 2),
+             ('bool', 'avm1.clip._root.playing', False)]),
+        (20, [('=', 'avm1.clip._root.currentFrame', 2)]),
         ([['mousemove', 110., 110., False], ['mouse', 110., 110., True],
           ['mousemove', 210., 110., False], ['mouse', 210., 110., False]], 0,
          [('bool', 'avm1.root.dropMatched', True),

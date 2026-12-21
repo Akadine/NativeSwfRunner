@@ -417,6 +417,118 @@ QVector<ClipActionSet> Movie::clipActionsAtPoint(uint64_t tick, QPointF point,
     return chain;
 }
 
+QString Movie::displayTargetInstanceKeyAtStagePoint(
+    uint64_t tick, QPointF point,
+    const QHash<QString, TimelineRenderOverride> *frameOverrides,
+    const QString &ignoredInstanceKey,
+    const QVector<RuntimeRenderItem> &runtimeItems) const {
+    if (timeline.frames.empty() || !std::isfinite(point.x()) || !std::isfinite(point.y()))
+        return {};
+    const auto isIgnored = [&ignoredInstanceKey](const QString &instanceKey) {
+        return !ignoredInstanceKey.isEmpty() &&
+               (instanceKey == ignoredInstanceKey ||
+                instanceKey.startsWith(ignoredInstanceKey + QLatin1Char('/')));
+    };
+    std::function<QString(const Timeline &, uint64_t, QPointF, unsigned, const QString &)> hit;
+    hit = [&](const Timeline &current, uint64_t frameTick, QPointF query, unsigned depth,
+              const QString &instancePath) -> QString {
+        if (depth > 32 || current.frames.empty())
+            return {};
+        auto frameIndex = size_t(frameTick % current.frames.size());
+        if (depth == 0 && current.frames[frameIndex].isEmpty()) {
+            const auto populated = std::find_if(
+                current.frames.cbegin(), current.frames.cend(),
+                [](const Frame &candidate) { return !candidate.isEmpty(); });
+            if (populated != current.frames.cend())
+                frameIndex = size_t(std::distance(current.frames.cbegin(), populated));
+        }
+        const auto &frame = current.frames[frameIndex];
+        auto it = frame.cend();
+        while (it != frame.cbegin()) {
+            --it;
+            const auto &placement = it.value();
+            if (!placement.visible || !placement.id)
+                continue;
+            const auto instanceKey = timelineInstanceKey(instancePath, it.key(), placement);
+            if (isIgnored(instanceKey))
+                continue;
+            const auto overrideIt = frameOverrides
+                                        ? frameOverrides->constFind(instanceKey)
+                                        : QHash<QString, TimelineRenderOverride>::const_iterator{};
+            const bool hasOverride = frameOverrides && overrideIt != frameOverrides->cend();
+            if (hasOverride && overrideIt->visible && !*overrideIt->visible)
+                continue;
+            const auto placementMatrix = hasOverride && overrideIt->matrix
+                                             ? *overrideIt->matrix
+                                             : placement.matrix;
+            bool invertible = false;
+            const auto childQuery = placementMatrix.inverted(&invertible).map(query);
+            if (!invertible)
+                continue;
+            const auto childTick = hasOverride && overrideIt->frame
+                                       ? *overrideIt->frame
+                                       : frameTick >= placement.birth
+                                             ? frameTick - placement.birth
+                                             : 0;
+            if (buttonAssets.contains(placement.id)) {
+                bool placementInvertible = false;
+                const auto placementPoint = placementMatrix.inverted(&placementInvertible)
+                                                .map(query);
+                if (placementInvertible) {
+                    for (const auto &record : buttonRecords.value(placement.id)) {
+                        if (!(record.stateFlags & 8u) || !record.characterId)
+                            continue;
+                        const auto localBounds = characterBounds(record.characterId);
+                        if (localBounds.isEmpty())
+                            continue;
+                        const auto hitBounds = placementMatrix.mapRect(
+                            record.matrix.mapRect(localBounds));
+                        bool recordInvertible = false;
+                        const auto characterPoint = record.matrix.inverted(&recordInvertible)
+                                                        .map(placementPoint);
+                        if (recordInvertible && hitBounds.contains(query) &&
+                            characterContains(record.characterId, 0, characterPoint))
+                            return instanceKey;
+                    }
+                }
+                continue;
+            }
+
+            if (const auto sprite = sprites.constFind(placement.id);
+                sprite != sprites.cend()) {
+                const auto nested = hit(*sprite, childTick, childQuery, depth + 1,
+                                        instanceKey);
+                if (!nested.isEmpty())
+                    return nested;
+                continue;
+            }
+            if (!characterContains(placement.id, childTick, childQuery))
+                continue;
+            if (!placement.clipActions.isEmpty() ||
+                editableTextBounds.contains(placement.id))
+                return instanceKey;
+            return instancePath;
+        }
+        return {};
+    };
+
+    for (auto it = runtimeItems.crbegin(); it != runtimeItems.crend(); ++it) {
+        if (isIgnored(it->renderPath))
+            continue;
+        const auto sprite = sprites.constFind(it->characterId);
+        if (sprite == sprites.cend())
+            continue;
+        bool invertible = false;
+        const auto query = it->matrix.inverted(&invertible).map(point);
+        if (!invertible)
+            continue;
+        const auto target = hit(*sprite, it->frame, query, 1, it->renderPath);
+        if (!target.isEmpty())
+            return target;
+    }
+    return hit(timeline, tick, point, 0, QStringLiteral("root"));
+}
+
 QRectF Movie::characterBounds(uint16_t id, uint64_t tick,
                               const QString &instancePath) const {
     std::function<QRectF(uint16_t, uint64_t, unsigned, const QString &)> boundsFor =

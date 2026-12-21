@@ -828,8 +828,11 @@ AvmValue Session::getAvm1DisplayMetadataProperty(
     case 13:
         return avm1DisplayMember(object, QStringLiteral("name"), QString{});
     case 14:
-        return avm1DisplayMember(object, QStringLiteral("dropTarget"),
-                                 QString{});
+        if (object->contains(QStringLiteral("__avm1DropTarget")))
+            return object->get(QStringLiteral("__avm1DropTarget"));
+        return movie && movie->swf.version < 6
+                   ? AvmValue(std::monostate{})
+                   : AvmValue(QString{});
     case 15: return movie ? AvmValue(movie->path) : AvmValue(QString{});
     case 16: return movie ? movie->stageQuality->highQuality() : 1.;
     case 17:
