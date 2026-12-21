@@ -583,7 +583,21 @@ void AvmObject::setOnStage(bool staged, const AvmObjectPtr &stage) {
             stageObject = *value;
     }
     const auto wasOnStage = onStage();
-    if (avmTruthy(get("isStage"))) {
+    const bool isStageObject = avmTruthy(get("isStage"));
+    if (!isStageObject && wasOnStage == staged && contains("__onStage") &&
+        !contains("__provisionalStage")) {
+        const auto currentStageValue = get("stage");
+        const auto currentStage = std::get_if<AvmObjectPtr>(&currentStageValue);
+        const bool stageMatches = staged
+                                      ? stageObject && currentStage && *currentStage == stageObject
+                                      : std::holds_alternative<std::monostate>(currentStageValue);
+        // Child insertion/removal and timeline placement changes call setOnStage
+        // on the changed child. If this node's own state and stage are unchanged,
+        // walking its entire descendant tree again is redundant.
+        if (stageMatches)
+            return;
+    }
+    if (isStageObject) {
         set("__onStage", staged);
     } else if (staged && stageObject) {
         set("stage", stageObject);

@@ -1624,7 +1624,10 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     placementAgeStarted = localTick >= placement.birth;
                     const auto stageValue = parent->get("stage");
                     const auto stage = std::get_if<AvmObjectPtr>(&stageValue);
-                    child->setOnStage(parent->onStage(), stage ? *stage : AvmObjectPtr{});
+                    profileTimelineTask(metrics.timelineOnStageNanoseconds,
+                                        metrics.timelineOnStageCalls, [&] {
+                        child->setOnStage(parent->onStage(), stage ? *stage : AvmObjectPtr{});
+                    });
                     TimelineRenderOverride renderOverride;
                     const auto resolveTextVariable = [&](uint16_t textId) -> std::optional<QString> {
                         if (!movie->editableTextVariables.contains(textId))

@@ -64,6 +64,8 @@ struct SessionExecutionMetrics {
     uint64_t timelineActivePlacementIndexCalls = 0;
     uint64_t timelineChildCacheNanoseconds = 0;
     uint64_t timelineChildCacheCalls = 0;
+    uint64_t timelineOnStageNanoseconds = 0;
+    uint64_t timelineOnStageCalls = 0;
     /** Count authored placement entries examined while rebuilding active bindings. */
     uint64_t timelinePlacementEntriesScanned = 0;
     /** Count child slots visited by the timeline refresh sweeps. */

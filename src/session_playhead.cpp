@@ -150,6 +150,8 @@ void Session::advance(double seconds) {
     const auto timelineActivePlacementIndexCallsStart = metrics.timelineActivePlacementIndexCalls;
     const auto timelineChildCacheNanosecondsStart = metrics.timelineChildCacheNanoseconds;
     const auto timelineChildCacheCallsStart = metrics.timelineChildCacheCalls;
+    const auto timelineOnStageNanosecondsStart = metrics.timelineOnStageNanoseconds;
+    const auto timelineOnStageCallsStart = metrics.timelineOnStageCalls;
     const auto timelinePlacementEntriesScannedStart = metrics.timelinePlacementEntriesScanned;
     const auto timelineChildEntriesVisitedStart = metrics.timelineChildEntriesVisited;
     const auto rootNavigationRefreshNanosecondsStart = metrics.rootNavigationRefreshNanoseconds;
@@ -1119,6 +1121,10 @@ void Session::advance(double seconds) {
             std::to_string((metrics.timelineChildCacheNanoseconds -
                             timelineChildCacheNanosecondsStart) / 1000) + "us/" +
             std::to_string(metrics.timelineChildCacheCalls - timelineChildCacheCallsStart) +
+            " onstage=" +
+            std::to_string((metrics.timelineOnStageNanoseconds -
+                            timelineOnStageNanosecondsStart) / 1000) + "us/" +
+            std::to_string(metrics.timelineOnStageCalls - timelineOnStageCallsStart) +
             " placement_entries=" +
             std::to_string(metrics.timelinePlacementEntriesScanned -
                            timelinePlacementEntriesScannedStart) +

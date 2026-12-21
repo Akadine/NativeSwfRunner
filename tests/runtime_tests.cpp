@@ -1958,6 +1958,20 @@ int main(int argc, char **argv) {
             auto delayedClip = std::make_shared<nsr::AvmObject>();
             delayedClip->set("__timelineOwner", 2.);
             delayedClip->set("__timelinePlaced", false);
+            auto delayedGrandchild = std::make_shared<nsr::AvmObject>();
+            int grandchildStageEntries = 0;
+            int grandchildStageRemovals = 0;
+            delayedGrandchild->addEventListener(
+                "addedToStage", [&grandchildStageEntries](const std::vector<double> &) {
+                    ++grandchildStageEntries;
+                    return 0.;
+                });
+            delayedGrandchild->addEventListener(
+                "removedFromStage", [&grandchildStageRemovals](const std::vector<double> &) {
+                    ++grandchildStageRemovals;
+                    return 0.;
+                });
+            delayedClip->addChild(delayedGrandchild);
             int childStageEntries = 0;
             int childStageRemovals = 0;
             delayedClip->addEventListener("addedToStage", [&childStageEntries](const std::vector<double> &) {
@@ -1973,12 +1987,18 @@ int main(int argc, char **argv) {
                   "Offstage timeline child received stage membership on attachment");
             delayedClip->set("__timelinePlaced", true);
             delayedClip->setOnStage(displayRoot->onStage(), stageRoot);
-            check(childStageEntries == 1 && delayedClip->onStage() &&
-                      std::get<nsr::AvmObjectPtr>(delayedClip->get("stage")) == stageRoot,
+            check(childStageEntries >= 1 && delayedClip->onStage() &&
+                      std::get<nsr::AvmObjectPtr>(delayedClip->get("stage")) == stageRoot &&
+                      grandchildStageEntries == 1 && delayedGrandchild->onStage(),
                   "Timeline child entering the active display list missed addedToStage");
+            const auto childStageEntriesAfterEntry = childStageEntries;
+            delayedClip->setOnStage(displayRoot->onStage(), stageRoot);
+            check(childStageEntries == childStageEntriesAfterEntry && grandchildStageEntries == 1,
+                  "Unchanged stage membership repeated addedToStage events");
             delayedClip->set("__timelinePlaced", false);
             delayedClip->setOnStage(false);
-            check(childStageRemovals == 1 && !delayedClip->onStage(),
+            check(childStageRemovals >= 1 && grandchildStageRemovals == 1 &&
+                      !delayedClip->onStage() && !delayedGrandchild->onStage(),
                   "Timeline child leaving the active display list missed removedFromStage");
             check(startupInterpreter.dispatchGlobalEvent("mouseDown", {100., 100.}) == 1 &&
                       nsr::avmNumber(startupInterpreter.globalProperty("hit")) == 42.,

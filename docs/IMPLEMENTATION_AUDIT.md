@@ -1,5 +1,24 @@
 # NativeSwfRunner implementation audit
 
+## 2026-12-21: avoid repeated stage-subtree walks during timeline refresh
+
+Adobe's display-list section says an unchanged character need not be replaced
+each frame (`docs/swf-spec-19.txt:940-941`). Ruffle likewise recurses through
+stage membership for add/remove transitions, not as recurring per-frame work
+(`../RuffleTrace/core/src/display_object/container.rs:29-85`). NSR's timeline
+bind called `AvmObject::setOnStage` on every placement in both refresh passes;
+that method re-walked the full descendant tree even when the node's stage state
+and stage object were unchanged. It now returns early in that stable case, but
+still propagates on membership transitions, stage changes, and provisional-stage
+cleanup. A nested timeline-child runtime test pins stage entry, stable rebinding,
+and stage removal.
+
+On the same active `destdeux` profile route, two-pass refresh fell from about
+52-58 ms to 20.7-23.6 ms after warm-up. The measured `setOnStage` phase fell
+from 32-34 ms to 0.46-0.51 ms. The before/after NSR route observations are
+identical apart from the run tag. Debug CTest passes 3/3 (the host-audio test
+passes separately); the release host-audio test passes 1/1.
+
 ## 2026-12-21: desktop EditText typing and Enter ordering
 
 Physical Qt key identity and typed content now travel separately: key events
