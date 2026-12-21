@@ -10138,10 +10138,10 @@ int main(int argc, char **argv) {
               "MoveTo-junction glyph raster differs from the Ruffle desktop reference");
         s.movie->stageQuality->set(nsr::StageQuality::Low);
         const auto junctionLowImage = s.movie->render(0, {650, 550});
-        check(junctionImage.pixelColor(56, 66) == QColor(64, 0, 0),
-              "High stage quality did not resolve the Ruffle 2x2 edge coverage");
-        check(junctionLowImage.pixelColor(56, 66) == QColor(0, 0, 0),
-              "Low stage quality did not retain point-sampled edge coverage");
+        check(junctionImage.pixelColor(56, 66) == QColor(48, 0, 0),
+              "High stage quality did not resolve the Ruffle 4x4 edge coverage");
+        check(junctionLowImage.pixelColor(56, 66) == QColor(64, 0, 0),
+              "Low stage quality did not resolve the Ruffle 2x2 edge coverage");
         s.movie->stageQuality->set(nsr::StageQuality::High);
         s.open(dir + "/embedded-font-text2-demo.swf");
         check(s.movie->textColors.value(56) == QColor(30, 50, 70, 128) &&
