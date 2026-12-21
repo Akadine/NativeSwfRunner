@@ -4514,12 +4514,26 @@ edit_text_variable_actions = (
     avm1_long_action(0x96, b'\0score\0') +
     avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 42)) +
     bytes([0x1d, 0]))
+# A MovieClip instance name is exposed as `_name`, not a script variable named
+# `name`. The nested EditText must stay blank until its owner defines that variable.
+edit_text_instance_name_id, edit_text_instance_name_clip_id = 52, 53
+edit_text_instance_name_clip = (
+    tag(37, u16(edit_text_instance_name_id) + rect(0, 1000, 0, 400) + u16(0x0000) +
+        b'name\0') +
+    tag(39, u16(edit_text_instance_name_clip_id) + u16(1) +
+        swf_builder.addPlaceObject2(1, edit_text_instance_name_id) +
+        swf_builder.addShowFrame() + swf_builder.addEnd()))
 edit_text_variable_demo = (tag(9, bytes([24, 34, 52])) +
                            tag(37, u16(38) + rect(0, 1000, 0, 400) + u16(0x0000) +
                                b'score\0') +
+                           edit_text_instance_name_clip +
                            tag(26, bytes([6]) + u16(1) + u16(38) + matrix(2000, 2000)) +
-                           doAction(edit_text_variable_actions) + tag(1))
-(out/'edit-text-variable-demo.swf').write_bytes(swf(movie(edit_text_variable_demo)))
+                           swf_builder.addPlaceObject2(2, edit_text_instance_name_clip_id,
+                                                       x=3000, y=2000, name='main') +
+                           doAction(edit_text_variable_actions) +
+                           swf_builder.addShowFrame() + tag(1))
+(out/'edit-text-variable-demo.swf').write_bytes(
+    swf(movie(edit_text_variable_demo), version=4))
 edit_text_button_record = (bytes([0x01]) + u16(150) + u16(1) + matrix(0, 0) + bytes([0]))
 edit_text_button_actions = (
     avm1_long_action(0x96, b'\0caption\0') +

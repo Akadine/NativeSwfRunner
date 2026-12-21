@@ -87,6 +87,8 @@ set before replacing the active files.
 - The remaining fixtures cover nested sprites, malformed references, compressed files, lossless bitmaps, and unsupported tags.
 - `interaction-display-demo.swf` combines nested transforms and masks for display/hit-test coverage.
 - `edit-text-demo.swf` checks printable DefineEditText content extraction.
+- `edit-text-variable-demo.swf` checks AVM1 variable binding and ensures a named
+  clip's instance name does not populate a same-named EditText variable.
 - `avm1-button-state-edittext-variable-demo.swf` checks live AVM1 variable text inside a Button2 state record.
 - `avm1-unicode-string-actions-demo.swf` checks all four SWF 6 AVM1 string length/extraction actions on UTF-8 text.
 - `avm1-if-string-zero-swf4-demo.swf`, `avm1-if-string-zero-swf6-demo.swf`, and `avm1-if-string-zero-swf7-demo.swf` check the ActionIf string condition version split.

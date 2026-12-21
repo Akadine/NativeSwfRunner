@@ -10213,6 +10213,7 @@ int main(int argc, char **argv) {
         check(s.movie->editableTextAtPoint(0, {110, 110}, {650, 550}) == 31,
               "Editable text bounds were not available for hit testing");
         s.open(dir + "/edit-text-variable-demo.swf");
+        s.advance(30.0 / (s.movie->swf.fps * s.speed));
         const auto boundEditTextImage = s.renderFrame({650, 550});
         int boundEditTextGlyphPixels = 0;
         for (int y = 100; y < 120; ++y) {
@@ -10229,6 +10230,18 @@ int main(int argc, char **argv) {
               "DefineEditText VariableName did not bind to its AVM1 timeline variable");
         check(boundEditTextGlyphPixels >= 4,
               "AVM1 variable value was not rendered into its bound EditText field");
+        int instanceNameEditTextGlyphPixels = 0;
+        for (int y = 100; y < 120; ++y) {
+            for (int x = 150; x < 200; ++x) {
+                const auto pixel = boundEditTextImage.pixelColor(x, y);
+                if (pixel.red() > 80 && pixel.green() > 70 && pixel.blue() > 100 &&
+                    pixel.blue() > pixel.red() + 15)
+                    ++instanceNameEditTextGlyphPixels;
+            }
+        }
+        check(s.movie->editableTextVariables.value(52) == "name" &&
+                  instanceNameEditTextGlyphPixels == 0,
+              "AVM1 EditText treated its owning clip's instance name as a script variable");
         s.open(dir + "/avm1-button-state-edittext-variable-demo.swf");
         const auto buttonEditTextImage = s.renderFrame({650, 550});
         int buttonEditTextGlyphPixels = 0;
