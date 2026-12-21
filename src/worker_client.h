@@ -140,6 +140,7 @@ class WorkerClient {
     QString swfPath;
     bool exitedUnexpectedly = false;
     bool compileNative = true;
+    double scaleFactor = 0.;
     bool tickInFlight = false;
     bool renderInFlight = false;
     bool playbackEnabled = true;

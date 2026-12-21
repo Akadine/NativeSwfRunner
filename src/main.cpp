@@ -468,6 +468,8 @@ class Window : public QMainWindow {
         });
         if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
             logger.setFile("debug-tmp/input-trace.log");
+        else if (NSR_TRACE_ENABLED("NSR_TRACE_WORKER_TIMING"))
+            logger.setFile("debug-tmp/worker-timing.log");
         if (NSR_TRACE_ENABLED("NSR_TRACE_AUDIO"))
             logger.setFile("debug-tmp/audio-playback.log");
         canvas->setInputHandler([this](const QString &type, int x, int y, bool pressed,
@@ -909,9 +911,7 @@ class Window : public QMainWindow {
                 [this](const QJsonObject &event) {
                     handleRuntimeSound(event);
                 }, compileNative,
-                workerGuiScaleFactor(canvas->devicePixelRatioF(), canvas->size(),
-                                     QSize(int(session.movie->swf.width),
-                                           int(session.movie->swf.height))));
+                workerGuiScaleFactor(canvas->devicePixelRatioF()));
             worker.setPlaybackEnabled(runnerState == RunnerState::Running && !previewing);
             selected = -1;
             populate();

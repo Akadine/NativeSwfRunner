@@ -20,18 +20,11 @@ inline double workerScaleFactorFromValue(const QString &value) {
                : workerDefaultScaleFactor;
 }
 
-/** Fit live GUI worker pixels to the canvas while avoiding headless-style oversampling. */
-inline double workerGuiScaleFactor(double devicePixelRatio, QSize canvasSize, QSize stageSize) {
-    if (!std::isfinite(devicePixelRatio) || devicePixelRatio <= 0. ||
-        canvasSize.width() <= 0 || canvasSize.height() <= 0 ||
-        stageSize.width() <= 0 || stageSize.height() <= 0)
-        return workerDefaultScaleFactor;
-    const auto fitScale =
-        std::min(double(canvasSize.width()) / double(stageSize.width()),
-                 double(canvasSize.height()) / double(stageSize.height())) * devicePixelRatio;
-    return std::isfinite(fitScale) && fitScale > 0.
-               ? std::min(fitScale, workerDefaultScaleFactor)
-               : workerDefaultScaleFactor;
+/** Use the live display's pixel density without scaling up to the full widget size. */
+inline double workerGuiScaleFactor(double devicePixelRatio) {
+    return std::isfinite(devicePixelRatio) && devicePixelRatio > 0.
+               ? std::min(devicePixelRatio, workerDefaultScaleFactor)
+               : 1.;
 }
 
 /** Converts a logical worker viewport to rounded physical-pixel dimensions. */

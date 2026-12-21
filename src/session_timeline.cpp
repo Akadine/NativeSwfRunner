@@ -752,15 +752,18 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             parentTimeline = &*sprite;
         QHash<QString, int> activePlacementDepths;
         if (parentTimeline && !parentTimeline->frames.empty()) {
-            parentFrameIndex = frameIndex(*parentTimeline, localTick, parentOwner == 0);
-            const auto &placements = parentTimeline->frames[parentFrameIndex];
-            activePlacementDepths.reserve(placements.size());
-            for (auto it = placements.cbegin(); it != placements.cend(); ++it) {
-                if (metrics.enabled)
-                    ++metrics.timelinePlacementEntriesScanned;
-                activePlacementDepths.insert(
-                    timelineInstanceKey(parentPath, it.key(), it.value()), it.key());
-            }
+            profileTimelineTask(metrics.timelineActivePlacementIndexNanoseconds,
+                                metrics.timelineActivePlacementIndexCalls, [&] {
+                parentFrameIndex = frameIndex(*parentTimeline, localTick, parentOwner == 0);
+                const auto &placements = parentTimeline->frames[parentFrameIndex];
+                activePlacementDepths.reserve(placements.size());
+                for (auto it = placements.cbegin(); it != placements.cend(); ++it) {
+                    if (metrics.enabled)
+                        ++metrics.timelinePlacementEntriesScanned;
+                    activePlacementDepths.insert(
+                        timelineInstanceKey(parentPath, it.key(), it.value()), it.key());
+                }
+            });
         }
         if (!onlySubtree)
             profileTimelineTask(metrics.timelineSequenceAssignmentNanoseconds,
@@ -773,6 +776,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         QVector<AvmObjectPtr> aliasChildren;
         QVector<AvmObjectPtr> aliasBindingChildren;
         QVector<AvmObjectPtr> timelineNamingCandidates;
+        const auto childCacheStart = metrics.enabled ? std::chrono::steady_clock::now()
+                                                     : std::chrono::steady_clock::time_point{};
         if (allowCachedChildren && !onlySubtree && parent->childCount() > 8 &&
             parentTimeline) {
             parentCache = timelineParentCaches.value(parent.get());
@@ -917,6 +922,13 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 }
                 cachedChildren = true;
             }
+        }
+        if (metrics.enabled) {
+            metrics.timelineChildCacheNanoseconds += uint64_t(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    std::chrono::steady_clock::now() - childCacheStart)
+                    .count());
+            ++metrics.timelineChildCacheCalls;
         }
         const auto aliasCount = cachedChildren ? size_t(aliasChildren.size())
                                                : parent->childCount();

@@ -214,6 +214,7 @@ void WorkerClient::start(const QString &workerExecutable, const QString &swfPath
     this->workerExecutable = workerExecutable;
     this->swfPath = swfPath;
     this->compileNative = compileNative;
+    this->scaleFactor = scaleFactor;
     exitedUnexpectedly = false;
     pending.clear();
     pendingStandardError.clear();
@@ -248,6 +249,13 @@ void WorkerClient::start(const QString &workerExecutable, const QString &swfPath
         processEnvironment.insert(QStringLiteral("NSR_SWBACKEND_SCALE_FACTOR"),
                                   QString::number(scaleFactor, 'g', 12));
     process.setProcessEnvironment(processEnvironment);
+    if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT") ||
+        NSR_TRACE_ENABLED("NSR_TRACE_WORKER_TIMING"))
+        Logger::global().scoped("worker.protocol").info(
+            QStringLiteral("start scale=%1")
+                .arg(processEnvironment.value(QStringLiteral("NSR_SWBACKEND_SCALE_FACTOR"),
+                                              QStringLiteral("2.25")))
+                .toStdString());
     process.start(workerExecutable, arguments);
 }
 
@@ -258,7 +266,7 @@ void WorkerClient::restart() {
     auto status = statusHandler;
     auto sound = soundHandler;
     start(workerExecutable, swfPath, std::move(frame), std::move(status), std::move(sound),
-          compileNative);
+          compileNative, scaleFactor);
 }
 
 void WorkerClient::send(const QJsonObject &command) {

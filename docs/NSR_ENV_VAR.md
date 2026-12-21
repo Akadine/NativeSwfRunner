@@ -56,7 +56,7 @@ records are suppressed): `src/main.cpp:449`, `src/worker.cpp:78`.
 | `NSR_RECORD_INPUT` / `NSR_REPLAY_INPUT` | path | records (`enqueueInput`) then re-fires a click/hover route at its recorded frames | `src/session.cpp:110-112`, documented in `src/session.h:154-155` |
 | `NSR_PROBE_BUTTON_GRID` | set | scans button states over a grid and reports each (`bid=`/`tries=` solving in the probe routes) | `src/main.cpp:1673-1676` |
 | `NSR_TRACE_INPUT` | set | input events, hover/press state and the `advance(0.)` button transitions | `src/main.cpp`, `src/session*` |
-| `NSR_TRACE_WORKER_TIMING` | set | worker per-step timing (the probe's `frames=`/`tick=`/`paused=` lines come from the worker protocol regardless) | `src/worker_client.cpp:190`, `:218` |
+| `NSR_TRACE_WORKER_TIMING` | set | worker per-step timing and GUI worker-scale logging; GUI runs write `debug-tmp/worker-timing.log` unless `NSR_TRACE_INPUT` selects the combined input log | `src/main.cpp:471`, `src/worker_client.cpp:221`, `:255` |
 | `NSR_PROFILE_FRAMES` | set | per-frame timing profile | `src/session_playhead.cpp:127`, `src/session.cpp:972` |
 | `NSR_TRACE_AUDIO`, `NSR_TRACE_OFFLINE`, `NSR_STARTUP_METHOD_CAP`, `NSR_AVM1_SCHEMA_DIR` | set/path | audio backend records, offline-navigation records, AVM2 startup cap, and the AVM1 schema directory override | `src/runtime_audio_mixer.cpp`, `src/avm2.cpp`, `src/avm1_schema.cpp:23` |
 

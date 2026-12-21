@@ -348,11 +348,10 @@ int main(int argc, char **argv) {
                   nsr::workerInputPointForScale(QPointF(455, 7), 2.25) ==
                       QPointF(1023.75, 15.75),
               "Worker physical-scale viewport dimensions or input mapping are invalid");
-        check(nsr::workerGuiScaleFactor(1., {800, 600}, {650, 400}) == 800. / 650. &&
-                  nsr::workerGuiScaleFactor(2., {800, 600}, {650, 400}) == 2.25 &&
-                  nsr::workerGuiScaleFactor(std::numeric_limits<double>::quiet_NaN(),
-                                            {800, 600}, {650, 400}) == 2.25,
-              "The live GUI must render to the canvas pixel size without oversampling past the headless default");
+        check(nsr::workerGuiScaleFactor(1.) == 1. && nsr::workerGuiScaleFactor(2.) == 2. &&
+                  nsr::workerGuiScaleFactor(3.) == 2.25 &&
+                  nsr::workerGuiScaleFactor(std::numeric_limits<double>::quiet_NaN()) == 1.,
+              "The live GUI must follow display density without rendering to the full widget size");
         {
             const auto registration = nsr::Abc::parse(
                 bytes(QString::fromLocal8Bit(argv[1]) + "/frame-script-registration.abc"),

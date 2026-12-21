@@ -145,6 +145,11 @@ void Session::advance(double seconds) {
     const auto timelineNamingTraversalCallsStart = metrics.timelineNamingTraversalCalls;
     const auto timelineRefreshWalkNanosecondsStart = metrics.timelineRefreshWalkNanoseconds;
     const auto timelineRefreshWalkCallsStart = metrics.timelineRefreshWalkCalls;
+    const auto timelineActivePlacementIndexNanosecondsStart =
+        metrics.timelineActivePlacementIndexNanoseconds;
+    const auto timelineActivePlacementIndexCallsStart = metrics.timelineActivePlacementIndexCalls;
+    const auto timelineChildCacheNanosecondsStart = metrics.timelineChildCacheNanoseconds;
+    const auto timelineChildCacheCallsStart = metrics.timelineChildCacheCalls;
     const auto timelinePlacementEntriesScannedStart = metrics.timelinePlacementEntriesScanned;
     const auto timelineChildEntriesVisitedStart = metrics.timelineChildEntriesVisited;
     const auto rootNavigationRefreshNanosecondsStart = metrics.rootNavigationRefreshNanoseconds;
@@ -1105,12 +1110,24 @@ void Session::advance(double seconds) {
             std::to_string((metrics.timelineRefreshWalkNanoseconds -
                             timelineRefreshWalkNanosecondsStart) / 1000) + "us/" +
             std::to_string(metrics.timelineRefreshWalkCalls - timelineRefreshWalkCallsStart) +
+            " placement_index=" +
+            std::to_string((metrics.timelineActivePlacementIndexNanoseconds -
+                            timelineActivePlacementIndexNanosecondsStart) / 1000) + "us/" +
+            std::to_string(metrics.timelineActivePlacementIndexCalls -
+                           timelineActivePlacementIndexCallsStart) +
+            " child_cache=" +
+            std::to_string((metrics.timelineChildCacheNanoseconds -
+                            timelineChildCacheNanosecondsStart) / 1000) + "us/" +
+            std::to_string(metrics.timelineChildCacheCalls - timelineChildCacheCallsStart) +
             " placement_entries=" +
             std::to_string(metrics.timelinePlacementEntriesScanned -
                            timelinePlacementEntriesScannedStart) +
             " child_entries=" +
             std::to_string(metrics.timelineChildEntriesVisited -
-                           timelineChildEntriesVisitedStart));
+                           timelineChildEntriesVisitedStart) +
+            " clones=" + std::to_string(avm1DynamicClones.size()) +
+            " levels=" + std::to_string(avm1LoadedLevels.size()) +
+            " timers=" + std::to_string(timers.snapshot().size()));
         if (profileOpcodeCosts) {
             std::vector<uint8_t> opcodes;
             for (unsigned opcode = 0; opcode < metrics.avm1OpcodeSamples.size(); ++opcode)

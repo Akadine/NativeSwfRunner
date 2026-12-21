@@ -166,10 +166,11 @@ scaling filter defaults off and operates independently of the SWF.
 
 The headless NSR worker captures at the desktop's physical-pixel scale,
 defaulting to `NSR_SWBACKEND_SCALE_FACTOR=2.25` (rounding each dimension;
-500×350 becomes 1125×788). The live GUI worker fits the canvas's physical size
-(including device-pixel ratio), capped at that default, unless the environment
-variable is explicitly set. Probe input and resize coordinates remain in
-logical stage pixels and are scaled at the worker boundary. Stage quality is independent:
+500×350 becomes 1125×788). The live GUI worker uses the screen device-pixel
+ratio (capped at that default) rather than oversampling to the full widget size,
+unless the environment variable is explicitly set. Probe input and resize
+coordinates remain in logical stage pixels and are scaled at the worker
+boundary. Stage quality is independent:
 Low samples each physical pixel once, while High uses a 2×2 coverage grid per
 physical pixel. This preserves small glyph gaps at desktop scale. It matches the
 Ruffle worker's capture dimensions, but the Nerdhunter frame comparison still has
