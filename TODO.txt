@@ -10,6 +10,8 @@
 - Bin Laden Liquors, Bomberman and HappyPill: closed by the user; no remaining follow-up.
 - Validate the 800-root-tag-per-frame `WaitForFrame` readiness approximation against more Adobe cases; keep the progressive many-shape fixture green as readiness behavior is refined.
 - Evaluate the retained renderer proposal: advance AVM/timeline state each tick, cache display parts, and redraw invalidated parts; measure transform, mask, blend, filter, and ancestor invalidation.
+- RULED OUT (neutral): skipping the final full timeline bind when a frame had no AVM1 action records did not improve `destdeux` playback; the profiler still showed two full walks at about 59–68 ms/tick. Same 30-frame active worker setup and `tick(1/15); render()` loop at 2.25× took 3.463 s before and 3.645 s after. Logs: `debug-tmp/destdeux/name-entry/raw-playback-worker.log` and `raw-playback-worker-optimized.log`; test used `NSR_PROFILE_FRAMES=1` and `NSR_TRACE_WORKER_TIMING=1`. The guard was reverted.
+- `destdeux` live playback speed: the same 30-frame active raw-worker loop measured 3.463 s at 2.25× (8.7 FPS) and 2.364 s at 1× (12.7 FPS); active simulation is about 65 ms/tick, while rendering falls from about 45 ms to 12 ms. The GUI now fits worker output to the canvas's physical pixel size (including device-pixel ratio), preserving an explicit `NSR_SWBACKEND_SCALE_FACTOR` override. Next: verify the live GUI's output size and playback rate on the user's display; if still behind Ruffle, profile renderer/timeline caching rather than skipping required binds.
 - Apply SWF-requested pre-render quality changes live (`Q` in Bloody Rage); make GUI post-render AA changes live without reloading the movie.
 
 ## Verified

@@ -6,6 +6,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcessEnvironment>
 #include <algorithm>
 #include <cmath>
 
@@ -205,7 +206,7 @@ void WorkerClient::drainStandardError() {
 
 void WorkerClient::start(const QString &workerExecutable, const QString &swfPath,
                          FrameHandler frame, StatusHandler status, SoundHandler sound,
-                         bool compileNative) {
+                         bool compileNative, double scaleFactor) {
     stop();
     frameHandler = std::move(frame);
     statusHandler = std::move(status);
@@ -237,6 +238,16 @@ void WorkerClient::start(const QString &workerExecutable, const QString &swfPath
     QStringList arguments{"--worker", swfPath};
     if (!compileNative)
         arguments.push_back("-nocompile");
+    auto processEnvironment = QProcessEnvironment::systemEnvironment();
+    // Headless probe workers retain their reference-comparison default. The
+    // live GUI supplies its device-pixel ratio so an ordinary 1x display does
+    // not spend its frame budget rasterizing 2.25x pixels that are immediately
+    // scaled back down by the canvas.
+    if (scaleFactor > 0. && std::isfinite(scaleFactor) &&
+        !processEnvironment.contains(QStringLiteral("NSR_SWBACKEND_SCALE_FACTOR")))
+        processEnvironment.insert(QStringLiteral("NSR_SWBACKEND_SCALE_FACTOR"),
+                                  QString::number(scaleFactor, 'g', 12));
+    process.setProcessEnvironment(processEnvironment);
     process.start(workerExecutable, arguments);
 }
 

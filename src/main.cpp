@@ -9,6 +9,7 @@
 #include "session.h"
 #include "worker.h"
 #include "worker_client.h"
+#include "worker_viewport.h"
 #include <QActionGroup>
 #include <QApplication>
 #include <QAudioDecoder>
@@ -907,7 +908,10 @@ class Window : public QMainWindow {
                 },
                 [this](const QJsonObject &event) {
                     handleRuntimeSound(event);
-                }, compileNative);
+                }, compileNative,
+                workerGuiScaleFactor(canvas->devicePixelRatioF(), canvas->size(),
+                                     QSize(int(session.movie->swf.width),
+                                           int(session.movie->swf.height))));
             worker.setPlaybackEnabled(runnerState == RunnerState::Running && !previewing);
             selected = -1;
             populate();

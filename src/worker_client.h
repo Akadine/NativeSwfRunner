@@ -101,7 +101,8 @@ class WorkerClient {
     WorkerClient();
     ~WorkerClient();
     void start(const QString &workerExecutable, const QString &swfPath, FrameHandler frame,
-               StatusHandler status, SoundHandler sound = {}, bool compileNative = true);
+               StatusHandler status, SoundHandler sound = {}, bool compileNative = true,
+               double scaleFactor = 0.);
     void send(const QJsonObject &command);
     /** Gate GUI-driven ticks/renders without changing the worker's AVM pause state. */
     void setPlaybackEnabled(bool enabled);
