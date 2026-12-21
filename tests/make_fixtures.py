@@ -1058,6 +1058,15 @@ multi_depth = (tag(9, bytes([24, 34, 52])) + tag(32, square()) + tag(32, square(
 alpha_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
               tag(26, bytes([14]) + u16(1) + u16(1) + matrix(2000, 2000) + alpha_transform()) + tag(1))
 (out/'alpha-transform-demo.swf').write_bytes(swf(movie(alpha_tags)))
+# CXFORMWITHALPHA's aAdd=-226 turns the opaque white fill into RGB #ff89ff at
+# alpha 29/255, which composites to #fff2ff on the white stage. Dropping aAdd
+# leaves the same transformed RGB fully opaque and paints a saturated magenta.
+alpha_add_tags = (tag(9, bytes([255, 255, 255])) + tag(32, square(255, 255, 255)) +
+                  tag(26, bytes([14]) + u16(1) + u16(1) + matrix(2000, 2000) +
+                      swf_builder.color_transform(
+                          multipliers=(256, 256, 256, 256),
+                          addends=(148, -118, 30, -226), alpha=True)) + tag(1))
+(out/'alpha-add-transform-demo.swf').write_bytes(swf(movie(alpha_add_tags)))
 color_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
               tag(26, bytes([14]) + u16(1) + u16(1) + matrix(2000, 2000) + rgb_transform()) + tag(1))
 (out/'color-transform-demo.swf').write_bytes(swf(movie(color_tags)))

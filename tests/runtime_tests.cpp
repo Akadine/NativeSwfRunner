@@ -6408,6 +6408,12 @@ int main(int argc, char **argv) {
         check(s.playable && !s.movie->timeline.frames.empty(), "Alpha transform demo not playable");
         check(std::abs(s.movie->timeline.frames.front().value(1).alpha - .5) < .01,
               "Alpha transform demo opacity was not decoded");
+        s.open(dir + "/alpha-add-transform-demo.swf");
+        check(s.playable && !s.movie->timeline.frames.empty(),
+              "Alpha-add transform demo was not playable");
+        const auto alphaAddImage = s.movie->render(0, {650, 550});
+        check(alphaAddImage.pixelColor(110, 110) == QColor(255, 242, 255),
+              "CXFORMWITHALPHA additive alpha was not applied during rendering");
         s.open(dir + "/color-transform-demo.swf");
         check(s.playable && !s.movie->timeline.frames.empty(),
               "Color transform demo was not playable");

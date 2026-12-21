@@ -261,6 +261,14 @@ EXPECT = {
             ('=', 'avm1.clip._root.tinted#2.colorAdd.b', 0),
         ]),
     ],
+    'alpha-add-transform-demo.swf': [
+        (0, [
+            ('=', 'avm1.clip._root.@1.alpha', 1),
+            ('=', 'avm1.clip._root.@1.colorAdd.r', 148),
+            ('=', 'avm1.clip._root.@1.colorAdd.g', -118),
+            ('=', 'avm1.clip._root.@1.colorAdd.b', 30),
+        ]),
+    ],
     'avm1-relative-parent-target-demo.swf': [
         (0, [('=', 'avm1.clip._root.parent.currentFrame', 2)]),
     ],
