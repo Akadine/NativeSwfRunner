@@ -1,5 +1,23 @@
 # NativeSwfRunner implementation audit
 
+## 2026-12-21: Button2 state-child MovieClip playheads
+
+The earlier Button2 state-child path ran a sprite's frame-1 action once but
+did not retain a live MovieClip playhead. A multi-frame Up-state child therefore
+never ran later frame actions, and nested MovieClips were not bound as part of
+its initial entry. `refreshBoundTimeline` now keeps active state MovieClips in
+the button's child tree, binds their authored descendants before entry, advances
+their playheads on subsequent player passes, and removes them when their state
+ends. Their `Stop` affects the child only. `avm1-button-state-child-frame-script-demo.swf`
+pins immediate nested entry and the child's next two frame actions;
+`avm1-button-state-child-stop-demo.swf` pins the child-local Stop.
+
+The focused fixture runner passes both SWFs on NSR and Ruffle, and the Debug
+runtime suite passes 2,625 assertions. The saved Pearl duel still has a separate
+late bot-turn first divergence (normalized action 165, `_root.eyes` versus
+`_root`, plus one missing sound cue); this Button2 change does not close that
+route. Evidence: `debug-tmp/pearl/first-div-current/duel-current.probe.txt`.
+
 ## 2026-12-21: avoid repeated stage-subtree walks during timeline refresh
 
 Adobe's display-list section says an unchanged character need not be replaced

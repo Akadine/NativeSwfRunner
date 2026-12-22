@@ -737,6 +737,9 @@ class Session {
     void bindAvm1InstanceName(const AvmObjectPtr &parent,
                               const QString &name,
                               const AvmObjectPtr &child);
+    /// Bind the authored timeline descendants of a newly instantiated AVM1 clip.
+    void bindAvm1TimelineSubtree(const AvmObjectPtr &parent,
+                                 uint16_t characterId);
     void instantiateAvm1DynamicCloneSubtree(const AvmObjectPtr &clone,
                                             uint16_t characterId);
     /// Split a DefineEditText VariableName into its owning object and property,

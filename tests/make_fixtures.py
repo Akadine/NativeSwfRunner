@@ -4017,13 +4017,55 @@ selfgoto_movie = (order_shapes + selfgoto_h_sprite + selfgoto_button +
 # run the child's Stop inline inside the goto, leaving x=312/y=2 instead of
 # x=321/y=1 and showing leo56's generator-room puzzle at the hub.
 def root_property(index):
-    return (avm1_long_action(0x96, b'\0_root\0') +
+    return (avm1_long_action(0x96, b'\0/\0') +
             avm1_long_action(0x96, bytes([7]) + struct.pack('<i', index)) + bytes([0x22]))
 
 def append_root_x(digit):
-    return order_property_set('_root', 0,
+    return order_property_set('/', 0,
                               order_number(10) + root_property(0) +
                               bytes([0x0c]) + order_number(digit) + bytes([0x0a]))
+
+# A MovieClip used by a Button2 Up state is an AVM1 clip, not a one-shot visual
+# child. Ruffle adds it to the global clip execution list when the button state is
+# instantiated, so its later frame actions continue to run while the button stays Up.
+# Appending 1, 2, 3 on the three child frames pins the initial entry and two later
+# player passes (x=123). The property opcodes used here were introduced in SWF 4.
+button_state_nested_frame_script = tag(
+    39, u16(609) + u16(1) +
+    doAction(order_property_set('/', 1, order_number(7))) + tag(1) + tag(0))
+button_state_timeline_child = tag(
+    39, u16(605) + u16(3) +
+    tag(26, bytes([0x06]) + u16(1) + u16(609) + matrix(0, 0)) +
+    doAction(append_root_x(1)) + tag(1) +
+    doAction(append_root_x(2)) + tag(1) +
+    doAction(append_root_x(3)) + tag(1) + tag(0))
+button_state_timeline_record = (
+    bytes([0x01]) + u16(605) + u16(1) + matrix(0, 0) + bytes([0, 0]))
+button_state_timeline_movie = (
+    order_shapes + button_state_nested_frame_script + button_state_timeline_child +
+    button2_tag(606, button_state_timeline_record[:-1], []) +
+    tag(26, bytes([0x06]) + u16(1) + u16(606) + matrix(0, 0)) +
+    tag(1) * 3)
+(out/'avm1-button-state-child-frame-script-demo.swf').write_bytes(
+    swf(movie(button_state_timeline_movie, frames=3), version=4))
+
+# A state-child MovieClip's Stop action must park its own playhead. The
+# button remains Up, but later player passes must not run the child's frame 2/3
+# actions or append more digits to the root value.
+button_state_stopped_child = tag(
+    39, u16(607) + u16(3) +
+    doAction(append_root_x(1) + bytes([0x07])) + tag(1) +
+    doAction(append_root_x(2)) + tag(1) +
+    doAction(append_root_x(3)) + tag(1) + tag(0))
+button_state_stopped_record = (
+    bytes([0x01]) + u16(607) + u16(1) + matrix(0, 0) + bytes([0, 0]))
+button_state_stopped_movie = (
+    order_shapes + button_state_stopped_child +
+    button2_tag(608, button_state_stopped_record[:-1], []) +
+    tag(26, bytes([0x06]) + u16(1) + u16(608) + matrix(0, 0)) +
+    tag(1) * 3)
+(out/'avm1-button-state-child-stop-demo.swf').write_bytes(
+    swf(movie(button_state_stopped_movie, frames=3), version=4))
 
 def append_named_root_value(name, digit):
     variable = avm1_long_action(0x96, b'\0' + name.encode('ascii') + b'\0')

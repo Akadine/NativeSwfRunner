@@ -46,6 +46,47 @@ static void unplaceTimelineSubtree(const AvmObjectPtr &node) {
     }
 }
 
+static void resetRemovedTimelineInstanceNames(const AvmObjectPtr &node) {
+    if (!node)
+        return;
+    std::vector<AvmObjectPtr> removedSubtree{node};
+    while (!removedSubtree.empty()) {
+        const auto current = removedSubtree.back();
+        removedSubtree.pop_back();
+        for (size_t i = 0; i < current->childCount() && removedSubtree.size() < 4096; ++i) {
+            const auto child = current->childAt(i);
+            if (child)
+                removedSubtree.push_back(child);
+        }
+        if (!current->contains("__timelineOwner") ||
+            avmTruthy(current->get("__timelineDynamicClone")) ||
+            current->contains(QStringLiteral("__timelineButtonStateDepth")) ||
+            !avmString(current->get("__timelineInstanceName")).isEmpty())
+            continue;
+        const auto oldHandle = avmString(current->get("__timelineInstanceHandle"));
+        if (oldHandle.isEmpty())
+            continue;
+        // An authored RemoveObject ends this placement lifetime. Remove the old
+        // generated alias before the next placement takes a new player-wide name;
+        // transient unplaces deliberately keep their existing handle.
+        const auto boundName = avmString(current->get("__timelineBoundName"));
+        const auto aliasName = boundName.isEmpty() ? oldHandle : boundName;
+        const auto parentValue = current->get("parent");
+        if (const auto parent = std::get_if<AvmObjectPtr>(&parentValue);
+            parent && *parent && !aliasName.isEmpty()) {
+            const auto alias = (*parent)->get(aliasName);
+            if (const auto bound = std::get_if<AvmObjectPtr>(&alias);
+                bound && *bound == current)
+                (*parent)->remove(aliasName);
+        }
+        const auto currentName = avmString(current->get("name"));
+        if (currentName == oldHandle || (!boundName.isEmpty() && currentName == boundName))
+            current->set("name", QString());
+        current->remove("__timelineBoundName");
+        current->set("__timelineInstanceHandle", QString());
+    }
+}
+
 // Depth of an instance key's own segment (`depth:name#depth` or `@depth`), matching the
 // split `timelineDepthRemovedOnFrame` reads.
 static int instanceKeyDepth(const QString &instanceKey)
@@ -86,6 +127,7 @@ static void unplaceRemovedTimelineSubtree(const AvmObjectPtr &node, bool traced,
                          }());
     node->set(QStringLiteral("__timelineRemovedByTag"), true);
     node->set(QStringLiteral("__timelineGotoFoldedPlacement"), false);
+    resetRemovedTimelineInstanceNames(node);
     unplaceTimelineSubtree(node);
 }
 
@@ -720,10 +762,11 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         }
     };
     std::function<void(const AvmObjectPtr &, const QTransform &, uint64_t, uint64_t,
-                       unsigned, bool, bool, bool)> refresh;
+                       unsigned, bool, bool, bool, bool)> refresh;
     refresh = [&](const AvmObjectPtr &parent, const QTransform &parentWorld,
                   uint64_t localTick, uint64_t sessionTick, unsigned depth,
-                  bool withinSubtree, bool allowCachedChildren, bool runScripts) {
+                  bool withinSubtree, bool allowCachedChildren, bool runScripts,
+                  bool forceFrameScripts) {
         if (!parent || depth > 32)
             return;
         if (onlySubtree && !withinSubtree && !ancestors.contains(parent.get())) {
@@ -1159,7 +1202,10 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             const bool dynamicClone =
                 avmTruthy(child->get("__timelineDynamicClone"));
             const auto wantedKey = avmString(child->get("__timelineInstanceKey"));
-            if (!dynamicClone && owner == parentOwner && !wantedKey.isEmpty() &&
+            const bool buttonStateChild =
+                child->contains(QStringLiteral("__timelineButtonStateDepth"));
+            if (!dynamicClone && !buttonStateChild && owner == parentOwner &&
+                !wantedKey.isEmpty() &&
                 !activePlacementDepths.contains(wantedKey)) {
                 logTimelineUnplacedBinding(bindingRecords, parentPath, parentOwner,
                                            parentFrameIndex, wantedKey,
@@ -1565,8 +1611,9 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         // 74/80/83) answer `instance6/8/10/13/14/15`, so the counter spends their
                         // numbers before the sprites behind them take 5/7/9/12. The playhead pair
                         // stays movie-clip-only: the reference answers no `currentFrame`/`playing`
-                        // for a named button. The handle is assigned once — a re-placement after
-                        // an unplace keeps the name.
+                        // for a named button. A transient unplace keeps its handle, but an authored
+                        // RemoveObject ends that instance lifetime and the next placement gets a
+                        // fresh player-wide name, like the reference's on_add naming pass.
                         if (avmString(child->get("__timelineInstanceName")).isEmpty() &&
                             avmString(child->get("__timelineInstanceHandle")).isEmpty() &&
                             hasAvm1DefaultInstanceName(id)) {
@@ -1994,7 +2041,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                         double(stepSprite->frames.size())) - 1.);
             }
             refresh(step.child, step.world, stepTick, sessionTick, depth + 1,
-                    step.within, allowCachedChildren, step.scripts);
+                    step.within, allowCachedChildren, step.scripts, forceFrameScripts);
             if (!step.child)
                 return;
             const auto buttonId = uint16_t(std::clamp(
@@ -2010,18 +2057,54 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             const auto state = movie->buttonInstanceVisualState(instanceKey, buttonId);
             syncLiveButtonStateNames(buttonId, instanceKey, step.child, state, 0);
             const auto parentPath = avmString(step.child->get("__timelineTargetPath"));
+            QSet<QString> activeStateChildren;
             for (const auto &record : *buttonRecords) {
                 if (!(record.stateFlags & state) || !record.characterId)
                     continue;
+                activeStateChildren.insert(QStringLiteral("%1:%2")
+                                               .arg(record.depth).arg(record.characterId));
+            }
+            // Button state MovieClips are real AVM1 clips. Ruffle creates them
+            // when a state becomes active, runs frame 1 immediately, and leaves
+            // them on the global clip execution list until that state goes away.
+            // Keep live state children in the button's object tree so later frame
+            // actions and nested placements get the same player passes.
+            for (size_t childIndex = 0; childIndex < step.child->childCount();) {
+                const auto stateChild = step.child->childAt(childIndex);
+                if (!stateChild ||
+                    !stateChild->contains(QStringLiteral("__timelineButtonStateDepth"))) {
+                    ++childIndex;
+                    continue;
+                }
+                const auto childDepth = uint16_t(std::clamp(
+                    avmNumber(stateChild->get("__timelineButtonStateDepth")), 0., 65535.));
+                const auto childCharacterId = uint16_t(std::clamp(
+                    avmNumber(stateChild->get("characterId")), 0., 65535.));
+                const auto identity = QStringLiteral("%1:%2")
+                    .arg(childDepth).arg(childCharacterId);
+                if (activeStateChildren.contains(identity)) {
+                    ++childIndex;
+                    continue;
+                }
+                unplaceTimelineSubtree(stateChild);
+                step.child->removeChild(stateChild);
+            }
+            QSet<QString> processedStateChildren;
+            for (const auto &record : *buttonRecords) {
+                if (!(record.stateFlags & state) || !record.characterId)
+                    continue;
+                const auto recordIdentity = QStringLiteral("%1:%2")
+                    .arg(record.depth).arg(record.characterId);
+                if (processedStateChildren.contains(recordIdentity))
+                    continue;
+                processedStateChildren.insert(recordIdentity);
                 const auto childKey = instanceKey + QStringLiteral(".button%1:%2")
                     .arg(record.depth).arg(record.characterId);
                 const auto sprite = movie->sprites.constFind(record.characterId);
-                if (sprite == movie->sprites.cend() ||
-                    sprite->frameScripts.value(0).isEmpty())
+                const bool movieClipChild = sprite != movie->sprites.cend() &&
+                    (!sprite->frames.empty() || !sprite->frameScripts.isEmpty());
+                if (!movieClipChild && !movie->buttonRecords.contains(record.characterId))
                     continue;
-                const auto stateEntryKey = QStringLiteral("__timelineButtonStateScript_%1_%2")
-                                               .arg(record.depth)
-                                               .arg(record.characterId);
                 const auto stateHandleKey = QStringLiteral("__timelineButtonStateHandle_%1_%2")
                     .arg(record.depth).arg(record.characterId);
                 auto childHandle = avmString(step.child->get(stateHandleKey));
@@ -2029,9 +2112,72 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     childHandle = allocateDetachedInstanceName(
                         QStringLiteral("button-state"), instanceKey, buttonId, 0,
                         record.depth, record.characterId, childKey);
-                if (avmString(step.child->get(stateEntryKey)) == childHandle)
+                AvmObjectPtr stateChild;
+                for (size_t childIndex = 0; childIndex < step.child->childCount(); ++childIndex) {
+                    const auto candidate = step.child->childAt(childIndex);
+                    if (!candidate ||
+                        !candidate->contains(QStringLiteral("__timelineButtonStateDepth")) ||
+                        uint16_t(std::clamp(
+                            avmNumber(candidate->get("__timelineButtonStateDepth")),
+                            0., 65535.)) != record.depth)
+                        continue;
+                    stateChild = candidate;
+                    break;
+                }
+                if (stateChild &&
+                    uint16_t(std::clamp(avmNumber(stateChild->get("characterId")),
+                                        0., 65535.)) == record.characterId) {
+                    uint64_t stateTick = uint64_t(std::max(
+                        0., avmNumber(stateChild->get("currentFrame")) - 1.));
+                    const auto stateSprite = movie->sprites.constFind(record.characterId);
+                    if (stateSprite != movie->sprites.cend() &&
+                        !stateSprite->frames.empty()) {
+                        const auto total = stateSprite->frames.size();
+                        auto current = std::clamp(avmNumber(stateChild->get("currentFrame")),
+                                                  1., double(total));
+                        const auto lastSequence = uint64_t(std::max(
+                            0., avmNumber(stateChild->get("__timelineLastFrameSequence"))));
+                        const auto execPassValue =
+                            stateChild->get("__avm1ClipPlayingAtExecPass");
+                        const bool playingAtExecPass =
+                            std::holds_alternative<std::monostate>(execPassValue)
+                                ? avmTruthy(stateChild->get("playing"))
+                                : avmTruthy(execPassValue);
+                        if (advanceChildren && playingAtExecPass &&
+                            simulationFrameSequence > lastSequence) {
+                            const auto frameDelta = simulationFrameSequence - lastSequence;
+                            stateChild->set(
+                                "__avm1ClipFrameEntries",
+                                avmNumber(stateChild->get("__avm1ClipFrameEntries")) +
+                                    double(frameDelta));
+                            if (total == 1) {
+                                stateChild->set("playing", false);
+                            } else if (!stateSprite->hasEndTag) {
+                                if (current >= double(total)) {
+                                    stateChild->set("playing", false);
+                                } else {
+                                    current = std::min(double(total),
+                                                       current + double(frameDelta));
+                                }
+                            } else {
+                                current = double((uint64_t(current - 1.) + frameDelta) %
+                                                 total + 1);
+                            }
+                            stateChild->set("currentFrame", current);
+                        }
+                        if (advanceChildren && simulationFrameSequence >= lastSequence)
+                            stateChild->set("__timelineLastFrameSequence",
+                                            double(simulationFrameSequence));
+                        stateTick = uint64_t(current - 1.);
+                    }
+                    refresh(stateChild, step.world, stateTick, sessionTick, depth + 1,
+                            false, allowCachedChildren, true, forceFrameScripts);
                     continue;
-                step.child->set(stateEntryKey, childHandle);
+                }
+                if (stateChild) {
+                    unplaceTimelineSubtree(stateChild);
+                    step.child->removeChild(stateChild);
+                }
                 auto scriptClip = std::make_shared<AvmObject>();
                 scriptClip->set("characterId", double(record.characterId));
                 scriptClip->set("name", childHandle);
@@ -2050,14 +2196,56 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                 parentPath.isEmpty()
                                     ? childHandle
                                     : parentPath + QLatin1Char('.') + childHandle);
+                scriptClip->set("__timelineButtonStateDepth", double(record.depth));
+                scriptClip->set("__timelinePlacementBirth", double(sessionTick));
+                scriptClip->set("__timelinePlayheadStartTick", double(sessionTick));
+                scriptClip->set("__timelinePlayheadStarted", true);
+                scriptClip->set("__timelineLastFrameSequence",
+                                double(simulationFrameSequence));
+                scriptClip->set("__avm1ClipFrameEntries", 1.);
+                scriptClip->set("__avm1ClipExecutionSequence",
+                                double(nextAvm1ClipExecutionSequence()));
+                scriptClip->set("__avm1ClipExecutionSequencePreassigned", true);
                 initializeTimelineProperties(scriptClip, record.matrix, 1., false);
-                for (const auto &bytes : sprite->frameScripts.value(0)) {
-                    const auto program = movie->avm1Program(bytes);
-                    if (!executeActionRecords(program->instructions, {}, scriptClip)) {
-                        paused = true;
-                        pauseReason = PauseReason::Unsupported;
-                        break;
+                step.child->addChild(scriptClip);
+                if (movieClipChild) {
+                    // `refreshBoundTimeline` updates bound instances but does not
+                    // manufacture placements. Bind this new MovieClip's descendants
+                    // before its frame-1 action, just as Session::open does for clips
+                    // that are present when the movie is first bound.
+                    bindAvm1TimelineSubtree(scriptClip, record.characterId);
+                    // On startup, Session::open may bind the display list before
+                    // running root DoActions that precede every placement. Do not
+                    // run this state child's frame-1 actions in that bind-only
+                    // pass: the reference queues them behind those root actions.
+                    // Likewise, an interleaved startup/action refresh owns the
+                    // entry queue and must enqueue this clip rather than execute it
+                    // inline. Input-driven state changes after startup still enter
+                    // immediately, after the event has changed the button state.
+                    const bool queueStateEntry = avm1ForceQueueFrameEntry ||
+                        (queueFrameScripts && avm1ActionExecutionDepth > 0);
+                    const bool deferStateEntry = queueStateEntry ||
+                        (!executeFrameScripts && !avm1StartupRootFrameActionsRun);
+                    // An immediate or queued state entry must also enter its nested
+                    // clips, even during a refresh that is otherwise bind-only.
+                    // Keep a pure startup bind deferred until root startup actions run.
+                    const bool forceStateChildScripts = queueStateEntry || !deferStateEntry;
+                    if (!deferStateEntry) {
+                        for (const auto &bytes : sprite->frameScripts.value(0)) {
+                            const auto program = movie->avm1Program(bytes);
+                            if (!executeActionRecords(program->instructions, {}, scriptClip)) {
+                                paused = true;
+                                pauseReason = PauseReason::Unsupported;
+                                break;
+                            }
+                        }
+                        if (!sprite->frameScripts.value(0).isEmpty())
+                            scriptClip->set("__lastAvm1FrameScript", QStringLiteral("0"));
                     }
+                    // A deferred entry is left unmarked for the later script pass;
+                    // queued entries are collected by the same refresh below.
+                    refresh(scriptClip, step.world, 0, sessionTick, depth + 1,
+                            false, allowCachedChildren, true, forceStateChildScripts);
                 }
             }
         };
@@ -2139,7 +2327,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                 }
                 if (!avm2Runtimes.empty()) {
                     avm2Runtimes.front()->executeTimelineFrame(parent, scriptFrame);
-                } else if (executeFrameScripts &&
+                } else if ((executeFrameScripts || forceFrameScripts) &&
                            avmString(parent->get("__lastAvm1FrameScript")) !=
                            QString::number(scriptFrame)) {
                     const bool firstFrameUnrun =
@@ -2431,7 +2619,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
         if (cachedChildren && parent->childListRevision() != cachedChildRevision) {
             timelineParentCaches.remove(parent.get());
             refresh(parent, parentWorld, localTick, sessionTick, depth,
-                    withinSubtree, false, runScripts);
+                    withinSubtree, false, runScripts, forceFrameScripts);
             return;
         }
         if (cachedChildren) {
@@ -2527,7 +2715,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
             " playing=" + (avmTruthy(rootObject->get("playing")) ? "1" : "0"));
     profileTimelineTask(metrics.timelineRefreshWalkNanoseconds,
                         metrics.timelineRefreshWalkCalls,
-                        [&] { refresh(rootObject, QTransform(), rootTick, frame, 0, false, true, true); });
+                        [&] { refresh(rootObject, QTransform(), rootTick, frame, 0,
+                                      false, true, true, false); });
     const auto rootFrameIndex = frame % std::max<size_t>(1, movie->timeline.frames.size());
     const auto rootScriptOrders = movie->timeline.frameScriptTagOrders.value(rootFrameIndex);
     if (collectRegularFrameEntries) {

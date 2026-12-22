@@ -39,6 +39,13 @@ EXPECT = {
          [('=', 'avm1.root.x', 123), ('=', 'avm1.clip._root.x', 0),
           ('=', 'avm1.clip._root.currentFrame', 2), ('=', 'avm1.clip._root.playing', 0)]),
     ],
+    'avm1-button-state-child-frame-script-demo.swf': [
+        (0, [('=', 'avm1.clip._root.x', 1), ('=', 'avm1.clip._root.y', 7)]),
+        (2, [('=', 'avm1.clip._root.x', 123), ('=', 'avm1.clip._root.y', 7)]),
+    ],
+    'avm1-button-state-child-stop-demo.swf': [
+        (2, [('=', 'avm1.clip._root.x', 1)]),
+    ],
     **{name: [
         (0, [('=', 'avm1.clip._root.currentFrame', 1), ('=', 'avm1.clip._root.playing', 0)]),
         ([['mousemove', 10, 10, False], ['mouse', 10, 10, True], ['mouse', 10, 10, False]], 0,

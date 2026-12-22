@@ -2118,9 +2118,9 @@ void Session::bindAvm1InstanceName(const AvmObjectPtr &parent,
     child->set("__timelineBoundName", name);
 }
 
-void Session::instantiateAvm1DynamicCloneSubtree(const AvmObjectPtr &clone,
-                                                  uint16_t characterId) {
-    if (!clone || !movie)
+void Session::bindAvm1TimelineSubtree(const AvmObjectPtr &parentRoot,
+                                     uint16_t characterId) {
+    if (!parentRoot || !movie)
         return;
     size_t bound = 0;
     std::function<void(const AvmObjectPtr &, uint16_t, const QString &, unsigned)> bind;
@@ -2143,6 +2143,12 @@ void Session::instantiateAvm1DynamicCloneSubtree(const AvmObjectPtr &clone,
                     continue;
                 seen.insert(key);
                 auto child = avm1TimelineInstances.value(key);
+                if (child) {
+                    const auto childParentValue = child->get("parent");
+                    const auto childParent = std::get_if<AvmObjectPtr>(&childParentValue);
+                    if (childParent && *childParent && *childParent != parent)
+                        child.reset();
+                }
                 if (!child) {
                     child = std::make_shared<AvmObject>();
                     child->set("characterId", double(placement.id));
@@ -2190,8 +2196,16 @@ void Session::instantiateAvm1DynamicCloneSubtree(const AvmObjectPtr &clone,
             }
         }
     };
+    const auto parentKey = avmString(parentRoot->get("__timelineInstanceKey"));
+    bind(parentRoot, characterId, parentKey, 0);
+}
+
+void Session::instantiateAvm1DynamicCloneSubtree(const AvmObjectPtr &clone,
+                                                  uint16_t characterId) {
+    if (!clone || !movie)
+        return;
     const auto parentKey = avmString(clone->get("__timelineInstanceKey"));
-    bind(clone, characterId, parentKey, 0);
+    bindAvm1TimelineSubtree(clone, characterId);
     // Ruffle's CloneSprite post-instantiation runs frame 1 immediately, and an
     // AVM1 child placed by that frame is itself entered before CloneSprite
     // returns (movie_clip.rs:1033, 1640-1648). Bind only this fresh clone's

@@ -8326,6 +8326,24 @@ int main(int argc, char **argv) {
                   buttonStateNamingState.value(
                   QStringLiteral("avm1.clip._root.instance5#2.characterId")).toDouble() == 209.,
               "AVM1 Button2 Up/hit-area children and the Up child's first-frame clip did not spend handles depth-first");
+        s.open(dir + "/avm1-button-state-child-frame-script-demo.swf");
+        const auto buttonStateChildFirstEntry = s.debugScalarState();
+        check(buttonStateChildFirstEntry.value(
+                  QStringLiteral("avm1.clip._root.x")).toDouble() == 1. &&
+                  buttonStateChildFirstEntry.value(
+                  QStringLiteral("avm1.clip._root.y")).toDouble() == 7.,
+              "AVM1 Button2 state-child frame 1 did not enter its nested MovieClip immediately");
+        s.advance(2. / (s.movie->swf.fps * s.speed));
+        const auto buttonStateChildFrameScripts = s.debugScalarState();
+        check(buttonStateChildFrameScripts.value(
+                  QStringLiteral("avm1.clip._root.x")).toDouble() == 123.,
+              "AVM1 Button2 Up-state MovieClip did not keep advancing its frame scripts after its initial entry");
+        s.open(dir + "/avm1-button-state-child-stop-demo.swf");
+        s.advance(2. / (s.movie->swf.fps * s.speed));
+        const auto buttonStateChildStopped = s.debugScalarState();
+        check(buttonStateChildStopped.value(
+                  QStringLiteral("avm1.clip._root.x")).toDouble() == 1.,
+              "AVM1 Button2 Up-state MovieClip advanced past its Stop action");
         s.open(dir + "/avm1-edittext-instance-naming-demo.swf");
         s.advance(2. / (s.movie->swf.fps * s.speed));
         const auto editTextNamingState = s.debugScalarState();
