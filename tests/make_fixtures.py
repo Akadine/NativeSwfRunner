@@ -858,6 +858,15 @@ delayed_sprite_stream_movie = (
     swf_builder.addPlaceObject2(1, 91) + tag(1) + tag(1) + tag(1) + tag(1))
 (out/'sound-stream-mp3-delayed-sprite-demo.swf').write_bytes(
     swf(movie(delayed_sprite_stream_movie, frames=4)))
+buffered_mp3_stream = (
+    tag(45, bytes([0, 0x20]) + u16(576) + u16(0xfffd)) +
+    tag(19, u16(1152) + u16(0xfffd) + b'\xff\xfb\x90\x64first') + tag(1) +
+    tag(1) +
+    tag(19, u16(576) + u16(0xfffd) + b'\xff\xfb\x90\x64bridge') + tag(1) +
+    tag(1) +
+    tag(19, u16(576) + u16(0xfffd) + b'\xff\xfb\x90\x64restart') + tag(1))
+(out/'sound-stream-mp3-buffered-gap-demo.swf').write_bytes(
+    swf(movie(buffered_mp3_stream, frames=5)))
 (out/'sound-stream-mp3-truncated-head-demo.swf').write_bytes(
     swf(movie(tag(45, bytes([0, 0x20, 1, 0])) + tag(1))))
 # DefineBinaryData is a common loader resource; retain its opaque bytes.
