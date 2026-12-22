@@ -16,9 +16,6 @@ The current seeded Pearl duel has no action-trace divergence in the
 human-Go/first-divergence window: `human-go-click` is 124/124 normalized
 actions, `first-div-at-17` is 194/194, and the frame-17 sound cue is 1/1.
 The apparent startup audio mismatch was a worker-protocol observation, not a missing cue. Ruffle's headless worker logs frame-1 sound before `READY`; NSR queues the frame-0 cue during `Session::open` and returns it on the first `negotiate`/`render` command. The GUI sends that negotiation immediately after `READY`. A startup `shot` (which negotiates and renders without advancing a frame) followed by `soundcmp` reports the same single `start asset=2 syncNoMultiple=0` cue on both engines; the first and second requested frame advances then report zero cues. The startup images match exactly (0/1,555,200 changed pixels). Ruffle's first explicit frame command reports two sequence frames because it primes frame 1 before `READY`, while NSR reports one; that remaining worker sequence offset is separate from cue delivery. Repro: `debug-tmp/pearl/first-div-current/duel-startup-cue-audit-flushed.probe.txt`.
-reports Pearl's frame-0 asset-2 cue with `ready`, while NSR reports that cue on
-its first frame advance. The next-frame and later Pearl/Pearl2 cue checks match;
-this is not evidence that every later sound cue is played at startup.
 
 ## 2026-12-22: root `GotoFrame2` frame-label navigation
 
