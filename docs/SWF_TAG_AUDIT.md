@@ -50,6 +50,17 @@ constructed.
   table. Runtime name rebinding is covered by
   `avm1-setproperty-rename-target-demo.swf` and documented in `AVM1_AVM2.md`.
 
+- AVM1 `ActionGotoFrame2` (0x9F) is also an action record, not a SWF tag.
+  Adobe's SWF 4 action model allows the popped target to be a frame number or
+  label; RuffleTrace's `activation.rs::action_goto_frame_2` forwards that value
+  into `goto_frame`, which resolves labels before applying the scene offset.
+  NSR previously coerced a root string target to a number and ignored it. The
+  root path now preserves a bare label and applies an optional scene offset
+  after resolution. `goto-frame2-root-label-demo.swf` checks entry into the
+  labeled destination and its Stop; the Pearl frame-17 action trace and sound
+  requests now match. Path-qualified strings remain outside this fixture's
+  coverage.
+
 - ConvolutionFilter's trailing Reserved[6], Clamp, and PreserveAlpha are one
   packed byte. Its payload after MatrixX/MatrixY is `13 + 4 * MatrixX *
   MatrixY` bytes. An attempted extra byte was rejected after checking Adobe's

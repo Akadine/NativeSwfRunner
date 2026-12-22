@@ -293,12 +293,14 @@ the dynamic target's loaded frame count; its target/count semantics need a
 separate fixture and audit. These gaps must not be papered over with
 title-specific operand or scheduling rules.
 
-The navigation audit still has two unverified behavior gaps: `GotoFrame`
-(0x81) must replay the selected clip's frame delta as the reference does, and
-`GotoFrame2` (0x9F) must apply both its dynamic target and play flag to that
-clip. These are semantic audit items, not established regressions; pin each
-with a generated multi-frame/multi-target fixture before changing timeline
-scheduling. `CloneSprite`/`RemoveSprite` (0x24/0x25) have known limits around
+The navigation audit still has an unverified `GotoFrame` (0x81) behavior gap:
+it must replay the selected clip's frame delta as the reference does. For
+`GotoFrame2` (0x9F), numeric stack targets and bare root frame-label strings
+now navigate with the authored play flag; the root scene offset is applied
+after resolving a string label. `goto-frame2-root-label-demo.swf` pins the
+previously ignored root-label case and Pearl's frame-17 trace/sound checks now
+match Ruffle. Stack strings that encode a target path remain a separate
+coverage gap. `CloneSprite`/`RemoveSprite` (0x24/0x25) have known limits around
 collisions with authored children and clone property copying; their current
 fixtures cover runtime-created clone replacement and removal only. Other
 intentional limits are recorded at the opcode entries and must not be
@@ -537,7 +539,7 @@ answers through a player-wide `instanceN` handle (`__timelineInstanceHandle`, `s
 | 0x8E `defineFunction2` | function name C string; UI16 parameter count; UI8 register count; UI16 packed flags; repeated (UI8 parameter register, parameter-name C string); UI16 code size; then that many body bytes outside `ActionLength` | The body-size extension is decoded, but function2 execution is not implemented. |
 | 0x8F `try` | UI8 packed flags; UI16 try, catch, and finally body sizes; catch destination (UI8 register when flag 0x04 is set, otherwise C string); then concatenated body bytes outside `ActionLength` | The byte boundary is decoded and truncated bodies rejected; exception execution is not implemented. `avm1-try-blocks-boundary-demo.swf` gives all three bodies distinct nonzero sizes and checks the next action; its truncated companion checks aggregate body-size rejection. Both catch-destination encodings have next-action boundary coverage. |
 | 0x9B `defineFunction` | function name C string; UI16 parameter count; parameter-name C strings; UI16 code size; then that many body bytes outside `ActionLength` | Code size is inside the declared payload; the body bytes follow it and contribute to the record's total span. |
-| 0x9F `gotoFrame2` | UI8 flags: bit 0 is Play, bit 1 is SceneBiasFlag, bits 2–7 are reserved; UI16 scene offset follows only when bit 1 is set | Adobe SWF v19 and RuffleTrace's reader agree on the conditional UI16. NativeSwfRunner rejects reserved bits and requires exactly one or three payload bytes; tests cover flag combinations, malformed lengths, and the next-action offset. Root and nested-target numeric navigation now follow the current target stack through the shared child-navigation pass. |
+| 0x9F `gotoFrame2` | UI8 flags: bit 0 is Play, bit 1 is SceneBiasFlag, bits 2–7 are reserved; UI16 scene offset follows only when bit 1 is set | Adobe SWF v19 and RuffleTrace's reader agree on the conditional UI16. NativeSwfRunner rejects reserved bits and requires exactly one or three payload bytes; tests cover flag combinations, malformed lengths, and the next-action offset. Numeric targets follow the active target. Root targets also resolve bare string frame labels, then apply scene offset; `goto-frame2-root-label-demo.swf` pins label navigation and Stop behavior. Stack strings containing target paths are not yet covered. |
 | 0x94 `with` | UI16 body size in the declared payload; then that many body bytes outside `ActionLength` | The body executes in a nested object scope. Null/undefined skip the body; primitive boxing and lexical closure capture remain partial. |
 | 0x96 `push` | repeated type byte plus type-dependent payload | String: C string; float: 32-bit IEEE little-endian; null/undefined: none; register: UI8; boolean: UI8; double: SWF `DOUBLE` (two little-endian U32 words, high word first); integer: UI32 bit pattern interpreted as signed int; constant-pool reference: UI8/UI16. The implemented runtime handles known types and rejects unknown types. |
 | 0x9A `getURL2` | UI8 flags | Pops target first, then URL. With `LOAD_TARGET`, `_levelN` targets load/unload sibling levels and placed MovieClip targets replace their child timeline from the local asset root. Pending local level and target-clip loads settle before the next player pass, including the initial pass after startup, and between frames during batched advances. Network navigation remains offline. Ruffle's flag definitions note that the SWF v19 field ordering is reversed in the spec; the runner uses the load-target bit for local loads. |

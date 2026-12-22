@@ -1,5 +1,31 @@
 # NativeSwfRunner implementation audit
 
+## 2026-12-22: root `GotoFrame2` frame-label navigation
+
+Pearl's saved first-divergence route emitted an `ActionGotoFrame2` whose stack
+target was a root frame-label string. NSR coerced that string to a number and
+did not navigate, so the root destination action was skipped and a child frame
+action ran in its place; the associated sound request was also missing. The
+root branch in `executeAvm1GotoFrame2RuntimeOperation` now preserves string
+targets for `rootNavigation`. With SceneBiasFlag set, it resolves the label
+first and applies the offset to the resulting one-based frame. The change is
+generic AVM1 behavior; it does not special-case Pearl.
+
+`goto-frame2-root-label-demo.swf` pins root label entry, the resulting frame,
+the `Stop` play state, and a destination-script value. It was red on NSR and
+green on Ruffle before the engine change; afterward it passes on both engines.
+The numeric-string GotoFrame2 control remains green on both. On the Pearl duel,
+the frame-17 trace matches (234 raw actions per engine), the frame-17 sound
+request matches, and the bot-turn sound comparison is green. Runtime tests pass
+2,631 assertions; CTest passes 4/4 in strata-box, and the separate host
+audio-backend test passes 1/1. The Release `native-swf-runner` and
+`runtime-tests` targets build successfully.
+The full fixture sweep covers 135 fixtures × 2 engines and has one remaining
+NSR mismatch outside these GotoFrame2 checks:
+`avm1-drag-drop-target-swf6-demo.swf` reports
+`avm1.clip._root.dragger.x=199.95` instead of `200.0`. Path-qualified stack
+strings remain unverified.
+
 ## 2026-12-21: Button2 state-child MovieClip playheads
 
 The earlier Button2 state-child path ran a sprite's frame-1 action once but

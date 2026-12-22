@@ -2982,7 +2982,7 @@
           "otherwise": 1
         }
       },
-      "behavior": "pops the target frame; play flag controls whether the target plays; optional scene bias is added to the frame number",
+      "behavior": "pops a numeric frame target or string label; the play flag controls whether the destination plays; root-target string labels resolve on the root timeline and receive the optional scene bias after resolution",
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
       "payload": "U8 flags; optional U16LE scene bias when flag bit 1 is set",
