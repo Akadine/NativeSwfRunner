@@ -66,6 +66,7 @@ class Window : public QMainWindow {
     bool previewing = false;
     bool canvasWantsFocus = true;
     bool autoPauseOnFocusLoss = true;
+    QHash<QWidget *, bool> fullScreenWidgetVisibility;
     RunnerState runnerState = RunnerState::Idle;
     std::unique_ptr<RuntimeAudioMixer> runtimeMixer;
     QHash<int, quint64> runtimeAudioDecodeGeneration;
@@ -130,6 +131,45 @@ class Window : public QMainWindow {
     }
 
   protected:
+    void setRunnerFullScreen(bool enabled) {
+        if (enabled && !session.movie) {
+            if (fullScreen) {
+                fullScreen->blockSignals(true);
+                fullScreen->setChecked(false);
+                fullScreen->blockSignals(false);
+            }
+            return;
+        }
+        if (enabled == isFullScreen())
+            return;
+        if (enabled) {
+            fullScreenWidgetVisibility.clear();
+            fullScreenWidgetVisibility.insert(menuBar(), menuBar()->isVisible());
+            fullScreenWidgetVisibility.insert(statusBar(), statusBar()->isVisible());
+            for (auto *widget : findChildren<QWidget *>())
+                if (qobject_cast<QDockWidget *>(widget) || qobject_cast<QToolBar *>(widget))
+                    fullScreenWidgetVisibility.insert(widget, widget->isVisible());
+            menuBar()->hide();
+            statusBar()->hide();
+            for (auto it = fullScreenWidgetVisibility.cbegin();
+                 it != fullScreenWidgetVisibility.cend(); ++it)
+                if (it.key() != menuBar() && it.key() != statusBar())
+                    it.key()->hide();
+            showFullScreen();
+        } else {
+            showNormal();
+            for (auto it = fullScreenWidgetVisibility.cbegin();
+                 it != fullScreenWidgetVisibility.cend(); ++it)
+                it.key()->setVisible(it.value());
+            fullScreenWidgetVisibility.clear();
+        }
+        if (fullScreen) {
+            fullScreen->blockSignals(true);
+            fullScreen->setChecked(enabled);
+            fullScreen->blockSignals(false);
+        }
+    }
+
     void changeEvent(QEvent *event) override {
         QMainWindow::changeEvent(event);
         if (event->type() == QEvent::WindowActivate)
@@ -197,12 +237,9 @@ class Window : public QMainWindow {
         auto view = menuBar()->addMenu("&View");
         fullScreen = view->addAction("Full screen");
         fullScreen->setCheckable(true);
-        fullScreen->setShortcuts({QKeySequence("Ctrl+Return"), QKeySequence("Ctrl+Enter")});
+        fullScreen->setShortcut(QKeySequence(Qt::Key_F11));
         connect(fullScreen, &QAction::triggered, this, [this](bool enabled) {
-            if (enabled)
-                showFullScreen();
-            else
-                showNormal();
+            setRunnerFullScreen(enabled);
         });
         auto emulation = menuBar()->addMenu("&Run");
         play = emulation->addAction("Pause / resume");
@@ -351,7 +388,8 @@ class Window : public QMainWindow {
                 "1. File → Open SWF, or drop a local SWF onto the window.\n2. Reload game "
                 "reopens the current movie in this runner window. Each load "
                 "creates a fresh in-memory compiler. There is no compilation cache.\n3. Supported "
-                "movies play automatically. Ctrl+P pauses; Ctrl+Enter toggles full screen.\n4. View "
+                "movies play automatically. Ctrl+P pauses; F11 toggles full screen while a game is "
+                "loaded.\n4. View "
                 "toggles the playback toolbar and debug panels. Options → Auto-pause on focus loss "
                 "can be disabled to keep playing while the window is not focused; Options → Render "
                 "resolution "
