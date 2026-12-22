@@ -156,6 +156,10 @@ WorkerClient::WorkerClient() {
                                   .arg(ok ? lastSimulationFrameSequence : 0)
                                   .arg(QLatin1String(
                                       workerFrameFormatName(pendingFrameFormat))));
+            } else if (type == "fullscreen" && statusHandler) {
+                statusHandler(object["enabled"].toBool()
+                                  ? QStringLiteral("fullscreen:1")
+                                  : QStringLiteral("fullscreen:0"));
             } else if (type == "sound" && soundHandler) {
                 soundHandler(object);
             } else if (statusHandler && type != "ready")

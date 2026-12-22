@@ -6478,6 +6478,11 @@ int main(int argc, char **argv) {
         check(s.playable && std::get_if<double>(&avm1AfterGetURL2) &&
                   std::get<double>(avm1AfterGetURL2) == 7.,
               "AVM1 GetURL2 did not consume one flag byte and continue offline");
+        s.open(dir + "/avm1-fscommand-fullscreen-demo.swf");
+        const auto fsCommandFullScreen = s.takeFullScreenRequest();
+        check(s.playable && fsCommandFullScreen && *fsCommandFullScreen &&
+                  !s.takeFullScreenRequest(),
+              "AVM1 GetURL FSCommand fullscreen did not produce one host request");
         s.open(dir + "/avm1-wait-frame-demo.swf");
         const auto avm1WaitFrame2Result = s.avm1GlobalProperty("waitFrame2Result");
         check(s.playable && std::get_if<double>(&avm1WaitFrame2Result) &&

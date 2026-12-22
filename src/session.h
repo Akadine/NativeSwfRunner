@@ -114,6 +114,13 @@ class Session {
     uint64_t renderRevision = 0;
     /** Monotonic count of simulation frame-clock iterations for worker pacing. */
     uint64_t simulationFrameSequence = 0;
+    /** Pending AVM1 FSCommand fullscreen request for the desktop host. */
+    std::optional<bool> pendingFullScreenRequest;
+    std::optional<bool> takeFullScreenRequest() {
+        auto request = pendingFullScreenRequest;
+        pendingFullScreenRequest.reset();
+        return request;
+    }
     /** Root tag count made available by incremental AVM1 preloading. */
     uint64_t avm1PreloadedRootTags = 0;
     bool avm1StartupRootFrameActionsRun = false;

@@ -1149,6 +1149,10 @@ avm1_get_url2_actions = (avm1_long_action(0x96, b'\0https://offline.invalid/scor
                          bytes([0x1d, 0]))
 (out/'avm1-get-url2-demo.swf').write_bytes(
     swf(movie(doAction(avm1_get_url2_actions) + tag(1))))
+avm1_fscommand_fullscreen_actions = avm1_long_action(
+    0x83, b'FSCommand:fullscreen\0true\0') + bytes([0x00])
+(out/'avm1-fscommand-fullscreen-demo.swf').write_bytes(
+    swf(movie(doAction(avm1_fscommand_fullscreen_actions) + tag(1))))
 avm1_loadmovie_target_child_name = 'avm1-loadmovie-target-clip-child-swf6-demo.swf'
 avm1_loadmovie_target_child_actions = (
     avm1_long_action(0x96, b'\0loadCount\0') +

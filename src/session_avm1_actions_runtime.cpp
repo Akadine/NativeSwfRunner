@@ -1187,6 +1187,26 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1GetUrlFallback(
     const auto url = decodeSwfText(payload.constData(), urlEnd, record.swfVersion);
     const auto target = decodeSwfText(payload.constData() + urlEnd + 1,
                                       targetEnd - urlEnd - 1, record.swfVersion);
+    const auto fsCommandPrefix = QStringLiteral("FSCommand:");
+    if (url.startsWith(fsCommandPrefix, Qt::CaseInsensitive)) {
+        const auto command = url.mid(fsCommandPrefix.size());
+        if (command.compare(QStringLiteral("fullscreen"), Qt::CaseInsensitive) == 0) {
+            const auto argument = target.trimmed();
+            if (argument.compare(QStringLiteral("true"), Qt::CaseInsensitive) == 0 ||
+                argument == QStringLiteral("1"))
+                pendingFullScreenRequest = true;
+            else if (argument.compare(QStringLiteral("false"), Qt::CaseInsensitive) == 0 ||
+                     argument == QStringLiteral("0"))
+                pendingFullScreenRequest = false;
+            else
+                Logger::global().scoped("avm1.fscommand").debug(
+                    "ignored invalid fullscreen argument " + argument.toStdString());
+        } else {
+            Logger::global().scoped("avm1.fscommand").debug(
+                "ignored unsupported command " + command.toStdString());
+        }
+        return Avm1ActionGroupResult::Continue;
+    }
     static const QRegularExpression levelPattern(
         QStringLiteral("^_level([0-9]+)$"),
         QRegularExpression::CaseInsensitiveOption);
@@ -1516,6 +1536,26 @@ bool Session::executeAvm1OfflineRequestRuntimeGroup(
             const auto flags = uint8_t(payload[0]);
             const auto urlText = avmString(url);
             const auto targetText = avmString(target);
+            const auto fsCommandPrefix = QStringLiteral("FSCommand:");
+            if (urlText.startsWith(fsCommandPrefix, Qt::CaseInsensitive)) {
+                const auto command = urlText.mid(fsCommandPrefix.size());
+                if (command.compare(QStringLiteral("fullscreen"), Qt::CaseInsensitive) == 0) {
+                    const auto argument = targetText.trimmed();
+                    if (argument.compare(QStringLiteral("true"), Qt::CaseInsensitive) == 0 ||
+                        argument == QStringLiteral("1"))
+                        pendingFullScreenRequest = true;
+                    else if (argument.compare(QStringLiteral("false"), Qt::CaseInsensitive) == 0 ||
+                             argument == QStringLiteral("0"))
+                        pendingFullScreenRequest = false;
+                    else
+                        Logger::global().scoped("avm1.fscommand").debug(
+                            "ignored invalid fullscreen argument " + argument.toStdString());
+                } else {
+                    Logger::global().scoped("avm1.fscommand").debug(
+                        "ignored unsupported command " + command.toStdString());
+                }
+                return;
+            }
             if (flags & 0x80u) {
                 loadAvm1Variables(urlText, target);
                 return;

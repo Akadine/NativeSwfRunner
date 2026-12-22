@@ -936,7 +936,9 @@ class Window : public QMainWindow {
                     refresh();
                 },
                 [this](const QString &status) {
-            if (status.startsWith("advanced:")) {
+            if (status.startsWith("fullscreen:")) {
+                setRunnerFullScreen(status.mid(QStringLiteral("fullscreen:").size()) == "1");
+            } else if (status.startsWith("advanced:")) {
                 const auto fields = status.split(':');
                 if (fields.size() == 3) {
                     session.tick = fields[1].toULongLong();

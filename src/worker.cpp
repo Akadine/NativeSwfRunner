@@ -124,6 +124,10 @@ int runWorker(int argc, char **argv, bool compileNative) {
             fail("Invalid physical worker resolution");
         const auto artifact = GameArtifactManager().inspect(sourcePath);
         QTextStream in(stdin), out(stdout);
+        const auto sendFullScreenRequest = [&] {
+            if (const auto request = session.takeFullScreenRequest())
+                reply(out, {{"type", "fullscreen"}, {"enabled", *request}});
+        };
         const bool traceTiming = NSR_TRACE_ENABLED("NSR_TRACE_WORKER_TIMING");
         QElapsedTimer timingWindow;
         timingWindow.start();
@@ -156,6 +160,7 @@ int runWorker(int argc, char **argv, bool compileNative) {
             timingFrames = timingTicks = timingRenders = 0;
             timingTickUs = timingMaxTickUs = timingRenderUs = timingMaxRenderUs = 0;
         };
+        sendFullScreenRequest();
         reply(out, {{"type", "ready"},
                     {"protocol", 2},
                     {"frames", QLatin1String(workerPngFrameFormat)},
@@ -230,6 +235,7 @@ int runWorker(int argc, char **argv, bool compileNative) {
                 QElapsedTimer operationTimer;
                 operationTimer.start();
                 session.advance(command["seconds"].toDouble());
+                sendFullScreenRequest();
                 const auto elapsedUs = operationTimer.nsecsElapsed() / 1000;
                 ++timingTicks;
                 timingFrames += session.simulationFrameSequence - previousFrame;
@@ -250,6 +256,7 @@ int runWorker(int argc, char **argv, bool compileNative) {
                 QElapsedTimer operationTimer;
                 operationTimer.start();
                 session.advanceFrames(1);
+                sendFullScreenRequest();
                 const auto elapsedUs = operationTimer.nsecsElapsed() / 1000;
                 ++timingTicks;
                 timingFrames += session.simulationFrameSequence - previousFrame;
@@ -356,6 +363,7 @@ int runWorker(int argc, char **argv, bool compileNative) {
                 // the state change. Consume input on arrival instead of
                 // leaving it behind the next movie-frame timer tick.
                 session.advance(0.);
+                sendFullScreenRequest();
                 sendSoundEvents(out, session);
                 if (event != "mousemove")
                     reply(out, {{"type", "input-accepted"}});
