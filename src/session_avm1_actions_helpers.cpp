@@ -727,10 +727,11 @@ Avm1ActionGroupResult executeAvm1DragActionGroup(
             draggedObject = target;
             dragOffset = lockCenter
                              ? QPointF{}
-                             : QPointF(avmNumber(target->get(QStringLiteral("x"))) -
-                                           pointerStagePosition.x(),
-                                       avmNumber(target->get(QStringLiteral("y"))) -
-                                           pointerStagePosition.y());
+                             : QPointF(
+                                   std::round((avmNumber(target->get(QStringLiteral("x"))) -
+                                               pointerStagePosition.x()) * 20.) / 20.,
+                                   std::round((avmNumber(target->get(QStringLiteral("y"))) -
+                                               pointerStagePosition.y()) * 20.) / 20.);
             dragConstrained = constrain;
             if (constrain) {
                 if (xMax < xMin)

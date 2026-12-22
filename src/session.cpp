@@ -2552,6 +2552,11 @@ void Session::updateAvm1DraggedObject() {
         x = std::clamp(x, dragBounds.left(), dragBounds.right());
         y = std::clamp(y, dragBounds.top(), dragBounds.bottom());
     }
+    // A drag update writes through the SWF's twip-based translation. Quantize the
+    // destination here, matching the saved start offset, so live AVM1 and display state
+    // agree instead of accumulating a sub-twip remainder across the drag delta.
+    x = std::round(x * 20.) / 20.;
+    y = std::round(y * 20.) / 20.;
     avm1DraggedObject->set(QStringLiteral("x"), x);
     avm1DraggedObject->set(QStringLiteral("y"), y);
     // A dragged instance follows the pointer the same way a script `sprite._x = …` does: the

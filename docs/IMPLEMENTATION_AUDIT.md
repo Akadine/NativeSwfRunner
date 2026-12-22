@@ -1,5 +1,25 @@
 # NativeSwfRunner implementation audit
 
+## 2026-12-22: quantize AVM1 drag positions at the twip boundary
+
+The 2.25× worker's rounded viewport leaves a sub-twip remainder in the
+pointer-derived drag delta. The SWF 6 drop-target fixture therefore ended at
+x=199.95 rather than x=200.0, even though the click/drop behavior matched. AVM1
+drag start now quantizes its saved pointer offset to the nearest SWF twip, and
+drag updates quantize the destination before updating the AVM1 object and
+display matrix. Existing worker pointer mapping is unchanged because the
+frame-action and release lock-center fixtures pin its Ruffle-compatible 109.95
+result. The drop-target and all three lock-center fixtures pass on both engines;
+the full 135-fixture dual-engine sweep passes with 0 failures.
+
+The current seeded Pearl duel has no action-trace divergence in the
+human-Go/first-divergence window: `human-go-click` is 124/124 normalized
+actions, `first-div-at-17` is 194/194, and the frame-17 sound cue is 1/1.
+Startup audio remains a separate worker-protocol boundary mismatch: Ruffle
+reports Pearl's frame-0 asset-2 cue with `ready`, while NSR reports that cue on
+its first frame advance. The next-frame and later Pearl/Pearl2 cue checks match;
+this is not evidence that every later sound cue is played at startup.
+
 ## 2026-12-22: root `GotoFrame2` frame-label navigation
 
 Pearl's saved first-divergence route emitted an `ActionGotoFrame2` whose stack
