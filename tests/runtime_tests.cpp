@@ -11423,6 +11423,12 @@ int main(int argc, char **argv) {
                                         : nsr::AvmValue(std::monostate{});
         check(loopSession.playable && loopC && *loopC && nsr::avmNumber(loopCFrameNext) == 1.,
               "The fresh frame-1 Stop on a loop re-placement did not keep the child parked");
+        const auto loopNameState = loopSession.debugScalarState();
+        check(loopNameState.value(QStringLiteral(
+                  "avm1.clip._root.p#1.instance2#2.characterId")).toDouble() == 98. &&
+                  !loopNameState.contains(QStringLiteral(
+                      "avm1.clip._root.p#1.instance1#2.characterId")),
+              "A timeline child re-placed after RemoveObject2 reused its old auto-name instead of taking a fresh instanceN handle");
 
         // The debug-state observer walks the whole live display list like the reference worker.
         // MRS's death clip is named at depth 309 behind 150+ earlier instances; a 128-instance

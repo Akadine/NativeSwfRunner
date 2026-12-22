@@ -7326,12 +7326,15 @@ loop_child_tags = (tag(9, bytes([0, 0, 0])) +
 # survives the rewind and both engines agree, so the removal is the load-bearing difference.
 loop_remove_child_p_sprite = (tag(39, u16(97) + u16(4) +
                                   tag(26, bytes([0x26]) + u16(1) + u16(96) + matrix(0, 0) + b'c\0') +
+                                  tag(26, bytes([0x06]) + u16(2) + u16(98) + matrix(0, 0)) +
                                   tag(1) + tag(1) +
-                                  tag(28, u16(1)) + tag(1) +
+                                  tag(28, u16(1)) + tag(28, u16(2)) + tag(1) +
                                   tag(1) + tag(0)))
 loop_remove_child_tags = (tag(9, bytes([0, 0, 0])) +
                           tag(32, square(blue=235, shape_id=1)) +
-                          loop_child_c_sprite + loop_remove_child_p_sprite +
+                          loop_child_c_sprite +
+                          tag(39, u16(98) + u16(1) + tag(1) + tag(0)) +
+                          loop_remove_child_p_sprite +
                           tag(26, bytes([0x26]) + u16(1) + u16(97) + matrix(0, 0) + b'p\0') +
                           tag(1) + tag(1) + tag(1) + tag(1))
 (out/'avm1-parent-loop-remove-child-frame1-entry-demo.swf').write_bytes(
