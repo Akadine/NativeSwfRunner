@@ -16,6 +16,7 @@
 #include <QSaveFile>
 #include <QSettings>
 #include <QSet>
+#include <algorithm>
 #include <cmath>
 #include <bit>
 #include <chrono>
@@ -24,6 +25,7 @@
 #include <limits>
 #include <numbers>
 #include <optional>
+#include <vector>
 #include <QJsonArray>
 #include "session_helpers.h"
 namespace nsr {
@@ -85,6 +87,23 @@ QJsonObject Session::debugScalarState() const {
                                  .section(QLatin1Char(':'), 0, 0)
                                  .toDouble(&hasDepth);
         return hasDepth ? keyDepth : avmNumber(child->get(QStringLiteral("__timelineDepth")));
+    };
+    const auto childrenInRenderOrder = [&childTimelineDepth](const AvmObjectPtr &parent) {
+        std::vector<AvmObjectPtr> children;
+        if (!parent)
+            return children;
+        for (size_t index = 0; index < parent->childCount(); ++index) {
+            const auto child = parent->childAt(index);
+            if (!child || (child->contains(QStringLiteral("__timelineOwner")) &&
+                           !avmTruthy(child->get(QStringLiteral("__timelinePlaced")))))
+                continue;
+            children.push_back(child);
+        }
+        std::stable_sort(children.begin(), children.end(),
+                         [&](const auto &left, const auto &right) {
+                             return childTimelineDepth(left) < childTimelineDepth(right);
+                         });
+        return children;
     };
     result.insert(QStringLiteral("avm1.clip._root.frameEntries"),
                   static_cast<double>(avm1FrameEntries));
@@ -541,12 +560,9 @@ QJsonObject Session::debugScalarState() const {
         // flat session surface, not as object properties: tests/runtime_tests.cpp pins the
         // ActionEnumerate pair over an object's enumerable AVM1 keys.
         if (avm1Root) {
+            const auto placed = childrenInRenderOrder(avm1Root);
             int placedChildren = 0;
-            for (size_t i = 0; i < avm1Root->childCount(); ++i) {
-                const auto child = avm1Root->childAt(i);
-                if (!child || (child->contains(QStringLiteral("__timelineOwner")) &&
-                                !avmTruthy(child->get(QStringLiteral("__timelinePlaced")))))
-                    continue;
+            for (const auto &child : placed) {
                 if (placedChildren < 16)
                     result.insert(rootPrefix + QStringLiteral("childAt%1").arg(placedChildren),
                                   avmNumber(child->get(QStringLiteral("characterId"))));
@@ -592,16 +608,22 @@ QJsonObject Session::debugScalarState() const {
         const auto depthField = key.section(QLatin1Char('/'), -1).section(QLatin1Char(':'), 0, 0);
         auto state = instance->debugScalarState(256);
         int childDepthIndex = 0;
-        for (size_t childIndex = 0; childIndex < instance->childCount(); ++childIndex) {
-            const auto child = instance->childAt(childIndex);
-            if (!child || (child->contains(QStringLiteral("__timelineOwner")) &&
-                           !avmTruthy(child->get(QStringLiteral("__timelinePlaced")))))
-                continue;
-            if (childDepthIndex < 16)
+        for (int childIndex = 0; childIndex < 16; ++childIndex) {
+            state.remove(QStringLiteral("childAt%1").arg(childIndex));
+            state.remove(QStringLiteral("childDepthAt%1").arg(childIndex));
+        }
+        const auto placedChildren = childrenInRenderOrder(instance);
+        for (const auto &child : placedChildren) {
+            if (childDepthIndex < 16) {
+                state.insert(QStringLiteral("childAt%1").arg(childDepthIndex),
+                             std::clamp(avmNumber(child->get("characterId")), 0., 65535.));
                 state.insert(QStringLiteral("childDepthAt%1").arg(childDepthIndex),
                              childTimelineDepth(child));
+            }
             ++childDepthIndex;
         }
+        if (state.contains(QStringLiteral("childCount")))
+            state.insert(QStringLiteral("childCount"), childDepthIndex);
         const auto uniquePrefix = QStringLiteral("avm1.clip.") +
                                   (uniquePath.isEmpty() ? path + QLatin1Char('#') + depthField
                                                         : uniquePath) + QLatin1Char('.');
@@ -624,18 +646,14 @@ QJsonObject Session::debugScalarState() const {
     // `@depth` for nameless nodes) and answer both surfaces for every runtime node.
     std::function<void(const AvmObjectPtr &, const QString &, const QString &, unsigned, bool)>
         emitRuntimeTree;
-    const auto stampRuntimeChildSurface = [&childTimelineDepth](const AvmObjectPtr &object,
-                                                                QJsonObject state) {
+    const auto stampRuntimeChildSurface = [&childTimelineDepth, &childrenInRenderOrder](
+                                             const AvmObjectPtr &object, QJsonObject state) {
         for (int index = 0; index < 16; ++index) {
             state.remove(QStringLiteral("childAt%1").arg(index));
             state.remove(QStringLiteral("childDepthAt%1").arg(index));
         }
         int placed = 0;
-        for (size_t index = 0; index < object->childCount(); ++index) {
-            const auto child = object->childAt(index);
-            if (!child || (child->contains(QStringLiteral("__timelineOwner")) &&
-                           !avmTruthy(child->get(QStringLiteral("__timelinePlaced")))))
-                continue;
+        for (const auto &child : childrenInRenderOrder(object)) {
             if (placed < 16)
                 state.insert(QStringLiteral("childAt%1").arg(placed),
                              std::clamp(avmNumber(child->get("characterId")), 0., 65535.));

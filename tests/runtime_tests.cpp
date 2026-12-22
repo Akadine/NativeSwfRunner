@@ -11558,6 +11558,20 @@ int main(int argc, char **argv) {
         check(loopSession.playable && loopC && *loopC &&
                   nsr::avmNumber(loopCFrame) == 1. && !nsr::avmTruthy(loopCPlaying),
               "A removed child re-placed by its parent's loop skipped its fresh frame-1 Stop");
+        const auto loopDebugState = loopSession.debugScalarState();
+        bool staleChildIndex = false;
+        for (auto it = loopDebugState.constBegin(); it != loopDebugState.constEnd(); ++it) {
+            const auto marker = it.key().lastIndexOf(QStringLiteral(".childAt"));
+            if (marker < 0)
+                continue;
+            bool validIndex = false;
+            const auto childIndex = it.key().mid(marker + 8).toInt(&validIndex);
+            const auto childCountKey = it.key().left(marker) + QStringLiteral(".childCount");
+            const auto count = loopDebugState.value(childCountKey).toDouble(-1.);
+            staleChildIndex |= validIndex && count >= 0. && childIndex >= count;
+        }
+        check(!staleChildIndex,
+              "AVM1 debug state retained a childAt index beyond the live childCount");
         loopSession.advance(0.034);
         const auto loopCFrameNext = loopC && *loopC
                                         ? (*loopC)->get(QStringLiteral("currentFrame"))
