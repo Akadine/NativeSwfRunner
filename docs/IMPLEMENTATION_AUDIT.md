@@ -1,5 +1,28 @@
 # NativeSwfRunner implementation audit
 
+## 2026-12-22: start streamed audio at its first block frame
+
+Pearl has a root `SoundStreamHead` before the first displayed frame, but its first
+root `SoundStreamBlock` is at zero-based frame 113. Starting the concatenated
+stream payload at frame 0 made its music begin with the movie instead of when the
+authored blocks began. The parser now records the first block frame for each root
+or sprite stream, and timeline sound routing emits the stream start only when that
+playhead enters the recorded frame. Ruffle's `sound_stream_block` handler creates
+the stream from the current frame only while the clip is playing
+(`../RuffleTrace/core/src/display_object/movie_clip.rs:4721-4733`).
+
+`sound-stream-mp3-delayed-demo.swf` and
+`sound-stream-mp3-delayed-sprite-demo.swf` prove no event is queued at either
+stream header or on frames 1-2 and exactly one streamed start is queued on frame
+3. A direct Pearl worker run reports the root stream start at tick 114
+(one-based), matching the block's authored frame. The Ruffle/NSR first-divergence
+route still matches 194/194 normalized actions at frame 17, and the human-Go +17
+sound request matches 1/1. Debug and Release runtime tests pass 2,641 assertions;
+CTest passes 3/3 with `audio-backend` excluded in the container, and the host
+audio-backend test exits 0. The complete MP3 payload is still concatenated;
+stream-gap restart and seek-sample application remain open. Reproduction:
+`debug-tmp/pearl/audio-validation/duel-final.probe.txt`.
+
 ## 2026-12-22: quantize AVM1 drag positions at the twip boundary
 
 The 2.25× worker's rounded viewport leaves a sub-twip remainder in the
@@ -15,7 +38,7 @@ the full 135-fixture dual-engine sweep passes with 0 failures.
 The current seeded Pearl duel has no action-trace divergence in the
 human-Go/first-divergence window: `human-go-click` is 124/124 normalized
 actions, `first-div-at-17` is 194/194, and the frame-17 sound cue is 1/1.
-The apparent startup audio mismatch was a worker-protocol observation, not a missing cue. Ruffle's headless worker logs frame-1 sound before `READY`; NSR queues the frame-0 cue during `Session::open` and returns it on the first `negotiate`/`render` command. The GUI sends that negotiation immediately after `READY`. A startup `shot` (which negotiates and renders without advancing a frame) followed by `soundcmp` reports the same single `start asset=2 syncNoMultiple=0` cue on both engines; the first and second requested frame advances then report zero cues. The startup images match exactly (0/1,555,200 changed pixels). Ruffle's first explicit frame command reports two sequence frames because it primes frame 1 before `READY`, while NSR reports one; that remaining worker sequence offset is separate from cue delivery. Repro: `debug-tmp/pearl/first-div-current/duel-startup-cue-audit-flushed.probe.txt`.
+The apparent standalone startup `StartSound` mismatch was a worker-protocol observation, not a missing cue. Ruffle's headless worker logs frame-1 sound before `READY`; NSR queues the frame-0 cue during `Session::open` and returns it on the first `negotiate`/`render` command. The GUI sends that negotiation immediately after `READY`. A startup `shot` (which negotiates and renders without advancing a frame) followed by `soundcmp` reports the same single `start asset=2 syncNoMultiple=0` cue on both engines; the first and second requested frame advances then report zero cues. The startup images match exactly (0/1,555,200 changed pixels). Ruffle's first explicit frame command reports two sequence frames because it primes frame 1 before `READY`, while NSR reports one; that remaining worker sequence offset is separate from cue delivery. This is distinct from the delayed stream-block issue documented above. Repro: `debug-tmp/pearl/first-div-current/duel-startup-cue-audit-flushed.probe.txt`.
 
 ## 2026-12-22: root `GotoFrame2` frame-label navigation
 

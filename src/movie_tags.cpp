@@ -1193,6 +1193,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             // Preserve encoded blocks for the audio pipeline. The stream
             // decoder can later consume the exact concatenated payload.
             if (streamSound) {
+                if (!streamSound->firstStreamBlockFrame)
+                    streamSound->firstStreamBlockFrame = timeline.frames.size();
                 if (streamSound->format == "MP3") {
                     if (t.data.size() < 2) {
                         warning("SoundStreamBlock MP3 sample count is truncated");

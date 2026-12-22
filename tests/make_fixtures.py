@@ -844,6 +844,20 @@ unsupported_tag_matrix = tag(91, b'') + tag(999, b'future')
 # fallback without bundling copyrighted audio.
 mp3_stream = tag(45, bytes([0, 0x20, 1, 0]) + u16(0xfffd)) + tag(19, u16(1152) + u16(0xfffd) + b'\xff\xfb\x90\x64stream')
 (out/'sound-stream-mp3-demo.swf').write_bytes(swf(movie(mp3_stream + base + tag(1))))
+delayed_mp3_stream = (tag(45, bytes([0, 0x20, 1, 0]) + u16(0xfffd)) +
+                      tag(1) + tag(1) + tag(1) +
+                      tag(19, u16(1152) + u16(0xfffd) + b'\xff\xfb\x90\x64stream') + tag(1))
+(out/'sound-stream-mp3-delayed-demo.swf').write_bytes(
+    swf(movie(delayed_mp3_stream, frames=4)))
+delayed_sprite_stream = (tag(45, bytes([0, 0x20, 1, 0]) + u16(0xfffd)) +
+                         tag(1) + tag(1) + tag(1) +
+                         tag(19, u16(1152) + u16(0xfffd) + b'\xff\xfb\x90\x64stream') +
+                         tag(1) + tag(0))
+delayed_sprite_stream_movie = (
+    tag(39, u16(91) + u16(4) + delayed_sprite_stream) +
+    swf_builder.addPlaceObject2(1, 91) + tag(1) + tag(1) + tag(1) + tag(1))
+(out/'sound-stream-mp3-delayed-sprite-demo.swf').write_bytes(
+    swf(movie(delayed_sprite_stream_movie, frames=4)))
 (out/'sound-stream-mp3-truncated-head-demo.swf').write_bytes(
     swf(movie(tag(45, bytes([0, 0x20, 1, 0])) + tag(1))))
 # DefineBinaryData is a common loader resource; retain its opaque bytes.

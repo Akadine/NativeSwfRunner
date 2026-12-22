@@ -413,6 +413,7 @@ struct Sound {
     QString format;
     uint32_t samples = 0;
     uint16_t streamSampleCount = 0;
+    std::optional<uint64_t> firstStreamBlockFrame;
     double rate = 0;
     uint8_t channels = 1;
     uint8_t bits = 8;

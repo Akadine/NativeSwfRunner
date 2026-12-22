@@ -4325,6 +4325,33 @@ int main(int argc, char **argv) {
                               return event.action == "start" && event.stream;
                           }),
               "Streamed audio did not dispatch a backend playback event");
+        s.open(dir + "/sound-stream-mp3-delayed-demo.swf");
+        check(s.playable && s.movie->streamSounds.size() == 1 &&
+                  s.movie->streamSounds.front().firstStreamBlockFrame == 3 &&
+                  s.takeSoundEvents().empty(),
+              "Streamed audio started at its header instead of the first block frame");
+        s.advanceFrames(2);
+        check(s.takeSoundEvents().empty(),
+              "Delayed streamed audio started before its first SoundStreamBlock");
+        s.advanceFrames(1);
+        const auto delayedStreamEvents = s.takeSoundEvents();
+        check(delayedStreamEvents.size() == 1 && delayedStreamEvents.front().stream &&
+                  delayedStreamEvents.front().action == "start",
+              "Delayed streamed audio did not start when its first block frame was entered");
+        s.open(dir + "/sound-stream-mp3-delayed-sprite-demo.swf");
+        check(s.playable && s.movie->streamSounds.size() == 1 &&
+                  s.movie->streamSounds.front().firstStreamBlockFrame == 3 &&
+                  s.takeSoundEvents().empty(),
+              "Sprite streamed audio started at its header instead of its first block frame");
+        s.advanceFrames(2);
+        check(s.takeSoundEvents().empty(),
+              "Sprite streamed audio started before its first SoundStreamBlock");
+        s.advanceFrames(1);
+        const auto delayedSpriteStreamEvents = s.takeSoundEvents();
+        check(delayedSpriteStreamEvents.size() == 1 &&
+                  delayedSpriteStreamEvents.front().stream &&
+                  delayedSpriteStreamEvents.front().action == "start",
+              "Sprite streamed audio did not start when its first block frame was entered");
         // The reference logs the failed SoundStreamHead tag and keeps loading
         // (tag_utils.rs:86-90), so the truncated head degrades to a warning.
         bool truncatedMp3HeadLoaded = false;

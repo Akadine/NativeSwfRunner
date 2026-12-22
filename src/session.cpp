@@ -2638,23 +2638,36 @@ void Session::updateAvm1DraggedObject() {
  */
 void Session::queueSpriteFrameSounds(const AvmObjectPtr &clip, const Timeline &sprite,
                                      uint64_t frame, bool clamped) {
-    if (sprite.frameSounds.isEmpty())
+    if (sprite.frameSounds.isEmpty() && !sprite.streamSoundIndex)
         return;
     clip->set("__timelineLastSoundFrame", double(frame));
     if (clamped)
         return;
     const auto cues = sprite.frameSounds.constFind(frame);
-    if (cues == sprite.frameSounds.cend())
-        return;
-    for (const auto &cue : *cues) {
-        if (!movie->sounds.contains(cue.soundId))
-            continue;
-        timelineSoundEvents.push_back(timelineSoundEvent(cue));
-        if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_LEO"))
-            Logger::global().scoped("session.timeline").debug(
-                "nested cue instance=" + avmString(clip->get("__timelineInstanceKey")).toStdString() +
-                " sprite=" + avmString(clip->get("characterId")).toStdString() +
-                " frame=" + std::to_string(frame + 1) + " sound=" + std::to_string(cue.soundId));
+    if (cues != sprite.frameSounds.cend()) {
+        for (const auto &cue : *cues) {
+            if (!movie->sounds.contains(cue.soundId))
+                continue;
+            timelineSoundEvents.push_back(timelineSoundEvent(cue));
+            if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE_LEO"))
+                Logger::global().scoped("session.timeline").debug(
+                    "nested cue instance=" +
+                    avmString(clip->get("__timelineInstanceKey")).toStdString() +
+                    " sprite=" + avmString(clip->get("characterId")).toStdString() +
+                    " frame=" + std::to_string(frame + 1) + " sound=" +
+                    std::to_string(cue.soundId));
+        }
+    }
+    if (sprite.streamSoundIndex && *sprite.streamSoundIndex < movie->streamSounds.size()) {
+        const auto streamId = *sprite.streamSoundIndex;
+        const auto &stream = movie->streamSounds[streamId];
+        if (stream.firstStreamBlockFrame == frame && isPlayableSoundFormat(stream.format)) {
+            SoundEvent event;
+            event.action = QStringLiteral("start");
+            event.assetId = streamId;
+            event.stream = true;
+            timelineSoundEvents.push_back(std::move(event));
+        }
     }
 }
 
@@ -2686,7 +2699,7 @@ void Session::queueFrameSounds(uint64_t frame, bool includeRootTimeline) {
                     avmNumber(child->get("characterId")), 0., 65535.));
                 const auto sprite = movie->sprites.constFind(id);
                 if (sprite != movie->sprites.cend() && !sprite->frames.empty() &&
-                    !sprite->frameSounds.isEmpty()) {
+                    (!sprite->frameSounds.isEmpty() || sprite->streamSoundIndex)) {
                     const auto total = sprite->frames.size();
                     const auto requested = int64_t(std::trunc(
                         avmNumber(child->get("currentFrame")) - 1.));
@@ -2702,15 +2715,18 @@ void Session::queueFrameSounds(uint64_t frame, bool includeRootTimeline) {
     };
     queueSpriteSounds(avm1Root, true);
 
-    if (frame == 0 && movie->timeline.streamSoundIndex &&
-        *movie->timeline.streamSoundIndex < movie->streamSounds.size() &&
-        isPlayableSoundFormat(
-            movie->streamSounds[*movie->timeline.streamSoundIndex].format)) {
-        SoundEvent event;
-        event.action = QStringLiteral("start");
-        event.assetId = *movie->timeline.streamSoundIndex;
-        event.stream = true;
-        timelineSoundEvents.push_back(std::move(event));
+    if (includeRootTimeline) {
+        const auto streamId = movie->timeline.streamSoundIndex;
+        if (streamId && *streamId < movie->streamSounds.size()) {
+            const auto &stream = movie->streamSounds[*streamId];
+            if (stream.firstStreamBlockFrame == frame && isPlayableSoundFormat(stream.format)) {
+                SoundEvent event;
+                event.action = QStringLiteral("start");
+                event.assetId = *streamId;
+                event.stream = true;
+                timelineSoundEvents.push_back(std::move(event));
+            }
+        }
     }
 }
 void Session::queueButtonSounds(uint16_t buttonId, int transition) {

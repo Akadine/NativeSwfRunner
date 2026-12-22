@@ -221,8 +221,11 @@ References: [Adobe SWF v10 specification](https://www.flashrealtime.com/content/
 `StopSounds` (0x09) is a one-byte `ACTIONRECORDHEADER`; it stops all currently
 playing sounds and does not stop timeline execution. The runtime emits a global
 `stopAll` sound event, and the launcher stops tracked runtime channels including
-stream channels. The current stream-audio model does not yet re-establish playback
-when a later frame of an already-started stream is entered. Adobe SWF v19 defines
+stream channels. Stream playback starts when the playhead enters the first
+`SoundStreamBlock` frame, rather than when it encounters `SoundStreamHead`; the
+delayed-block fixtures pin this for root and sprite timelines. The current
+stream-audio model does not yet re-establish playback when a later frame of an
+already-started stream is entered. Adobe SWF v19 defines
 the opcode as payload-free and documents the stop-all effect. RuffleTrace's
 AVM1 reader maps it directly to `Action::StopSounds`; the activation dispatches
 to its stop-sounds handler and its audio backend exposes `stop_all_sounds`. JPEXS
