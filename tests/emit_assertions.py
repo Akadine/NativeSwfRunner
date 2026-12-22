@@ -363,6 +363,12 @@ EXPECT = {
              ('=', 'avm1.clip._root.k.c.currentFrame', 1),
              ('bool', 'avm1.clip._root.k.c.playing', False)]),
     ],
+    # An authored RemoveObject ends the unnamed instance's lifetime, so looping
+    # back to the placement spends a new player-wide default-name handle.
+    'avm1-parent-loop-remove-child-frame1-entry-demo.swf': [
+        (5, [('=', 'avm1.clip._root.p#1.instance2#2.characterId', 98),
+             ('no', 'avm1.clip._root.p#1.instance1#2.characterId', None)]),
+    ],
     'avm1-seek-fresh-placement-entry-lose-demo.swf': [
         (5, [('=', 'avm1.clip._root.k.m.c.currentFrame', 3),
              ('bool', 'avm1.clip._root.k.m.c.playing', True)]),
