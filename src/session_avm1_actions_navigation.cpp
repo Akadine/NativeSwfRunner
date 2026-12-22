@@ -919,10 +919,26 @@ bool Session::executeAvm1GotoFrame2RuntimeOperation(
         [&](const VmInstruction &, AvmValue frame) {
             if (avm1TargetPath.isEmpty() ||
                 avm1TargetPath == QStringLiteral("_root")) {
-                const auto number = int64_t(std::trunc(avmNumber(frame)));
-                if (number > 0 && avm1CurrentActionIsRoot)
-                    rootNavigation(double(number + operands->sceneOffset), {},
-                                   operands->flags & 1);
+                if (avm1CurrentActionIsRoot) {
+                    const auto play = bool(operands->flags & 1);
+                    if (std::get_if<QString>(&frame)) {
+                        if (operands->sceneOffset == 0) {
+                            rootNavigation(frame, {}, play);
+                        } else if (const auto destination =
+                                       resolveAvm1RootDestination(frame, {})) {
+                            rootNavigation(double(*destination + 1 +
+                                                  operands->sceneOffset),
+                                           {}, play);
+                        } else {
+                            rootNavigation(frame, {}, play);
+                        }
+                    } else {
+                        const auto number = int64_t(std::trunc(avmNumber(frame)));
+                        if (number > 0)
+                            rootNavigation(double(number + operands->sceneOffset),
+                                           {}, play);
+                    }
+                }
             } else if (avm1ExecutionTarget) {
                 childNavigation(avm1ExecutionTarget, frame,
                                 operands->flags & 1);
