@@ -2163,6 +2163,18 @@ numeric_string_frame_movie = (
     doAction(numeric_string_frame_actions) + tag(1))
 (out/'goto-frame2-numeric-string-demo.swf').write_bytes(
     swf(movie(numeric_string_frame_movie), version=4))
+
+# Root ActionGotoFrame2 accepts a string frame label just like the child-target
+# cases above. The labeled destination records an observable value and stops.
+root_goto_frame2_actions = (
+    avm1_push_string('arrive') + avm1_long_action(0x9f, bytes([1])))
+root_goto_frame2_destination = (
+    avm1_push_string('gotoFrame2LabelEntered') + avm1_push_s32(42) + bytes([0x1d, 0x07]))
+root_goto_frame2_tags = (
+    doAction(root_goto_frame2_actions) + tag(1) + tag(1) +
+    tag(43, b'arrive\0') + doAction(root_goto_frame2_destination) + tag(1))
+(out/'goto-frame2-root-label-demo.swf').write_bytes(
+    swf(movie(root_goto_frame2_tags, frames=3), version=4))
 # ActionSetTarget accepts slash-delimited paths. A child clip may select its
 # immediate parent with "../" before navigating that parent's frame labels.
 avm1_relative_parent_target_actions = (

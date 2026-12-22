@@ -446,6 +446,11 @@ EXPECT = {
              ('=', 'avm1.clip._root.numericNumber.currentFrame', 3),
              ('=', 'avm1.clip._root.frameLabel.currentFrame', 2)]),
     ],
+    'goto-frame2-root-label-demo.swf': [
+        (0, [('=', 'avm1.clip._root.currentFrame', 3),
+             ('bool', 'avm1.clip._root.playing', False),
+             ('=', 'avm1.root.gotoFrame2LabelEntered', 42)]),
+    ],
     # Adobe Player 32 traces `2` for the explicit parent path read and `undefined`
     # for the unqualified child read. A target-path write to the root does not
     # make that root property a variable in the child's local scope.

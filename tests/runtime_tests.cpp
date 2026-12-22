@@ -8679,6 +8679,16 @@ int main(int argc, char **argv) {
               "A stopped AVM1 root froze its child timeline after GotoLabel");
         check(s.renderRevision > gotoLabelRenderRevision,
               "A stopped AVM1 root did not signal child redraws after GotoLabel");
+        s.open(dir + "/goto-frame2-root-label-demo.swf");
+        const auto gotoFrame2RootLabelState = s.debugScalarState();
+        check(s.playable && s.paused && s.pauseReason == nsr::PauseReason::Game &&
+                  s.tick == 2 &&
+                  gotoFrame2RootLabelState.value(
+                      QStringLiteral("avm1.clip._root.currentFrame")).toInt() == 3 &&
+                  gotoFrame2RootLabelState.value(
+                      QStringLiteral("avm1.clip._root.playing")).toBool() == false &&
+                  nsr::avmNumber(s.avm1GlobalProperty("gotoFrame2LabelEntered")) == 42.,
+              "Root ActionGotoFrame2 did not resolve and enter its string-labeled frame");
         s.open(dir + "/frame-script-demo.swf");
         check(s.playable && s.tick == 1 && s.paused,
               "Startup ActionGotoFrame did not stop at its selected frame");
