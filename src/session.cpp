@@ -2638,7 +2638,7 @@ void Session::updateAvm1DraggedObject() {
  */
 void Session::queueSpriteFrameSounds(const AvmObjectPtr &clip, const Timeline &sprite,
                                      uint64_t frame, bool clamped) {
-    if (sprite.frameSounds.isEmpty() && !sprite.streamSoundIndex)
+    if (sprite.frameSounds.isEmpty() && sprite.streamSoundIndices.isEmpty())
         return;
     clip->set("__timelineLastSoundFrame", double(frame));
     if (clamped)
@@ -2658,8 +2658,9 @@ void Session::queueSpriteFrameSounds(const AvmObjectPtr &clip, const Timeline &s
                     std::to_string(cue.soundId));
         }
     }
-    if (sprite.streamSoundIndex && *sprite.streamSoundIndex < movie->streamSounds.size()) {
-        const auto streamId = *sprite.streamSoundIndex;
+    for (const auto streamId : sprite.streamSoundIndices) {
+        if (streamId >= movie->streamSounds.size())
+            continue;
         const auto &stream = movie->streamSounds[streamId];
         if (stream.firstStreamBlockFrame == frame && isPlayableSoundFormat(stream.format)) {
             SoundEvent event;
@@ -2699,7 +2700,7 @@ void Session::queueFrameSounds(uint64_t frame, bool includeRootTimeline) {
                     avmNumber(child->get("characterId")), 0., 65535.));
                 const auto sprite = movie->sprites.constFind(id);
                 if (sprite != movie->sprites.cend() && !sprite->frames.empty() &&
-                    (!sprite->frameSounds.isEmpty() || sprite->streamSoundIndex)) {
+                    (!sprite->frameSounds.isEmpty() || !sprite->streamSoundIndices.isEmpty())) {
                     const auto total = sprite->frames.size();
                     const auto requested = int64_t(std::trunc(
                         avmNumber(child->get("currentFrame")) - 1.));
@@ -2716,13 +2717,14 @@ void Session::queueFrameSounds(uint64_t frame, bool includeRootTimeline) {
     queueSpriteSounds(avm1Root, true);
 
     if (includeRootTimeline) {
-        const auto streamId = movie->timeline.streamSoundIndex;
-        if (streamId && *streamId < movie->streamSounds.size()) {
-            const auto &stream = movie->streamSounds[*streamId];
+        for (const auto streamId : movie->timeline.streamSoundIndices) {
+            if (streamId >= movie->streamSounds.size())
+                continue;
+            const auto &stream = movie->streamSounds[streamId];
             if (stream.firstStreamBlockFrame == frame && isPlayableSoundFormat(stream.format)) {
                 SoundEvent event;
                 event.action = QStringLiteral("start");
-                event.assetId = *streamId;
+                event.assetId = streamId;
                 event.stream = true;
                 timelineSoundEvents.push_back(std::move(event));
             }

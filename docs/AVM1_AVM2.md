@@ -224,8 +224,12 @@ playing sounds and does not stop timeline execution. The runtime emits a global
 stream channels. Stream playback starts when the playhead enters the first
 `SoundStreamBlock` frame, rather than when it encounters `SoundStreamHead`; the
 delayed-block fixtures pin this for root and sprite timelines. The current
-stream-audio model does not yet re-establish playback when a later frame of an
-already-started stream is entered. Adobe SWF v19 defines
+MP3 path keeps a stream through missing blocks while its sample buffer lasts,
+then starts a new stream at the next block; non-MP3 streams restart after the
+first empty frame. Seeking directly into a later block or restarting a stream
+after `StopSounds` still does not rebuild the decoder at that position. Ruffle's
+current `StreamTagReader` also ignores each block's `SeekSamples` value, which
+NSR preserves but likewise does not apply. Adobe SWF v19 defines
 the opcode as payload-free and documents the stop-all effect. RuffleTrace's
 AVM1 reader maps it directly to `Action::StopSounds`; the activation dispatches
 to its stop-sounds handler and its audio backend exposes `stop_all_sounds`. JPEXS

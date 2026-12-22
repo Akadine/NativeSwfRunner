@@ -1,27 +1,37 @@
 # NativeSwfRunner implementation audit
 
-## 2026-12-22: start streamed audio at its first block frame
+## 2026-12-22: align streamed audio with block timing
 
 Pearl has a root `SoundStreamHead` before the first displayed frame, but its first
 root `SoundStreamBlock` is at zero-based frame 113. Starting the concatenated
 stream payload at frame 0 made its music begin with the movie instead of when the
-authored blocks began. The parser now records the first block frame for each root
-or sprite stream, and timeline sound routing emits the stream start only when that
-playhead enters the recorded frame. Ruffle's `sound_stream_block` handler creates
-the stream from the current frame only while the clip is playing
+authored blocks began. The parser now retains every block's local frame and
+sample count. MP3 blocks stay together while Ruffle's per-frame sample buffer
+bridges a missing block; underflow splits a new stream segment, while non-MP3
+streams end at their first empty frame. Timeline sound routing starts each
+segment at its first block. Ruffle's `StreamTagReader` applies the same buffer
+threshold (`../RuffleTrace/core/src/backend/audio/decoders.rs:318-354`), and its
+`sound_stream_block` handler starts the stream only while the clip is playing
 (`../RuffleTrace/core/src/display_object/movie_clip.rs:4721-4733`).
 
 `sound-stream-mp3-delayed-demo.swf` and
 `sound-stream-mp3-delayed-sprite-demo.swf` prove no event is queued at either
 stream header or on frames 1-2 and exactly one streamed start is queued on frame
-3. A direct Pearl worker run reports the root stream start at tick 114
-(one-based), matching the block's authored frame. The Ruffle/NSR first-divergence
-route still matches 194/194 normalized actions at frame 17, and the human-Go +17
-sound request matches 1/1. Debug and Release runtime tests pass 2,641 assertions;
-CTest passes 3/3 with `audio-backend` excluded in the container, and the host
-audio-backend test exits 0. The complete MP3 payload is still concatenated;
-stream-gap restart and seek-sample application remain open. Reproduction:
-`debug-tmp/pearl/audio-validation/duel-final.probe.txt`.
+3. `sound-stream-mp3-buffered-gap-demo.swf` pins Ruffle's MP3 buffer rule: a
+one-frame gap is bridged when 576 samples remain, while the later underflow
+starts a second segment at zero-based frame 4.
+`sound-stream-adpcm-gap-demo.swf` pins the non-MP3 rule: the first empty frame
+ends its segment, and the next block starts another. On Pearl, the first root
+block is frame 113; the NSR worker reports its first three root segment starts
+at ticks 114, 189, and 216 (one-based), matching the Ruffle sample-buffer walk.
+The Ruffle/NSR first-divergence route still matches 194/194 normalized actions
+at frame 17, and the human-Go +17 sound request matches 1/1. Debug and Release
+runtime tests pass 2,653 assertions; CTest passes 3/3 with `audio-backend`
+excluded in the container, and the host audio-backend test exits 0. Ruffle's
+current `StreamTagReader` ignores per-block SeekSamples, so NSR preserves but
+does not apply them; seeking directly into a later block remains open. Reproduction:
+`debug-tmp/pearl/audio-validation/duel-gap-final.probe.txt`; worker stream events:
+`debug-tmp/pearl/audio-validation/final-stream-events.txt`.
 
 ## 2026-12-22: quantize AVM1 drag positions at the twip boundary
 

@@ -1190,8 +1190,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             continue;
         }
         if (code == 19) { // SoundStreamBlock
-            // Preserve encoded blocks for the audio pipeline. The stream
-            // decoder can later consume the exact concatenated payload.
+            // Retain frame locations and block boundaries so timeline stream
+            // playback can restart after a reference-style buffer underrun.
             if (streamSound) {
                 if (!streamSound->firstStreamBlockFrame)
                     streamSound->firstStreamBlockFrame = timeline.frames.size();
@@ -1205,6 +1205,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                         continue;
                     }
                     Sound::StreamBlock block;
+                    block.frame = timeline.frames.size();
                     block.sampleCount = uint16_t(uint8_t(t.data[0])) |
                                         (uint16_t(uint8_t(t.data[1])) << 8);
                     const auto rawSeek = uint16_t(uint8_t(t.data[2])) |
@@ -1215,7 +1216,10 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     streamSound->data.append(block.data);
                     streamSound->streamBlocks.push_back(std::move(block));
                 } else {
-                    streamSound->data.append(t.data);
+                    Sound::StreamBlock block;
+                    block.frame = timeline.frames.size();
+                    block.data = t.data;
+                    streamSound->streamBlocks.push_back(std::move(block));
                 }
             }
             continue;
@@ -2204,11 +2208,78 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                           : "SWF body ended without an End tag");
     }
     if (streamSound) {
-        timeline.streamSoundIndex = uint16_t(streamSounds.size());
-        streamSounds.push_back(std::move(*streamSound));
-        const auto &stream = streamSounds.back();
-        assets.push_back({0, "SoundStream",
-                          QString("%1 · %2 bytes").arg(stream.format).arg(stream.data.size())});
+        const auto appendStreamSegment = [&](Sound segment) {
+            if (streamSounds.size() > std::numeric_limits<uint16_t>::max())
+                fail("Too many streamed audio segments");
+            const auto streamId = uint16_t(streamSounds.size());
+            timeline.streamSoundIndices.push_back(streamId);
+            streamSounds.push_back(std::move(segment));
+            const auto &stored = streamSounds.back();
+            assets.push_back({0, "SoundStream",
+                              QString("%1 · %2 bytes · frame %3")
+                                  .arg(stored.format).arg(stored.data.size())
+                                  .arg(stored.firstStreamBlockFrame
+                                           ? *stored.firstStreamBlockFrame + 1 : 0)});
+        };
+
+        if (streamSound->streamBlocks.isEmpty()) {
+            appendStreamSegment(std::move(*streamSound));
+        } else {
+            const auto isMp3 = streamSound->format == "MP3";
+            bool active = false;
+            int64_t mp3SamplesBuffered = 0;
+            uint64_t previousBlockFrame = 0;
+            qsizetype blockIndex = 0;
+            Sound segment = *streamSound;
+            segment.data.clear();
+            segment.streamBlocks.clear();
+
+            const auto finishSegment = [&] {
+                if (active && !segment.streamBlocks.isEmpty())
+                    appendStreamSegment(std::move(segment));
+                active = false;
+                segment = *streamSound;
+                segment.data.clear();
+                segment.streamBlocks.clear();
+            };
+
+            while (blockIndex < streamSound->streamBlocks.size()) {
+                const auto frame = streamSound->streamBlocks[blockIndex].frame;
+                if (active && frame > previousBlockFrame + 1) {
+                    for (auto missingFrame = previousBlockFrame + 1;
+                         missingFrame < frame && active; ++missingFrame) {
+                        if (!isMp3) {
+                            finishSegment();
+                            break;
+                        }
+                        mp3SamplesBuffered -= streamSound->streamSampleCount;
+                        if (mp3SamplesBuffered <= -int64_t(streamSound->streamSampleCount))
+                            finishSegment();
+                    }
+                }
+
+                if (!active) {
+                    active = true;
+                    mp3SamplesBuffered = 0;
+                    segment.firstStreamBlockFrame = frame;
+                }
+
+                while (blockIndex < streamSound->streamBlocks.size() &&
+                       streamSound->streamBlocks[blockIndex].frame == frame) {
+                    const auto &block = streamSound->streamBlocks[blockIndex++];
+                    segment.streamBlocks.push_back(block);
+                    segment.data.append(block.data);
+                    if (isMp3)
+                        mp3SamplesBuffered += block.sampleCount;
+                    segment.samples = block.sampleCount;
+                }
+
+                if (isMp3)
+                    mp3SamplesBuffered -= streamSound->streamSampleCount;
+                previousBlockFrame = frame;
+            }
+            finishSegment();
+        }
     }
     return timeline;
 }

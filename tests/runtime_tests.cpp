@@ -4352,6 +4352,50 @@ int main(int argc, char **argv) {
                   delayedSpriteStreamEvents.front().stream &&
                   delayedSpriteStreamEvents.front().action == "start",
               "Sprite streamed audio did not start when its first block frame was entered");
+        s.open(dir + "/sound-stream-mp3-buffered-gap-demo.swf");
+        check(s.playable && s.movie->streamSounds.size() == 2 &&
+                  s.movie->streamSounds[0].firstStreamBlockFrame == 0 &&
+                  s.movie->streamSounds[1].firstStreamBlockFrame == 4 &&
+                  s.movie->streamSounds[0].streamBlocks.size() == 2 &&
+                  s.movie->streamSounds[1].streamBlocks.size() == 1 &&
+                  s.movie->streamSounds[0].data ==
+                      QByteArray::fromHex("fffb90646669727374fffb9064627269646765") &&
+                  s.movie->streamSounds[1].data ==
+                      QByteArray::fromHex("fffb906472657374617274"),
+              "MP3 stream segments did not honor sample-buffered gaps and restarts");
+        const auto bufferedStreamStartEvents = s.takeSoundEvents();
+        check(bufferedStreamStartEvents.size() == 1 &&
+                  bufferedStreamStartEvents.front().stream &&
+                  bufferedStreamStartEvents.front().assetId == 0,
+              "The first MP3 stream segment did not start on its first block frame");
+        s.advanceFrames(3);
+        check(s.takeSoundEvents().empty(),
+              "An MP3 one-frame gap restarted despite sufficient buffered samples");
+        s.advanceFrames(1);
+        const auto restartedStreamEvents = s.takeSoundEvents();
+        check(restartedStreamEvents.size() == 1 && restartedStreamEvents.front().stream &&
+                  restartedStreamEvents.front().assetId == 1,
+              "An MP3 stream did not restart after the sample buffer underflowed");
+        s.open(dir + "/sound-stream-adpcm-gap-demo.swf");
+        check(s.playable && s.movie->streamSounds.size() == 2 &&
+                  s.movie->streamSounds[0].firstStreamBlockFrame == 0 &&
+                  s.movie->streamSounds[1].firstStreamBlockFrame == 2 &&
+                  s.movie->streamSounds[0].data == QByteArray::fromHex("00000000") &&
+                  s.movie->streamSounds[1].data == QByteArray::fromHex("11223344"),
+              "ADPCM stream segments did not end and restart across an empty frame");
+        const auto firstAdpcmStreamEvents = s.takeSoundEvents();
+        check(firstAdpcmStreamEvents.size() == 1 && firstAdpcmStreamEvents.front().stream &&
+                  firstAdpcmStreamEvents.front().assetId == 0,
+              "The first ADPCM stream segment did not start on its first block frame");
+        s.advanceFrames(1);
+        check(s.takeSoundEvents().empty(),
+              "An empty ADPCM frame unexpectedly queued a stream start");
+        s.advanceFrames(1);
+        const auto restartedAdpcmStreamEvents = s.takeSoundEvents();
+        check(restartedAdpcmStreamEvents.size() == 1 &&
+                  restartedAdpcmStreamEvents.front().stream &&
+                  restartedAdpcmStreamEvents.front().assetId == 1,
+              "An ADPCM stream did not restart on the block after an empty frame");
         // The reference logs the failed SoundStreamHead tag and keeps loading
         // (tag_utils.rs:86-90), so the truncated head degrades to a warning.
         bool truncatedMp3HeadLoaded = false;

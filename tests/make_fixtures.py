@@ -738,6 +738,15 @@ truncated_sound_info += tag(9, bytes([17, 34, 51])) + tag(1)
 sound_adpcm_stream = tag(45, bytes([0, 0x10, 2, 0])) + tag(19, bytes.fromhex('00000000'))
 (out/'sound-stream-adpcm-demo.swf').write_bytes(
     swf(movie(sound_adpcm_stream + base + tag(1))))
+# Non-MP3 StreamTagReader playback ends at the first empty frame, so the later
+# block must start a second stream segment.
+sound_stream_adpcm_gap = (
+    tag(45, bytes([0, 0x10]) + u16(2)) +
+    tag(19, bytes.fromhex('00000000')) + tag(1) +
+    tag(1) +
+    tag(19, bytes.fromhex('11223344')) + tag(1))
+(out/'sound-stream-adpcm-gap-demo.swf').write_bytes(
+    swf(movie(sound_stream_adpcm_gap, frames=3)))
 # Video stream metadata and one encoded frame are retained for a future
 # backend, while parsing remains useful on systems without a video codec.
 video_stream = tag(60, u16(80) + u16(1) + u16(16) + u16(16) + bytes([0x08, 2]))
@@ -858,6 +867,8 @@ delayed_sprite_stream_movie = (
     swf_builder.addPlaceObject2(1, 91) + tag(1) + tag(1) + tag(1) + tag(1))
 (out/'sound-stream-mp3-delayed-sprite-demo.swf').write_bytes(
     swf(movie(delayed_sprite_stream_movie, frames=4)))
+# The first block buffers enough samples to bridge frame 1 and reach the frame-2
+# block. The frame-3 hole then exhausts that buffer, so frame 4 starts a new stream.
 buffered_mp3_stream = (
     tag(45, bytes([0, 0x20]) + u16(576) + u16(0xfffd)) +
     tag(19, u16(1152) + u16(0xfffd) + b'\xff\xfb\x90\x64first') + tag(1) +

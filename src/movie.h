@@ -337,7 +337,7 @@ struct Timeline {
     QSet<uint64_t> anchors;
     QMap<uint64_t, QVector<QByteArray>> frameScripts;
     QMap<uint64_t, QVector<uint64_t>> frameScriptTagOrders;
-    std::optional<uint16_t> streamSoundIndex;
+    QVector<uint16_t> streamSoundIndices;
     /** @return Zero-based frame index for a label, used by timeline indexing. */
     std::optional<uint64_t> frameIndexForLabel(const QString &label,
                                                bool caseInsensitive = false) const;
@@ -419,6 +419,7 @@ struct Sound {
     uint8_t bits = 8;
     int16_t latencySeek = 0;
     struct StreamBlock {
+        uint64_t frame = 0;
         uint16_t sampleCount = 0;
         int16_t seekSamples = 0;
         QByteArray data;
