@@ -1,4 +1,5 @@
 #include "audio.h"
+#include "runtime_audio_mixer.h"
 
 #include <QAudioBuffer>
 #include <QAudioDecoder>
@@ -115,5 +116,13 @@ int main(int argc, char **argv) {
         return 1;
     player1.stop();
     player2.stop();
+    nsr::RuntimeAudioMixer mixer;
+    nsr::SoundEvent cachedEvent;
+    cachedEvent.action = QStringLiteral("start");
+    cachedEvent.assetId = 79;
+    if (!mixer.cacheDecoded(79, QVector<int16_t>{0, 1024, -1024, 0}, 8000, 1) ||
+        !mixer.startCached(cachedEvent, 79) ||
+        mixer.cacheDecoded(80, {}, 8000, 1))
+        return 1;
     return 0;
 }

@@ -19,6 +19,32 @@
 
 namespace nsr {
 
+void Session::queueAvm1TimelineStreamStops(const AvmObjectPtr &target) {
+    if (!movie || !target)
+        return;
+    const QVector<uint16_t> *streamIds = nullptr;
+    if (target == avm1Root) {
+        streamIds = &movie->timeline.streamSoundIndices;
+    } else {
+        const auto characterId = uint16_t(std::clamp(
+            avmNumber(target->get("characterId")), 0., 65535.));
+        const auto sprite = movie->sprites.constFind(characterId);
+        if (!characterId || sprite == movie->sprites.cend())
+            return;
+        streamIds = &sprite->streamSoundIndices;
+    }
+    for (const auto streamId : *streamIds) {
+        if (streamId >= movie->streamSounds.size() ||
+            !activeTimelineStreams.remove(streamId))
+            continue;
+        SoundEvent event;
+        event.action = QStringLiteral("stopStream");
+        event.assetId = streamId;
+        event.stream = true;
+        timelineSoundEvents.push_back(std::move(event));
+    }
+}
+
 bool Session::navigateAvm1LoadedLevel(
     Session &loaded, int levelId, const QString &levelName,
     const QString &targetPath, const AvmObjectPtr &target,
@@ -42,6 +68,7 @@ bool Session::navigateAvm1LoadedLevel(
             levelName.toStdString());
         return false;
     }
+    loaded.queueAvm1TimelineStreamStops(loaded.avm1Root);
     // A resolved seek into the level is the host telling the level to play;
     // that is the only event that lets its artwork composite (vanilla keeps a
     // loaded level at frame 0 until such a navigation).
@@ -266,6 +293,7 @@ bool Session::navigateAvm1Sprite(
             " on " + targetPath.toStdString());
         return false;
     }
+    targetSession->queueAvm1TimelineStreamStops(target);
     if (NSR_TRACE_ENABLED("NSR_TRACE_AVM1_NAVIGATION_PROFILE"))
         Logger::global().scoped("avm1.navigation.profile").debug(
             "sprite target=" + targetPath.toStdString() +
@@ -513,6 +541,7 @@ bool Session::navigateAvm1Root(
             "ignored unresolved root frame target " + avmString(frameValue).toStdString());
         return false;
     }
+    queueAvm1TimelineStreamStops(avm1Root);
     if (!movie->actionScript3 && tick == *destination) {
         if (avm1Root)
             avm1Root->set("playing", play);
@@ -746,6 +775,8 @@ bool Session::executeAvm1StopRuntimeOperation(
     if (const auto selectedTarget = currentTarget()) {
         selectedTarget->set("playing", false);
         auto *owner = findTargetSession(selectedTarget);
+        if (owner)
+            owner->queueAvm1TimelineStreamStops(selectedTarget);
         if (owner && owner->avm1Root == selectedTarget) {
             owner->paused = true;
             owner->pauseReason = PauseReason::Game;

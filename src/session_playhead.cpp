@@ -1557,6 +1557,7 @@ bool Session::gotoLabel(const QString &label, bool play) {
     const auto frame = movie->frameIndexForLabel(label);
     if (!frame)
         return false;
+    queueAvm1TimelineStreamStops(avm1Root);
     tick = *frame;
     avm1Clock = tick;
     fractional = 0;

@@ -162,6 +162,8 @@ WorkerClient::WorkerClient() {
                                   : QStringLiteral("fullscreen:0"));
             } else if (type == "sound" && soundHandler) {
                 soundHandler(object);
+            } else if (type == "stream-stop" && statusHandler) {
+                statusHandler(QStringLiteral("stream-stop:%1").arg(object["asset"].toInt()));
             } else if (statusHandler && type != "ready")
                 statusHandler(type);
         }

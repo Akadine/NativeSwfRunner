@@ -172,6 +172,20 @@ bool RuntimeAudioMixer::startCached(const SoundEvent &event, int voiceId) {
     return true;
 }
 
+bool RuntimeAudioMixer::cacheDecoded(int voiceId, QVector<int16_t> pcm, int rate, int channels) {
+    if (voiceId < 0 || rate <= 0 || channels < 1 || channels > 2 || pcm.isEmpty() ||
+        pcm.size() % channels != 0)
+        return false;
+    auto decoded = std::make_shared<Source>();
+    decoded->pcm = std::move(pcm);
+    decoded->channels = channels;
+    decoded->rate = rate;
+    decoded->frames = decoded->pcm.size() / channels;
+    QMutexLocker lock(&mutex);
+    sources[voiceId] = std::move(decoded);
+    return true;
+}
+
 void RuntimeAudioMixer::queueVoice(const SoundEvent &event, int voiceId,
                                    std::shared_ptr<const Source> decoded) {
     if (!decoded || decoded->frames <= 0)
@@ -214,18 +228,15 @@ void RuntimeAudioMixer::queueVoice(const SoundEvent &event, int voiceId,
 
 void RuntimeAudioMixer::startDecoded(const SoundEvent &event, int voiceId,
                                      QVector<int16_t> pcm, int rate, int channels) {
-    if (!available() || voiceId < 0 || rate <= 0 || channels < 1 || channels > 2 ||
-        pcm.isEmpty() || pcm.size() % channels != 0)
+    if (!available() || !cacheDecoded(voiceId, std::move(pcm), rate, channels))
         return;
-    auto decoded = std::make_shared<Source>();
-    decoded->pcm = std::move(pcm);
-    decoded->channels = channels;
-    decoded->rate = rate;
-    decoded->frames = decoded->pcm.size() / channels;
+    std::shared_ptr<const Source> decoded;
     {
         QMutexLocker lock(&mutex);
-        sources[voiceId] = decoded;
+        decoded = sources.value(voiceId);
     }
+    if (!decoded)
+        return;
     const auto frames = decoded->frames;
     queueVoice(event, voiceId, decoded);
     if (NSR_TRACE_ENABLED("NSR_TRACE_AUDIO"))

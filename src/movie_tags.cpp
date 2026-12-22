@@ -2235,8 +2235,9 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             segment.streamBlocks.clear();
 
             const auto finishSegment = [&] {
-                if (active && !segment.streamBlocks.isEmpty())
+                if (active && !segment.streamBlocks.isEmpty()) {
                     appendStreamSegment(std::move(segment));
+                }
                 active = false;
                 segment = *streamSound;
                 segment.data.clear();
@@ -2278,7 +2279,18 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     mp3SamplesBuffered -= streamSound->streamSampleCount;
                 previousBlockFrame = frame;
             }
-            finishSegment();
+            for (auto missingFrame = previousBlockFrame + 1;
+                 missingFrame < timeline.frames.size() && active; ++missingFrame) {
+                if (!isMp3) {
+                    finishSegment();
+                    break;
+                }
+                mp3SamplesBuffered -= streamSound->streamSampleCount;
+                if (mp3SamplesBuffered <= -int64_t(streamSound->streamSampleCount))
+                    finishSegment();
+            }
+            if (active)
+                finishSegment();
         }
     }
     return timeline;

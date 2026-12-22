@@ -71,6 +71,7 @@ class Window : public QMainWindow {
     std::unique_ptr<RuntimeAudioMixer> runtimeMixer;
     QHash<int, quint64> runtimeAudioDecodeGeneration;
     quint64 runtimeAudioDecodeEpoch = 0;
+    quint64 runtimeAudioMovieEpoch = 0;
     WorkerClient worker;
     GameArtifactManager artifacts;
     QImage workerFrame;
@@ -288,8 +289,9 @@ class Window : public QMainWindow {
             if (!path.isEmpty())
                 guard([&] {
                     session.restore(path);
-                    worker.send({{"command", "restore"}, {"path", path}});
                     stopSound();
+                    prepareRuntimeAudio();
+                    worker.send({{"command", "restore"}, {"path", path}});
                     selected = -1;
                     previewing = false;
                     populate();
@@ -627,12 +629,75 @@ class Window : public QMainWindow {
      */
     void stopSound(bool rebuildMixer = true) {
         ++runtimeAudioDecodeEpoch;
+        ++runtimeAudioMovieEpoch;
         runtimeAudioDecodeGeneration.clear();
         // Destruction is the unload boundary: the sink, its buffered samples,
         // every voice and the sound-id cache all belong to the old movie.
         runtimeMixer.reset();
         if (rebuildMixer)
             runtimeMixer = std::make_unique<RuntimeAudioMixer>(this);
+    }
+    void prepareRuntimeAudio() {
+        if (!session.movie || !runtimeMixer || !runtimeMixer->available())
+            return;
+        constexpr qsizetype maxAssetBytes = 256 * 1024;
+        constexpr qsizetype maxTotalBytes = 1024 * 1024;
+        constexpr int maxAssets = 32;
+        constexpr double maxSeconds = 5.;
+        const auto *movie = session.movie.get();
+        const auto epoch = runtimeAudioMovieEpoch;
+        qsizetype totalBytes = 0;
+        int queued = 0;
+
+        const auto predecode = [this, movie, epoch, &totalBytes, &queued,
+                                maxAssetBytes, maxTotalBytes, maxAssets,
+                                maxSeconds](const Sound &sound, int voiceId) {
+            if (sound.format != QStringLiteral("MP3") || sound.data.isEmpty() ||
+                sound.data.size() > maxAssetBytes || queued >= maxAssets ||
+                totalBytes + sound.data.size() > maxTotalBytes)
+                return;
+            quint64 sampleCount = sound.samples;
+            if (!sound.streamBlocks.isEmpty()) {
+                sampleCount = 0;
+                for (const auto &block : sound.streamBlocks)
+                    sampleCount += block.sampleCount;
+            }
+            if (sound.rate > 0. && sampleCount > 0 &&
+                double(sampleCount) / sound.rate > maxSeconds)
+                return;
+            totalBytes += sound.data.size();
+            ++queued;
+            decodeToPcm(sound, [this, movie, epoch, voiceId](QVector<int16_t> pcm, int rate,
+                                                             int channels,
+                                                             const QString &error) {
+                if (session.movie.get() != movie || epoch != runtimeAudioMovieEpoch ||
+                    !runtimeMixer)
+                    return;
+                if (pcm.isEmpty() || !error.isEmpty()) {
+                    if (NSR_TRACE_ENABLED("NSR_TRACE_AUDIO"))
+                        Logger::global().scoped("audio").debug(
+                            "warm decode unavailable voice=" + std::to_string(voiceId) +
+                            (error.isEmpty() ? std::string() :
+                                               " error=" + error.toStdString()));
+                    return;
+                }
+                const auto frames = pcm.size() / std::max(1, channels);
+                if (runtimeMixer->cacheDecoded(voiceId, std::move(pcm), rate, channels) &&
+                    NSR_TRACE_ENABLED("NSR_TRACE_AUDIO"))
+                    Logger::global().scoped("audio").debug(
+                        "predecoded voice=" + std::to_string(voiceId) + " frames=" +
+                        std::to_string(frames) + " rate=" + std::to_string(rate));
+            });
+        };
+
+        for (auto it = movie->sounds.cbegin(); it != movie->sounds.cend(); ++it)
+            predecode(it.value(), int(it.key()));
+        for (size_t index = 0; index < movie->streamSounds.size(); ++index)
+            predecode(movie->streamSounds[index], 0x10000 + int(index));
+        if (queued && NSR_TRACE_ENABLED("NSR_TRACE_AUDIO"))
+            Logger::global().scoped("audio").debug(
+                "warming " + std::to_string(queued) + " MP3 assets bytes=" +
+                std::to_string(totalBytes));
     }
     void updateRuntimeAudioSpeed(double speed) {
         const auto rate = std::clamp(speed, .05, 100.);
@@ -898,6 +963,7 @@ class Window : public QMainWindow {
             // Clear the previous movie's audio before the new worker can emit
             // its first sound events.
             stopSound();
+            prepareRuntimeAudio();
             updateTimerInterval();
             setRunnerState(session.playable ? RunnerState::Running : RunnerState::Idle);
             if (!session.playable) {
@@ -936,7 +1002,18 @@ class Window : public QMainWindow {
                     refresh();
                 },
                 [this](const QString &status) {
-            if (status.startsWith("fullscreen:")) {
+            if (status.startsWith("stream-stop:")) {
+                bool ok = false;
+                const auto assetId = status.mid(QStringLiteral("stream-stop:").size())
+                                         .toInt(&ok);
+                if (ok && assetId >= 0 && session.movie &&
+                    assetId < session.movie->streamSounds.size()) {
+                    const auto voiceId = 0x10000 + assetId;
+                    ++runtimeAudioDecodeGeneration[voiceId];
+                    if (runtimeMixer)
+                        runtimeMixer->stop(voiceId);
+                }
+            } else if (status.startsWith("fullscreen:")) {
                 setRunnerFullScreen(status.mid(QStringLiteral("fullscreen:").size()) == "1");
             } else if (status.startsWith("advanced:")) {
                 const auto fields = status.split(':');

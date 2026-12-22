@@ -1147,6 +1147,7 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1HostFallbackGroup
         return Avm1ActionGroupResult::Continue;
     case 0x09: // stopSounds
         {
+            activeTimelineStreams.clear();
             SoundEvent event;
             event.action = QStringLiteral("stopAll");
             timelineSoundEvents.push_back(std::move(event));

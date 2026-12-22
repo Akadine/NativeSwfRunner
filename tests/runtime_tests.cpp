@@ -4322,9 +4322,28 @@ int main(int argc, char **argv) {
         const auto streamEvents = s.takeSoundEvents();
         check(std::any_of(streamEvents.cbegin(), streamEvents.cend(),
                           [](const nsr::SoundEvent &event) {
-                              return event.action == "start" && event.stream;
+                              return event.action == "start" && event.stream &&
+                                     event.syncNoMultiple;
                           }),
-              "Streamed audio did not dispatch a backend playback event");
+              "Streamed audio did not request a single active backend voice");
+        s.movie->timeline.labels.insert(0, QStringLiteral("stream-start"));
+        check(s.gotoLabel(QStringLiteral("stream-start"), false),
+              "A same-frame stop goto on a streamed timeline was rejected");
+        const auto stoppedRootStreamEvents = s.takeSoundEvents();
+        check(stoppedRootStreamEvents.size() == 2 &&
+                  stoppedRootStreamEvents.front().action == "stopStream" &&
+                  stoppedRootStreamEvents.front().stream &&
+                  stoppedRootStreamEvents.back().action == "start" &&
+                  stoppedRootStreamEvents.back().stream,
+              "Root goto did not stop the old stream and dispatch the destination cue");
+        check(s.gotoLabel(QStringLiteral("stream-start"), true),
+              "A same-frame play goto on a streamed timeline was rejected");
+        const auto resumedRootStreamEvents = s.takeSoundEvents();
+        check(resumedRootStreamEvents.size() == 2 &&
+                  resumedRootStreamEvents.front().action == "stopStream" &&
+                  resumedRootStreamEvents.back().action == "start" &&
+                  resumedRootStreamEvents.back().stream,
+              "A playing root goto did not stop then restart its streamed sound");
         s.open(dir + "/sound-stream-mp3-delayed-demo.swf");
         check(s.playable && s.movie->streamSounds.size() == 1 &&
                   s.movie->streamSounds.front().firstStreamBlockFrame == 3 &&
@@ -4336,7 +4355,8 @@ int main(int argc, char **argv) {
         s.advanceFrames(1);
         const auto delayedStreamEvents = s.takeSoundEvents();
         check(delayedStreamEvents.size() == 1 && delayedStreamEvents.front().stream &&
-                  delayedStreamEvents.front().action == "start",
+                  delayedStreamEvents.front().action == "start" &&
+                  delayedStreamEvents.front().syncNoMultiple,
               "Delayed streamed audio did not start when its first block frame was entered");
         s.open(dir + "/sound-stream-mp3-delayed-sprite-demo.swf");
         check(s.playable && s.movie->streamSounds.size() == 1 &&
@@ -4350,8 +4370,22 @@ int main(int argc, char **argv) {
         const auto delayedSpriteStreamEvents = s.takeSoundEvents();
         check(delayedSpriteStreamEvents.size() == 1 &&
                   delayedSpriteStreamEvents.front().stream &&
-                  delayedSpriteStreamEvents.front().action == "start",
+                  delayedSpriteStreamEvents.front().action == "start" &&
+                  delayedSpriteStreamEvents.front().syncNoMultiple,
               "Sprite streamed audio did not start when its first block frame was entered");
+        s.open(dir + "/sound-stream-removed-sprite-demo.swf");
+        const auto removedSpriteStartEvents = s.takeSoundEvents();
+        check(std::any_of(removedSpriteStartEvents.cbegin(), removedSpriteStartEvents.cend(),
+                          [](const nsr::SoundEvent &event) {
+                              return event.action == "start" && event.stream;
+                          }),
+              "A placed sprite's first streamed block did not start");
+        s.advanceFrames(1);
+        const auto removedSpriteStopEvents = s.takeSoundEvents();
+        check(removedSpriteStopEvents.size() == 1 &&
+                  removedSpriteStopEvents.front().action == "stopStream" &&
+                  removedSpriteStopEvents.front().stream,
+              "Removing a streaming sprite did not stop its active stream");
         s.open(dir + "/sound-stream-mp3-buffered-gap-demo.swf");
         check(s.playable && s.movie->streamSounds.size() == 2 &&
                   s.movie->streamSounds[0].firstStreamBlockFrame == 0 &&
@@ -4368,9 +4402,12 @@ int main(int argc, char **argv) {
                   bufferedStreamStartEvents.front().stream &&
                   bufferedStreamStartEvents.front().assetId == 0,
               "The first MP3 stream segment did not start on its first block frame");
-        s.advanceFrames(3);
+        s.advanceFrames(2);
         check(s.takeSoundEvents().empty(),
               "An MP3 one-frame gap restarted despite sufficient buffered samples");
+        s.advanceFrames(1);
+        check(s.takeSoundEvents().empty(),
+              "An MP3 underflow gap unexpectedly stopped already queued stream audio");
         s.advanceFrames(1);
         const auto restartedStreamEvents = s.takeSoundEvents();
         check(restartedStreamEvents.size() == 1 && restartedStreamEvents.front().stream &&
@@ -4389,7 +4426,7 @@ int main(int argc, char **argv) {
               "The first ADPCM stream segment did not start on its first block frame");
         s.advanceFrames(1);
         check(s.takeSoundEvents().empty(),
-              "An empty ADPCM frame unexpectedly queued a stream start");
+              "An empty ADPCM frame unexpectedly queued a stream stop");
         s.advanceFrames(1);
         const auto restartedAdpcmStreamEvents = s.takeSoundEvents();
         check(restartedAdpcmStreamEvents.size() == 1 &&

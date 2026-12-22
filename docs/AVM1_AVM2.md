@@ -221,9 +221,13 @@ References: [Adobe SWF v10 specification](https://www.flashrealtime.com/content/
 `StopSounds` (0x09) is a one-byte `ACTIONRECORDHEADER`; it stops all currently
 playing sounds and does not stop timeline execution. The runtime emits a global
 `stopAll` sound event, and the launcher stops tracked runtime channels including
-stream channels. Stream playback starts when the playhead enters the first
-`SoundStreamBlock` frame, rather than when it encounters `SoundStreamHead`; the
-delayed-block fixtures pin this for root and sprite timelines. The current
+stream channels. Root and sprite `Stop` actions, timeline gotos, and clip
+unplacement also enqueue targeted stream-stop events for started segments
+before destination cues; each segment is stopped once, and stream starts use
+one active voice per segment.
+Stream playback starts when the playhead enters the first `SoundStreamBlock`
+frame, rather than when it encounters `SoundStreamHead`; the delayed-block
+fixtures pin this for root and sprite timelines. The current
 MP3 path keeps a stream through missing blocks while its sample buffer lasts,
 then starts a new stream at the next block; non-MP3 streams restart after the
 first empty frame. Seeking directly into a later block or restarting a stream

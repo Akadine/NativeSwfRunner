@@ -44,6 +44,10 @@ static void sendFrame(const QByteArray &png) {
 
 static void sendSoundEvents(QTextStream &out, Session &session) {
     for (const auto &event : session.takeSoundEvents()) {
+        if (event.action == QStringLiteral("stopStream")) {
+            reply(out, {{"type", "stream-stop"}, {"asset", int(event.assetId)}});
+            continue;
+        }
         QJsonArray positions, leftLevels, rightLevels;
         for (const auto value : event.envelopePositions44)
             positions.append(double(value));
@@ -322,11 +326,13 @@ int runWorker(int argc, char **argv, bool compileNative) {
             if (name == "goto") {
                 if (!session.gotoLabel(command["label"].toString(), command["play"].toBool()))
                     reply(out, {{"type", "error"}, {"message", "unknown frame label"}});
-                else
+                else {
+                    sendSoundEvents(out, session);
                     reply(out, {{"type", "navigated"}, {"tick", workerTick(session)},
                                 {"frame", QString::number(session.tick + 1)},
                                 {"paused", session.paused &&
                                            session.pauseReason != PauseReason::Game}});
+                }
                 continue;
             }
             if (name == "trace") {

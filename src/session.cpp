@@ -777,6 +777,7 @@ void Session::openPreparedMovie(
     nextAvm1TargetClipLoadId = -1;
     clearTimelineCaches();
     timelineSoundEvents.clear();
+    activeTimelineStreams.clear();
     movie = std::move(next);
     if (NSR_TRACE_ENABLED("NSR_TRACE_TIMELINE")) {
         QStringList scenes;
@@ -1603,6 +1604,7 @@ void Session::close() {
     avm1KeyObject.reset();
     avm1MathObject.reset();
     timelineSoundEvents.clear();
+    activeTimelineStreams.clear();
     avm1LoadedLevels.clear();
     avm1PendingXmlLoads.clear();
     nextAvm1TargetClipLoadId = -1;
@@ -2496,6 +2498,10 @@ void Session::syncFocusedEditableTextVariable() {
 std::vector<SoundEvent> Session::takeSoundEvents() {
     std::vector<SoundEvent> events = std::move(timelineSoundEvents);
     timelineSoundEvents.clear();
+    if (std::any_of(events.cbegin(), events.cend(), [](const SoundEvent &event) {
+            return event.action == QStringLiteral("stopAll");
+        }))
+        activeTimelineStreams.clear();
     for (const auto &runtime : avm2Runtimes) {
         auto runtimeEvents = runtime->takeSoundEvents();
         events.insert(events.end(), std::make_move_iterator(runtimeEvents.begin()),
@@ -2662,11 +2668,14 @@ void Session::queueSpriteFrameSounds(const AvmObjectPtr &clip, const Timeline &s
         if (streamId >= movie->streamSounds.size())
             continue;
         const auto &stream = movie->streamSounds[streamId];
-        if (stream.firstStreamBlockFrame == frame && isPlayableSoundFormat(stream.format)) {
+        if (avmTruthy(clip->get("playing")) &&
+            stream.firstStreamBlockFrame == frame && isPlayableSoundFormat(stream.format)) {
             SoundEvent event;
             event.action = QStringLiteral("start");
             event.assetId = streamId;
             event.stream = true;
+            event.syncNoMultiple = true;
+            activeTimelineStreams.insert(streamId);
             timelineSoundEvents.push_back(std::move(event));
         }
     }
@@ -2726,6 +2735,8 @@ void Session::queueFrameSounds(uint64_t frame, bool includeRootTimeline) {
                 event.action = QStringLiteral("start");
                 event.assetId = streamId;
                 event.stream = true;
+                event.syncNoMultiple = true;
+                activeTimelineStreams.insert(streamId);
                 timelineSoundEvents.push_back(std::move(event));
             }
         }

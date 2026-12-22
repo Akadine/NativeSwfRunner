@@ -925,6 +925,9 @@ class Session {
     bool avm1CurrentActionIsRoot = true;
     std::vector<std::unique_ptr<Avm2Interpreter>> avm2Runtimes;
     std::vector<SoundEvent> timelineSoundEvents;
+    QSet<uint16_t> activeTimelineStreams;
+    void queueAvm1TimelineStreamStops(const AvmObjectPtr &target);
+    void queueAvm1TimelineStreamStopsSubtree(const AvmObjectPtr &target);
     QHash<int, Avm1LoadedLevel> avm1LoadedLevels;
     std::vector<Avm1PendingXmlLoad> avm1PendingXmlLoads;
     int nextAvm1TargetClipLoadId = -1;

@@ -46,6 +46,26 @@ static void unplaceTimelineSubtree(const AvmObjectPtr &node) {
     }
 }
 
+void Session::queueAvm1TimelineStreamStopsSubtree(const AvmObjectPtr &target) {
+    if (!target)
+        return;
+    // A removed clip takes its nested timeline streams off the stage too; queue
+    // those stops before unplacing the subtree so no detached stream stays live.
+    std::vector<AvmObjectPtr> pending{target};
+    QSet<const AvmObject *> visited;
+    while (!pending.empty()) {
+        auto clip = std::move(pending.back());
+        pending.pop_back();
+        if (!clip || visited.contains(clip.get()))
+            continue;
+        visited.insert(clip.get());
+        queueAvm1TimelineStreamStops(clip);
+        for (size_t i = 0; i < clip->childCount(); ++i)
+            if (auto child = clip->childAt(i))
+                pending.push_back(std::move(child));
+    }
+}
+
 static void resetRemovedTimelineInstanceNames(const AvmObjectPtr &node) {
     if (!node)
         return;
@@ -953,14 +973,17 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                                uint16_t(std::clamp(
                                                    avmNumber(child->get("characterId")), 0., 65535.)));
                     const auto childKey = avmString(child->get("__timelineInstanceKey"));
-                    if (timelineDepthRemovedOnFrame(parentTimeline, parentFrameIndex, childKey))
+                    if (timelineDepthRemovedOnFrame(parentTimeline, parentFrameIndex, childKey)) {
+                        queueAvm1TimelineStreamStopsSubtree(child);
                         unplaceRemovedTimelineSubtree(
                             child, displayTraced, displayRecords, parentPath, parentOwner,
                             parentFrameIndex,
                             avmString(child->get("__timelineInstanceKey")));
-                    else if (!keepGotoFoldedPlacement(child, parentTimeline,
-                                                      parentFrameIndex, childKey))
+                    } else if (!keepGotoFoldedPlacement(child, parentTimeline,
+                                                        parentFrameIndex, childKey)) {
+                        queueAvm1TimelineStreamStopsSubtree(child);
                         unplaceTimelineNode(child);
+                    }
                     child->set("__timelineLastSoundFrame", -1.);
                 }
                 cachedChildren = true;
@@ -1211,13 +1234,16 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                            parentFrameIndex, wantedKey,
                                            avmString(child->get("__timelineInstanceName")), id);
                 if (child->contains("__timelineOwner")) {
-                    if (timelineDepthRemovedOnFrame(parentTimeline, parentFrameIndex, wantedKey))
+                    if (timelineDepthRemovedOnFrame(parentTimeline, parentFrameIndex, wantedKey)) {
+                        queueAvm1TimelineStreamStopsSubtree(child);
                         unplaceRemovedTimelineSubtree(
                             child, displayTraced, displayRecords, parentPath, parentOwner,
                             parentFrameIndex, wantedKey);
-                    else if (!keepGotoFoldedPlacement(child, parentTimeline,
-                                                      parentFrameIndex, wantedKey))
+                    } else if (!keepGotoFoldedPlacement(child, parentTimeline,
+                                                        parentFrameIndex, wantedKey)) {
+                        queueAvm1TimelineStreamStopsSubtree(child);
                         unplaceTimelineNode(child);
+                    }
                     child->set("__timelineLastSoundFrame", -1.);
                 }
                 continue;
@@ -1832,13 +1858,16 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     // stale-placed grandchild keeps answering on the debug surface long after
                     // its parent left the stage (leo56's `b` removed at instance1 frame 40 left
                     // `b#1.@1` reporting for hundreds of ticks).
-                    if (timelineDepthRemovedOnFrame(parentTimeline, parentFrameIndex, wantedKey))
+                    if (timelineDepthRemovedOnFrame(parentTimeline, parentFrameIndex, wantedKey)) {
+                        queueAvm1TimelineStreamStopsSubtree(child);
                         unplaceRemovedTimelineSubtree(
                             child, displayTraced, displayRecords, parentPath, parentOwner,
                             parentFrameIndex, wantedKey);
-                    else if (!keepGotoFoldedPlacement(child, parentTimeline,
-                                                      parentFrameIndex, wantedKey))
+                    } else if (!keepGotoFoldedPlacement(child, parentTimeline,
+                                                        parentFrameIndex, wantedKey)) {
+                        queueAvm1TimelineStreamStopsSubtree(child);
                         unplaceTimelineNode(child);
+                    }
                     child->set("__timelineLastSoundFrame", -1.);
                     continue;
                 }
@@ -2086,6 +2115,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     ++childIndex;
                     continue;
                 }
+                queueAvm1TimelineStreamStopsSubtree(stateChild);
                 unplaceTimelineSubtree(stateChild);
                 step.child->removeChild(stateChild);
             }
@@ -2175,6 +2205,7 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     continue;
                 }
                 if (stateChild) {
+                    queueAvm1TimelineStreamStopsSubtree(stateChild);
                     unplaceTimelineSubtree(stateChild);
                     step.child->removeChild(stateChild);
                 }
