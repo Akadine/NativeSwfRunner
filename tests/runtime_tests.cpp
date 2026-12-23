@@ -11369,6 +11369,24 @@ int main(int argc, char **argv) {
         s.enqueueInput({"mouse", 10, 10, false});
         s.advance(0.0);
         check(s.tick == 0, "DefineButton2 release action did not reverse the timeline");
+        s.open(dir + "/button2-empty-action-click-demo.swf");
+        s.resolution = {650, 550};
+        check(s.playable && s.movie->buttonActionSets.value(130).isEmpty(),
+              "A Button2 without BUTTONCONDACTION records acquired a recovered action");
+        bool emptyButtonInputSafe = false;
+        try {
+            s.resume();
+            for (int click = 0; click < 2; ++click) {
+                s.enqueueInput({"mouse", 110, 110, true});
+                s.advance(0.0);
+                s.enqueueInput({"mouse", 110, 110, false});
+                s.advance(0.0);
+            }
+            emptyButtonInputSafe = true;
+        } catch (const std::exception &) {
+        }
+        check(emptyButtonInputSafe,
+              "A Button2 with no action condition crashed when clicked or deselected");
         s.open(dir + "/button2-mixed-key-mouse-condition-demo.swf");
         s.resolution = {650, 550};
         check(s.movie->buttonActionSets.value(129).size() == 1 &&

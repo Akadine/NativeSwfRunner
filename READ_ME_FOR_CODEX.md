@@ -1,3 +1,5 @@
+IMPROTANT! If you did not read the project's CODEX.md file before reading this file, do so now!
+
 # Workflow tools for strata-box builds
 
 This file records the Ubuntu build environment for NativeSwfRunner.

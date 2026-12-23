@@ -4084,6 +4084,16 @@ button2_state_demo = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
                       tag(26, bytes([6]) + u16(1) + u16(99) + matrix(2000, 2000)) +
                       tag(1) + tag(1))
 (out/'button2-state-actions-demo.swf').write_bytes(swf(movie(button2_state_demo, 2)))
+# A Button2 with a hit record but no BUTTONCONDACTION has no script to run.
+# Its 0x0f state flags resemble the legacy ActionLess opcode; do not recover
+# those button-record bytes as an unconditional release action.
+button2_empty_action_click = (
+    tag(32, square()) +
+    button2_tag(130, button2_state_record[:-1], []) +
+    tag(26, bytes([6]) + u16(1) + u16(130) + matrix(2000, 2000)) +
+    tag(1))
+(out/'button2-empty-action-click-demo.swf').write_bytes(
+    swf(movie(button2_empty_action_click)))
 # A Button2-triggered root goto into a frame that assigns a nested child's
 # `piece` variable must run the root frame action before newly placed face clips
 # enter frame 1. This is the board-start sequence used by Shangai Dynasty.

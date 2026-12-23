@@ -381,6 +381,7 @@
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
       "versionRules": "All versions retain Boolean values. SWF 4 string conversion renders them as 0 or 1 (confirmed by imported Flash traces and Adobe Player 32). Invalid numeric strings coerce to zero before SWF 5 and NaN from SWF 5 onward in RuffleTrace 99182b51 and NativeSwfRunner; Adobe SWF v19 describes nonnumeric operands as zero without stating a version boundary.",
+      "contextNotes": "Opcode 0x0F is ActionLess only after decoding an AVM1 action block. DefineButton2 ButtonRecord state flags use a separate tag grammar; a byte value of 0x0F there means Up|Over|Down|HitTest and must not be recovered as an action opcode.",
       "runtimeDisposition": "dispatch_runtime_action",
       "operandShape": {
         "kind": "fixed",

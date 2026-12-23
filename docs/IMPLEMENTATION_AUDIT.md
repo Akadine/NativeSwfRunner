@@ -1,5 +1,31 @@
 # NativeSwfRunner implementation audit
 
+## 2026-12-23: actionless DefineButton2 input safety
+
+An actionless DefineButton2 could crash on pointer release. The tag parser
+recovered an apparent action suffix from button-record bytes and supplied an
+unconditional fallback handler when no ButtonCondAction records were decoded.
+For the repro fixture, the first button-record byte is `0x0F`: in the Button2
+record grammar it means the Up, Over, Down, and HitTest state bits, but in an
+AVM1 action block it is the operandless `Less` opcode. Dispatching that
+fabricated handler underflowed the action stack.
+
+`Movie::parseTags` now recovers the legacy action block and creates the
+unconditioned fallback only for DefineButton (tag 7). DefineButton2 (tag 34)
+dispatches only decoded ButtonCondAction records; an empty or invalid list
+stays empty. The generated `button2-empty-action-click-demo.swf` and runtime
+pin assert both an empty action-set map and two successful press/release
+cycles. Before the fix, the runtime pin failed because the parser recovered a
+handler, and the dual worker probe exited on the first click with a stack
+underflow. Ruffle handled two clicks with no action trace.
+
+The same seeded Shangai Dynasty duel now completes the reported no-open-match
+top-right click/re-click and open-match tile re-click; both NSR/Ruffle opcode
+windows match (the second click in each route has zero action records).
+Validation: fixture generation reported zero validation failures, runtime
+tests passed 2,714 assertions, and CTest passed 4/4. The Release runner and
+runtime-tests targets are built separately as part of this change.
+
 ## 2026-12-22: explicitly map shared audio output to stereo
 
 The Pearl cue requests matched Ruffle and decoded to nonzero PCM, but the live

@@ -2201,16 +2201,25 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     auto conditioned = decodeButtonActionSets(rawActions, code == 34,
                                                               swf.version);
                     QVector<ActionRecord> records;
-                    try {
-                        records = decodeActionRecords(buttonActions.value(id), swf.version);
-                    } catch (...) {
+                    if (code == 7) {
+                        try {
+                            records = decodeActionRecords(buttonActions.value(id), swf.version);
+                        } catch (...) {
+                        }
                     }
                     if (!records.isEmpty())
                         buttonActionRecords.insert(id, records);
                     else if (!conditioned.isEmpty())
                         buttonActionRecords.insert(id, conditioned.front().records);
-                    if (conditioned.isEmpty())
-                        conditioned.push_back({code == 34 ? 8u : 4u, -1, 0, records});
+                    // DefineButton (tag 7) stores a legacy unconditioned action
+                    // block after its button records. DefineButton2 (tag 34)
+                    // stores only BUTTONCONDACTION records; recovering an
+                    // action suffix from its button-record bytes can turn the
+                    // Up|Over|Down|Hit flag 0x0F into a standalone Less opcode.
+                    // A missing/invalid Button2 action list therefore has no
+                    // handlers instead of an unconditional release fallback.
+                    if (conditioned.isEmpty() && code == 7)
+                        conditioned.push_back({4u, -1, 0, records});
                     buttonActionSets.insert(id, std::move(conditioned));
                 } catch (const std::exception &e) {
                     warning(QString("Button action decode failed: %1").arg(e.what()));
