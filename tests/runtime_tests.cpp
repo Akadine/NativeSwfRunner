@@ -9427,6 +9427,18 @@ int main(int argc, char **argv) {
         check(firstContourPixel.red() > 200 && firstContourPixel.green() < 100 &&
                   lastContourPixel.red() > 200 && lastContourPixel.green() < 100,
               "Morph ratio zero did not render every start contour");
+        s.open(dir + "/morph-contour-long-start-swf3-demo.swf");
+        const auto longStartPaths = s.movie->morphPaths.value(19);
+        const auto longStartImage = s.movie->render(0, {650, 550});
+        const auto retainedLongStartPixel = longStartImage.pixelColor(310, 100);
+        const auto unmatchedLongStartPixel = longStartImage.pixelColor(430, 100);
+        check(longStartPaths.size() == 3,
+              "Morph contours beyond the shorter EndEdges stream were retained");
+        check(retainedLongStartPixel.red() > 200 && retainedLongStartPixel.green() < 100 &&
+                  unmatchedLongStartPixel.red() > 240 &&
+                  unmatchedLongStartPixel.green() > 240 &&
+                  unmatchedLongStartPixel.blue() > 240,
+              "Morph rendering continued past the shorter EndEdges stream");
         s.open(dir + "/morph-gradient-clipped-demo.swf");
         check(s.movie->morphFillColors.contains(16) &&
                   s.movie->timeline.frames.front().value(1).clipDepth == 3 &&

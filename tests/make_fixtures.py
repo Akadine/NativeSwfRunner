@@ -3698,13 +3698,14 @@ def morph_line_contours(contours, line_bits=1, select_line=True):
     b.put(0, 6)
     return b.data()
 
-contour_start = morph_line_contours([
+contour_start_points = [
     [(0, 0), (400, 0), (400, 400), (0, 400), (0, 0)],
     [(600, 0), (1000, 0), (1000, 400), (600, 400), (600, 0)],
     [(1200, 0), (1600, 0), (1600, 400), (1200, 400), (1200, 0)],
     [(1800, 0), (2200, 0), (2200, 400), (1800, 400), (1800, 0)],
     [(2400, 0), (2800, 0), (2800, 400), (2400, 400), (2400, 0)],
-])
+]
+contour_start = morph_line_contours(contour_start_points)
 contour_end = morph_line_contours([
     [(0, 0), (200, 0), (400, 0), (600, 0), (800, 0), (1000, 0),
      (1000, 200), (1000, 400), (500, 400), (0, 400), (0, 0)],
@@ -3722,6 +3723,20 @@ contour_tags = (tag(9, bytes([255, 255, 255])) + tag(46, contour_payload) +
                 tag(1))
 (out/'morph-contour-count-mismatch-swf3-demo.swf').write_bytes(
     swf(movie(contour_tags), version=3))
+# Opposite mismatch: a shorter EndEdges stream runs out after three contours.
+# Ruffle stops record interpolation there, so the two remaining start contours
+# must not be held at their original geometry.
+contour_short_end = morph_line_contours(contour_start_points[:3],
+                                        line_bits=0, select_line=False)
+contour_long_start_payload = (
+    u16(19) + rect(0, 2800, 0, 400) + rect(0, 2800, 0, 400) +
+    u32(len(contour_styles) + len(contour_start)) +
+    contour_styles + contour_start + contour_short_end)
+contour_long_start_tags = (
+    tag(9, bytes([255, 255, 255])) + tag(46, contour_long_start_payload) +
+    tag(26, bytes([0x16]) + u16(1) + u16(19) + matrix(6000, 2000) + u16(0)) + tag(1))
+(out/'morph-contour-long-start-swf3-demo.swf').write_bytes(
+    swf(movie(contour_long_start_tags), version=3))
 # A gradient morph placed beneath a clip-depth mask exercises the combination
 # of interpolated fill state and display-list clipping.
 clipped_morph_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
@@ -8488,6 +8503,7 @@ NEGATIVE_FIXTURES=frozenset({
     'morph-malformed-playback-demo',
     'morph-unsupported-fill-demo','morph-recoverable-edge-demo','morph-unequal-open-demo',
     'morph-contour-count-mismatch-swf3-demo',
+    'morph-contour-long-start-swf3-demo',
     'frame-label-pre-v6-demo','placeobject3-visibility-demo',
     'button-state-truncated-demo','button-state-unterminated-demo',
     'button2-partial-tail-demo','button2-unknown-filter-demo','button2-filter-overflow-demo','button2-color-overflow-demo',
