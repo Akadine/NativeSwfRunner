@@ -60,6 +60,21 @@ dual-engine sweep passes with 0 failures. Ruffle's current
 `StreamTagReader` ignores per-block SeekSamples, so NSR preserves but does not
 apply them; that remains open. Probe: `debug-tmp/pearl/audio-validation/duel-stream-goto-resume-frame2-play.probe.txt`.
 
+`StopSounds` had a second gap: it cleared NSR's `activeTimelineStreams`, but
+root block routing still allowed a new voice only at the segment's first block
+or on an explicit goto. Ruffle clears its audio manager on `StopSounds`, drops
+the stale clip stream handle at the next frame boundary, and starts again when
+that frame's `SoundStreamBlock` runs (`movie_clip.rs:1557-1561,4721-4740`).
+`sound-stream-stop-sounds-resume-demo.swf` keeps all three blocks in one MP3
+segment, executes `StopSounds` on frame 2, and pins a restart on frame 3. Before
+the change, the dual-worker trace showed NSR only starting at frame 1 while
+Ruffle started at frames 1 and 3; after allowing an inactive root segment to
+start at any block frame, both traces report frames 1 and 3. Runtime tests pass
+2,676 assertions, the focused fixture passes on both engines, and the full
+136-fixture dual-engine sweep has 0 failures. Debug and Release CTest pass 4/4,
+including host audio-backend. Evidence:
+`debug-tmp/pearl/audio-validation/duel-stop-sounds-resume-after-fix.probe.txt`.
+
 ## 2026-12-22: quantize AVM1 drag positions at the twip boundary
 
 The 2.25× worker's rounded viewport leaves a sub-twip remainder in the

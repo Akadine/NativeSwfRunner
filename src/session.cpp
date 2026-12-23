@@ -2690,8 +2690,7 @@ void Session::queueSpriteFrameSounds(const AvmObjectPtr &clip, const Timeline &s
 }
 
 /** @brief Collect root and placed sprite cues that ordinary playback entered. */
-void Session::queueFrameSounds(uint64_t frame, bool includeRootTimeline,
-                               bool allowRootStreamResume) {
+void Session::queueFrameSounds(uint64_t frame, bool includeRootTimeline) {
     if (!movie)
         return;
     if (includeRootTimeline) {
@@ -2741,7 +2740,6 @@ void Session::queueFrameSounds(uint64_t frame, bool includeRootTimeline,
             const auto &stream = movie->streamSounds[streamId];
             if (avmTruthy(avm1Root->get("playing")) &&
                 !activeTimelineStreams.contains(streamId) &&
-                (stream.firstStreamBlockFrame == frame || allowRootStreamResume) &&
                 isPlayableSoundFormat(stream.format)) {
                 SoundEvent event;
                 event.action = QStringLiteral("start");

@@ -234,8 +234,11 @@ first empty frame. An explicit root goto into a later block now starts the
 segment at the destination, and the mixer decodes only that block and later
 blocks instead of replaying the segment prefix. `sound-stream-goto-resume-demo.swf`
 pins both script-authored and worker-driven navigation. Restarting after
-`StopSounds` remains open. Ruffle's current `StreamTagReader` also ignores each
-block's `SeekSamples` value, which NSR preserves but likewise does not apply.
+`StopSounds` is also pinned: once the stop-all event clears the active voice,
+the next root `SoundStreamBlock` starts the segment from that later block.
+`sound-stream-stop-sounds-resume-demo.swf` checks the frame-2 stop and frame-3
+restart. Ruffle's current `StreamTagReader` also ignores each block's
+`SeekSamples` value, which NSR preserves but likewise does not apply.
 Adobe SWF v19 defines the opcode as payload-free and documents the stop-all effect. RuffleTrace's
 AVM1 reader maps it directly to `Action::StopSounds`; the activation dispatches
 to its stop-sounds handler and its audio backend exposes `stop_all_sounds`. JPEXS

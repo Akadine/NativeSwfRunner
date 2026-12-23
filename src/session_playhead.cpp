@@ -1574,7 +1574,7 @@ bool Session::gotoLabel(const QString &label, bool play) {
     paused = !play;
     pauseReason = play ? PauseReason::Runner : PauseReason::Game;
     refreshBoundTimeline(tick, true, {}, false);
-    queueFrameSounds(tick, true, true);
+    queueFrameSounds(tick, true);
     // Ruffle's explicit goto queues the destination frame's DoAction on the
     // player action queue; it reaches that action at the START of the next tick,
     // before the clip execution list advances the playhead. Without the queued
