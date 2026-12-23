@@ -2269,6 +2269,21 @@ nested_piece_root_tags = (
 (out/'avm1-nested-duplicate-target-variable-write-demo.swf').write_bytes(
     swf(movie(nested_piece_root_tags), version=4))
 
+# On a GotoFrame into a destination frame, the root DoAction must run before
+# newly placed tile clips enter frame 1; otherwise they read `piece` as
+# undefined and remain on their default face.
+nested_piece_navigation_actions = (
+    avm1_long_action(0x81, u16(1)) + bytes([0x07]))
+nested_piece_navigation_tags = (
+    tag(39, nested_piece_face) + tag(39, nested_piece_brick) +
+    doAction(nested_piece_navigation_actions) + tag(1) +
+    doAction(nested_piece_root_actions) +
+    tag(26, bytes([0x26]) + u16(1) + u16(201) + matrix(0, 0) + b'brick\0') +
+    tag(26, bytes([0x26]) + u16(5) + u16(201) + matrix(0, 0) + b'brick\0') +
+    tag(1))
+(out/'avm1-nested-target-variable-navigation-order-demo.swf').write_bytes(
+    swf(movie(nested_piece_navigation_tags, frames=2), version=4))
+
 # ActionSetTarget accepts slash-delimited paths. A child clip may select its
 # immediate parent with "../" before navigating that parent's frame labels.
 avm1_relative_parent_target_actions = (

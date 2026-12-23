@@ -8459,6 +8459,14 @@ int main(int argc, char **argv) {
                   nestedTargetWriteState.value(
                   QStringLiteral("avm1.clip._root.brick#5.face#1.currentFrame")).toDouble() == 1.,
               "AVM1 nested target-variable write did not resolve the lowest-depth duplicate name");
+        s.open(dir + "/avm1-nested-target-variable-navigation-order-demo.swf");
+        s.advance(1. / (s.movie->swf.fps * s.speed));
+        const auto navigationTargetWriteState = s.debugScalarState();
+        check(navigationTargetWriteState.value(
+                  QStringLiteral("avm1.clip._root.brick#1.face#1.currentFrame")).toDouble() == 5. &&
+                  navigationTargetWriteState.value(
+                  QStringLiteral("avm1.clip._root.brick#5.face#1.currentFrame")).toDouble() == 1.,
+              "AVM1 destination-frame root write ran after its placed face entry action");
         // The per-instance FIELD set matches the reference worker's: the playhead pair belongs
         // only to movie clips (the nameless shape inside `twin#1` has no playhead — `movie_clip.rs`
         // carries it, the graphic variants do not), `name` is not a display field the surface
