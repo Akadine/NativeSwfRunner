@@ -1,5 +1,32 @@
 # NativeSwfRunner implementation audit
 
+## 2026-12-23: reset transforms on fresh timeline placements
+
+The reported `aa_s2.swf` fish and `aa_s3.swf` squirrel were offstage after a
+retry. On the first Play route, both NSR and Ruffle reach the game's `YOU LOSE`
+screen before the player clip is present, so that initial behavior is shared;
+no Adobe32 comparison was made after the user asked to drop that check.
+
+On the retry, Ruffle re-places root clip `p` at its authored spawn point, but
+NSR reused the detached `AvmObject` with its previous `__timelineChanged_x/y`
+and `__timelineObserved_x/y` markers. The old script transform therefore
+overrode the new PlaceObject2 matrix. `Session::refreshBoundTimeline` now clears
+those per-display-property markers only when `__timelinePlaced` says the child
+is entering a fresh placement lifetime; an already-placed rebind still keeps
+its script-mutated matrix.
+
+`avm1-fresh-placement-resets-transform-demo.swf` pins the failure: frame 1
+moves `p` to `(320,-700)`, frame 2 removes it, and frame 3 re-places it at
+`(160,240)`. Before the fix NSR kept `(320,-700)` while Ruffle reported
+`(160,240)`; after the fix the shared fixture assertions pass on both engines.
+The retry route also puts aa_s2's player at `(330.5,149.5)` and aa_s3's at
+`(79.55,384.45)` in both NSR and Ruffle.
+
+Validation: runtime-tests passed 2,728 assertions, Debug CTest passed 4/4,
+and the full scalar fixture suite passed 147 fixtures × 2 engines with zero
+failures. The Release runner and runtime-tests targets were rebuilt with
+`NSR_ENABLE_DIAGNOSTICS=OFF`; the scalar fixture suite is Debug-only.
+
 ## 2026-12-23: actionless DefineButton2 input safety
 
 An actionless DefineButton2 could crash on pointer release. The tag parser

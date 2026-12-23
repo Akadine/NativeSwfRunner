@@ -46,6 +46,19 @@ static void unplaceTimelineSubtree(const AvmObjectPtr &node) {
     }
 }
 
+/** Clear script-observed display overrides when a detached clip starts a new placement lifetime. */
+static void resetFreshTimelineScriptOverrides(const AvmObjectPtr &node) {
+    if (!node)
+        return;
+    for (const auto &property : {QStringLiteral("x"), QStringLiteral("y"),
+                                 QStringLiteral("scaleX"), QStringLiteral("scaleY"),
+                                 QStringLiteral("rotation"), QStringLiteral("visible"),
+                                 QStringLiteral("alpha")}) {
+        node->remove(QStringLiteral("__timelineChanged_") + property);
+        node->remove(QStringLiteral("__timelineObserved_") + property);
+    }
+}
+
 void Session::queueAvm1TimelineStreamStopsSubtree(const AvmObjectPtr &target) {
     if (!target)
         return;
@@ -1397,6 +1410,13 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                                                  placement);
                     if (!wantedKey.isEmpty() && instanceKey != wantedKey)
                         return false;
+                    // The reference creates a fresh display object after a clip
+                    // leaves the display list and later returns. NSR may reuse its
+                    // AvmObject, so discard the prior lifetime's script overrides
+                    // before binding the new authored matrix. An already-placed
+                    // rebind keeps its one authoritative script-mutated matrix.
+                    if (!wasPlaced)
+                        resetFreshTimelineScriptOverrides(child);
                     child->set("__timelineInstanceKey", instanceKey);
                     // The bounds chain needs the placement's RAW 16.16 matrix
                     // (the file's Fixed16 fields), not the decomposed x/y/scale/
