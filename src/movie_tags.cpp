@@ -61,16 +61,106 @@ static QString soundFormatName(uint8_t format) {
     }
 }
 
-struct MorphEdgeRecord {
-    QPointF start;
-    QPointF control;
-    QPointF end;
-    bool curved = false;
-};
+/** Capture End-pen offsets used only when a later Start-only MoveTo is emitted. */
+static QVector<QPointF> morphEndMoveOffsets(
+    const QVector<MorphEdgeRecord> &startRecords,
+    const QVector<MorphEdgeRecord> &endRecords) {
+    QVector<QPointF> offsets;
+    offsets.reserve(endRecords.size());
+    QPointF endOffset;
+    for (qsizetype i = 0; i < endRecords.size(); ++i) {
+        const auto &end = endRecords.at(i);
+        const auto hasStartRecord = i < startRecords.size();
+        const auto startMove = hasStartRecord && startRecords.at(i).moveToBefore;
+        QPointF moveOffset;
+        if (end.moveToBefore && hasStartRecord) {
+            // Ruffle's End-only MoveTo branch applies the current Start edge
+            // delta to its End pen after emitting the move. That offset affects
+            // a later Start-only MoveTo, but not this edge's authored geometry.
+            endOffset = startMove
+                            ? QPointF{}
+                            : startRecords.at(i).end - startRecords.at(i).start;
+        }
+        if (startMove && !end.moveToBefore)
+            moveOffset = endOffset;
+        offsets.push_back(moveOffset);
+    }
+    return offsets;
+}
 
-/** Pair authored morph edges and preserve their line/curve kinds. */
-static bool pairMorphContourRecords(const MorphContour &start, const MorphContour &end,
+/** Pair contour edges by their position in the authored shape-record streams,
+ * as Ruffle does when it walks StartEdges and EndEdges in lockstep. */
+static bool pairMorphContourRecords(const MorphContour &start,
+                                    const QVector<MorphEdgeRecord> &startRecords,
+                                    const QVector<MorphEdgeRecord> &endRecords,
+                                    const QVector<QPointF> &endMoveOffsets,
                                     MorphPath &path) {
+    path.start.clear();
+    path.end.clear();
+    path.startCurve.clear();
+    path.endCurve.clear();
+    path.moveTo.clear();
+    if (start.segments.isEmpty())
+        return false;
+    bool reverseMovePending = false;
+    for (const auto &segment : start.segments) {
+        if (segment.recordIndex >= uint32_t(startRecords.size()))
+            return false;
+        if (segment.recordIndex >= uint32_t(endRecords.size()))
+            continue; // Ruffle stops when either record stream is exhausted.
+        const auto &a = startRecords.at(int(segment.recordIndex));
+        const auto &b = endRecords.at(int(segment.recordIndex));
+        const auto endOffset = a.moveToBefore && !b.moveToBefore &&
+                                       segment.recordIndex < uint32_t(endMoveOffsets.size())
+                                   ? endMoveOffsets.at(int(segment.recordIndex))
+                                   : QPointF{};
+        const auto endRecordStart = b.start + endOffset;
+        const auto endRecordControl = b.control + endOffset;
+        const auto endRecordEnd = b.end + endOffset;
+        const auto startFrom = segment.reversed ? a.end : a.start;
+        const auto startTo = segment.reversed ? a.start : a.end;
+        const auto endFrom = segment.reversed ? endRecordEnd : endRecordStart;
+        const auto endTo = segment.reversed ? endRecordStart : endRecordEnd;
+        const bool curved = a.curved || b.curved;
+        const auto startControl =
+            a.curved ? a.start + (a.control - a.start) : (a.start + a.end) / 2.;
+        const auto endControl =
+            b.curved ? endRecordControl : (endRecordStart + endRecordEnd) / 2.;
+        const bool recordMoveTo = a.moveToBefore || b.moveToBefore;
+        // FillStyle0 contours are assembled in reverse edge order. A MoveTo
+        // before raw edge N is therefore a boundary after N in this path and
+        // must be applied before the next reversed edge, not before N itself.
+        const bool reversedMoveTo = segment.reversed && reverseMovePending;
+        reverseMovePending = segment.reversed && recordMoveTo;
+        const bool moveTo = path.start.isEmpty() ||
+                            (segment.reversed ? reversedMoveTo : recordMoveTo) ||
+                            path.start.back() != startFrom || path.end.back() != endFrom;
+        if (moveTo) {
+            path.start.push_back(startFrom);
+            path.end.push_back(endFrom);
+            path.startCurve.push_back(0);
+            path.endCurve.push_back(0);
+            path.moveTo.push_back(1);
+        }
+        if (curved) {
+            path.start.push_back(startControl);
+            path.end.push_back(endControl);
+            path.startCurve.push_back(1);
+            path.endCurve.push_back(1);
+            path.moveTo.push_back(0);
+        }
+        path.start.push_back(startTo);
+        path.end.push_back(endTo);
+        path.startCurve.push_back(0);
+        path.endCurve.push_back(0);
+        path.moveTo.push_back(0);
+    }
+    return true;
+}
+
+/** Legacy contour pairing used only when malformed edge recovery lost record IDs. */
+static bool pairMorphContourPaths(const MorphContour &start, const MorphContour &end,
+                                  MorphPath &path) {
     const auto segments = [](const MorphContour &contour,
                              QVector<MorphEdgeRecord> &result) {
         if (contour.points.size() < 2 || contour.curve.size() != contour.points.size())
@@ -101,10 +191,12 @@ static bool pairMorphContourRecords(const MorphContour &start, const MorphContou
     path.end.clear();
     path.startCurve.clear();
     path.endCurve.clear();
+    path.moveTo.clear();
     path.start.push_back(start.points.front());
     path.end.push_back(end.points.front());
     path.startCurve.push_back(0);
     path.endCurve.push_back(0);
+    path.moveTo.push_back(1);
     for (qsizetype i = 0; i < startSegments.size(); ++i) {
         const auto &a = startSegments[i];
         const auto &b = endSegments[i];
@@ -115,11 +207,34 @@ static bool pairMorphContourRecords(const MorphContour &start, const MorphContou
             path.end.push_back(endControl);
             path.startCurve.push_back(1);
             path.endCurve.push_back(1);
+            path.moveTo.push_back(0);
         }
         path.start.push_back(a.end);
         path.end.push_back(b.end);
         path.startCurve.push_back(0);
         path.endCurve.push_back(0);
+        path.moveTo.push_back(0);
+    }
+    return true;
+}
+
+/** Whether StartEdges/EndEdges retain the same per-kind contour record counts. */
+static bool sameMorphContourRecordCounts(const QVector<MorphContour> &start,
+                                         const QVector<MorphContour> &end) {
+    for (const bool strokeOnly : {false, true}) {
+        QVector<const MorphContour *> a;
+        QVector<const MorphContour *> b;
+        for (const auto &contour : start)
+            if (contour.strokeOnly == strokeOnly)
+                a.push_back(&contour);
+        for (const auto &contour : end)
+            if (contour.strokeOnly == strokeOnly)
+                b.push_back(&contour);
+        if (a.size() != b.size())
+            return false;
+        for (qsizetype i = 0; i < a.size(); ++i)
+            if (a[i]->segments.size() != b[i]->segments.size())
+                return false;
     }
     return true;
 }
@@ -1556,9 +1671,11 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                 Reader startReader(startData);
                 QVector<uint32_t> startStyles;
                 QVector<MorphContour> startContours;
+                QVector<MorphEdgeRecord> startRecordEdges;
                 bool startTerminated = false;
                 auto startEdges = parseMorphEdges(startReader, &startStyles, code == 84 ? 2 : 1,
-                                                  &startContours, false, &startTerminated);
+                                                  &startContours, false, &startTerminated,
+                                                  false, false, &startRecordEdges);
                 if (startEdges.size() < 3 || !startTerminated)
                     startEdges = recoverMorphEdges(startData, 0, &startStyles,
                                                    code == 84 ? 2 : 1);
@@ -1566,6 +1683,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     Reader endReader(t.data.mid(endPos));
                     QVector<uint32_t> endStyles;
                     QVector<MorphContour> endContours;
+                    QVector<MorphEdgeRecord> endRecordEdges;
                     bool endTerminated = false;
                     // An unstyled EndEdges stream pairs against the StartEdges
                     // contours, and the reference stores those contours in the
@@ -1584,7 +1702,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     auto endEdges = parseMorphEdges(endReader, &endStyles, code == 84 ? 2 : 1,
                                                     &endContours, true, &endTerminated,
                                                     startHasLineStyle && !startHasFillStyle,
-                                                    startHasLineStyle && startHasFillStyle);
+                                                    startHasLineStyle && startHasFillStyle,
+                                                    &endRecordEdges);
                     if (endEdges.size() < 3 || !endTerminated)
                         endEdges = recoverMorphEdges(endReader.data, 0, &endStyles,
                                                      code == 84 ? 2 : 1);
@@ -1599,6 +1718,17 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                                                     resampleMorphStyles(endStyles, count)});
                         const bool startStreamFullyPaired =
                             startEdges.size() <= endEdges.size();
+                        // Matching contour record counts retain the existing
+                        // contour-level curve/style pairing (including authored
+                        // EndEdges moves). When either the total or per-contour
+                        // edge counts differ, Ruffle pairs the two shape-record
+                        // iterators in lockstep and stops at the shorter stream.
+                        const bool recordOrderAvailable =
+                            startTerminated && endTerminated &&
+                            (startRecordEdges.size() != endRecordEdges.size() ||
+                             !sameMorphContourRecordCounts(startContours, endContours));
+                        const auto endMoveOffsets = morphEndMoveOffsets(
+                            startRecordEdges, endRecordEdges);
                         QVector<MorphPath> paths;
                         paths.reserve(startContours.size());
                         // The reference interpolates records, while the NSR
@@ -1637,14 +1767,16 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                             // beyond the EndEdges prefix are not emitted by
                             // Ruffle. Unmatched fills are retained because
                             // fill/stroke contour counts are not one-to-one.
-                            if (!hasEndContour && !startStreamFullyPaired &&
+                            if (!recordOrderAvailable && !hasEndContour &&
+                                !startStreamFullyPaired &&
                                 startPath.strokeOnly)
                                 continue;
                             const auto &endPath = hasEndContour ? *endPathPtr : startPath;
                             const auto minimumPoints = startPath.strokeOnly ? 2 : 3;
                             const auto endMinimumPoints = endPath.strokeOnly ? 2 : 3;
-                            if (startPath.points.size() < minimumPoints ||
-                                endPath.points.size() < endMinimumPoints)
+                            if (!recordOrderAvailable &&
+                                (startPath.points.size() < minimumPoints ||
+                                 endPath.points.size() < endMinimumPoints))
                                 continue;
                             MorphPath path;
                             path.startFillStyle = startPath.fillStyle;
@@ -1667,13 +1799,29 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                             // renderer tessellates after the placement matrix.
                             // Otherwise flatten both and resample the dense
                             // polylines, the old approximation.
-                            if (!pairMorphContourRecords(startPath, endPath, path)) {
+                            if (recordOrderAvailable) {
+                                if (!pairMorphContourRecords(startPath, startRecordEdges,
+                                                             endRecordEdges, endMoveOffsets,
+                                                             path))
+                                    continue;
+                                if (path.start.isEmpty())
+                                    continue;
+                            } else if (pairMorphContourPaths(startPath, endPath, path)) {
+                                // The contour parser can recover useful geometry
+                                // from an otherwise malformed edge stream, but it
+                                // no longer knows the global source-record indices.
+                            } else {
                                 path.start = resampleMorphPath(flattenMorphContour(
                                                                    startPath.points, startPath.curve),
                                                                pointCount, startClosed);
                                 path.end = resampleMorphPath(flattenMorphContour(
-                                                                   endPath.points, endPath.curve),
-                                                               pointCount, endClosed);
+                                                                 endPath.points, endPath.curve),
+                                                             pointCount, endClosed);
+                                path.startCurve.fill(0, path.start.size());
+                                path.endCurve.fill(0, path.end.size());
+                                path.moveTo.fill(0, path.start.size());
+                                if (!path.moveTo.isEmpty())
+                                    path.moveTo[0] = 1;
                             }
                             paths.push_back(std::move(path));
                         }
@@ -1684,6 +1832,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                                 "decoded id=" + std::to_string(id) +
                                 " startRecords=" + std::to_string(startEdges.size()) +
                                 " endRecords=" + std::to_string(endEdges.size()) +
+                                " startShapeEdges=" + std::to_string(startRecordEdges.size()) +
+                                " endShapeEdges=" + std::to_string(endRecordEdges.size()) +
                                 " startContours=" + std::to_string(startContours.size()) +
                                 " endContours=" + std::to_string(endContours.size()) +
                                 " startContour=" +

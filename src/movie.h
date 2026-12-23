@@ -230,6 +230,9 @@ struct MorphPath {
      * after the placement matrix, as the reference rasterizer does. */
     QVector<uint8_t> startCurve;
     QVector<uint8_t> endCurve;
+    /** Nonzero entries start a new subpath after an EndEdges move-to that
+     * does not line up with the corresponding StartEdges contour. */
+    QVector<uint8_t> moveTo;
 };
 struct Placement {
     uint16_t id = 0;
@@ -454,6 +457,7 @@ struct MorphGradientStyle {
     double endFocal = 0;
 };
 struct MorphLineStyle {
+    // Parsed from twips to stage pixels in movie_tags.cpp.
     double startWidth = 1;
     double endWidth = 1;
     QColor startColor;

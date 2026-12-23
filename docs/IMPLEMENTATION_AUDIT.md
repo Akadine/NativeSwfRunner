@@ -447,6 +447,12 @@ JPEXS/FFDec's tag dump identifies MorphShapes 18/19 and their reverse variants 2
 
 The generated `morph-edge-kind-pair-demo.swf` pins both the mixed edge kinds and the paired stroke flags. The suite passed 2,689 runtime assertions and all 139 NSR fixture checks. On Pearl, Ruffle's >8-channel-delta count in the face crop fell from 2,046 to 737 at frame 28 and 2,901 to 653 at frame 29; in the right-eye crop it fell from 729 to 442 and 955 to 360. The user approved the corrected frame-29 crop. Source SHA-256, FFDec inspection provenance, and probe paths are recorded in `debug-tmp/pearl/frame10-eyes/morph-window/pairing-note.txt`.
 
+## 2026-12-23: RabbitKiller chicken outline morph
+
+The user confirmed Pearl's earlier morph fix restored the chicken's red comb; the remaining report was an outline that glitched during the chicken morph. A generated fixture isolated the failing case: unequal StartEdges/EndEdges contour counts with an End-only MoveTo across a FillStyle0 contour. Contour-local pairing lost the second moved fill and its outline. NSR now pairs terminated streams in global ShapeRecord order, defers MoveTo boundaries when traversing FillStyle0 edges in reverse, and retains the End-only move's pen offset only for a later Start-only MoveTo.
+
+`morph-fill0-outline-move-demo.swf` pins a fill pixel and an outline pixel; both failed before the change and pass after it. At 650×550 the fixture duel against Ruffle fell from 3,369 to 1,108 changed pixels. A seeded RabbitKiller gameplay capture at the reported chicken route shows the outline and fill; the broader full-screen difference is not treated as a morph-specific measurement. Validation passed: 2,697 runtime assertions, CTest 4/4, 141 fixture assertions on each engine with 0 failures, and a Release build of `native-swf-runner` and `runtime-tests`. Probe report: `debug-tmp/duel-audit/rabbitkiller/current-investigation/duel-chicken-outline-after-fix-keep.probe.txt`.
+
 ## 2026-11-29: mirrored AVM1 transforms
 
 RabbitHunter's right-entry, left-moving rabbits were upside down only after their frame-104

@@ -75,7 +75,8 @@ QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles,
                                         bool captureUnstyled,
                                         bool *terminated,
                                         bool unstyledForward,
-                                        bool captureUnstyledStrokes) {
+                                        bool captureUnstyledStrokes,
+                                        QVector<MorphEdgeRecord> *edgeRecords) {
     QVector<QPointF> points;
     QVector<uint32_t> *edgeStyles = styles;
     uint32_t fill0 = 0, fill1 = 0;
@@ -86,11 +87,15 @@ QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles,
     QPointF point;
     uint32_t fillBase = 0;
     unsigned records = 0;
+    uint32_t edgeRecordIndex = 0;
+    bool moveToBefore = false;
     bool contourBreak = true;
     QHash<uint32_t, int> activeContours;
     const auto addContourPoints = [&](uint32_t style, const QVector<QPointF> &edge,
                                       const QVector<uint8_t> &flags,
-                                      bool strokeOnly = false) {
+                                      bool strokeOnly,
+                                      uint32_t recordIndex,
+                                      bool reversed) {
         if (!contours || edge.isEmpty())
             return;
         if (!style && captureUnstyled && !strokeOnly)
@@ -105,17 +110,20 @@ QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles,
                                  strokeOnly ? style : 0u,
                                  strokeOnly,
                                  {edge.front()},
-                                 {flags.front()}});
+                                 {flags.front()},
+                                 {}});
             index = contours->size() - 1;
             activeContours.insert(contourKey, index);
         }
         auto &path = (*contours)[index].points;
         auto &pathFlags = (*contours)[index].curve;
+        auto &segments = (*contours)[index].segments;
         if (path.back() == edge.front()) {
             for (qsizetype i = 1; i < edge.size(); ++i) {
                 path.push_back(edge[i]);
                 pathFlags.push_back(flags[i]);
             }
+            segments.push_back({recordIndex, reversed});
             return;
         }
         if (path.front() == edge.back()) {
@@ -123,6 +131,10 @@ QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles,
                 path.prepend(edge[i]);
                 pathFlags.prepend(flags[i]);
             }
+            // Prepending changes the segment's position in the contour, not
+            // its direction: the edge is already ordered for traversal,
+            // including any fill0 reversal.
+            segments.prepend({recordIndex, reversed});
             return;
         }
         // The next edge can begin a separate contour for the same fill.
@@ -130,7 +142,8 @@ QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles,
                              strokeOnly ? style : 0u,
                              strokeOnly,
                              edge,
-                             flags});
+                             flags,
+                             {{recordIndex, reversed}}});
         activeContours.insert(contourKey, contours->size() - 1);
     };
     while (r.remaining() > 0) {
@@ -147,6 +160,7 @@ QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles,
                 const auto n = r.ub(5);
                 point = {double(r.sb(n)), double(r.sb(n))};
                 points.push_back(point);
+                moveToBefore = true;
                 contourBreak = true;
                 activeContours.clear();
             }
@@ -191,16 +205,21 @@ QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles,
             }
             const auto start = point;
             point += QPointF(dx, dy);
+            const auto recordIndex = edgeRecordIndex++;
+            if (edgeRecords)
+                edgeRecords->push_back({start, {}, point, false, moveToBefore});
+            moveToBefore = false;
             const QVector<QPointF> edge{start, point};
             points.push_back(point);
             if (edgeStyles)
                 edgeStyles->push_back(fill1 ? fill1 : fill0);
             if (fill0)
-                addContourPoints(fill0, {edge.back(), edge.front()}, {0, 0});
+                addContourPoints(fill0, {edge.back(), edge.front()}, {0, 0}, false,
+                                 recordIndex, true);
             if (fill1)
-                addContourPoints(fill1, edge, {0, 0});
+                addContourPoints(fill1, edge, {0, 0}, false, recordIndex, false);
             if (lineStyle)
-                addContourPoints(lineStyle, edge, {0, 0}, true);
+                addContourPoints(lineStyle, edge, {0, 0}, true, recordIndex, false);
             if (!fill0 && !fill1 && !lineStyle && captureUnstyled) {
                 // EndEdges carry no style bits, but they interpolate point-by-
                 // point against the StartEdges edges; the reference keeps that
@@ -212,9 +231,10 @@ QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles,
                 addContourPoints(1, unstyledForward
                                      ? edge
                                      : QVector<QPointF>{edge.back(), edge.front()},
-                                 {0, 0}, unstyledForward);
+                                 {0, 0}, unstyledForward, recordIndex,
+                                 !unstyledForward);
                 if (captureUnstyledStrokes)
-                    addContourPoints(1, edge, {0, 0}, true);
+                    addContourPoints(1, edge, {0, 0}, true, recordIndex, false);
             }
             contourBreak = false;
             continue;
@@ -234,6 +254,10 @@ QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles,
         // The flattened stream still evaluates the quadratic so the decoded
         // edge surface keeps its per-segment style records.
         point = end;
+        const auto recordIndex = edgeRecordIndex++;
+        if (edgeRecords)
+            edgeRecords->push_back({start, control, end, true, moveToBefore});
+        moveToBefore = false;
         const auto span = qMax(qMax(qAbs(end.x() - start.x()), qAbs(control.x() - start.x())),
                                qMax(qAbs(end.y() - start.y()), qAbs(control.y() - start.y())));
         const int curveSegments = qBound(8, int(std::ceil(span / 10.)), 128);
@@ -249,19 +273,20 @@ QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles,
         if (fill0) {
             auto reversed = edge;
             std::reverse(reversed.begin(), reversed.end());
-            addContourPoints(fill0, reversed, {0, 1, 0});
+            addContourPoints(fill0, reversed, {0, 1, 0}, false, recordIndex, true);
         }
         if (fill1)
-            addContourPoints(fill1, edge, {0, 1, 0});
+            addContourPoints(fill1, edge, {0, 1, 0}, false, recordIndex, false);
         if (lineStyle)
-            addContourPoints(lineStyle, edge, {0, 1, 0}, true);
+            addContourPoints(lineStyle, edge, {0, 1, 0}, true, recordIndex, false);
         if (!fill0 && !fill1 && !lineStyle && captureUnstyled) {
             auto unstyled = edge;
             if (!unstyledForward)
                 std::reverse(unstyled.begin(), unstyled.end());
-            addContourPoints(1, unstyled, {0, 1, 0}, unstyledForward);
+            addContourPoints(1, unstyled, {0, 1, 0}, unstyledForward,
+                             recordIndex, !unstyledForward);
             if (captureUnstyledStrokes)
-                addContourPoints(1, edge, {0, 1, 0}, true);
+                addContourPoints(1, edge, {0, 1, 0}, true, recordIndex, false);
         }
         contourBreak = false;
     }

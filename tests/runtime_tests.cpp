@@ -9461,6 +9461,25 @@ int main(int argc, char **argv) {
                   unmatchedLongStartPixel.green() > 240 &&
                   unmatchedLongStartPixel.blue() > 240,
               "Morph rendering continued past the shorter EndEdges stream");
+        s.open(dir + "/morph-record-count-mismatch-swf3-demo.swf");
+        const auto recordPairPaths = s.movie->morphPaths.value(20);
+        const auto recordPairImage = s.movie->render(0, {650, 550});
+        const auto crossedContourPixel = recordPairImage.pixelColor(125, 109);
+        check(recordPairPaths.size() == 2,
+              "Record-count mismatch fixture did not retain both styled contours");
+        check(crossedContourPixel.red() > 200 && crossedContourPixel.green() < 100 &&
+                  crossedContourPixel.blue() < 100,
+              "Morph edges were paired by contour instead of ShapeRecord order");
+        s.open(dir + "/morph-fill0-outline-move-demo.swf");
+        const auto fill0MoveImage = s.movie->render(0, {650, 550});
+        const auto fill0MoveFillPixel = fill0MoveImage.pixelColor(230, 110);
+        const auto fill0MoveOutlinePixel = fill0MoveImage.pixelColor(230, 100);
+        check(fill0MoveFillPixel.red() == 220 && fill0MoveFillPixel.green() == 180 &&
+                  fill0MoveFillPixel.blue() == 100,
+              "FillStyle0 lost the second morph contour after an EndEdges MoveTo");
+        check(fill0MoveOutlinePixel.red() < 40 && fill0MoveOutlinePixel.green() < 40 &&
+                  fill0MoveOutlinePixel.blue() < 40,
+              "FillStyle0 morph outline lost the EndEdges MoveTo boundary");
         s.open(dir + "/morph-gradient-clipped-demo.swf");
         check(s.movie->morphFillColors.contains(16) &&
                   s.movie->timeline.frames.front().value(1).clipDepth == 3 &&

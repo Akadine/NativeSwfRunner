@@ -191,6 +191,18 @@ class ProbeWorker:
             if not first:
                 break
             text = first.decode("utf-8", "replace").strip()
+            if text:
+                try:
+                    early_reply = json.loads(text)
+                except json.JSONDecodeError:
+                    early_reply = None
+                if isinstance(early_reply, dict) and early_reply.get("type") == "fullscreen":
+                    # RabbitKiller issues FSCommand(fullscreen) during startup,
+                    # before the worker's ready reply. It is a status event,
+                    # not a failed handshake; this headless driver has no
+                    # fullscreen surface to update.
+                    preamble.append(text)
+                    continue
             if text and not text.startswith(("[", "@FRAME", "dual probe", "step ")):
                 break
             preamble.append(text)

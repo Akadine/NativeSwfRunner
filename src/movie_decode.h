@@ -21,6 +21,22 @@ struct MorphContour {
      * unflattened so ratio interpolation matches the reference's
      * CurvedEdge control-point lerp rather than pre-subdivided chords. */
     QVector<uint8_t> curve;
+    /** Source edge records in contour order. A fill edge can be reversed while
+     * the parser joins it to its contour, so retain that orientation as well. */
+    struct Segment {
+        uint32_t recordIndex = 0;
+        bool reversed = false;
+    };
+    QVector<Segment> segments;
+};
+
+/** One authored edge in a morph's StartEdges or EndEdges record stream. */
+struct MorphEdgeRecord {
+    QPointF start;
+    QPointF control;
+    QPointF end;
+    bool curved = false;
+    bool moveToBefore = false;
 };
 
 struct Edge {
@@ -43,7 +59,8 @@ QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles = nullptr,
                                  bool captureUnstyled = false,
                                  bool *terminated = nullptr,
                                  bool unstyledForward = false,
-                                 bool captureUnstyledStrokes = false);
+                                 bool captureUnstyledStrokes = false,
+                                 QVector<MorphEdgeRecord> *edgeRecords = nullptr);
 QVector<uint32_t> resampleMorphStyles(const QVector<uint32_t> &styles, int count);
 /** Evaluate a control-flagged morph contour into a dense polyline, for the
  * fallback path where the start/end contour shapes cannot be paired. */

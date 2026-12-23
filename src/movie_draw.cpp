@@ -529,8 +529,10 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                             const auto b = path.end[i];
                             const QPointF point(lerpTwips(a.x(), b.x()) / 20.,
                                                 lerpTwips(a.y(), b.y()) / 20.);
-                            if (i == 0) {
+                            if (i == 0 ||
+                                (i < path.moveTo.size() && path.moveTo[i])) {
                                 contour.moveTo(point);
+                                pendingControl = false;
                                 continue;
                             }
                             const bool isControl = i < path.startCurve.size() &&
@@ -566,7 +568,7 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                                                       colorMul, colorAdd, alphaMul, alphaAdd),
                                     lineProgress));
                                 pen.setWidthF(std::max(.25, (line.startWidth +
-                                    (line.endWidth - line.startWidth) * ratio) / 20.));
+                                    (line.endWidth - line.startWidth) * ratio)));
                                 p.setBrush(Qt::NoBrush);
                                 p.setPen(pen);
                                 p.drawPath(contour);
@@ -590,7 +592,7 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                                             mix(style.startColor.alpha(), style.endColor.alpha())),
                                             colorMul, colorAdd, alphaMul, alphaAdd));
                             pen.setWidthF(std::max(.25, (style.startWidth +
-                                (style.endWidth - style.startWidth) * ratio) / 20.));
+                                (style.endWidth - style.startWidth) * ratio)));
                             floorPenToOneDevicePixel(p, pen);
                             p.setBrush(Qt::NoBrush);
                             p.setPen(pen);
