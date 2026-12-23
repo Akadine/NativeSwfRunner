@@ -574,6 +574,9 @@ bool Session::executeActionRecords(const QVector<ActionRecord> &records,
             [&resolveAvm1Target](const AvmValue &value, const AvmObjectPtr &target) {
                 return resolveAvm1Target(value, target);
             },
+            [this](const AvmObjectPtr &target, const QPointF &point) {
+                return avm1PointerInParentSpace(target, point);
+            },
             [this] { updateAvm1DraggedObject(); });
         if (dragResult == avm1_action_helpers::Avm1ActionGroupResult::Continue) {
             ++index;

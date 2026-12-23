@@ -760,6 +760,12 @@ class Session {
     void initializeAvm1EditTextVariable(const AvmObjectPtr &scope, uint16_t characterId);
     /// Write an accepted editor change back through the focused field's AVM1 binding.
     void syncFocusedEditableTextVariable();
+    /// Map a stage pointer through a clip's full placement chain into its local space.
+    QPointF avm1StagePointToLocal(const AvmObjectPtr &object,
+                                  const QPointF &stagePoint) const;
+    /// Map a stage pointer into the dragged clip's parent space for AVM1 StartDrag.
+    QPointF avm1PointerInParentSpace(const AvmObjectPtr &object,
+                                     const QPointF &stagePoint) const;
     void updateAvm1DraggedObject();
     /// Whether a goto between two timeline positions can keep its bound display list.
     /// Equivalent placements still move the playhead and queue the destination frame

@@ -3852,6 +3852,45 @@ int main(int argc, char **argv) {
                   releasedImage.pixelColor(110, 110) == QColor(240, 40, 40) &&
                   releasedImage.pixelColor(260, 210) == QColor(24, 34, 52),
               "AVM1 EndDrag did not stop following pointer movement");
+        nsr::Session nestedDrag;
+        nestedDrag.open(dir + "/avm1-drag-nested-parent-demo.swf");
+        nestedDrag.resolution = {650, 550};
+        nestedDrag.resume();
+        nestedDrag.enqueueInput({"mousemove", 210, 160, false});
+        nestedDrag.advance(0.);
+        nestedDrag.advance(1. / nestedDrag.movie->swf.fps);
+        const auto dragRootValue = nestedDrag.avm1GlobalProperty("_root");
+        const auto dragRoot = std::get_if<nsr::AvmObjectPtr>(&dragRootValue);
+        const auto dragContainerValue = dragRoot && *dragRoot
+                                              ? (*dragRoot)->get("container")
+                                              : nsr::AvmValue(std::monostate{});
+        const auto dragContainer = std::get_if<nsr::AvmObjectPtr>(&dragContainerValue);
+        const auto dragTargetValue = dragContainer && *dragContainer
+                                           ? (*dragContainer)->get("dragger")
+                                           : nsr::AvmValue(std::monostate{});
+        const auto dragTarget = std::get_if<nsr::AvmObjectPtr>(&dragTargetValue);
+        // This fixture's frame-1 ActionStartDrag is executed with the initial
+        // pointer already published. Seed the same active center-locked,
+        // horizontal-only drag state here so the next input isolates
+        // pointer-to-parent mapping and verifies the fixed y constraint.
+        nestedDrag.avm1DraggedObject = dragTarget ? *dragTarget : nsr::AvmObjectPtr{};
+        nestedDrag.dragOffset = {};
+        nestedDrag.dragConstrained = true;
+        nestedDrag.dragBounds = QRectF(0., 100., 300., 0.);
+        nestedDrag.enqueueInput({"mousemove", 250, 190, false});
+        nestedDrag.advance(0.);
+        const QPointF nestedDraggedPosition(
+            dragTarget && *dragTarget
+                ? nsr::avmNumber((*dragTarget)->get("x")) : -1.,
+            dragTarget && *dragTarget
+                ? nsr::avmNumber((*dragTarget)->get("y")) : -1.);
+        const auto nestedDragStarted =
+            nsr::avmTruthy(nestedDrag.avm1GlobalProperty("dragStarted"));
+        check(nestedDragStarted &&
+                  nestedDraggedPosition == QPointF(150., 100.),
+              ("Center-locked AVM1 drag did not map the pointer through its translated parent: got " +
+               QString::number(nestedDraggedPosition.x()) + "," +
+               QString::number(nestedDraggedPosition.y())).toStdString().c_str());
         const auto testConstrainedDrag = [&s, &dir, &dragPosition](const QString &fixture,
                                                                    QPointF expected) {
             s.open(dir + "/" + fixture);

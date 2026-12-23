@@ -60,6 +60,7 @@ Avm1ActionGroupResult executeAvm1DragActionGroup(
     const QPointF &pointerStagePosition, AvmObjectPtr &draggedObject,
     QPointF &dragOffset, bool &dragConstrained, QRectF &dragBounds,
     const std::function<AvmObjectPtr(const AvmValue &, const AvmObjectPtr &)> &resolveTarget,
+    const std::function<QPointF(const AvmObjectPtr &, const QPointF &)> &pointerInParentSpace,
     const std::function<void()> &updateDraggedObject);
 
 Avm1ActionGroupResult executeAvm1DeleteVariableActionGroup(

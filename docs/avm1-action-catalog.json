@@ -730,20 +730,20 @@
       "introducedSwfVersion": 4,
       "availabilityEvidence": "Adobe SWF v10, SWF 4 actions table, pp. 72-73",
       "runtimeDisposition": "dispatch_runtime_action",
-      "behavior": "Encoded as one byte with no payload; pops target, lockCenter, and constrain stack values, then conditionally pops bounds in order yMax, xMax, yMin, xMin when constrain is true.",
+      "behavior": "Encoded as one byte with no payload; pops target, lockCenter, and constrain stack values, then conditionally pops bounds in order yMax, xMax, yMin, xMin when constrain is true. Stage pointer samples and the grab offset are converted through the dragged clip's parent transform before writing local x/y.",
       "stack": [
         "target",
         "lockCenter",
         "constrain",
         "yMax, xMax, yMin, xMin (if constrain)"
       ],
-      "semanticStatus": "Unconstrained and rectangular constrained dragging plus named drop-target resolution have generated runtime coverage; broader coordinate edge cases remain open.",
+      "semanticStatus": "Unconstrained, constrained, and translated-parent dragging plus named drop-target resolution have generated runtime coverage; broader coordinate edge cases remain open.",
       "referenceBehavior": {
         "adobe": "SWF 4 action with no encoded payload. Pops target, lockCenter, constrain, then (when constrained) yMax, xMax, yMin, xMin.",
         "ruffle": "The reader creates an operandless ActionStartDrag; runtime pops target, lock-center, and constrain, then conditionally pops the four bounds.",
         "jpexs": "Maps ActionStartDrag as a small action without an ActionLength payload; confirms framing, not player semantics.",
         "lightspark": "Runtime behavior was not confirmed in the pinned source snapshot.",
-        "nativeSwfRunner": "The operandless width and stack pop order are implemented. Generated positive and constrained/unconstrained drag fixtures verify movement, grab offset, bounds, and subsequent EndDrag behavior; the drag re-syncs the display matrix cache after its script x/y write so a later refresh cannot re-bind the authored placement matrix. `_droptarget` resolves the frontmost named target under the dragged subtree using bound transforms and the selected root frame (`avm1-drag-drop-target-swf6-demo.swf`); a drag started by ClipEventPress 0x400 stops through ClipEventReleaseOutside 0x1000 when the release is made outside the pressed placement."
+        "nativeSwfRunner": "The operandless width and stack pop order are implemented. Generated positive, constrained/unconstrained, and translated-parent drag fixtures verify movement, grab offset, bounds, and subsequent EndDrag behavior; pointer positions are converted through the parent's bound transform before local x/y writes, and the display matrix cache is re-synced so a later refresh cannot re-bind the authored placement matrix. `_droptarget` resolves the frontmost named target under the dragged subtree using bound transforms and the selected root frame (`avm1-drag-drop-target-swf6-demo.swf`); a drag started by ClipEventPress 0x400 stops through ClipEventReleaseOutside 0x1000 when the release is made outside the pressed placement."
       },
       "operandShape": {
         "kind": "fixed",

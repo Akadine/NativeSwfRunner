@@ -32,6 +32,7 @@ set before replacing the active files.
 - `level-stack-root-demo.swf` with `stack-level2-demo.swf` and `stack-level3-demo.swf` checks that loaded levels appear immediately and that higher-numbered levels stack in front.
 - `level-stack-request-demo.swf` checks explicit host navigation into loaded levels and ascending level-number composition above `_level0`.
 - `avm1-drag-start-end-demo.swf` checks AVM1 `StartDrag` grab offset around a circular pointer path and `EndDrag` release behavior; horizontal and vertical fixtures check each axis constraint independently.
+- `avm1-drag-nested-parent-demo.swf` checks center-locked, horizontally constrained AVM1 `StartDrag` maps stage pointers through a translated parent before writing the child position.
 - `avm1-drag-drop-target-swf6-demo.swf` checks that `_droptarget` resolves the named object under a dragged clip, excludes the clip itself, and hit-tests the stopped root's selected frame rather than an adjacent global-clock frame.
 - `avm1-dynamic-display-width-demo.swf` checks AVM1 `_width` follows a MovieClip whose timeline bounds widen after its first frame.
 - `avm1-mouse-position-swf4-demo.swf` checks SWF 4 `_xmouse`/`_ymouse` in root and transformed child-clip coordinates.

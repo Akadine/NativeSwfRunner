@@ -705,6 +705,7 @@ Avm1ActionGroupResult executeAvm1DragActionGroup(
     AvmObjectPtr &draggedObject, QPointF &dragOffset, bool &dragConstrained,
     QRectF &dragBounds,
     const std::function<AvmObjectPtr(const AvmValue &, const AvmObjectPtr &)> &resolveTarget,
+    const std::function<QPointF(const AvmObjectPtr &, const QPointF &)> &pointerInParentSpace,
     const std::function<void()> &updateDraggedObject) {
     switch (opcode) {
     case 0x27: { // startDrag
@@ -725,13 +726,14 @@ Avm1ActionGroupResult executeAvm1DragActionGroup(
         const auto target = resolveTarget(targetValue, executionTarget);
         if (target && hasPointerStagePosition) {
             draggedObject = target;
+            const auto parentPointer = pointerInParentSpace(target, pointerStagePosition);
             dragOffset = lockCenter
                              ? QPointF{}
                              : QPointF(
                                    std::round((avmNumber(target->get(QStringLiteral("x"))) -
-                                               pointerStagePosition.x()) * 20.) / 20.,
+                                               parentPointer.x()) * 20.) / 20.,
                                    std::round((avmNumber(target->get(QStringLiteral("y"))) -
-                                               pointerStagePosition.y()) * 20.) / 20.);
+                                               parentPointer.y()) * 20.) / 20.);
             dragConstrained = constrain;
             if (constrain) {
                 if (xMax < xMin)

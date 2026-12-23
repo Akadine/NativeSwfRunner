@@ -7511,6 +7511,35 @@ drag_start_end_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square(240, 40, 40)
                            b'dragger\0' + drag_clip_actions) + tag(1))
 (out/'avm1-drag-start-end-demo.swf').write_bytes(swf(movie(drag_start_end_tags)))
 
+# Center-locked horizontal dragging inside a translated parent must assign the
+# pointer in the child's parent space, not the root stage space. The start point
+# is (210,160) on stage but (110,110) in the parent; after moving to (250,190),
+# the child's local position must be (150,100), with y clamped.
+nested_drag_start_actions = (
+    avm1_long_action(0x96, b'\0_root.dragStarted\0' + bytes([5, 1])) + bytes([0x1d]) +
+    avm1_push_s32(0) + avm1_push_s32(100) +
+    avm1_push_s32(300) + avm1_push_s32(100) +
+    avm1_long_action(0x96, bytes([5, 1, 5, 1])) +
+    avm1_push_string('_root.container.dragger') +
+    bytes([0x27, 0]))
+nested_drag_child = swf_builder.addDefineSprite(
+    997, 1,
+    swf_builder.addDoAction(nested_drag_start_actions) +
+    swf_builder.addPlaceObject2(depth=1, character_id=1, transform=matrix(0, 0)) +
+    swf_builder.addShowFrame() + swf_builder.addEnd())
+nested_drag_parent = swf_builder.addDefineSprite(
+    998, 1,
+    swf_builder.addPlaceObject2(
+        depth=1, character_id=997, transform=matrix(2000, 2000), name=b'dragger') +
+    swf_builder.addShowFrame() + swf_builder.addEnd())
+nested_drag_tags = (
+    tag(32, square(240, 40, 40, shape_id=1)) + nested_drag_child + nested_drag_parent +
+    swf_builder.addPlaceObject2(
+        depth=1, character_id=998, transform=matrix(2000, 1000), name=b'container') +
+    tag(1))
+(out/'avm1-drag-nested-parent-demo.swf').write_bytes(
+    swf(movie(nested_drag_tags), version=6))
+
 # `_droptarget` reports the named object under an active dragged clip, not the
 # clip itself. Put the dropzone behind the moving dragger so a hit test must
 # temporarily ignore the dragger to discover the correct target. Root frame 1

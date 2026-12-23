@@ -2563,11 +2563,71 @@ std::vector<SoundEvent> Session::takeSoundEvents() {
     }
     return events;
 }
+QPointF Session::avm1StagePointToLocal(const AvmObjectPtr &object,
+                                       const QPointF &stagePoint) const {
+    QVector<AvmObjectPtr> chain;
+    auto current = object;
+    while (current && current != avm1Root && chain.size() < 256) {
+        chain.push_back(current);
+        AvmObjectPtr parent;
+        const auto parentValue = current->get(QStringLiteral("parent"));
+        if (const auto parentObject = std::get_if<AvmObjectPtr>(&parentValue);
+            parentObject && *parentObject && *parentObject != current) {
+            parent = *parentObject;
+        } else {
+            const auto parentKey = avmString(
+                current->get(QStringLiteral("__timelineParentInstanceKey")));
+            parent = parentKey.isEmpty() || parentKey == QStringLiteral("root")
+                         ? avm1Root
+                         : avm1TimelineInstances.value(parentKey);
+        }
+        if (!parent || parent == current)
+            break;
+        current = parent;
+    }
+
+    QTransform objectToStage;
+    for (auto it = chain.crbegin(); it != chain.crend(); ++it) {
+        const auto &clip = *it;
+        const auto local = cachedDisplayMatrix(clip).value_or(
+            displayMatrixFromProperties(
+                clip, avmNumber(clip->contains(QStringLiteral("x"))
+                                    ? clip->get(QStringLiteral("x")) : AvmValue(0.)),
+                avmNumber(clip->contains(QStringLiteral("y"))
+                                    ? clip->get(QStringLiteral("y")) : AvmValue(0.))));
+        objectToStage = local * objectToStage;
+    }
+    bool invertible = false;
+    const auto stageToObject = objectToStage.inverted(&invertible);
+    return invertible ? stageToObject.map(stagePoint) : QPointF{};
+}
+
+QPointF Session::avm1PointerInParentSpace(const AvmObjectPtr &object,
+                                          const QPointF &stagePoint) const {
+    if (!object)
+        return stagePoint;
+    AvmObjectPtr parent;
+    const auto parentValue = object->get(QStringLiteral("parent"));
+    if (const auto parentObject = std::get_if<AvmObjectPtr>(&parentValue);
+        parentObject && *parentObject && *parentObject != object) {
+        parent = *parentObject;
+    } else {
+        const auto parentKey = avmString(
+            object->get(QStringLiteral("__timelineParentInstanceKey")));
+        parent = parentKey.isEmpty() || parentKey == QStringLiteral("root")
+                     ? avm1Root
+                     : avm1TimelineInstances.value(parentKey);
+    }
+    return avm1StagePointToLocal(parent, stagePoint);
+}
+
 void Session::updateAvm1DraggedObject() {
     if (!avm1DraggedObject || !hasPointerStagePosition)
         return;
-    auto x = pointerStagePosition.x() + dragOffset.x();
-    auto y = pointerStagePosition.y() + dragOffset.y();
+    const auto parentPointer =
+        avm1PointerInParentSpace(avm1DraggedObject, pointerStagePosition);
+    auto x = parentPointer.x() + dragOffset.x();
+    auto y = parentPointer.y() + dragOffset.y();
     if (dragConstrained) {
         x = std::clamp(x, dragBounds.left(), dragBounds.right());
         y = std::clamp(y, dragBounds.top(), dragBounds.bottom());

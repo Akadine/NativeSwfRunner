@@ -148,6 +148,14 @@ separately from the encoded operand shape. `avm1-drag-start-end-demo.swf`,
 `avm1-drag-horizontal-demo.swf`, and `avm1-drag-vertical-demo.swf` check
 unconstrained and constrained movement, grab offset, and drag termination. `avm1-drag-press-release-swf6-demo.swf` places the `startDrag` inside a SWF 6 ClipAction so a `ClipEventPress 0x400` record starts the drag through a mouse transition, and `avm1-drag-press-release-outside-swf6-demo.swf` releases past the constrained bounds: the drag clamps at 200 twips, the release answers `ClipEventReleaseOutside 0x1000` (counter 1) while `ClipEventRelease 0x800` stays silent, and the instance stays frozen at 200 afterwards. A drag writes the script `x`/`y` the same way `sprite._x = …` does, so the display matrix cache is re-synced after the write; leaving it stale lets the next refresh re-bind the authored placement matrix and answers the instance's original position on the debug surface and in the render chain.
 
+Drag pointer samples and the initial grab offset are expressed in the dragged
+clip's parent coordinates, not stage coordinates. For center-locked or
+constrained drags inside transformed clips, the stage pointer is mapped through
+the parent's full transform before it becomes the clip's local `x`/`y`.
+`avm1-drag-nested-parent-demo.swf` pins a center-locked horizontal drag under a
+translated parent; the child's `y` remains clamped while the pointer moves in
+both axes.
+
 AVM1 display property index 14 (`_droptarget`) resolves the frontmost named
 display object under the dragged clip, excluding the dragged subtree itself.
 The hit test uses bound transforms and the same explicitly selected root frame
