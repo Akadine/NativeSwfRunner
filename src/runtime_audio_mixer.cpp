@@ -23,6 +23,8 @@ struct RuntimeAudioMixer::Source {
 struct RuntimeAudioMixer::Voice {
     int voiceId = 0;
     quint64 traceId = 0;
+    qint64 traceFrames = 0;
+    double tracePeak = 0.;
     std::shared_ptr<const Source> source;
     qint64 inFrame = 0;
     qint64 outFrame = 0;
@@ -335,9 +337,11 @@ qint64 RuntimeAudioMixer::render(char *output, qint64 bytes) {
         quint64 instance = 0;
         int voiceId = 0;
         double peak = 0.;
+        qint64 frames = 0;
     };
     std::vector<VoiceOutputTrace> firstVoiceBlockTraces;
     std::vector<VoiceOutputTrace> firstNonzeroVoiceTraces;
+    std::vector<VoiceOutputTrace> completedVoiceTraces;
 
     {
         QMutexLocker lock(&mutex);
@@ -367,10 +371,15 @@ qint64 RuntimeAudioMixer::render(char *output, qint64 bytes) {
             return level / 32768.;
         };
         for (auto &voice : voices) {
-            if (!voice.active || !voice.source)
+            if (!voice.active || !voice.source) {
+                if (traceAudio && voice.traceId)
+                    completedVoiceTraces.push_back({voice.traceId, voice.voiceId,
+                                                    voice.tracePeak, voice.traceFrames});
                 continue;
+            }
             auto &source = *voice.source;
             double voicePeak = 0.;
+            qint64 voiceFrames = 0;
             const auto step = double(source.rate) / double(format.sampleRate()) * playbackRate;
             const auto span = voice.outFrame - voice.inFrame;
             for (qint64 frame = 0; frame < frameCount; ++frame) {
@@ -403,6 +412,7 @@ qint64 RuntimeAudioMixer::render(char *output, qint64 bytes) {
                     voicePeak = std::max(voicePeak, std::max(std::abs(left), std::abs(right)));
                 mix[frame * outputChannels] += left;
                 mix[frame * outputChannels + 1] += right;
+                ++voiceFrames;
                 voice.cursor += step;
                 if (span <= 0)
                     voice.active = false;
@@ -417,6 +427,13 @@ qint64 RuntimeAudioMixer::render(char *output, qint64 bytes) {
                 firstNonzeroVoiceTraceLogged.insert(voice.traceId);
                 firstNonzeroVoiceTraces.push_back(
                     {voice.traceId, voice.voiceId, voicePeak});
+            }
+            if (traceAudio) {
+                voice.tracePeak = std::max(voice.tracePeak, voicePeak);
+                voice.traceFrames += voiceFrames;
+                if (!voice.active)
+                    completedVoiceTraces.push_back({voice.traceId, voice.voiceId,
+                                                    voice.tracePeak, voice.traceFrames});
             }
         }
         voices.erase(std::remove_if(voices.begin(), voices.end(),
@@ -464,6 +481,17 @@ qint64 RuntimeAudioMixer::render(char *output, qint64 bytes) {
         traceVoiceOutput("first", trace);
     for (const auto &trace : firstNonzeroVoiceTraces)
         traceVoiceOutput("first nonzero", trace);
+    for (const auto &trace : completedVoiceTraces) {
+        const auto isStream = trace.voiceId >= 0x10000;
+        const auto assetId = isStream ? trace.voiceId - 0x10000 : trace.voiceId;
+        Logger::global().scoped("audio.mixer").debug(
+            "voice complete voice=" + std::to_string(trace.voiceId) +
+            " instance=" + std::to_string(trace.instance) +
+            " asset=" + std::to_string(assetId) +
+            " stream=" + std::to_string(isStream) +
+            " renderedFrames=" + std::to_string(trace.frames) +
+            " peak=" + std::to_string(trace.peak));
+    }
     if (format.sampleFormat() == QAudioFormat::Float) {
         auto *samples = reinterpret_cast<float *>(output);
         for (qsizetype i = 0; i < mix.size(); ++i)
