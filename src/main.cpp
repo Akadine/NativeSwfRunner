@@ -239,6 +239,8 @@ class Window : public QMainWindow {
         fullScreen = view->addAction("Full screen");
         fullScreen->setCheckable(true);
         fullScreen->setShortcut(QKeySequence(Qt::Key_F11));
+        fullScreen->setShortcutContext(Qt::WindowShortcut);
+        addAction(fullScreen);
         connect(fullScreen, &QAction::triggered, this, [this](bool enabled) {
             setRunnerFullScreen(enabled);
         });

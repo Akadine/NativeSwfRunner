@@ -3885,6 +3885,32 @@ fill0_outline_tags = (
         matrix_scale(2 * 65536, 2 * 65536, 2000, 2000) + u16(32768)) + tag(1))
 (out/'morph-fill0-outline-move-demo.swf').write_bytes(
     swf(movie(fill0_outline_tags), version=3))
+# Several closed contours share one MorphShape fill: three rings model the
+# counters in O, A, and D. Inner contours must cut the fill rather than paint
+# over it; the mid-morph placement exercises the interpolated contour renderer.
+morph_counter_contours = [
+    [(0, 0), (800, 0), (800, 800), (0, 800), (0, 0)],
+    [(200, 200), (200, 600), (600, 600), (600, 200), (200, 200)],
+    [(1000, 0), (1800, 0), (1800, 800), (1000, 800), (1000, 0)],
+    [(1200, 200), (1200, 600), (1600, 600), (1600, 200), (1200, 200)],
+    [(2000, 0), (2800, 0), (2800, 800), (2000, 800), (2000, 0)],
+    [(2200, 200), (2200, 600), (2600, 600), (2600, 200), (2200, 200)],
+]
+morph_counter_start = morph_fill0_outline_edges(morph_counter_contours, True)
+morph_counter_end = morph_fill0_outline_edges(morph_counter_contours, False)
+morph_counter_styles = (bytes([1, 0, 240, 40, 40, 255, 240, 40, 40, 255]) +
+                        bytes([1]) + u16(20) + u16(20) +
+                        bytes([240, 40, 40, 255, 240, 40, 40, 255]))
+morph_counter_payload = (
+    u16(32) + rect(0, 2800, 0, 800) * 2 +
+    u32(len(morph_counter_styles) + len(morph_counter_start)) +
+    morph_counter_styles + morph_counter_start + morph_counter_end)
+morph_counter_tags = (
+    tag(9, bytes([10, 20, 30])) + tag(46, morph_counter_payload) +
+    tag(26, bytes([0x16]) + u16(1) + u16(32) + matrix(2000, 2000) + u16(32768)) +
+    tag(1))
+(out/'morph-compound-fill-counters-demo.swf').write_bytes(
+    swf(movie(morph_counter_tags), version=3))
 # A gradient morph placed beneath a clip-depth mask exercises the combination
 # of interpolated fill state and display-list clipping.
 clipped_morph_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +

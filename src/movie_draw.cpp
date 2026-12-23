@@ -477,6 +477,9 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
             if (edges != morphEdges.cend()) {
                 const auto paths = morphPaths.value(id);
                 if (!paths.isEmpty()) {
+                    QMap<int, QPainterPath> compoundFillPaths;
+                    QMap<int, QBrush> compoundFillBrushes;
+                    QVector<QPair<QPainterPath, QPen>> deferredStrokes;
                     for (const auto &path : paths) {
                         if (path.start.size() < (path.startStrokeOnly ? 2 : 3) ||
                             path.end.size() < (path.endStrokeOnly ? 2 : 3) ||
@@ -594,9 +597,7 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                             pen.setWidthF(std::max(.25, (style.startWidth +
                                 (style.endWidth - style.startWidth) * ratio)));
                             floorPenToOneDevicePixel(p, pen);
-                            p.setBrush(Qt::NoBrush);
-                            p.setPen(pen);
-                            p.drawPath(contour);
+                            deferredStrokes.push_back({contour, pen});
                             continue;
                         }
                         if (morphGradientPalettes.contains(id) &&
@@ -687,10 +688,9 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                                             colorMul, colorAdd, alphaMul, alphaAdd));
                             pen.setWidthF(std::max(1., (style.startWidth +
                                           (style.endWidth - style.startWidth) * ratio) / 20.));
-                            // The reference's software backend folds the morph's
-                            // stroke tessellation into the fill draw (its mesh
-                            // trace reports draws=1), floored at 1 pixel of SHAPE
-                            // space because the mesh is built with scale 1.0
+                            // The reference's morph mesh includes the outline,
+                            // floored at 1 pixel of SHAPE space because the mesh
+                            // is built with scale 1.0
                             // (render/src/tessellator.rs:179-186
                             // `min_screen_width = 1.0 / scale`) and the placement
                             // matrix is applied when painting. So an invisible
@@ -700,12 +700,24 @@ void Movie::drawCharacter(QPainter &p, uint16_t id, uint64_t tick, unsigned recu
                             // fixture's 8x placement: +4 device px per side).
                             if (pen.color().alpha() == 0)
                                 pen.setColor(pathFill);
-                            p.setPen(pen);
-                            p.drawPath(contour);
-                        } else {
-                            p.setPen(Qt::NoPen);
+                            deferredStrokes.push_back({contour, pen});
                         }
-                        p.drawPath(contour);
+                        compoundFillPaths[style].addPath(contour);
+                        compoundFillPaths[style].setFillRule(Qt::OddEvenFill);
+                        compoundFillBrushes.insert(style, p.brush());
+                    }
+                    // Morph contours sharing a fill style form one even-odd
+                    // compound path; painting each independently fills counters.
+                    for (auto it = compoundFillPaths.cbegin();
+                         it != compoundFillPaths.cend(); ++it) {
+                        p.setBrush(compoundFillBrushes.value(it.key()));
+                        p.setPen(Qt::NoPen);
+                        p.drawPath(it.value());
+                    }
+                    for (const auto &stroke : deferredStrokes) {
+                        p.setBrush(Qt::NoBrush);
+                        p.setPen(stroke.second);
+                        p.drawPath(stroke.first);
                     }
                 } else {
                     // Raw morph edge streams contain move/style records as well

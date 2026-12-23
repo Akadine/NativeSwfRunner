@@ -9516,6 +9516,18 @@ int main(int argc, char **argv) {
         check(fill0MoveOutlinePixel.red() < 40 && fill0MoveOutlinePixel.green() < 40 &&
                   fill0MoveOutlinePixel.blue() < 40,
               "FillStyle0 morph outline lost the EndEdges MoveTo boundary");
+        s.open(dir + "/morph-compound-fill-counters-demo.swf");
+        const auto counterImage = s.movie->render(0, {650, 550});
+        const auto counterFill = QColor(240, 40, 40);
+        const auto counterBackground = QColor(10, 20, 30);
+        check(counterImage.pixelColor(105, 105) == counterFill &&
+                  counterImage.pixelColor(155, 105) == counterFill &&
+                  counterImage.pixelColor(205, 105) == counterFill,
+              "Compound morph fill lost one of its outer contours");
+        check(counterImage.pixelColor(120, 120) == counterBackground &&
+                  counterImage.pixelColor(170, 120) == counterBackground &&
+                  counterImage.pixelColor(220, 120) == counterBackground,
+              "Compound morph fill painted over its letter counters");
         s.open(dir + "/morph-gradient-clipped-demo.swf");
         check(s.movie->morphFillColors.contains(16) &&
                   s.movie->timeline.frames.front().value(1).clipDepth == 3 &&

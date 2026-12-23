@@ -479,6 +479,22 @@ The user confirmed Pearl's earlier morph fix restored the chicken's red comb; th
 
 `morph-fill0-outline-move-demo.swf` pins a fill pixel and an outline pixel; both failed before the change and pass after it. At 650×550 the fixture duel against Ruffle fell from 3,369 to 1,108 changed pixels. A seeded RabbitKiller gameplay capture at the reported chicken route shows the outline and fill; the broader full-screen difference is not treated as a morph-specific measurement. Validation passed: 2,697 runtime assertions, CTest 4/4, 141 fixture assertions on each engine with 0 failures, and a Release build of `native-swf-runner` and `runtime-tests`. Probe report: `debug-tmp/duel-audit/rabbitkiller/current-investigation/duel-chicken-outline-after-fix-keep.probe.txt`.
 
+## 2026-12-23: Whites of Their Eyes loading-title counters
+
+The reported loading title had filled counters in O, A, and D; uppercase G has no enclosed counter. Its MorphShape contours use one fill style, but NSR painted each interpolated contour separately, so an inner contour could not leave a hole in its already-painted outer contour. The renderer now groups fill contours by style into an even-odd compound path, then draws the associated outlines after the compound fill.
+
+`morph-compound-fill-counters-demo.swf` contains three oppositely-wound outer/inner contour pairs and places the shape at morph ratio 32768. Its three outer-fill pixels passed before and after the change; all three counter pixels were red before and background-colored after. The reported SWF has SHA-256 `7a57545d7bf8ea2421d3f93834f6c5b4e87d0bda9d8db04cb7ecb0bb3ddcebd2`. At the same 1440×1080 loading-title capture points, NSR/Ruffle changed pixels fell from 7,326 to 2,898 on frame 1 (0.5% to 0.2%); startup fell 7,486→2,807 and frame 2 fell 7,179→2,913. The residual whole-frame differences are not attributed to the counter fix. Debug runtime tests pass 2,718 assertions; the dual-engine fixture sweep, Debug/Release CTest, host audio test, and Release rebuild are recorded in the validation summary below.
+
+## 2026-12-23: F11 exit from fullscreen
+
+The user reported that F11 entered fullscreen with a loaded game but did not restore the window. Reproduction against `whitesoftheireyes.swf` confirmed `_NET_WM_STATE_FULLSCREEN` appeared on the first F11 and remained after the second. The checkable action lived only in the View menu, which `setRunnerFullScreen(true)` hides. Registering that same action with the main window and setting `Qt::WindowShortcut` keeps F11 active while the menu is hidden and preserves the menu action's checked state.
+
+The same X11 route was rerun after the change: the first F11 added `_NET_WM_STATE_FULLSCREEN`; the second removed it. This is host-window behavior and does not change worker or SWF semantics.
+
+## 2026-12-23 validation
+
+Both Debug and Release `runtime-tests` pass 2,718 assertions. CTest passes 3/3 in both build trees with the audio test excluded; the host `audio-backend-tests` passes separately. The final dual-engine fixture sweep passes 146 fixtures × 2 engines with 0 failures. The Release `native-swf-runner` and `runtime-tests` targets were rebuilt in `build/` with diagnostics/scalars compiled out. The loaded-game X11 F11 enter/exit check passes in both Debug and Release.
+
 ## 2026-11-29: mirrored AVM1 transforms
 
 RabbitHunter's right-entry, left-moving rabbits were upside down only after their frame-104

@@ -133,6 +133,11 @@ EXPECT = {
     'morph-fill0-outline-move-demo.swf': [
         (0, []),
     ],
+    # Counter pixels are pinned in runtime_tests.cpp; this stage checks that
+    # the compound-fill morph also loads in the shared fixture suite.
+    'morph-compound-fill-counters-demo.swf': [
+        (0, []),
+    ],
     # Pixel and curve-record pairing is checked in runtime_tests.cpp.
     'morph-edge-kind-pair-demo.swf': [
         (0, []),
