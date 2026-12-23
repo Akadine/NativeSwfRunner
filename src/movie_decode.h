@@ -42,7 +42,8 @@ QVector<QPointF> parseMorphEdges(Reader &r, QVector<uint32_t> *styles = nullptr,
                                  QVector<MorphContour> *contours = nullptr,
                                  bool captureUnstyled = false,
                                  bool *terminated = nullptr,
-                                 bool unstyledForward = false);
+                                 bool unstyledForward = false,
+                                 bool captureUnstyledStrokes = false);
 QVector<uint32_t> resampleMorphStyles(const QVector<uint32_t> &styles, int count);
 /** Evaluate a control-flagged morph contour into a dense polyline, for the
  * fallback path where the start/end contour shapes cannot be paired. */

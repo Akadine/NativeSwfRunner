@@ -441,6 +441,12 @@ C++ runtime assertions pass.
 Two high-priority findings from the original review are resolved in the current tree. The shape and morph readers consume curve deltas in field order before constructing points, so their results no longer depend on C++ argument evaluation order. Morph EndEdges now preserve the StartEdges fill orientation for unstyled contours, and matching quadratic control points are interpolated directly and tessellated after the placement transform. Morph hairlines also follow the reference's one-shape-pixel floor; transparent zero-width line colors use the interpolated fill color in the fill draw. These changes are pinned by `morph-curved-gradient-demo.swf` and `morph-color-transform-swf3-demo.swf`, including SnakeMania's verbatim morph payload. Remaining pixel differences on that path are rasterizer edge/tie behavior and a few scorebar scanlines, not the former coordinate, winding, or missing-hairline defects. See [AVM1 and AVM2 audit](AVM1_AVM2.md) and [SWF tag audit](SWF_TAG_AUDIT.md) for
   implementation evidence and limits.
 
+## 2026-12-23: Pearl eye morph edge pairing
+
+JPEXS/FFDec's tag dump identifies MorphShapes 18/19 and their reverse variants 20/21; Sprite 22 (`eyes`) places IDs 18 and 19 at depths 2 and 3. NSR's render trace follows those same `eyes/2:18` and `eyes/3:19` placements during blink frames 28/29. The mismatch was in mixed straight/curved edge pairing and in reconstructing one unstyled EndEdges contour as both a fill and a transparent stroke. NSR now pairs equal-count authored segments by index, synthesizes midpoint controls for line-to-curve pairs, and keeps unstyled fill/stroke paths separate when both styles are selected in StartEdges. Explicitly styled EndEdges retain their prior cross-style line-to-fill behavior.
+
+The generated `morph-edge-kind-pair-demo.swf` pins both the mixed edge kinds and the paired stroke flags. The suite passed 2,689 runtime assertions and all 139 NSR fixture checks. On Pearl, Ruffle's >8-channel-delta count in the face crop fell from 2,046 to 737 at frame 28 and 2,901 to 653 at frame 29; in the right-eye crop it fell from 729 to 442 and 955 to 360. The user approved the corrected frame-29 crop. Source SHA-256, FFDec inspection provenance, and probe paths are recorded in `debug-tmp/pearl/frame10-eyes/morph-window/pairing-note.txt`.
+
 ## 2026-11-29: mirrored AVM1 transforms
 
 RabbitHunter's right-entry, left-moving rabbits were upside down only after their frame-104

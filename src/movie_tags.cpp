@@ -61,6 +61,69 @@ static QString soundFormatName(uint8_t format) {
     }
 }
 
+struct MorphEdgeRecord {
+    QPointF start;
+    QPointF control;
+    QPointF end;
+    bool curved = false;
+};
+
+/** Pair authored morph edges and preserve their line/curve kinds. */
+static bool pairMorphContourRecords(const MorphContour &start, const MorphContour &end,
+                                    MorphPath &path) {
+    const auto segments = [](const MorphContour &contour,
+                             QVector<MorphEdgeRecord> &result) {
+        if (contour.points.size() < 2 || contour.curve.size() != contour.points.size())
+            return false;
+        auto point = contour.points.front();
+        for (qsizetype i = 1; i < contour.points.size();) {
+            if (contour.curve[i]) {
+                if (i + 1 >= contour.points.size() || contour.curve[i + 1])
+                    return false;
+                result.push_back({point, contour.points[i], contour.points[i + 1], true});
+                point = contour.points[i + 1];
+                i += 2;
+            } else {
+                result.push_back({point, {}, contour.points[i], false});
+                point = contour.points[i++];
+            }
+        }
+        return true;
+    };
+
+    QVector<MorphEdgeRecord> startSegments;
+    QVector<MorphEdgeRecord> endSegments;
+    if (!segments(start, startSegments) || !segments(end, endSegments) ||
+        startSegments.size() != endSegments.size())
+        return false;
+
+    path.start.clear();
+    path.end.clear();
+    path.startCurve.clear();
+    path.endCurve.clear();
+    path.start.push_back(start.points.front());
+    path.end.push_back(end.points.front());
+    path.startCurve.push_back(0);
+    path.endCurve.push_back(0);
+    for (qsizetype i = 0; i < startSegments.size(); ++i) {
+        const auto &a = startSegments[i];
+        const auto &b = endSegments[i];
+        if (a.curved || b.curved) {
+            const auto startControl = a.curved ? a.control : (a.start + a.end) / 2.;
+            const auto endControl = b.curved ? b.control : (b.start + b.end) / 2.;
+            path.start.push_back(startControl);
+            path.end.push_back(endControl);
+            path.startCurve.push_back(1);
+            path.endCurve.push_back(1);
+        }
+        path.start.push_back(a.end);
+        path.end.push_back(b.end);
+        path.startCurve.push_back(0);
+        path.endCurve.push_back(0);
+    }
+    return true;
+}
+
 /** Remove obsolete EOI/SOI separators before the JPEG frame header in SWF data. */
 static QByteArray normalizeSwfJpeg(QByteArray encoded) {
     const auto isStartOfFrame = [](uint8_t marker) {
@@ -1520,7 +1583,8 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                     }
                     auto endEdges = parseMorphEdges(endReader, &endStyles, code == 84 ? 2 : 1,
                                                     &endContours, true, &endTerminated,
-                                                    startHasLineStyle && !startHasFillStyle);
+                                                    startHasLineStyle && !startHasFillStyle,
+                                                    startHasLineStyle && startHasFillStyle);
                     if (endEdges.size() < 3 || !endTerminated)
                         endEdges = recoverMorphEdges(endReader.data, 0, &endStyles,
                                                      code == 84 ? 2 : 1);
@@ -1542,13 +1606,33 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                         // and stroke-only contour for the same outline. Pair
                         // those two streams independently so the stroke does
                         // not consume the next fill contour's EndEdges path.
+                        QVector<const MorphContour *> endFillContours;
+                        QVector<const MorphContour *> endStrokeContours;
+                        for (const auto &contour : endContours) {
+                            if (contour.strokeOnly)
+                                endStrokeContours.push_back(&contour);
+                            else
+                                endFillContours.push_back(&contour);
+                        }
                         qsizetype fillContour = 0;
                         qsizetype strokeContour = 0;
                         for (const auto &startPath : startContours) {
+                            const auto &endCandidates = startPath.strokeOnly
+                                                            ? endStrokeContours
+                                                            : endFillContours;
                             const auto endIndex = startPath.strokeOnly
                                                       ? strokeContour++
                                                       : fillContour++;
-                            const bool hasEndContour = endIndex < endContours.size();
+                            const MorphContour *endPathPtr =
+                                endIndex < endCandidates.size()
+                                    ? endCandidates[endIndex]
+                                    : nullptr;
+                            // Authored EndEdges can carry their own style changes. When
+                            // that stream has no matching contour kind, preserve the
+                            // existing cross-style pairing used for line-to-fill morphs.
+                            if (!endPathPtr && endIndex < endContours.size())
+                                endPathPtr = &endContours[endIndex];
+                            const bool hasEndContour = endPathPtr != nullptr;
                             // If StartEdges is longer, unmatched stroke paths
                             // beyond the EndEdges prefix are not emitted by
                             // Ruffle. Unmatched fills are retained because
@@ -1556,9 +1640,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                             if (!hasEndContour && !startStreamFullyPaired &&
                                 startPath.strokeOnly)
                                 continue;
-                            const auto &endPath = hasEndContour
-                                                      ? endContours[endIndex]
-                                                      : startPath;
+                            const auto &endPath = hasEndContour ? *endPathPtr : startPath;
                             const auto minimumPoints = startPath.strokeOnly ? 2 : 3;
                             const auto endMinimumPoints = endPath.strokeOnly ? 2 : 3;
                             if (startPath.points.size() < minimumPoints ||
@@ -1585,13 +1667,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                             // renderer tessellates after the placement matrix.
                             // Otherwise flatten both and resample the dense
                             // polylines, the old approximation.
-                            if (startPath.points.size() == endPath.points.size() &&
-                                startPath.curve == endPath.curve) {
-                                path.start = startPath.points;
-                                path.end = endPath.points;
-                                path.startCurve = startPath.curve;
-                                path.endCurve = endPath.curve;
-                            } else {
+                            if (!pairMorphContourRecords(startPath, endPath, path)) {
                                 path.start = resampleMorphPath(flattenMorphContour(
                                                                    startPath.points, startPath.curve),
                                                                pointCount, startClosed);

@@ -19,10 +19,11 @@
 
 ## Next Step
 
-- Validate the 800-root-tag-per-frame `WaitForFrame` readiness approximation against more Adobe cases; keep the progressive many-shape fixture green as readiness behavior is refined.
+- With Pearl's morph pairing closed, continue validating the 800-root-tag-per-frame `WaitForFrame` readiness approximation against more Adobe cases; keep the progressive many-shape fixture green as readiness behavior is refined.
 
 ## Verified
 
+- Pearl's transient brow/right-eye morph is corrected at blink frames 28/29. IDs 18/19 in the `eyes` sprite now pair mixed straight/curved records and preserve separate fill/stroke paths through unstyled EndEdges; the generated morph fixture pins both behaviors. The user approved the corrected frame-29 crop. Runtime-tests pass 2,689 assertions and the full NSR fixture suite passes 139/139. Face-crop >8-delta counts fell 2,046→737 and 2,901→653; right-eye-crop counts fell 729→442 and 955→360. JPEXS/FFDec placement evidence and source hash are in `debug-tmp/pearl/frame10-eyes/morph-window/pairing-note.txt`.
 - Pearl's missing speech was caused by Qt's unknown stereo channel layout: PipeWire exposed NSR as `aux0,aux1`, while Ruffle used `front-left,front-right` on the same sink. Explicit `QAudioFormat::ChannelConfigStereo` fixes routing; the host audio-backend test pins the output format. Live streams now match on sink 4593, float32le/44.1 kHz, front-left/right, unmuted and 100% volume. Runtime CTest passes 3/3, fixtures pass 135/135, and the host audio-backend test passes.
 - Sound-stream playback starts at its first `SoundStreamBlock`; MP3 block runs are grouped until Ruffle's per-frame sample buffer underflows, and non-MP3 runs stop on the first empty frame. Root/sprite delayed-block fixtures plus MP3 buffered-gap, ADPCM empty-frame, and removed-sprite fixtures pin start, bridging, restart, and subtree-stop behavior. AVM1 Stop, timeline gotos, and clip removal stop active stream segments before destination cues; stream starts request one active voice per segment.
   Pearl's first three root segment starts arrive at worker ticks 114, 189, and 216; the full first-div duel remains aligned (frame-17 trace 234/234 raw, normalized 194/194, `first_div=None`; all sampled sound probes match). `sound-stream-goto-resume-demo.swf` pins a root `ActionGotoFrame2` into the third frame's stream block: both worker traces start the stream at one-based frame 3, and NSR carries zero-based `streamStartFrame=2` into the decoder.
