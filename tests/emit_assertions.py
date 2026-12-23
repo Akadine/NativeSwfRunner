@@ -110,6 +110,11 @@ EXPECT = {
     'embedded-font-edittext-outline-demo.swf': [
         (0, []),
     ],
+    # Rendering is pinned in runtime_tests.cpp; this empty cross-engine stage
+    # additionally ensures the deliberately mismatched morph parses and loads.
+    'morph-contour-count-mismatch-swf3-demo.swf': [
+        (0, []),
+    ],
     # Each stage drains the authored cue requests. RuffleTrace bdbb5882 logs
     # both tags on the hit frame, including an entry left before ShowFrame.
     'avm1-sprite-sound-goto-demo.swf': [

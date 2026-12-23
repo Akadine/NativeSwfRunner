@@ -3674,6 +3674,54 @@ unequal_payload = (u16(17) + rect(-200, 900, 0, 900) + rect(-200, 900, 0, 900) +
 unequal_tags = (tag(46, unequal_payload) +
                 tag(26, bytes([22]) + u16(1) + u16(17) + matrix(2000, 2000) + u16(32768)) + tag(1))
 (out/'morph-unequal-open-demo.swf').write_bytes(swf(movie(unequal_tags)))
+# A parser-recovery case for morphs whose endpoints have the same twenty edge
+# records and five MoveTo records, but only two non-empty end contours. The
+# trailing end MoveTos have no edges; this keeps record/style-change counts
+# aligned while exercising the contour-count truncation seen in Pearl. Use a
+# stroke so the independent Ruffle software renderer exposes each contour.
+def morph_line_contours(contours, line_bits=1, select_line=True):
+    b = Bits(); b.put(0, 4); b.put(line_bits, 4)
+    for index, points in enumerate(contours):
+        x0, y0 = points[0]
+        flags = 9 if index == 0 and select_line else 1  # Initial MoveTo selects LineStyle.
+        n = max(abs(x0).bit_length() + 1, abs(y0).bit_length() + 1)
+        b.put(0, 1); b.put(flags, 5); b.put(n, 5); b.put(x0, n); b.put(y0, n)
+        if index == 0 and select_line:
+            b.put(1, line_bits)
+        px, py = x0, y0
+        for x, y in points[1:]:
+            dx, dy = x - px, y - py
+            n = max(abs(dx).bit_length() + 1, abs(dy).bit_length() + 1)
+            b.put(1, 1); b.put(1, 1); b.put(n - 2, 4); b.put(1, 1)
+            b.put(dx, n); b.put(dy, n)
+            px, py = x, y
+    b.put(0, 6)
+    return b.data()
+
+contour_start = morph_line_contours([
+    [(0, 0), (400, 0), (400, 400), (0, 400), (0, 0)],
+    [(600, 0), (1000, 0), (1000, 400), (600, 400), (600, 0)],
+    [(1200, 0), (1600, 0), (1600, 400), (1200, 400), (1200, 0)],
+    [(1800, 0), (2200, 0), (2200, 400), (1800, 400), (1800, 0)],
+    [(2400, 0), (2800, 0), (2800, 400), (2400, 400), (2400, 0)],
+])
+contour_end = morph_line_contours([
+    [(0, 0), (200, 0), (400, 0), (600, 0), (800, 0), (1000, 0),
+     (1000, 200), (1000, 400), (500, 400), (0, 400), (0, 0)],
+    [(1200, 0), (1400, 0), (1600, 0), (1800, 0), (2000, 0), (2200, 0),
+     (2200, 200), (2200, 400), (1700, 400), (1200, 400), (1200, 0)],
+    [(0, 0)], [(0, 0)], [(0, 0)],
+], line_bits=0, select_line=False)
+contour_styles = (bytes([0, 1]) + u16(100) + u16(100) +
+                  bytes([240, 20, 10, 255, 10, 20, 240, 255]))
+contour_payload = (u16(18) + rect(0, 2800, 0, 400) + rect(0, 2800, 0, 400) +
+                   u32(len(contour_styles) + len(contour_start)) +
+                   contour_styles + contour_start + contour_end)
+contour_tags = (tag(9, bytes([255, 255, 255])) + tag(46, contour_payload) +
+                tag(26, bytes([0x16]) + u16(1) + u16(18) + matrix(2000, 2000) + u16(0)) +
+                tag(1))
+(out/'morph-contour-count-mismatch-swf3-demo.swf').write_bytes(
+    swf(movie(contour_tags), version=3))
 # A gradient morph placed beneath a clip-depth mask exercises the combination
 # of interpolated fill state and display-list clipping.
 clipped_morph_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
@@ -8439,6 +8487,7 @@ NEGATIVE_FIXTURES=frozenset({
     'deep-nesting-demo','nested-depth-demo','morph-malformed-edge-demo',
     'morph-malformed-playback-demo',
     'morph-unsupported-fill-demo','morph-recoverable-edge-demo','morph-unequal-open-demo',
+    'morph-contour-count-mismatch-swf3-demo',
     'frame-label-pre-v6-demo','placeobject3-visibility-demo',
     'button-state-truncated-demo','button-state-unterminated-demo',
     'button2-partial-tail-demo','button2-unknown-filter-demo','button2-filter-overflow-demo','button2-color-overflow-demo',

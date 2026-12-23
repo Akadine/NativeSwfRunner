@@ -9417,6 +9417,16 @@ int main(int argc, char **argv) {
                   s.movie->morphEdges.value(17).second.back() == QPointF(-200, 300) &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "Unequal/open morph edge topology was not resampled");
+        s.open(dir + "/morph-contour-count-mismatch-swf3-demo.swf");
+        const auto contourCountPaths = s.movie->morphPaths.value(18);
+        const auto contourCountImage = s.movie->render(0, {650, 550});
+        check(contourCountPaths.size() == 5,
+              "Unequal morph contour counts dropped a start contour");
+        const auto firstContourPixel = contourCountImage.pixelColor(110, 100);
+        const auto lastContourPixel = contourCountImage.pixelColor(230, 100);
+        check(firstContourPixel.red() > 200 && firstContourPixel.green() < 100 &&
+                  lastContourPixel.red() > 200 && lastContourPixel.green() < 100,
+              "Morph ratio zero did not render every start contour");
         s.open(dir + "/morph-gradient-clipped-demo.swf");
         check(s.movie->morphFillColors.contains(16) &&
                   s.movie->timeline.frames.front().value(1).clipDepth == 3 &&
