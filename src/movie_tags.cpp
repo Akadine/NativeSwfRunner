@@ -1533,12 +1533,20 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                                                resampleMorphPath(endEdges, count, closed(endEdges))});
                         morphEdgeStyles.insert(id, {resampleMorphStyles(startStyles, count),
                                                     resampleMorphStyles(endStyles, count)});
-                        const auto contourCount = std::min(startContours.size(), endContours.size());
                         QVector<MorphPath> paths;
-                        paths.reserve(contourCount);
-                        for (qsizetype contour = 0; contour < contourCount; ++contour) {
+                        paths.reserve(startContours.size());
+                        // The reference interpolates morph SHAPE records and
+                        // keeps consuming the start stream until it ends. If
+                        // the end stream has fewer non-empty contours, the
+                        // unmatched start contours still exist at the start
+                        // endpoint (ratio 0); hold those contours in place
+                        // instead of dropping them. This is important for
+                        // producer files with unequal contour topology, such
+                        // as Pearl's brow/eyelid morphs.
+                        for (qsizetype contour = 0; contour < startContours.size(); ++contour) {
                             const auto &startPath = startContours[contour];
-                            const auto &endPath = endContours[contour];
+                            const bool hasEndContour = contour < endContours.size();
+                            const auto &endPath = hasEndContour ? endContours[contour] : startPath;
                             const auto minimumPoints = startPath.strokeOnly ? 2 : 3;
                             const auto endMinimumPoints = endPath.strokeOnly ? 2 : 3;
                             const auto sameStyleKind =
