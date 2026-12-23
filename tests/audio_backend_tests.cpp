@@ -117,6 +117,10 @@ int main(int argc, char **argv) {
     player1.stop();
     player2.stop();
     nsr::RuntimeAudioMixer mixer;
+    const auto mixerFormat = mixer.outputFormat();
+    if (mixerFormat.channelCount() != 2 ||
+        mixerFormat.channelConfig() != QAudioFormat::ChannelConfigStereo)
+        return 1;
     nsr::SoundEvent cachedEvent;
     cachedEvent.action = QStringLiteral("start");
     cachedEvent.assetId = 79;

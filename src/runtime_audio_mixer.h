@@ -23,6 +23,8 @@ class RuntimeAudioMixer final : public QObject {
     ~RuntimeAudioMixer() override;
 
     bool available() const;
+    /** Returns the selected sample format and channel layout for PCM output. */
+    QAudioFormat outputFormat() const;
     bool supports(const Sound &sound) const;
     void start(const SoundEvent &event, const Sound &sound, int voiceId = -1);
     bool startCached(const SoundEvent &event, int voiceId);

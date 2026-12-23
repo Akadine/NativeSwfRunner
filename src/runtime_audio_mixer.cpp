@@ -61,7 +61,9 @@ class RuntimeAudioMixer::Device final : public QIODevice {
 
 RuntimeAudioMixer::RuntimeAudioMixer(QObject *parent) : QObject(parent) {
     format.setSampleRate(44100);
-    format.setChannelCount(2);
+    // Channel count alone leaves the layout unknown; PipeWire then exposes
+    // the output as AUX channels instead of routing it to front-left/right.
+    format.setChannelConfig(QAudioFormat::ChannelConfigStereo);
     // Ruffle keeps the mix in float through the output callback. Prefer the
     // same path so overlapping voices do not get quantized/clipped to int16
     // before the system audio backend receives them.
@@ -130,6 +132,8 @@ RuntimeAudioMixer::~RuntimeAudioMixer() {
 }
 
 bool RuntimeAudioMixer::available() const { return sink != nullptr; }
+
+QAudioFormat RuntimeAudioMixer::outputFormat() const { return format; }
 
 bool RuntimeAudioMixer::supports(const Sound &sound) const {
     return available() &&

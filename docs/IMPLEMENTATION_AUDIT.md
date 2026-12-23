@@ -1,5 +1,22 @@
 # NativeSwfRunner implementation audit
 
+## 2026-12-22: explicitly map shared audio output to stereo
+
+The Pearl cue requests matched Ruffle and decoded to nonzero PCM, but the live
+PipeWire streams had different channel maps. Ruffle opened the default sink
+4593 as `float32le 2ch 44100Hz` with `front-left,front-right`; NSR opened the
+same sink and format with `aux0,aux1`. `QAudioFormat::setChannelCount(2)` leaves
+`channelConfig()` unknown, which Qt exposed as AUX channels. The mixer now sets
+`ChannelConfigStereo`, so NSR maps to `front-left,front-right` like Ruffle.
+
+The host `audio-backend-tests` now pins both the two-channel count and explicit
+stereo layout. Live PipeWire inspection after the change reports NSR on sink
+4593, unmuted at 100%, `float32le 2ch 44100Hz`, `front-left,front-right`; Ruffle
+uses the same sink, format, channel map and stream volume. This explains the
+inaudible Pearl voice without changing SWF cue timing or gain. Debug and Release
+builds pass; CTest passes 3/3 (audio-backend is run separately on the host), the
+host audio-backend test exits 0, and the NSR fixture suite passes 135/135.
+
 ## 2026-12-22: align streamed audio with block timing
 
 Pearl has a root `SoundStreamHead` before the first displayed frame, but its first
