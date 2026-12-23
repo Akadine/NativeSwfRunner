@@ -1533,28 +1533,35 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                                                resampleMorphPath(endEdges, count, closed(endEdges))});
                         morphEdgeStyles.insert(id, {resampleMorphStyles(startStyles, count),
                                                     resampleMorphStyles(endStyles, count)});
+                        const bool startEdgesCoveredByEnd =
+                            startEdges.size() <= endEdges.size();
                         QVector<MorphPath> paths;
                         paths.reserve(startContours.size());
-                        // The reference interpolates morph SHAPE records and
-                        // keeps consuming the start stream until it ends. If
-                        // the end stream has fewer non-empty contours, the
-                        // unmatched start contours still exist at the start
-                        // endpoint (ratio 0); hold those contours in place
-                        // instead of dropping them. This is important for
-                        // producer files with unequal contour topology, such
-                        // as Pearl's brow/eyelid morphs.
-                        for (qsizetype contour = 0; contour < startContours.size(); ++contour) {
-                            const auto &startPath = startContours[contour];
-                            const bool hasEndContour = contour < endContours.size();
-                            const auto &endPath = hasEndContour ? endContours[contour] : startPath;
+                        // The reference interpolates records, while the NSR
+                        // contour decoder can emit an adjacent fill contour
+                        // and stroke-only contour for the same outline. Pair
+                        // those two streams independently so the stroke does
+                        // not consume the next fill contour's EndEdges path.
+                        qsizetype fillContour = 0;
+                        qsizetype strokeContour = 0;
+                        for (const auto &startPath : startContours) {
+                            const auto endIndex = startPath.strokeOnly
+                                                      ? strokeContour++
+                                                      : fillContour++;
+                            const bool hasEndContour = endIndex < endContours.size();
+                            // If StartEdges is longer, unmatched stroke paths
+                            // beyond the EndEdges prefix are not emitted by
+                            // Ruffle. Unmatched fills are retained because
+                            // fill/stroke contour counts are not one-to-one.
+                            if (!hasEndContour && !startEdgesCoveredByEnd &&
+                                startPath.strokeOnly)
+                                continue;
+                            const auto &endPath = hasEndContour
+                                                      ? endContours[endIndex]
+                                                      : startPath;
                             const auto minimumPoints = startPath.strokeOnly ? 2 : 3;
                             const auto endMinimumPoints = endPath.strokeOnly ? 2 : 3;
-                            const auto sameStyleKind =
-                                startPath.strokeOnly == endPath.strokeOnly;
-                            if ((sameStyleKind &&
-                                 (startPath.fillStyle != endPath.fillStyle ||
-                                  startPath.lineStyle != endPath.lineStyle)) ||
-                                startPath.points.size() < minimumPoints ||
+                            if (startPath.points.size() < minimumPoints ||
                                 endPath.points.size() < endMinimumPoints)
                                 continue;
                             MorphPath path;
@@ -1624,6 +1631,40 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                                                morphPaths.value(id).front().start.back().x()) +
                                            "," + std::to_string(
                                                morphPaths.value(id).front().start.back().y())));
+                        if (NSR_TRACE_ENABLED("NSR_TRACE_MORPH")) {
+                            const auto describeContours = [](const QVector<MorphContour> &items) {
+                                std::string summary;
+                                for (qsizetype index = 0; index < items.size(); ++index) {
+                                    const auto &item = items[index];
+                                    double left = 0, right = 0, top = 0, bottom = 0;
+                                    if (!item.points.isEmpty()) {
+                                        left = right = item.points.front().x();
+                                        top = bottom = item.points.front().y();
+                                        for (const auto &point : item.points) {
+                                            left = std::min(left, point.x());
+                                            right = std::max(right, point.x());
+                                            top = std::min(top, point.y());
+                                            bottom = std::max(bottom, point.y());
+                                        }
+                                    }
+                                    if (!summary.empty())
+                                        summary += ';';
+                                    summary += std::to_string(index) + ":f" +
+                                        std::to_string(item.fillStyle) + ":l" +
+                                        std::to_string(item.lineStyle) + ":s" +
+                                        std::to_string(item.strokeOnly) + ":n" +
+                                        std::to_string(item.points.size()) + ":b" +
+                                        std::to_string(left) + "," + std::to_string(top) +
+                                        "," + std::to_string(right) + "," +
+                                        std::to_string(bottom);
+                                }
+                                return summary;
+                            };
+                            Logger::global().scoped("movie.morph").debug(
+                                "contours id=" + std::to_string(id) + " start=" +
+                                describeContours(startContours) + " end=" +
+                                describeContours(endContours));
+                        }
                     } else {
                         warning(QString("Morph shape %1 edge topology is incomplete at %2")
                                     .arg(id)
