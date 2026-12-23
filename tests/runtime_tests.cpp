@@ -9409,14 +9409,24 @@ int main(int argc, char **argv) {
               "Morph curved-edge operand order or paired gradient ratios were misdecoded");
         s.open(dir + "/morph-edge-kind-pair-demo.swf");
         const auto mixedKindPaths = s.movie->morphPaths.value(30);
-        check(mixedKindPaths.size() == 1 &&
+        const auto mixedKindCurveCount = mixedKindPaths.isEmpty()
+                                             ? 0
+                                             : std::count(mixedKindPaths.front().startCurve.cbegin(),
+                                                          mixedKindPaths.front().startCurve.cend(),
+                                                          uint8_t{1});
+        check(mixedKindPaths.size() == 2 &&
                   mixedKindPaths.front().start.size() == 7 &&
                   mixedKindPaths.front().end.size() == 7 &&
                   mixedKindPaths.front().startCurve == mixedKindPaths.front().endCurve &&
                   mixedKindPaths.front().startCurve.size() == 7 &&
-                  mixedKindPaths.front().startCurve[1] &&
-                  mixedKindPaths.front().startCurve[3],
+                  mixedKindCurveCount == 2,
               "Mixed straight/curved morph edges were not paired by record index");
+        check(mixedKindPaths.size() == 2 &&
+                  mixedKindPaths[0].startStrokeOnly == mixedKindPaths[0].endStrokeOnly &&
+                  mixedKindPaths[1].startStrokeOnly && mixedKindPaths[1].endStrokeOnly &&
+                  mixedKindPaths[1].startLineStyle == 1 &&
+                  mixedKindPaths[1].endLineStyle == 1,
+              "Unstyled EndEdges did not preserve the paired morph stroke style");
         check(!s.movie->render(0, {650, 550}).isNull(),
               "Mixed straight/curved morph render failed");
         s.open(dir + "/morph-unequal-open-demo.swf");

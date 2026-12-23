@@ -3402,13 +3402,15 @@ def curved_morph_edges(control, anchor, tail):
         b.put(1,1); b.put(1,1); b.put(line_bits-2,4); b.put(1,1); b.put(dx,line_bits); b.put(dy,line_bits)
     b.put(0,6)
     return b.data()
-def morph_edge_records(move, edges, fill_index=1):
-    """Encode one fill contour with explicit straight/curved edge records."""
-    b = Bits(); b.put(1, 4); b.put(0, 4)
+def morph_edge_records(move, edges, fill_index=1, line_index=0):
+    """Encode a styled contour with explicit straight/curved edge records."""
+    b = Bits(); b.put(1, 4); b.put(1 if line_index else 0, 4)
     x, y = move
     n = max(abs(x).bit_length() + 1, abs(y).bit_length() + 1)
-    b.put(0, 1); b.put(3, 5); b.put(n, 5); b.put(x, n); b.put(y, n)
+    b.put(0, 1); b.put(11 if line_index else 3, 5); b.put(n, 5); b.put(x, n); b.put(y, n)
     b.put(fill_index, 1)
+    if line_index:
+        b.put(line_index, 1)
     for edge in edges:
         if edge[0] == 'line':
             nx, ny = edge[1]
@@ -3697,14 +3699,15 @@ mixed_kind_start = morph_edge_records((0, 0), [
     ('line', (1000, 800)),
     ('line', (0, 800)),
     ('line', (0, 0)),
-])
+], line_index=1)
 mixed_kind_end = morph_edge_records((0, 0), [
     ('line', (1000, 0)),
     ('curve', (1120, 400), (1000, 800)),
     ('line', (0, 800)),
     ('line', (0, 0)),
-])
-mixed_kind_styles = bytes([1, 0, 240, 20, 10, 255, 10, 20, 240, 255, 0])
+], fill_index=0)
+mixed_kind_styles = (bytes([1, 0, 240, 20, 10, 255, 10, 20, 240, 255]) +
+                     bytes([1]) + u16(0) + u16(0) + bytes([0, 0, 0, 0, 0, 0, 0, 0]))
 mixed_kind_payload = (u16(30) + rect(-100, 1120, -120, 800) * 2 +
                       u32(len(mixed_kind_styles) + len(mixed_kind_start)) +
                       mixed_kind_styles + mixed_kind_start + mixed_kind_end)
