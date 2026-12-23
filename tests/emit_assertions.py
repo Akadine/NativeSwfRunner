@@ -486,8 +486,11 @@ EXPECT = {
              ('=', 'avm1.clip._root.brick#5.face#1.currentFrame', 1)]),
     ],
     'avm1-nested-target-variable-navigation-order-demo.swf': [
-        (0, [('=', 'avm1.clip._root.brick#1.face#1.currentFrame', 5),
-             ('=', 'avm1.clip._root.brick#5.face#1.currentFrame', 1)]),
+        ([['mousemove', 10, 10, False], ['mouse', 10, 10, True],
+          ['mouse', 10, 10, False]], 0,
+         [('=', 'avm1.clip._root.brick#1.face#1.currentFrame', 5),
+          ('=', 'avm1.clip._root.brick#5.face#1.currentFrame', 1),
+          ('=', 'avm1.root.pathRead', 5)]),
     ],
     # Adobe Player 32 traces `2` for the explicit parent path read and `undefined`
     # for the unqualified child read. A target-path write to the root does not

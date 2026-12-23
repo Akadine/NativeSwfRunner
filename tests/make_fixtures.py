@@ -2269,20 +2269,6 @@ nested_piece_root_tags = (
 (out/'avm1-nested-duplicate-target-variable-write-demo.swf').write_bytes(
     swf(movie(nested_piece_root_tags), version=4))
 
-# On a GotoFrame into a destination frame, the root DoAction must run before
-# newly placed tile clips enter frame 1; otherwise they read `piece` as
-# undefined and remain on their default face.
-nested_piece_navigation_actions = (
-    avm1_long_action(0x81, u16(1)) + bytes([0x07]))
-nested_piece_navigation_tags = (
-    tag(39, nested_piece_face) + tag(39, nested_piece_brick) +
-    doAction(nested_piece_navigation_actions) + tag(1) +
-    doAction(nested_piece_root_actions) +
-    tag(26, bytes([0x26]) + u16(1) + u16(201) + matrix(0, 0) + b'brick\0') +
-    tag(26, bytes([0x26]) + u16(5) + u16(201) + matrix(0, 0) + b'brick\0') +
-    tag(1))
-(out/'avm1-nested-target-variable-navigation-order-demo.swf').write_bytes(
-    swf(movie(nested_piece_navigation_tags, frames=2), version=4))
 
 # ActionSetTarget accepts slash-delimited paths. A child clip may select its
 # immediate parent with "../" before navigating that parent's frame labels.
@@ -4098,6 +4084,29 @@ button2_state_demo = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
                       tag(26, bytes([6]) + u16(1) + u16(99) + matrix(2000, 2000)) +
                       tag(1) + tag(1))
 (out/'button2-state-actions-demo.swf').write_bytes(swf(movie(button2_state_demo, 2)))
+# A Button2-triggered root goto into a frame that assigns a nested child's
+# `piece` variable must run the root frame action before newly placed face clips
+# enter frame 1. This is the board-start sequence used by Shangai Dynasty.
+nested_piece_button_record = (
+    bytes([0x0f]) + u16(203) + u16(1) + matrix(0, 0) + bytes([0, 0]))
+nested_piece_button_actions = (
+    avm1_long_action(0x81, u16(1)) + bytes([0x07]))
+nested_piece_navigation_root_actions = (
+    nested_piece_root_actions + avm1_push_string('pathRead') +
+    avm1_push_string('/brick/face:piece') + bytes([0x1c, 0x1d]))
+nested_piece_button = button2_tag(
+    204, nested_piece_button_record[:-1],
+    [(0x0004, nested_piece_button_actions), (0x0040, bytes([0]))])
+nested_piece_button_root_tags = (
+    tag(39, nested_piece_face) + tag(39, nested_piece_brick) +
+    tag(32, square(shape_id=203)) + nested_piece_button +
+    tag(26, bytes([0x26]) + u16(10) + u16(204) + matrix(0, 0) + b'go\0') +
+    tag(1) + doAction(nested_piece_navigation_root_actions) +
+    tag(26, bytes([0x26]) + u16(1) + u16(201) + matrix(0, 0) + b'brick\0') +
+    tag(26, bytes([0x26]) + u16(5) + u16(201) + matrix(0, 0) + b'brick\0') +
+    tag(1))
+(out/'avm1-nested-target-variable-navigation-order-demo.swf').write_bytes(
+    swf(movie(nested_piece_button_root_tags, frames=2), version=4))
 # A stopped root resumes from its parked frame after the player clock has advanced.
 # Frame 1 leaves a Play button on stage and stops; frame 2 first places `late`, whose
 # frame-1 Stop must run on its own first frame when the button resumes the root.

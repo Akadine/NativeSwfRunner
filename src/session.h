@@ -837,6 +837,12 @@ class Session {
         /// its own parent sprite and must not be compared with a seek on an ancestor.
         AvmObjectPtr placementOwner;
         bool hasPlacementBirth = false;
+        /// Root-frame tag order for an entry nested under a top-level placement.
+        /// The root destination DoAction can precede or follow that placement.
+        uint64_t rootPlacementBirth = 0;
+        uint64_t rootPlacementTagOrder = 0;
+        /// Earliest root DoAction tag in a queued destination frame.
+        uint64_t rootFrameActionTagOrder = 0;
         /// Loaded-level goto entries follow the player's full clip execution pass.
         bool afterPlayerPass = false;
         /// A loaded-level dynamic clone's first-frame action belongs to the

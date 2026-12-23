@@ -404,6 +404,11 @@ At initial startup, mixed root `PlaceObject` and `DoAction` tags also interleave
 Adobe Player 32's `avm1-startup-mixed-tag-order-demo.swf` trace is `before`,
 `root`, `after`. NSR queues nested frame-1 entries with the tag order of their
 top-level root placement and drains them at root `DoAction` boundaries.
+The same placement order is preserved on host-only player frames: nested entries
+whose root placement follows the first root `DoAction` wait until that action has
+run, while loaded-level entries retain their player-wide ordering.
+`avm1-nested-target-variable-navigation-order-demo.swf` pins a button-driven
+root goto and nested target-variable initialization on NSR and Ruffle.
 
 ## References
 

@@ -985,9 +985,9 @@ void Session::advance(double seconds) {
                 " rootPlaying=" + std::to_string(avm1Root ? avmNumber(avm1Root->get("playing")) : -1.) +
                 " entries=" + std::to_string(avm1FrameEntries));
         // The AVM1 execution list visits already placed child clips before the
-        // root when they were instantiated later. Process the regular child
-        // pass before the root action block so a child frame action cannot be
-        // delayed behind a root Stop or navigation action.
+        // root when they were instantiated later. Collect the regular child
+        // pass before root actions so queued entries can be ordered by both
+        // player-wide instantiation and root-frame tag position.
         // Defer the existing host children until the loaded-level entries from
         // this same Player pass are available. The reference's clip_exec_list
         // is player-wide and prepends newer clips, so execution order follows
@@ -1001,11 +1001,27 @@ void Session::advance(double seconds) {
             refreshBoundTimeline(tick, true, {}, true, false, UINT64_MAX, false, true);
             refreshButtonPointerTarget();
             playerPassCollection.finish();
-            drainDeferredFrameScripts(true, false, UINT64_MAX, false, true);
+            const auto rootFrameIndex =
+                tick % std::max<size_t>(1, movie->timeline.frames.size());
+            const auto rootScripts = movie->timeline.frameScripts.value(rootFrameIndex);
+            const auto rootScriptTagOrders =
+                movie->timeline.frameScriptTagOrders.value(rootFrameIndex);
+            const auto rootFrameCount = std::max<size_t>(1, movie->timeline.frames.size());
+            const bool skipStartupRootActions =
+                avm1StartupRootFrameActionsRun && (tick % rootFrameCount) == 0;
+            const bool rootIsPlaying =
+                avm1Root && avmNumber(avm1Root->get("playing")) != 0.;
+            const auto beforeRootTagOrder =
+                !avm1ParentSession && avm1LoadedLevels.isEmpty() &&
+                        rootIsPlaying && !skipStartupRootActions &&
+                        !rootScripts.isEmpty() && !rootScriptTagOrders.isEmpty()
+                    ? rootScriptTagOrders.front()
+                    : UINT64_MAX;
+            // On a host-only frame, a newly placed child whose root placement
+            // follows the first DoAction must enter after that script. Loaded
+            // levels retain the player's full shared clip-list ordering.
+            drainDeferredFrameScripts(true, false, beforeRootTagOrder, false, true);
         }
-        // Root actions can load or navigate clips after that execution-list
-        // pass. Those display-list changes are bound below without running a
-        // second set of frame actions in this player frame.
         const auto rootPlaying = avm1Root ? avmNumber(avm1Root->get("playing")) : 1.;
         bool skipStartupRootActions = false;
         if (avm1StartupRootFrameActionsRun) {

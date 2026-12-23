@@ -677,6 +677,11 @@ uint64_t Session::queueAvm1RootDestinationScript(uint64_t destination) {
     deferred.kind = DeferredFrameScript::Kind::Root;
     deferred.order = ++avm1DeferredFrameScriptOrder;
     deferred.rootFrame = destination;
+    const auto rootFrameScriptOrders =
+        movie->timeline.frameScriptTagOrders.value(destination);
+    if (!rootFrameScriptOrders.isEmpty())
+        deferred.rootFrameActionTagOrder = *std::min_element(
+            rootFrameScriptOrders.cbegin(), rootFrameScriptOrders.cend());
     // Queue the root destination entry BEFORE the refresh below: the reference's
     // goto queues the destination frame's DoAction before child frame scripts,
     // even though the destination display list is built first.

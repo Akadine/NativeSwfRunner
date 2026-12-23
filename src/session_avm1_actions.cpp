@@ -98,6 +98,21 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
                 if (entry.kind == DeferredFrameScript::Kind::Root &&
                     avm1ActionExecutionDepth > 0)
                     return false;
+                if (entry.kind == DeferredFrameScript::Kind::Clip &&
+                    entry.rootPlacementTagOrder != 0) {
+                    const auto earlierRootEntry = std::find_if(
+                        avm1DeferredFrameScripts.cbegin(),
+                        avm1DeferredFrameScripts.cend(),
+                        [&entry](const DeferredFrameScript &pending) {
+                            return pending.kind == DeferredFrameScript::Kind::Root &&
+                                   pending.rootFrame == entry.rootPlacementBirth &&
+                                   pending.rootFrameActionTagOrder != 0 &&
+                                   pending.rootFrameActionTagOrder <
+                                       entry.rootPlacementTagOrder;
+                        });
+                    if (earlierRootEntry != avm1DeferredFrameScripts.cend())
+                        return false;
+                }
                 if (entry.deferToHostPlayerQueue && avm1ParentSession)
                     return false;
                 if (avm1CollectingPlayerPassEntries && !playerExecutionPass &&
@@ -105,6 +120,12 @@ void Session::drainDeferredFrameScripts(bool includePostPlayerEntries,
                     return false;
                 if (playerExecutionPass) {
                     if (!entry.playerExecutionPass || entry.afterChildPass)
+                        return false;
+                    if (beforeRootTagOrder != UINT64_MAX &&
+                        entry.kind == DeferredFrameScript::Kind::Clip &&
+                        entry.targetSession == this &&
+                        entry.frameTagOrder != 0 &&
+                        entry.frameTagOrder >= beforeRootTagOrder)
                         return false;
                     return entry.kind == DeferredFrameScript::Kind::Level ||
                            (entry.kind == DeferredFrameScript::Kind::Clip &&

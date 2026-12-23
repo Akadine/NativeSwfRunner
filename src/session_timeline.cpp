@@ -2452,10 +2452,10 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                             avm1DeferLoadedLevelFrameScriptsToHostPass;
                         deferred.afterChildPass =
                             avm1DeferLoadedLevelFrameScriptsToHostPass;
-                        if (!levelSession && localTick == 0) {
-                            // Startup child entries inherit the tag position of
+                        if (!levelSession) {
+                            // Nested child entries inherit the tag position of
                             // their top-level root placement so root DoAction
-                            // tags can interleave with nested frame-1 actions.
+                            // tags can interleave with nested frame actions.
                             auto rootPlacement = parent;
                             auto ownerValue = rootPlacement->get(QStringLiteral("parent"));
                             auto owner = std::get_if<AvmObjectPtr>(&ownerValue);
@@ -2464,10 +2464,21 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                                 ownerValue = rootPlacement->get(QStringLiteral("parent"));
                                 owner = std::get_if<AvmObjectPtr>(&ownerValue);
                             }
-                            if (owner && *owner == rootObject)
-                                deferred.frameTagOrder = uint64_t(std::max(
+                            if (owner && *owner == rootObject) {
+                                const auto rootPlacementTagOrder = uint64_t(std::max(
                                     0., avmNumber(rootPlacement->get(
                                             "__timelinePlacementTagOrder"))));
+                                if (localTick == 0)
+                                    deferred.frameTagOrder = rootPlacementTagOrder;
+                                const auto rootPlacementBirth = uint64_t(std::max(
+                                    0., avmNumber(rootPlacement->get(
+                                            "__timelinePlacementBirth"))));
+                                if (rootPlacementBirth == sessionTick) {
+                                    deferred.rootPlacementBirth = rootPlacementBirth;
+                                    deferred.rootPlacementTagOrder =
+                                        rootPlacementTagOrder;
+                                }
+                            }
                         }
                         // A goto refresh queues the entries of the children it binds. Their
                         // placement birth is the reference's goto-command frame: entries born
@@ -2797,6 +2808,8 @@ void Session::refreshBoundTimeline(uint64_t frame, bool executeFrameScripts,
                     !rootScriptOrders.isEmpty()) {
                     deferred.afterPlayerPass = true;
                     deferred.frameTagOrder = rootPlacementTagOrder;
+                    deferred.rootPlacementBirth = rootPlacementBirth;
+                    deferred.rootPlacementTagOrder = rootPlacementTagOrder;
                 }
                 // Entries discovered while a deferred destination is being
                 // bound were outside the player's clip-list snapshot.
