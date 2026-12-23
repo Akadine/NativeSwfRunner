@@ -58,6 +58,13 @@ EXPECT = {
         ([['key:SPACE', 0, 0, True], ['key:SPACE', 0, 0, False]], 0,
          [('=', 'avm1.root.toggleCount', 4)]),
     ],
+    'avm1-clone-nested-keypress-swf4-demo.swf': [
+        (2, [('=', 'avm1.root.keyCount', 0),
+             ('has', 'avm1.clip._root.clone.currentFrame', None),
+             ('=', 'avm1.clip._root.clone.childCount', 1)]),
+        ([['key:LEFT', 0, 0, True]], 0,
+         [('=', 'avm1.root.keyCount', 1)]),
+    ],
     'avm1-numeric-coercion-swf4-demo.swf': [
         (0, [('=', 'avm1.root.numericPrefix', -203), ('=', 'avm1.root.nanEqualsZero', 0)]),
     ],
@@ -611,6 +618,9 @@ EXPECT = {
              ('=', 'avm1.clip._root.helper.y', 22.0),
              ('~', 'avm1.clip._root.helper.rotation', 33.0),
              ('bool', 'avm1.clip._root.helper.visible', False)]),
+    ],
+    'avm1-action-call-root-label-case-swf4-demo.swf': [
+        (1, [('=', 'avm1.root.rootCallCount', 1)]),
     ],
     # AVM1 visibility removes a clip from drawing and hit testing only. Its
     # player-list frame entries and DoAction tags continue while the clip plays.

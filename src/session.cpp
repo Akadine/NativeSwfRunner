@@ -1384,7 +1384,13 @@ QVector<RuntimeRenderItem> Session::runtimeRenderItems(const AvmObjectPtr &rende
                         QVector3D(mul(QStringLiteral("__timelineColorAddR"), 0.),
                                   mul(QStringLiteral("__timelineColorAddG"), 0.),
                                   mul(QStringLiteral("__timelineColorAddB"), 0.)),
-                        mul(QStringLiteral("__timelineAlphaAdd"), 0.)});
+                        mul(QStringLiteral("__timelineAlphaAdd"), 0.), {}, 0});
+                    runtimeItems.last().parentPath = depth == 0
+                                                         ? QStringLiteral("root")
+                                                         : avmString(parent->get(
+                                                               QStringLiteral("__timelineInstanceKey")));
+                    runtimeItems.last().timelineDepth = uint16_t(std::clamp(
+                        avmNumber(child->get(QStringLiteral("__timelineDepth"))), 0., 65535.));
                     runtimeItems.last().renderPath = avmString(
                         child->get(QStringLiteral("__timelineInstanceKey")));
                     if (runtimeItems.last().renderPath.isEmpty())

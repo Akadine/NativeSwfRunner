@@ -8032,6 +8032,19 @@ int main(int argc, char **argv) {
                   buttonState.value(QStringLiteral("avm1.clip._root.marker.x")).toDouble() == 7. &&
                   buttonState.value(QStringLiteral("avm1.clip._root.x")).toDouble() == 0.,
               "AVM1 keyPress ran its action record relative to the stage instead of the placing clip");
+        s.open(dir + "/avm1-clone-nested-keypress-swf4-demo.swf");
+        for (int cloneKeyTick = 0; cloneKeyTick < 2; ++cloneKeyTick)
+            s.advance(0.04167);
+        const auto cloneKeyBefore = s.avm1GlobalProperty("keyCount");
+        check(s.playable && std::get_if<double>(&cloneKeyBefore) &&
+                  std::get<double>(cloneKeyBefore) == 0.,
+              "Clone-nested keyPress fixture did not initialize its counter");
+        s.enqueueInput({"key:LEFT", 0, 0, true});
+        s.advance(0.);
+        const auto cloneKeyAfter = s.avm1GlobalProperty("keyCount");
+        check(s.playable && std::get_if<double>(&cloneKeyAfter) &&
+                  std::get<double>(cloneKeyAfter) == 1.,
+              "A keyPress handler inside a runtime CloneSprite did not run");
         // The probe protocol's keyPress firing budget, pinned against the fixture's
         // SnakeMania-style CondKeyPress(32) toggle: the reference probe worker
         // (../RuffleTrace/core/examples/avm1_debug_worker.rs:582-591) answers a printable
@@ -11771,6 +11784,13 @@ int main(int argc, char **argv) {
                                .toDouble() - 33.) < 0.01 &&
                   !callState.value(QStringLiteral("avm1.clip._root.helper.visible")).toBool(),
               "SWF4 ActionCall did not run target-frame actions and resume without seeking");
+        nsr::Session callCaseSession;
+        callCaseSession.open(dir + "/avm1-action-call-root-label-case-swf4-demo.swf");
+        callCaseSession.advance(frameSecondsAt30Fps);
+        check(callCaseSession.playable &&
+                  callCaseSession.debugScalarState()
+                          .value(QStringLiteral("avm1.root.rootCallCount")).toInt() == 1,
+              "SWF4 ActionCall did not match a root frame label case-insensitively");
         // Fresh Session: a DefineMorphShape answers the START shape's declared
         // bounds for BoundsMode::Script, so a shape-tweened child reports its
         // authored box and a one-frame clip reports itself stopped from the tick

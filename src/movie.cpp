@@ -281,7 +281,8 @@ uint16_t Movie::buttonAtPoint(
 uint16_t Movie::buttonForKeyPress(
     uint64_t tick, int keyCode,
     const QHash<QString, TimelineRenderOverride> *frameOverrides,
-    QString *parentInstancePath) const {
+    QString *parentInstancePath,
+    const QVector<RuntimeRenderItem> &runtimeItems) const {
     if (keyCode < 0 || timeline.frames.empty())
         return 0;
     // The reference walks the display list inside-out for a keyPress: a container
@@ -294,39 +295,77 @@ uint16_t Movie::buttonForKeyPress(
             if (depth > 32 || current.frames.empty())
                 return uint16_t(0);
             const auto &frame = current.frames[size_t(frameTick % current.frames.size())];
+            struct ChildCandidate {
+                uint16_t depth = 0;
+                const Placement *placement = nullptr;
+                const RuntimeRenderItem *runtime = nullptr;
+            };
+            QVector<ChildCandidate> children;
+            QVector<uint16_t> runtimeDepths;
+            for (const auto &runtime : runtimeItems) {
+                if (runtime.parentPath != instancePath)
+                    continue;
+                runtimeDepths.push_back(runtime.timelineDepth);
+                children.push_back({runtime.timelineDepth, nullptr, &runtime});
+            }
             for (auto it = frame.cbegin(); it != frame.cend(); ++it) {
-                const auto instanceKey = timelineInstanceKey(instancePath, it.key(), it.value());
+                // CloneSprite replaces any occupant of its requested depth.
+                if (runtimeDepths.contains(it.key()))
+                    continue;
+                children.push_back({it.key(), &it.value(), nullptr});
+            }
+            std::stable_sort(children.begin(), children.end(),
+                             [](const auto &left, const auto &right) {
+                                 return left.depth < right.depth;
+                             });
+            for (const auto &child : children) {
+                if (child.runtime) {
+                    const auto sprite = sprites.constFind(child.runtime->characterId);
+                    if (sprite != sprites.cend())
+                        if (const auto nested = answer(
+                                *sprite, child.runtime->frame, depth + 1,
+                                child.runtime->renderPath))
+                            return nested;
+                    continue;
+                }
+                const auto &placement = *child.placement;
+                const auto instanceKey = timelineInstanceKey(
+                    instancePath, child.depth, placement);
                 const auto overrideIt = frameOverrides
                                             ? frameOverrides->constFind(instanceKey)
                                             : QHash<QString, TimelineRenderOverride>::const_iterator{};
                 const bool hasOverride = frameOverrides && overrideIt != frameOverrides->cend();
                 // An invisible instance filters every button event out of itself and
                 // its subtree, so a keyPress never reaches content hidden above it.
-                if (!it->visible || (hasOverride && overrideIt->visible &&
-                                     !*overrideIt->visible))
+                if (!placement.visible || (hasOverride && overrideIt->visible &&
+                                           !*overrideIt->visible))
                     continue;
                 const auto childTick = hasOverride && overrideIt->frame
                                            ? *overrideIt->frame
-                                           : frameTick >= it->birth ? frameTick - it->birth : 0;
-                const auto sprite = sprites.constFind(it->id);
+                                           : frameTick >= placement.birth
+                                                 ? frameTick - placement.birth
+                                                 : 0;
+                const auto sprite = sprites.constFind(placement.id);
                 if (sprite != sprites.cend()) {
                     if (const auto nested = answer(*sprite, childTick, depth + 1, instanceKey))
                         return nested;
                 }
-                if (!buttonAssets.contains(it->id))
+                if (!buttonAssets.contains(placement.id))
                     continue;
                 // A keyPress condition carries the trapped code in the condition's
                 // key bits, so the handler for this press is the one whose code
                 // matches; the transition bits never gate a keyPress.
-                for (const auto &set : buttonActionSets.value(it->id))
+                for (const auto &set : buttonActionSets.value(placement.id))
                     if (set.keyCode == keyCode) {
                         if (parentInstancePath)
                             *parentInstancePath = instancePath;
-                        return it->id;
+                        return placement.id;
                     }
             }
             return uint16_t(0);
         };
+    // CloneSprite instances participate at their requested depth alongside
+    // authored placements, with cloned actions targeting the runtime clip.
     return answer(timeline, tick, 0, QStringLiteral("root"));
 }
 

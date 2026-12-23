@@ -304,6 +304,10 @@ struct RuntimeRenderItem {
     QVector3D colorMul{1, 1, 1};
     QVector3D colorAdd{0, 0, 0};
     double alphaAdd = 0;
+    // Dynamic clone's parent and display depth let input walks merge it with
+    // authored placements instead of treating every clone as a stage overlay.
+    QString parentPath;
+    uint16_t timelineDepth = 0;
 };
 struct ButtonRecord {
     uint8_t stateFlags = 0;
@@ -675,7 +679,8 @@ struct Movie {
     uint16_t buttonForKeyPress(
         uint64_t tick, int keyCode,
         const QHash<QString, TimelineRenderOverride> *frameOverrides = nullptr,
-        QString *parentInstancePath = nullptr) const;
+        QString *parentInstancePath = nullptr,
+        const QVector<RuntimeRenderItem> &runtimeItems = {}) const;
     /** The ClipAction-carrying placements under a pointer, inside-out.
      *
      * `hoveredInstanceKey` answers the placement the pointer actually rests on,

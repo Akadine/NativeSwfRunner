@@ -35,6 +35,8 @@ set before replacing the active files.
 - `avm1-drag-drop-target-swf6-demo.swf` checks that `_droptarget` resolves the named object under a dragged clip, excludes the clip itself, and hit-tests the stopped root's selected frame rather than an adjacent global-clock frame.
 - `avm1-dynamic-display-width-demo.swf` checks AVM1 `_width` follows a MovieClip whose timeline bounds widen after its first frame.
 - `avm1-clone-playhead-swf4-demo.swf` checks SWF4 `CloneSprite` playhead advance and `RemoveSprite` cleanup.
+- `avm1-clone-nested-keypress-swf4-demo.swf` checks that a keyPress reaches a button nested inside the surviving runtime clone after the authored source is removed.
+- `avm1-action-call-root-label-case-swf4-demo.swf` checks SWF4 ActionCall resolves an absolute root frame label case-insensitively from a child clip.
 - `avm1-clone-frame-entry-swf4-demo.swf` checks per-player clone frame actions and their x updates.
 - `avm1-clone-depth-replacement-swf4-demo.swf` checks that a later clone replaces a runtime clone already occupying the requested depth.
 - `loaded-level-sibling-exec-order-demo.swf` checks the global AVM1 frame-action order of sibling clips inside a loaded level.

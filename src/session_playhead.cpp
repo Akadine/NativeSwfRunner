@@ -428,10 +428,19 @@ void Session::advance(double seconds) {
                 // 13 = `_name` with an empty path) only sees the variable the placing clip
                 // named when the handler runs relative to that clip.
                 QString keyButtonParentPath;
+                const auto runtimeItems = avm1DynamicClones.isEmpty()
+                                              ? QVector<RuntimeRenderItem>{}
+                                              : runtimeRenderItems(avm1Root);
                 const auto keyButton = movie->buttonForKeyPress(
-                    tick, flash.buttonCode, &timelineFrameOverrides, &keyButtonParentPath);
+                    tick, flash.buttonCode, &timelineFrameOverrides, &keyButtonParentPath,
+                    runtimeItems);
                 if (keyButton) {
                     const auto parent = buttonParentObject(keyButtonParentPath);
+                    if (NSR_TRACE_ENABLED("NSR_TRACE_INPUT"))
+                        Logger::global().scoped("session.input").debug(
+                            "keyPress button=" + std::to_string(keyButton) +
+                            " parentPath=" + keyButtonParentPath.toStdString() +
+                            " parentResolved=" + std::to_string(bool(parent)));
                     // A key press is an EDGE, not a held state: the reference desktop
                     // frontend (../RuffleTrace/desktop/src/app.rs:283-297) emits `TextInput`
                     // only for `ElementState::Pressed` and answers a release with `KeyUp`

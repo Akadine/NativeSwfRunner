@@ -1084,7 +1084,8 @@ avm1_action_helpers::Avm1ActionGroupResult Session::executeAvm1ActionCallFrame(
         if (wrapped > 0 && wrapped <= timeline->frames.size())
             frameIndex = wrapped - 1;
     } else if (!frameText.isEmpty()) {
-        frameIndex = timeline->frameIndexForLabel(frameText);
+        frameIndex = timeline->frameIndexForLabel(
+            frameText, !callSession->movie->actionScript3);
     }
     if (!frameIndex)
         return Avm1ActionGroupResult::Continue;

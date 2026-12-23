@@ -3941,6 +3941,40 @@ button2_key_condition = (button2_tag(24, b'', [(65 << 9, button2_key_actions)]) 
                            tag(26, bytes([0x26]) + u16(1) + u16(24) + matrix(1000, 1000) +
                                 b'button\0') + tag(1))
 (out/'button2-key-condition-demo.swf').write_bytes(swf(movie(button2_key_condition)))
+# A runtime CloneSprite must participate in the same display-list keyPress walk
+# as authored instances. The only placed button is nested in `source`; frame 2
+# clones that sprite and removes the source, then frame 3 removes the authored
+# source placement. A Left keypress must therefore find the button through the
+# runtime clone.
+clone_nested_keypress_actions = (
+    avm1_long_action(0x96, b'\0/:keyCount\0') +
+    avm1_long_action(0x96, b'\0/:keyCount\0') + bytes([0x1c]) +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 1)) + bytes([0x47, 0x1d, 0]))
+clone_nested_keypress_button_record = (
+    bytes([0x01]) + u16(1) + u16(92) + matrix(0, 0) + rgb_transform())
+clone_nested_keypress_button = button2_tag(
+    201, clone_nested_keypress_button_record, [(1 << 9, clone_nested_keypress_actions)])
+clone_nested_keypress_sprite = (
+    u16(93) + u16(1) +
+    tag(26, bytes([0x06]) + u16(1) + u16(201) + matrix(0, 0)) +
+    tag(1) + tag(0))
+clone_nested_keypress_init = (
+    avm1_long_action(0x96, b'\0keyCount\0') +
+    avm1_long_action(0x96, bytes([7]) + struct.pack('<i', 0)) + bytes([0x1d]))
+clone_nested_keypress_actions_root = (
+    clone_nested_keypress_init +
+    avm1_push_string('/source') + avm1_push_string('clone') +
+    avm1_push_s32(2) + bytes([0x24]) +
+    avm1_push_string('/source') + bytes([0x25, 0]))
+clone_nested_keypress_movie = (
+    tag(32, square(shape_id=92)) +
+    clone_nested_keypress_button +
+    tag(39, clone_nested_keypress_sprite) +
+    tag(26, bytes([0x26]) + u16(1) + u16(93) + matrix(0, 0) + b'source\0') +
+    tag(1) + doAction(clone_nested_keypress_actions_root) + tag(1) +
+    tag(28, u16(1)) + tag(1))
+(out/'avm1-clone-nested-keypress-swf4-demo.swf').write_bytes(
+    swf(movie(clone_nested_keypress_movie, frames=3), version=4))
 # A keyboard keyPress runs the placed button's action but does not drive its
 # pointer-controlled visual state. The red Up and blue Over records make an
 # accidental keyboard hover directly observable in runtime_tests.cpp.
@@ -7958,6 +7992,26 @@ call_tags = (tag(9, bytes([0, 0, 0])) +
              tag(1) +
              doAction(call_root_frame2) + tag(1))
 (out/'avm1-action-call-demo.swf').write_bytes(swf(movie(call_tags, frames=2), version=4))
+
+# ActionCall's optional /: clip path must resolve a root frame label using
+# AVM1's case-insensitive label matching. Psychedelic Kitten Snake calls
+# "/:Clear" from a child clip while the authored root label is "clear".
+root_case_call_sprite = tag(
+    39, u16(93) + u16(1) +
+    doAction(avm1_call('/:CLEAR') + bytes([0])) +
+    tag(1) + tag(0))
+root_case_call_init = (
+    avm1_push_string('rootCallCount') + avm1_push_s32(0) + bytes([0x1d, 0x07, 0]))
+root_case_call_target = (
+    avm1_push_string('rootCallCount') + avm1_push_s32(1) + bytes([0x1d, 0]))
+root_case_call_tags = (
+    root_case_call_sprite +
+    doAction(root_case_call_init) +
+    tag(26, bytes([0x26]) + u16(1) + u16(93) + matrix(0, 0) + b'caller\0') +
+    tag(1) + tag(1) +
+    tag(43, b'clear\0') + doAction(root_case_call_target) + tag(1))
+(out/'avm1-action-call-root-label-case-swf4-demo.swf').write_bytes(
+    swf(movie(root_case_call_tags, frames=3), version=4))
 # AVM1 RandomNumber must follow the reference generator (avmplus MathUtils' fast/pure
 # pair), not a machine-local PRNG: the shared seed gate both players expose pins the
 # sequence, so five draws of random(1000) answer 754/318/477/488/855 for seed 12345.
