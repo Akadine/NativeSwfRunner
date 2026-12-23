@@ -115,6 +115,7 @@ set before replacing the active files.
 - `clipped-bitmap-demo.swf` checks bitmap placement under a display-list clip depth.
 - `unsupported-tag-matrix.swf` checks bounded diagnostics for several recognized and unknown unsupported tags.
 - `sound-stream-mp3-demo.swf` checks that non-PCM streamed bytes remain encoded for platform decoder handoff.
+- `sound-stream-stop-sounds-resume-demo.swf` checks that a root stream restarts at a later `SoundStreamBlock` after SWF 3 `StopSounds` stops its active voice.
 - `sound-info-boundary-demo.swf` and `sound-info-truncated-boundary-demo.swf` check SOUNDINFO conditional field widths, truncation diagnostics, and recovery at the next tag.
 - `binary-data-demo.swf` checks DefineBinaryData opaque-tail retention and parsing of the following tag; `bad-binary-data-prefix-demo.swf` rejects a truncated fixed six-byte prefix.
 - `timeline-metadata-demo.swf` checks scene/frame labels, Metadata, and DefineFontName retention.

@@ -127,6 +127,9 @@ EXPECT = {
              ('=', 'sound.requests', [])]),
         (1, [('=', 'sound.requests', [])]),
     ],
+    'sound-stream-stop-sounds-resume-demo.swf': [
+        (2, [('=', 'avm1.clip._root.currentFrame', 3)]),
+    ],
     # Placed-clip clock under a one-frame-per-tick host: rabbitkiller's halted root answers
     # `avm1.clip._root.schild.currentFrame` with its own timeline continuing, and this gate
     # pins the small SWF analogue. Values are the reference worker's own answers on the

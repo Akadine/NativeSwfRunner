@@ -888,6 +888,18 @@ buffered_mp3_stream = (
     tag(19, u16(576) + u16(0xfffd) + b'\xff\xfb\x90\x64restart') + tag(1))
 (out/'sound-stream-mp3-buffered-gap-demo.swf').write_bytes(
     swf(movie(buffered_mp3_stream, frames=5)))
+# StopSounds drops the active stream voice in frame 2. Ruffle clears the stale
+# stream handle at the next frame boundary and starts again on frame 3's block.
+stop_sounds_resume_stream = (
+    tag(45, bytes([0, 0x20]) + u16(1152) + u16(0xfffd)) +
+    tag(43, b'stream-start\0') +
+    tag(19, u16(1152) + u16(0xfffd) + b'\xff\xfb\x90\x64first') + tag(1) +
+    doAction(bytes([0x09])) +
+    tag(19, u16(1152) + u16(0xfffd) + b'\xff\xfb\x90\x64stopped') + tag(1) +
+    tag(43, b'stream-resume\0') +
+    tag(19, u16(1152) + u16(0xfffd) + b'\xff\xfb\x90\x64resume') + tag(1))
+(out/'sound-stream-stop-sounds-resume-demo.swf').write_bytes(
+    swf(movie(stop_sounds_resume_stream, frames=3), version=3))
 (out/'sound-stream-mp3-truncated-head-demo.swf').write_bytes(
     swf(movie(tag(45, bytes([0, 0x20, 1, 0])) + tag(1))))
 # DefineBinaryData is a common loader resource; retain its opaque bytes.

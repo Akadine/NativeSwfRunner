@@ -4373,6 +4373,26 @@ int main(int argc, char **argv) {
                   laterBlockResumeEvents.front().assetId == 0 &&
                   laterBlockResumeEvents.front().streamStartFrame == 2,
               "A stream seek did not restart from the destination frame's block");
+        s.open(dir + "/sound-stream-stop-sounds-resume-demo.swf");
+        const auto beforeStopSoundsStreamEvents = s.takeSoundEvents();
+        check(beforeStopSoundsStreamEvents.size() == 1 &&
+                  beforeStopSoundsStreamEvents.front().action == "start" &&
+                  beforeStopSoundsStreamEvents.front().streamStartFrame == 0,
+              "StopSounds stream fixture did not start at its first block");
+        s.advanceFrames(1);
+        const auto stopSoundsStreamEvents = s.takeSoundEvents();
+        check(std::any_of(stopSoundsStreamEvents.cbegin(), stopSoundsStreamEvents.cend(),
+                          [](const nsr::SoundEvent &event) {
+                              return event.action == "stopAll";
+                          }),
+              "StopSounds fixture did not stop the active stream");
+        s.advanceFrames(1);
+        const auto afterStopSoundsStreamEvents = s.takeSoundEvents();
+        check(afterStopSoundsStreamEvents.size() == 1 &&
+                  afterStopSoundsStreamEvents.front().action == "start" &&
+                  afterStopSoundsStreamEvents.front().stream &&
+                  afterStopSoundsStreamEvents.front().streamStartFrame == 2,
+              "A later SoundStreamBlock did not resume after StopSounds");
         s.open(dir + "/sound-stream-mp3-delayed-demo.swf");
         check(s.playable && s.movie->streamSounds.size() == 1 &&
                   s.movie->streamSounds.front().firstStreamBlockFrame == 3 &&
