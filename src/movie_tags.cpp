@@ -1533,7 +1533,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                                                resampleMorphPath(endEdges, count, closed(endEdges))});
                         morphEdgeStyles.insert(id, {resampleMorphStyles(startStyles, count),
                                                     resampleMorphStyles(endStyles, count)});
-                        const bool startEdgesCoveredByEnd =
+                        const bool startStreamFullyPaired =
                             startEdges.size() <= endEdges.size();
                         QVector<MorphPath> paths;
                         paths.reserve(startContours.size());
@@ -1553,7 +1553,7 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
                             // beyond the EndEdges prefix are not emitted by
                             // Ruffle. Unmatched fills are retained because
                             // fill/stroke contour counts are not one-to-one.
-                            if (!hasEndContour && !startEdgesCoveredByEnd &&
+                            if (!hasEndContour && !startStreamFullyPaired &&
                                 startPath.strokeOnly)
                                 continue;
                             const auto &endPath = hasEndContour
