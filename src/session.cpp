@@ -2300,6 +2300,7 @@ AvmObjectPtr Session::resolveAvm1TargetObject(const AvmValue &target,
         // MovieClip._name may change that name without changing the authored
         // placement handle, so the handle is only a fallback for unnamed clips.
         AvmObjectPtr matchingChild;
+        auto matchingDepth = std::numeric_limits<double>::infinity();
         for (size_t i = 0; i < current->childCount(); ++i) {
             const auto child = current->childAt(i);
             if (!child)
@@ -2314,10 +2315,17 @@ AvmObjectPtr Session::resolveAvm1TargetObject(const AvmValue &target,
                   handleName.compare(name, Qt::CaseInsensitive) == 0));
             if (avmTruthy(child->get("__timelinePlaced")) &&
                 (nameMatches || legacyNameMatches)) {
-                // Duplicate instance names resolve to the most recently bound
-                // live alias in the AVM1 property table, not the first display
-                // list child with that spelling.
-                matchingChild = child;
+                const auto depthValue = avmNumber(child->get("depth"));
+                const auto depth = std::isfinite(depthValue)
+                                       ? depthValue
+                                       : double(i);
+                // AVM1 resolves duplicate names to the first child in render
+                // order, which is the lowest-depth matching placement. The
+                // object vector is not guaranteed to be depth ordered.
+                if (!matchingChild || depth < matchingDepth) {
+                    matchingChild = child;
+                    matchingDepth = depth;
+                }
             }
         }
         if (matchingChild) {
