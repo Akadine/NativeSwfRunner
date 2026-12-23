@@ -34,6 +34,7 @@ set before replacing the active files.
 - `avm1-drag-start-end-demo.swf` checks AVM1 `StartDrag` grab offset around a circular pointer path and `EndDrag` release behavior; horizontal and vertical fixtures check each axis constraint independently.
 - `avm1-drag-drop-target-swf6-demo.swf` checks that `_droptarget` resolves the named object under a dragged clip, excludes the clip itself, and hit-tests the stopped root's selected frame rather than an adjacent global-clock frame.
 - `avm1-dynamic-display-width-demo.swf` checks AVM1 `_width` follows a MovieClip whose timeline bounds widen after its first frame.
+- `avm1-mouse-position-swf4-demo.swf` checks SWF 4 `_xmouse`/`_ymouse` in root and transformed child-clip coordinates.
 - `avm1-clone-playhead-swf4-demo.swf` checks SWF4 `CloneSprite` playhead advance and `RemoveSprite` cleanup.
 - `avm1-clone-nested-keypress-swf4-demo.swf` checks that a keyPress reaches a button nested inside the surviving runtime clone after the authored source is removed.
 - `avm1-action-call-root-label-case-swf4-demo.swf` checks SWF4 ActionCall resolves an absolute root frame label case-insensitively from a child clip.

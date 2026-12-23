@@ -7833,6 +7833,28 @@ def avm1_set_property(target, index, value):
     return (avm1_push_string(target) + avm1_push_property_index(index) +
             avm1_push_s32(value) + bytes([0x23]))
 
+
+# `_xmouse`/`_ymouse` are the current stage pointer mapped into a clip's local
+# coordinates. The child is translated 100x50 and scaled 2x horizontally, so
+# a stage pointer at 300x200 must read as 100x150 inside it.
+def avm1_read_mouse_property(target, index):
+    return avm1_push_string(target) + avm1_push_property_index(index) + bytes([0x22])
+
+
+mouse_property_sample = (
+    avm1_push_string('rootMouseX') + avm1_read_mouse_property('/', 20) + bytes([0x1d]) +
+    avm1_push_string('rootMouseY') + avm1_read_mouse_property('/', 21) + bytes([0x1d]) +
+    avm1_push_string('childMouseX') + avm1_read_mouse_property('child', 20) + bytes([0x1d]) +
+    avm1_push_string('childMouseY') + avm1_read_mouse_property('child', 21) + bytes([0x1d]))
+mouse_property_tags = (
+    swf_builder.addDefineSprite(997, 1, tag(1) + swf_builder.addEnd()) +
+    swf_builder.addPlaceObject2(
+        1, 997, transform=matrix_scale(131072, 65536, 2000, 1000), name='child') +
+    doAction(mouse_property_sample) + tag(1) +
+    doAction(mouse_property_sample) + tag(1))
+(out/'avm1-mouse-position-swf4-demo.swf').write_bytes(
+    swf(movie(mouse_property_tags, frames=2), version=4))
+
 # All button states use the same square. Its half-pixel edge exercises fixed
 # path coverage while ToggleQuality changes only the stage-quality state.
 quality_button = (

@@ -848,9 +848,50 @@ AvmValue Session::getAvm1DisplayMetadataProperty(
                                  5.);
     case 19: return movie ? movie->stageQuality->name() : QStringLiteral("HIGH");
     case 20:
-        return avm1DisplayMember(object, QStringLiteral("mouseX"), 0.);
-    case 21:
-        return avm1DisplayMember(object, QStringLiteral("mouseY"), 0.);
+    case 21: {
+        if (!hasPointerStagePosition)
+            return 0.;
+
+        // MovieClip._xmouse/_ymouse are stage-pointer coordinates expressed in
+        // this clip's local space. Walk the placement chain so translated,
+        // scaled, and rotated parents are included (the cached matrix is the
+        // same authoritative transform used by the renderer and drag code).
+        QVector<AvmObjectPtr> chain;
+        auto current = object;
+        while (current && current != avm1Root && chain.size() < 256) {
+            chain.push_back(current);
+            AvmObjectPtr parent;
+            const auto parentValue = current->get(QStringLiteral("parent"));
+            if (const auto parentObject = std::get_if<AvmObjectPtr>(&parentValue);
+                parentObject && *parentObject && *parentObject != current) {
+                parent = *parentObject;
+            } else {
+                const auto parentKey = avmString(
+                    current->get(QStringLiteral("__timelineParentInstanceKey")));
+                parent = parentKey.isEmpty() || parentKey == QStringLiteral("root")
+                             ? avm1Root
+                             : avm1TimelineInstances.value(parentKey);
+            }
+            if (!parent || parent == current)
+                break;
+            current = parent;
+        }
+
+        QTransform objectToStage;
+        for (auto it = chain.crbegin(); it != chain.crend(); ++it) {
+            const auto &clip = *it;
+            const auto local = cachedDisplayMatrix(clip).value_or(
+                displayMatrixFromProperties(
+                    clip, avmNumber(avm1DisplayMember(clip, QStringLiteral("x"), 0.)),
+                    avmNumber(avm1DisplayMember(clip, QStringLiteral("y"), 0.))));
+            objectToStage = local * objectToStage;
+        }
+        bool invertible = false;
+        const auto stageToObject = objectToStage.inverted(&invertible);
+        const auto localPointer = invertible ? stageToObject.map(pointerStagePosition)
+                                             : QPointF{};
+        return index == 20 ? localPointer.x() : localPointer.y();
+    }
     default: return AvmValue(std::monostate{});
     }
 }

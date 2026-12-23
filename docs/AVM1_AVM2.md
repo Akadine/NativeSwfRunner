@@ -156,6 +156,12 @@ clock's adjacent frame. `avm1-drag-drop-target-swf6-demo.swf` places its named
 dropzone on root frame 2, seeks and stops there, advances the global clock, then
 drags over the dropzone; its release action pins the slash target `/dropzone`.
 
+`GetProperty` indices 20 and 21 (`_xmouse` and `_ymouse`) read the latest stage
+pointer position in the target clip's local coordinates. The calculation
+inverts the clip's full placement chain, including parent translation, scale,
+and rotation. `avm1-mouse-position-swf4-demo.swf` pins root coordinates and a
+translated, horizontally scaled child; absent pointer input reads as zero.
+
 Adobe defines `ToggleQuality` (0x08) as an operandless stage switch
 (`swf-spec-19.txt` lines 1824–1827). NSR starts at High. A press in
 `avm1-button-toggle-quality-demo.swf` selects Low immediately, release keeps

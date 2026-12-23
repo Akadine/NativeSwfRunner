@@ -5848,6 +5848,25 @@ int main(int argc, char **argv) {
                   std::get_if<double>(&currentFrameProperty) &&
                   std::get<double>(currentFrameProperty) == 1.,
               "AVM1 GetProperty/SetProperty did not preserve property index and stack order");
+        nsr::Session mousePosition;
+        mousePosition.open(dir + "/avm1-mouse-position-swf4-demo.swf");
+        mousePosition.resolution = {650, 550};
+        check(std::abs(nsr::avmNumber(mousePosition.avm1GlobalProperty("rootMouseX"))) < .001 &&
+                  std::abs(nsr::avmNumber(mousePosition.avm1GlobalProperty("rootMouseY"))) < .001 &&
+                  std::abs(nsr::avmNumber(mousePosition.avm1GlobalProperty("childMouseX"))) < .001 &&
+                  std::abs(nsr::avmNumber(mousePosition.avm1GlobalProperty("childMouseY"))) < .001,
+              "AVM1 _xmouse/_ymouse should be zero before the first pointer input");
+        mousePosition.enqueueInput({"mousemove", 300, 200, false});
+        mousePosition.advance(1. / mousePosition.movie->swf.fps);
+        const auto rootMouseX = mousePosition.avm1GlobalProperty("rootMouseX");
+        const auto rootMouseY = mousePosition.avm1GlobalProperty("rootMouseY");
+        const auto childMouseX = mousePosition.avm1GlobalProperty("childMouseX");
+        const auto childMouseY = mousePosition.avm1GlobalProperty("childMouseY");
+        check(mousePosition.playable && std::abs(nsr::avmNumber(rootMouseX) - 300.) < .001 &&
+                  std::abs(nsr::avmNumber(rootMouseY) - 200.) < .001 &&
+                  std::abs(nsr::avmNumber(childMouseX) - 100.) < .001 &&
+                  std::abs(nsr::avmNumber(childMouseY) - 150.) < .001,
+              "AVM1 _xmouse/_ymouse did not map the pointer into root and transformed clip space");
         nsr::Session signedScaleSession;
         signedScaleSession.open(dir + "/avm1-signed-scale-property-swf4-demo.swf");
         const auto signedScaleRootValue = signedScaleSession.avm1GlobalProperty("_root");
