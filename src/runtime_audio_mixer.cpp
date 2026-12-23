@@ -81,6 +81,29 @@ RuntimeAudioMixer::RuntimeAudioMixer(QObject *parent) : QObject(parent) {
     device = new Device(this);
     sink = new QAudioSink(outputDevice, format, this);
     sink->setBufferSize(8192);
+    QObject::connect(sink, &QAudioSink::stateChanged, this,
+                     [this](QtAudio::State state) {
+        if (NSR_TRACE_ENABLED("NSR_TRACE_AUDIO")) {
+            const char *stateName = "unknown";
+            switch (state) {
+            case QtAudio::ActiveState:
+                stateName = "active";
+                break;
+            case QtAudio::SuspendedState:
+                stateName = "suspended";
+                break;
+            case QtAudio::StoppedState:
+                stateName = "stopped";
+                break;
+            case QtAudio::IdleState:
+                stateName = "idle";
+                break;
+            }
+            Logger::global().scoped("audio.mixer").debug(
+                "sink state=" + std::string(stateName) + " error=" +
+                std::to_string(int(sink ? sink->error() : QtAudio::NoError)));
+        }
+    });
     sink->start(device);
     if (sink->error() != QtAudio::NoError) {
         Logger::global().scoped("audio.mixer").warn(
@@ -89,7 +112,11 @@ RuntimeAudioMixer::RuntimeAudioMixer(QObject *parent) : QObject(parent) {
         sink->stop();
         sink = nullptr;
     } else {
-        Logger::global().scoped("audio.mixer").info("shared PCM output started");
+        Logger::global().scoped("audio.mixer").info(
+            "shared PCM output started device=" + outputDevice.description().toStdString() +
+            " format=44100Hz-stereo-" +
+            (format.sampleFormat() == QAudioFormat::Float ? std::string("float32")
+                                                           : std::string("int16")));
     }
 }
 
@@ -295,6 +322,10 @@ qint64 RuntimeAudioMixer::render(char *output, qint64 bytes) {
     double blockPeak = 0.;
     double blockGain = 1.;
     bool logLimiter = false;
+    bool logFirstVoiceRender = false;
+    bool logFirstNonzeroRender = false;
+    int firstVoiceId = -1;
+    int mixedVoiceCount = 0;
 
     {
         QMutexLocker lock(&mutex);
@@ -326,6 +357,9 @@ qint64 RuntimeAudioMixer::render(char *output, qint64 bytes) {
         for (auto &voice : voices) {
             if (!voice.active || !voice.source)
                 continue;
+            if (firstVoiceId < 0)
+                firstVoiceId = voice.voiceId;
+            ++mixedVoiceCount;
             auto &source = *voice.source;
             const auto step = double(source.rate) / double(format.sampleRate()) * playbackRate;
             const auto span = voice.outFrame - voice.inFrame;
@@ -368,6 +402,16 @@ qint64 RuntimeAudioMixer::render(char *output, qint64 bytes) {
 
         for (const auto sample : mix)
             blockPeak = std::max(blockPeak, std::abs(sample));
+        if (mixedVoiceCount > 0 && !firstVoiceRenderTraceLogged &&
+            NSR_TRACE_ENABLED("NSR_TRACE_AUDIO")) {
+            firstVoiceRenderTraceLogged = true;
+            logFirstVoiceRender = true;
+        }
+        if (blockPeak > 0. && !firstNonzeroRenderTraceLogged &&
+            NSR_TRACE_ENABLED("NSR_TRACE_AUDIO")) {
+            firstNonzeroRenderTraceLogged = true;
+            logFirstNonzeroRender = true;
+        }
         if (format.sampleFormat() == QAudioFormat::Int16) {
             constexpr double peakLimit = 32767.;
             const auto targetGain = blockPeak > peakLimit ? peakLimit / blockPeak : 1.;
@@ -390,6 +434,21 @@ qint64 RuntimeAudioMixer::render(char *output, qint64 bytes) {
         Logger::global().scoped("audio.mixer").debug(
             "peak-limited mix peak=" + std::to_string(blockPeak) +
             " gain=" + std::to_string(blockGain));
+    if (logFirstVoiceRender)
+        Logger::global().scoped("audio.mixer").debug(
+            "first voice output block voice=" + std::to_string(firstVoiceId) +
+            " voices=" + std::to_string(mixedVoiceCount) +
+            " frames=" + std::to_string(frameCount) +
+            " peak=" + std::to_string(blockPeak));
+    if (logFirstNonzeroRender)
+        Logger::global().scoped("audio.mixer").debug(
+            "first nonzero output block voice=" + std::to_string(firstVoiceId) +
+            " voices=" + std::to_string(mixedVoiceCount) +
+            " frames=" + std::to_string(frameCount) +
+            " peak=" + std::to_string(blockPeak) +
+            " format=" + (format.sampleFormat() == QAudioFormat::Float
+                              ? std::string("float32")
+                              : std::string("int16")));
     if (format.sampleFormat() == QAudioFormat::Float) {
         auto *samples = reinterpret_cast<float *>(output);
         for (qsizetype i = 0; i < mix.size(); ++i)

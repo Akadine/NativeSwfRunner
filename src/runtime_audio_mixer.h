@@ -53,6 +53,8 @@ class RuntimeAudioMixer final : public QObject {
     double playbackRate = 1.;
     double limiterGain = 1.;
     bool limiterTraceLogged = false;
+    bool firstVoiceRenderTraceLogged = false;
+    bool firstNonzeroRenderTraceLogged = false;
 };
 
 } // namespace nsr
