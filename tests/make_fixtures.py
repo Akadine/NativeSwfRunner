@@ -3402,6 +3402,30 @@ def curved_morph_edges(control, anchor, tail):
         b.put(1,1); b.put(1,1); b.put(line_bits-2,4); b.put(1,1); b.put(dx,line_bits); b.put(dy,line_bits)
     b.put(0,6)
     return b.data()
+def morph_edge_records(move, edges, fill_index=1):
+    """Encode one fill contour with explicit straight/curved edge records."""
+    b = Bits(); b.put(1, 4); b.put(0, 4)
+    x, y = move
+    n = max(abs(x).bit_length() + 1, abs(y).bit_length() + 1)
+    b.put(0, 1); b.put(3, 5); b.put(n, 5); b.put(x, n); b.put(y, n)
+    b.put(fill_index, 1)
+    for edge in edges:
+        if edge[0] == 'line':
+            nx, ny = edge[1]
+            dx, dy = nx - x, ny - y
+            n = max(abs(dx).bit_length() + 1, abs(dy).bit_length() + 1)
+            b.put(1, 1); b.put(1, 1); b.put(n - 2, 4); b.put(1, 1)
+            b.put(dx, n); b.put(dy, n)
+        else:
+            _, (cx, cy), (nx, ny) = edge
+            deltas = (cx - x, cy - y, nx - cx, ny - cy)
+            n = max(abs(value).bit_length() + 1 for value in deltas)
+            b.put(1, 1); b.put(0, 1); b.put(n - 2, 4)
+            for value in deltas:
+                b.put(value, n)
+        x, y = nx, ny
+    b.put(0, 6)
+    return b.data()
 start_morph=morph_edges([(0,0),(800,0),(800,800),(0,800)])
 end_morph=morph_edges([(0,0),(1200,0),(900,1000),(-200,700)])
 morph_payload=u16(14)+rect(0,800,0,800)+rect(-200,1200,0,1000)+u32(2+len(start_morph))+bytes([0,0])+start_morph+end_morph
@@ -3665,6 +3689,29 @@ curved_morph_tags = (tag(46, curved_morph_payload) +
                       tag(26, bytes([22]) + u16(1) + u16(29) + matrix(1500, 1500) +
                           u16(32768)) + tag(1))
 (out/'morph-curved-gradient-demo.swf').write_bytes(swf(movie(curved_morph_tags)))
+# Equal-count straight/curved edges must pair by record index. The first edge
+# changes from curve to line and the second from line to curve; contour-wide
+# flattening/resampling invents a different tween silhouette at ratio 1/2.
+mixed_kind_start = morph_edge_records((0, 0), [
+    ('curve', (500, -120), (1000, 0)),
+    ('line', (1000, 800)),
+    ('line', (0, 800)),
+    ('line', (0, 0)),
+])
+mixed_kind_end = morph_edge_records((0, 0), [
+    ('line', (1000, 0)),
+    ('curve', (1120, 400), (1000, 800)),
+    ('line', (0, 800)),
+    ('line', (0, 0)),
+])
+mixed_kind_styles = bytes([1, 0, 240, 20, 10, 255, 10, 20, 240, 255, 0])
+mixed_kind_payload = (u16(30) + rect(-100, 1120, -120, 800) * 2 +
+                      u32(len(mixed_kind_styles) + len(mixed_kind_start)) +
+                      mixed_kind_styles + mixed_kind_start + mixed_kind_end)
+mixed_kind_tags = (tag(9, bytes([255, 255, 255])) + tag(46, mixed_kind_payload) +
+                   tag(26, bytes([0x16]) + u16(1) + u16(30) + matrix(2000, 2000) +
+                       u16(32768)) + tag(1))
+(out/'morph-edge-kind-pair-demo.swf').write_bytes(swf(movie(mixed_kind_tags), version=3))
 # Unequal and open edge streams verify deterministic resampling without
 # requiring both contours to have the same number of points or a closing edge.
 unequal_start = morph_edges([(0, 0), (800, 0), (800, 800), (0, 800)])

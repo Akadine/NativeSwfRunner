@@ -9407,6 +9407,18 @@ int main(int argc, char **argv) {
                   s.movie->morphFillPalettes.value(29).first.size() == 1 &&
                   !s.movie->render(0, {650, 550}).isNull(),
               "Morph curved-edge operand order or paired gradient ratios were misdecoded");
+        s.open(dir + "/morph-edge-kind-pair-demo.swf");
+        const auto mixedKindPaths = s.movie->morphPaths.value(30);
+        check(mixedKindPaths.size() == 1 &&
+                  mixedKindPaths.front().start.size() == 7 &&
+                  mixedKindPaths.front().end.size() == 7 &&
+                  mixedKindPaths.front().startCurve == mixedKindPaths.front().endCurve &&
+                  mixedKindPaths.front().startCurve.size() == 7 &&
+                  mixedKindPaths.front().startCurve[1] &&
+                  mixedKindPaths.front().startCurve[3],
+              "Mixed straight/curved morph edges were not paired by record index");
+        check(!s.movie->render(0, {650, 550}).isNull(),
+              "Mixed straight/curved morph render failed");
         s.open(dir + "/morph-unequal-open-demo.swf");
         check(s.movie->morphEdges.value(17).first.size() ==
                       s.movie->morphEdges.value(17).second.size() &&
