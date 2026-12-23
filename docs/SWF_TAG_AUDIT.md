@@ -45,6 +45,56 @@ constructed.
 
 ## Cross-checks and non-findings
 
+### Shape-rendering audit (2026-12-23)
+
+Scope reviewed: shape definition tags 2/22/32/83, morph tags 46/84, glyph SHAPE
+records embedded in font tags, gradient/bitmap fills, placement transforms and
+color transforms, and shape use as clipping masks. Adobe's SWF v19 descriptions
+are in `docs/swf-spec-19.txt`: SHAPE/SHAPEWITHSTYLE and records at pp. 128–133,
+gradients at pp. 136–138, and morph constraints/records at pp. 146–153.
+The comparison baseline is the local RuffleTrace snapshot `99182b51`.
+
+#### Cross-checked as matching
+
+- `src/movie_shape.cpp::parseShape` reads the version-specific shape header,
+  index-based fill/line tables, bit-packed style changes and edge records.
+  `StateNewStyles` starts a paint layer and adds style indices; fill style 0
+  edges are reversed while fill style 1 edges retain authored direction, as
+  Adobe's left/right convention and Ruffle's `render/src/shape_utils.rs`
+  converter require. Shape4's fill winding flag is retained for paint and clip
+  paths. Existing pins include `shape4-fill0-direction-demo.swf`,
+  `shape-new-styles-table-demo.swf` and the style-count boundary fixtures.
+- Quadratic edge operands are read in order; glyph outlines are grouped by
+  fill style and font shapes use SHAPE rather than SHAPEWITHSTYLE. These paths
+  have embedded-font and curved-glyph fixtures. Bitmap and gradient fills keep
+  their authored matrices, and placement transforms/color transforms are
+  applied during rendering. Morph curved edges likewise retain control/anchor
+  points so the painter tessellates after placement.
+- Ruffle's SWF reader (`swf/src/read.rs`) keeps style records and shape versions;
+  `render/src/shape_utils.rs` converts fill sides into directed paths, and
+  `render/src/tessellator.rs` separates fill/stroke commands and carries
+  gradient spread/interpolation. This agrees with NSR's general parse → paint
+  layer → transformed draw pipeline, though not every advanced stroke option
+  has equivalent rendering support.
+
+#### Confirmed or high-priority gaps
+
+| Area | Evidence and status |
+| --- | --- |
+| Morph contour pairing | NSR currently pairs `startContours[i]` with `endContours[i]` only up to `min(startContours.size(), endContours.size())` in `src/movie_tags.cpp`. Pearl's morph ID 20 has 5 decoded start contours and 2 end contours (`debug-tmp/pearl/frame10-eyes/nsr-morph-frame.worker.log`); the current path construction therefore drops three start contours. Ruffle instead interpolates decoded shape records pairwise in `core/src/display_object/morph_shape.rs` and stops when either stream ends. Adobe requires equal start/end edge counts (p. 148), but does not define NSR's ordinal contour truncation as recovery behavior. This is the leading explanation for the reported brow/eyelid wedge, not yet a proven fix: add a generated fixture and compare both engines before changing the pairing rule. |
+| Morph line-style arrays | Adobe defines a `MORPHLINESTYLEARRAY` (pp. 152–153), and Ruffle reads every pair into start/end line-style vectors (`swf/src/read.rs::read_define_morph_shape`). NSR consumes every entry but stores only the first in `Movie::morphLineStyles`; the renderer retrieves that single style even when a path selects another line index (`src/movie_tags.cpp`, `src/movie_draw.cpp`). Multiple selected morph outlines can consequently use the wrong width/color. No current fixture discriminates this case. |
+| Shape4 and MorphShape2 stroke flags | Adobe's LINESTYLE2/MORPHLINESTYLE2 include independent horizontal/vertical scaling, pixel hinting, cap/join and close behavior (pp. 134–135, 153). NSR reads several flags but warns that some scaling/cap combinations are approximated; `parseShape` does not retain all flags, and morph-line state is reduced further. Ruffle's SWF model retains these flags (`swf/src/types.rs::LineStyle`), but its generic tessellator also derives a scalar scale from the world matrix. Treat exact anisotropic/pixel-hinted parity as unverified until a focused fixture establishes reference behavior. |
+| Gradient interpolation | Adobe defines RGB versus linear-RGB interpolation from SWF 8 (p. 138). NSR records the mode in `Fill::interpolation` but its Qt gradient construction does not set a matching interpolation mode. Ruffle carries the field into the WGPU gradient lookup/shader (`render/wgpu/src/mesh.rs`, `shaders/gradient.wgsl`) and the software backend converts through linear RGB (`core/examples/swBackendRenderer.rs::gradientSurface`). This is a confirmed unsupported rendering mode in NSR; no game-specific or fixture impact is claimed here. |
+| Morph color quantization | NSR's morph fill/line channel helpers use `std::round` in `src/movie_draw.cpp`; Ruffle's morph color interpolation converts the interpolated float to the 8-bit channel with a truncating cast (`core/src/display_object/morph_shape.rs::lerp_color`). Midpoint channels with fractional results can differ by one. Existing palette coverage does not pin an asymmetric fractional channel at an intermediate ratio. |
+
+The contour and style findings are separate: the Pearl ID 20 report concerns
+contour/record topology, not a missing static fill, gradient, or paint-order
+layer. The current game shape does not prove normative behavior because its
+decoded start/end edge streams differ in size; the next change must use a
+minimal generated fixture, keep the Adobe equal-edge constraint explicit, and
+show the observed Ruffle/NSR result. Do not rewrite general shape ordering or
+mask composition to patch this title.
+
 - AVM1 `ActionSetProperty` is an action record rather than a SWF tag; its
   `_name` property ID is listed in Adobe's `docs/swf-spec-19.txt` property
   table. Runtime name rebinding is covered by
