@@ -8451,6 +8451,14 @@ int main(int argc, char **argv) {
                   depthKeyState.contains(QStringLiteral("avm1.clip._root.twin#1.depth")) &&
                   depthKeyState.contains(QStringLiteral("avm1.clip._root.twin#5.depth")),
                   "AVM1 same-named placements collapsed onto one debug-state key instead of answering name#depth keys");
+        s.open(dir + "/avm1-nested-duplicate-target-variable-write-demo.swf");
+        s.advance(1. / (s.movie->swf.fps * s.speed));
+        const auto nestedTargetWriteState = s.debugScalarState();
+        check(nestedTargetWriteState.value(
+                  QStringLiteral("avm1.clip._root.brick#1.face#1.currentFrame")).toDouble() == 5. &&
+                  nestedTargetWriteState.value(
+                  QStringLiteral("avm1.clip._root.brick#5.face#1.currentFrame")).toDouble() == 1.,
+              "AVM1 nested target-variable write did not resolve the lowest-depth duplicate name");
         // The per-instance FIELD set matches the reference worker's: the playhead pair belongs
         // only to movie clips (the nameless shape inside `twin#1` has no playhead — `movie_clip.rs`
         // carries it, the graphic variants do not), `name` is not a display field the surface

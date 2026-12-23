@@ -2243,6 +2243,32 @@ root_goto_frame2_tags = (
     tag(43, b'arrive\0') + doAction(root_goto_frame2_destination) + tag(1))
 (out/'goto-frame2-root-label-demo.swf').write_bytes(
     swf(movie(root_goto_frame2_tags, frames=3), version=4))
+
+# Duplicate instance names are resolved to the first (lowest-depth) live child
+# in the AVM1 target path. The root writes a property through a nested clip path
+# before either tile's frame-1 action runs; only the lower-depth face may seek.
+nested_piece_face_actions = (
+    avm1_push_string('piece') + bytes([0x1c]) +
+    avm1_long_action(0x9f, bytes([0])) + bytes([0x07]))
+nested_piece_face = (
+    u16(202) + u16(8) +
+    doAction(nested_piece_face_actions) + tag(1) +
+    tag(1) * 7 + tag(0))
+nested_piece_brick = (
+    u16(201) + u16(1) +
+    tag(26, bytes([0x26]) + u16(1) + u16(202) + matrix(0, 0) + b'face\0') +
+    tag(1) + tag(0))
+nested_piece_root_actions = (
+    avm1_push_string('/brick/face:piece') + avm1_push_s32(5) + bytes([0x1d]))
+nested_piece_root_tags = (
+    tag(39, nested_piece_face) + tag(39, nested_piece_brick) +
+    doAction(nested_piece_root_actions) +
+    tag(26, bytes([0x26]) + u16(1) + u16(201) + matrix(0, 0) + b'brick\0') +
+    tag(26, bytes([0x26]) + u16(5) + u16(201) + matrix(0, 0) + b'brick\0') +
+    tag(1))
+(out/'avm1-nested-duplicate-target-variable-write-demo.swf').write_bytes(
+    swf(movie(nested_piece_root_tags), version=4))
+
 # ActionSetTarget accepts slash-delimited paths. A child clip may select its
 # immediate parent with "../" before navigating that parent's frame labels.
 avm1_relative_parent_target_actions = (
