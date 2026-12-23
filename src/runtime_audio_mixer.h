@@ -8,6 +8,7 @@
 #include <QHash>
 #include <QIODevice>
 #include <QMutex>
+#include <QSet>
 #include <QVector>
 #include <memory>
 #include <vector>
@@ -53,8 +54,9 @@ class RuntimeAudioMixer final : public QObject {
     double playbackRate = 1.;
     double limiterGain = 1.;
     bool limiterTraceLogged = false;
-    bool firstVoiceRenderTraceLogged = false;
-    bool firstNonzeroRenderTraceLogged = false;
+    quint64 nextVoiceTraceId = 1;
+    QSet<quint64> firstVoiceBlockTraceLogged;
+    QSet<quint64> firstNonzeroVoiceTraceLogged;
 };
 
 } // namespace nsr
