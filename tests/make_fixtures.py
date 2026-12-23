@@ -3787,6 +3787,30 @@ contour_long_start_tags = (
     tag(26, bytes([0x16]) + u16(1) + u16(19) + matrix(6000, 2000) + u16(0)) + tag(1))
 (out/'morph-contour-long-start-swf3-demo.swf').write_bytes(
     swf(movie(contour_long_start_tags), version=3))
+# StartEdges has two two-edge contours, while EndEdges adds an edge to its
+# first contour. Ruffle pairs the ShapeRecord streams in order, so that extra
+# edge crosses the following StartEdges MoveTo and changes the second stroke.
+# Per-contour resampling incorrectly keeps the second contour stationary.
+record_mismatch_start = morph_line_contours([
+    [(100, 100), (300, 100), (300, 300)],
+    [(600, 100), (800, 100), (800, 300)],
+])
+record_mismatch_end = morph_line_contours([
+    [(100, 100), (250, 100), (300, 200), (350, 300)],
+    [(600, 100), (800, 100), (800, 300)],
+], line_bits=0, select_line=False)
+record_mismatch_styles = (bytes([0, 1]) + u16(100) + u16(100) +
+                          bytes([255, 0, 0, 255, 255, 0, 0, 255]))
+record_mismatch_payload = (
+    u16(20) + rect(100, 800, 100, 300) + rect(100, 800, 100, 300) +
+    u32(len(record_mismatch_styles) + len(record_mismatch_start)) +
+    record_mismatch_styles + record_mismatch_start + record_mismatch_end)
+record_mismatch_tags = (
+    tag(9, bytes([255, 255, 255])) + tag(46, record_mismatch_payload) +
+    tag(26, bytes([0x16]) + u16(1) + u16(20) + matrix(2000, 2000) + u16(32768)) +
+    tag(1))
+(out/'morph-record-count-mismatch-swf3-demo.swf').write_bytes(
+    swf(movie(record_mismatch_tags), version=3))
 # A gradient morph placed beneath a clip-depth mask exercises the combination
 # of interpolated fill state and display-list clipping.
 clipped_morph_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
@@ -8554,6 +8578,7 @@ NEGATIVE_FIXTURES=frozenset({
     'morph-unsupported-fill-demo','morph-recoverable-edge-demo','morph-unequal-open-demo',
     'morph-contour-count-mismatch-swf3-demo',
     'morph-contour-long-start-swf3-demo',
+    'morph-record-count-mismatch-swf3-demo',
     'frame-label-pre-v6-demo','placeobject3-visibility-demo',
     'button-state-truncated-demo','button-state-unterminated-demo',
     'button2-partial-tail-demo','button2-unknown-filter-demo','button2-filter-overflow-demo','button2-color-overflow-demo',

@@ -118,6 +118,9 @@ EXPECT = {
     'morph-contour-long-start-swf3-demo.swf': [
         (0, []),
     ],
+    'morph-record-count-mismatch-swf3-demo.swf': [
+        (0, []),
+    ],
     # Pixel and curve-record pairing is checked in runtime_tests.cpp.
     'morph-edge-kind-pair-demo.swf': [
         (0, []),
