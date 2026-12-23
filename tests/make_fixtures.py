@@ -1376,6 +1376,18 @@ def avm1_push_s32(value):
 def avm1_push_string(value):
     return avm1_long_action(0x96, b'\0' + value.encode('ascii') + b'\0')
 
+# Seeking a continuous stream segment to a later block must restart from that
+# block, not replay the segment's first block. Frame numbers here are zero-based
+# in the runtime event (the authored label is on the third frame).
+sound_stream_goto_resume = (
+    tag(45, bytes([0, 0x00]) + u16(1)) +
+    tag(43, b'stream-start\0') + tag(19, bytes([0x80])) + tag(1) +
+    doAction(avm1_push_string('stream-resume') + avm1_long_action(0x9f, bytes([1]))) +
+    tag(19, bytes([0x90])) + tag(1) +
+    tag(43, b'stream-resume\0') + tag(19, bytes([0xA0])) + tag(1))
+(out/'sound-stream-goto-resume-demo.swf').write_bytes(
+    swf(movie(sound_stream_goto_resume, frames=3), version=4))
+
 # A sound clip can be visited and left inside one DoAction. Its two event
 # tags fire on each real entry, even if the player never renders that frame.
 # Frame 3 stops the sound on ordinary advance. A clamped goto to the last

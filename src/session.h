@@ -780,7 +780,8 @@ class Session {
     uint64_t avm1ElapsedMilliseconds() const;
     /// Next AVM1 random draw in AVM reference form: a non-negative 31-bit value.
     uint32_t avm1RandomDraw();
-    void queueFrameSounds(uint64_t frame, bool includeRootTimeline = true);
+    void queueFrameSounds(uint64_t frame, bool includeRootTimeline = true,
+                          bool allowRootStreamResume = false);
     void queueSpriteFrameSounds(const AvmObjectPtr &clip, const Timeline &sprite,
                                 uint64_t frame, bool clamped = false);
     void queueButtonSounds(uint16_t buttonId, int transition);

@@ -2215,6 +2215,11 @@ Timeline Movie::parseTags(Reader &r, unsigned recursion) {
             timeline.streamSoundIndices.push_back(streamId);
             streamSounds.push_back(std::move(segment));
             const auto &stored = streamSounds.back();
+            for (const auto &block : stored.streamBlocks) {
+                auto &frameStreams = timeline.streamBlockSoundIndices[block.frame];
+                if (!frameStreams.contains(streamId))
+                    frameStreams.push_back(streamId);
+            }
             assets.push_back({0, "SoundStream",
                               QString("%1 · %2 bytes · frame %3")
                                   .arg(stored.format).arg(stored.data.size())

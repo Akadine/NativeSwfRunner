@@ -29,6 +29,7 @@ class RuntimeAudioMixer final : public QObject {
     void start(const SoundEvent &event, const Sound &sound, int voiceId = -1);
     bool startCached(const SoundEvent &event, int voiceId);
     bool cacheDecoded(int voiceId, QVector<int16_t> pcm, int rate, int channels);
+    void forgetSource(int voiceId);
     void startDecoded(const SoundEvent &event, int voiceId, QVector<int16_t> pcm,
                       int rate, int channels);
     void stop(int voiceId);

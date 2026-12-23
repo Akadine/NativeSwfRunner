@@ -1574,7 +1574,7 @@ bool Session::gotoLabel(const QString &label, bool play) {
     paused = !play;
     pauseReason = play ? PauseReason::Runner : PauseReason::Game;
     refreshBoundTimeline(tick, true, {}, false);
-    queueFrameSounds(tick);
+    queueFrameSounds(tick, true, true);
     // Ruffle's explicit goto queues the destination frame's DoAction on the
     // player action queue; it reaches that action at the START of the next tick,
     // before the clip execution list advances the playhead. Without the queued
@@ -1637,6 +1637,9 @@ void Session::save(const QString &path) const {
         soundState.append(QJsonObject{{"action", event.action},
                                       {"asset", int(event.assetId)},
                                       {"stream", event.stream},
+                                      {"streamStartFrame", event.streamStartFrame
+                                                               ? QJsonValue(double(*event.streamStartFrame))
+                                                               : QJsonValue(QJsonValue::Undefined)},
                                       {"position", event.position},
                                       {"volume", event.volume},
                                       {"pan", event.pan},
@@ -1779,6 +1782,8 @@ void Session::restore(const QString &path) {
         restoredEvent.volume = event["volume"].toDouble(1.);
         restoredEvent.pan = event["pan"].toDouble();
         restoredEvent.stream = event["stream"].toBool(false);
+        if (event.contains("streamStartFrame"))
+            restoredEvent.streamStartFrame = uint64_t(event["streamStartFrame"].toDouble());
         restoredEvent.syncNoMultiple = event["syncNoMultiple"].toBool(false);
         restoredEvent.hasInPoint = event["hasInPoint"].toBool(false);
         restoredEvent.inPoint = uint32_t(event["inPoint"].toDouble());

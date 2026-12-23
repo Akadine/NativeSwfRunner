@@ -59,6 +59,9 @@ static void sendSoundEvents(QTextStream &out, Session &session) {
                     {"action", event.action},
                     {"asset", int(event.assetId)},
                     {"stream", event.stream},
+                    {"streamStartFrame", event.streamStartFrame
+                                              ? QJsonValue(double(*event.streamStartFrame))
+                                              : QJsonValue(QJsonValue::Undefined)},
                     {"position", event.position},
                     {"volume", event.volume},
                     {"pan", event.pan},

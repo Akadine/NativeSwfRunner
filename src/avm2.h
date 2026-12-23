@@ -57,6 +57,8 @@ struct SoundEvent {
     QString action;
     uint16_t assetId = 0;
     double position = 0.;
+    // Zero-based timeline frame of the block at which a streamed voice starts.
+    std::optional<uint64_t> streamStartFrame;
     double volume = 1.;
     double pan = 0.;
     bool stream = false;

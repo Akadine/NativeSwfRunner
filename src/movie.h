@@ -338,6 +338,8 @@ struct Timeline {
     QMap<uint64_t, QVector<QByteArray>> frameScripts;
     QMap<uint64_t, QVector<uint64_t>> frameScriptTagOrders;
     QVector<uint16_t> streamSoundIndices;
+    // Stream segment IDs whose SoundStreamBlock tags occur at each frame.
+    QMap<uint64_t, QVector<uint16_t>> streamBlockSoundIndices;
     /** @return Zero-based frame index for a label, used by timeline indexing. */
     std::optional<uint64_t> frameIndexForLabel(const QString &label,
                                                bool caseInsensitive = false) const;

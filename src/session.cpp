@@ -2664,25 +2664,34 @@ void Session::queueSpriteFrameSounds(const AvmObjectPtr &clip, const Timeline &s
                     std::to_string(cue.soundId));
         }
     }
-    for (const auto streamId : sprite.streamSoundIndices) {
+    for (const auto streamId : sprite.streamBlockSoundIndices.value(frame)) {
         if (streamId >= movie->streamSounds.size())
             continue;
         const auto &stream = movie->streamSounds[streamId];
         if (avmTruthy(clip->get("playing")) &&
-            stream.firstStreamBlockFrame == frame && isPlayableSoundFormat(stream.format)) {
+            !activeTimelineStreams.contains(streamId) && isPlayableSoundFormat(stream.format)) {
             SoundEvent event;
             event.action = QStringLiteral("start");
             event.assetId = streamId;
             event.stream = true;
+            event.streamStartFrame = frame;
             event.syncNoMultiple = true;
             activeTimelineStreams.insert(streamId);
             timelineSoundEvents.push_back(std::move(event));
+            if (NSR_TRACE_ENABLED("NSR_TRACE_AUDIO_STREAM"))
+                Logger::global().scoped("session.audio-stream").debug(
+                    "nested start instance=" +
+                    avmString(clip->get("__timelineInstanceKey")).toStdString() +
+                    " sprite=" + avmString(clip->get("characterId")).toStdString() +
+                    " frame=" + std::to_string(frame + 1) +
+                    " stream=" + std::to_string(streamId));
         }
     }
 }
 
 /** @brief Collect root and placed sprite cues that ordinary playback entered. */
-void Session::queueFrameSounds(uint64_t frame, bool includeRootTimeline) {
+void Session::queueFrameSounds(uint64_t frame, bool includeRootTimeline,
+                               bool allowRootStreamResume) {
     if (!movie)
         return;
     if (includeRootTimeline) {
@@ -2726,18 +2735,26 @@ void Session::queueFrameSounds(uint64_t frame, bool includeRootTimeline) {
     queueSpriteSounds(avm1Root, true);
 
     if (includeRootTimeline) {
-        for (const auto streamId : movie->timeline.streamSoundIndices) {
+        for (const auto streamId : movie->timeline.streamBlockSoundIndices.value(frame)) {
             if (streamId >= movie->streamSounds.size())
                 continue;
             const auto &stream = movie->streamSounds[streamId];
-            if (stream.firstStreamBlockFrame == frame && isPlayableSoundFormat(stream.format)) {
+            if (avmTruthy(avm1Root->get("playing")) &&
+                !activeTimelineStreams.contains(streamId) &&
+                (stream.firstStreamBlockFrame == frame || allowRootStreamResume) &&
+                isPlayableSoundFormat(stream.format)) {
                 SoundEvent event;
                 event.action = QStringLiteral("start");
                 event.assetId = streamId;
                 event.stream = true;
+                event.streamStartFrame = frame;
                 event.syncNoMultiple = true;
                 activeTimelineStreams.insert(streamId);
                 timelineSoundEvents.push_back(std::move(event));
+                if (NSR_TRACE_ENABLED("NSR_TRACE_AUDIO_STREAM"))
+                    Logger::global().scoped("session.audio-stream").debug(
+                        "root start frame=" + std::to_string(frame + 1) +
+                        " stream=" + std::to_string(streamId));
             }
         }
     }

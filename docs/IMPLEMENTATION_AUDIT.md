@@ -42,13 +42,23 @@ ends its segment, and the next block starts another. On Pearl, the first root
 block is frame 113; the NSR worker reports its first three root segment starts
 at ticks 114, 189, and 216 (one-based), matching the Ruffle sample-buffer walk.
 The Ruffle/NSR first-divergence route still matches 194/194 normalized actions
-at frame 17, and the human-Go +17 sound request matches 1/1. Debug and Release
-runtime tests pass 2,653 assertions; CTest passes 3/3 with `audio-backend`
-excluded in the container, and the host audio-backend test exits 0. Ruffle's
-current `StreamTagReader` ignores per-block SeekSamples, so NSR preserves but
-does not apply them; seeking directly into a later block remains open. Reproduction:
-`debug-tmp/pearl/audio-validation/duel-gap-final.probe.txt`; worker stream events:
-`debug-tmp/pearl/audio-validation/final-stream-events.txt`.
+at frame 17, and the human-Go +17 sound request matches 1/1. A direct later-block
+seek is covered by `sound-stream-goto-resume-demo.swf`: frame 2's
+`ActionGotoFrame2` targets the `stream-resume` label on frame 3 and plays. Both
+workers report stream starts at one-based frames 1 and 3, and their root-frame
+scalars agree at frame 3 (the reference worker's pre-READY prime leaves its
+global frame counter one ahead on this route). The NSR runtime test checks the
+destination event's zero-based `streamStartFrame=2`, then stops at the first
+block and resumes at the later block again. The parser indexes segment IDs by
+block frame; explicit root and loaded-level gotos may start the segment at the
+destination block. `Window::playAudioEvents` builds the decoder input from that
+block onward and invalidates the cached/in-flight whole-segment decode for the
+voice, so a resumed stream neither replays earlier blocks nor loses a race to a
+stale predecode. Debug runtime tests pass 2,671 assertions, Debug and Release
+CTest pass 4/4 including the host audio-backend test, and the full 135-fixture
+dual-engine sweep passes with 0 failures. Ruffle's current
+`StreamTagReader` ignores per-block SeekSamples, so NSR preserves but does not
+apply them; that remains open. Probe: `debug-tmp/pearl/audio-validation/duel-stream-goto-resume-frame2-play.probe.txt`.
 
 ## 2026-12-22: quantize AVM1 drag positions at the twip boundary
 

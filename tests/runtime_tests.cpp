@@ -4323,27 +4323,56 @@ int main(int argc, char **argv) {
         check(std::any_of(streamEvents.cbegin(), streamEvents.cend(),
                           [](const nsr::SoundEvent &event) {
                               return event.action == "start" && event.stream &&
-                                     event.syncNoMultiple;
+                                     event.syncNoMultiple && event.streamStartFrame == 0;
                           }),
-              "Streamed audio did not request a single active backend voice");
+              "Streamed audio did not request a single active backend voice at its first block");
         s.movie->timeline.labels.insert(0, QStringLiteral("stream-start"));
         check(s.gotoLabel(QStringLiteral("stream-start"), false),
               "A same-frame stop goto on a streamed timeline was rejected");
         const auto stoppedRootStreamEvents = s.takeSoundEvents();
-        check(stoppedRootStreamEvents.size() == 2 &&
+        check(stoppedRootStreamEvents.size() == 1 &&
                   stoppedRootStreamEvents.front().action == "stopStream" &&
-                  stoppedRootStreamEvents.front().stream &&
-                  stoppedRootStreamEvents.back().action == "start" &&
-                  stoppedRootStreamEvents.back().stream,
-              "Root goto did not stop the old stream and dispatch the destination cue");
+                  stoppedRootStreamEvents.front().stream,
+              "A stopped root goto did not stop its stream without starting the destination block");
         check(s.gotoLabel(QStringLiteral("stream-start"), true),
               "A same-frame play goto on a streamed timeline was rejected");
         const auto resumedRootStreamEvents = s.takeSoundEvents();
-        check(resumedRootStreamEvents.size() == 2 &&
-                  resumedRootStreamEvents.front().action == "stopStream" &&
-                  resumedRootStreamEvents.back().action == "start" &&
-                  resumedRootStreamEvents.back().stream,
-              "A playing root goto did not stop then restart its streamed sound");
+        check(resumedRootStreamEvents.size() == 1 &&
+                  resumedRootStreamEvents.front().action == "start" &&
+                  resumedRootStreamEvents.front().stream &&
+                  resumedRootStreamEvents.front().streamStartFrame == 0,
+              "A playing root goto did not restart its destination stream block");
+        s.open(dir + "/sound-stream-goto-resume-demo.swf");
+        const auto initialGotoStreamEvents = s.takeSoundEvents();
+        check(s.playable && s.movie->streamSounds.size() == 1 &&
+                  s.movie->streamSounds.front().streamBlocks.size() == 3 &&
+                  initialGotoStreamEvents.size() == 1 &&
+                  initialGotoStreamEvents.front().action == "start" &&
+                  initialGotoStreamEvents.front().streamStartFrame == 0,
+              "Continuous stream did not start at its first block");
+        s.advanceFrames(1);
+        const auto scriptGotoStreamEvents = s.takeSoundEvents();
+        check(scriptGotoStreamEvents.size() == 2 &&
+                  scriptGotoStreamEvents.front().action == "stopStream" &&
+                  scriptGotoStreamEvents.back().action == "start" &&
+                  scriptGotoStreamEvents.back().stream &&
+                  scriptGotoStreamEvents.back().streamStartFrame == 2,
+              "A SWF-authored root goto did not resume its destination stream block");
+        check(s.gotoLabel(QStringLiteral("stream-start"), false),
+              "A stop goto before the later stream block was rejected");
+        const auto stoppedGotoStreamEvents = s.takeSoundEvents();
+        check(stoppedGotoStreamEvents.size() == 1 &&
+                  stoppedGotoStreamEvents.front().action == "stopStream",
+              "A stopped root goto did not stop the active later stream");
+        check(s.gotoLabel(QStringLiteral("stream-resume"), true),
+              "A later-block stream resume goto did not resolve its frame label");
+        const auto laterBlockResumeEvents = s.takeSoundEvents();
+        check(laterBlockResumeEvents.size() == 1 &&
+                  laterBlockResumeEvents.front().action == "start" &&
+                  laterBlockResumeEvents.front().stream &&
+                  laterBlockResumeEvents.front().assetId == 0 &&
+                  laterBlockResumeEvents.front().streamStartFrame == 2,
+              "A stream seek did not restart from the destination frame's block");
         s.open(dir + "/sound-stream-mp3-delayed-demo.swf");
         check(s.playable && s.movie->streamSounds.size() == 1 &&
                   s.movie->streamSounds.front().firstStreamBlockFrame == 3 &&
@@ -4356,7 +4385,8 @@ int main(int argc, char **argv) {
         const auto delayedStreamEvents = s.takeSoundEvents();
         check(delayedStreamEvents.size() == 1 && delayedStreamEvents.front().stream &&
                   delayedStreamEvents.front().action == "start" &&
-                  delayedStreamEvents.front().syncNoMultiple,
+                  delayedStreamEvents.front().syncNoMultiple &&
+                  delayedStreamEvents.front().streamStartFrame == 3,
               "Delayed streamed audio did not start when its first block frame was entered");
         s.open(dir + "/sound-stream-mp3-delayed-sprite-demo.swf");
         check(s.playable && s.movie->streamSounds.size() == 1 &&
@@ -4371,7 +4401,8 @@ int main(int argc, char **argv) {
         check(delayedSpriteStreamEvents.size() == 1 &&
                   delayedSpriteStreamEvents.front().stream &&
                   delayedSpriteStreamEvents.front().action == "start" &&
-                  delayedSpriteStreamEvents.front().syncNoMultiple,
+                  delayedSpriteStreamEvents.front().syncNoMultiple &&
+                  delayedSpriteStreamEvents.front().streamStartFrame == 3,
               "Sprite streamed audio did not start when its first block frame was entered");
         s.open(dir + "/sound-stream-removed-sprite-demo.swf");
         const auto removedSpriteStartEvents = s.takeSoundEvents();
@@ -4400,7 +4431,8 @@ int main(int argc, char **argv) {
         const auto bufferedStreamStartEvents = s.takeSoundEvents();
         check(bufferedStreamStartEvents.size() == 1 &&
                   bufferedStreamStartEvents.front().stream &&
-                  bufferedStreamStartEvents.front().assetId == 0,
+                  bufferedStreamStartEvents.front().assetId == 0 &&
+                  bufferedStreamStartEvents.front().streamStartFrame == 0,
               "The first MP3 stream segment did not start on its first block frame");
         s.advanceFrames(2);
         check(s.takeSoundEvents().empty(),
@@ -4411,7 +4443,8 @@ int main(int argc, char **argv) {
         s.advanceFrames(1);
         const auto restartedStreamEvents = s.takeSoundEvents();
         check(restartedStreamEvents.size() == 1 && restartedStreamEvents.front().stream &&
-                  restartedStreamEvents.front().assetId == 1,
+                  restartedStreamEvents.front().assetId == 1 &&
+                  restartedStreamEvents.front().streamStartFrame == 4,
               "An MP3 stream did not restart after the sample buffer underflowed");
         s.open(dir + "/sound-stream-adpcm-gap-demo.swf");
         check(s.playable && s.movie->streamSounds.size() == 2 &&
@@ -4422,7 +4455,8 @@ int main(int argc, char **argv) {
               "ADPCM stream segments did not end and restart across an empty frame");
         const auto firstAdpcmStreamEvents = s.takeSoundEvents();
         check(firstAdpcmStreamEvents.size() == 1 && firstAdpcmStreamEvents.front().stream &&
-                  firstAdpcmStreamEvents.front().assetId == 0,
+                  firstAdpcmStreamEvents.front().assetId == 0 &&
+                  firstAdpcmStreamEvents.front().streamStartFrame == 0,
               "The first ADPCM stream segment did not start on its first block frame");
         s.advanceFrames(1);
         check(s.takeSoundEvents().empty(),
@@ -4431,7 +4465,8 @@ int main(int argc, char **argv) {
         const auto restartedAdpcmStreamEvents = s.takeSoundEvents();
         check(restartedAdpcmStreamEvents.size() == 1 &&
                   restartedAdpcmStreamEvents.front().stream &&
-                  restartedAdpcmStreamEvents.front().assetId == 1,
+                  restartedAdpcmStreamEvents.front().assetId == 1 &&
+                  restartedAdpcmStreamEvents.front().streamStartFrame == 2,
               "An ADPCM stream did not restart on the block after an empty frame");
         // The reference logs the failed SoundStreamHead tag and keeps loading
         // (tag_utils.rs:86-90), so the truncated head degrades to a warning.

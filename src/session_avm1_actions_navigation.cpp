@@ -133,7 +133,7 @@ bool Session::enterAvm1LoadedLevelDestination(
     // the loaded level's destination DoAction is already in the host action FIFO
     // and must run before newly bound child clips from that destination.
     loaded.refreshBoundTimeline(loaded.tick, true, {}, true, false, UINT64_MAX, false, true);
-    loaded.queueFrameSounds(loaded.tick);
+    loaded.queueFrameSounds(loaded.tick, true, true);
     loaded.paused = !play;
     loaded.pauseReason = play ? PauseReason::Runner : PauseReason::Game;
     if (++loaded.avm1NavigationDepth > 16) {
@@ -622,7 +622,7 @@ bool Session::navigateAvm1Root(
     if (destinationEntryOrder)
         reorderAvm1GotoBindEntries(destinationQueueSession->avm1DeferredFrameScripts,
                                    destinationEntryOrder, tick, avm1Root);
-    queueFrameSounds(tick);
+    queueFrameSounds(tick, true, true);
     if (!localDestinationEntryCanDrainDuringBind) {
         paused = !play;
         pauseReason = play ? PauseReason::Runner : PauseReason::Game;

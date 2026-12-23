@@ -221,6 +221,11 @@ bool RuntimeAudioMixer::cacheDecoded(int voiceId, QVector<int16_t> pcm, int rate
     return true;
 }
 
+void RuntimeAudioMixer::forgetSource(int voiceId) {
+    QMutexLocker lock(&mutex);
+    sources.remove(voiceId);
+}
+
 void RuntimeAudioMixer::queueVoice(const SoundEvent &event, int voiceId,
                                    std::shared_ptr<const Source> decoded) {
     if (!decoded || decoded->frames <= 0)

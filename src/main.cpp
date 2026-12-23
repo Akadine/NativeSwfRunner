@@ -667,11 +667,12 @@ class Window : public QMainWindow {
                 return;
             totalBytes += sound.data.size();
             ++queued;
-            decodeToPcm(sound, [this, movie, epoch, voiceId](QVector<int16_t> pcm, int rate,
-                                                             int channels,
-                                                             const QString &error) {
+            const auto generation = runtimeAudioDecodeGeneration.value(voiceId);
+            decodeToPcm(sound, [this, movie, epoch, voiceId, generation](QVector<int16_t> pcm,
+                                                                          int rate, int channels,
+                                                                          const QString &error) {
                 if (session.movie.get() != movie || epoch != runtimeAudioMovieEpoch ||
-                    !runtimeMixer)
+                    generation != runtimeAudioDecodeGeneration.value(voiceId) || !runtimeMixer)
                     return;
                 if (pcm.isEmpty() || !error.isEmpty()) {
                     if (NSR_TRACE_ENABLED("NSR_TRACE_AUDIO"))
@@ -736,14 +737,51 @@ class Window : public QMainWindow {
         }
         if (action != "start")
             return;
-        const auto &sound = isStream ? session.movie->streamSounds[assetId]
-                                     : session.movie->sounds[assetId];
-        if (!isPlayableSoundFormat(sound.format))
-            return;
         const int voiceId = isStream ? 0x10000 + assetId : assetId;
+        Sound resumedStream;
+        const Sound *sound = nullptr;
+        bool resumeFromLaterBlock = false;
+        if (isStream) {
+            resumedStream = session.movie->streamSounds[assetId];
+            if (event.contains("streamStartFrame")) {
+                const auto startFrame = uint64_t(std::max(0., event["streamStartFrame"].toDouble()));
+                if (resumedStream.firstStreamBlockFrame &&
+                    startFrame > *resumedStream.firstStreamBlockFrame) {
+                    resumeFromLaterBlock = true;
+                    resumedStream.data.clear();
+                    resumedStream.streamBlocks.clear();
+                    resumedStream.samples = 0;
+                    for (const auto &block : session.movie->streamSounds[assetId].streamBlocks) {
+                        if (block.frame < startFrame)
+                            continue;
+                        resumedStream.streamBlocks.push_back(block);
+                        resumedStream.data.append(block.data);
+                        resumedStream.samples += block.sampleCount;
+                    }
+                    if (resumedStream.streamBlocks.isEmpty())
+                        return;
+                    resumedStream.firstStreamBlockFrame = startFrame;
+                }
+            }
+            sound = &resumedStream;
+        } else {
+            sound = &session.movie->sounds[assetId];
+        }
+        if (!isPlayableSoundFormat(sound->format))
+            return;
+        if (resumeFromLaterBlock) {
+            // A predecode of the whole segment must not win a race with this
+            // suffix. The existing voices retain their shared source while the
+            // cache is replaced for the resumed stream.
+            ++runtimeAudioDecodeGeneration[voiceId];
+            if (runtimeMixer)
+                runtimeMixer->forgetSource(voiceId);
+        }
         SoundEvent request;
         request.action = action;
         request.assetId = uint16_t(assetId);
+        if (isStream && event.contains("streamStartFrame"))
+            request.streamStartFrame = uint64_t(std::max(0., event["streamStartFrame"].toDouble()));
         request.position = event["position"].toDouble();
         request.volume = event["volume"].toDouble(1.);
         request.pan = event["pan"].toDouble();
@@ -763,8 +801,8 @@ class Window : public QMainWindow {
         for (const auto &value : event["envelopeRightLevels"].toArray())
             request.envelopeRightLevels.push_back(
                 uint16_t(std::clamp(value.toInt(), 0, 65535)));
-        if (runtimeMixer && runtimeMixer->supports(sound)) {
-            runtimeMixer->start(request, sound, voiceId);
+        if (runtimeMixer && runtimeMixer->supports(*sound)) {
+            runtimeMixer->start(request, *sound, voiceId);
             return;
         }
         if (runtimeMixer && runtimeMixer->available()) {
@@ -777,8 +815,8 @@ class Window : public QMainWindow {
                 Logger::global().scoped("audio").debug(
                     "decode for mixer asset=" + std::to_string(assetId) + " stream=" +
                     std::to_string(isStream ? 1 : 0) + " format=" +
-                    sound.format.toStdString());
-            decodeToPcm(sound, [this, movie, request, voiceId, epoch, generation,
+                    sound->format.toStdString());
+            decodeToPcm(*sound, [this, movie, request, voiceId, epoch, generation,
                                 assetId, traceAudio](QVector<int16_t> pcm, int rate,
                                                      int channels, const QString &error) {
                 if (session.movie.get() != movie || !runtimeMixer ||
