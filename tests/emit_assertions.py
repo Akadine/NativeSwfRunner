@@ -121,6 +121,11 @@ EXPECT = {
     'morph-record-count-mismatch-swf3-demo.swf': [
         (0, []),
     ],
+    # The renderer pin covers the reversed FillStyle0 path's mismatched
+    # EndEdges MoveTo boundary; this stage verifies the SWF loads in both.
+    'morph-fill0-outline-move-demo.swf': [
+        (0, []),
+    ],
     # Pixel and curve-record pairing is checked in runtime_tests.cpp.
     'morph-edge-kind-pair-demo.swf': [
         (0, []),

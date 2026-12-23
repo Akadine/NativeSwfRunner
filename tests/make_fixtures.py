@@ -3811,6 +3811,53 @@ record_mismatch_tags = (
     tag(1))
 (out/'morph-record-count-mismatch-swf3-demo.swf').write_bytes(
     swf(movie(record_mismatch_tags), version=3))
+# FillStyle0 paths are reversed when the contour decoder builds its fill
+# geometry. This fixture moves the second contour one edge later in EndEdges,
+# while preserving the total edge count, so the reversed fill path must place
+# EndEdges' MoveTo boundary on the correct side of the paired edge. Keep a
+# visible line style as well: the reference uses the same record-order walk for
+# the outline and fill.
+def morph_fill0_outline_edges(contours, select_styles):
+    b = Bits(); b.put(1, 4); b.put(1, 4)
+    for index, points in enumerate(contours):
+        x0, y0 = points[0]
+        flags = 1 | (2 | 8 if index == 0 and select_styles else 0)
+        n = max(abs(x0).bit_length() + 1, abs(y0).bit_length() + 1)
+        b.put(0, 1); b.put(flags, 5); b.put(n, 5); b.put(x0, n); b.put(y0, n)
+        if index == 0 and select_styles:
+            b.put(1, 1)  # FillStyle0
+            b.put(1, 1)  # LineStyle
+        px, py = x0, y0
+        for x, y in points[1:]:
+            dx, dy = x - px, y - py
+            n = max(abs(dx).bit_length() + 1, abs(dy).bit_length() + 1)
+            b.put(1, 1); b.put(1, 1); b.put(n - 2, 4); b.put(1, 1)
+            b.put(dx, n); b.put(dy, n)
+            px, py = x, y
+    b.put(0, 6)
+    return b.data()
+
+fill0_outline_start = morph_fill0_outline_edges([
+    [(0, 0), (600, 0), (600, 500), (0, 500), (0, 0)],
+    [(1000, 0), (1600, 0), (1600, 500), (1000, 500), (1000, 0)],
+], True)
+fill0_outline_end = morph_fill0_outline_edges([
+    [(0, 0), (300, -200), (600, 0), (600, 500), (0, 500), (0, 0)],
+    [(1000, 0), (1600, 0), (1300, 500), (1000, 0)],
+], False)
+fill0_outline_styles = (bytes([1, 0, 220, 180, 100, 255, 220, 180, 100, 255]) +
+                        bytes([1]) + u16(20) + u16(20) +
+                        bytes([0, 0, 0, 255, 0, 0, 0, 255]))
+fill0_outline_payload = (
+    u16(21) + rect(0, 1600, -200, 500) + rect(0, 1600, -200, 500) +
+    u32(len(fill0_outline_styles) + len(fill0_outline_start)) +
+    fill0_outline_styles + fill0_outline_start + fill0_outline_end)
+fill0_outline_tags = (
+    tag(9, bytes([255, 255, 255])) + tag(46, fill0_outline_payload) +
+    tag(26, bytes([0x16]) + u16(1) + u16(21) +
+        matrix_scale(2 * 65536, 2 * 65536, 2000, 2000) + u16(32768)) + tag(1))
+(out/'morph-fill0-outline-move-demo.swf').write_bytes(
+    swf(movie(fill0_outline_tags), version=3))
 # A gradient morph placed beneath a clip-depth mask exercises the combination
 # of interpolated fill state and display-list clipping.
 clipped_morph_tags = (tag(9, bytes([24, 34, 52])) + tag(32, square()) +
