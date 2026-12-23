@@ -405,6 +405,16 @@ EXPECT = {
              ('=', 'avm1.clip._root.k.c.currentFrame', 1),
              ('bool', 'avm1.clip._root.k.c.playing', False)]),
     ],
+    # A fresh placement at the same depth must not inherit the old object's
+    # script-written offstage transform.
+    'avm1-fresh-placement-resets-transform-demo.swf': [
+        (0, [('=', 'avm1.clip._root.p.x', 320),
+             ('=', 'avm1.clip._root.p.y', -700)]),
+        (1, [('no', 'avm1.clip._root.p.characterId', None)]),
+        (1, [('=', 'avm1.clip._root.currentFrame', 3),
+             ('=', 'avm1.clip._root.p.x', 160),
+             ('=', 'avm1.clip._root.p.y', 240)]),
+    ],
     # An authored RemoveObject ends the unnamed instance's lifetime, so looping
     # back to the placement spends a new player-wide default-name handle.
     'avm1-parent-loop-remove-child-frame1-entry-demo.swf': [

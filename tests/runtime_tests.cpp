@@ -11827,6 +11827,21 @@ int main(int argc, char **argv) {
                       "avm1.clip._root.p#1.instance1#2.characterId")),
               "A timeline child re-placed after RemoveObject2 reused its old auto-name instead of taking a fresh instanceN handle");
 
+        nsr::Session freshTransformSession;
+        freshTransformSession.open(
+            dir + "/avm1-fresh-placement-resets-transform-demo.swf");
+        freshTransformSession.advance(2. / freshTransformSession.movie->swf.fps);
+        const auto freshTransformState = freshTransformSession.debugScalarState();
+        check(freshTransformSession.playable &&
+                  freshTransformState.value(
+                      QStringLiteral("avm1.clip._root.currentFrame")).toDouble() == 3. &&
+                  freshTransformState.value(
+                      QStringLiteral("avm1.clip._root.p.x")).toDouble() == 160. &&
+                  freshTransformState.value(
+                      QStringLiteral("avm1.clip._root.p.y")).toDouble() == 240.,
+              "A fresh timeline placement inherited the removed clip's script-written transform");
+        freshTransformSession.close();
+
         // The debug-state observer walks the whole live display list like the reference worker.
         // MRS's death clip is named at depth 309 behind 150+ earlier instances; a 128-instance
         // cap hid it even though Ruffle's bounded walk still reported it. The fixture puts 150

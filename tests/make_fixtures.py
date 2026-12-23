@@ -7863,6 +7863,26 @@ def avm1_set_property(target, index, value):
             avm1_push_s32(value) + bytes([0x23]))
 
 
+# A script-written transform belongs to one placement lifetime. After the clip is
+# removed and re-placed at the same depth, the authored matrix must win again.
+# The first frame pushes `p` offstage; frame 2 removes it; frame 3 creates a fresh
+# placement at a different position. Reusing the old script override leaves it
+# invisible in NSR even though the reference starts the new instance at 160,240.
+fresh_transform_player = swf_builder.addDefineSprite(
+    102, 1,
+    swf_builder.addPlaceObject2(1, 101) + tag(1) + tag(0))
+fresh_transform_tags = (
+    tag(32, square(blue=235, shape_id=101)) + fresh_transform_player +
+    swf_builder.addPlaceObject2(143, 102, x=2000, y=1600, name='p') +
+    doAction(avm1_set_property('/p', 0, 320) +
+             avm1_set_property('/p', 1, -700)) + tag(1) +
+    swf_builder.addRemoveObject2(143) + tag(1) +
+    swf_builder.addPlaceObject2(143, 102, x=3200, y=4800, name='p') +
+    doAction(bytes([0x07])) + tag(1))
+(out/'avm1-fresh-placement-resets-transform-demo.swf').write_bytes(
+    swf(movie(fresh_transform_tags, frames=3), version=4))
+
+
 # `_xmouse`/`_ymouse` are the current stage pointer mapped into a clip's local
 # coordinates. The child is translated 100x50 and scaled 2x horizontally, so
 # a stage pointer at 300x200 must read as 100x150 inside it.
